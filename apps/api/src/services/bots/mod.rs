@@ -56,12 +56,20 @@ use crate::realtime::Event;
 use crate::state::AppState;
 
 use self::regeln::{
-    Aktion, AktionArt, Ausloeser, Bedingung, Bereich, BotRegeln, FilterAktion, ListeTun, MailAn,
-    Quelle, Regel,
+    Aktion, AktionArt, Ausloeser, Bedingung, Bereich, BotRegeln, FilterAktion, JedenQuelle, Kante,
+    ListeTun, MailAn, Quelle, Regel, Teilablauf, ZaehlerVergleich,
 };
 use super::messages::{ausliefern, nachricht_anlegen, Angelegt, NewMessage};
 
 pub const SCHRITTE_MAX: usize = 30;
+/// Kästchen-Ausführungen je Lauf mit Verbindungen – Schleifen und
+/// Teilabläufe zählen jedes Kästchen jedes Durchgangs.
+pub const OPERATIONEN_MAX: usize = 5000;
+/// Aufrufe nach aussen, Termine, Erinnerungen und Mails je Lauf (auch in
+/// Schleifen – kein Massenversand über „Für jeden“).
+pub const TEURE_JE_LAUF: usize = 10;
+/// So viele Schritte stehen höchstens im Protokoll eines Laufs.
+pub const PROTOKOLL_SCHRITTE: usize = 60;
 pub const NACHRICHTEN_JE_LAUF: usize = 5;
 pub const BREMSE_JE_MINUTE: i64 = 20;
 pub const FEHLER_MAX: i32 = 5;
@@ -211,12 +219,15 @@ pub async fn zeitplan_setzen(conn: &mut PgConnection, bot: &BotRow) -> AppResult
         return Ok(());
     }
     for regel in bot.regelwerk().regeln {
-        if !regel.aktiv || !regel.ausloeser.zeitgesteuert() {
+        if !regel.aktiv {
             continue;
         }
-        let zone = text::zeitzone_von(&regel.ausloeser).to_string();
+        let Some(ausloeser) = regel.zeit_ausloeser() else {
+            continue;
+        };
+        let zone = text::zeitzone_von(ausloeser).to_string();
         let jetzt = zeit_lokal(conn, &zone).await?;
-        if let Some(lokal) = text::naechster_lokal(&regel.ausloeser, jetzt) {
+        if let Some(lokal) = text::naechster_lokal(ausloeser, jetzt) {
             let utc = nach_utc(conn, lokal, &zone).await?;
             sqlx::query(
                 "insert into bot_zeitplan (bot_id, regel_id, naechster) values ($1, $2, $3)",
@@ -487,52 +498,56 @@ async fn nach_nachricht_innen(state: &AppState, message: &MessageDto) -> AppResu
             if !regel.aktiv {
                 continue;
             }
-            let mut ereignis = Ereignis {
-                art: regel.ausloeser.art().into(),
-                chat,
-                person: Some(person),
-                nachricht_id: Some(message.id),
-                text: Some(body.clone()),
-                ..Default::default()
-            };
-            let mut vorab = Vorab::Nichts;
-            let passt = match &regel.ausloeser {
-                Ausloeser::Befehl { befehl: b } => match &befehl {
-                    Some((name, args)) if *name == regeln::befehl_normal(b) => {
-                        ereignis.args = args.clone();
-                        true
-                    }
-                    _ => false,
-                },
-                Ausloeser::Nachricht {
-                    muster,
-                    modus,
-                    gross_klein,
-                } => text::nachricht_passt(muster, *modus, *gross_klein, &body),
-                Ausloeser::Spam { anzahl, sekunden } => {
-                    let zahl: i64 = sqlx::query_scalar(
-                        "select count(*) from messages
+            // Mehrere Auslöser: Der erste, der passt, startet die Regel (einmal).
+            for ausloeser in regel.alle_ausloeser() {
+                let mut ereignis = Ereignis {
+                    art: ausloeser.art().into(),
+                    chat,
+                    person: Some(person),
+                    nachricht_id: Some(message.id),
+                    text: Some(body.clone()),
+                    ..Default::default()
+                };
+                let mut vorab = Vorab::Nichts;
+                let passt = match ausloeser {
+                    Ausloeser::Befehl { befehl: b } => match &befehl {
+                        Some((name, args)) if *name == regeln::befehl_normal(b) => {
+                            ereignis.args = args.clone();
+                            true
+                        }
+                        _ => false,
+                    },
+                    Ausloeser::Nachricht {
+                        muster,
+                        modus,
+                        gross_klein,
+                    } => text::nachricht_passt(muster, *modus, *gross_klein, &body),
+                    Ausloeser::Spam { anzahl, sekunden } => {
+                        let zahl: i64 = sqlx::query_scalar(
+                            "select count(*) from messages
                           where conversation_id = $1 and sender_id = $2
                             and created_at > now() - make_interval(secs => $3)",
-                    )
-                    .bind(chat)
-                    .bind(person)
-                    .bind(f64::from(*sekunden))
-                    .fetch_one(&mut *conn)
-                    .await?;
-                    if zahl >= i64::from(*anzahl) {
-                        // Je Person und Zeitfenster nur einmal.
-                        let fenster = Utc::now().timestamp() / i64::from((*sekunden).max(1));
-                        vorab = Vorab::Erledigt(format!("spam:{person}:{fenster}"));
-                        true
-                    } else {
-                        false
+                        )
+                        .bind(chat)
+                        .bind(person)
+                        .bind(f64::from(*sekunden))
+                        .fetch_one(&mut *conn)
+                        .await?;
+                        if zahl >= i64::from(*anzahl) {
+                            // Je Person und Zeitfenster nur einmal.
+                            let fenster = Utc::now().timestamp() / i64::from((*sekunden).max(1));
+                            vorab = Vorab::Erledigt(format!("spam:{person}:{fenster}"));
+                            true
+                        } else {
+                            false
+                        }
                     }
+                    _ => false,
+                };
+                if passt {
+                    starten(state, &bot, &regel, &ereignis, Modus::Echt, None, vorab).await;
+                    break;
                 }
-                _ => false,
-            };
-            if passt {
-                starten(state, &bot, &regel, &ereignis, Modus::Echt, None, vorab).await;
             }
         }
     }
@@ -544,8 +559,90 @@ pub fn passende_regeln(bot: &BotRow, ereignis: &Ereignis) -> Vec<Regel> {
     bot.regelwerk()
         .regeln
         .into_iter()
-        .filter(|r| r.aktiv && r.ausloeser.art() == ereignis.art)
+        .filter(|r| r.aktiv && r.hoert_auf(&ereignis.art))
         .collect()
+}
+
+/// Jemand hat einen Knopf unter einer Nachricht dieses Bots gedrückt:
+/// Zuerst beantwortet das eine offene „Fragen und warten“ der Person, dann
+/// starten die Regeln mit dem Auslöser „Knopf gedrückt“ (passende
+/// Beschriftung oder leer = jeder Knopf). Gibt die Zahl der Läufe zurück.
+pub async fn knopf_gedrueckt(
+    state: &AppState,
+    bot: &BotRow,
+    nachricht: Uuid,
+    person: Uuid,
+    knopf: &str,
+) -> AppResult<usize> {
+    let chat = bot.conversation_id;
+    let mut zahl = 0;
+    let wartend: Option<(String, String, String)> = sqlx::query_as(
+        "select regel_id, knoten_id, variable from bot_warten
+          where bot_id = $1 and conversation_id = $2 and user_id = $3 and bis > now()",
+    )
+    .bind(bot.id)
+    .bind(chat)
+    .bind(person)
+    .fetch_optional(&state.pool)
+    .await?;
+    let werk = bot.regelwerk();
+    if let Some((regel_id, knoten, variable)) = wartend {
+        if let Some(regel) = werk.regeln.iter().find(|r| r.id == regel_id) {
+            let mut ereignis = Ereignis {
+                art: "antwort".into(),
+                chat,
+                person: Some(person),
+                nachricht_id: Some(nachricht),
+                text: Some(knopf.to_string()),
+                ..Default::default()
+            };
+            ereignis
+                .daten
+                .insert(format!("antwort:{variable}"), knopf.to_string());
+            ereignis.daten.insert("knopf".into(), knopf.to_string());
+            starten(
+                state,
+                bot,
+                regel,
+                &ereignis,
+                Modus::Echt,
+                Some(knoten),
+                Vorab::Warten { person },
+            )
+            .await;
+            zahl += 1;
+        }
+    }
+    let mut ereignis = Ereignis {
+        art: "knopf".into(),
+        chat,
+        person: Some(person),
+        nachricht_id: Some(nachricht),
+        text: Some(knopf.to_string()),
+        ..Default::default()
+    };
+    ereignis.daten.insert("knopf".into(), knopf.to_string());
+    let gleich =
+        |a: &str| a.trim().is_empty() || a.trim().to_lowercase() == knopf.trim().to_lowercase();
+    for regel in werk.regeln.iter().filter(|r| r.aktiv) {
+        let passt = regel
+            .alle_ausloeser()
+            .any(|a| matches!(a, Ausloeser::Knopf { knopf } if gleich(knopf)));
+        if passt {
+            starten(
+                state,
+                bot,
+                regel,
+                &ereignis,
+                Modus::Echt,
+                None,
+                Vorab::Nichts,
+            )
+            .await;
+            zahl += 1;
+        }
+    }
+    Ok(zahl)
 }
 
 /* ---------- Ein Lauf ------------------------------------------------------- */
@@ -568,6 +665,19 @@ struct Lauf<'a> {
     gesendet: usize,
     /// Fester Schlüssel des Laufs (für die Wiederholbarkeit von Terminen).
     schluessel: String,
+    /// Werte nur für diesen Lauf (Bereich `lauf`).
+    lauf_werte: HashMap<String, Value>,
+    /// Ausgeführte Kästchen (Grenze [`OPERATIONEN_MAX`]).
+    operationen: usize,
+    /// Teure Schritte (Grenze [`TEURE_JE_LAUF`]).
+    teure: usize,
+    /// Wie tief in Teilabläufen.
+    tiefe: usize,
+    teile: std::sync::Arc<Vec<Teilablauf>>,
+    /// Schlüssel des laufenden Zeitraums: Stunde, Tag, Woche, Monat.
+    zeitraeume: [String; 4],
+    /// Der aktuelle Eintrag von „Für jeden“ (für `{eintrag.feld}`).
+    eintrag: Option<Value>,
 }
 
 /// Startet eine Regel und bucht Erfolg oder Fehler. Gibt zurück, was
@@ -791,6 +901,13 @@ async fn lauf_innen(
         nachrichten: Vec::new(),
         gesendet: 0,
         schluessel,
+        lauf_werte: HashMap::new(),
+        operationen: 0,
+        teure: 0,
+        tiefe: 0,
+        teile: std::sync::Arc::new(bot.regelwerk().teilablaeufe),
+        zeitraeume: Default::default(),
+        eintrag: None,
     };
     vorbereiten(&mut lauf, &mut tx).await.map_err(text_fehler)?;
 
@@ -812,7 +929,7 @@ async fn lauf_innen(
     };
     // Ein Geburtstags-Lauf ohne Geburtstagskind ist wie eine nicht erfüllte
     // Bedingung: vorrücken, nichts senden.
-    let leer_geburtstag = matches!(regel.ausloeser, Ausloeser::Geburtstag { .. })
+    let leer_geburtstag = ereignis.art == "geburtstag"
         && lauf
             .werte
             .get("geburtstagskinder")
@@ -840,6 +957,8 @@ async fn lauf_innen(
 
     if modus == Modus::Test {
         tx.rollback().await.map_err(text_fehler)?;
+        schritte_kuerzen(&mut lauf.schritte);
+        lauf.pfad.truncate(500);
         return Ok(Ergebnis {
             ausgefuehrt: true,
             schritte: lauf.schritte,
@@ -849,6 +968,7 @@ async fn lauf_innen(
         });
     }
 
+    schritte_kuerzen(&mut lauf.schritte);
     protokoll(
         &mut tx,
         bot.id,
@@ -900,6 +1020,16 @@ async fn lauf_innen(
         nachrichten,
         fehler: None,
     })
+}
+
+/// Ein Lauf mit Schleife hat schnell Hunderte Schritte – ins Protokoll
+/// kommen die ersten [`PROTOKOLL_SCHRITTE`] und ein Hinweis auf den Rest.
+fn schritte_kuerzen(schritte: &mut Vec<String>) {
+    if schritte.len() > PROTOKOLL_SCHRITTE {
+        let rest = schritte.len() - PROTOKOLL_SCHRITTE;
+        schritte.truncate(PROTOKOLL_SCHRITTE);
+        schritte.push(format!("… und {rest} weitere Schritte"));
+    }
 }
 
 async fn neu_melden(state: &AppState, id: Uuid) {
@@ -961,17 +1091,33 @@ async fn darf_senden(conn: &mut PgConnection, bot: &BotRow) -> Result<(), String
 
 /// Werte, Namen und Zeit für die Platzhalter laden.
 async fn vorbereiten(lauf: &mut Lauf<'_>, conn: &mut PgConnection) -> AppResult<()> {
-    let zone = text::zeitzone_von(&lauf.regel.ausloeser);
+    let regel = lauf.regel;
+    let zone = text::zeitzone_von(regel.zeit_ausloeser().unwrap_or(&regel.ausloeser));
     let zone = if zone == "UTC" { "Europe/Berlin" } else { zone };
-    let (datum, uhrzeit, tag, monat): (String, String, i32, String) = sqlx::query_as(
+    #[allow(clippy::type_complexity)]
+    let (datum, uhrzeit, tag, monat, stunde, heute, woche, monat_id): (
+        String,
+        String,
+        i32,
+        String,
+        String,
+        String,
+        String,
+        String,
+    ) = sqlx::query_as(
         "select to_char(now() at time zone $1, 'DD.MM.YYYY'),
                 to_char(now() at time zone $1, 'HH24:MI'),
                 extract(isodow from now() at time zone $1)::int,
-                to_char(now() at time zone $1, 'MM.YYYY')",
+                to_char(now() at time zone $1, 'MM.YYYY'),
+                to_char(now() at time zone $1, 'YYYY-MM-DD HH24'),
+                to_char(now() at time zone $1, 'YYYY-MM-DD'),
+                to_char(now() at time zone $1, 'IYYY IW'),
+                to_char(now() at time zone $1, 'YYYY-MM')",
     )
     .bind(zone)
     .fetch_one(&mut *conn)
     .await?;
+    lauf.zeitraeume = [stunde, heute, woche, monat_id];
     const TAGE: [&str; 7] = [
         "Montag",
         "Dienstag",
@@ -1023,7 +1169,7 @@ async fn vorbereiten(lauf: &mut Lauf<'_>, conn: &mut PgConnection) -> AppResult<
         lauf.werte.insert("name".into(), name.unwrap_or_default());
     }
     // Geburtstagskinder des (lokalen) Tages.
-    if matches!(lauf.regel.ausloeser, Ausloeser::Geburtstag { .. }) {
+    if lauf.ereignis.art == "geburtstag" {
         let namen: Vec<String> = sqlx::query_scalar(
             "select coalesce(nullif(cm.nickname, ''), u.display_name) from conversation_members cm
                join users u on u.id = cm.user_id
@@ -1041,10 +1187,18 @@ async fn vorbereiten(lauf: &mut Lauf<'_>, conn: &mut PgConnection) -> AppResult<
         lauf.werte
             .insert("geburtstagskinder".into(), namen_verbinden(&namen));
     }
-    // Variablen des Bots: Chat und (falls es eine gibt) die Person.
+    // Variablen des Bots: Chat und (falls es eine gibt) die Person –
+    // abgelaufene Werte („läuft ab nach“) gelten nicht mehr und gehen weg.
+    if lauf.modus == Modus::Echt {
+        sqlx::query("delete from bot_werte where bot_id = $1 and ablauf <= now()")
+            .bind(lauf.bot.id)
+            .execute(&mut *conn)
+            .await?;
+    }
     let zeilen: Vec<(String, String, Value)> = sqlx::query_as(
         "select bereich, schluessel, wert from bot_werte
-          where bot_id = $1 and (bereich = 'chat' or bereich = $2)",
+          where bot_id = $1 and (bereich = 'chat' or bereich = $2)
+            and (ablauf is null or ablauf > now())",
     )
     .bind(lauf.bot.id)
     .bind(
@@ -1068,7 +1222,15 @@ async fn vorbereiten(lauf: &mut Lauf<'_>, conn: &mut PgConnection) -> AppResult<
             lauf.person_werte
                 .insert(variable.to_string(), Value::String(v.clone()));
             if let Some(person) = lauf.ereignis.person {
-                wert_schreiben(conn, lauf.bot.id, &person.to_string(), variable, &json!(v)).await?;
+                wert_schreiben(
+                    conn,
+                    lauf.bot.id,
+                    &person.to_string(),
+                    variable,
+                    &json!(v),
+                    None,
+                )
+                .await?;
             }
         }
     }
@@ -1089,7 +1251,12 @@ fn wert_als_text(wert: &Value) -> String {
         Value::Number(n) => n.to_string(),
         Value::Bool(b) => b.to_string(),
         Value::Array(liste) => liste_text(liste),
-        _ => String::new(),
+        // „Zähler je Zeitraum“ speichert {z: Zeitraum, n: Anzahl}.
+        Value::Object(map) if map.contains_key("z") && map.contains_key("n") => {
+            map.get("n").map(|n| n.to_string()).unwrap_or_default()
+        }
+        Value::Object(_) => wert.to_string().chars().take(500).collect(),
+        Value::Null => String::new(),
     }
 }
 
@@ -1115,10 +1282,17 @@ fn liste_text(liste: &[Value]) -> String {
 impl Lauf<'_> {
     fn rendern(&self, vorlage: &str) -> String {
         let nachschlagen = |schluessel: &str| -> Option<String> {
+            if let Some(pfad) = schluessel.strip_prefix("eintrag.") {
+                return self
+                    .eintrag
+                    .as_ref()
+                    .map(|w| text::json_feld(w, pfad).unwrap_or_default());
+            }
             if let Some(name) = schluessel.strip_prefix("wert:") {
                 return Some(
-                    self.person_werte
+                    self.lauf_werte
                         .get(name)
+                        .or_else(|| self.person_werte.get(name))
                         .or_else(|| self.chat_werte.get(name))
                         .map(wert_als_text)
                         .unwrap_or_default(),
@@ -1164,7 +1338,7 @@ impl Lauf<'_> {
         if self.modus == Modus::Test {
             return Ok(());
         }
-        wert_schreiben(tx, self.bot.id, bereich, name, wert)
+        wert_schreiben(tx, self.bot.id, bereich, name, wert, None)
             .await
             .map_err(text_fehler)
     }
@@ -1175,7 +1349,94 @@ impl Lauf<'_> {
             _ => "chat".into(),
         }
     }
+
+    /// Eine Variable lesen: `lauf`, die Person (falls es eine gibt) oder der Chat.
+    fn wert(&self, bereich: Bereich, name: &str) -> Option<&Value> {
+        match (bereich, self.ereignis.person) {
+            (Bereich::Lauf, _) => self.lauf_werte.get(name),
+            (Bereich::Person, Some(_)) => self.person_werte.get(name),
+            _ => self.chat_werte.get(name),
+        }
+    }
+
+    /// Eine Variable setzen – `lauf` nur im Speicher, sonst auch in der
+    /// Datenbank (mit Ablauf in Sekunden, falls gegeben).
+    async fn setzen(
+        &mut self,
+        tx: &mut PgConnection,
+        bereich: Bereich,
+        name: &str,
+        wert: Value,
+        ablauf: Option<u64>,
+    ) -> Result<(), String> {
+        if wert
+            .as_str()
+            .is_some_and(|t| t.chars().count() > WERT_TEXT_MAX)
+        {
+            return Err(format!(
+                "„{name}“: höchstens {WERT_TEXT_MAX} Zeichen je Wert"
+            ));
+        }
+        if bereich != Bereich::Lauf && !wert.is_string() && wert.to_string().len() > WERT_JSON_MAX {
+            return Err(format!(
+                "„{name}“ ist zu groß zum Speichern – Bereich „nur dieser Lauf“ nehmen"
+            ));
+        }
+        if bereich == Bereich::Lauf {
+            self.lauf_werte.insert(name.to_string(), wert);
+            return Ok(());
+        }
+        let wo = self.bereich(bereich);
+        if self.modus == Modus::Echt {
+            wert_schreiben(tx, self.bot.id, &wo, name, &wert, ablauf)
+                .await
+                .map_err(text_fehler)?;
+        }
+        if wo == "chat" {
+            self.chat_werte.insert(name.to_string(), wert);
+        } else {
+            self.person_werte.insert(name.to_string(), wert);
+        }
+        Ok(())
+    }
+
+    /// Ein Rechen-Eingang: Zahl, Platzhalter oder Name einer Variable.
+    fn operand(&self, roh: &str) -> Result<f64, String> {
+        let text = self.rendern(roh);
+        let text = text.trim();
+        if let Some(z) = text::zahl_lesen(text) {
+            return Ok(z);
+        }
+        let als_variable = self
+            .lauf_werte
+            .get(text)
+            .or_else(|| self.person_werte.get(text))
+            .or_else(|| self.chat_werte.get(text))
+            .map(wert_als_text);
+        match als_variable.as_deref().map(str::trim) {
+            Some("") => Ok(0.0),
+            Some(w) => text::zahl_lesen(w).ok_or_else(|| format!("„{text}“ ist keine Zahl ({w})")),
+            None if text.is_empty() => Ok(0.0),
+            None => Err(format!("„{text}“ ist keine Zahl")),
+        }
+    }
+
+    /// Ein teurer Schritt mehr (Aufruf nach aussen, Termin, Mail …).
+    fn teuer(&mut self) -> Result<(), String> {
+        self.teure += 1;
+        if self.teure > TEURE_JE_LAUF {
+            return Err(format!(
+                "Mehr als {TEURE_JE_LAUF} Aufrufe, Termine, Erinnerungen oder Mails in einem Lauf"
+            ));
+        }
+        Ok(())
+    }
 }
+
+/// So lang darf ein gemerkter Text werden (z. B. beim Anhängen in einer Schleife).
+pub const WERT_TEXT_MAX: usize = 4000;
+/// So groß darf eine gespeicherte Liste/ein Objekt (als JSON) werden.
+pub const WERT_JSON_MAX: usize = 16 * 1024;
 
 async fn wert_schreiben(
     conn: &mut PgConnection,
@@ -1183,24 +1444,28 @@ async fn wert_schreiben(
     bereich: &str,
     name: &str,
     wert: &Value,
+    ablauf_sekunden: Option<u64>,
 ) -> AppResult<()> {
-    let anzahl: i64 = sqlx::query_scalar("select count(*) from bot_werte where bot_id = $1")
-        .bind(bot)
-        .fetch_one(&mut *conn)
-        .await?;
+    let anzahl: i64 = sqlx::query_scalar(
+        "select count(*) from bot_werte where bot_id = $1 and (ablauf is null or ablauf > now())",
+    )
+    .bind(bot)
+    .fetch_one(&mut *conn)
+    .await?;
     sqlx::query(
-        "insert into bot_werte (bot_id, bereich, schluessel, wert)
-         select $1, $2, $3, $4
+        "insert into bot_werte (bot_id, bereich, schluessel, wert, ablauf)
+         select $1, $2, $3, $4, now() + make_interval(secs => $6::float8)
           where $5 or exists (select 1 from bot_werte
                                where bot_id = $1 and bereich = $2 and schluessel = $3)
          on conflict (bot_id, bereich, schluessel)
-           do update set wert = excluded.wert, updated_at = now()",
+           do update set wert = excluded.wert, ablauf = excluded.ablauf, updated_at = now()",
     )
     .bind(bot)
     .bind(bereich)
     .bind(name)
     .bind(wert)
     .bind(anzahl < WERTE_MAX)
+    .bind(ablauf_sekunden.map(|s| s as f64))
     .execute(&mut *conn)
     .await?;
     Ok(())
@@ -1250,6 +1515,7 @@ async fn bedingung_gilt(
             let wert = match bereich {
                 Bereich::Person => lauf.person_werte.get(name),
                 Bereich::Chat => lauf.chat_werte.get(name),
+                Bereich::Lauf => lauf.lauf_werte.get(name),
             };
             wert.map(wert_als_text).unwrap_or_default() == *gleich
         }
@@ -1284,6 +1550,7 @@ async fn bedingung_gilt(
                 Quelle::Variable => match bereich {
                     Bereich::Person => lauf.person_werte.get(name),
                     Bereich::Chat => lauf.chat_werte.get(name),
+                    Bereich::Lauf => lauf.lauf_werte.get(name),
                 }
                 .map(wert_als_text)
                 .unwrap_or_default(),
@@ -1305,7 +1572,42 @@ async fn bedingung_gilt(
             let bis = lauf.rendern(bis);
             text::vergleich_gilt(*op, &links, &wert, &bis, *gross_klein)
         }
+        Bedingung::Zaehler {
+            name,
+            zeitraum,
+            op,
+            anzahl,
+            bereich,
+        } => {
+            let n = zaehler_stand(lauf, *bereich, name, *zeitraum);
+            let anzahl = i64::from(*anzahl);
+            match op {
+                ZaehlerVergleich::Mindestens => n >= anzahl,
+                ZaehlerVergleich::Hoechstens => n <= anzahl,
+                ZaehlerVergleich::Gleich => n == anzahl,
+            }
+        }
     })
+}
+
+fn zeitraum_schluessel(lauf: &Lauf<'_>, z: regeln::Zeitraum) -> String {
+    let i = match z {
+        regeln::Zeitraum::Stunde => 0,
+        regeln::Zeitraum::Tag => 1,
+        regeln::Zeitraum::Woche => 2,
+        regeln::Zeitraum::Monat => 3,
+    };
+    format!("{}:{}", i, lauf.zeitraeume[i])
+}
+
+/// Stand eines „Zähler je Zeitraum“ – 0, wenn er zuletzt in einem anderen
+/// Zeitraum gezählt hat.
+fn zaehler_stand(lauf: &Lauf<'_>, bereich: Bereich, name: &str, z: regeln::Zeitraum) -> i64 {
+    let schluessel = zeitraum_schluessel(lauf, z);
+    lauf.wert(bereich, name)
+        .filter(|w| w.get("z").and_then(Value::as_str) == Some(schluessel.as_str()))
+        .and_then(|w| w.get("n").and_then(Value::as_i64))
+        .unwrap_or(0)
 }
 
 /// Der Knoten nach `i`: `weiter` oder der nächste der Liste (nicht nach
@@ -1335,7 +1637,7 @@ async fn aktionen(
         }
         let aktion = &liste[index];
         lauf.pfad.push(aktion.id.clone());
-        let weiter = aktion_ausfuehren(lauf, tx, liste, index).await?;
+        let weiter = aktion_ausfuehren(lauf, tx, liste, &[], index).await?;
         i = match weiter {
             Weiter::Normal => naechster(liste, index),
             Weiter::Bedingung(gilt) => {
@@ -1351,7 +1653,7 @@ async fn aktionen(
                 };
                 ziel.and_then(|id| liste.iter().position(|a| a.id == id))
             }
-            Weiter::Halt => None,
+            _ => None,
         };
     }
     Ok(())
@@ -1365,24 +1667,53 @@ async fn fluss_ausfuehren(
     start: Option<String>,
 ) -> Result<(), String> {
     let regel = lauf.regel;
-    let liste = &regel.aktionen;
-    let mut plan = fluss::Plan::neu(regel, start.as_deref());
-    let mut schritte = 0;
-    while let Some(index) = plan.naechster() {
-        schritte += 1;
-        if schritte > SCHRITTE_MAX {
-            return Err(format!("Mehr als {SCHRITTE_MAX} Schritte – Schleife?"));
+    fluss_lauf(
+        lauf,
+        tx,
+        &regel.aktionen,
+        regel.kanten.as_deref().unwrap_or_default(),
+        start,
+    )
+    .await
+}
+
+type Unterlauf<'a> = Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>>;
+
+/// Führt Kästchen mit Verbindungen aus – die Regel selbst, den Rumpf einer
+/// Schleife (`aus:<id>:jeder`) oder einen Teilablauf. Jedes Kästchen zählt
+/// gegen [`OPERATIONEN_MAX`]; so begrenzt auch eine Schleife in einer
+/// Schleife den ganzen Lauf.
+fn fluss_lauf<'a, 'b: 'a>(
+    lauf: &'a mut Lauf<'b>,
+    tx: &'a mut PgConnection,
+    liste: &'a [Aktion],
+    kanten: &'a [Kante],
+    start: Option<String>,
+) -> Unterlauf<'a> {
+    Box::pin(async move {
+        let mut plan = fluss::Plan::mit(liste, kanten, start.as_deref());
+        while let Some(index) = plan.naechster() {
+            lauf.operationen += 1;
+            if lauf.operationen > OPERATIONEN_MAX {
+                return Err(format!(
+                    "Mehr als {OPERATIONEN_MAX} Schritte in einem Lauf – Schleife zu groß?"
+                ));
+            }
+            if lauf.pfad.len() < 500 {
+                lauf.pfad.push(liste[index].id.clone());
+            }
+            let ausgang = match aktion_ausfuehren(lauf, tx, liste, kanten, index).await? {
+                Weiter::Normal => fluss::Ausgang::Weiter,
+                Weiter::Bedingung(true) => fluss::Ausgang::Ja,
+                Weiter::Bedingung(false) => fluss::Ausgang::Nein,
+                Weiter::Halt => fluss::Ausgang::Halt,
+                Weiter::Zweig(n) => fluss::Ausgang::Zweig(n),
+                Weiter::Fertig => fluss::Ausgang::Fertig,
+            };
+            plan.ergebnis(index, ausgang);
         }
-        lauf.pfad.push(liste[index].id.clone());
-        let ausgang = match aktion_ausfuehren(lauf, tx, liste, index).await? {
-            Weiter::Normal => fluss::Ausgang::Weiter,
-            Weiter::Bedingung(true) => fluss::Ausgang::Ja,
-            Weiter::Bedingung(false) => fluss::Ausgang::Nein,
-            Weiter::Halt => fluss::Ausgang::Halt,
-        };
-        plan.ergebnis(index, ausgang);
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 /// Wo es nach einer Pause (Warten, Verzögerung) weitergeht: mit Verbindungen
@@ -1401,6 +1732,10 @@ enum Weiter {
     /// Eine Bedingung („verzweigen“) – schon mit „nicht“ verrechnet.
     Bedingung(bool),
     Halt,
+    /// Zufallsweiche: dieser Weg.
+    Zweig(u8),
+    /// „Für jeden“ ist durch.
+    Fertig,
 }
 
 async fn bot_senden(
@@ -1408,6 +1743,17 @@ async fn bot_senden(
     tx: &mut PgConnection,
     body: String,
     antwort_auf: Option<Uuid>,
+) -> Result<Option<Uuid>, String> {
+    let metadata = json!({ "bot": lauf.bot.kennzeichen() });
+    bot_senden_mit(lauf, tx, body, antwort_auf, metadata).await
+}
+
+async fn bot_senden_mit(
+    lauf: &mut Lauf<'_>,
+    tx: &mut PgConnection,
+    body: String,
+    antwort_auf: Option<Uuid>,
+    metadata: Value,
 ) -> Result<Option<Uuid>, String> {
     let body = body.trim().to_string();
     if body.is_empty() {
@@ -1435,7 +1781,7 @@ async fn bot_senden(
             attachment_ids: Vec::new(),
             reply_to_id: antwort_auf,
             client_id: None,
-            metadata: json!({ "bot": lauf.bot.kennzeichen() }),
+            metadata,
             silent: false,
         },
     )
@@ -1503,6 +1849,7 @@ async fn aktion_ausfuehren(
     lauf: &mut Lauf<'_>,
     tx: &mut PgConnection,
     liste: &[Aktion],
+    kanten: &[Kante],
     index: usize,
 ) -> Result<Weiter, String> {
     let aktion = &liste[index];
@@ -1598,6 +1945,7 @@ async fn aktion_ausfuehren(
             dauer_minuten,
             zeitzone,
         } => {
+            lauf.teuer()?;
             let titel = lauf.rendern(titel);
             lauf.schritte.push(format!("Termin „{titel}“ angelegt"));
             if lauf.modus == Modus::Echt {
@@ -1615,6 +1963,7 @@ async fn aktion_ausfuehren(
             }
         }
         AktionArt::Erinnern { text, in_minuten } => {
+            lauf.teuer()?;
             let body = lauf.rendern(text);
             lauf.schritte
                 .push(format!("Erinnerung in {in_minuten} min vorgemerkt"));
@@ -1709,38 +2058,27 @@ async fn aktion_ausfuehren(
             name,
             wert,
             bereich,
+            ablauf,
         } => {
             let wert = lauf.rendern(wert);
-            let wo = lauf.bereich(*bereich);
-            lauf.schreiben(tx, &wo, name, &json!(wert)).await?;
-            match (bereich, lauf.ereignis.person) {
-                (Bereich::Person, Some(_)) => lauf.person_werte.insert(name.clone(), json!(wert)),
-                _ => lauf.chat_werte.insert(name.clone(), json!(wert)),
-            };
-            lauf.schritte.push(format!("„{name}“ gemerkt"));
+            let sekunden = ablauf.map(|a| u64::from(a.dauer) * a.einheit.sekunden());
+            lauf.setzen(tx, *bereich, name, json!(wert), sekunden)
+                .await?;
+            lauf.schritte.push(match sekunden {
+                Some(s) => format!("„{name}“ gemerkt (läuft nach {s} s ab)"),
+                None => format!("„{name}“ gemerkt"),
+            });
         }
         AktionArt::Zaehlen { name, um, bereich } => {
-            let person = matches!((bereich, lauf.ereignis.person), (Bereich::Person, Some(_)));
-            let karte = if person {
-                &lauf.person_werte
-            } else {
-                &lauf.chat_werte
-            };
-            let bisher = karte
-                .get(name)
+            let bisher = lauf
+                .wert(*bereich, name)
                 .and_then(|w| {
                     w.as_i64()
-                        .or_else(|| w.as_str().and_then(|s| s.parse().ok()))
+                        .or_else(|| w.as_str().and_then(|s| s.trim().parse().ok()))
                 })
                 .unwrap_or(0);
             let neu = bisher.saturating_add(*um);
-            let wo = lauf.bereich(*bereich);
-            lauf.schreiben(tx, &wo, name, &json!(neu)).await?;
-            if person {
-                lauf.person_werte.insert(name.clone(), json!(neu));
-            } else {
-                lauf.chat_werte.insert(name.clone(), json!(neu));
-            }
+            lauf.setzen(tx, *bereich, name, json!(neu), None).await?;
             lauf.werte.insert("ergebnis".into(), neu.to_string());
             lauf.schritte.push(format!("„{name}“ = {neu}"));
         }
@@ -1827,6 +2165,7 @@ async fn aktion_ausfuehren(
             lauf.schritte.push("Ausgaben zusammengefasst".into());
         }
         AktionArt::Http { url, text } => {
+            lauf.teuer()?;
             let body = text.as_deref().map(|t| lauf.rendern(t)).unwrap_or_default();
             if lauf.modus == Modus::Test {
                 lauf.schritte.push(format!("Würde {url} aufrufen"));
@@ -1842,6 +2181,7 @@ async fn aktion_ausfuehren(
             an,
             mitglieder,
         } => {
+            lauf.teuer()?;
             let betreff = lauf.rendern(betreff);
             let text = lauf.rendern(text);
             mail_senden(lauf, tx, &betreff, &text, *an, mitglieder).await?;
@@ -1880,6 +2220,218 @@ async fn aktion_ausfuehren(
                 .push(format!("Wartet {sekunden} s, dann geht es weiter"));
             return Ok(Weiter::Halt);
         }
+        AktionArt::Knoepfe {
+            text,
+            knoepfe,
+            einmal,
+        } => {
+            let body = lauf.rendern(text);
+            let beschriftungen: Vec<String> = knoepfe
+                .iter()
+                .map(|k| {
+                    lauf.rendern(k)
+                        .trim()
+                        .chars()
+                        .take(regeln::KNOPF_TEXT_MAX)
+                        .collect()
+                })
+                .collect();
+            let metadata = json!({
+                "bot": lauf.bot.kennzeichen(),
+                "botKnoepfe": { "knoepfe": beschriftungen, "einmal": einmal },
+            });
+            bot_senden_mit(lauf, tx, body, None, metadata).await?;
+            lauf.schritte
+                .push(format!("Nachricht mit {} Knöpfen gesendet", knoepfe.len()));
+        }
+        AktionArt::Rechnen {
+            a,
+            op,
+            b,
+            stellen,
+            variable,
+            bereich,
+        } => {
+            let x = lauf.operand(a)?;
+            let y = if op.zweistellig() {
+                lauf.operand(b)?
+            } else {
+                0.0
+            };
+            let (z, feste) = text::rechnen(*op, x, y, *stellen)?;
+            let ergebnis = text::zahl_text(z, feste);
+            if let Some(v) = variable {
+                lauf.setzen(tx, *bereich, v, json!(ergebnis), None).await?;
+            }
+            lauf.schritte.push(format!("Gerechnet: {ergebnis}"));
+            lauf.werte.insert("ergebnis".into(), ergebnis);
+        }
+        AktionArt::Abrufen {
+            url,
+            pfad,
+            variable,
+            bereich,
+        } => {
+            lauf.teuer()?;
+            let adresse = url_rendern(lauf, url);
+            let (status, wert) = abrufen(&adresse, pfad.as_deref()).await?;
+            lauf.setzen(tx, *bereich, variable, wert, None).await?;
+            lauf.werte.insert("ergebnis".into(), status.to_string());
+            lauf.schritte
+                .push(format!("Daten abgerufen ({status}) → „{variable}“"));
+        }
+        AktionArt::TextBearbeiten {
+            op,
+            text: vorlage,
+            variable,
+            bereich,
+            suche,
+            ersatz,
+            trenner,
+            von,
+            bis,
+        } => {
+            let eingabe = lauf.rendern(vorlage);
+            let suche = lauf.rendern(suche);
+            let ersatz = lauf.rendern(ersatz);
+            let ergebnis = if *op == regeln::TextArt::Anhaengen {
+                let alt = variable
+                    .as_deref()
+                    .and_then(|v| lauf.wert(*bereich, v))
+                    .map(wert_als_text)
+                    .unwrap_or_default();
+                let trenner = trenner.clone().unwrap_or_else(|| "\n".into());
+                text::TextErgebnis::Text(if alt.is_empty() {
+                    eingabe
+                } else {
+                    format!("{alt}{trenner}{eingabe}")
+                })
+            } else {
+                text::bearbeiten(
+                    *op,
+                    &eingabe,
+                    &suche,
+                    &ersatz,
+                    trenner.as_deref(),
+                    *von,
+                    *bis,
+                )
+            };
+            let (wert, anzeige) = match ergebnis {
+                text::TextErgebnis::Text(t) => (json!(t), t),
+                text::TextErgebnis::Liste(l) => {
+                    let n = l.len().to_string();
+                    lauf.werte.insert("anzahl".into(), n.clone());
+                    (json!(l), n)
+                }
+            };
+            if let Some(v) = variable {
+                lauf.setzen(tx, *bereich, v, wert, None).await?;
+            }
+            lauf.schritte.push("Text bearbeitet".into());
+            lauf.werte.insert("ergebnis".into(), anzeige);
+        }
+        AktionArt::Zaehler {
+            name,
+            zeitraum,
+            bereich,
+        } => {
+            let n = zaehler_stand(lauf, *bereich, name, *zeitraum) + 1;
+            let schluessel = zeitraum_schluessel(lauf, *zeitraum);
+            lauf.setzen(tx, *bereich, name, json!({ "z": schluessel, "n": n }), None)
+                .await?;
+            lauf.werte.insert("ergebnis".into(), n.to_string());
+            lauf.schritte
+                .push(format!("„{name}“: {n}. Mal im Zeitraum"));
+        }
+        AktionArt::Zufallsweiche { gewichte } => {
+            let summe: u32 = gewichte.iter().sum();
+            let mut wurf = rand::rng().random_range(0..summe.max(1));
+            let mut weg = 0usize;
+            for (i, g) in gewichte.iter().enumerate() {
+                if wurf < *g {
+                    weg = i;
+                    break;
+                }
+                wurf -= g;
+            }
+            lauf.schritte
+                .push(format!("Zufallsweiche: Weg {}", weg + 1));
+            return Ok(Weiter::Zweig(weg as u8));
+        }
+        AktionArt::FuerJeden {
+            quelle,
+            name,
+            trenner,
+            bereich,
+            teilablauf,
+            max,
+        } => {
+            let eintraege = eintraege_holen(
+                lauf,
+                tx,
+                *quelle,
+                name.as_deref(),
+                trenner.as_deref(),
+                *bereich,
+            )
+            .await?;
+            let grenze = max
+                .unwrap_or(regeln::DURCHGAENGE_MAX)
+                .min(regeln::DURCHGAENGE_MAX) as usize;
+            let gesamt = eintraege.len();
+            let teil = match teilablauf {
+                Some(t) => Some(teil_finden(lauf, t)?),
+                None => None,
+            };
+            let vorher = (
+                lauf.werte.get("eintrag").cloned(),
+                lauf.werte.get("nr").cloned(),
+                lauf.eintrag.take(),
+            );
+            lauf.werte
+                .insert("anzahl".into(), gesamt.min(grenze).to_string());
+            for (i, e) in eintraege.into_iter().take(grenze).enumerate() {
+                let text = e
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(String::from)
+                    .unwrap_or_else(|| wert_als_text(&e));
+                lauf.werte.insert("eintrag".into(), text);
+                lauf.werte.insert("nr".into(), (i + 1).to_string());
+                lauf.eintrag = Some(e);
+                fluss_lauf(
+                    lauf,
+                    tx,
+                    liste,
+                    kanten,
+                    Some(format!("aus:{}:jeder", liste[index].id)),
+                )
+                .await?;
+                if let Some(t) = &teil {
+                    teil_ausfuehren(lauf, tx, t).await?;
+                }
+            }
+            let (e, n, w) = vorher;
+            for (k, v) in [("eintrag", e), ("nr", n)] {
+                match v {
+                    Some(v) => lauf.werte.insert(k.into(), v),
+                    None => lauf.werte.remove(k),
+                };
+            }
+            lauf.eintrag = w;
+            lauf.schritte.push(if gesamt > grenze {
+                format!("Für jeden: {grenze} von {gesamt} Einträgen (Grenze)")
+            } else {
+                format!("Für jeden: {gesamt} Einträge")
+            });
+            return Ok(Weiter::Fertig);
+        }
+        AktionArt::Teilablauf { teilablauf } => {
+            let t = teil_finden(lauf, teilablauf)?;
+            lauf.schritte.push(format!("Teilablauf „{}“", t.name));
+            teil_ausfuehren(lauf, tx, &t).await?;
+        }
         AktionArt::Verzweigen {
             bedingung, nicht, ..
         } => {
@@ -1899,6 +2451,158 @@ async fn aktion_ausfuehren(
         }
     }
     Ok(Weiter::Normal)
+}
+
+/// Einen Teilablauf (geteilt, ohne Kopie der Kästchen) nach Kennung.
+fn teil_finden(lauf: &Lauf<'_>, id: &str) -> Result<TeilRef, String> {
+    let teile = lauf.teile.clone();
+    let i = teile
+        .iter()
+        .position(|t| t.id == id)
+        .ok_or_else(|| format!("Unbekannter Teilablauf „{id}“"))?;
+    Ok(TeilRef { teile, i })
+}
+
+/// Ein Teilablauf aus dem geteilten Regelwerk des Laufs.
+struct TeilRef {
+    teile: std::sync::Arc<Vec<Teilablauf>>,
+    i: usize,
+}
+
+impl std::ops::Deref for TeilRef {
+    type Target = Teilablauf;
+    fn deref(&self) -> &Teilablauf {
+        &self.teile[self.i]
+    }
+}
+
+/// Führt einen Teilablauf aus – höchstens [`regeln::TEIL_TIEFE`] tief, mit
+/// demselben Budget wie der ganze Lauf.
+async fn teil_ausfuehren(
+    lauf: &mut Lauf<'_>,
+    tx: &mut PgConnection,
+    t: &Teilablauf,
+) -> Result<(), String> {
+    if lauf.tiefe >= regeln::TEIL_TIEFE {
+        return Err(format!(
+            "Teilabläufe höchstens {} Ebenen tief",
+            regeln::TEIL_TIEFE
+        ));
+    }
+    lauf.tiefe += 1;
+    let ergebnis = fluss_lauf(lauf, tx, &t.aktionen, &t.kanten, None).await;
+    lauf.tiefe -= 1;
+    ergebnis
+}
+
+/// Die Einträge für „Für jeden“: Anmeldeliste, Variable (JSON-Liste oder
+/// Text mit Trenner) oder die Mitglieder des Chats.
+async fn eintraege_holen(
+    lauf: &Lauf<'_>,
+    tx: &mut PgConnection,
+    quelle: JedenQuelle,
+    name: Option<&str>,
+    trenner: Option<&str>,
+    bereich: Bereich,
+) -> Result<Vec<Value>, String> {
+    let name = name.unwrap_or_default();
+    Ok(match quelle {
+        JedenQuelle::Liste => lauf
+            .chat_werte
+            .get(name)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default(),
+        JedenQuelle::Variable => match lauf.wert(bereich, name) {
+            Some(Value::Array(l)) => l.clone(),
+            Some(w) => {
+                let trenner = trenner.filter(|t| !t.is_empty()).unwrap_or(",");
+                wert_als_text(w)
+                    .split(trenner)
+                    .map(str::trim)
+                    .filter(|t| !t.is_empty())
+                    .map(|t| json!(t))
+                    .collect()
+            }
+            None => Vec::new(),
+        },
+        JedenQuelle::Mitglieder => {
+            let zeilen: Vec<(Uuid, String)> = sqlx::query_as(
+                "select u.id, coalesce(nullif(cm.nickname, ''), u.display_name)
+                   from conversation_members cm join users u on u.id = cm.user_id
+                  where cm.conversation_id = $1
+                  order by 2 limit $2",
+            )
+            .bind(lauf.bot.conversation_id)
+            .bind(i64::from(regeln::DURCHGAENGE_MAX) + 1)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(text_fehler)?;
+            zeilen
+                .into_iter()
+                .map(|(id, name)| json!({ "id": id, "name": name }))
+                .collect()
+        }
+    })
+}
+
+/// Die Adresse von „Daten abrufen“ mit eingesetzten Platzhaltern – die
+/// eingesetzten Werte URL-kodiert, damit sie Pfad und Host nicht verändern.
+fn url_rendern(lauf: &Lauf<'_>, vorlage: &str) -> String {
+    let mut aus = String::new();
+    let mut rest = vorlage;
+    while let Some(a) = rest.find('{') {
+        let Some(e) = rest[a..].find('}') else {
+            break;
+        };
+        aus.push_str(&rest[..a]);
+        let roh = &rest[a..=a + e];
+        let wert = lauf.rendern(roh);
+        aus.extend(url::form_urlencoded::byte_serialize(wert.as_bytes()));
+        rest = &rest[a + e + 1..];
+    }
+    aus.push_str(rest);
+    aus
+}
+
+/// GET an eine freigegebene Adresse: das Feld `pfad` aus der JSON-Antwort
+/// (Listen und Objekte bleiben JSON) oder der Text (höchstens 2000 Zeichen).
+async fn abrufen(adresse: &str, pfad: Option<&str>) -> Result<(u16, Value), String> {
+    let url = url::Url::parse(adresse).map_err(|_| "Adresse ungültig".to_string())?;
+    if !http_erlaubt(&url, &http_freigabe()) {
+        return Err(format!(
+            "Ziel „{}“ ist nicht freigegeben (BOT_HTTP_FREIGABE)",
+            url.host_str().unwrap_or("?")
+        ));
+    }
+    let (status, bytes) = super::messages::linkvorschau::daten_holen(url)
+        .await
+        .map_err(|f| match f {
+            super::messages::linkvorschau::Fehler::Verboten(grund) => grund.to_string(),
+            super::messages::linkvorschau::Fehler::NichtErreichbar(grund) => grund,
+        })?;
+    let wert = match pfad.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) => {
+            let json: Value =
+                serde_json::from_slice(&bytes).map_err(|_| "Antwort ist kein JSON".to_string())?;
+            match text::json_pfad(&json, p) {
+                Some(Value::String(s)) => json!(s.chars().take(2000).collect::<String>()),
+                Some(Value::Array(l)) => Value::Array(
+                    l.iter()
+                        .take(regeln::DURCHGAENGE_MAX as usize)
+                        .cloned()
+                        .collect(),
+                ),
+                Some(w) => w.clone(),
+                None => json!(""),
+            }
+        }
+        None => json!(String::from_utf8_lossy(&bytes)
+            .chars()
+            .take(2000)
+            .collect::<String>()),
+    };
+    Ok((status, wert))
 }
 
 /// „E-Mail senden“: nur an Mitglieder des Chats mit BESTÄTIGTER Adresse, die

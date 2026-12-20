@@ -7,8 +7,8 @@
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Weekday};
 
 use super::regeln::{
-    uhrzeit_lesen, Ausloeser, FilterAktion, Mustermodus, Rhythmus, Schimpfwortfilter, Vergleich,
-    Wortfilter,
+    uhrzeit_lesen, Ausloeser, FilterAktion, Mustermodus, RechenArt, Rhythmus, Schimpfwortfilter,
+    TextArt, Vergleich, Wortfilter,
 };
 
 /* ---------- Vergleichen ---------------------------------------------------- */
@@ -328,6 +328,152 @@ pub fn json_feld(wert: &serde_json::Value, pfad: &str) -> Option<String> {
         _ => return None,
     };
     Some(text.chars().take(500).collect())
+}
+
+/// Ein Wert aus JSON über einen Pfad wie `a.b[0].c` (auch `a.b.0.c`).
+pub fn json_pfad<'a>(wert: &'a serde_json::Value, pfad: &str) -> Option<&'a serde_json::Value> {
+    let normal = pfad.replace('[', ".").replace(']', "");
+    let mut hier = wert;
+    for teil in normal.split('.').filter(|t| !t.is_empty()) {
+        hier = match hier {
+            serde_json::Value::Object(map) => map.get(teil)?,
+            serde_json::Value::Array(liste) => liste.get(teil.parse::<usize>().ok()?)?,
+            _ => return None,
+        };
+    }
+    Some(hier)
+}
+
+/* ---------- Rechnen und Text ---------------------------------------------- */
+
+/// Eine Zahl für Menschen: ganze Zahlen ohne Komma, sonst mit Dezimalkomma
+/// (höchstens 6 Stellen, ohne Nullen am Ende) – `stellen` erzwingt genau so
+/// viele Nachkommastellen.
+pub fn zahl_text(wert: f64, stellen: Option<u8>) -> String {
+    let wert = if wert == 0.0 { 0.0 } else { wert };
+    let text = match stellen {
+        Some(n) => format!("{wert:.*}", n as usize),
+        None if wert.fract() == 0.0 && wert.abs() < 1e15 => format!("{wert:.0}"),
+        None => {
+            let t = format!("{wert:.6}");
+            t.trim_end_matches('0').trim_end_matches('.').to_string()
+        }
+    };
+    text.replace('.', ",")
+}
+
+/// „Rechnen“: `b` nur, wo die Rechnung zwei Werte braucht.
+pub fn rechnen(op: RechenArt, a: f64, b: f64, stellen: u8) -> Result<(f64, Option<u8>), String> {
+    let ergebnis = match op {
+        RechenArt::Plus => a + b,
+        RechenArt::Minus => a - b,
+        RechenArt::Mal => a * b,
+        RechenArt::Geteilt | RechenArt::Rest if b == 0.0 => {
+            return Err("Rechnen: Division durch null".into())
+        }
+        RechenArt::Geteilt => a / b,
+        RechenArt::Rest => a % b,
+        RechenArt::Min => a.min(b),
+        RechenArt::Max => a.max(b),
+        RechenArt::Abs => a.abs(),
+        RechenArt::Runden => {
+            let f = 10f64.powi(i32::from(stellen.min(6)));
+            return Ok(((a * f).round() / f, Some(stellen.min(6))));
+        }
+    };
+    if !ergebnis.is_finite() || ergebnis.abs() > 1e15 {
+        return Err("Rechnen: Ergebnis zu groß".into());
+    }
+    Ok((ergebnis, None))
+}
+
+/// Ergebnis von „Text bearbeiten“: ein Text oder (beim Teilen) eine Liste.
+#[derive(Debug, PartialEq)]
+pub enum TextErgebnis {
+    Text(String),
+    Liste(Vec<String>),
+}
+
+/// Die erste Zahl im Text (`-3`, `2,5`, `1.75`) – leer, wenn keine.
+pub fn zahl_finden(text: &str) -> String {
+    let z: Vec<char> = text.chars().collect();
+    for i in 0..z.len() {
+        if !z[i].is_ascii_digit() {
+            continue;
+        }
+        let start = if i > 0 && z[i - 1] == '-' { i - 1 } else { i };
+        let mut ende = i;
+        while ende < z.len() && z[ende].is_ascii_digit() {
+            ende += 1;
+        }
+        if ende + 1 < z.len() && matches!(z[ende], ',' | '.') && z[ende + 1].is_ascii_digit() {
+            ende += 1;
+            while ende < z.len() && z[ende].is_ascii_digit() {
+                ende += 1;
+            }
+        }
+        return z[start..ende].iter().collect();
+    }
+    String::new()
+}
+
+/// „Text bearbeiten“ ohne „anhängen“ (das braucht den alten Wert).
+pub fn bearbeiten(
+    op: TextArt,
+    text: &str,
+    suche: &str,
+    ersatz: &str,
+    trenner: Option<&str>,
+    von: Option<u32>,
+    bis: Option<u32>,
+) -> TextErgebnis {
+    let t = |s: String| TextErgebnis::Text(s);
+    match op {
+        TextArt::Teilen => {
+            let trenner = trenner.filter(|t| !t.is_empty()).unwrap_or(",");
+            TextErgebnis::Liste(
+                text.split(trenner)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .take(super::regeln::DURCHGAENGE_MAX as usize)
+                    .map(String::from)
+                    .collect(),
+            )
+        }
+        TextArt::Ersetzen => t(if suche.is_empty() {
+            text.to_string()
+        } else {
+            text.replace(suche, ersatz)
+        }),
+        TextArt::Laenge => t(text.chars().count().to_string()),
+        TextArt::Gross => t(text.to_uppercase()),
+        TextArt::Klein => t(text.to_lowercase()),
+        TextArt::Wortanfang => {
+            let mut aus = String::new();
+            let mut anfang = true;
+            for c in text.chars() {
+                if anfang && c.is_alphanumeric() {
+                    aus.extend(c.to_uppercase());
+                } else {
+                    aus.push(c);
+                }
+                anfang = !c.is_alphanumeric();
+            }
+            t(aus)
+        }
+        TextArt::Trimmen => t(text.trim().to_string()),
+        TextArt::Teilstueck => {
+            let von = von.unwrap_or(1).max(1) as usize;
+            let bis = bis.map_or(usize::MAX, |b| b as usize);
+            t(text
+                .chars()
+                .skip(von - 1)
+                .take(bis.saturating_sub(von - 1))
+                .collect())
+        }
+        TextArt::Zahl => t(zahl_finden(text)),
+        TextArt::Anhaengen => t(text.to_string()),
+    }
 }
 
 /* ---------- Zeitplan ------------------------------------------------------- */
@@ -730,5 +876,47 @@ mod tests {
         assert!(!im_fenster(8 * 60, 20 * 60, 21 * 60));
         assert_eq!(euro(1250), "12,50 €");
         assert_eq!(euro(-5), "-0,05 €");
+    }
+
+    #[test]
+    fn rechnen_und_text_werkzeuge() {
+        use crate::services::bots::regeln::{RechenArt as R, TextArt as T};
+        assert_eq!(rechnen(R::Plus, 2.5, 1.0, 0), Ok((3.5, None)));
+        assert_eq!(zahl_text(3.5, None), "3,5");
+        assert_eq!(zahl_text(4.0, None), "4");
+        assert_eq!(rechnen(R::Runden, 2.345, 0.0, 2), Ok((2.35, Some(2))));
+        assert_eq!(zahl_text(2.5, Some(2)), "2,50");
+        assert!(rechnen(R::Geteilt, 1.0, 0.0, 0)
+            .unwrap_err()
+            .contains("null"));
+        assert!(rechnen(R::Rest, 1.0, 0.0, 0).is_err());
+        assert_eq!(rechnen(R::Rest, 7.0, 3.0, 0), Ok((1.0, None)));
+        assert_eq!(rechnen(R::Abs, -2.0, 0.0, 0), Ok((2.0, None)));
+        assert_eq!(rechnen(R::Max, 2.0, 9.0, 0), Ok((9.0, None)));
+        assert!(rechnen(R::Mal, 1e10, 1e10, 0).is_err());
+        assert_eq!(zahl_lesen("2,5"), Some(2.5));
+        let b = |op, t: &str| bearbeiten(op, t, "a", "o", Some(";"), Some(2), Some(4));
+        assert_eq!(
+            b(T::Teilen, "x; y;;z"),
+            TextErgebnis::Liste(vec!["x".into(), "y".into(), "z".into()])
+        );
+        assert_eq!(
+            b(T::Ersetzen, "banane"),
+            TextErgebnis::Text("bonone".into())
+        );
+        assert_eq!(b(T::Laenge, "Grüße"), TextErgebnis::Text("5".into()));
+        assert_eq!(
+            b(T::Wortanfang, "hallo welt-weit"),
+            TextErgebnis::Text("Hallo Welt-Weit".into())
+        );
+        assert_eq!(b(T::Teilstueck, "abcdef"), TextErgebnis::Text("bcd".into()));
+        assert_eq!(
+            b(T::Zahl, "Preis: -12,50 €"),
+            TextErgebnis::Text("-12,50".into())
+        );
+        assert_eq!(b(T::Zahl, "keine"), TextErgebnis::Text(String::new()));
+        let j = serde_json::json!({ "a": { "b": [ { "c": 7 } ] } });
+        assert_eq!(json_pfad(&j, "a.b[0].c"), Some(&serde_json::json!(7)));
+        assert_eq!(json_pfad(&j, "a.x"), None);
     }
 }

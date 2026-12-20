@@ -304,6 +304,55 @@ pub async fn json_senden(url: Url, daten: &serde_json::Value) -> Result<u16, Feh
     Ok(antwort.status().as_u16())
 }
 
+/// Höchstens so viel liest „Daten abrufen“ der Bots.
+pub const DATEN_MAX: usize = 256 * 1024;
+/// Zeitlimit für „Daten abrufen“.
+pub const DATEN_ZEITLIMIT: Duration = Duration::from_secs(5);
+
+/// GET für „Daten abrufen“ der Bots: derselbe Schutz wie oben (öffentliche
+/// Adressen, eigener Resolver, kein Proxy), **ohne** Umleitungen (sie
+/// führten an nicht freigegebene Ziele), höchstens [`DATEN_MAX`] Bytes in
+/// [`DATEN_ZEITLIMIT`]. Gibt den Status und die (gekürzten) Bytes zurück –
+/// auch bei einem Fehlerstatus, den der Bot selbst auswerten kann.
+pub async fn daten_holen(url: Url) -> Result<(u16, Vec<u8>), Fehler> {
+    adresse_pruefen(&url)?;
+    let client = client()?;
+    tokio::time::timeout(DATEN_ZEITLIMIT, async move {
+        let mut antwort = client
+            .get(url)
+            .header(
+                reqwest::header::ACCEPT,
+                "application/json, text/plain;q=0.9, */*;q=0.5",
+            )
+            .send()
+            .await
+            .map_err(|fehler| {
+                if format!("{fehler:?}").contains("keine öffentliche Adresse") {
+                    Fehler::Verboten("Adresse im internen Netz")
+                } else {
+                    Fehler::NichtErreichbar("Ziel nicht erreichbar".into())
+                }
+            })?;
+        let status = antwort.status().as_u16();
+        let mut bytes: Vec<u8> = Vec::new();
+        while let Some(stueck) = antwort
+            .chunk()
+            .await
+            .map_err(|_| Fehler::NichtErreichbar("Abbruch beim Lesen".into()))?
+        {
+            let rest = DATEN_MAX.saturating_sub(bytes.len());
+            if stueck.len() >= rest {
+                bytes.extend_from_slice(&stueck[..rest]);
+                break;
+            }
+            bytes.extend_from_slice(&stueck);
+        }
+        Ok((status, bytes))
+    })
+    .await
+    .map_err(|_| Fehler::NichtErreichbar("Zeitlimit (5 s)".into()))?
+}
+
 /* ---------- Der Scanner ---------------------------------------------------- */
 
 fn entitaeten(text: &str) -> String {

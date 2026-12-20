@@ -62,6 +62,16 @@ pub const LAGE_MAX: i32 = 20_000;
 pub const BETREFF_MAX: usize = 150;
 /// Höchstens so viele ausgewählte Empfänger bei „E-Mail senden“.
 pub const MAIL_MITGLIEDER_MAX: usize = 50;
+/// Auslöser je Regel (der erste plus weitere).
+pub const AUSLOESER_MAX: usize = 5;
+pub const TEILABLAEUFE_MAX: usize = 10;
+/// So tief dürfen Teilabläufe einander aufrufen.
+pub const TEIL_TIEFE: usize = 3;
+pub const KNOEPFE_MAX: usize = 8;
+pub const KNOPF_TEXT_MAX: usize = 40;
+pub const WEICHEN_MAX: usize = 8;
+/// Durchgänge eines „Für jeden Eintrag“.
+pub const DURCHGAENGE_MAX: u32 = 500;
 
 /// An wen „E-Mail senden“ geht – immer nur Mitglieder des Chats mit
 /// bestätigter Adresse, nie eine freie Adresse.
@@ -92,6 +102,9 @@ pub struct RegelLagen {
     pub ausloeser: Option<Lage>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bedingungen: Vec<Lage>,
+    /// Lage der weiteren Auslöser.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub weitere: Vec<Lage>,
 }
 
 fn wahr() -> bool {
@@ -120,6 +133,9 @@ pub struct BotRegeln {
     pub version: u32,
     #[serde(default)]
     pub regeln: Vec<Regel>,
+    /// Wiederverwendbare Abläufe ohne Auslöser.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub teilablaeufe: Vec<Teilablauf>,
     #[serde(default)]
     pub wortfilter: Vec<Wortfilter>,
     /// Die eingebaute Schimpfwortliste (DE/EN) – aus, wenn `None`.
@@ -136,6 +152,9 @@ pub struct Regel {
     #[serde(default = "wahr")]
     pub aktiv: bool,
     pub ausloeser: Ausloeser,
+    /// Weitere Auslöser – jeder startet dieselbe Regel.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub weitere_ausloeser: Vec<Ausloeser>,
     #[serde(default)]
     pub bedingungen: Vec<Bedingung>,
     #[serde(default)]
@@ -145,6 +164,37 @@ pub struct Regel {
     /// Ablauf mit Verbindungen – ist das Feld da, gelten nur diese Kanten.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kanten: Option<Vec<Kante>>,
+}
+
+impl Regel {
+    /// Alle Auslöser: der erste, dann die weiteren.
+    pub fn alle_ausloeser(&self) -> impl Iterator<Item = &Ausloeser> {
+        std::iter::once(&self.ausloeser).chain(self.weitere_ausloeser.iter())
+    }
+
+    /// Der (höchstens eine) zeitgesteuerte Auslöser.
+    pub fn zeit_ausloeser(&self) -> Option<&Ausloeser> {
+        self.alle_ausloeser().find(|a| a.zeitgesteuert())
+    }
+
+    /// Hört die Regel auf diese Art?
+    pub fn hoert_auf(&self, art: &str) -> bool {
+        self.alle_ausloeser().any(|a| a.art() == art)
+    }
+}
+
+/// Ein Ablauf ohne Auslöser – Start sind die Kanten von `@start`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Teilablauf {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub aktionen: Vec<Aktion>,
+    #[serde(default)]
+    pub kanten: Vec<Kante>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lagen: Option<RegelLagen>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -157,11 +207,44 @@ pub struct Kante {
     pub ausgang: Option<KantenAusgang>,
 }
 
+/// Benannter Ausgang: Bedingung `dann`/`sonst`, „Für jeden“ `jeder`/`fertig`,
+/// Zufallsweiche `w0` … `w7`.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
-#[serde(rename_all = "snake_case")]
+#[serde(try_from = "String", into = "String")]
 pub enum KantenAusgang {
     Dann,
     Sonst,
+    Jeder,
+    Fertig,
+    Zweig(u8),
+}
+
+impl TryFrom<String> for KantenAusgang {
+    type Error = String;
+    fn try_from(s: String) -> Result<Self, String> {
+        Ok(match s.as_str() {
+            "dann" => Self::Dann,
+            "sonst" => Self::Sonst,
+            "jeder" => Self::Jeder,
+            "fertig" => Self::Fertig,
+            _ => match s.strip_prefix('w').and_then(|n| n.parse::<u8>().ok()) {
+                Some(n) if (n as usize) < WEICHEN_MAX && s.len() == 2 => Self::Zweig(n),
+                _ => return Err(format!("Unbekannter Ausgang „{s}“")),
+            },
+        })
+    }
+}
+
+impl From<KantenAusgang> for String {
+    fn from(a: KantenAusgang) -> String {
+        match a {
+            KantenAusgang::Dann => "dann".into(),
+            KantenAusgang::Sonst => "sonst".into(),
+            KantenAusgang::Jeder => "jeder".into(),
+            KantenAusgang::Fertig => "fertig".into(),
+            KantenAusgang::Zweig(n) => format!("w{n}"),
+        }
+    }
 }
 
 /// Zusammenfluss bei mehreren Eingängen.
@@ -306,6 +389,12 @@ pub enum Ausloeser {
         anzahl: u32,
         sekunden: u32,
     },
+    /// Jemand drückt einen Knopf unter einer Nachricht dieses Bots (leer:
+    /// jeder Knopf).
+    Knopf {
+        #[serde(default)]
+        knopf: String,
+    },
 }
 
 impl Ausloeser {
@@ -326,6 +415,7 @@ impl Ausloeser {
             Self::Geburtstag { .. } => "geburtstag",
             Self::Webhook => "webhook",
             Self::Spam { .. } => "spam",
+            Self::Knopf { .. } => "knopf",
         }
     }
 
@@ -344,6 +434,76 @@ pub enum Bereich {
     #[default]
     Chat,
     Person,
+    /// Nur in diesem Lauf – wird nicht gespeichert.
+    Lauf,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Zeitraum {
+    Stunde,
+    Tag,
+    Woche,
+    Monat,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ZaehlerVergleich {
+    Mindestens,
+    Hoechstens,
+    Gleich,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RechenArt {
+    Plus,
+    Minus,
+    Mal,
+    Geteilt,
+    Rest,
+    Runden,
+    Min,
+    Max,
+    Abs,
+}
+
+impl RechenArt {
+    /// Braucht die Rechnung einen zweiten Wert?
+    pub fn zweistellig(self) -> bool {
+        !matches!(self, Self::Runden | Self::Abs)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TextArt {
+    Teilen,
+    Ersetzen,
+    Laenge,
+    Gross,
+    Klein,
+    Wortanfang,
+    Trimmen,
+    Teilstueck,
+    Zahl,
+    Anhaengen,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum JedenQuelle {
+    Liste,
+    Variable,
+    Mitglieder,
+}
+
+/// Wann ein gemerkter Wert verfällt.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Ablauf {
+    pub dauer: u32,
+    pub einheit: Zeiteinheit,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -401,6 +561,15 @@ pub enum Bedingung {
         bis: String,
         #[serde(default)]
         gross_klein: bool,
+    },
+    /// Wie oft „Zähler je Zeitraum“ im laufenden Zeitraum gezählt hat.
+    Zaehler {
+        name: String,
+        zeitraum: Zeitraum,
+        op: ZaehlerVergleich,
+        anzahl: u32,
+        #[serde(default)]
+        bereich: Bereich,
     },
 }
 
@@ -549,6 +718,8 @@ pub enum AktionArt {
         wert: String,
         #[serde(default)]
         bereich: Bereich,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ablauf: Option<Ablauf>,
     },
     Zaehlen {
         name: String,
@@ -597,6 +768,79 @@ pub enum AktionArt {
         dauer: u32,
         einheit: Zeiteinheit,
     },
+    /// Eine Nachricht mit Knöpfen darunter.
+    Knoepfe {
+        text: String,
+        knoepfe: Vec<String>,
+        /// Jede Person darf nur einmal drücken.
+        #[serde(default)]
+        einmal: bool,
+    },
+    Rechnen {
+        a: String,
+        op: RechenArt,
+        #[serde(default)]
+        b: String,
+        #[serde(default)]
+        stellen: u8,
+        #[serde(default)]
+        variable: Option<String>,
+        #[serde(default)]
+        bereich: Bereich,
+    },
+    /// GET an eine freigegebene Adresse, ein Feld (oder der Text) in eine Variable.
+    Abrufen {
+        url: String,
+        #[serde(default)]
+        pfad: Option<String>,
+        variable: String,
+        #[serde(default)]
+        bereich: Bereich,
+    },
+    TextBearbeiten {
+        op: TextArt,
+        text: String,
+        #[serde(default)]
+        variable: Option<String>,
+        #[serde(default)]
+        bereich: Bereich,
+        #[serde(default)]
+        suche: String,
+        #[serde(default)]
+        ersatz: String,
+        #[serde(default)]
+        trenner: Option<String>,
+        #[serde(default)]
+        von: Option<u32>,
+        #[serde(default)]
+        bis: Option<u32>,
+    },
+    /// Zählt je Zeitraum (Stunde, Tag, Woche, Monat) – `{ergebnis}` = Anzahl.
+    Zaehler {
+        name: String,
+        zeitraum: Zeitraum,
+        #[serde(default)]
+        bereich: Bereich,
+    },
+    Zufallsweiche {
+        gewichte: Vec<u32>,
+    },
+    FuerJeden {
+        quelle: JedenQuelle,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        trenner: Option<String>,
+        #[serde(default)]
+        bereich: Bereich,
+        #[serde(default)]
+        teilablauf: Option<String>,
+        #[serde(default)]
+        max: Option<u32>,
+    },
+    Teilablauf {
+        teilablauf: String,
+    },
     Verzweigen {
         bedingung: Bedingung,
         /// Ergebnis umdrehen.
@@ -617,7 +861,10 @@ impl AktionArt {
     /// Schickt die Aktion (wenigstens möglicherweise) eine Nachricht?
     pub fn sendet(&self) -> bool {
         match self {
-            Self::Senden { .. } | Self::Antworten { .. } | Self::Umfrage { .. } => true,
+            Self::Senden { .. }
+            | Self::Antworten { .. }
+            | Self::Umfrage { .. }
+            | Self::Knoepfe { .. } => true,
             Self::Warten { .. } => true,
             Self::Wuerfeln { text, .. } | Self::Zufall { text, .. } => text.is_some(),
             Self::Ausgaben { .. } => true,
@@ -799,6 +1046,13 @@ fn bedingung_pruefen(b: &Bedingung) -> Result<(), String> {
             }
             Ok(())
         }
+        Bedingung::Zaehler { name, anzahl, .. } => {
+            kennung("Zähler", name)?;
+            if *anzahl > 1_000_000 {
+                return Err("Zähler: höchstens 1000000".into());
+            }
+            Ok(())
+        }
     }
 }
 
@@ -868,6 +1122,7 @@ fn ausloeser_pruefen(a: &Ausloeser) -> Result<(), String> {
             uhrzeit("Uhrzeit", u)?;
             zeitzone(z)
         }
+        Ausloeser::Knopf { knopf } => laenge("Knopf", knopf.trim(), 0, KNOPF_TEXT_MAX),
         Ausloeser::Spam { anzahl, sekunden } => {
             if !(2..=100).contains(anzahl) || !(5..=600).contains(sekunden) {
                 return Err("Spam: 2 bis 100 Nachrichten in 5 bis 600 Sekunden".into());
@@ -944,10 +1199,156 @@ fn aktion_pruefen(a: &AktionArt) -> Result<(), String> {
             }
             Ok(())
         }
-        AktionArt::Merken { name, wert, .. } => {
+        AktionArt::Merken {
+            name, wert, ablauf, ..
+        } => {
             kennung("Variable", name)?;
+            if let Some(a) = ablauf {
+                let s = u64::from(a.dauer) * a.einheit.sekunden();
+                if !(60..=365 * 86_400).contains(&s) {
+                    return Err("Ablauf: 1 Minute bis 365 Tage".into());
+                }
+            }
             laenge("Wert", wert, 0, 500)
         }
+        AktionArt::Knoepfe { text, knoepfe, .. } => {
+            laenge("Text", text, 1, TEXT_MAX)?;
+            if knoepfe.len() < 2 {
+                return Err("Mindestens 2 Knöpfe".into());
+            }
+            if knoepfe.len() > KNOEPFE_MAX {
+                return Err(format!("Höchstens {KNOEPFE_MAX} Knöpfe"));
+            }
+            for k in knoepfe {
+                laenge("Knopf", k.trim(), 1, KNOPF_TEXT_MAX)?;
+            }
+            Ok(())
+        }
+        AktionArt::Rechnen {
+            a,
+            op,
+            b,
+            stellen,
+            variable,
+            ..
+        } => {
+            laenge("Wert", a.trim(), 1, 200)?;
+            laenge("Wert", b, 0, 200)?;
+            if op.zweistellig() && b.trim().is_empty() {
+                return Err("Rechnen: zweiten Wert angeben".into());
+            }
+            if *stellen > 6 {
+                return Err("Runden: 0 bis 6 Stellen".into());
+            }
+            if let Some(v) = variable {
+                kennung("Variable", v)?;
+            }
+            Ok(())
+        }
+        AktionArt::Abrufen {
+            url,
+            pfad,
+            variable,
+            ..
+        } => {
+            laenge("Adresse", url, 8, 500)?;
+            kennung("Variable", variable)?;
+            let host_ok = url
+                .split_once("://")
+                .map(|(schema, rest)| {
+                    matches!(schema, "http" | "https")
+                        && rest
+                            .split(['/', '?', '#'])
+                            .next()
+                            .is_some_and(|h| !h.is_empty() && !h.contains(['{', '}']))
+                })
+                .unwrap_or(false);
+            if !host_ok || url::Url::parse(url).is_err() {
+                return Err("Adresse: http(s)://… (der Host ohne Platzhalter)".into());
+            }
+            let pfad = pfad.as_deref().unwrap_or("");
+            laenge("Pfad", pfad, 0, 200)?;
+            if !pfad
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_.-[]".contains(c))
+            {
+                return Err("Pfad wie a.b[0].c".into());
+            }
+            Ok(())
+        }
+        AktionArt::TextBearbeiten {
+            op,
+            text,
+            variable,
+            suche,
+            ersatz,
+            trenner,
+            von,
+            bis,
+            ..
+        } => {
+            laenge("Text", text, 0, TEXT_MAX)?;
+            laenge("Suchtext", suche, 0, 200)?;
+            laenge("Ersatz", ersatz, 0, 200)?;
+            laenge("Trenner", trenner.as_deref().unwrap_or(""), 0, 20)?;
+            if let Some(v) = variable {
+                kennung("Variable", v)?;
+            }
+            if *op == TextArt::Ersetzen && suche.is_empty() {
+                return Err("Text ersetzen: Suchtext angeben".into());
+            }
+            if matches!(op, TextArt::Anhaengen | TextArt::Teilen) && variable.is_none() {
+                return Err("Text bearbeiten: Variable angeben".into());
+            }
+            let (v, b) = (von.unwrap_or(1), bis.unwrap_or(TEXT_MAX as u32));
+            if v == 0 || b == 0 || v as usize > TEXT_MAX || b as usize > TEXT_MAX {
+                return Err("Teilstück: 1 bis 2000".into());
+            }
+            if *op == TextArt::Teilstueck && v > b {
+                return Err("Teilstück: „von“ muss vor „bis“ liegen".into());
+            }
+            Ok(())
+        }
+        AktionArt::Zaehler { name, .. } => kennung("Zähler", name),
+        AktionArt::Zufallsweiche { gewichte } => {
+            if gewichte.len() < 2 {
+                return Err("Mindestens 2 Ausgänge".into());
+            }
+            if gewichte.len() > WEICHEN_MAX {
+                return Err(format!("Höchstens {WEICHEN_MAX} Ausgänge"));
+            }
+            if gewichte.iter().any(|g| !(1..=100).contains(g)) {
+                return Err("Gewicht 1 bis 100".into());
+            }
+            Ok(())
+        }
+        AktionArt::FuerJeden {
+            quelle,
+            name,
+            trenner,
+            teilablauf,
+            max,
+            ..
+        } => {
+            match (quelle, name) {
+                (JedenQuelle::Mitglieder, _) => {}
+                (JedenQuelle::Liste, None) => return Err("Für jeden: Liste angeben".into()),
+                (JedenQuelle::Variable, None) => return Err("Für jeden: Variable angeben".into()),
+                (_, Some(n)) => kennung("Name", n)?,
+            }
+            if let Some(n) = name {
+                kennung("Name", n)?;
+            }
+            laenge("Trenner", trenner.as_deref().unwrap_or(""), 0, 20)?;
+            if let Some(t) = teilablauf {
+                kennung("Teilablauf", t)?;
+            }
+            if max.is_some_and(|m| m == 0 || m > DURCHGAENGE_MAX) {
+                return Err(format!("Für jeden: höchstens {DURCHGAENGE_MAX} Durchgänge"));
+            }
+            Ok(())
+        }
+        AktionArt::Teilablauf { teilablauf } => kennung("Teilablauf", teilablauf),
         AktionArt::Zaehlen { name, um, .. } => {
             kennung("Variable", name)?;
             if um.abs() > 1_000_000 {
@@ -1038,7 +1439,15 @@ pub fn pruefen(r: &BotRegeln) -> Result<(), String> {
             return Err("Zwei Regeln mit derselben Kennung".into());
         }
         laenge("Name der Regel", &regel.name, 0, NAME_MAX)?;
-        ausloeser_pruefen(&regel.ausloeser)?;
+        if regel.weitere_ausloeser.len() >= AUSLOESER_MAX {
+            return Err(format!("Höchstens {AUSLOESER_MAX} Auslöser je Regel"));
+        }
+        for a in regel.alle_ausloeser() {
+            ausloeser_pruefen(a)?;
+        }
+        if regel.alle_ausloeser().filter(|a| a.zeitgesteuert()).count() > 1 {
+            return Err("Höchstens ein zeitgesteuerter Auslöser je Regel".into());
+        }
         if regel.bedingungen.len() > BEDINGUNGEN_MAX {
             return Err(format!("Höchstens {BEDINGUNGEN_MAX} Bedingungen je Regel"));
         }
@@ -1067,15 +1476,151 @@ pub fn pruefen(r: &BotRegeln) -> Result<(), String> {
         if regel.kanten.is_some() {
             super::fluss::pruefen(regel)?;
         } else {
+            if regel.aktionen.iter().any(|a| nur_mit_kanten(&a.art)) {
+                return Err("Zufallsweiche und „Für jeden“ gibt es nur im Knoten-Editor".into());
+            }
             alte_form_pruefen(regel, &ids)?;
         }
         if let Some(lagen) = &regel.lagen {
-            if lagen.bedingungen.len() > BEDINGUNGEN_MAX {
+            if lagen.bedingungen.len() > BEDINGUNGEN_MAX || lagen.weitere.len() > AUSLOESER_MAX {
                 return Err(format!("Höchstens {BEDINGUNGEN_MAX} Bedingungen je Regel"));
             }
-            for l in lagen.ausloeser.iter().chain(lagen.bedingungen.iter()) {
+            for l in lagen
+                .ausloeser
+                .iter()
+                .chain(lagen.bedingungen.iter())
+                .chain(lagen.weitere.iter())
+            {
                 lage_pruefen(l)?;
             }
+        }
+    }
+    teilablaeufe_pruefen(r)
+}
+
+fn nur_mit_kanten(a: &AktionArt) -> bool {
+    matches!(
+        a,
+        AktionArt::Zufallsweiche { .. } | AktionArt::FuerJeden { .. }
+    )
+}
+
+/// Welche Teilabläufe diese Kästchen aufrufen.
+pub fn aufrufe(aktionen: &[Aktion]) -> Vec<&str> {
+    aktionen
+        .iter()
+        .filter_map(|a| match &a.art {
+            AktionArt::Teilablauf { teilablauf } => Some(teilablauf.as_str()),
+            AktionArt::FuerJeden {
+                teilablauf: Some(t),
+                ..
+            } => Some(t.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Teilabläufe wie `teilablaeufePruefen`: Form, Verbindungen, keine Pausen,
+/// nur bekannte Aufrufe, keine Rekursion, höchstens [`TEIL_TIEFE`] Ebenen.
+fn teilablaeufe_pruefen(r: &BotRegeln) -> Result<(), String> {
+    use std::collections::{HashMap, HashSet};
+    if r.teilablaeufe.len() > TEILABLAEUFE_MAX {
+        return Err(format!("Höchstens {TEILABLAEUFE_MAX} Teilabläufe"));
+    }
+    let mut nach_id: HashMap<&str, &Teilablauf> = HashMap::new();
+    for t in &r.teilablaeufe {
+        kennung("Teilablauf", &t.id)?;
+        laenge("Name des Teilablaufs", t.name.trim(), 1, NAME_MAX)?;
+        if nach_id.insert(t.id.as_str(), t).is_some() {
+            return Err("Zwei Teilabläufe mit derselben Kennung".into());
+        }
+        if t.aktionen.is_empty() || t.aktionen.len() > AKTIONEN_MAX {
+            return Err(format!(
+                "Teilablauf „{}“: 1 bis {AKTIONEN_MAX} Kästchen",
+                t.name
+            ));
+        }
+        let mut ids = HashSet::new();
+        for a in &t.aktionen {
+            kennung("Aktion", &a.id)?;
+            if !ids.insert(a.id.as_str()) {
+                return Err("Zwei Aktionen mit derselben Kennung".into());
+            }
+            aktion_pruefen(&a.art)?;
+            if let Some(l) = &a.lage {
+                lage_pruefen(l)?;
+            }
+            if super::fluss::ist_pause(&a.art) {
+                return Err(format!(
+                    "Teilablauf „{}“: In Teilabläufen gibt es kein Warten und keine Verzögerung",
+                    t.name
+                ));
+            }
+        }
+        let regel = Regel {
+            id: t.id.clone(),
+            name: t.name.clone(),
+            aktiv: true,
+            ausloeser: Ausloeser::Webhook,
+            weitere_ausloeser: Vec::new(),
+            bedingungen: Vec::new(),
+            aktionen: t.aktionen.clone(),
+            lagen: None,
+            kanten: Some(t.kanten.clone()),
+        };
+        super::fluss::pruefen(&regel).map_err(|f| {
+            let f = f.replace("Der Auslöser ist", "Der Start ist");
+            format!("Teilablauf „{}“: {f}", t.name)
+        })?;
+    }
+    let listen = r
+        .regeln
+        .iter()
+        .map(|g| &g.aktionen)
+        .chain(r.teilablaeufe.iter().map(|t| &t.aktionen));
+    for liste in listen {
+        for id in aufrufe(liste) {
+            if !nach_id.contains_key(id) {
+                return Err(format!("Unbekannter Teilablauf „{id}“"));
+            }
+        }
+    }
+    fn tiefe<'a>(
+        id: &'a str,
+        nach_id: &HashMap<&'a str, &'a Teilablauf>,
+        merk: &mut HashMap<&'a str, usize>,
+        in_arbeit: &mut HashSet<&'a str>,
+    ) -> Result<usize, String> {
+        if let Some(&t) = merk.get(id) {
+            return Ok(t);
+        }
+        if !in_arbeit.insert(id) {
+            let name = nach_id.get(id).map_or(id, |t| t.name.as_str());
+            return Err(format!(
+                "Teilablauf „{name}“ ruft sich selbst auf (Rekursion)"
+            ));
+        }
+        let mut t = 1;
+        if let Some(teil) = nach_id.get(id) {
+            for z in aufrufe(&teil.aktionen) {
+                t = t.max(1 + tiefe(z, nach_id, merk, in_arbeit)?);
+            }
+        }
+        in_arbeit.remove(id);
+        merk.insert(id, t);
+        Ok(t)
+    }
+    let mut merk = HashMap::new();
+    let mut in_arbeit = HashSet::new();
+    for t in &r.teilablaeufe {
+        tiefe(&t.id, &nach_id, &mut merk, &mut in_arbeit)?;
+    }
+    for t in &r.teilablaeufe {
+        if merk.get(t.id.as_str()).copied().unwrap_or(1) > TEIL_TIEFE {
+            return Err(format!(
+                "Teilabläufe höchstens {TEIL_TIEFE} Ebenen tief verschachteln („{}“)",
+                t.name
+            ));
         }
     }
     Ok(())
@@ -1112,7 +1657,7 @@ pub fn arten(r: &BotRegeln) -> Vec<String> {
         .regeln
         .iter()
         .filter(|regel| regel.aktiv)
-        .map(|regel| regel.ausloeser.art().to_string())
+        .flat_map(|regel| regel.alle_ausloeser().map(|a| a.art().to_string()))
         .collect();
     if !r.wortfilter.is_empty() || r.schimpfwoerter.is_some() {
         arten.push("wortfilter".into());
@@ -1137,16 +1682,25 @@ pub fn zeitzonen(r: &BotRegeln) -> Vec<String> {
         _ => {}
     };
     for regel in &r.regeln {
-        match &regel.ausloeser {
-            Ausloeser::Zeitplan { zeitzone, .. }
-            | Ausloeser::Monatsende { zeitzone, .. }
-            | Ausloeser::Geburtstag { zeitzone, .. } => dazu(zeitzone),
-            _ => {}
+        for a in regel.alle_ausloeser() {
+            match a {
+                Ausloeser::Zeitplan { zeitzone, .. }
+                | Ausloeser::Monatsende { zeitzone, .. }
+                | Ausloeser::Geburtstag { zeitzone, .. } => dazu(zeitzone),
+                _ => {}
+            }
         }
         for b in &regel.bedingungen {
             bedingung(b, &mut dazu);
         }
-        for a in &regel.aktionen {
+    }
+    let aktionen = r
+        .regeln
+        .iter()
+        .flat_map(|g| g.aktionen.iter())
+        .chain(r.teilablaeufe.iter().flat_map(|t| t.aktionen.iter()));
+    {
+        for a in aktionen {
             match &a.art {
                 AktionArt::Termin { zeitzone, .. } => dazu(zeitzone),
                 AktionArt::Verzweigen { bedingung: b, .. } => bedingung(b, &mut dazu),
@@ -1157,13 +1711,15 @@ pub fn zeitzonen(r: &BotRegeln) -> Vec<String> {
     aus
 }
 
-/// Alle Adressen der Aktion „Webhook aufrufen“.
+/// Alle Adressen von „Webhook aufrufen“ und „Daten abrufen“ (auch in
+/// Teilabläufen) – für die Prüfung gegen `BOT_HTTP_FREIGABE`.
 pub fn http_ziele(r: &BotRegeln) -> Vec<String> {
     r.regeln
         .iter()
         .flat_map(|regel| regel.aktionen.iter())
+        .chain(r.teilablaeufe.iter().flat_map(|t| t.aktionen.iter()))
         .filter_map(|a| match &a.art {
-            AktionArt::Http { url, .. } => Some(url.clone()),
+            AktionArt::Http { url, .. } | AktionArt::Abrufen { url, .. } => Some(url.clone()),
             _ => None,
         })
         .collect()
@@ -1321,5 +1877,84 @@ mod tests {
         assert_eq!(uhrzeit_lesen("18:05"), Some(18 * 60 + 5));
         assert_eq!(uhrzeit_lesen("24:00"), None);
         assert_eq!(uhrzeit_lesen("8:00"), None);
+    }
+
+    #[test]
+    fn mehrere_ausloeser_und_teilablaeufe() {
+        let werk = |regel: serde_json::Value, teile: serde_json::Value| -> Result<(), String> {
+            let w: BotRegeln = serde_json::from_value(
+                json!({ "version": 1, "regeln": [regel], "teilablaeufe": teile }),
+            )
+            .map_err(|e| e.to_string())?;
+            pruefen(&w)
+        };
+        let t = |id: &str, ruft: Option<&str>| match ruft {
+            Some(z) => {
+                json!({ "id": id, "name": id, "aktionen": [{ "id": "x", "art": "teilablauf", "teilablauf": z }],
+                               "kanten": [{ "von": "@start", "nach": "x" }] })
+            }
+            None => {
+                json!({ "id": id, "name": id, "aktionen": [{ "id": "x", "art": "senden", "text": "hi" }],
+                            "kanten": [{ "von": "@start", "nach": "x" }] })
+            }
+        };
+        let regel = json!({ "id": "r1", "ausloeser": { "art": "befehl", "befehl": "a" },
+            "weitereAusloeser": [{ "art": "knopf", "knopf": "Los" }, { "art": "zeitplan", "rhythmus": "taeglich", "uhrzeit": "08:00" }],
+            "aktionen": [{ "id": "a1", "art": "teilablauf", "teilablauf": "t1" }] });
+        assert_eq!(
+            werk(regel.clone(), json!([t("t1", Some("t2")), t("t2", None)])),
+            Ok(())
+        );
+        let w: BotRegeln = serde_json::from_value(json!({ "version": 1, "regeln": [regel.clone()],
+            "teilablaeufe": [t("t1", None)] }))
+        .unwrap();
+        assert_eq!(arten(&w), vec!["befehl", "knopf", "zeitplan"]);
+        assert!(w.regeln[0].zeit_ausloeser().is_some());
+        assert!(werk(regel.clone(), json!([]))
+            .unwrap_err()
+            .contains("Unbekannter Teilablauf"));
+        assert!(werk(
+            regel.clone(),
+            json!([t("t1", Some("t2")), t("t2", Some("t1"))])
+        )
+        .unwrap_err()
+        .contains("Rekursion"));
+        assert!(werk(regel.clone(), json!([t("t1", Some("t1"))]))
+            .unwrap_err()
+            .contains("Rekursion"));
+        assert!(werk(
+            regel.clone(),
+            json!([
+                t("t1", Some("t2")),
+                t("t2", Some("t3")),
+                t("t3", Some("t4")),
+                t("t4", None)
+            ])
+        )
+        .unwrap_err()
+        .contains("3 Ebenen"));
+        let mut zwei_uhren = regel.clone();
+        zwei_uhren["ausloeser"] = json!({ "art": "monatsende", "uhrzeit": "20:00" });
+        assert!(werk(zwei_uhren, json!([t("t1", None)]))
+            .unwrap_err()
+            .contains("zeitgesteuerter"));
+        let mut viele = regel.clone();
+        viele["weitereAusloeser"] = json!([{ "art": "webhook" }, { "art": "webhook" }, { "art": "webhook" }, { "art": "webhook" }, { "art": "webhook" }]);
+        assert!(werk(viele, json!([t("t1", None)]))
+            .unwrap_err()
+            .contains("5 Auslöser"));
+        // Ausgänge der Kanten runden als Text.
+        let k: Kante =
+            serde_json::from_value(json!({ "von": "w", "nach": "a", "ausgang": "w3" })).unwrap();
+        assert_eq!(k.ausgang, Some(KantenAusgang::Zweig(3)));
+        assert_eq!(serde_json::to_value(&k).unwrap()["ausgang"], "w3");
+        assert!(serde_json::from_value::<Kante>(
+            json!({ "von": "w", "nach": "a", "ausgang": "w9" })
+        )
+        .is_err());
+        // Alte Form ohne Kanten kennt keine Weiche.
+        let alt = json!({ "id": "r1", "ausloeser": { "art": "befehl", "befehl": "a" },
+            "aktionen": [{ "id": "w", "art": "zufallsweiche", "gewichte": [1, 1] }] });
+        assert!(werk(alt, json!([])).unwrap_err().contains("Knoten-Editor"));
     }
 }

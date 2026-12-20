@@ -19,13 +19,93 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use super::regeln::{AktionArt, Eingang, Kante, KantenAusgang, Regel, KANTEN_MAX, START};
+use super::regeln::{Aktion, AktionArt, Eingang, Kante, KantenAusgang, Regel, KANTEN_MAX, START};
 
 pub const KREIS: &str = "Endlosschleife: Dieser Kreis braucht ein „Fragen und auf Antwort warten“";
 pub const ZUSAMMENFLUSS: &str = "„Alle“-Zusammenfluss nach Warten oder Verzögerung: Alle Eingänge müssen hinter demselben Warten liegen – sonst auf „mindestens eine“ stellen";
 
+pub const SCHLEIFE_PAUSE: &str = "In einer Schleife gibt es kein Warten und keine Verzögerung";
+pub const SCHLEIFE_AUSSEN: &str =
+    "Ein Kästchen in der Schleife hat einen Eingang von außerhalb der Schleife";
+pub const SCHLEIFE_LEER: &str =
+    "„Für jeden“ braucht Kästchen am Ausgang „je Eintrag“ oder einen Teilablauf";
+
 pub fn ist_pause(a: &AktionArt) -> bool {
     matches!(a, AktionArt::Warten { .. } | AktionArt::Verzoegern { .. })
+}
+
+/// Darf eine Kante mit diesem Ausgang an diesem Kästchen hängen?
+fn ausgang_passt(quelle: Option<&AktionArt>, ausgang: Option<KantenAusgang>) -> bool {
+    match (quelle, ausgang) {
+        (Some(AktionArt::Verzweigen { .. }), Some(a)) => {
+            matches!(a, KantenAusgang::Dann | KantenAusgang::Sonst)
+        }
+        (Some(AktionArt::FuerJeden { .. }), Some(a)) => {
+            matches!(a, KantenAusgang::Jeder | KantenAusgang::Fertig)
+        }
+        (Some(AktionArt::Zufallsweiche { gewichte }), Some(KantenAusgang::Zweig(n))) => {
+            (n as usize) < gewichte.len()
+        }
+        (
+            Some(
+                AktionArt::Verzweigen { .. }
+                | AktionArt::FuerJeden { .. }
+                | AktionArt::Zufallsweiche { .. },
+            ),
+            _,
+        ) => false,
+        (_, a) => a.is_none(),
+    }
+}
+
+/// Der Rumpf einer Schleife: alles, was vom Ausgang `jeder` erreichbar ist.
+pub fn schleifen_rumpf<'a>(kanten: &'a [Kante], id: &str) -> HashSet<&'a str> {
+    let mut rumpf = HashSet::new();
+    let mut offen: Vec<&str> = kanten
+        .iter()
+        .filter(|k| k.von == id && k.ausgang == Some(KantenAusgang::Jeder))
+        .map(|k| k.nach.as_str())
+        .collect();
+    while let Some(v) = offen.pop() {
+        if rumpf.insert(v) {
+            offen.extend(
+                kanten
+                    .iter()
+                    .filter(|k| k.von == v)
+                    .map(|k| k.nach.as_str()),
+            );
+        }
+    }
+    rumpf
+}
+
+fn schleifen_pruefen(aktionen: &[Aktion], kanten: &[Kante]) -> Result<(), String> {
+    for l in aktionen {
+        let AktionArt::FuerJeden { teilablauf, .. } = &l.art else {
+            continue;
+        };
+        let rumpf = schleifen_rumpf(kanten, &l.id);
+        if rumpf.is_empty() && teilablauf.is_none() {
+            return Err(SCHLEIFE_LEER.into());
+        }
+        if rumpf.contains(l.id.as_str()) {
+            continue;
+        }
+        if aktionen
+            .iter()
+            .any(|a| rumpf.contains(a.id.as_str()) && ist_pause(&a.art))
+        {
+            return Err(SCHLEIFE_PAUSE.into());
+        }
+        for k in kanten.iter().filter(|k| rumpf.contains(k.nach.as_str())) {
+            let innen = rumpf.contains(k.von.as_str())
+                || (k.von == l.id && k.ausgang == Some(KantenAusgang::Jeder));
+            if !innen {
+                return Err(SCHLEIFE_AUSSEN.into());
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Prüft die Verbindungen (wie `flussPruefen`). Die erste Meldung zählt.
@@ -48,8 +128,7 @@ pub fn pruefen(regel: &Regel) -> Result<(), String> {
         if (k.von != START && quelle.is_none()) || !nach_id.contains_key(k.nach.as_str()) {
             return Err("Eine Verbindung zeigt auf ein unbekanntes Kästchen".into());
         }
-        let bedingung = matches!(quelle, Some(AktionArt::Verzweigen { .. }));
-        if bedingung != k.ausgang.is_some() {
+        if !ausgang_passt(quelle.copied(), k.ausgang) {
             return Err("Verbindung mit falschem Ausgang".into());
         }
         if k.von == k.nach && !matches!(quelle, Some(AktionArt::Warten { .. })) {
@@ -65,6 +144,7 @@ pub fn pruefen(regel: &Regel) -> Result<(), String> {
     if !kreis_knoten(regel).is_empty() {
         return Err(KREIS.into());
     }
+    schleifen_pruefen(&regel.aktionen, kanten)?;
     if !zusammenfluss_fehler(regel).is_empty() {
         return Err(ZUSAMMENFLUSS.into());
     }
@@ -196,6 +276,10 @@ pub enum Ausgang {
     Nein,
     /// Warten/Verzögerung: der Zweig endet in diesem Lauf.
     Halt,
+    /// Zufallsweiche: dieser Weg.
+    Zweig(u8),
+    /// „Für jeden“ ist durch.
+    Fertig,
 }
 
 struct PlanKante {
@@ -207,7 +291,7 @@ struct PlanKante {
 
 /// Plant einen Lauf Schritt für Schritt (wie `FlussPlan`).
 pub struct Plan<'a> {
-    regel: &'a Regel,
+    aktionen: &'a [Aktion],
     index: HashMap<&'a str, usize>,
     kanten: Vec<PlanKante>,
     drin: HashSet<usize>,
@@ -219,16 +303,22 @@ impl<'a> Plan<'a> {
     /// `start`: `None` vom Auslöser, `nach:<id>` hinter einer Pause weiter,
     /// `<id>` bei diesem Kästchen beginnen, leer: nichts mehr zu tun.
     pub fn neu(regel: &'a Regel, start: Option<&str>) -> Self {
-        let aktionen = &regel.aktionen;
+        Self::mit(
+            &regel.aktionen,
+            regel.kanten.as_deref().unwrap_or_default(),
+            start,
+        )
+    }
+
+    /// Wie [`Plan::neu`], für beliebige Kästchen (Teilabläufe). Dazu der
+    /// Start `aus:<id>:<ausgang>`: nur dieser Ausgang (Rumpf einer Schleife).
+    pub fn mit(aktionen: &'a [Aktion], kanten: &[Kante], start: Option<&str>) -> Self {
         let index: HashMap<&str, usize> = aktionen
             .iter()
             .enumerate()
             .map(|(i, a)| (a.id.as_str(), i))
             .collect();
-        let mut kanten: Vec<PlanKante> = regel
-            .kanten
-            .as_deref()
-            .unwrap_or_default()
+        let mut kanten: Vec<PlanKante> = kanten
             .iter()
             .filter(|k| k.von == START || index.contains_key(k.von.as_str()))
             .filter_map(|k| {
@@ -245,6 +335,16 @@ impl<'a> Plan<'a> {
             Some(s) if s.starts_with("nach:") => {
                 let von = &s[5..];
                 kanten.iter_mut().for_each(|k| k.gefeuert = k.von == von);
+            }
+            Some(s) if s.starts_with("aus:") => {
+                let mut teile = s[4..].splitn(2, ':');
+                let von = teile.next().unwrap_or_default();
+                let ausgang = teile
+                    .next()
+                    .and_then(|a| KantenAusgang::try_from(a.to_string()).ok());
+                kanten
+                    .iter_mut()
+                    .for_each(|k| k.gefeuert = k.von == von && k.ausgang == ausgang);
             }
             Some(s) => {
                 if let Some(&i) = index.get(s) {
@@ -298,7 +398,7 @@ impl<'a> Plan<'a> {
             }
         }
         Self {
-            regel,
+            aktionen,
             index,
             kanten,
             drin,
@@ -325,7 +425,7 @@ impl<'a> Plan<'a> {
                     an += 1;
                 }
             }
-            let laeuft = if self.regel.aktionen[v].eingang == Some(Eingang::Eine) {
+            let laeuft = if self.aktionen[v].eingang == Some(Eingang::Eine) {
                 an > 0
             } else {
                 ein > 0 && an == ein
@@ -341,17 +441,15 @@ impl<'a> Plan<'a> {
         if e == Ausgang::Halt {
             return;
         }
-        let a = &self.regel.aktionen[v];
-        let bedingung = matches!(a.art, AktionArt::Verzweigen { .. });
+        let a = &self.aktionen[v];
         for k in self.kanten.iter_mut().filter(|k| k.von == a.id) {
-            let feuert = if bedingung {
-                matches!(
-                    (k.ausgang, e),
-                    (Some(KantenAusgang::Dann), Ausgang::Ja)
-                        | (Some(KantenAusgang::Sonst), Ausgang::Nein)
-                )
-            } else {
-                e == Ausgang::Weiter
+            let feuert = match (k.ausgang, e) {
+                (Some(KantenAusgang::Dann), Ausgang::Ja)
+                | (Some(KantenAusgang::Sonst), Ausgang::Nein)
+                | (Some(KantenAusgang::Fertig), Ausgang::Fertig) => true,
+                (Some(KantenAusgang::Zweig(n)), Ausgang::Zweig(m)) => n == m,
+                (None, Ausgang::Weiter) => true,
+                _ => false,
             };
             if feuert {
                 k.gefeuert = true;
@@ -537,5 +635,86 @@ mod tests {
             json!([{ "von": "@start", "nach": "d" }]),
         ));
         assert!(e.unwrap_err().contains("10 Sekunden"));
+    }
+
+    #[test]
+    fn schleife_weiche_und_rumpf_pruefung() {
+        let r = regel(json!({
+            "id": "r1", "ausloeser": { "art": "befehl", "befehl": "x" },
+            "aktionen": [
+                { "id": "l", "art": "fuer_jeden", "quelle": "mitglieder" },
+                { "id": "a", "art": "senden", "text": "{eintrag}" },
+                { "id": "w", "art": "zufallsweiche", "gewichte": [1, 3] },
+                { "id": "z", "art": "senden", "text": "fertig" }
+            ],
+            "kanten": [
+                { "von": "@start", "nach": "l" },
+                { "von": "l", "ausgang": "jeder", "nach": "a" },
+                { "von": "l", "ausgang": "fertig", "nach": "w" },
+                { "von": "w", "ausgang": "w1", "nach": "z" }
+            ]
+        }));
+        // Im äusseren Lauf läuft der Rumpf nicht – erst über `aus:l:jeder`.
+        let mut plan = Plan::neu(&r, None);
+        let l = plan.naechster().unwrap();
+        assert_eq!(r.aktionen[l].id, "l");
+        let mut rumpf = Plan::neu(&r, Some("aus:l:jeder"));
+        assert_eq!(
+            rumpf.naechster().map(|i| r.aktionen[i].id.as_str()),
+            Some("a")
+        );
+        rumpf.ergebnis(1, Ausgang::Weiter);
+        assert_eq!(rumpf.naechster(), None);
+        plan.ergebnis(l, Ausgang::Fertig);
+        let w = plan.naechster().unwrap();
+        assert_eq!(r.aktionen[w].id, "w");
+        plan.ergebnis(w, Ausgang::Zweig(1));
+        assert_eq!(
+            plan.naechster().map(|i| r.aktionen[i].id.as_str()),
+            Some("z")
+        );
+
+        let mit = |kanten: serde_json::Value, extra: serde_json::Value| {
+            let mut aktionen = vec![
+                json!({ "id": "l", "art": "fuer_jeden", "quelle": "mitglieder" }),
+                json!({ "id": "a", "art": "senden", "text": "x" }),
+                json!({ "id": "z", "art": "senden", "text": "y" }),
+            ];
+            if !extra.is_null() {
+                aktionen.push(extra);
+            }
+            pruefe(
+                json!({ "id": "r1", "ausloeser": { "art": "befehl", "befehl": "x" },
+                           "aktionen": aktionen, "kanten": kanten }),
+            )
+        };
+        let basis = json!([{ "von": "@start", "nach": "l" }, { "von": "l", "ausgang": "jeder", "nach": "a" },
+                           { "von": "l", "ausgang": "fertig", "nach": "z" }]);
+        assert_eq!(mit(basis.clone(), serde_json::Value::Null), Ok(()));
+        let mut aussen = basis.as_array().unwrap().clone();
+        aussen.push(json!({ "von": "z", "nach": "a" }));
+        assert_eq!(
+            mit(json!(aussen), serde_json::Value::Null),
+            Err(SCHLEIFE_AUSSEN.into())
+        );
+        let mut pause = basis.as_array().unwrap().clone();
+        pause.push(json!({ "von": "a", "nach": "v" }));
+        assert_eq!(
+            mit(
+                json!(pause),
+                json!({ "id": "v", "art": "verzoegern", "dauer": 1, "einheit": "minuten" })
+            ),
+            Err(SCHLEIFE_PAUSE.into())
+        );
+        let leer = json!([{ "von": "@start", "nach": "l" }, { "von": "l", "ausgang": "fertig", "nach": "z" },
+                          { "von": "l", "ausgang": "fertig", "nach": "a" }]);
+        assert_eq!(
+            mit(leer, serde_json::Value::Null),
+            Err(SCHLEIFE_LEER.into())
+        );
+        let falsch = json!([{ "von": "@start", "nach": "l" }, { "von": "l", "ausgang": "dann", "nach": "a" }]);
+        assert!(mit(falsch, serde_json::Value::Null)
+            .unwrap_err()
+            .contains("falschem Ausgang"));
     }
 }

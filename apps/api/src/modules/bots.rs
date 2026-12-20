@@ -45,6 +45,7 @@ pub fn router() -> Router<AppState> {
         .route("/bots/{id}/kopieren", post(kopieren))
         .route("/bots/{id}/laeufe", get(laeufe))
         .route("/bot-webhook/{id}/{geheimnis}", post(webhook))
+        .route("/messages/{id}/bot-knopf", post(knopf))
 }
 
 #[derive(Debug, Serialize)]
@@ -524,5 +525,78 @@ async fn webhook(
     Ok((
         StatusCode::ACCEPTED,
         Json(serde_json::json!({ "ausgefuehrt": zahl })),
+    ))
+}
+
+/// Knöpfe je Person: 30 pro Minute (über alle Nachrichten).
+const KNOPF_RATE: Regel = Regel::neu(30, std::time::Duration::from_secs(60));
+
+#[derive(Debug, Deserialize)]
+struct KnopfEingabe {
+    knopf: usize,
+}
+
+/// `POST /messages/{id}/bot-knopf` – ein Knopf unter einer Bot-Nachricht.
+/// Nur Mitglieder des Chats; bei „nur einmal je Person“ zählt der erste
+/// Druck (danach 409).
+async fn knopf(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(eingabe): Json<KnopfEingabe>,
+) -> AppResult<Json<Value>> {
+    let zeile: Option<(Uuid, Option<Uuid>, Value)> = sqlx::query_as(
+        "select conversation_id, bot_id, metadata from messages where id = $1 and deleted_at is null",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some((chat, bot_id, metadata)) = zeile else {
+        return Err(AppError::not_found("Nachricht nicht gefunden"));
+    };
+    // Wer nicht im Chat ist, erfährt nicht einmal, dass es die Nachricht gibt.
+    assert_membership(&state.pool, chat, user.id())
+        .await
+        .map_err(|_| AppError::not_found("Nachricht nicht gefunden"))?;
+    if !state
+        .drossel
+        .erlaubt(&format!("bot-knopf:{}", user.id()), KNOPF_RATE)
+    {
+        return Err(AppError::too_many(
+            "Zu viele Knopfdrücke – bitte kurz warten.",
+        ));
+    }
+    let knoepfe = &metadata["botKnoepfe"];
+    let (Some(bot_id), Some(beschriftung)) = (
+        bot_id,
+        knoepfe["knoepfe"]
+            .get(eingabe.knopf)
+            .and_then(Value::as_str)
+            .map(String::from),
+    ) else {
+        return Err(AppError::bad_request("Diesen Knopf gibt es nicht"));
+    };
+    if knoepfe["einmal"].as_bool() == Some(true) {
+        let neu = sqlx::query(
+            "insert into bot_knopf_klicks (message_id, user_id, knopf) values ($1, $2, $3)
+             on conflict do nothing",
+        )
+        .bind(id)
+        .bind(user.id())
+        .bind(eingabe.knopf as i32)
+        .execute(&state.pool)
+        .await?
+        .rows_affected();
+        if neu == 0 {
+            return Err(AppError::conflict("Du hast hier schon gewählt."));
+        }
+    }
+    let bot = bots::bot_laden(&state.pool, bot_id).await?;
+    if !bot.aktiv {
+        return Err(AppError::conflict("Der Bot ist pausiert."));
+    }
+    let laeufe = bots::knopf_gedrueckt(&state, &bot, id, user.id(), &beschriftung).await?;
+    Ok(Json(
+        serde_json::json!({ "knopf": beschriftung, "laeufe": laeufe }),
     ))
 }

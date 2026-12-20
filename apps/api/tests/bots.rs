@@ -1356,3 +1356,387 @@ async fn bot_in_anderen_chat_kopieren() {
         "{status}"
     );
 }
+
+/* ---------- Bots freier: Knöpfe, Schleifen, Rechnen, Abrufen, Teilabläufe --- */
+
+/// Ein Regelwerk mit einer Regel (Ablauf mit Verbindungen, nacheinander).
+fn fluss(befehl: &str, aktionen: Value) -> Value {
+    let liste = aktionen.as_array().unwrap();
+    let mut kanten = vec![json!({ "von": "@start", "nach": liste[0]["id"] })];
+    for paar in liste.windows(2) {
+        kanten.push(json!({ "von": paar[0]["id"], "nach": paar[1]["id"] }));
+    }
+    json!({ "version": 1, "regeln": [{ "id": "r1", "ausloeser": { "art": "befehl", "befehl": befehl },
+        "aktionen": aktionen, "kanten": kanten }] })
+}
+
+async fn probelauf(p: &Probe, wer: &Konto, chat: &str, regeln: Value, text: &str) -> Value {
+    let (status, e) = p
+        .call(
+            "POST",
+            &format!("/conversations/{chat}/bots/testen"),
+            wer,
+            Some(json!({ "regeln": regeln, "regelId": "r1", "text": text })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{e}");
+    e
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn knoepfe_rechte_einmal_und_antwort() {
+    let p = probe!();
+    let a = p.konto(&format!("bka{}", kurz())).await;
+    let b_name = format!("bkb{}", kurz());
+    let b = p.konto(&b_name).await;
+    let fremd = p.konto(&format!("bkf{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+    p.bot(&a, &chat, "Quiz", json!({ "version": 1, "regeln": [
+        { "id": "r1", "ausloeser": { "art": "befehl", "befehl": "quiz" },
+          "aktionen": [{ "id": "a1", "art": "knoepfe", "text": "2+2?", "knoepfe": ["3", "4"], "einmal": true }] },
+        { "id": "r2", "ausloeser": { "art": "knopf", "knopf": "4" },
+          "aktionen": [{ "id": "a1", "art": "senden", "text": "Richtig, {name}: {knopf}" }] },
+        { "id": "r3", "ausloeser": { "art": "befehl", "befehl": "laune" },
+          "aktionen": [
+            { "id": "k", "art": "knoepfe", "text": "Wie geht's?", "knoepfe": ["Gut", "Schlecht"] },
+            { "id": "w", "art": "warten", "frage": "Tipp einen Knopf", "variable": "laune", "sekunden": 600 },
+            { "id": "s", "art": "senden", "text": "Laune: {wert:laune}" }],
+          "kanten": [{ "von": "@start", "nach": "k" }, { "von": "k", "nach": "w" }, { "von": "w", "nach": "s" }] }
+    ]})).await;
+    p.senden(&a, &chat, "/quiz").await;
+    p.warte_bot(&a, &chat, 1).await;
+    let liste = p.nachrichten(&a, &chat).await;
+    let frage = liste
+        .iter()
+        .find(|m| m["metadata"]["botKnoepfe"].is_object())
+        .expect("Nachricht mit Knöpfen");
+    assert_eq!(
+        frage["metadata"]["botKnoepfe"]["knoepfe"],
+        json!(["3", "4"])
+    );
+    let url = format!("/messages/{}/bot-knopf", frage["id"].as_str().unwrap());
+    // Wer nicht im Chat ist, sieht die Nachricht nicht.
+    let (status, _) = p
+        .call("POST", &url, &fremd, Some(json!({ "knopf": 1 })))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = p.call("POST", &url, &b, Some(json!({ "knopf": 7 }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, body) = p.call("POST", &url, &b, Some(json!({ "knopf": 1 }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["knopf"], "4");
+    let texte = p.warte_bot(&a, &chat, 2).await;
+    assert!(
+        texte.contains(&format!("Richtig, {b_name}: 4")),
+        "{texte:?}"
+    );
+    // Nur einmal je Person.
+    let (status, _) = p.call("POST", &url, &b, Some(json!({ "knopf": 0 }))).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = p.call("POST", &url, &a, Some(json!({ "knopf": 0 }))).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Ein Knopf beantwortet ein offenes „Fragen und warten“.
+    p.senden(&a, &chat, "/laune").await;
+    let texte = p.warte_bot(&a, &chat, 5).await;
+    assert!(texte.iter().any(|t| t == "Tipp einen Knopf"), "{texte:?}");
+    let liste = p.nachrichten(&a, &chat).await;
+    let laune = liste
+        .iter()
+        .find(|m| m["body"] == "Wie geht's?")
+        .expect("Knöpfe");
+    let url = format!("/messages/{}/bot-knopf", laune["id"].as_str().unwrap());
+    let (status, _) = p.call("POST", &url, &a, Some(json!({ "knopf": 0 }))).await;
+    assert_eq!(status, StatusCode::OK);
+    let texte = p.warte_bot(&a, &chat, 6).await;
+    assert!(texte.contains(&"Laune: Gut".to_string()), "{texte:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn schleifen_rechnen_text_und_grenzen() {
+    let p = probe!();
+    let a_name = format!("bsla{}", kurz());
+    let a = p.konto(&a_name).await;
+    let b_name = format!("bslb{}", kurz());
+    let b = p.konto(&b_name).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+
+    // Mitglieder einsammeln, einmal senden; rechnen mit Komma.
+    let regeln = json!({ "version": 1, "regeln": [{ "id": "r1",
+        "ausloeser": { "art": "befehl", "befehl": "alle" },
+        "aktionen": [
+            { "id": "l", "art": "fuer_jeden", "quelle": "mitglieder" },
+            { "id": "t", "art": "text_bearbeiten", "op": "anhaengen", "text": "{nr}. {eintrag}", "variable": "namen", "bereich": "lauf", "trenner": " | " },
+            { "id": "z", "art": "rechnen", "a": "{args}", "op": "geteilt", "b": "4", "variable": "q", "bereich": "lauf" },
+            { "id": "s", "art": "senden", "text": "{wert:namen} – {wert:q}" }],
+        "kanten": [{ "von": "@start", "nach": "l" }, { "von": "l", "ausgang": "jeder", "nach": "t" },
+                   { "von": "l", "ausgang": "fertig", "nach": "z" }, { "von": "z", "nach": "s" }] }]});
+    let e = probelauf(&p, &a, &chat, regeln.clone(), "/alle 10").await;
+    let mut namen = [a_name.clone(), b_name.clone()];
+    namen.sort();
+    assert_eq!(
+        e["nachrichten"],
+        json!([format!("1. {} | 2. {} – 2,5", namen[0], namen[1])]),
+        "{e}"
+    );
+    let e = probelauf(&p, &a, &chat, regeln.clone(), "/alle x").await;
+    assert!(e["fehler"].as_str().unwrap().contains("keine Zahl"), "{e}");
+    let mut null = regeln.clone();
+    null["regeln"][0]["aktionen"][2]["b"] = json!("0");
+    let e = probelauf(&p, &a, &chat, null, "/alle 1").await;
+    assert!(
+        e["fehler"]
+            .as_str()
+            .unwrap()
+            .contains("Division durch null"),
+        "{e}"
+    );
+
+    // Senden in der Schleife: höchstens 5 Nachrichten – und nichts geht raus.
+    let viele = vec!["a"; 600];
+    let spam = json!({ "version": 1, "regeln": [{ "id": "r1",
+        "ausloeser": { "art": "befehl", "befehl": "spam" },
+        "aktionen": [
+            { "id": "t", "art": "text_bearbeiten", "op": "teilen", "text": viele.join(","), "variable": "v", "bereich": "lauf" },
+            { "id": "l", "art": "fuer_jeden", "quelle": "variable", "name": "v", "bereich": "lauf" },
+            { "id": "s", "art": "senden", "text": "{eintrag}" }],
+        "kanten": [{ "von": "@start", "nach": "t" }, { "von": "t", "nach": "l" },
+                   { "von": "l", "ausgang": "jeder", "nach": "s" }] }]});
+    let e = probelauf(&p, &a, &chat, spam.clone(), "/spam").await;
+    assert!(
+        e["fehler"].as_str().unwrap().contains("5 Nachrichten"),
+        "{e}"
+    );
+    p.bot(&a, &chat, "Spam", spam.clone()).await;
+    p.senden(&a, &chat, "/spam").await;
+    p.ruhe().await;
+    assert!(Probe::bot_texte(&p.nachrichten(&a, &chat).await).is_empty());
+
+    // Zählen statt senden: 500 Durchgänge gehen (Grenze), verschachtelt ist
+    // beim Budget von 5000 Schritten Schluss.
+    let mut zaehlen = spam.clone();
+    zaehlen["regeln"][0]["aktionen"][2] =
+        json!({ "id": "s", "art": "zaehlen", "name": "n", "bereich": "lauf" });
+    zaehlen["regeln"][0]["aktionen"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "id": "e", "art": "senden", "text": "{wert:n} von {anzahl}" }));
+    zaehlen["regeln"][0]["kanten"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "von": "l", "ausgang": "fertig", "nach": "e" }));
+    let e = probelauf(&p, &a, &chat, zaehlen.clone(), "/spam").await;
+    assert_eq!(e["nachrichten"], json!(["500 von 500"]), "{e}");
+    let mut verschachtelt = zaehlen.clone();
+    verschachtelt["teilablaeufe"] = json!([{ "id": "innen", "name": "Innen",
+        "aktionen": [{ "id": "l2", "art": "fuer_jeden", "quelle": "variable", "name": "v", "bereich": "lauf" },
+                     { "id": "z2", "art": "zaehlen", "name": "m", "bereich": "lauf" }],
+        "kanten": [{ "von": "@start", "nach": "l2" }, { "von": "l2", "ausgang": "jeder", "nach": "z2" }] }]);
+    verschachtelt["regeln"][0]["aktionen"][2] =
+        json!({ "id": "s", "art": "teilablauf", "teilablauf": "innen" });
+    let e = probelauf(&p, &a, &chat, verschachtelt, "/spam").await;
+    assert!(e["fehler"].as_str().unwrap().contains("5000"), "{e}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn zaehler_je_zeitraum_ablauf_und_weiche() {
+    let p = probe!();
+    let a = p.konto(&format!("bza{}", kurz())).await;
+    let freund = p.konto(&format!("bfr{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&freund]).await;
+    let bot = p.bot(&a, &chat, "Zähler", json!({ "version": 1, "regeln": [
+        { "id": "r1", "ausloeser": { "art": "befehl", "befehl": "zaehl" },
+          "weitereAusloeser": [{ "art": "befehl", "befehl": "z" }],
+          "aktionen": [
+            { "id": "z", "art": "zaehler", "name": "n", "zeitraum": "tag", "bereich": "person" },
+            { "id": "b", "art": "verzweigen", "bedingung": { "art": "zaehler", "name": "n", "zeitraum": "tag", "op": "mindestens", "anzahl": 3, "bereich": "person" } },
+            { "id": "j", "art": "senden", "text": "Genug für heute" },
+            { "id": "s", "art": "senden", "text": "Nr. {ergebnis}" }],
+          "kanten": [{ "von": "@start", "nach": "z" }, { "von": "z", "nach": "b" },
+                     { "von": "b", "ausgang": "dann", "nach": "j" }, { "von": "b", "ausgang": "sonst", "nach": "s" }] },
+        { "id": "r2", "ausloeser": { "art": "befehl", "befehl": "merk" },
+          "aktionen": [{ "id": "m", "art": "merken", "name": "x", "wert": "hallo", "ablauf": { "dauer": 1, "einheit": "minuten" } }] },
+        { "id": "r3", "ausloeser": { "art": "befehl", "befehl": "zeig" },
+          "aktionen": [{ "id": "s", "art": "senden", "text": "[{wert:x}]" }] },
+        { "id": "r4", "ausloeser": { "art": "befehl", "befehl": "los" },
+          "aktionen": [{ "id": "w", "art": "zufallsweiche", "gewichte": [100, 1] }, { "id": "s", "art": "senden", "text": "Weg A" }, { "id": "t", "art": "senden", "text": "Weg B" }],
+          "kanten": [{ "von": "@start", "nach": "w" }, { "von": "w", "ausgang": "w0", "nach": "s" }, { "von": "w", "ausgang": "w1", "nach": "t" }] }
+    ]})).await;
+    // Zweiter Auslöser startet dieselbe Regel.
+    for (i, befehl) in ["/zaehl", "/z", "/zaehl"].iter().enumerate() {
+        p.senden(&a, &chat, befehl).await;
+        p.warte_bot(&a, &chat, i + 1).await;
+    }
+    let texte = p.warte_bot(&a, &chat, 3).await;
+    assert_eq!(
+        texte[..3],
+        ["Nr. 1", "Nr. 2", "Genug für heute"],
+        "{texte:?}"
+    );
+    p.senden(&a, &chat, "/merk").await;
+    p.ruhe().await;
+    p.senden(&a, &chat, "/zeig").await;
+    let texte = p.warte_bot(&a, &chat, 4).await;
+    assert_eq!(texte[3], "[hallo]");
+    sqlx::query("update bot_werte set ablauf = now() - interval '1 second' where bot_id = $1 and schluessel = 'x'")
+        .bind(Uuid::parse_str(bot["id"].as_str().unwrap()).unwrap())
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    p.senden(&a, &chat, "/zeig").await;
+    let texte = p.warte_bot(&a, &chat, 5).await;
+    assert_eq!(texte[4], "[]");
+    // Gewicht 100:1 – fast immer Weg A; mindestens ein Weg läuft genau einmal.
+    p.senden(&a, &chat, "/los").await;
+    let texte = p.warte_bot(&a, &chat, 6).await;
+    assert!(texte[5] == "Weg A" || texte[5] == "Weg B", "{texte:?}");
+    assert_eq!(texte.len(), 6);
+}
+
+async fn json_server() -> u16 {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let lauscher = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = lauscher.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut leitung, _)) = lauscher.accept().await {
+            tokio::spawn(async move {
+                let mut puffer = vec![0u8; 4096];
+                let n = leitung.read(&mut puffer).await.unwrap_or(0);
+                let anfrage = String::from_utf8_lossy(&puffer[..n]).to_string();
+                let pfad = anfrage.split_whitespace().nth(1).unwrap_or("/").to_string();
+                let body = json!({ "pfad": pfad, "temp": { "wert": 21.5 }, "orte": ["A", "B"] })
+                    .to_string();
+                let antwort = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = leitung.write_all(antwort.as_bytes()).await;
+            });
+        }
+    });
+    port
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn daten_abrufen_freigabe_ssrf_und_json() {
+    let p = probe!();
+    let a = p.konto(&format!("bda{}", kurz())).await;
+    let freund = p.konto(&format!("bfr{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&freund]).await;
+    let port = json_server().await;
+    initiative_api::services::messages::linkvorschau::testname_eintragen(
+        "wetter.test",
+        std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+    );
+    let regeln = |url: String, pfad: &str| {
+        fluss(
+            "wetter",
+            json!([
+            { "id": "d", "art": "abrufen", "url": url, "pfad": pfad, "variable": "t", "bereich": "lauf" },
+            { "id": "s", "art": "senden", "text": "{wert:t} ({ergebnis})" }]),
+        )
+    };
+    // Nicht freigegeben: nicht einmal speichern.
+    std::env::set_var("BOT_HTTP_FREIGABE", "localhost, 127.0.0.1, wetter.test");
+    let (status, body) = p
+        .call(
+            "POST",
+            &format!("/conversations/{chat}/bots"),
+            &a,
+            Some(json!({ "name": "W", "regeln": regeln("https://andere.example/x".into(), "") })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    // Feld aus JSON, Platzhalter URL-kodiert.
+    let e = probelauf(
+        &p,
+        &a,
+        &chat,
+        regeln(
+            format!("http://wetter.test:{port}/w?q={{args}}"),
+            "temp.wert",
+        ),
+        "/wetter Bad Tölz",
+    )
+    .await;
+    assert_eq!(e["nachrichten"], json!(["21.5 (200)"]), "{e}");
+    let e = probelauf(
+        &p,
+        &a,
+        &chat,
+        regeln(format!("http://wetter.test:{port}/w?q={{args}}"), "pfad"),
+        "/wetter a&b=c",
+    )
+    .await;
+    assert_eq!(e["nachrichten"], json!(["/w?q=a%26b%3Dc (200)"]), "{e}");
+    // Liste für „Für jeden“.
+    let e = probelauf(
+        &p,
+        &a,
+        &chat,
+        regeln(format!("http://wetter.test:{port}/w"), "orte"),
+        "/wetter",
+    )
+    .await;
+    assert_eq!(e["nachrichten"], json!(["1. A\n2. B (200)"]), "{e}");
+    // Freigegeben, aber intern: der SSRF-Schutz greift.
+    let e = probelauf(
+        &p,
+        &a,
+        &chat,
+        regeln(format!("http://127.0.0.1:{port}/w"), ""),
+        "/wetter",
+    )
+    .await;
+    assert!(e["fehler"].as_str().unwrap().contains("intern"), "{e}");
+    std::env::remove_var("BOT_HTTP_FREIGABE");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn export_import_und_teilablaeufe() {
+    let p = probe!();
+    let a = p.konto(&format!("bea{}", kurz())).await;
+    let freund = p.konto(&format!("bfr{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&freund]).await;
+    let ziel = p.gruppe(&a, &[&freund]).await;
+    let werk = json!({ "version": 1,
+        "teilablaeufe": [{ "id": "gruss", "name": "Gruß",
+            "aktionen": [{ "id": "s", "art": "senden", "text": "Hallo aus dem Teilablauf" }],
+            "kanten": [{ "von": "@start", "nach": "s" }] }],
+        "regeln": [{ "id": "r1", "ausloeser": { "art": "befehl", "befehl": "gruss" },
+            "weitereAusloeser": [{ "art": "knopf", "knopf": "Gruß" }],
+            "aktionen": [{ "id": "t", "art": "teilablauf", "teilablauf": "gruss" }] }] });
+    let bot = p.bot(&a, &chat, "Export", werk.clone()).await;
+    p.senden(&a, &chat, "/gruss").await;
+    assert_eq!(
+        p.warte_bot(&a, &chat, 1).await,
+        ["Hallo aus dem Teilablauf"]
+    );
+    // Export = die gespeicherten Regeln; Import in einen anderen Chat legt
+    // einen neuen Bot an (gleiche Prüfung wie beim Anlegen).
+    let importiert = p.bot(&a, &ziel, "Import", bot["regeln"].clone()).await;
+    assert_eq!(importiert["regeln"], bot["regeln"]);
+    assert_ne!(importiert["webhookUrl"], bot["webhookUrl"]);
+    let mut rekursiv = werk.clone();
+    rekursiv["teilablaeufe"][0]["aktionen"] =
+        json!([{ "id": "s", "art": "teilablauf", "teilablauf": "gruss" }]);
+    let (status, body) = p
+        .call(
+            "POST",
+            &format!("/conversations/{ziel}/bots"),
+            &a,
+            Some(json!({ "name": "Kaputt", "regeln": rekursiv })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body.to_string().contains("Rekursion"), "{body}");
+    // Wer im Ziel kein Admin ist, darf nicht importieren.
+    let b = p.konto(&format!("beb{}", kurz())).await;
+    let fremd = p.gruppe(&b, &[&a]).await;
+    let (status, _) = p
+        .call(
+            "POST",
+            &format!("/conversations/{fremd}/bots"),
+            &a,
+            Some(json!({ "name": "Import", "regeln": werk })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}

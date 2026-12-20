@@ -72,16 +72,24 @@ async fn zeitplaene(state: &AppState) -> AppResult<usize> {
         };
         // Der nächste Zeitpunkt nach dem fälligen – oder nach jetzt, falls
         // der Server lange stand (kein Nachholen einer ganzen Woche).
-        let zone = text::zeitzone_von(&regel.ausloeser).to_string();
+        let Some(ausloeser) = regel.zeit_ausloeser().cloned() else {
+            sqlx::query("delete from bot_zeitplan where bot_id = $1 and regel_id = $2")
+                .bind(bot_id)
+                .bind(&regel_id)
+                .execute(&state.pool)
+                .await?;
+            continue;
+        };
+        let zone = text::zeitzone_von(&ausloeser).to_string();
         let mut conn = state.pool.acquire().await?;
         let jetzt = super::zeit_lokal(&mut conn, &zone).await?;
-        let neu = match text::naechster_lokal(&regel.ausloeser, jetzt) {
+        let neu = match text::naechster_lokal(&ausloeser, jetzt) {
             Some(lokal) => Some(super::nach_utc(&mut conn, lokal, &zone).await?),
             None => None,
         };
         drop(conn);
         let ereignis = Ereignis {
-            art: regel.ausloeser.art().into(),
+            art: ausloeser.art().into(),
             chat: bot.conversation_id,
             ..Default::default()
         };
@@ -129,26 +137,28 @@ async fn nachsehen(state: &AppState) -> AppResult<usize> {
             if !regel.aktiv {
                 continue;
             }
-            let funde = funde(state, &bot, &regel.ausloeser).await?;
-            for (schluessel, daten) in funde {
-                let ereignis = Ereignis {
-                    art: regel.ausloeser.art().into(),
-                    chat: bot.conversation_id,
-                    daten,
-                    ..Default::default()
-                };
-                let e = starten(
-                    state,
-                    &bot,
-                    &regel,
-                    &ereignis,
-                    Modus::Echt,
-                    None,
-                    Vorab::Erledigt(schluessel),
-                )
-                .await;
-                if e.ausgefuehrt {
-                    zahl += 1;
+            for ausloeser in regel.alle_ausloeser() {
+                let funde = funde(state, &bot, ausloeser).await?;
+                for (schluessel, daten) in funde {
+                    let ereignis = Ereignis {
+                        art: ausloeser.art().into(),
+                        chat: bot.conversation_id,
+                        daten,
+                        ..Default::default()
+                    };
+                    let e = starten(
+                        state,
+                        &bot,
+                        &regel,
+                        &ereignis,
+                        Modus::Echt,
+                        None,
+                        Vorab::Erledigt(schluessel),
+                    )
+                    .await;
+                    if e.ausgefuehrt {
+                        zahl += 1;
+                    }
                 }
             }
         }
