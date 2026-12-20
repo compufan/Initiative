@@ -54,6 +54,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with(tracing_subscriber::fmt::layer().with_target(false))
         .init();
 
+    // Beispielwerte aus `.env.example` (z. B. „Vorname Nachname“) gelten als
+    // nicht gesetzt – das soll der Betreiber beim Start lesen, nicht erst ein
+    // Besucher der Datenschutzseite.
+    if !config.platzhalter.is_empty() {
+        tracing::warn!(
+            "Beispielwerte statt echter Angaben in {} – sie gelten als nicht gesetzt; \
+             /datenschutz und /impressum zeigen eine Warnung.",
+            config.platzhalter.join(", ")
+        );
+    }
     let addr: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;
     let run_migrations = config.run_migrations;
     let repair_migrations = config.repair_migrations;

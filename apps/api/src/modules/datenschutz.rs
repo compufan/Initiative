@@ -22,8 +22,10 @@
 //! Konfiguration, statt es zu behaupten.
 //!
 //! **Betreiberangaben füllt die Konfiguration**: `OPERATOR_NAME`,
-//! `OPERATOR_ADDRESS`, `OPERATOR_EMAIL` und `OPERATOR_HOSTING`. Fehlen sie,
-//! sagen die Seiten das deutlich, statt eine Lücke zu verstecken.
+//! `OPERATOR_ADDRESS`, `OPERATOR_EMAIL` und `OPERATOR_HOSTING` (für die
+//! Kaltablage `KALT_HOSTING`). Fehlen sie oder steht darin noch ein
+//! Beispielwert aus `.env.example`, sagen die Seiten das deutlich, statt eine
+//! Lücke zu verstecken.
 
 use axum::extract::State;
 use axum::http::header;
@@ -31,7 +33,7 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 
-use crate::config::{RegistrationMode, StorageDriver};
+use crate::config::{KaltTreiber, RegistrationMode, StorageDriver};
 use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
@@ -59,6 +61,8 @@ struct Angaben {
     email: String,
     hosting: Option<String>,
     fehlt: bool,
+    /// Variablen, in denen noch ein Beispielwert stand (`config::ist_platzhalter`).
+    platzhalter: Vec<&'static str>,
 }
 
 fn angaben(state: &AppState) -> Angaben {
@@ -76,19 +80,34 @@ fn angaben(state: &AppState) -> Angaben {
             .unwrap_or_else(|| "— noch nicht eingetragen —".into()),
         hosting: betreiber.and_then(|a| a.hosting.as_deref()).map(sicher),
         fehlt: betreiber.is_none(),
+        platzhalter: state.config.platzhalter.clone(),
     }
 }
 
-fn warnung(fehlt: bool, seite: &str) -> String {
-    if !fehlt {
-        return String::new();
-    }
-    format!(
-        r#"<p class="warn">Diese Seite ist noch unvollständig: Es fehlen Name, Anschrift und
+fn warnung(a: &Angaben, seite: &str) -> String {
+    let mut text = String::new();
+    if a.fehlt {
+        text.push_str(&format!(
+            r#"<p class="warn">Diese Seite ist noch unvollständig: Es fehlen Name, Anschrift und
         E-Mail des Betreibers. Ohne sie erfüllt {seite}. Zu setzen als
         <code>OPERATOR_NAME</code>, <code>OPERATOR_ADDRESS</code>,
         <code>OPERATOR_EMAIL</code> und <code>OPERATOR_HOSTING</code>.</p>"#
-    )
+        ));
+    }
+    if !a.platzhalter.is_empty() {
+        let namen = a
+            .platzhalter
+            .iter()
+            .map(|name| format!("<code>{name}</code>"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        text.push_str(&format!(
+            r#"<p class="warn">In {namen} steht noch ein Beispielwert aus der Vorlage
+        (etwa „Vorname Nachname“ oder „&lt;Anbieter GmbH&gt;“). Er gilt als nicht gesetzt und
+        erscheint deshalb hier nicht.</p>"#
+        ));
+    }
+    text
 }
 
 /// Das Gerüst beider Seiten – ein Stil, eine Kopfzeile, ein Fusszeilenhinweis.
@@ -136,7 +155,7 @@ ist keine Rechtsberatung.</p>
 
 async fn impressum(State(state): State<AppState>) -> Response {
     let a = angaben(&state);
-    let hinweis = warnung(a.fehlt, "sie § 5 DDG nicht");
+    let hinweis = warnung(&a, "sie § 5 DDG nicht");
     let inhalt = format!(
         r##"<h1>Impressum</h1>
 {hinweis}
@@ -165,12 +184,73 @@ vor einer Verbraucherschlichtungsstelle teilzunehmen.</p>"##,
     rahmen("Impressum", &inhalt)
 }
 
+/// Was die Installation über sich weiss – alles, was der Text nicht fest
+/// behaupten darf. Getrennt vom Zustand, damit sich die Seite ohne Datenbank
+/// prüfen lässt.
+struct Lage {
+    angaben: Angaben,
+    dateien: String,
+    verschluesselt: bool,
+    push_bereit: bool,
+    sitzung_tage: u64,
+    registrierung: RegistrationMode,
+    r2: bool,
+    /// `Some`, wenn eine Kaltablage eingerichtet ist: deren Beschreibung
+    /// (`KALT_HOSTING`), sofern eingetragen.
+    kalt: Option<Option<String>>,
+    turn: bool,
+    stun: Vec<String>,
+}
+
+/// Nur der Rechnername einer `stun:`/`turn:`-Adresse – ohne Anmeldedaten,
+/// Hafen oder Parameter.
+fn rechner(adresse: &str) -> String {
+    let ohne_schema = adresse.split_once(':').map_or(adresse, |(_, rest)| rest);
+    let ohne_konto = ohne_schema.rsplit('@').next().unwrap_or(ohne_schema);
+    let name = ohne_konto
+        .split(['?', '/'])
+        .next()
+        .unwrap_or(ohne_konto)
+        .rsplit_once(':')
+        .map_or(ohne_konto, |(name, _)| name);
+    sicher(name)
+}
+
 async fn datenschutz(State(state): State<AppState>) -> Response {
-    let a = angaben(&state);
-    let hinweis = warnung(
-        a.fehlt,
-        "sie Artikel 13 der Datenschutz-Grundverordnung nicht",
-    );
+    let config = &state.config;
+    let dateien = match config.storage_driver {
+        StorageDriver::Local => "auf demselben Server, im Dateisystem".to_string(),
+        StorageDriver::S3 | StorageDriver::R2 => {
+            let ort = config
+                .s3
+                .as_ref()
+                .and_then(|s3| s3.endpoint.as_deref())
+                .map(sicher)
+                .unwrap_or_else(|| "einem S3-kompatiblen Speicher".into());
+            format!("in einem Objektspeicher unter <code>{ort}</code>")
+        }
+    };
+    let mut stun: Vec<String> = config.stun_urls.iter().map(|a| rechner(a)).collect();
+    stun.dedup();
+    let lage = Lage {
+        angaben: angaben(&state),
+        dateien,
+        verschluesselt: config.media_key.is_some(),
+        push_bereit: state.push.bereit(&state.pool).await,
+        sitzung_tage: config.refresh_token_ttl.as_secs() / 86_400,
+        registrierung: config.registration_mode,
+        r2: matches!(config.storage_driver, StorageDriver::R2),
+        kalt: (!matches!(config.kalt_treiber, KaltTreiber::Aus))
+            .then(|| config.kalt_hosting.as_deref().map(sicher)),
+        turn: !config.turn_urls.is_empty() && config.turn_secret.is_some(),
+        stun,
+    };
+    rahmen("Datenschutz", &datenschutz_seite(&lage))
+}
+
+fn datenschutz_seite(lage: &Lage) -> String {
+    let a = &lage.angaben;
+    let hinweis = warnung(a, "sie Artikel 13 der Datenschutz-Grundverordnung nicht");
 
     /*
      * Was diese Installation über sich selbst weiß.
@@ -180,37 +260,24 @@ async fn datenschutz(State(state): State<AppState>) -> Response {
      * Konfiguration, nach der sich auch die Software richtet. Damit können
      * Text und Verhalten nicht mehr auseinanderlaufen.
      */
-    let dateien = match state.config.storage_driver {
-        StorageDriver::Local => {
-            "auf demselben Server, im Dateisystem – sie verlassen ihn nicht".to_string()
-        }
-        StorageDriver::S3 | StorageDriver::R2 => {
-            let ort = state
-                .config
-                .s3
-                .as_ref()
-                .and_then(|s3| s3.endpoint.as_deref())
-                .map(sicher)
-                .unwrap_or_else(|| "einem S3-kompatiblen Speicher".into());
-            format!("in einem Objektspeicher unter <code>{ort}</code>")
-        }
-    };
-    let verschluesselt = if state.config.media_key.is_some() {
+    let dateien = &lage.dateien;
+    let verschluesselt = if lage.verschluesselt {
         "Sie liegen dort <strong>verschlüsselt</strong> (AES-256-GCM, ein eigener Schlüssel je \
          Datei). Wer die Dateien in die Hand bekäme, ohne den Schlüssel zu haben, kann sie nicht \
-         lesen."
+         lesen. Der Schlüssel liegt in der Konfiguration des Servers; wer den Server selbst \
+         übernimmt, hat ihn also auch."
     } else {
         "Sie liegen dort <strong>unverschlüsselt</strong>. Wer Zugriff auf den Speicher hat, kann \
          sie ansehen. (Die Verschlüsselung ist eingebaut und wird eingeschaltet, sobald \
          <code>MEDIA_KEY</code> gesetzt ist.)"
     };
-    let push = if state.push.bereit(&state.pool).await {
+    let push = if lage.push_bereit {
         "eingerichtet"
     } else {
         "auf diesem Server nicht eingerichtet – es werden keine Benachrichtigungen verschickt"
     };
-    let tage = state.config.refresh_token_ttl.as_secs() / 86_400;
-    let einladung = match state.config.registration_mode {
+    let tage = lage.sitzung_tage;
+    let einladung = match lage.registrierung {
         RegistrationMode::Open => "Ein Konto kann jeder anlegen, der die Adresse kennt.",
         RegistrationMode::Invite => "Ein Konto kann nur anlegen, wer einen Einladungscode hat.",
         RegistrationMode::Closed => {
@@ -222,21 +289,72 @@ async fn datenschutz(State(state): State<AppState>) -> Response {
      * dastehen. Cloudflare R2 gehoert einem US-Unternehmen; wer es einstellt,
      * uebermittelt in ein Drittland, und die Erklaerung muss das sagen.
      */
-    let drittland = match state.config.storage_driver {
-        StorageDriver::Local | StorageDriver::S3 => {
-            "Eine Übermittlung in Länder ausserhalb der EU findet dabei nicht statt. Die einzige              Ausnahme sind Push-Benachrichtigungen – siehe unten."
-        }
-        StorageDriver::R2 => {
-            "Der Dateispeicher ist Cloudflare R2. Cloudflare ist ein US-Unternehmen; die              Übermittlung stützt sich auf dessen Zertifizierung im EU-US Data Privacy Framework              und auf Standardvertragsklauseln. Die zweite Übermittlung ausserhalb der EU sind              Push-Benachrichtigungen – siehe unten."
-        }
+    let drittland = if lage.r2 {
+        "Der Dateispeicher ist Cloudflare R2. Cloudflare ist ein US-Unternehmen; die \
+         Übermittlung stützt sich auf dessen Zertifizierung im EU-US Data Privacy Framework \
+         und auf Standardvertragsklauseln. Die zweite Übermittlung ausserhalb der EU sind \
+         Push-Benachrichtigungen – siehe unten."
+    } else {
+        "Eine Übermittlung in Länder ausserhalb der EU findet dabei nicht statt. Die einzige \
+         Ausnahme sind Push-Benachrichtigungen – siehe unten."
     };
     let hosting = a.hosting.clone().unwrap_or_else(|| {
         "<em>— nicht eingetragen. Zu setzen als <code>OPERATOR_HOSTING</code>, damit hier steht, \
          wer den Server wirklich betreibt. —</em>"
             .to_string()
     });
+    /*
+     * Die Kaltablage ist ein zweiter Ort, an dem Dateien liegen können – und
+     * damit ein zweiter Anbieter. Steht sie an, gehört sie in „Wo die Daten
+     * liegen“; ist sie aus, wäre jeder Satz darüber falsch.
+     */
+    let kalt = match &lage.kalt {
+        None => String::new(),
+        Some(beschreibung) => {
+            let wo = beschreibung.clone().unwrap_or_else(|| {
+                "<em>— nicht eingetragen. Zu setzen als <code>KALT_HOSTING</code>, damit hier \
+                 steht, wer diesen Speicher betreibt und wo er steht. —</em>"
+                    .to_string()
+            });
+            let schutz = if lage.verschluesselt {
+                "Auch dort liegen sie verschlüsselt, mit denselben Schlüsseln; der Speicher \
+                 selbst bekommt nur Geheimtext zu sehen."
+            } else {
+                "Sie liegen dort so wie auf dem Server – also unverschlüsselt."
+            };
+            format!(
+                "<p><strong>Kaltablage.</strong> Wird der Platz auf dem Server knapp, verschiebt \
+                 er Dateien, die länger niemand angesehen hat, in einen zweiten Speicher \
+                 (per SFTP, etwa eine Storage Box); oft angesehene holt er zurück. In der App \
+                 merkst du davon nur, dass so eine Datei beim ersten Öffnen etwas länger lädt. \
+                 {wo}</p><p>{schutz} Für das Zurückholen zählt der Server je Datei und Tag, wie \
+                 oft sie geöffnet wurde – ohne festzuhalten, von wem. Diese Zähler fallen nach \
+                 400 Tagen weg.</p>"
+            )
+        }
+    };
+    let turn = if lage.turn {
+        "Kommt keine direkte Verbindung zustande (etwa hinter strengen Firmen- oder \
+         Mobilfunk-Netzen), läuft der Strom über einen Vermittlungsserver (TURN), den der \
+         Betreiber dieser App stellt. Ton und Bild bleiben dabei verschlüsselt; der \
+         Vermittlungsserver sieht nur die IP-Adressen beider Seiten und wie viele Daten \
+         fliessen."
+    } else {
+        "Ein Vermittlungsserver (TURN) ist auf diesem Server nicht eingerichtet; ohne direkte \
+         Verbindung kommt ein Anruf nicht zustande."
+    };
+    let stun = if lage.stun.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " Damit die Geräte ihre Adresse im Netz herausfinden, fragen sie beim \
+             Verbindungsaufbau einen STUN-Dienst ({}); der sieht dabei deine IP-Adresse, aber \
+             nichts vom Gespräch.",
+            lage.stun.join(", ")
+        )
+    };
 
-    let inhalt = format!(
+    format!(
         r##"<h1>Datenschutz</h1>
 {hinweis}
 
@@ -254,19 +372,27 @@ gespeichert, was die App nicht zum Funktionieren braucht.</p>
 <p>Es gibt <strong>eine</strong> Ausnahme, und sie schaltest du selbst ein: das
 Streamen auf einen Chromecast. Solange du das nicht tust, gilt der Satz oben
 ohne Einschränkung. Was dabei geschieht, steht weiter unten unter
-„Streamen auf einen Fernseher".</p>
+„Streamen auf einen Fernseher". Bei Anrufen gehen Ton und Bild direkt zwischen
+den Geräten – was das bedeutet, steht unter „Anrufe".</p>
 
 <h2>Was du angeben musst – und was nicht</h2>
 <p>Für ein Konto brauchen wir zwei Dinge: einen Benutzernamen und ein Passwort.
 {einladung}</p>
-<p>Alles andere ist freiwillig: Anzeigename, Profilbild, Kurzbeschreibung,
+<p>Alles andere ist freiwillig: Anzeigename, Profilbild, „Über mich“,
 Zahlungsangaben, Benachrichtigungen, Kalender-Abo, Anmeldung per Passkey. Lässt du
 davon etwas weg, funktioniert die betreffende Sache nicht – das Konto und der Rest
 der App schon.</p>
-<p><strong>Eine E-Mail-Adresse fragen wir nicht ab.</strong> Das hat eine Folge, die
-du kennen solltest: Ein vergessenes Passwort lässt sich nicht per E-Mail
-zurücksetzen. Es gibt keinen Weg zurück ins Konto ausser über eine andere
-angemeldete Sitzung oder einen Passkey.</p>
+<p><strong>Eine E-Mail-Adresse fragen wir nicht ab.</strong> Ein vergessenes Passwort
+lässt sich deshalb nicht per E-Mail zurücksetzen. Zurück ins Konto kommst du über eine
+andere angemeldete Sitzung, einen Passkey – oder über einen <strong>Einmal-Code, den
+ein Admin</strong> dieser Instanz für dein Konto erzeugt und dir persönlich gibt. Mit
+ihm setzt du am Anmeldebildschirm selbst ein neues Passwort; der Admin erfährt es
+nicht. Der Code gilt 24 Stunden und nur einmal, gespeichert ist nur ein Prüfwert davon.
+Nach dem Einlösen sind alle deine Geräte abgemeldet. Wer wann für wen einen Code
+erzeugt, zurückgezogen oder eingelöst hat, wird festgehalten, und bei der nächsten
+Anmeldung zeigt dir die App, dass und wann dein Passwort so zurückgesetzt wurde. Die
+Kehrseite: Ein Admin kann so ein Konto übernehmen – du merkst es aber, weil dein altes
+Passwort danach nicht mehr geht.</p>
 
 <h2>Was gespeichert wird</h2>
 <table>
@@ -274,17 +400,42 @@ angemeldete Sitzung oder einen Passkey.</p>
 <tr><td>Benutzername, Anzeigename, Passwort (nur als Prüfwert, nie im Klartext)</td>
     <td>Damit du dich anmelden kannst und andere dich erkennen</td>
     <td>Bis du dein Konto löschst</td></tr>
-<tr><td>Profilbild, Kurzbeschreibung, Farbe</td>
+<tr><td>Profilbild, „Über mich“, Farbe</td>
     <td>Damit man dich in der Liste wiedererkennt</td>
     <td>Bis du sie änderst oder dein Konto löschst</td></tr>
 <tr><td>Nachrichten, Bilder, Videos, Sprachnachrichten, Dateien, Termine, Umfragen,
         Spielstände, gemeinsame Ausgaben</td>
     <td>Das ist der Dienst selbst</td>
     <td>Bis du sie löschst oder dein Konto</td></tr>
-<tr><td>Reaktionen, Lesestand, Tippanzeige, „zuletzt gesehen“</td>
+<tr><td>Bearbeitungsverlauf: bei jeder Änderung einer Nachricht der Text davor</td>
+    <td>Damit alle im Chat sehen können, was geändert wurde – eine Zusage soll sich nicht
+        unbemerkt in eine Absage verwandeln lassen. <strong>Den alten Text sehen alle
+        Mitglieder des Chats.</strong></td>
+    <td>Bis die Nachricht für alle gelöscht wird</td></tr>
+<tr><td>Erwähnungen (@Name, @alle) – wer in einer Nachricht erwähnt wurde</td>
+    <td>Damit der Chat dir ungelesene Erwähnungen zeigt</td>
+    <td>Mit der Nachricht</td></tr>
+<tr><td>Entwürfe: was du in einen Chat getippt, aber nicht abgeschickt hast, samt der
+        Nachricht, auf die du antwortest</td>
+    <td>Damit der Entwurf auf all deinen Geräten weitergeht. Nur du siehst ihn.</td>
+    <td>Bis du ihn abschickst oder leerst, den Chat verlässt oder dein Konto löschst</td></tr>
+<tr><td>Gespeicherte Nachrichten (Stern)</td>
+    <td>Deine Merkliste; nur du siehst sie</td>
+    <td>Bis du den Stern entfernst oder die Nachricht verschwindet</td></tr>
+<tr><td>Reaktionen, Tippanzeige, „zuletzt gesehen“</td>
     <td>Damit ein Gespräch sich wie eines anfühlt</td>
-    <td>Lesestand und „zuletzt gesehen“ werden laufend überschrieben; die Tippanzeige
-        wird gar nicht gespeichert, sondern nur weitergereicht</td></tr>
+    <td>„Zuletzt gesehen“ wird laufend überschrieben; die Tippanzeige wird gar nicht
+        gespeichert, sondern nur weitergereicht</td></tr>
+<tr><td>Zustell- und Lesestand: bis zu welcher Nachricht deine Geräte den Verlauf
+        empfangen und du ihn gelesen hast – und <strong>wann</strong> das jeweils war</td>
+    <td>Für die Haken (zugestellt, gelesen) und die Nachrichteninfo, in der die
+        Absenderin einer Nachricht sieht, wann sie bei wem ankam und gelesen wurde (siehe
+        unten, was davon abschaltbar ist)</td>
+    <td>Jedes Vorrücken bleibt als Zeile stehen, bis du den Chat verlässt, er gelöscht
+        wird oder dein Konto</td></tr>
+<tr><td>„Chat offen“: welchen Chat ein Gerät gerade auf dem Bildschirm hat</td>
+    <td>Damit du für einen Chat, den du gerade liest, keine Benachrichtigung bekommst</td>
+    <td>Verfällt nach etwa 35 Sekunden ohne Erneuerung und wird dann gelöscht</td></tr>
 <tr><td>Zahlungsangaben, wenn du sie hinterlegst (PayPal.Me-Name, IBAN, BIC,
         Kontoinhaber, Notiz)</td>
     <td>Damit dir andere aus der Gruppe Geld zurückschicken können, ohne jedes Mal
@@ -298,16 +449,35 @@ angemeldete Sitzung oder einen Passkey.</p>
 <tr><td>Passkeys, wenn du welche anlegst (öffentlicher Schlüssel, Kennung, Zähler)</td>
     <td>Anmelden ohne Passwort</td>
     <td>Bis du den Passkey oder dein Konto löschst</td></tr>
+<tr><td>Passwort-Code vom Admin (nur als Prüfwert) und das Protokoll dazu (wer, wann,
+        für wen, was)</td>
+    <td>Zurück ins Konto ohne E-Mail (siehe oben); Nachvollziehbarkeit</td>
+    <td>Der Code bis zum Einlösen, Zurückziehen oder nach 24 Stunden ungültig; das
+        Protokoll bis das Konto gelöscht wird</td></tr>
 <tr><td>Kalender-Kennung für das Abo</td>
     <td>Damit dein Kalenderprogramm die Termine ohne Anmeldung abholen kann</td>
     <td>Bis du dein Konto löschst</td></tr>
-<tr><td>Push-Abonnement (Adresse beim Browserhersteller, Schlüssel)</td>
+<tr><td>Push-Abonnement (Adresse beim Push-Dienst deines Browsers, Schlüssel)</td>
     <td>Nur wenn du Benachrichtigungen erlaubst</td>
     <td>Bis du sie abschaltest</td></tr>
-<tr><td>Deine Privatsphäre-Einstellungen, Einstellungen je Chat (stumm, Mitteilungen,
-        Vorschau, angeheftet, Ordner, Hintergrund, „geleert bis“)</td>
-    <td>Damit sie auf allen deinen Geräten gelten</td>
+<tr><td>Deine Privatsphäre-Einstellungen und weitere Einstellungen (auch deine Figur im
+        Spiel „Pressen“), Einstellungen je Chat (stumm, Mitteilungen, Vorschau,
+        angeheftet, Ordner, Hintergrund, „geleert bis“)</td>
+    <td>Damit sie auf allen deinen Geräten gelten. Deine Pressen-Figur sehen die
+        Mitspielenden einer Partie.</td>
     <td>Bis du sie änderst, den Chat verlässt oder dein Konto löschst</td></tr>
+<tr><td>Spiel „Pressen“: jeder gewertete Lauf (Zeiten, Menge, Gegner)</td>
+    <td>Für deine Statistik; die Zeilen liest nur dein Konto</td>
+    <td>Bis du dein Konto löschst</td></tr>
+<tr><td>Anrufe: wer wen wann angerufen hat, ob mit Video, ob angenommen, Dauer – und die
+        technischen Verbindungsbeschreibungen (SDP) beider Geräte</td>
+    <td>Für die Zeile „Anruf, 3 Min.“ bzw. „verpasst“ im Chat und für den
+        Verbindungsaufbau</td>
+    <td>Bis der Chat gelöscht wird; die Systemzeile im Chat wie jede Nachricht</td></tr>
+<tr><td>Prüfsumme (SHA-256) einer in Stücken hochgeladenen Datei</td>
+    <td>Um beim Umziehen und beim Prüfen des Speichers zu erkennen, ob eine Datei heil
+        ist</td>
+    <td>Mit der Datei</td></tr>
 <tr><td>Wen du blockiert hast</td>
     <td>Damit die Sperre wirkt (siehe unten)</td>
     <td>Bis du die Person freigibst oder eines der Konten gelöscht wird</td></tr>
@@ -324,46 +494,60 @@ angemeldete Sitzung oder einen Passkey.</p>
 <h2>Worauf sich das stützt</h2>
 <table>
 <tr><th>Verarbeitung</th><th>Rechtsgrundlage</th></tr>
-<tr><td>Konto, Anmeldung, angemeldet bleiben</td>
+<tr><td>Konto, Anmeldung, angemeldet bleiben, Passwort-Code vom Admin</td>
     <td>Art. 6 Abs. 1 lit. b DSGVO – Erfüllung des Nutzungsvertrags</td></tr>
-<tr><td>Chats, Dateien, Termine, Umfragen, Ausgaben – der Dienst selbst</td>
+<tr><td>Chats, Dateien, Termine, Umfragen, Ausgaben, Spiele, Anrufe – der Dienst selbst,
+        samt Entwürfen, Stern-Liste, Bearbeitungsverlauf, Erwähnungen, Zustell- und
+        Lesestand, „Chat offen“ und Chat-Export</td>
     <td>Art. 6 Abs. 1 lit. b DSGVO</td></tr>
-<tr><td>Freiwilliges: Profilbild, Zahlungsangaben, Kalender-Abo, Passkeys</td>
+<tr><td>Freiwilliges: Profilbild, „Über mich“, Zahlungsangaben, Kalender-Abo, Passkeys</td>
     <td>Art. 6 Abs. 1 lit. a DSGVO – deine Einwilligung, jederzeit widerrufbar,
         indem du die Angabe löschst</td></tr>
 <tr><td>Push-Benachrichtigungen</td>
     <td>Art. 6 Abs. 1 lit. a DSGVO – die Erlaubnis erteilst du im Browser</td></tr>
-<tr><td>Meldungen und ihre Bearbeitung durch die Verwaltung</td>
+<tr><td>Meldungen und ihre Bearbeitung durch die Verwaltung; Protokoll der
+        Passwort-Codes</td>
     <td>Art. 6 Abs. 1 lit. f DSGVO – berechtigtes Interesse aller Mitglieder an einem
-        Dienst ohne Belästigung</td></tr>
-<tr><td>Begrenzung der Anmeldeversuche, Protokoll des Webservers</td>
+        Dienst ohne Belästigung und ohne unbemerkte Kontoübernahme</td></tr>
+<tr><td>Begrenzung der Anmeldeversuche, Protokolle, Prüfsummen, Zugriffszähler der
+        Kaltablage, Sicherungen</td>
     <td>Art. 6 Abs. 1 lit. f DSGVO – berechtigtes Interesse an einem Betrieb, der
-        nicht überrannt wird</td></tr>
+        nicht überrannt wird und keine Daten verliert</td></tr>
 </table>
 
 <h2>Wer was von dir zu sehen bekommt</h2>
 <p>Das ist der Abschnitt, der in einer App unter Freunden am ehesten überrascht.</p>
 <ul>
 <li><strong>Deine Nachrichten, Bilder und Dateien</strong> sehen die Mitglieder des
-jeweiligen Chats. Dafür sind sie da.</li>
-<li><strong>Dein Profil ist für alle Konten sichtbar</strong>, nicht nur für deine
-Chatpartner: Wer deinen Namen kennt, findet dich über die Personensuche und sieht
-Anzeigename, Bild und Kurzbeschreibung. <em>Wann du zuletzt da warst</em>, sieht nur,
-wem du es unter „Einstellungen → Privatsphäre“ erlaubst (alle, Kontakte – also wer
-mit dir einen Chat teilt – oder niemand).</li>
+jeweiligen Chats. Dafür sind sie da. Bearbeitest du eine Nachricht, sehen sie auch,
+was vorher dastand.</li>
+<li><strong>Dein Profil ist für alle Konten dieser Instanz sichtbar</strong>, nicht nur
+für deine Chatpartner: <strong>Anzeigename, Profilbild und „Über mich“</strong> kann
+jedes angemeldete Konto sehen, und wer deinen Namen kennt, findet dich über die
+Personensuche. Schreib in „Über mich“ also nur, was alle lesen dürfen. Ausgenommen
+sind nur Leute, die du blockierst: Sie sehen weder Bild noch „Über mich“.
+<em>Wann du zuletzt da warst</em>, sieht nur, wem du es unter
+„Einstellungen → Privatsphäre“ erlaubst (alle, Kontakte – also wer mit dir einen Chat
+teilt – oder niemand).</li>
 <li><strong>Dein Online-Status</strong> wird denen gemeldet, mit denen du mindestens
 einen Chat teilst – es sei denn, du stellst ihn auf „niemand“.</li>
 <li><strong>Dein Lesestand</strong> geht an die Mitglieder eines Chats, sobald du
-den Verlauf bis unten gelesen hast. Im Direktchat kannst du die Lesebestätigungen
-abschalten; das gilt gegenseitig – du siehst dann auch die der anderen nicht. In
-Gruppen bleiben sie sichtbar. Ebenso gegenseitig abschaltbar ist die Tipp-Anzeige.
-Gefiltert wird auf dem Server: Wer etwas nicht sehen soll, bekommt es gar nicht erst
+den Verlauf bis unten gelesen hast; die Absenderin einer Nachricht sieht in deren Info
+auch, <em>wann</em> sie bei dir ankam und wann du sie gelesen hast. Im Direktchat kannst
+du die Lesebestätigungen abschalten; das gilt gegenseitig – du siehst dann auch die der
+anderen nicht. Die Zustellung bleibt sichtbar, und in Gruppen bleiben auch die
+Lesebestätigungen an. Ebenso gegenseitig abschaltbar ist die Tipp-Anzeige. Gefiltert
+wird auf dem Server: Wer etwas nicht sehen soll, bekommt es gar nicht erst
 geschickt.</li>
 <li><strong>Wen du blockierst</strong>, der kann dir im Direktchat nicht mehr
 schreiben, dich nicht in Gruppen holen, findet dich nicht in der Personensuche und
-sieht weder dein Bild noch deinen Online-Status, „zuletzt online“ oder ob du tippst.
-Die Person wird über die Sperre nicht benachrichtigt. In gemeinsamen Gruppen bleibt
-ihr beide Mitglied.</li>
+sieht weder dein Bild noch „Über mich“, deinen Online-Status, „zuletzt online“ oder ob
+du tippst. Die Person wird über die Sperre nicht benachrichtigt. In gemeinsamen Gruppen
+bleibt ihr beide Mitglied.</li>
+<li><strong>Die Verwaltung</strong> (Konten mit Adminrechten) sieht die Liste aller
+Konten mit Benutzername, Anzeigename, Anmeldedatum und „zuletzt gesehen“, kann Konten
+entfernen und Passwort-Codes ausstellen (siehe oben). Nachrichten sieht sie dadurch
+nicht.</li>
 <li><strong>Wenn du jemanden meldest</strong>, sieht die Verwaltung dieser Instanz
 die Meldung samt Grund, Freitext und – bei einer Nachricht – deren Text. Die
 gemeldete Person erfährt nicht, wer sie gemeldet hat.</li>
@@ -372,6 +556,9 @@ nur Name, Bild, Beschreibung und Mitgliederzahl der Gruppe – keine Nachrichten
 keine Mitglieder. Nach dem Beitritt sieht man den Verlauf ab dem Beitritt.</li>
 <li><strong>„Chat leeren“ und „für mich löschen“</strong> wirken nur bei dir: Die
 anderen behalten den Verlauf, und sie erfahren nicht, dass du geleert hast.</li>
+<li><strong>Ein Chat-Export</strong> enthält den Verlauf samt Namen und, wenn gewählt,
+den Medien. Jedes Mitglied kann einen machen; was es danach mit der Datei tut, liegt
+bei ihm.</li>
 <li><strong>Deine Zahlungsangaben sieht jeder</strong>, mit dem du mindestens eine
 Ausgabengruppe teilst – dafür sind sie gedacht, aber es ist gut, es zu wissen,
 bevor man eine IBAN einträgt.</li>
@@ -381,45 +568,80 @@ Datenbank vorhanden – „anonym“ heisst hier <em>nicht sichtbar</em>, nicht
 <em>nicht gespeichert</em>.</li>
 </ul>
 
-<h2>Bilder und Dateien: die Adresse ist der Schlüssel</h2>
-<p>Ein Anhang bekommt eine sehr lange Zufallsadresse und ist unter dieser Adresse
-<strong>ohne Anmeldung</strong> abrufbar. Das ist Absicht – nur so lassen sich
-Bilder im Chat, Vorschauen und das Teilen mit dem Betriebssystem zuverlässig
-anzeigen. Die Folge: <em>Wer die Adresse hat, hat die Datei.</em> Erraten lässt sie
-sich nicht, aber weitergegeben werden kann sie.</p>
-<p class="merk"><strong>Zwei Dinge, die du wissen solltest.</strong> Fotos werden
-vor dem Senden neu berechnet; dabei fallen die eingebetteten Zusatzdaten weg,
-einschliesslich des Aufnahmeorts. <strong>Videos gehen unverändert auf den
-Server</strong> – mit allem, was die Kamera hineingeschrieben hat, unter Umständen
-auch GPS-Koordinaten. Und wenn du eine Nachricht „für alle löschst“, verschwindet
-sie aus der App und aus der Datenbank; die Datei selbst bleibt vorerst im Speicher
-liegen. Beides ist bekannt und soll behoben werden.</p>
+<h2>Bilder und Dateien: nur für die, die sie sehen dürfen</h2>
+<p>Ein Anhang ist nur für angemeldete Konten abrufbar, und zwar nur für die, die ihn
+sehen dürfen: die Mitglieder des Chats, in dem er liegt, bzw. wer Zugriff auf die
+Sammlung oder den Termin hat. Profilbilder sieht jedes angemeldete Konto. Wer einen Chat verlässt, verliert den Zugriff auf dessen Dateien. Dein
+Browser weist sich dabei mit einem eigenen Keks aus, der nur für Dateien gilt und für
+Skripte der Seite unsichtbar ist.</p>
+<p>Zwei Ausnahmen mit Adresse auf Zeit: Für das Abspielen auf einem Fernseher stellt
+die App eine Adresse aus, die sechs Stunden gilt, und ein Chat-Export ist fünf Minuten
+lang unter einer eigenen Adresse abholbar. Der Export wird beim Herunterladen
+zusammengestellt und nicht auf dem Server abgelegt.</p>
+<p class="merk"><strong>Was mit Fotos und Videos geschieht.</strong> Fotos werden vor
+dem Senden neu berechnet; dabei fallen die eingebetteten Zusatzdaten weg,
+einschliesslich des Aufnahmeorts. Aus Videos im MP4- oder MOV-Format entfernt die App vor
+dem Hochladen die Zusatzdaten (Ort, Aufnahmezeit, Kameraangaben), ohne das Video neu zu
+berechnen. Gelingt das bei einer Datei nicht – etwa bei einem ungewöhnlichen Format –,
+geht sie unverändert hoch. <strong>Als „Datei“ verschickte Bilder gehen unverändert
+hoch</strong> – mit allen Zusatzdaten, unter Umständen auch dem Aufnahmeort.</p>
+<p>Löschst du eine Nachricht <strong>für alle</strong>, verschwinden Text, Anhänge und
+Bearbeitungsverlauf aus der Datenbank; die Datei selbst wird innerhalb weniger Minuten
+auch aus dem Speicher entfernt (auch aus der Kaltablage). In Sicherungen kann sie noch
+eine Weile weiterbestehen – siehe „Sicherungen“.</p>
 
 <h2>Was der Server mitschreibt</h2>
 <p>Jeder Aufruf hinterlässt eine Zeile im Protokoll des Webservers: Zeitpunkt,
 aufgerufene Adresse, Antwortcode, Browserkennung und die IP-Adresse. Das ist
 nötig, um Störungen und Angriffe überhaupt bemerken zu können. Die Protokolle
-werden nach Grösse umgewälzt und dabei nach spätestens sieben Tagen gelöscht.</p>
-<p>Getrennt davon zählt die App Anmeldeversuche je IP-Adresse, um Passwortraten zu
-bremsen. Diese Zähler stehen nur im Arbeitsspeicher, laufen nach Minuten ab und
-werden nirgends gespeichert.</p>
+werden nach Grösse umgewälzt und nach spätestens sieben Tagen gelöscht. Daneben
+schreibt die App ein Betriebsprotokoll (Fehler, Start, sicherheitsrelevante Vorgänge
+mit der Kennung des Kontos); es wird nach Grösse umgewälzt.</p>
+<p>Getrennt davon zählt die App Anmeldeversuche je IP-Adresse und je Konto, um
+Passwortraten zu bremsen. Diese Zähler stehen nur im Arbeitsspeicher, laufen nach
+Minuten ab und werden nirgends gespeichert.</p>
 
 <h2>Wo die Daten liegen</h2>
 <p>{hosting}</p>
 <p>Hochgeladene Dateien liegen {dateien}. {verschluesselt}</p>
+{kalt}
 <p>{drittland}</p>
+
+<h2>Sicherungen</h2>
+<p>Für den Betrieb auf einem eigenen Server liegt der App ein Sicherungsskript bei. Wird
+es benutzt, gilt: Jede Stunde wird die Datenbank gesichert. Ist dafür ein öffentlicher
+Schlüssel hinterlegt, wird der Abzug sofort verschlüsselt (age) – der Server kann
+Sicherungen dann schreiben, aber nicht lesen; der private Schlüssel liegt beim
+Betreiber. Diese Abzüge bleiben 48 Stunden auf dem Server. Einmal am Tag gehen Datenbank
+und hochgeladene Dateien zusätzlich verschlüsselt (restic) an einen zweiten Ort, den der
+Betreiber festlegt. Dort werden sie gestaffelt aufbewahrt: die letzten 24 Stunden,
+7 Tage, 5 Wochen und 12 Monate. Optional wird auch die Kaltablage an einen zweiten Ort
+gespiegelt; dort gelöschte Dateien verschwinden nach 30 Tagen.</p>
+<p>Das heisst: <strong>Was du löschst, kann in Sicherungen noch bis zu etwa einem Jahr
+vorhanden sein.</strong> Zurückgespielt wird eine Sicherung nur, um nach einem Schaden
+den Betrieb wiederherzustellen.</p>
 
 <h2>Push-Benachrichtigungen</h2>
 <p>Sie sind {push}.</p>
 <p>Wenn du sie erlaubst, läuft die Zustellung technisch bedingt über den Push-Dienst
-des Herstellers deines Browsers (Google, Mozilla oder Apple). Der <strong>Inhalt ist
-dabei verschlüsselt</strong> und für den Dienst nicht lesbar – er sieht nur, dass
-etwas für dein Gerät vorliegt. Diese Dienste sitzen zum Teil in den USA, also
-ausserhalb der EU; es entstehen dort Metadaten darüber, wann für dein Gerät etwas
-anliegt. Welchen Dienst dein Gerät benutzt, entscheidet dein Browser, nicht wir –
-wir haben mit ihnen keinen Vertrag und können auch keinen schliessen. Grundlage ist
-deine Einwilligung (Art. 6 Abs. 1 lit. a, Art. 49 Abs. 1 lit. a DSGVO). Du kannst
-sie jederzeit in den Einstellungen zurücknehmen.</p>
+des Herstellers deines Browsers (etwa Google, Mozilla, Apple, Microsoft oder Samsung).
+Der <strong>Inhalt ist dabei verschlüsselt</strong> und für den Dienst nicht lesbar –
+er sieht nur, dass etwas für dein Gerät vorliegt. Unterschrieben werden die
+Benachrichtigungen mit einem Schlüsselpaar, das auf diesem Server liegt. Diese Dienste
+sitzen zum Teil in den USA, also ausserhalb der EU; es entstehen dort Metadaten darüber,
+wann für dein Gerät etwas anliegt. Welchen Dienst dein Gerät benutzt, entscheidet dein
+Browser, nicht wir – wir haben mit ihnen keinen Vertrag und können auch keinen
+schliessen. Grundlage ist deine Einwilligung (Art. 6 Abs. 1 lit. a, Art. 49 Abs. 1
+lit. a DSGVO). Du kannst sie jederzeit in den Einstellungen zurücknehmen.</p>
+
+<h2>Anrufe</h2>
+<p>Bei einem Anruf vermittelt unser Server nur den Verbindungsaufbau. Ton und Bild gehen
+verschlüsselt (WebRTC) <strong>direkt zwischen den beiden Geräten</strong>. Dabei
+erfahren die beiden Gesprächspartner technisch bedingt gegenseitig ihre IP-Adressen.
+{turn}{stun}</p>
+<p>Gespeichert werden der Anruf selbst (wer, wann, ob mit Video, ob angenommen, Dauer)
+und die Verbindungsbeschreibungen beider Geräte – siehe die Tabelle oben. Ton und Bild
+werden nicht aufgezeichnet.</p>
 
 <h2>Kalender-Abo</h2>
 <p>Wenn du die Kalender-Adresse in Google Kalender, iCloud oder Outlook einträgst,
@@ -479,11 +701,15 @@ Zeitzone deines Geräts, nur zur Anzeige), bis sie gesendet ist. Bis dahin siehs
 sie.</p>
 
 <h2>Was auf deinem Gerät bleibt</h2>
-<p>Die App legt in deinem Browser ab: den Anmelde-Token, deine noch nicht gesendeten
+<p>Die App legt in deinem Browser ab: einen kurzlebigen Zugangstoken (im lokalen
+Speicher des Browsers), zwei Kekse – einen zum Verlängern der Anmeldung und einen für
+Dateien, beide für Skripte der Seite unsichtbar –, deine noch nicht gesendeten
 Nachrichten, einen Zwischenspeicher der Chats für den Betrieb ohne Netz, deine
-Einstellungen – und <strong>jedes Bild und Video, das du angesehen hast</strong>.
-Dieser Medienspeicher hat keine Obergrenze; er wächst, solange du angemeldet bleibst.
-Geleert wird er beim Abmelden und mit „Offline-Daten löschen“ in den Einstellungen.</p>
+Einstellungen und <strong>die zuletzt angesehenen Bilder und Videos</strong>. Dieser
+Medienspeicher hält höchstens 300 Dateien bzw. 300 MB; was am längsten nicht angesehen
+wurde, fliegt zuerst raus, und Dateien über 50 MB kommen gar nicht erst hinein.
+Geleert wird alles beim Abmelden und mit „Offline-Daten löschen“ in den
+Einstellungen.</p>
 <p>Das alles ist für den Dienst erforderlich, den du angefordert hast – deshalb gibt
 es hier kein Einwilligungsbanner. Ein Tracker, für den man eines bräuchte, ist nicht
 vorhanden.</p>
@@ -530,8 +756,8 @@ tut es ebenfalls. Darauf haben wir keinen Einfluss.</p>
 
 <h2>Was andere über dich eintragen</h2>
 <p>Nicht alles, was hier über dich steht, kommt von dir. Wer dich in eine Gruppe
-holt, dich bei einer Ausgabe als Beteiligten einträgt oder dich zu einem Termin
-einlädt, legt damit Daten über dich an, die wir nicht bei dir erhoben haben
+holt, dich erwähnt, dich bei einer Ausgabe als Beteiligten einträgt oder dich zu einem
+Termin einlädt, legt damit Daten über dich an, die wir nicht bei dir erhoben haben
 (Art. 14 DSGVO). Du siehst all das in der App und kannst dort widersprechen, es
 ändern lassen oder die Gruppe verlassen.</p>
 
@@ -546,9 +772,10 @@ Nachricht an die oben genannte Adresse.</p>
 
 <h2>Widerspruchsrecht (Art. 21 DSGVO)</h2>
 <p>Gegen die Verarbeitung, die wir auf ein berechtigtes Interesse stützen – das sind
-die Begrenzung der Anmeldeversuche und die Protokolle des Webservers –, kannst du
-jederzeit Widerspruch einlegen, aus Gründen, die sich aus deiner besonderen Situation
-ergeben.</p>
+die Begrenzung der Anmeldeversuche, die Protokolle, die Prüfsummen und Zugriffszähler,
+die Sicherungen, das Protokoll der Passwort-Codes und die Bearbeitung von Meldungen –,
+kannst du jederzeit Widerspruch einlegen, aus Gründen, die sich aus deiner besonderen
+Situation ergeben.</p>
 
 <h2>Beschwerderecht (Art. 77 DSGVO)</h2>
 <p>Du kannst dich bei jeder Datenschutz-Aufsichtsbehörde beschweren, insbesondere bei
@@ -563,14 +790,17 @@ E-Mail: poststelle@datenschutz.hessen.de</p>
 <p>Es findet keine automatisierte Entscheidungsfindung im Sinne des Art. 22 DSGVO
 statt und es wird kein Profiling betrieben. Die App bewertet dich nicht und legt kein
 Profil deines Verhaltens an. Automatisch läuft hier nur Handwerk: Eine Bremse zählt
-Anmeldeversuche, Ausgaben werden auf Wunsch gleichmässig geteilt, und ein
-Push-Abonnement wird nach mehreren Fehlversuchen entfernt.</p>
+Anmeldeversuche, Ausgaben werden auf Wunsch gleichmässig geteilt, selten angesehene
+Dateien wandern in die Kaltablage, und ein Push-Abonnement wird nach mehreren
+Fehlversuchen entfernt.</p>
 
 <h2>Was beim Löschen geschieht</h2>
-<p>Dein Konto und alles, was daran hängt, wird entfernt. Was du in Chats geschrieben
-hast, bleibt bei den anderen stehen, aber ohne deinen Namen – sonst rissen deine
-Nachrichten Löcher in fremde Gespräche. Wenn du auch deine Texte entfernt haben
-willst, lösche sie vorher im Chat.</p>
+<p>Dein Konto und alles, was daran hängt, wird entfernt – Profil, Sitzungen,
+Entwürfe, Sterne, Einstellungen, Pressen-Läufe. Was du in Chats geschrieben hast,
+bleibt bei den anderen stehen, aber ohne deinen Namen – sonst rissen deine Nachrichten
+Löcher in fremde Gespräche. Wenn du auch deine Texte entfernt haben willst, lösche sie
+vorher im Chat. In Sicherungen bleibt das Gelöschte, bis sie ablaufen (siehe
+„Sicherungen“).</p>
 
 <h2>Verwendete fremde Software</h2>
 <p>Diese App benutzt Bibliotheken, Rechenwerke und Modelle von anderen. Welche das
@@ -579,6 +809,110 @@ sind, mit Rechteinhaber und Lizenz, steht in der App unter
         name = a.name,
         anschrift = a.anschrift,
         email = a.email,
-    );
-    rahmen("Datenschutz", &inhalt)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lage() -> Lage {
+        Lage {
+            angaben: Angaben {
+                name: "Tim Kasper".into(),
+                anschrift: "Alicenstraße 3, 64293 Darmstadt".into(),
+                email: "tim@kasper.de".into(),
+                hosting: Some("Hetzner, Deutschland".into()),
+                fehlt: false,
+                platzhalter: Vec::new(),
+            },
+            dateien: "auf demselben Server, im Dateisystem".into(),
+            verschluesselt: true,
+            push_bereit: true,
+            sitzung_tage: 30,
+            registrierung: RegistrationMode::Invite,
+            r2: false,
+            kalt: None,
+            turn: false,
+            stun: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn veraltete_aussagen_sind_fort() {
+        let seite = datenschutz_seite(&lage());
+        for falsch in [
+            "Lesestand und „zuletzt gesehen“ werden laufend überschrieben",
+            "keine Obergrenze",
+            "Videos gehen unverändert",
+            "bleibt vorerst im Speicher",
+            "<strong>ohne Anmeldung</strong>",
+            "ausser über eine andere\nangemeldete Sitzung oder einen Passkey.",
+        ] {
+            assert!(!seite.contains(falsch), "steht noch da: {falsch}");
+        }
+        for richtig in [
+            "Anzeigename, Profilbild und „Über mich“</strong> kann\njedes angemeldete Konto",
+            "Einmal-Code, den\nein Admin",
+            "300 Dateien bzw. 300 MB",
+            "Bearbeitungsverlauf",
+            "Entwürfe",
+            "direkt zwischen den beiden Geräten",
+            "bis zu etwa einem Jahr",
+        ] {
+            assert!(seite.contains(richtig), "fehlt: {richtig}");
+        }
+        assert!(
+            !seite.contains("class=\"warn\""),
+            "vollständige Angaben: keine Warnung"
+        );
+        assert!(
+            !seite.contains("Kaltablage.</strong>"),
+            "ohne KALT_TREIBER kein Absatz"
+        );
+    }
+
+    #[test]
+    fn platzhalter_werden_als_luecke_gemeldet() {
+        let mut l = lage();
+        l.angaben.platzhalter = vec!["OPERATOR_ADDRESS"];
+        let seite = datenschutz_seite(&l);
+        assert!(seite.contains("class=\"warn\""));
+        assert!(seite.contains("<code>OPERATOR_ADDRESS</code>"));
+    }
+
+    #[test]
+    fn kaltablage_nennt_betreiber_oder_luecke() {
+        let mut l = lage();
+        l.kalt = Some(None);
+        let seite = datenschutz_seite(&l);
+        assert!(seite.contains("<code>KALT_HOSTING</code>"));
+        assert!(seite.contains("Auch dort liegen sie verschlüsselt"));
+        l.kalt = Some(Some("Storage Box bei Hetzner, Finnland".into()));
+        l.verschluesselt = false;
+        let seite = datenschutz_seite(&l);
+        assert!(seite.contains("Storage Box bei Hetzner, Finnland"));
+        assert!(seite.contains("unverschlüsselt"));
+    }
+
+    #[test]
+    fn anrufe_folgen_der_konfiguration() {
+        let mut l = lage();
+        assert!(datenschutz_seite(&l).contains("nicht eingerichtet; ohne direkte"));
+        l.turn = true;
+        l.stun = vec![rechner("stun:turn.example.org:3478")];
+        let seite = datenschutz_seite(&l);
+        assert!(seite.contains("Betreiber dieser App stellt"));
+        assert!(seite.contains("STUN-Dienst (turn.example.org)"));
+    }
+
+    #[test]
+    fn rechnername_ohne_hafen_und_konto() {
+        assert_eq!(rechner("stun:stun.l.google.com:19302"), "stun.l.google.com");
+        assert_eq!(
+            rechner("turns:nutzer@turn.example.org:5349?transport=tcp"),
+            "turn.example.org"
+        );
+        assert_eq!(rechner("stun:example.net"), "example.net");
+    }
 }

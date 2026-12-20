@@ -59,6 +59,9 @@
 		output file /var/log/caddy/access.log {
 			roll_size 10MiB
 			roll_keep 5
+			# Caddy hebt umgewälzte Dateien sonst bis zu 90 Tage auf; die
+			# Datenschutzseite verspricht „spätestens sieben Tage“.
+			roll_keep_for 168h
 		}
 	}
 }

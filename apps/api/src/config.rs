@@ -360,6 +360,12 @@ pub struct Config {
     /// deutlich: Art. 13 DSGVO verlangt Namen und Kontakt des
     /// Verantwortlichen. Eine Erklärung ohne ihn erfüllt ihren Zweck nicht.
     pub operator: Option<Operator>,
+    /// Betreiber-Variablen, in denen noch ein Beispielwert aus `.env.example`
+    /// steht – sie gelten als nicht gesetzt (siehe [`ist_platzhalter`]).
+    pub platzhalter: Vec<&'static str>,
+    /// Wer die Kaltablage (`KALT_TREIBER`) betreibt und wo sie steht – für die
+    /// Datenschutzseite, wie `Operator::hosting` für den Server selbst.
+    pub kalt_hosting: Option<String>,
     pub run_migrations: bool,
     /// Einmal-Schalter (`MIGRATIONS_REPAIR=1`): Gleicht die Prüfsummen bereits
     /// ausgeführter Migrationen an die mitgelieferten Dateien an. Bewusst kein
@@ -383,6 +389,41 @@ fn var(key: &str) -> Option<String> {
         Ok(value) if !value.trim().is_empty() => Some(value.trim().to_string()),
         _ => None,
     }
+}
+
+/**
+ * Steht hier noch ein Beispielwert statt einer echten Angabe?
+ *
+ * WARUM: Wer `.env.example` kopiert und die auskommentierten Zeilen nur
+ * einkommentiert, hat „Vorname Nachname, Strasse 1, 12345 Ort“ auf einer
+ * Datenschutzseite stehen, die vollständig aussieht. Eine Lücke, die die
+ * Seite als Lücke meldet, ist besser als ein Platzhalter, der als Angabe
+ * durchgeht. Spitze Klammern (`<Anbieter GmbH>`) stehen in keiner echten
+ * Anschrift; sie markieren in den Beispielen, was zu ersetzen ist.
+ */
+pub fn ist_platzhalter(wert: &str) -> bool {
+    let wert = wert.trim().trim_matches(|z| z == '"' || z == '\'');
+    let klein = wert.to_lowercase();
+    const BEISPIELE: [&str; 4] = [
+        "vorname nachname",
+        "strasse 1, 12345 ort",
+        "straße 1, 12345 ort",
+        "du@example.com",
+    ];
+    BEISPIELE.contains(&klein.as_str())
+        || (wert.contains('<') && wert.contains('>'))
+        || klein.ends_with("@example.com")
+        || klein.ends_with("@example.org")
+}
+
+/// Eine Betreiberangabe – leer und Platzhalter gelten gleich: nicht gesetzt.
+fn angabe(key: &'static str, platzhalter: &mut Vec<&'static str>) -> Option<String> {
+    let wert = var(key)?;
+    if ist_platzhalter(&wert) {
+        platzhalter.push(key);
+        return None;
+    }
+    Some(wert)
 }
 
 fn var_or(key: &str, fallback: &str) -> String {
@@ -524,7 +565,7 @@ impl Config {
          * nicht immer an (`BadJwtToken`), und dann kommt auf iPhones nichts an.
          */
         let vapid_subject = var("VAPID_SUBJECT").unwrap_or_else(|| {
-            if let Some(email) = var("OPERATOR_EMAIL") {
+            if let Some(email) = var("OPERATOR_EMAIL").filter(|wert| !ist_platzhalter(wert)) {
                 return format!("mailto:{email}");
             }
             let app = trim_slash(var_or("PUBLIC_APP_URL", "http://localhost:5173"));
@@ -544,6 +585,7 @@ impl Config {
             _ => None,
         };
 
+        let mut platzhalter: Vec<&'static str> = Vec::new();
         Ok(Self {
             environment,
             host: var_or("HOST", "0.0.0.0"),
@@ -683,14 +725,16 @@ impl Config {
                 "memory" => RealtimeBus::Memory,
                 _ => RealtimeBus::Postgres,
             },
-            operator: var("OPERATOR_NAME")
-                .zip(var("OPERATOR_EMAIL"))
+            operator: angabe("OPERATOR_NAME", &mut platzhalter)
+                .zip(angabe("OPERATOR_EMAIL", &mut platzhalter))
                 .map(|(name, email)| Operator {
                     name,
                     email,
-                    address: var("OPERATOR_ADDRESS"),
-                    hosting: var("OPERATOR_HOSTING"),
+                    address: angabe("OPERATOR_ADDRESS", &mut platzhalter),
+                    hosting: angabe("OPERATOR_HOSTING", &mut platzhalter),
                 }),
+            kalt_hosting: angabe("KALT_HOSTING", &mut platzhalter),
+            platzhalter,
             run_migrations: var("RUN_MIGRATIONS").as_deref() != Some("false"),
             repair_migrations: flag("MIGRATIONS_REPAIR", false),
             health_details: flag("HEALTH_DETAILS", false),
@@ -818,6 +862,34 @@ mod notfall_puffer_tests {
                 notfall_puffer_bytes(Some(schlecht.into())).is_err(),
                 "{schlecht} wurde angenommen"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod platzhalter_tests {
+    use super::ist_platzhalter;
+
+    #[test]
+    fn beispielwerte_aus_der_vorlage_gelten_als_nicht_gesetzt() {
+        for wert in [
+            "Vorname Nachname",
+            "\"Strasse 1, 12345 Ort\"",
+            "du@example.com",
+            "Der Server steht bei der <Anbieter GmbH>, <Anschrift>, in Deutschland.",
+        ] {
+            assert!(ist_platzhalter(wert), "{wert}");
+        }
+    }
+
+    #[test]
+    fn echte_angaben_bleiben() {
+        for wert in [
+            "Tim Kasper",
+            "Alicenstraße 3, 64293 Darmstadt",
+            "tim@kasper.de",
+        ] {
+            assert!(!ist_platzhalter(wert), "{wert}");
         }
     }
 }
