@@ -437,6 +437,14 @@ impl SftpSpeicher {
                     aktive_leser: platz.aktiv.load(Ordering::SeqCst),
                 };
                 if let Some(v) = da.as_ref() {
+                    // Von der Box nach Leerlauf geschlossen: kein Fehler, die
+                    // Verbindung wird beim nächsten Zugriff neu aufgebaut.
+                    if v._griff.is_closed() {
+                        befund.verbunden = false;
+                        *da = None;
+                        aus.push(befund);
+                        continue;
+                    }
                     let t = std::time::Instant::now();
                     if probe(v).await {
                         befund.gesund = true;
