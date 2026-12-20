@@ -500,12 +500,17 @@ impl SftpSpeicher {
         let wachmann = Wachmann {
             erwartet: e.fingerabdruck.clone(),
         };
+        let socket = tcp_verbinden(&e.wirt, e.hafen).await?;
         let mut griff = tokio::time::timeout(
             std::time::Duration::from_secs(FRIST_S),
-            client::connect(konfig, (e.wirt.as_str(), e.hafen), wachmann),
+            client::connect_stream(konfig, socket, wachmann),
         )
         .await
-        .map_err(|_| AppError::internal("Die Storage Box antwortet nicht"))?
+        .map_err(|_| {
+            AppError::internal(
+                "Die Storage Box antwortet nicht (TCP steht, aber der SSH-Handschlag kommt nicht zustande)",
+            )
+        })?
         .map_err(|fehler| match fehler {
             russh::Error::UnknownKey => AppError::internal(
                 "Der Host-Schlüssel der Storage Box passt nicht zu KALT_SFTP_FINGERABDRUCK – \
@@ -1232,5 +1237,72 @@ mod tests {
         assert_eq!(abdruck_kern("SHA256:abc+/="), "abc+/=");
         assert_eq!(abdruck_kern(" abc+/= "), "abc+/=");
         assert_eq!(abdruck_kern("SHA256:abc"), abdruck_kern("abc"));
+    }
+}
+
+/// Reihenfolge der Adressen: IPv4 zuerst. Docker-Bridge-Netze haben meist
+/// kein IPv6; die Storage Box löst aber auch zu AAAA auf. Ohne diese
+/// Sortierung hing der Verbindungsaufbau an der IPv6-Adresse fest, bis die
+/// Gesamtfrist ablief („Die Storage Box antwortet nicht“).
+fn adressen_ordnen(mut adressen: Vec<std::net::SocketAddr>) -> Vec<std::net::SocketAddr> {
+    adressen.sort_by_key(|a| if a.is_ipv4() { 0 } else { 1 });
+    adressen.dedup();
+    adressen
+}
+
+/// Baut die TCP-Verbindung auf: alle aufgelösten Adressen nacheinander,
+/// jede mit eigener kurzer Frist, damit eine unerreichbare Adressfamilie
+/// nicht die ganze Frist verbraucht.
+async fn tcp_verbinden(wirt: &str, hafen: u16) -> Result<tokio::net::TcpStream, AppError> {
+    const JE_ADRESSE_S: u64 = 8;
+    let aufgeloest = tokio::time::timeout(
+        std::time::Duration::from_secs(JE_ADRESSE_S),
+        tokio::net::lookup_host((wirt, hafen)),
+    )
+    .await
+    .map_err(|_| AppError::internal(format!("Namensauflösung für {wirt} antwortet nicht")))?
+    .map_err(|fehler| AppError::internal(format!("{wirt} lässt sich nicht auflösen: {fehler}")))?;
+    let adressen = adressen_ordnen(aufgeloest.collect());
+    if adressen.is_empty() {
+        return Err(AppError::internal(format!("{wirt} hat keine Adresse")));
+    }
+    let mut fehlschlaege = Vec::new();
+    for adresse in &adressen {
+        match tokio::time::timeout(
+            std::time::Duration::from_secs(JE_ADRESSE_S),
+            tokio::net::TcpStream::connect(adresse),
+        )
+        .await
+        {
+            Ok(Ok(strom)) => {
+                let _ = strom.set_nodelay(true);
+                return Ok(strom);
+            }
+            Ok(Err(fehler)) => fehlschlaege.push(format!("{adresse}: {fehler}")),
+            Err(_) => fehlschlaege.push(format!("{adresse}: keine Antwort")),
+        }
+    }
+    Err(AppError::internal(format!(
+        "Die Storage Box antwortet nicht ({})",
+        fehlschlaege.join("; ")
+    )))
+}
+
+#[cfg(test)]
+mod adressen_tests {
+    use super::*;
+
+    #[test]
+    fn ipv4_kommt_vor_ipv6() {
+        let v6: std::net::SocketAddr = "[2a01:4f8::1]:23".parse().unwrap();
+        let v4: std::net::SocketAddr = "88.99.1.2:23".parse().unwrap();
+        assert_eq!(adressen_ordnen(vec![v6, v4, v6]), vec![v4, v6]);
+    }
+
+    #[tokio::test]
+    async fn unerreichbare_adresse_nennt_grund() {
+        // Port 1 auf localhost ist zu: sofortige Ablehnung statt Hängen.
+        let fehler = tcp_verbinden("127.0.0.1", 1).await.unwrap_err();
+        assert!(format!("{fehler:?}").contains("127.0.0.1:1"));
     }
 }
