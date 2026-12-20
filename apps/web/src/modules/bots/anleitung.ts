@@ -81,6 +81,9 @@ export const ANLEITUNG: AnleitungsAbschnitt[] = [
         'Scrolle nach unten und tippe auf **🤖 Bots**.',
         'Es öffnet sich die Liste der Bots dieses Chats. Oben steht der Knopf **❓ Anleitung** – er führt zu dieser Seite.',
       ),
+      absatz(
+        'Schneller: In der Eingabezeile des Chats auf **＋** tippen (dort, wo auch Kamera, Umfrage und Termin stehen) und **🤖 Bots** wählen – das öffnet dasselbe Fenster für diesen Chat.',
+      ),
       unter(
         'Wer darf was?',
         tabelle(
@@ -281,7 +284,33 @@ export const ANLEITUNG: AnleitungsAbschnitt[] = [
             'nur mit Wahrscheinlichkeit …',
             'Läuft nur mit der angegebenen Wahrscheinlichkeit (0–100 %), z. B. für gelegentliche Sprüche.',
           ],
+          [
+            'Wert vergleichen',
+            'Vergleicht den Nachrichtentext, den Text nach dem Befehl, ein einzelnes Argument, eine Variable, die Antwort aus „Fragen und warten“ oder einen eigenen Text mit Platzhaltern – siehe Tabelle unten.',
+          ],
         ],
+      ),
+      unter(
+        'Vergleiche bei „Wert vergleichen“',
+        tabelle(
+          ['Vergleich', 'Trifft zu, wenn …'],
+          [
+            ['gleich / ungleich', 'der Wert genau so lautet (bzw. nicht).'],
+            ['enthält / enthält nicht', 'der Vergleichswert irgendwo vorkommt (bzw. nicht).'],
+            ['beginnt mit / endet mit', 'der Wert so anfängt bzw. aufhört.'],
+            ['ist leer / ist nicht leer', 'nichts (bzw. etwas) drinsteht.'],
+            ['ist eine Zahl', 'der Wert eine Zahl ist, z. B. `3`, `-2,5`, `1.75`.'],
+            [
+              'grösser / kleiner / grösser oder gleich / kleiner oder gleich',
+              'beide Seiten Zahlen sind und der Vergleich stimmt.',
+            ],
+            ['zwischen', 'die Zahl zwischen „von“ und „bis“ liegt (beide eingeschlossen).'],
+            ['passt auf das Muster', 'der ganze Wert auf ein Muster mit `*` und `?` passt.'],
+          ],
+        ),
+        absatz(
+          'Gross- und Kleinschreibung zählt nur, wenn **Gross-/Kleinschreibung beachten** an ist; Leerzeichen vorn und hinten werden ignoriert. Im Vergleichswert gehen Platzhalter, z. B. `{wert:limit}`. Im Knoten-Editor lässt sich jede Bedingung mit **Umdrehen (NICHT)** umkehren.',
+        ),
       ),
     ],
   },
@@ -344,8 +373,12 @@ export const ANLEITUNG: AnleitungsAbschnitt[] = [
             'Schickt eine Meldung an einen anderen Dienst – nur an Adressen, die der Betreiber freigegeben hat.',
           ],
           [
-            'Verzweigen (wenn … dann … sonst)',
-            'Nur im Knoten-Editor: prüft eine Bedingung und geht je nach Ergebnis verschiedene Wege.',
+            'Verzögerung (später weiter)',
+            'Wartet 10 Sekunden bis 30 Tage, dann laufen die folgenden Schritte – mit denselben Angaben wie beim Auslösen (Person, Text, Argumente). Im Probelauf wird nicht gewartet.',
+          ],
+          [
+            'Bedingung als Kästchen',
+            'Nur im Knoten-Editor: prüft eine Bedingung mitten im Ablauf und geht je nach Ergebnis über **ja** oder **nein** weiter.',
           ],
         ],
       ),
@@ -400,23 +433,34 @@ export const ANLEITUNG: AnleitungsAbschnitt[] = [
     titel: 'Der Knoten-Editor (für Fortgeschrittene)',
     bloecke: [
       absatz(
-        'Jede Regel lässt sich in zwei Ansichten bearbeiten: **Assistent** und **Knoten-Editor** (Umschalter oben in der Regel). Beide bearbeiten dieselbe Regel.',
+        'Jede Regel lässt sich in zwei Ansichten bearbeiten: **Assistent** und **Knoten-Editor** (Umschalter oben in der Regel). Beide bearbeiten dieselbe Regel, solange sie eine einfache Kette ist.',
       ),
       liste(
-        'Oben steht der Auslöser, darunter die Bedingungen, dann die Schritte als **Kästchen**.',
-        '**＋ Kästchen …** fügt einen Schritt hinzu – auch **Verzweigen (wenn … dann … sonst)**.',
-        'Verbinden: vom Punkt an der Unterkante eines Kästchens eine Linie zum nächsten Kästchen ziehen. Ein Verzweigen-Kästchen hat zwei Ausgänge: **dann (ja)** und **sonst (nein)**.',
+        'Oben steht der Auslöser (⚡), darunter Bedingungen (farbig, abgeschrägte Ecken) und Schritte als **Kästchen**.',
+        '**Antippen** wählt ein Kästchen. **Lange drücken** (am Computer: **Doppelklick**, mit der Tastatur **Enter**) öffnet seine Felder zum Bearbeiten – dort lässt sich auch die **Art des Kästchens** ändern.',
+        '**＋** legt ein leeres Kästchen an – direkt hinter dem gewählten und schon verbunden. Die Art (Bedingung oder Schritt) wählst du danach. Alternativ: **Kästchen nach Art …** wählt die Art gleich mit.',
+        'Verbinden: vom Punkt an der Unterkante eines Kästchens eine Linie zu einem anderen Kästchen ziehen. Jeder Ausgang darf zu **mehreren** Kästchen führen, jedes Kästchen **mehrere Eingänge** haben.',
+        'Eine Bedingung hat zwei Ausgänge: **ja** (links) und **nein** (rechts). Ohne „nein“-Linie endet dieser Weg einfach.',
         'Eine Linie antippen und **Verbindung löschen** trennt sie wieder.',
-        'Kästchen antippen öffnet die Felder zum Bearbeiten.',
         '**↶ / ↷** = Rückgängig / Wiederholen (auch Strg+Z / Strg+Y), **Anordnen** sortiert alles von oben nach unten, **− / ＋** zoomen, **Einpassen** zeigt alles, **Vollbild** gibt mehr Platz. Auf dem Handy geht Zoomen auch mit zwei Fingern.',
         'Unter der Fläche steht **So läuft die Regel** in Klartext und **Kästchen als Liste (Tastatur)** – dort lässt sich alles auch ohne Ziehen bearbeiten.',
         'Beim Probelauf wird der Weg, den der Bot gegangen ist, auf der Fläche hervorgehoben.',
+      ),
+      unter(
+        'So läuft ein Ablauf mit Verbindungen',
+        liste(
+          '**Parallel:** Gehen vom Auslöser (oder einem Schritt) mehrere Linien aus, laufen alle Wege.',
+          '**Seriell:** Hängt eine Bedingung hinter einer anderen (an deren „ja“), wird die zweite erst geprüft, wenn die erste zutrifft.',
+          '**Zusammenfluss:** Kommen bei einem Kästchen mehrere Linien an, zeigt es **UND** oder **ODER**. **UND** (Standard, „alle“) läuft nur, wenn in diesem Lauf **alle** Wege angekommen sind – ein Weg, dessen Bedingung „nein“ ergab oder der gar nicht erreicht wurde, zählt als nicht angekommen. **ODER** („mindestens eine“) läuft einmal, sobald ein Weg ankommt. Umschalten in den Feldern des Kästchens unter **Zusammenfluss**.',
+          '**Warten und Verzögerung** beenden ihren Weg für diesen Lauf; was dahinter hängt, läuft später in einem neuen Lauf. Darum darf ein **UND**-Zusammenfluss nur Eingänge haben, die alle hinter **demselben** Warten (bzw. alle direkt hinter dem Auslöser) liegen – sonst zeigt der Editor einen Fehler; dann auf **mindestens eine** stellen.',
+          `Jedes Kästchen läuft je Lauf höchstens einmal; die Grenzen (${G.aktionen} Kästchen je Regel, 30 Schritte und 5 Nachrichten je Lauf, 15 Sekunden) gelten auch mit vielen Verbindungen.`,
+        ),
       ),
       hinweis(
         'Kreise sind nur erlaubt, wenn sie an einem **Fragen und auf Antwort warten** anhalten (z. B. „Bitte gib eine Zahl ein“ → falsche Eingabe → noch einmal fragen). Ein Kreis ohne Warten wäre eine Endlosschleife – der Bot lässt sich dann nicht speichern.',
       ),
       absatz(
-        'Sobald eine Regel verzweigt ist, kann sie nur noch im Knoten-Editor bearbeitet werden; der Assistent ist dann ausgegraut.',
+        'Sobald eine Regel verzweigt ist (Bedingung mitten im Ablauf, mehrere Wege, Zusammenfluss), kann sie nur noch im Knoten-Editor bearbeitet werden; der Assistent ist dann ausgegraut. Ältere Regeln mit „Verzweigen“ werden beim Öffnen automatisch umgewandelt und laufen unverändert weiter.',
       ),
     ],
   },
@@ -518,7 +562,9 @@ export const ANLEITUNG: AnleitungsAbschnitt[] = [
         [
           ['Bots je Chat', String(G.botsJeChat)],
           ['Regeln je Bot', String(G.regeln)],
-          ['Schritte je Regel', String(G.aktionen)],
+          ['Kästchen je Regel (Schritte und Bedingungen)', String(G.aktionen)],
+          ['Verbindungen je Regel (Knoten-Editor)', String(G.kanten)],
+          ['Verzögerung', '10 Sekunden bis 30 Tage'],
           ['Bedingungen je Regel', String(G.bedingungen)],
           ['Einträge im Wortfilter', String(G.wortfilter)],
           ['Länge eines Textes', `${G.text} Zeichen`],
@@ -569,7 +615,7 @@ export const ANLEITUNG: AnleitungsAbschnitt[] = [
       unter(
         '3. Geburtstagsgrüße',
         liste(
-          'Vorlage: **Geburtstage und Termine**.',
+          'Vorlage: **Geburtstage** (nur diese eine Regel).',
           'Wenn: **Geburtstag**, `09:00`.',
           'Dann: **Nachricht senden** – `🎉 Alles Gute zum Geburtstag, {geburtstagskinder}!`',
           'Wichtig: Jedes Mitglied trägt seinen Geburtstag selbst unter **Profil → Geburtstag** ein. Wer nichts einträgt, bekommt keine Glückwünsche.',
@@ -578,8 +624,9 @@ export const ANLEITUNG: AnleitungsAbschnitt[] = [
       unter(
         '4. Terminerinnerung',
         liste(
-          'Vorlage: **Geburtstage und Termine** (oder Eigener Bot).',
+          'Vorlage: **Terminerinnerung** (zwei Regeln: neuer Termin und „Termin naht“).',
           'Wenn: **Termin naht**, 60 Minuten vorher.',
+          'Gemeint sind Termine, die **in diesem Chat** angelegt wurden – private Kalender sieht der Bot nie.',
           'Dann: **Nachricht senden** – `⏰ In einer Stunde: {termin.titel} ({termin.beginn})`.',
         ),
       ),
@@ -631,9 +678,41 @@ export const ANLEITUNG: AnleitungsAbschnitt[] = [
         '10. Nachts anders antworten (Knoten-Editor)',
         liste(
           'Eigener Bot, Wenn: **Befehl** `hilfe`.',
-          'Umschalten auf **Knoten-Editor** → **＋ Kästchen …** → **Verzweigen** mit Bedingung „nur zu bestimmten Uhrzeiten“ `22:00` bis `07:00`.',
-          'Ausgang **dann (ja)** → Kästchen „Nachricht senden“ `🌙 Es ist spät – morgen früh kümmert sich jemand.`',
-          'Ausgang **sonst (nein)** → Kästchen „Nachricht senden“ `👋 Schreib deine Frage, ein Admin meldet sich.`',
+          'Umschalten auf **Knoten-Editor** → **Kästchen nach Art …** → Bedingung **nur zu bestimmten Uhrzeiten** `22:00` bis `07:00`, Auslöser mit ihr verbinden.',
+          'Ausgang **ja** → Kästchen „Nachricht senden“ `🌙 Es ist spät – morgen früh kümmert sich jemand.`',
+          'Ausgang **nein** → Kästchen „Nachricht senden“ `👋 Schreib deine Frage, ein Admin meldet sich.`',
+        ),
+      ),
+      unter(
+        '11. Mehrere Bedingungen, mehrere Folgen (Knoten-Editor)',
+        absatz(
+          'Ziel: „Wenn Bedingung A **und** B, dann Folge A und B; wenn nur B, dann nur Folge B; wenn Folge B lief **und** Bedingung C zutrifft, dann Folge C und D.“',
+        ),
+        schritte(
+          'Eigener Bot, Wenn: **Befehl** `x`, umschalten auf **Knoten-Editor**.',
+          'Zwei Bedingungen anlegen (A und B, z. B. **Wert vergleichen** → „Text nach dem Befehl“ enthält `a` bzw. `b`) und **beide** vom Auslöser aus verbinden – sie laufen parallel.',
+          'Kästchen **Folge A** anlegen und mit dem **ja** von A **und** dem **ja** von B verbinden. Es zeigt **UND**: es läuft nur, wenn beide zutreffen.',
+          'Kästchen **Folge B** anlegen und mit dem **ja** von B verbinden.',
+          'Bedingung C anlegen und von **Folge B** aus verbinden – sie wird nur geprüft, wenn Folge B lief (seriell).',
+          'Zwei Kästchen **Folge C** und **Folge D** anlegen und beide mit dem **ja** von C verbinden.',
+          'Probelauf mit `/x a b c`, `/x b`, `/x a` – der gegangene Weg leuchtet auf.',
+        ),
+        absatz(
+          'Soll Folge A schon laufen, wenn **eine** der beiden Bedingungen zutrifft: Folge A lange drücken → **Zusammenfluss: mindestens eine (ODER)**.',
+        ),
+      ),
+      unter(
+        '12. Später nachfassen (Verzögerung)',
+        liste(
+          'Wenn: **Befehl** `erinnere` → **Antworten** `Mach ich, {name}!` → **Verzögerung** 2 Stunden → **Nachricht senden** `⏰ {name}: {args}`.',
+          'Die Verzögerung merkt sich Person, Text und Argumente vom Auslösen.',
+        ),
+      ),
+      unter(
+        '13. Bot in einen anderen Chat übernehmen',
+        liste(
+          'In der Bot-Liste bei dem Bot **In anderen Chat kopieren** → Ziel-Chat wählen.',
+          'Angeboten werden nur Chats, in denen du Bots verwalten darfst. Kopiert werden Name, Regeln und Wortfilter – nicht die gemerkten Werte, Listen und das Protokoll; die Webhook-Adresse ist neu.',
         ),
       ),
     ],
@@ -735,6 +814,18 @@ docker compose logs --since 10m api | grep -i bot`),
           [
             'Platzhalter erscheinen wörtlich, z. B. `{termin.titel}`.',
             'Den Platzhalter gibt es bei diesem Auslöser nicht oder er ist falsch geschrieben. `{termin.…}` gibt es nur bei Termin-Auslösern, `{webhook.…}` nur beim Webhook.',
+          ],
+          [
+            '„Alle“-Zusammenfluss nach Warten oder Verzögerung …',
+            'Ein Kästchen mit **UND** hat Eingänge, die nicht im selben Lauf ankommen können (einer liegt hinter einem Warten oder einer Verzögerung). Alle Eingänge hinter dasselbe Warten legen – oder das Kästchen auf **mindestens eine** stellen.',
+          ],
+          [
+            'Holt der Bot Termine aus meinem privaten Kalender?',
+            'Nein. Termin-Auslöser sehen nur Termine, die **in diesem Chat** angelegt wurden. Private Kalender werden nie in die App geholt – die Kalender-Verbindung ist nur eine Ausgabe (ICS-Abo) von der App auf dein Handy, nicht umgekehrt.',
+          ],
+          [
+            'Die Vorlage „Geburtstage“ soll nicht auch an Termine erinnern.',
+            'Tut sie nicht mehr: **Geburtstage** enthält nur die Geburtstagsregel. Für Termine gibt es die eigene Vorlage **Terminerinnerung**.',
           ],
           [
             'Ich will die 🤖-Kennzeichnung nicht sehen.',

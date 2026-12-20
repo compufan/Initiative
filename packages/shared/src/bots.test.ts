@@ -10,6 +10,7 @@ import {
   wortfilterAnwenden,
   type Regel,
 } from './bots.js';
+import { vergleichGilt } from './bots.js';
 
 describe('Bots: Schema', () => {
   it('alle Vorlagen sind gültig', () => {
@@ -123,5 +124,29 @@ describe('Bots: Muster und Wortfilter', () => {
     ]);
     expect(stark.aktion).toBe('blockieren');
     expect(stark.treffer).toEqual(['doof', 'spam']);
+  });
+});
+
+describe('Bots: Vergleiche (wie text::vergleich_gilt)', () => {
+  it('Text, Zahlen, Muster, Gross/Klein', () => {
+    expect(vergleichGilt('gleich', ' Ja ', 'ja')).toBe(true);
+    expect(vergleichGilt('gleich', 'Ja', 'ja', '', true)).toBe(false);
+    expect(vergleichGilt('ungleich', 'a', 'b')).toBe(true);
+    expect(vergleichGilt('enthaelt', 'Hallo Welt', 'WELT')).toBe(true);
+    expect(vergleichGilt('enthaelt_nicht', 'Hallo', 'x')).toBe(true);
+    expect(vergleichGilt('beginnt', 'Hallo', 'ha')).toBe(true);
+    expect(vergleichGilt('endet', 'Hallo', 'LO')).toBe(true);
+    expect(vergleichGilt('leer', '  ')).toBe(true);
+    expect(vergleichGilt('nicht_leer', 'x')).toBe(true);
+    expect(vergleichGilt('zahl', '-2,5')).toBe(true);
+    expect(vergleichGilt('zahl', '1e5')).toBe(false);
+    expect(vergleichGilt('groesser', '10', '9')).toBe(true);
+    expect(vergleichGilt('kleiner', 'abc', '9')).toBe(false);
+    expect(vergleichGilt('groesser_gleich', '3', '3,0')).toBe(true);
+    expect(vergleichGilt('kleiner_gleich', '2.5', '3')).toBe(true);
+    expect(vergleichGilt('zwischen', '5', '1', '10')).toBe(true);
+    expect(vergleichGilt('zwischen', '11', '1', '10')).toBe(false);
+    expect(vergleichGilt('muster', 'Pizza bitte', 'pizza*')).toBe(true);
+    expect(vergleichGilt('muster', 'Pizza', 'p?zza', '', true)).toBe(false);
   });
 });

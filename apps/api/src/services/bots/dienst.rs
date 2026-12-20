@@ -366,17 +366,41 @@ async fn auftraege(state: &AppState) -> AppResult<usize> {
     for id in ids {
         let mut tx = state.pool.begin().await?;
         // Beanspruchen und Senden in einer Transaktion: genau einmal.
-        let zeile: Option<(Uuid, String)> = sqlx::query_as(
+        type Zeile = (
+            Uuid,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<serde_json::Value>,
+        );
+        let zeile: Option<Zeile> = sqlx::query_as(
             "delete from bot_auftraege
               where id = (select id from bot_auftraege where id = $1 for update skip locked)
-              returning bot_id, text",
+              returning bot_id, text, regel_id, knoten_id, kontext",
         )
         .bind(id)
         .fetch_optional(&mut *tx)
         .await?;
-        let Some((bot_id, body)) = zeile else {
+        let Some((bot_id, body, regel_id, knoten, kontext)) = zeile else {
             continue;
         };
+        if let Some(regel_id) = regel_id {
+            // „Verzögerung“: der Lauf geht hinter dem Kästchen weiter.
+            tx.commit().await?;
+            if fortsetzen(
+                state,
+                bot_id,
+                &regel_id,
+                knoten.unwrap_or_default(),
+                kontext,
+                id,
+            )
+            .await
+            {
+                zahl += 1;
+            }
+            continue;
+        }
         let Ok(bot) = bot_laden(&state.pool, bot_id).await else {
             continue;
         };
@@ -410,6 +434,64 @@ async fn auftraege(state: &AppState) -> AppResult<usize> {
         zahl += 1;
     }
     Ok(zahl)
+}
+
+/// Setzt einen verzögerten Lauf fort – mit dem Ereignis von damals.
+async fn fortsetzen(
+    state: &AppState,
+    bot_id: Uuid,
+    regel_id: &str,
+    knoten: String,
+    kontext: Option<serde_json::Value>,
+    auftrag: Uuid,
+) -> bool {
+    let Ok(bot) = bot_laden(&state.pool, bot_id).await else {
+        return false;
+    };
+    let Some(regel) = bot
+        .regelwerk()
+        .regeln
+        .into_iter()
+        .find(|r| r.id == regel_id && r.aktiv)
+    else {
+        return false;
+    };
+    if !bot.aktiv {
+        return false;
+    }
+    let k = kontext.unwrap_or_default();
+    let uuid = |feld: &str| {
+        k.get(feld)
+            .and_then(|v| v.as_str())
+            .and_then(|s| s.parse().ok())
+    };
+    let ereignis = Ereignis {
+        art: k
+            .get("art")
+            .and_then(|v| v.as_str())
+            .unwrap_or("verzoegerung")
+            .to_string(),
+        chat: bot.conversation_id,
+        person: uuid("person"),
+        nachricht_id: uuid("nachrichtId"),
+        text: k.get("text").and_then(|v| v.as_str()).map(String::from),
+        args: serde_json::from_value(k.get("args").cloned().unwrap_or_default())
+            .unwrap_or_default(),
+        daten: serde_json::from_value(k.get("daten").cloned().unwrap_or_default())
+            .unwrap_or_default(),
+        webhook: None,
+    };
+    let ergebnis = starten(
+        state,
+        &bot,
+        &regel,
+        &ereignis,
+        Modus::Echt,
+        Some(knoten),
+        Vorab::Erledigt(format!("verzoegerung:{auftrag}")),
+    )
+    .await;
+    ergebnis.ausgefuehrt
 }
 
 /// Startet den Dienst (nach den Migrationen, wie die anderen).

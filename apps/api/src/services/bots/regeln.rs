@@ -11,6 +11,14 @@
 //! Liste ist) und die Lage der Kästchen auf der Fläche (`lage`, `lagen`), die
 //! der Server nur begrenzt und sonst nicht beachtet.
 //!
+//! # Ablauf mit Verbindungen (`kanten`)
+//!
+//! Der Knoten-Editor speichert verzweigte Regeln mit einer Liste von Kanten:
+//! Bedingungen sind dann eigene Kästchen (`verzweigen`), jedes Kästchen darf
+//! mehrere Ein- und Ausgänge haben, Zusammenflüsse sind UND (`alle`) oder
+//! ODER (`eine`). Bedeutung und Ablauf: [`super::fluss`]. Ohne `kanten`
+//! gilt die alte Form unverändert weiter.
+//!
 //! # Warum Kreise ein „Warten“ brauchen
 //!
 //! Ein Kreis im Graphen ist erlaubt, wenn er an einem „Auf Antwort warten“
@@ -33,7 +41,14 @@
 use serde::{Deserialize, Serialize};
 
 pub const REGELN_MAX: usize = 20;
-pub const AKTIONEN_MAX: usize = 15;
+/// Kästchen je Regel (Schritte und Bedingungs-Kästchen zusammen).
+pub const AKTIONEN_MAX: usize = 25;
+pub const KANTEN_MAX: usize = 60;
+/// Kennung des Auslösers in `kanten`.
+pub const START: &str = "@start";
+/// Verzögerung: 10 Sekunden bis 30 Tage.
+pub const VERZOEGERUNG_MIN: u64 = 10;
+pub const VERZOEGERUNG_MAX: u64 = 30 * 86_400;
 pub const BEDINGUNGEN_MAX: usize = 5;
 pub const WORTFILTER_MAX: usize = 200;
 pub const TEXT_MAX: usize = 2000;
@@ -127,6 +142,88 @@ pub struct Regel {
     pub aktionen: Vec<Aktion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lagen: Option<RegelLagen>,
+    /// Ablauf mit Verbindungen – ist das Feld da, gelten nur diese Kanten.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kanten: Option<Vec<Kante>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Kante {
+    pub von: String,
+    pub nach: String,
+    /// Nur an Bedingungen: `dann` (ja) oder `sonst` (nein).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ausgang: Option<KantenAusgang>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum KantenAusgang {
+    Dann,
+    Sonst,
+}
+
+/// Zusammenfluss bei mehreren Eingängen.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Eingang {
+    /// Erst wenn alle Eingänge angekommen sind (UND).
+    #[default]
+    Alle,
+    /// Sobald mindestens einer angekommen ist (ODER), einmal.
+    Eine,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Quelle {
+    Text,
+    Args,
+    Arg,
+    Variable,
+    Antwort,
+    Vorlage,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Vergleich {
+    Gleich,
+    Ungleich,
+    Enthaelt,
+    EnthaeltNicht,
+    Beginnt,
+    Endet,
+    Leer,
+    NichtLeer,
+    Zahl,
+    Groesser,
+    Kleiner,
+    GroesserGleich,
+    KleinerGleich,
+    Zwischen,
+    Muster,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Zeiteinheit {
+    Sekunden,
+    Minuten,
+    Stunden,
+    Tage,
+}
+
+impl Zeiteinheit {
+    pub fn sekunden(self) -> u64 {
+        match self {
+            Self::Sekunden => 1,
+            Self::Minuten => 60,
+            Self::Stunden => 3600,
+            Self::Tage => 86_400,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -289,6 +386,22 @@ pub enum Bedingung {
         #[serde(default)]
         gross_klein: bool,
     },
+    /// Ein Wert (Nachricht, Argument, Variable, Antwort, Vorlage) im
+    /// Vergleich – siehe [`super::text::vergleich_gilt`].
+    Vergleich {
+        quelle: Quelle,
+        #[serde(default)]
+        name: String,
+        #[serde(default)]
+        bereich: Bereich,
+        op: Vergleich,
+        #[serde(default)]
+        wert: String,
+        #[serde(default)]
+        bis: String,
+        #[serde(default)]
+        gross_klein: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -314,6 +427,9 @@ pub struct Aktion {
     pub ende: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lage: Option<Lage>,
+    /// Zusammenfluss (nur mit `kanten`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eingang: Option<Eingang>,
 }
 
 impl Aktion {
@@ -476,8 +592,16 @@ pub enum AktionArt {
         #[serde(default)]
         mitglieder: Vec<uuid::Uuid>,
     },
+    /// Später weiter: die Nachfolger laufen nach der Wartezeit.
+    Verzoegern {
+        dauer: u32,
+        einheit: Zeiteinheit,
+    },
     Verzweigen {
         bedingung: Bedingung,
+        /// Ergebnis umdrehen.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        nicht: bool,
         #[serde(default)]
         dann: Option<String>,
         #[serde(default)]
@@ -638,6 +762,43 @@ fn bedingung_pruefen(b: &Bedingung) -> Result<(), String> {
             Ok(())
         }
         Bedingung::Nachricht { muster, .. } => laenge("Muster", muster, 1, MUSTER_MAX),
+        Bedingung::Vergleich {
+            quelle,
+            name,
+            wert,
+            bis,
+            ..
+        } => {
+            laenge("Wert", wert, 0, 200)?;
+            laenge("bis", bis, 0, 200)?;
+            let name = name.trim();
+            match quelle {
+                Quelle::Variable | Quelle::Antwort => {
+                    if name.is_empty()
+                        || name.len() > ID_MAX
+                        || !name
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                    {
+                        return Err("Vergleich: Name der Variable fehlt".into());
+                    }
+                }
+                Quelle::Arg => {
+                    let ok = name.len() == 1 && name.chars().all(|c| ('1'..='9').contains(&c));
+                    if !ok {
+                        return Err("Vergleich: Argument 1 bis 9".into());
+                    }
+                }
+                Quelle::Vorlage => {
+                    if name.is_empty() {
+                        return Err("Vergleich: Vorlage fehlt".into());
+                    }
+                    laenge("Vorlage", name, 1, 200)?;
+                }
+                Quelle::Text | Quelle::Args => {}
+            }
+            Ok(())
+        }
     }
 }
 
@@ -838,6 +999,13 @@ fn aktion_pruefen(a: &AktionArt) -> Result<(), String> {
             Ok(())
         }
         AktionArt::Verzweigen { bedingung, .. } => bedingung_pruefen(bedingung),
+        AktionArt::Verzoegern { dauer, einheit } => {
+            let s = u64::from(*dauer) * einheit.sekunden();
+            if !(VERZOEGERUNG_MIN..=VERZOEGERUNG_MAX).contains(&s) {
+                return Err("Verzögerung: 10 Sekunden bis 30 Tage".into());
+            }
+            Ok(())
+        }
     }
 }
 
@@ -881,7 +1049,7 @@ pub fn pruefen(r: &BotRegeln) -> Result<(), String> {
             return Err("Jede Regel braucht mindestens eine Aktion".into());
         }
         if regel.aktionen.len() > AKTIONEN_MAX {
-            return Err(format!("Höchstens {AKTIONEN_MAX} Aktionen je Regel"));
+            return Err(format!("Höchstens {AKTIONEN_MAX} Kästchen je Regel"));
         }
         let mut ids = std::collections::HashSet::new();
         for a in &regel.aktionen {
@@ -891,6 +1059,31 @@ pub fn pruefen(r: &BotRegeln) -> Result<(), String> {
             }
             aktion_pruefen(&a.art)?;
         }
+        for a in &regel.aktionen {
+            if let Some(l) = &a.lage {
+                lage_pruefen(l)?;
+            }
+        }
+        if regel.kanten.is_some() {
+            super::fluss::pruefen(regel)?;
+        } else {
+            alte_form_pruefen(regel, &ids)?;
+        }
+        if let Some(lagen) = &regel.lagen {
+            if lagen.bedingungen.len() > BEDINGUNGEN_MAX {
+                return Err(format!("Höchstens {BEDINGUNGEN_MAX} Bedingungen je Regel"));
+            }
+            for l in lagen.ausloeser.iter().chain(lagen.bedingungen.iter()) {
+                lage_pruefen(l)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Verweise und Kreise der alten Form (Liste mit `weiter`/`dann`/`sonst`).
+fn alte_form_pruefen(regel: &Regel, ids: &std::collections::HashSet<&str>) -> Result<(), String> {
+    {
         // Jeder Verweis muss auf einen Knoten derselben Regel zeigen.
         for a in &regel.aktionen {
             let mut ziele: Vec<&String> = a.weiter.iter().collect();
@@ -901,23 +1094,12 @@ pub fn pruefen(r: &BotRegeln) -> Result<(), String> {
             if ziele.iter().any(|z| !ids.contains(z.as_str())) {
                 return Err("Eine Aktion verweist auf einen unbekannten Schritt".into());
             }
-            if let Some(l) = &a.lage {
-                lage_pruefen(l)?;
-            }
         }
         if hat_endlosschleife(&regel.aktionen) {
             return Err(
                 "Endlosschleife: Ein Kreis von Schritten muss an einem „Auf Antwort warten“ anhalten"
                     .into(),
             );
-        }
-        if let Some(lagen) = &regel.lagen {
-            if lagen.bedingungen.len() > BEDINGUNGEN_MAX {
-                return Err(format!("Höchstens {BEDINGUNGEN_MAX} Bedingungen je Regel"));
-            }
-            for l in lagen.ausloeser.iter().chain(lagen.bedingungen.iter()) {
-                lage_pruefen(l)?;
-            }
         }
     }
     Ok(())

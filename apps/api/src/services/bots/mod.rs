@@ -34,6 +34,7 @@
 //!   (Mitglied, „Nur Admins senden“, Sperre im Einzelchat).
 
 pub mod dienst;
+pub mod fluss;
 pub mod regeln;
 pub mod text;
 
@@ -56,7 +57,7 @@ use crate::state::AppState;
 
 use self::regeln::{
     Aktion, AktionArt, Ausloeser, Bedingung, Bereich, BotRegeln, FilterAktion, ListeTun, MailAn,
-    Regel,
+    Quelle, Regel,
 };
 use super::messages::{ausliefern, nachricht_anlegen, Angelegt, NewMessage};
 
@@ -1259,6 +1260,48 @@ async fn bedingung_gilt(
             .text
             .as_deref()
             .is_some_and(|t| text::nachricht_passt(muster, *modus, *gross_klein, t)),
+        Bedingung::Vergleich {
+            quelle,
+            name,
+            bereich,
+            op,
+            wert,
+            bis,
+            gross_klein,
+        } => {
+            let name = name.trim();
+            let links = match quelle {
+                Quelle::Text => lauf.ereignis.text.clone().unwrap_or_default(),
+                Quelle::Args => lauf.ereignis.args.join(" "),
+                Quelle::Arg => name
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|n| lauf.ereignis.args.get(n.saturating_sub(1)).cloned())
+                    .unwrap_or_default(),
+                Quelle::Variable => match bereich {
+                    Bereich::Person => lauf.person_werte.get(name),
+                    Bereich::Chat => lauf.chat_werte.get(name),
+                }
+                .map(wert_als_text)
+                .unwrap_or_default(),
+                Quelle::Antwort => lauf
+                    .ereignis
+                    .daten
+                    .get(&format!("antwort:{name}"))
+                    .cloned()
+                    .or_else(|| {
+                        lauf.person_werte
+                            .get(name)
+                            .or_else(|| lauf.chat_werte.get(name))
+                            .map(wert_als_text)
+                    })
+                    .unwrap_or_default(),
+                Quelle::Vorlage => lauf.rendern(name),
+            };
+            let wert = lauf.rendern(wert);
+            let bis = lauf.rendern(bis);
+            text::vergleich_gilt(*op, &links, &wert, &bis, *gross_klein)
+        }
     })
 }
 
@@ -1273,6 +1316,9 @@ async fn aktionen(
     tx: &mut PgConnection,
     start: Option<String>,
 ) -> Result<(), String> {
+    if lauf.regel.kanten.is_some() {
+        return fluss_ausfuehren(lauf, tx, start).await;
+    }
     let liste = &lauf.regel.aktionen;
     let mut i = match start {
         Some(id) => liste.iter().position(|a| a.id == id),
@@ -1289,17 +1335,68 @@ async fn aktionen(
         let weiter = aktion_ausfuehren(lauf, tx, liste, index).await?;
         i = match weiter {
             Weiter::Normal => naechster(liste, index),
-            Weiter::Zu(ziel) => ziel.and_then(|id| liste.iter().position(|a| a.id == id)),
+            Weiter::Bedingung(gilt) => {
+                let ziel = match &aktion.art {
+                    AktionArt::Verzweigen { dann, sonst, .. } => {
+                        if gilt {
+                            dann.clone()
+                        } else {
+                            sonst.clone()
+                        }
+                    }
+                    _ => None,
+                };
+                ziel.and_then(|id| liste.iter().position(|a| a.id == id))
+            }
             Weiter::Halt => None,
         };
-        let _ = aktion;
     }
     Ok(())
 }
 
+/// Ein Lauf einer Regel mit Verbindungen – Reihenfolge und Zusammenflüsse
+/// plant [`fluss::Plan`], hier wird nur ausgeführt.
+async fn fluss_ausfuehren(
+    lauf: &mut Lauf<'_>,
+    tx: &mut PgConnection,
+    start: Option<String>,
+) -> Result<(), String> {
+    let regel = lauf.regel;
+    let liste = &regel.aktionen;
+    let mut plan = fluss::Plan::neu(regel, start.as_deref());
+    let mut schritte = 0;
+    while let Some(index) = plan.naechster() {
+        schritte += 1;
+        if schritte > SCHRITTE_MAX {
+            return Err(format!("Mehr als {SCHRITTE_MAX} Schritte – Schleife?"));
+        }
+        lauf.pfad.push(liste[index].id.clone());
+        let ausgang = match aktion_ausfuehren(lauf, tx, liste, index).await? {
+            Weiter::Normal => fluss::Ausgang::Weiter,
+            Weiter::Bedingung(true) => fluss::Ausgang::Ja,
+            Weiter::Bedingung(false) => fluss::Ausgang::Nein,
+            Weiter::Halt => fluss::Ausgang::Halt,
+        };
+        plan.ergebnis(index, ausgang);
+    }
+    Ok(())
+}
+
+/// Wo es nach einer Pause (Warten, Verzögerung) weitergeht: mit Verbindungen
+/// hinter diesem Kästchen, sonst beim nächsten Knoten (leer: Schluss).
+fn fortsetzung(lauf: &Lauf<'_>, liste: &[Aktion], index: usize) -> String {
+    if lauf.regel.kanten.is_some() {
+        return format!("nach:{}", liste[index].id);
+    }
+    naechster(liste, index)
+        .map(|i| liste[i].id.clone())
+        .unwrap_or_default()
+}
+
 enum Weiter {
     Normal,
-    Zu(Option<String>),
+    /// Eine Bedingung („verzweigen“) – schon mit „nicht“ verrechnet.
+    Bedingung(bool),
     Halt,
 }
 
@@ -1577,9 +1674,7 @@ async fn aktion_ausfuehren(
                     .push("Frage gestellt (ohne Person – keine Antwort erwartet)".into());
                 return Ok(Weiter::Halt);
             };
-            let folgt = naechster(liste, index)
-                .map(|i| liste[i].id.clone())
-                .unwrap_or_default();
+            let folgt = fortsetzung(lauf, liste, index);
             if lauf.modus == Modus::Test {
                 lauf.schritte
                     .push(format!("Würde {sekunden} s auf die Antwort warten"));
@@ -1748,14 +1843,47 @@ async fn aktion_ausfuehren(
             let text = lauf.rendern(text);
             mail_senden(lauf, tx, &betreff, &text, *an, mitglieder).await?;
         }
+        AktionArt::Verzoegern { dauer, einheit } => {
+            let sekunden = u64::from(*dauer) * einheit.sekunden();
+            if lauf.modus == Modus::Test {
+                lauf.schritte
+                    .push(format!("Würde {sekunden} s warten und dann weitermachen"));
+                return Ok(Weiter::Halt);
+            }
+            let kontext = json!({
+                "art": lauf.ereignis.art,
+                "person": lauf.ereignis.person,
+                "nachrichtId": lauf.ereignis.nachricht_id,
+                "text": lauf.ereignis.text,
+                "args": lauf.ereignis.args,
+                "daten": lauf.ereignis.daten,
+            });
+            sqlx::query(
+                "insert into bot_auftraege (id, bot_id, conversation_id, faellig, text,
+                                            regel_id, knoten_id, kontext)
+                 values ($1, $2, $3, now() + make_interval(secs => $4), '', $5, $6, $7)",
+            )
+            .bind(Uuid::now_v7())
+            .bind(lauf.bot.id)
+            .bind(chat)
+            .bind(sekunden as f64)
+            .bind(&lauf.regel.id)
+            .bind(fortsetzung(lauf, liste, index))
+            .bind(kontext)
+            .execute(&mut *tx)
+            .await
+            .map_err(text_fehler)?;
+            lauf.schritte
+                .push(format!("Wartet {sekunden} s, dann geht es weiter"));
+            return Ok(Weiter::Halt);
+        }
         AktionArt::Verzweigen {
-            bedingung,
-            dann,
-            sonst,
+            bedingung, nicht, ..
         } => {
             let gilt = bedingung_gilt(lauf, tx, bedingung)
                 .await
-                .map_err(text_fehler)?;
+                .map_err(text_fehler)?
+                != *nicht;
             lauf.schritte.push(
                 if gilt {
                     "Bedingung: ja"
@@ -1764,7 +1892,7 @@ async fn aktion_ausfuehren(
                 }
                 .into(),
             );
-            return Ok(Weiter::Zu(if gilt { dann.clone() } else { sonst.clone() }));
+            return Ok(Weiter::Bedingung(gilt));
         }
     }
     Ok(Weiter::Normal)

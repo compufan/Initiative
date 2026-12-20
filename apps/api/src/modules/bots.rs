@@ -42,6 +42,7 @@ pub fn router() -> Router<AppState> {
         .route("/conversations/{id}/bots/testen", post(testen))
         .route("/bots/{id}", patch(aendern).delete(loeschen))
         .route("/bots/{id}/webhook", post(webhook_neu))
+        .route("/bots/{id}/kopieren", post(kopieren))
         .route("/bots/{id}/laeufe", get(laeufe))
         .route("/bot-webhook/{id}/{geheimnis}", post(webhook))
 }
@@ -197,7 +198,20 @@ async fn anlegen(
         .vorlage
         .map(|v| v.chars().take(40).collect::<String>());
     let (werk, normal) = regeln_pruefen(&state, eingabe.regeln).await?;
+    let bot = einfuegen(&state, chat, user.id(), &name, vorlage, &werk, &normal).await?;
+    Ok((StatusCode::CREATED, Json(dto(&state, bot, true))))
+}
 
+/// Legt einen Bot an – mit der Obergrenze je Chat und neuem Webhook-Geheimnis.
+async fn einfuegen(
+    state: &AppState,
+    chat: Uuid,
+    person: Uuid,
+    name: &str,
+    vorlage: Option<String>,
+    werk: &BotRegeln,
+    normal: &Value,
+) -> AppResult<BotRow> {
     let mut tx = state.pool.begin().await?;
     // Die Obergrenze unter der Sperre des Chats, damit zwei gleichzeitige
     // Anlagen sie nicht gemeinsam überschreiten.
@@ -223,17 +237,50 @@ async fn anlegen(
     )
     .bind(Uuid::now_v7())
     .bind(chat)
-    .bind(user.id())
-    .bind(&name)
+    .bind(person)
+    .bind(name)
     .bind(&vorlage)
-    .bind(&normal)
-    .bind(regeln::arten(&werk))
+    .bind(normal)
+    .bind(regeln::arten(werk))
     .bind(bots::geheimnis_neu())
     .fetch_one(&mut *tx)
     .await?;
     bots::zeitplan_setzen(&mut tx, &bot).await?;
     tx.commit().await?;
-    bots::melden(&state, chat).await;
+    bots::melden(state, chat).await;
+    Ok(bot)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KopierenEingabe {
+    ziel_conversation_id: Uuid,
+}
+
+/// Kopiert einen Bot in einen anderen Chat: Name, Regeln, Wortfilter – ohne
+/// Zustand (Variablen, Listen, Protokoll) und mit neuem Webhook-Geheimnis.
+/// Wer kopiert, muss die Bots in BEIDEN Chats verwalten dürfen.
+async fn kopieren(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(eingabe): Json<KopierenEingabe>,
+) -> AppResult<(StatusCode, Json<BotDto>)> {
+    let quelle = bots::bot_laden(&state.pool, id).await?;
+    verwalten_pruefen(&state, quelle.conversation_id, user.id()).await?;
+    let ziel = eingabe.ziel_conversation_id;
+    verwalten_pruefen(&state, ziel, user.id()).await?;
+    let (werk, normal) = regeln_pruefen(&state, quelle.regeln.clone()).await?;
+    let bot = einfuegen(
+        &state,
+        ziel,
+        user.id(),
+        &quelle.name,
+        quelle.vorlage.clone(),
+        &werk,
+        &normal,
+    )
+    .await?;
     Ok((StatusCode::CREATED, Json(dto(&state, bot, true))))
 }
 

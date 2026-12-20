@@ -39,6 +39,8 @@ import { ConfirmDialog } from '../profile/ConfirmDialog.js';
 import { errorMessage } from '../profile/helpers.js';
 import { realtime } from '../../lib/realtime.js';
 import { useMyId } from '../../state/session.js';
+import { useChat } from '../../state/chat.js';
+import { conversationTitle } from '../messenger/helpers.js';
 import { toast } from '../../state/ui.js';
 import { botsApi } from './botsApi.js';
 import {
@@ -82,7 +84,21 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
   const [bots, setBots] = useState<BotDto[] | null>(null);
   const [ansicht, setAnsicht] = useState<Ansicht>({ art: 'liste' });
   const [loeschen, setLoeschen] = useState<BotDto | null>(null);
+  const [kopie, setKopie] = useState<BotDto | null>(null);
   const myId = useMyId();
+  const alleChats = useChat((s) => s.conversations);
+  // Ziele zum Kopieren: andere Chats, in denen ich Bots verwalten darf
+  // (dieselbe Regel wie der Server: Einzelchat oder Admin/Inhaber).
+  const ziele = useMemo(
+    () =>
+      alleChats.filter(
+        (c) =>
+          c.id !== conversation.id &&
+          (c.type === 'direct' ||
+            (c.members.find((m) => m.userId === myId)?.role ?? 'member') !== 'member'),
+      ),
+    [alleChats, conversation.id, myId],
+  );
   const meinRang = conversation.members.find((m) => m.userId === myId)?.role;
   const darfAnlegen = conversation.type === 'direct' || (meinRang && meinRang !== 'member');
 
@@ -112,6 +128,20 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
       void laden();
     } catch (error) {
       toast(errorMessage(error, 'Ändern fehlgeschlagen'), 'error');
+    }
+  }
+
+  async function kopieren(bot: BotDto, ziel: string) {
+    setKopie(null);
+    try {
+      await botsApi.kopieren(bot.id, ziel);
+      const name = alleChats.find((c) => c.id === ziel);
+      toast(
+        `„${bot.name}“ kopiert${name ? ` nach „${conversationTitle(name, myId ?? '')}“` : ''}`,
+        'success',
+      );
+    } catch (error) {
+      toast(errorMessage(error, 'Kopieren fehlgeschlagen'), 'error');
     }
   }
 
@@ -232,11 +262,46 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
                       </button>
                       <button
                         type="button"
+                        className="btn btn-sm"
+                        aria-expanded={kopie?.id === bot.id}
+                        onClick={() => setKopie(kopie?.id === bot.id ? null : bot)}
+                      >
+                        In anderen Chat kopieren
+                      </button>
+                      <button
+                        type="button"
                         className="btn btn-sm btn-danger"
                         onClick={() => setLoeschen(bot)}
                       >
                         Löschen
                       </button>
+                    </div>
+                  )}
+                  {kopie?.id === bot.id && (
+                    <div className="stack bot-kopie" role="group" aria-label="Ziel-Chat wählen">
+                      {ziele.length === 0 ? (
+                        <p className="muted bot-hinweis">
+                          Kein anderer Chat, in dem du Bots verwalten darfst.
+                        </p>
+                      ) : (
+                        <select
+                          className="select"
+                          aria-label="Ziel-Chat"
+                          value=""
+                          onChange={(e) => e.target.value && void kopieren(bot, e.target.value)}
+                        >
+                          <option value="">Kopieren nach …</option>
+                          {ziele.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {conversationTitle(c, myId ?? '')}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <p className="muted bot-hinweis">
+                        Kopiert Name, Regeln und Wortfilter als neuen Bot – ohne gemerkte Werte,
+                        Listen und Protokoll, mit neuer Webhook-Adresse.
+                      </p>
                     </div>
                   )}
                 </li>

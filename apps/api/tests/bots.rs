@@ -1190,3 +1190,169 @@ async fn bot_mail_nur_an_bestaetigte_mitglieder_und_gebremst() {
     );
     assert!(vorher >= 10);
 }
+
+/// Das Beispiel aus dem Wunsch als Regel mit Verbindungen, echt gesendet:
+/// parallel (A, B), Zusammenfluss UND (Folge A), seriell (Folge B → C),
+/// Auffächern (C → Folge C und D) – und eine Verzögerung, die später
+/// fortgesetzt wird.
+#[tokio::test(flavor = "multi_thread")]
+async fn ablauf_mit_verbindungen_und_verzoegerung() {
+    let p = probe!();
+    let a = p.konto(&format!("fla{}", kurz())).await;
+    let b = p.konto(&format!("flb{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+    let bed = |id: &str, m: &str| {
+        json!({ "id": id, "art": "verzweigen",
+        "bedingung": { "art": "vergleich", "quelle": "args", "op": "enthaelt", "wert": m } })
+    };
+    let folge = |id: &str| json!({ "id": id, "art": "senden", "text": format!("Folge {id}") });
+    let regeln = json!({ "version": 1, "regeln": [{
+        "id": "bsp",
+        "ausloeser": { "art": "befehl", "befehl": "x" },
+        "aktionen": [bed("A", "a"), bed("B", "b"), folge("FA"), folge("FB"), bed("C", "c"),
+                     folge("FC"), folge("FD")],
+        "kanten": [
+            { "von": "@start", "nach": "A" }, { "von": "@start", "nach": "B" },
+            { "von": "A", "nach": "FA", "ausgang": "dann" },
+            { "von": "B", "nach": "FA", "ausgang": "dann" },
+            { "von": "B", "nach": "FB", "ausgang": "dann" },
+            { "von": "FB", "nach": "C" },
+            { "von": "C", "nach": "FC", "ausgang": "dann" },
+            { "von": "C", "nach": "FD", "ausgang": "dann" }
+        ]
+    }, {
+        "id": "spaeter",
+        "ausloeser": { "art": "befehl", "befehl": "spaeter" },
+        "aktionen": [
+            { "id": "s1", "art": "senden", "text": "gleich" },
+            { "id": "d", "art": "verzoegern", "dauer": 1, "einheit": "minuten" },
+            { "id": "s2", "art": "senden", "text": "später: {args}" }
+        ],
+        "kanten": [
+            { "von": "@start", "nach": "s1" }, { "von": "s1", "nach": "d" },
+            { "von": "d", "nach": "s2" }
+        ]
+    }]});
+    p.bot(&a, &chat, "Fluss", regeln.clone()).await;
+
+    let probe = |text: &'static str| {
+        let regeln = regeln.clone();
+        let chat = chat.clone();
+        let p = &p;
+        let a = &a;
+        async move {
+            let (status, e) = p
+                .call(
+                    "POST",
+                    &format!("/conversations/{chat}/bots/testen"),
+                    a,
+                    Some(json!({ "name": "P", "regeln": regeln, "regelId": "bsp", "text": text })),
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{e}");
+            let mut n: Vec<String> = e["nachrichten"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|m| m.as_str().unwrap().replace("Folge ", ""))
+                .collect();
+            n.sort();
+            n
+        }
+    };
+    assert_eq!(probe("/x a b").await, ["FA", "FB"]);
+    assert_eq!(probe("/x a b c").await, ["FA", "FB", "FC", "FD"]);
+    assert_eq!(probe("/x b").await, ["FB"]);
+    assert!(probe("/x a").await.is_empty());
+    assert_eq!(probe("/x b c").await, ["FB", "FC", "FD"]);
+    assert!(probe("/x c").await.is_empty(), "C nur nach Folge B");
+
+    // Echt: Folge A und B.
+    p.senden(&a, &chat, "/x a b").await;
+    let texte = p.warte_bot(&a, &chat, 2).await;
+    assert_eq!(texte, ["Folge FA", "Folge FB"], "{texte:?}");
+
+    // Verzögerung: erst „gleich“, nach Fälligkeit „später: …“.
+    p.senden(&a, &chat, "/spaeter Kuchen").await;
+    let texte = p.warte_bot(&a, &chat, 3).await;
+    assert_eq!(texte.len(), 3, "{texte:?}");
+    p.ruhe().await;
+    assert_eq!(
+        p.warte_bot(&a, &chat, 3).await.len(),
+        3,
+        "noch nicht fällig"
+    );
+    sqlx::query("update bot_auftraege set faellig = now() where knoten_id = 'nach:d'")
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    bots::dienst::durchgang(&p.state).await.unwrap();
+    let texte = p.warte_bot(&a, &chat, 4).await;
+    assert_eq!(
+        texte.last().map(String::as_str),
+        Some("später: Kuchen"),
+        "{texte:?}"
+    );
+}
+
+/// Einen Bot in einen anderen Chat kopieren: nur wer in beiden verwalten
+/// darf; ohne Zustand, mit neuem Webhook-Geheimnis.
+#[tokio::test(flavor = "multi_thread")]
+async fn bot_in_anderen_chat_kopieren() {
+    let p = probe!();
+    let a = p.konto(&format!("kpa{}", kurz())).await;
+    let b = p.konto(&format!("kpb{}", kurz())).await;
+    let eins = p.gruppe(&a, &[&b]).await;
+    let zwei = p.gruppe(&a, &[&b]).await;
+    let regeln = json!({ "version": 1, "regeln": [{
+        "id": "r", "ausloeser": { "art": "befehl", "befehl": "hi" },
+        "aktionen": [{ "id": "a1", "art": "zaehlen", "name": "z" },
+                     { "id": "a2", "art": "senden", "text": "{ergebnis}" }]
+    }], "wortfilter": [{ "muster": "doof", "aktion": "ersetzen", "ersatz": "nett" }] });
+    let bot = p.bot(&a, &eins, "Zähler", regeln).await;
+    p.senden(&a, &eins, "/hi").await;
+    assert_eq!(p.warte_bot(&a, &eins, 1).await, ["1"]);
+
+    let id = bot["id"].as_str().unwrap();
+    // b ist nur Mitglied – darf weder hier noch dort verwalten.
+    let (status, _) = p
+        .call(
+            "POST",
+            &format!("/bots/{id}/kopieren"),
+            &b,
+            Some(json!({ "zielConversationId": zwei })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, kopie) = p
+        .call(
+            "POST",
+            &format!("/bots/{id}/kopieren"),
+            &a,
+            Some(json!({ "zielConversationId": zwei })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{kopie}");
+    assert_ne!(kopie["id"], bot["id"]);
+    assert_eq!(kopie["name"], "Zähler");
+    assert_eq!(kopie["regeln"]["wortfilter"][0]["ersatz"], "nett");
+    assert!(kopie["aktiv"].as_bool().unwrap());
+    // Zustand nicht mitkopiert: der Zähler beginnt neu.
+    p.senden(&a, &zwei, "/hi").await;
+    assert_eq!(p.warte_bot(&a, &zwei, 1).await, ["1"]);
+    // Ein Chat, in dem a nicht Mitglied ist: verboten.
+    let c = p.konto(&format!("kpc{}", kurz())).await;
+    let fremd = p.gruppe(&c, &[&b]).await;
+    let (status, _) = p
+        .call(
+            "POST",
+            &format!("/bots/{id}/kopieren"),
+            &a,
+            Some(json!({ "zielConversationId": fremd })),
+        )
+        .await;
+    assert!(
+        status == StatusCode::FORBIDDEN || status == StatusCode::NOT_FOUND,
+        "{status}"
+    );
+}

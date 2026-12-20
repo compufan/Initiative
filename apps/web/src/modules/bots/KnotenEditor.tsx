@@ -2,6 +2,13 @@
  * Bots, Stufe 2: der Knoten-Editor für Fortgeschrittene – dieselben
  * Bausteine wie im Assistenten als verbindbare Kästchen auf einer Fläche.
  *
+ * Bedienung: Tippen wählt ein Kästchen, langes Drücken (oder Doppelklick,
+ * Enter) öffnet es zum Bearbeiten. „＋“ legt ein leeres Kästchen an (hinter
+ * dem gewählten, schon verbunden) – die Art wählt man danach. Vom Ausgang
+ * (unten) zum Kästchen ziehen verbindet; jeder Ausgang darf zu mehreren
+ * Kästchen führen, jedes Kästchen mehrere Eingänge haben (Zusammenfluss:
+ * „alle“ oder „mindestens eine“). Eine Linie antippen, dann löschen.
+ *
  * Ohne Fremdbibliothek: Kästchen sind absolut gesetzte Elemente, Linien ein
  * SVG darunter, alles in einer Ebene mit `translate`/`scale`. Ziehen,
  * Verbinden, Verschieben und Pinch laufen über Zeiger-Ereignisse – dieselbe
@@ -27,6 +34,8 @@ import {
   ausloeserText,
   automatischAnordnen,
   bedingungText,
+  eingaengeVon,
+  eingangSetzen,
   graphPruefen,
   graphZuRegel,
   graphZusammenfassung,
@@ -45,11 +54,12 @@ import {
   verlaufNeu,
   verlaufSetzen,
   wiederholen,
-  zielVon,
+  zieleVon,
   type Aktion,
   type AktionArt,
   type Ausgang,
   type BotGraph,
+  type Eingang,
   type GraphKante,
   type GraphKnoten,
   type Lage,
@@ -96,7 +106,9 @@ const satz = (t: string) => {
 /** Beschriftung eines Kästchens. */
 export function knotenTitel(k: GraphKnoten): string {
   if (k.typ === 'ausloeser') return ausloeserText(k.ausloeser);
-  if (k.typ === 'bedingung') return `Nur wenn ${bedingungText(k.bedingung)}`;
+  if (k.typ === 'bedingung') {
+    return `${k.nicht ? 'Wenn NICHT' : 'Wenn'} ${bedingungText(k.bedingung)}?`;
+  }
   return satz(aktionText(k.aktion));
 }
 
@@ -115,6 +127,10 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
   const [verlauf, setVerlauf] = useState<Verlauf<BotGraph>>(() => verlaufNeu(regelZuGraph(regel)));
   const graph = verlauf.jetzt;
   const [auswahl, setAuswahl] = useState<string | null>(null);
+  /** Das Kästchen, dessen Felder offen sind (langes Drücken, Doppelklick). */
+  const [offen, setOffen] = useState<string | null>(null);
+  const letzterTipp = useRef<{ id: string; zeit: number } | null>(null);
+  const langDruck = useRef<{ zeit: ReturnType<typeof setTimeout>; erledigt: boolean } | null>(null);
   const [kanteGewaehlt, setKanteGewaehlt] = useState<string | null>(null);
   const [ansicht, setAnsicht] = useState({ x: 40, y: 40, zoom: 1 });
   const [ziehen, setZiehen] = useState<Ziehen | null>(null);
@@ -230,6 +246,13 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
       return;
     }
     const ziel = e.target as HTMLElement;
+    // Eine Linie antippen wählt sie (das `click` ginge wegen der
+    // Zeiger-Erfassung an die Fläche, darum hier).
+    const linieUnter = ziel.closest<SVGGElement>('[data-kante]');
+    if (linieUnter) {
+      setKanteGewaehlt(linieUnter.dataset.kante ?? null);
+      return;
+    }
     const port = ziel.closest<HTMLElement>('[data-ausgang]');
     const kaestchen = ziel.closest<HTMLElement>('[data-knoten]');
     if (port && kaestchen) {
@@ -242,7 +265,20 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
       });
     } else if (kaestchen && !ziel.closest('button')) {
       const k = knotenFinden(graph, kaestchen.dataset.knoten!);
-      if (k) setZiehen({ art: 'knoten', id: k.id, start: k.lage, maus: welt(e), bewegt: false });
+      if (k) {
+        setZiehen({ art: 'knoten', id: k.id, start: k.lage, maus: welt(e), bewegt: false });
+        // Langes Drücken ohne Bewegung: bearbeiten.
+        langDruckAus();
+        const lang = {
+          erledigt: false,
+          zeit: setTimeout(() => {
+            lang.erledigt = true;
+            setAuswahl(k.id);
+            setOffen(k.id);
+          }, 500),
+        };
+        langDruck.current = lang;
+      }
     } else if (!kaestchen && !ziel.closest('.kn-kante')) {
       setKanteGewaehlt(null);
       setZiehen({ art: 'flaeche', maus: { x: e.clientX, y: e.clientY }, pan: ansicht });
@@ -275,6 +311,8 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
       const dx = p.x - ziehen.maus.x;
       const dy = p.y - ziehen.maus.y;
       if (!ziehen.bewegt && Math.hypot(dx, dy) < 4) return;
+      if (langDruck.current?.erledigt) return;
+      langDruckAus();
       setZiehen({ ...ziehen, bewegt: true });
       setVerlauf((v) => ({
         ...v,
@@ -286,7 +324,14 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
     }
   }
 
+  function langDruckAus() {
+    if (langDruck.current) clearTimeout(langDruck.current.zeit);
+  }
+
   function zeigerHoch(e: React.PointerEvent<HTMLDivElement>) {
+    const lang = langDruck.current?.erledigt ?? false;
+    langDruckAus();
+    langDruck.current = null;
     zeiger.current.delete(e.pointerId);
     if (zeiger.current.size < 2) pinch.current = null;
     const z = ziehen;
@@ -308,15 +353,24 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
           const vorher = knotenVerschieben(v.jetzt, z.id, z.start);
           return { vorher: [...v.vorher, vorher].slice(-100), jetzt: v.jetzt, nachher: [] };
         });
-      } else {
+      } else if (!lang) {
+        // Doppelklick selbst erkennen: Mit Zeiger-Erfassung landet das
+        // `dblclick` auf der Fläche, nicht auf dem Kästchen.
+        const jetzt = Date.now();
+        const vorher = letzterTipp.current;
+        letzterTipp.current = { id: z.id, zeit: jetzt };
         setAuswahl(z.id);
+        if (vorher && vorher.id === z.id && jetzt - vorher.zeit < 400) {
+          letzterTipp.current = null;
+          setOffen(z.id);
+        }
       }
     }
   }
 
   /* ---------- Bearbeiten ---------- */
 
-  function hinzufuegen(wert: string) {
+  function hinzufuegen(wert: string, anhaengen = false) {
     if (!wert) return;
     const [typ, art] = wert.split(':');
     const neu =
@@ -326,36 +380,40 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
             return b ? ({ typ: 'bedingung', bedingung: b } as const) : null;
           })()
         : (() => {
-            if (art === 'verzweigen') {
-              const aktion: AktionArt = {
-                art: 'verzweigen',
-                bedingung: neueBedingung('nachricht')!,
-              };
-              return { typ: 'aktion', aktion } as const;
-            }
+            if (art === 'leer')
+              return { typ: 'aktion', aktion: { art: 'senden', text: '' } } as const;
             const w = AKTION_AUSWAHL.find((x) => x.art === art);
             return w ? ({ typ: 'aktion', aktion: w.neu() } as const) : null;
           })();
     if (!neu) return;
-    // Neben das gewählte Kästchen – oder unter das unterste.
+    if (graph.knoten.length - 1 >= BOT_GRENZEN.aktionen) {
+      toast(`Höchstens ${BOT_GRENZEN.aktionen} Kästchen je Regel`, 'error');
+      return;
+    }
+    // Unter das gewählte Kästchen (und gleich damit verbunden) – oder unter das unterste.
     const bei = auswahl ? knotenFinden(graph, auswahl) : undefined;
-    const lage = bei ? { x: bei.lage.x + 40, y: bei.lage.y + 130 } : undefined;
-    const { graph: g, id } = knotenHinzufuegen(graph, neu, lage);
+    const lage = bei
+      ? {
+          x: bei.lage.x + 40 * (zieleVon(graph, bei.id, ausgaenge(bei)[0]!).length % 4),
+          y: bei.lage.y + 130,
+        }
+      : undefined;
+    let { graph: g, id } = knotenHinzufuegen(graph, neu, lage);
+    if (bei && anhaengen) g = verbinden(g, bei.id, ausgaenge(bei)[0]!, id);
     aendern(g);
     setAuswahl(id);
+    setOffen(id);
   }
 
   function entfernen(id: string) {
     if (id === START) return;
     aendern(knotenEntfernen(graph, id));
     if (auswahl === id) setAuswahl(null);
+    if (offen === id) setOffen(null);
   }
 
   function verbindungSetzen(von: string, ausgang: Ausgang, nach: string) {
-    if (!nach) {
-      aendern(trennen(graph, von, ausgang));
-      return;
-    }
+    if (!nach) return;
     const fehler = verbindungPruefen(graph, von, ausgang, nach);
     if (fehler) toast(fehler, 'error');
     else aendern(verbinden(graph, von, ausgang, nach));
@@ -363,7 +421,7 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
 
   function kanteLoeschen() {
     const k = graph.kanten.find((x) => kantenSchluessel(x) === kanteGewaehlt);
-    if (k) aendern(trennen(graph, k.von, k.ausgang));
+    if (k) aendern(trennen(graph, k.von, k.ausgang, k.nach));
     setKanteGewaehlt(null);
   }
 
@@ -379,10 +437,9 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
     }
   }
 
-  const gewaehlt = auswahl ? knotenFinden(graph, auswahl) : undefined;
+  const gewaehlt = offen ? knotenFinden(graph, offen) : undefined;
   const nummer = new Map(ausGraph.aktionen.map((a, i) => [a.id, i + 1]));
-  const aktionenZahl = graph.knoten.filter((k) => k.typ === 'aktion').length;
-  const bedingungenZahl = graph.knoten.filter((k) => k.typ === 'bedingung').length;
+  const voll = graph.knoten.length - 1 >= BOT_GRENZEN.aktionen;
 
   /* ---------- Darstellung ---------- */
 
@@ -420,33 +477,37 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
           value=""
           onChange={(e) => hinzufuegen(e.target.value)}
         >
-          <option value="">＋ Kästchen …</option>
-          <optgroup label="Bedingung (gilt vor allen Schritten)">
+          <option value="">Kästchen nach Art …</option>
+          <optgroup label="Bedingung (Ausgang ja / nein)">
             {BEDINGUNG_AUSWAHL.map((b) => (
-              <option
-                key={b.art}
-                value={`bedingung:${b.art}`}
-                disabled={bedingungenZahl >= BOT_GRENZEN.bedingungen}
-              >
+              <option key={b.art} value={`bedingung:${b.art}`} disabled={voll}>
                 {b.label}
               </option>
             ))}
           </optgroup>
           <optgroup label="Schritt">
             {AKTION_AUSWAHL.map((a) => (
-              <option
-                key={a.art}
-                value={`aktion:${a.art}`}
-                disabled={aktionenZahl >= BOT_GRENZEN.aktionen}
-              >
+              <option key={a.art} value={`aktion:${a.art}`} disabled={voll}>
                 {a.label}
               </option>
             ))}
-            <option value="aktion:verzweigen" disabled={aktionenZahl >= BOT_GRENZEN.aktionen}>
-              Verzweigen (wenn … dann … sonst)
-            </option>
           </optgroup>
         </select>
+        <button
+          type="button"
+          className="btn btn-sm btn-primary"
+          aria-label="Neues Kästchen"
+          data-tipp="Leeres Kästchen hinter dem gewählten – Art danach wählen"
+          disabled={voll}
+          onClick={() => hinzufuegen('aktion:leer', true)}
+        >
+          ＋
+        </button>
+        {auswahl && auswahl !== offen && (
+          <button type="button" className="btn btn-sm" onClick={() => setOffen(auswahl)}>
+            Bearbeiten
+          </button>
+        )}
         <button
           type="button"
           className="icon-btn"
@@ -557,7 +618,7 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
                 ].join(' ');
                 const d = linie(von, nach);
                 return (
-                  <g key={s} className={klasse} onClick={() => setKanteGewaehlt(s)}>
+                  <g key={s} className={klasse} data-kante={s}>
                     <path d={d} className="kn-kante-treffer" />
                     <path d={d} className="kn-kante-linie" markerEnd="url(#kn-pfeil)" />
                     {k.ausgang !== 'weiter' && (
@@ -578,9 +639,14 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
                 auswahl === k.id ? 'kn-gewaehlt' : '',
                 fehler ? 'kn-hat-fehler' : '',
                 hervor?.knoten.has(k.id) ? 'kn-pfad' : '',
-                k.typ === 'aktion' && k.aktion.art === 'verzweigen' ? 'kn-verzweigen' : '',
+                k.typ === 'aktion' && (k.aktion.art === 'warten' || k.aktion.art === 'verzoegern')
+                  ? 'kn-pause'
+                  : '',
               ].join(' ');
               const titel = knotenTitel(k);
+              const ein = eingaengeVon(graph, k.id).length;
+              const fluss =
+                ein > 1 && k.typ !== 'ausloeser' ? (k.eingang === 'eine' ? 'ODER' : 'UND') : null;
               return (
                 <div
                   key={k.id}
@@ -589,11 +655,16 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
                   style={{ left: k.lage.x, top: k.lage.y }}
                   tabIndex={0}
                   role="button"
-                  aria-label={`${titel}${fehler ? ` – Fehler: ${fehler.join(', ')}` : ''}`}
+                  aria-label={`${titel}${fluss ? ` – Zusammenfluss ${fluss}` : ''}${fehler ? ` – Fehler: ${fehler.join(', ')}` : ''}`}
+                  onDoubleClick={() => {
+                    setAuswahl(k.id);
+                    setOffen(k.id);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       setAuswahl(k.id);
+                      setOffen(k.id);
                     } else if (e.key === 'Delete' || e.key === 'Backspace') {
                       e.preventDefault();
                       entfernen(k.id);
@@ -605,6 +676,18 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
                     <span aria-hidden="true">{SYMBOL[k.typ]}</span>
                     {k.typ === 'aktion' && nummer.has(k.id) && (
                       <span className="kn-nummer">{nummer.get(k.id)}</span>
+                    )}
+                    {fluss && (
+                      <span
+                        className="kn-fluss"
+                        data-tipp={
+                          fluss === 'UND'
+                            ? 'Läuft erst, wenn alle Eingänge angekommen sind'
+                            : 'Läuft, sobald ein Eingang ankommt'
+                        }
+                      >
+                        {fluss}
+                      </span>
                     )}
                     {fehler && (
                       <span className="kn-warnung" aria-hidden="true">
@@ -636,10 +719,12 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
         {gewaehlt && (
           <KnotenBlatt
             knoten={gewaehlt}
+            eingaenge={eingaengeVon(graph, gewaehlt.id).length}
             fehler={pruefung.knoten[gewaehlt.id] ?? []}
             onChange={(neu) => aendern(knotenErsetzen(graph, neu), `feld:${neu.id}`)}
+            onEingang={(e) => aendern(eingangSetzen(graph, gewaehlt.id, e))}
             onEntfernen={() => entfernen(gewaehlt.id)}
-            onSchliessen={() => setAuswahl(null)}
+            onSchliessen={() => setOffen(null)}
           />
         )}
       </div>
@@ -669,7 +754,14 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
                   {SYMBOL[k.typ]} {knotenTitel(k)}
                 </span>
                 <span className="row">
-                  <button type="button" className="btn btn-sm" onClick={() => setAuswahl(k.id)}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      setAuswahl(k.id);
+                      setOffen(k.id);
+                    }}
+                  >
                     Bearbeiten
                   </button>
                   {k.id !== START && (
@@ -690,15 +782,32 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
                 </p>
               ))}
               {ausgaenge(k).map((a) => (
-                <label key={a} className="bot-feld">
+                <div key={a} className="bot-feld">
                   <span>{AUSGANG_TEXT[a]} →</span>
+                  {zieleVon(graph, k.id, a).map((z) => {
+                    const ziel = knotenFinden(graph, z);
+                    const name = ziel ? knotenTitel(ziel).slice(0, 60) : z;
+                    return (
+                      <span key={z} className="row kn-ziel">
+                        <span>{name}</span>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          aria-label={`Verbindung zu „${name.slice(0, 40)}“ lösen`}
+                          onClick={() => aendern(trennen(graph, k.id, a, z))}
+                        >
+                          ✕
+                        </button>
+                      </span>
+                    );
+                  })}
                   <select
                     className="select"
-                    aria-label={`${AUSGANG_TEXT[a]}: Ziel von „${knotenTitel(k).slice(0, 40)}“`}
-                    value={zielVon(graph, k.id, a) ?? ''}
+                    aria-label={`${AUSGANG_TEXT[a]}: Ziel von „${knotenTitel(k).slice(0, 40)}“ hinzufügen`}
+                    value=""
                     onChange={(e) => verbindungSetzen(k.id, a, e.target.value)}
                   >
-                    <option value="">— Schluss —</option>
+                    <option value="">＋ Verbindung zu …</option>
                     {graph.knoten
                       .filter((z) => verbindungPruefen(graph, k.id, a, z.id) === null)
                       .map((z) => (
@@ -707,7 +816,7 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
                         </option>
                       ))}
                   </select>
-                </label>
+                </div>
               ))}
             </li>
           ))}
@@ -720,17 +829,39 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
 /** Das Seitenblatt eines Kästchens: dieselben Felder wie im Assistenten. */
 function KnotenBlatt({
   knoten: k,
+  eingaenge,
   fehler,
   onChange,
+  onEingang,
   onEntfernen,
   onSchliessen,
 }: {
   knoten: GraphKnoten;
+  eingaenge: number;
   fehler: string[];
   onChange: (k: GraphKnoten) => void;
+  onEingang: (e: Eingang) => void;
   onEntfernen: () => void;
   onSchliessen: () => void;
 }) {
+  const artWert = k.typ === 'bedingung' ? 'bedingung' : k.typ === 'aktion' ? k.aktion.art : '';
+  const artWechseln = (art: string) => {
+    if (k.typ === 'ausloeser') return;
+    const lage = k.lage;
+    const eingang = k.eingang === 'eine' ? { eingang: 'eine' as const } : {};
+    if (art === 'bedingung') {
+      onChange({
+        id: k.id,
+        typ: 'bedingung',
+        lage,
+        bedingung: neueBedingung('nachricht')!,
+        ...eingang,
+      });
+      return;
+    }
+    const neu = AKTION_AUSWAHL.find((x) => x.art === art)?.neu();
+    if (neu) onChange({ id: k.id, typ: 'aktion', lage, aktion: neu, ...eingang });
+  };
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('select, input, textarea')?.focus();
@@ -752,7 +883,7 @@ function KnotenBlatt({
     >
       <div className="row row-between">
         <span className="bot-label">
-          {k.typ === 'ausloeser' ? 'Wenn …' : k.typ === 'bedingung' ? 'Nur wenn …' : 'Schritt'}
+          {k.typ === 'ausloeser' ? 'Wenn …' : k.typ === 'bedingung' ? 'Bedingung' : 'Schritt'}
         </span>
         <button type="button" className="icon-btn" aria-label="Schliessen" onClick={onSchliessen}>
           ✕
@@ -764,31 +895,44 @@ function KnotenBlatt({
           onChange={(a) => onChange({ ...k, ausloeser: a })}
         />
       )}
-      {k.typ === 'bedingung' && (
-        <BedingungWahl bedingung={k.bedingung} onChange={(b) => onChange({ ...k, bedingung: b })} />
-      )}
-      {k.typ === 'aktion' && (
-        <>
-          <select
-            className="select"
-            aria-label="Art des Schritts"
-            value={k.aktion.art}
-            onChange={(e) => {
-              const art = e.target.value;
-              const neu: AktionArt | undefined =
-                art === 'verzweigen'
-                  ? { art: 'verzweigen', bedingung: neueBedingung('nachricht')! }
-                  : AKTION_AUSWAHL.find((x) => x.art === art)?.neu();
-              if (neu) onChange({ ...k, aktion: neu });
-            }}
-          >
+      {k.typ !== 'ausloeser' && (
+        <select
+          className="select"
+          aria-label="Art des Kästchens"
+          value={artWert}
+          onChange={(e) => artWechseln(e.target.value)}
+        >
+          <option value="bedingung">Bedingung (ja / nein)</option>
+          <optgroup label="Schritt">
             {AKTION_AUSWAHL.map((a) => (
               <option key={a.art} value={a.art}>
                 {a.label}
               </option>
             ))}
-            <option value="verzweigen">Verzweigen (wenn … dann … sonst)</option>
-          </select>
+          </optgroup>
+        </select>
+      )}
+      {k.typ === 'bedingung' && (
+        <>
+          <BedingungWahl
+            bedingung={k.bedingung}
+            onChange={(b) => onChange({ ...k, bedingung: b })}
+          />
+          <label className="row bot-haken">
+            <input
+              type="checkbox"
+              checked={!!k.nicht}
+              onChange={(e) => {
+                const { nicht: _n, ...rest } = k;
+                onChange(e.target.checked ? { ...rest, nicht: true } : rest);
+              }}
+            />
+            <span>Umdrehen (NICHT): ja, wenn die Bedingung nicht zutrifft</span>
+          </label>
+        </>
+      )}
+      {k.typ === 'aktion' && (
+        <>
           <AktionFelder
             aktion={{ ...k.aktion, id: k.id } as Aktion}
             onChange={(a) => {
@@ -797,6 +941,20 @@ function KnotenBlatt({
             }}
           />
         </>
+      )}
+      {k.typ !== 'ausloeser' && eingaenge > 1 && (
+        <label className="bot-feld">
+          <span>Zusammenfluss ({eingaenge} Eingänge)</span>
+          <select
+            className="select"
+            aria-label="Zusammenfluss"
+            value={k.eingang ?? 'alle'}
+            onChange={(e) => onEingang(e.target.value as Eingang)}
+          >
+            <option value="alle">alle (UND) – erst wenn alle Wege angekommen sind</option>
+            <option value="eine">mindestens eine (ODER) – sobald ein Weg ankommt</option>
+          </select>
+        </label>
       )}
       {fehler.map((f) => (
         <p key={f} className="bot-fehler" role="alert">

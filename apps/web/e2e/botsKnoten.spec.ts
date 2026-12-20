@@ -60,6 +60,12 @@ async function aufbauen(browser: Browser) {
   });
   expect(antwort.ok()).toBeTruthy();
   const gruppe = (await antwort.json()).id as string;
+  // Ein zweiter Chat als Ziel für „In anderen Chat kopieren“.
+  const zweite = await http.post(`${API}/conversations`, {
+    headers: { authorization: `Bearer ${anna.accessToken}` },
+    data: { type: 'group', title: 'Zweite Runde', memberIds: [bodo.user.id] },
+  });
+  expect(zweite.ok()).toBeTruthy();
   const a = await seiteFuer(browser, anna, `/chats/${gruppe}`);
   const b = await seiteFuer(browser, bodo, `/chats/${gruppe}`);
   await expect(a.getByPlaceholder('Nachricht schreiben')).toBeVisible();
@@ -79,6 +85,24 @@ async function aufbauen(browser: Browser) {
 }
 
 const knoten = (editor: Locator, id: string) => editor.locator(`[data-knoten="${id}"]`);
+
+/** Die vorgegebene Linie Auslöser → erster Schritt antippen und löschen. */
+async function ersteLinieLoeschen(editor: Locator) {
+  await expect(editor.locator('.kn-kante')).toHaveCount(1);
+  await editor.locator('.kn-kante-treffer').first().click({ force: true });
+  await editor.getByRole('button', { name: 'Verbindung löschen' }).click();
+  await expect(editor.locator('.kn-kante')).toHaveCount(0);
+}
+
+/** Langes Drücken (wie auf dem Handy) öffnet die Felder eines Kästchens. */
+async function langDruecken(page: Page, editor: Locator, id: string) {
+  await flaecheZeigen(editor);
+  const m = await mitte(knoten(editor, id).locator('.kn-titel'));
+  await page.mouse.move(m.x, m.y);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+}
 const blattVon = (editor: Locator) =>
   editor.getByRole('complementary', { name: 'Kästchen bearbeiten' });
 
@@ -130,18 +154,21 @@ test('Knoten-Editor mit der Maus: Verzweigung bauen, Probelauf, speichern, beide
   const { a, b, editor } = await aufbauen(browser);
   const palette = editor.getByLabel('Kästchen hinzufügen');
 
-  // Auslöser: /frageM
+  await ersteLinieLoeschen(editor);
+  // Auslöser: /frageM – Doppelklick öffnet die Felder, Antippen wählt nur.
   await knoten(editor, '@start').click();
+  await expect(blattVon(editor)).toHaveCount(0);
+  await knoten(editor, '@start').dblclick();
   await blattVon(editor).getByRole('textbox').first().fill('frageM');
   await blattVon(editor).getByRole('button', { name: 'Fertig' }).click();
 
-  // Vorhandener Schritt wird A.
-  await knoten(editor, 'a1').click();
+  // Vorhandener Schritt wird A – per langem Drücken.
+  await langDruecken(a, editor, 'a1');
   await blattVon(editor).getByRole('textbox', { name: 'Text', exact: true }).fill('A: Pizza!');
   await blattVon(editor).getByRole('button', { name: 'Fertig' }).click();
 
-  // Verzweigen und B dazu.
-  await palette.selectOption('aktion:verzweigen');
+  // Bedingung und B dazu.
+  await palette.selectOption('bedingung:nachricht');
   await blattVon(editor).getByLabel('Muster der Bedingung').fill('pizza');
   await blattVon(editor).getByLabel('Vergleich der Bedingung').selectOption('enthaelt');
   await blattVon(editor).getByRole('button', { name: 'Fertig' }).click();
@@ -151,26 +178,27 @@ test('Knoten-Editor mit der Maus: Verzweigung bauen, Probelauf, speichern, beide
 
   // Nicht verbundene Kästchen melden sich direkt am Kästchen.
   await expect(knoten(editor, 'a2').locator('.kn-fehler')).toContainText('Nicht verbunden');
+  await expect(knoten(editor, 'b1')).toHaveClass(/kn-bedingung/);
   await expect(editor.getByRole('button', { name: 'Bot anlegen' })).toBeDisabled();
 
   await editor.getByRole('button', { name: 'Anordnen' }).click();
 
   // Ein Kästchen ziehen verschiebt es (und ist ein Schritt zum Rückgängigmachen).
   await flaecheZeigen(editor);
-  const vorher = await knoten(editor, 'a3').getAttribute('style');
-  const m = await mitte(knoten(editor, 'a3').locator('.kn-titel'));
+  const vorher = await knoten(editor, 'a2').getAttribute('style');
+  const m = await mitte(knoten(editor, 'a2').locator('.kn-titel'));
   await a.mouse.move(m.x, m.y);
   await a.mouse.down();
   await a.mouse.move(m.x + 60, m.y + 30, { steps: 6 });
   await a.mouse.up();
-  await expect(knoten(editor, 'a3')).not.toHaveAttribute('style', vorher!);
+  await expect(knoten(editor, 'a2')).not.toHaveAttribute('style', vorher!);
   await editor.getByRole('button', { name: 'Rückgängig' }).click();
-  await expect(knoten(editor, 'a3')).toHaveAttribute('style', vorher!);
+  await expect(knoten(editor, 'a2')).toHaveAttribute('style', vorher!);
 
-  // Verbinden: Auslöser → Verzweigen, dann → A, sonst → B.
-  await verbinden(a, editor, '@start', 'weiter', 'a2');
-  await verbinden(a, editor, 'a2', 'dann', 'a1');
-  await verbinden(a, editor, 'a2', 'sonst', 'a3');
+  // Verbinden: Auslöser → Bedingung, ja → A, nein → B.
+  await verbinden(a, editor, '@start', 'weiter', 'b1');
+  await verbinden(a, editor, 'b1', 'dann', 'a1');
+  await verbinden(a, editor, 'b1', 'sonst', 'a2');
   await expect(editor.locator('.kn-hat-fehler')).toHaveCount(0);
   await expect(editor.locator('.kn-kante')).toHaveCount(3);
   const satz = editor.locator('.kn-zusammenfassung');
@@ -182,7 +210,7 @@ test('Knoten-Editor mit der Maus: Verzweigung bauen, Probelauf, speichern, beide
   await editor.getByRole('button', { name: /Probelauf/ }).click();
   await expect(editor.locator('.bot-test-blase')).toContainText('B: keine Pizza');
   await expect(editor.locator('.kn-knoten.kn-pfad')).toHaveCount(3);
-  await expect(knoten(editor, 'a3')).toHaveClass(/kn-pfad/);
+  await expect(knoten(editor, 'a2')).toHaveClass(/kn-pfad/);
   await expect(knoten(editor, 'a1')).not.toHaveClass(/kn-pfad/);
 
   // Der Assistent bleibt bei einer verzweigten Regel gesperrt.
@@ -224,7 +252,7 @@ test('Knoten-Editor nur mit der Tastatur: Liste mit Auswahlfeldern', async ({ br
 
   const palette = editor.getByLabel('Kästchen hinzufügen');
   await palette.focus();
-  await palette.selectOption('aktion:verzweigen');
+  await palette.selectOption('bedingung:nachricht');
   await blattVon(editor).getByLabel('Muster der Bedingung').fill('pizza');
   await blattVon(editor).getByLabel('Vergleich der Bedingung').selectOption('enthaelt');
   await a.keyboard.press('Escape');
@@ -232,10 +260,11 @@ test('Knoten-Editor nur mit der Tastatur: Liste mit Auswahlfeldern', async ({ br
   await blattVon(editor).getByRole('textbox', { name: 'Text', exact: true }).fill('B: keine Pizza');
   await a.keyboard.press('Escape');
 
-  // Verbinden über Auswahlfelder.
-  await eintrag('@start').getByRole('combobox').selectOption('a2');
-  await eintrag('a2').getByRole('combobox', { name: /dann/ }).selectOption('a1');
-  await eintrag('a2').getByRole('combobox', { name: /sonst/ }).selectOption('a3');
+  // Verbinden über Auswahlfelder (die vorgegebene Linie zuerst lösen).
+  await eintrag('@start').getByRole('button', { name: /lösen/ }).click();
+  await eintrag('@start').getByRole('combobox').selectOption('b1');
+  await eintrag('b1').getByRole('combobox', { name: /dann/ }).selectOption('a1');
+  await eintrag('b1').getByRole('combobox', { name: /sonst/ }).selectOption('a2');
   await expect(editor.locator('.kn-liste .bot-fehler')).toHaveCount(0);
   await expect(editor.locator('.kn-zusammenfassung')).toContainText(
     'Wenn ja: Schritt 2, sonst: Schritt 3',
@@ -249,4 +278,99 @@ test('Knoten-Editor nur mit der Tastatur: Liste mit Auswahlfeldern', async ({ br
   await a.keyboard.press('Escape');
 
   await beidePfade(a, b, 'frageT');
+});
+
+test('Knoten-Editor: das Beispiel mit parallelen Bedingungen, Zusammenfluss und ＋, dann kopieren und ＋-Menü', async ({
+  browser,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'Zieh-Gesten prüft der Desktop-Lauf');
+  const { a, b, editor } = await aufbauen(browser);
+  const palette = editor.getByLabel('Kästchen hinzufügen');
+  const fertig = () => blattVon(editor).getByRole('button', { name: 'Fertig' }).click();
+  const text = (t: string) =>
+    blattVon(editor).getByRole('textbox', { name: 'Text', exact: true }).fill(t);
+
+  await ersteLinieLoeschen(editor);
+  await knoten(editor, '@start').dblclick();
+  await blattVon(editor).getByRole('textbox').first().fill('xbsp');
+  await fertig();
+  await langDruecken(a, editor, 'a1');
+  await text('Folge A');
+  await fertig();
+
+  // Bedingungen A und B: „Text nach dem Befehl enthält a / b“.
+  for (const wert of ['a', 'b']) {
+    await palette.selectOption('bedingung:vergleich');
+    await blattVon(editor).getByLabel('Vergleichswert').fill(wert);
+    await fertig();
+  }
+  await palette.selectOption('aktion:senden');
+  await text('Folge B');
+  await fertig();
+
+  // ＋ hinter Folge B: leeres Kästchen, als Bedingung C umgestellt.
+  await knoten(editor, 'a2').click();
+  await editor.getByRole('button', { name: 'Neues Kästchen' }).click();
+  await blattVon(editor).getByLabel('Art des Kästchens').selectOption('bedingung');
+  await blattVon(editor).getByLabel('Art der Bedingung').selectOption('vergleich');
+  await blattVon(editor).getByLabel('Vergleichswert').fill('c');
+  await fertig();
+  // ＋ hinter C (Ausgang „ja“): Folge C und Folge D.
+  for (const t of ['Folge C', 'Folge D']) {
+    await knoten(editor, 'a3').click();
+    await editor.getByRole('button', { name: 'Neues Kästchen' }).click();
+    await text(t);
+    await fertig();
+  }
+  await editor.getByRole('button', { name: 'Anordnen' }).click();
+  await verbinden(a, editor, '@start', 'weiter', 'b1');
+  await verbinden(a, editor, '@start', 'weiter', 'b2');
+  await verbinden(a, editor, 'b1', 'dann', 'a1');
+  await verbinden(a, editor, 'b2', 'dann', 'a1');
+  await verbinden(a, editor, 'b2', 'dann', 'a2');
+  await expect(editor.locator('.kn-kante')).toHaveCount(8);
+  await expect(editor.locator('.kn-hat-fehler')).toHaveCount(0);
+  await expect(knoten(editor, 'a1').locator('.kn-fluss')).toHaveText('UND');
+
+  // Probeläufe: nur B → nur Folge B; A und B → Folge A und B.
+  const probe = async (eingabe: string, erwartet: string[]) => {
+    await editor.getByLabel('Probenachricht').fill(eingabe);
+    await editor.getByRole('button', { name: /Probelauf/ }).click();
+    await expect(editor.locator('.bot-test-blase')).toHaveText(
+      erwartet.map((t) => new RegExp(`${t}$`)),
+    );
+  };
+  await probe('/xbsp b', ['Folge B']);
+  await probe('/xbsp a b', ['Folge A', 'Folge B']);
+  await probe('/xbsp a', []);
+
+  // Eine Linie antippen und löschen – und wieder herstellen.
+  await editor.locator('.kn-kante').first().click({ force: true });
+  await editor.getByRole('button', { name: 'Verbindung löschen' }).click();
+  await expect(editor.locator('.kn-kante')).toHaveCount(7);
+  await editor.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(editor.locator('.kn-kante')).toHaveCount(8);
+
+  await editor.getByRole('button', { name: 'Bot anlegen' }).click();
+  const bots = a.getByRole('dialog', { name: 'Bots' });
+  await expect(bots.locator('.bot-eintrag')).toHaveCount(1);
+
+  // In anderen Chat kopieren.
+  await bots.getByRole('button', { name: 'In anderen Chat kopieren' }).click();
+  await bots.getByRole('combobox', { name: 'Ziel-Chat' }).selectOption({ label: 'Zweite Runde' });
+  await expect(a.getByText('kopiert nach „Zweite Runde“')).toBeVisible();
+  await a.keyboard.press('Escape');
+  await a.keyboard.press('Escape');
+
+  // Echt: B und C → Folge B, C und D, aber nicht A.
+  await senden(b, '/xbsp b c');
+  for (const t of ['Folge B', 'Folge C', 'Folge D']) {
+    await expect(a.locator('.msg-row').filter({ hasText: t })).toBeVisible({ timeout: 15_000 });
+  }
+  await expect(a.locator('.msg-row').filter({ hasText: 'Folge A' })).toHaveCount(0);
+
+  // „＋“ in der Eingabezeile → 🤖 Bots öffnet dasselbe Blatt.
+  await a.getByRole('button', { name: 'Mehr hinzufügen' }).click();
+  await a.getByRole('dialog', { name: 'Hinzufügen' }).getByRole('button', { name: /Bots/ }).click();
+  await expect(a.getByRole('dialog', { name: 'Bots' }).locator('.bot-eintrag')).toHaveCount(1);
 });

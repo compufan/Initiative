@@ -14,6 +14,7 @@ import { leerenVerdrahten } from './leeren.js';
 import { KontaktBubble, KontaktTeilenAktion } from './Kontaktkarte.js';
 import { StandortBubble, StandortTeilenAktion } from './Standort.js';
 import { EinmalSendenAktion } from './EinmalSendenAktion.js';
+import { BotsAktion } from '../bots/BotsAktion.js';
 import './styles.css';
 import './welle2.css';
 
@@ -71,5 +72,6 @@ export default defineWebModule({
     { key: 'einmal', label: 'Einmal ansehen', icon: '①', order: 25, render: EinmalSendenAktion },
     { key: 'standort', label: 'Standort', icon: '📍', order: 45, render: StandortTeilenAktion },
     { key: 'kontakt', label: 'Kontakt', icon: '👤', order: 46, render: KontaktTeilenAktion },
+    { key: 'bots', label: 'Bots', icon: '🤖', order: 95, render: BotsAktion },
   ],
 });

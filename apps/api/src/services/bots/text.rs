@@ -7,7 +7,8 @@
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Weekday};
 
 use super::regeln::{
-    uhrzeit_lesen, Ausloeser, FilterAktion, Mustermodus, Rhythmus, Schimpfwortfilter, Wortfilter,
+    uhrzeit_lesen, Ausloeser, FilterAktion, Mustermodus, Rhythmus, Schimpfwortfilter, Vergleich,
+    Wortfilter,
 };
 
 /* ---------- Vergleichen ---------------------------------------------------- */
@@ -433,6 +434,63 @@ pub fn im_fenster(von: u32, bis: u32, jetzt: u32) -> bool {
     }
 }
 
+/// Eine Zahl wie `3`, `-2,5` oder `1.75` – sonst `None` (wie `zahlLesen`).
+pub fn zahl_lesen(text: &str) -> Option<f64> {
+    let s = text.trim().replacen(',', ".", 1);
+    let ohne = s.strip_prefix(['+', '-']).unwrap_or(&s);
+    let (ganz, bruch) = match ohne.split_once('.') {
+        Some((g, b)) => (g, Some(b)),
+        None => (ohne, None),
+    };
+    let ziffern = |t: &str| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit());
+    (ziffern(ganz) && bruch.is_none_or(ziffern))
+        .then(|| s.parse().ok())
+        .flatten()
+}
+
+/// Ein Vergleich der Bedingung „vergleich“ (wie `vergleichGilt`).
+pub fn vergleich_gilt(
+    op: Vergleich,
+    links: &str,
+    wert: &str,
+    bis: &str,
+    gross_klein: bool,
+) -> bool {
+    let f = |t: &str| {
+        if gross_klein {
+            t.trim().to_string()
+        } else {
+            t.trim().to_lowercase()
+        }
+    };
+    let (l, w) = (f(links), f(wert));
+    let zahlen = || Some((zahl_lesen(links)?, zahl_lesen(wert)?));
+    match op {
+        Vergleich::Gleich => l == w,
+        Vergleich::Ungleich => l != w,
+        Vergleich::Enthaelt => l.contains(&w),
+        Vergleich::EnthaeltNicht => !l.contains(&w),
+        Vergleich::Beginnt => l.starts_with(&w),
+        Vergleich::Endet => l.ends_with(&w),
+        Vergleich::Leer => l.is_empty(),
+        Vergleich::NichtLeer => !l.is_empty(),
+        Vergleich::Zahl => zahl_lesen(links).is_some(),
+        Vergleich::Groesser => zahlen().is_some_and(|(a, b)| a > b),
+        Vergleich::Kleiner => zahlen().is_some_and(|(a, b)| a < b),
+        Vergleich::GroesserGleich => zahlen().is_some_and(|(a, b)| a >= b),
+        Vergleich::KleinerGleich => zahlen().is_some_and(|(a, b)| a <= b),
+        Vergleich::Zwischen => match (zahl_lesen(links), zahl_lesen(wert), zahl_lesen(bis)) {
+            (Some(a), Some(v), Some(b)) => v <= a && a <= b,
+            _ => false,
+        },
+        Vergleich::Muster => {
+            let m: Vec<char> = wert.trim().chars().collect();
+            let t: Vec<char> = links.trim().chars().collect();
+            glob_passt(&m, &t, gross_klein)
+        }
+    }
+}
+
 /// Ein Betrag in Cent als „12,50 €“.
 pub fn euro(cent: i64) -> String {
     let vorzeichen = if cent < 0 { "-" } else { "" };
@@ -444,6 +502,31 @@ pub fn euro(cent: i64) -> String {
 mod tests {
     use super::*;
     use crate::services::bots::regeln::FilterAktion as F;
+
+    #[test]
+    fn vergleiche_wie_im_editor() {
+        use Vergleich as V;
+        let g = |op, l, w| vergleich_gilt(op, l, w, "", false);
+        assert!(g(V::Gleich, " Ja ", "ja"));
+        assert!(!vergleich_gilt(V::Gleich, "Ja", "ja", "", true));
+        assert!(g(V::Ungleich, "a", "b"));
+        assert!(g(V::Enthaelt, "Hallo Welt", "WELT"));
+        assert!(g(V::EnthaeltNicht, "Hallo", "x"));
+        assert!(g(V::Beginnt, "Hallo", "ha"));
+        assert!(g(V::Endet, "Hallo", "LO"));
+        assert!(g(V::Leer, "  ", ""));
+        assert!(g(V::NichtLeer, "x", ""));
+        assert!(g(V::Zahl, "-2,5", ""));
+        assert!(!g(V::Zahl, "1e5", ""));
+        assert!(g(V::Groesser, "10", "9"));
+        assert!(!g(V::Kleiner, "abc", "9"));
+        assert!(g(V::GroesserGleich, "3", "3,0"));
+        assert!(g(V::KleinerGleich, "2.5", "3"));
+        assert!(vergleich_gilt(V::Zwischen, "5", "1", "10", false));
+        assert!(!vergleich_gilt(V::Zwischen, "11", "1", "10", false));
+        assert!(g(V::Muster, "Pizza bitte", "pizza*"));
+        assert!(!vergleich_gilt(V::Muster, "Pizza", "p?zza", "", true));
+    }
 
     fn c(s: &str) -> Vec<char> {
         s.chars().collect()

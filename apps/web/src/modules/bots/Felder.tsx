@@ -8,7 +8,12 @@ import { createContext, useContext } from 'react';
 import {
   AUSLOESER_AUSWAHL,
   BOT_GRENZEN,
+  EINHEIT_TEXT,
   PLATZHALTER,
+  VERGLEICHE,
+  VERGLEICH_TEXT,
+  type Quelle,
+  type Vergleich,
   type Aktion,
   type AktionArt,
   type Ausloeser,
@@ -28,7 +33,19 @@ export const BEDINGUNG_AUSWAHL: { art: Bedingung['art']; label: string }[] = [
   { art: 'wochentag', label: 'nur an bestimmten Tagen' },
   { art: 'variable', label: 'nur wenn Wert gleich …' },
   { art: 'zufall', label: 'nur mit Wahrscheinlichkeit …' },
+  { art: 'vergleich', label: 'Wert vergleichen (Text, Zahl, Antwort …)' },
 ];
+
+const QUELLEN: { wert: Quelle; label: string }[] = [
+  { wert: 'text', label: 'Nachrichtentext' },
+  { wert: 'args', label: 'Text nach dem Befehl' },
+  { wert: 'arg', label: 'Argument Nr. …' },
+  { wert: 'variable', label: 'Variable' },
+  { wert: 'antwort', label: 'Antwort aus „Warten“' },
+  { wert: 'vorlage', label: 'eigener Text mit Platzhaltern' },
+];
+
+const OHNE_WERT = new Set<Vergleich>(['leer', 'nicht_leer', 'zahl']);
 
 export function neueBedingung(art: string): Bedingung | null {
   switch (art) {
@@ -44,6 +61,8 @@ export function neueBedingung(art: string): Bedingung | null {
       return { art: 'zufall', prozent: 50 };
     case 'nachricht':
       return { art: 'nachricht', muster: 'ja', modus: 'wort' };
+    case 'vergleich':
+      return { art: 'vergleich', quelle: 'args', op: 'enthaelt', wert: 'ja' };
     default:
       return null;
   }
@@ -397,7 +416,108 @@ export function BedingungFelder({
           </select>
         </div>
       );
+    case 'vergleich':
+      return <VergleichFelder bedingung={b} onChange={onChange} />;
   }
+}
+
+function VergleichFelder({
+  bedingung: b,
+  onChange,
+}: {
+  bedingung: Extract<Bedingung, { art: 'vergleich' }>;
+  onChange: (b: Bedingung) => void;
+}) {
+  const setze = (teil: Partial<typeof b>) => onChange({ ...b, ...teil });
+  const mitName = b.quelle !== 'text' && b.quelle !== 'args';
+  return (
+    <div className="stack">
+      <div className="row bot-zeile">
+        <select
+          className="select"
+          aria-label="Was vergleichen"
+          value={b.quelle}
+          onChange={(e) => {
+            const quelle = e.target.value as Quelle;
+            setze({ quelle, name: quelle === 'arg' ? '1' : quelle === 'vorlage' ? '{name}' : '' });
+          }}
+        >
+          {QUELLEN.map((q) => (
+            <option key={q.wert} value={q.wert}>
+              {q.label}
+            </option>
+          ))}
+        </select>
+        {mitName && (
+          <input
+            className="input"
+            aria-label={
+              b.quelle === 'arg'
+                ? 'Nummer des Arguments'
+                : b.quelle === 'vorlage'
+                  ? 'Vorlage'
+                  : 'Name der Variable'
+            }
+            value={b.name ?? ''}
+            maxLength={200}
+            onChange={(e) => setze({ name: e.target.value })}
+          />
+        )}
+      </div>
+      {b.quelle === 'variable' && (
+        <select
+          className="select"
+          aria-label="Bereich der Variable"
+          value={b.bereich ?? 'chat'}
+          onChange={(e) => setze({ bereich: e.target.value as 'chat' | 'person' })}
+        >
+          <option value="chat">für den ganzen Chat</option>
+          <option value="person">je Person</option>
+        </select>
+      )}
+      <select
+        className="select"
+        aria-label="Vergleich"
+        value={b.op}
+        onChange={(e) => setze({ op: e.target.value as Vergleich })}
+      >
+        {VERGLEICHE.map((op) => (
+          <option key={op} value={op}>
+            {VERGLEICH_TEXT[op]}
+          </option>
+        ))}
+      </select>
+      {!OHNE_WERT.has(b.op) && (
+        <div className="row bot-zeile">
+          <input
+            className="input"
+            aria-label={b.op === 'zwischen' ? 'von' : 'Vergleichswert'}
+            placeholder={b.op === 'muster' ? 'z. B. pizza*' : 'Wert'}
+            value={b.wert ?? ''}
+            maxLength={200}
+            onChange={(e) => setze({ wert: e.target.value })}
+          />
+          {b.op === 'zwischen' && (
+            <input
+              className="input"
+              aria-label="bis"
+              value={b.bis ?? ''}
+              maxLength={200}
+              onChange={(e) => setze({ bis: e.target.value })}
+            />
+          )}
+        </div>
+      )}
+      <label className="row bot-haken">
+        <input
+          type="checkbox"
+          checked={!!b.grossKlein}
+          onChange={(e) => setze({ grossKlein: e.target.checked || undefined })}
+        />
+        <span>Gross-/Kleinschreibung beachten</span>
+      </label>
+    </div>
+  );
 }
 
 /** Art der Bedingung wählen und ihre Felder (für „Verzweigen“ und Knoten). */
@@ -454,6 +574,30 @@ export function AktionFelder({
               onChange={(n) => setze({ inMinuten: n })}
             />
           )}
+        </div>
+      );
+    case 'verzoegern':
+      return (
+        <div className="row bot-zeile">
+          <Zahl
+            label="Dauer"
+            wert={a.dauer}
+            min={1}
+            max={2592000}
+            onChange={(n) => setze({ dauer: n })}
+          />
+          <select
+            className="select"
+            aria-label="Einheit"
+            value={a.einheit}
+            onChange={(e) => setze({ einheit: e.target.value as typeof a.einheit })}
+          >
+            {Object.entries(EINHEIT_TEXT).map(([k, t]) => (
+              <option key={k} value={k}>
+                {t}
+              </option>
+            ))}
+          </select>
         </div>
       );
     case 'reagieren':

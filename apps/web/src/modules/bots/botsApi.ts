@@ -13,6 +13,8 @@ export const botsApi = {
   aendern: (id: string, body: { name?: string; regeln?: BotRegeln; aktiv?: boolean }) =>
     request<BotDto>('PATCH', `/bots/${id}`, { body }),
   loeschen: (id: string) => request<void>('DELETE', `/bots/${id}`),
+  kopieren: (id: string, zielConversationId: string) =>
+    request<BotDto>('POST', `/bots/${id}/kopieren`, { body: { zielConversationId } }),
   webhookNeu: (id: string) => request<BotDto>('POST', `/bots/${id}/webhook`),
   laeufe: (id: string) => request<BotLaufDto[]>('GET', `/bots/${id}/laeufe`),
   testen: (

@@ -62,9 +62,9 @@
   {
     "schluessel": "geburtstage",
     "symbol": "🎂",
-    "titel": "Geburtstage und Termine",
-    "beschreibung": "Gratuliert am Geburtstag (wer ihn im Profil angegeben hat) und erinnert an Termine.",
-    "name": "Kalender-Ansagen",
+    "titel": "Geburtstage",
+    "beschreibung": "Gratuliert am Geburtstag – nur Mitgliedern, die ihn im Profil angegeben haben.",
+    "name": "Geburtstage",
     "regeln": {
       "version": 1,
       "regeln": [
@@ -73,15 +73,27 @@
           "name": "Geburtstag",
           "ausloeser": { "art": "geburtstag", "uhrzeit": "09:00", "zeitzone": "Europe/Berlin" },
           "aktionen": [{ "id": "a1", "art": "senden", "text": "🎉 Alles Gute zum Geburtstag, {geburtstagskinder}!" }]
-        },
+        }
+      ]
+    }
+  },
+  {
+    "schluessel": "termine",
+    "symbol": "⏰",
+    "titel": "Terminerinnerung",
+    "beschreibung": "Sagt neue Termine dieses Chats an und erinnert kurz vorher daran.",
+    "name": "Terminerinnerung",
+    "regeln": {
+      "version": 1,
+      "regeln": [
         {
-          "id": "r2",
+          "id": "r1",
           "name": "Termin naht",
           "ausloeser": { "art": "termin_naht", "minuten": 60 },
           "aktionen": [{ "id": "a1", "art": "senden", "text": "⏰ Gleich geht es los: {termin.titel} ({termin.beginn})" }]
         },
         {
-          "id": "r3",
+          "id": "r2",
           "name": "Neuer Termin",
           "ausloeser": { "art": "termin_angelegt" },
           "aktionen": [{ "id": "a1", "art": "senden", "text": "📅 Neuer Termin: {termin.titel} am {termin.beginn}" }]

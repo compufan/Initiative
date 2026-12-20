@@ -12,10 +12,15 @@
  */
 import { z } from 'zod';
 import vorlagenRoh from './bots/vorlagen.json' with { type: 'json' };
+import { KANTEN_MAX, flussPruefen, type FlussKante } from './botsFluss.js';
+
+export * from './botsFluss.js';
 
 export const BOT_GRENZEN = {
   regeln: 20,
-  aktionen: 15,
+  /** Kästchen je Regel (Schritte und Bedingungs-Kästchen zusammen). */
+  aktionen: 25,
+  kanten: KANTEN_MAX,
   bedingungen: 5,
   wortfilter: 200,
   text: 2000,
@@ -72,7 +77,38 @@ export type Bedingung =
   | { art: 'wochentag'; tage: number[]; zeitzone?: string }
   | { art: 'variable'; name: string; gleich: string; bereich?: Bereich }
   | { art: 'zufall'; prozent: number }
-  | { art: 'nachricht'; muster: string; modus?: Mustermodus; grossKlein?: boolean };
+  | { art: 'nachricht'; muster: string; modus?: Mustermodus; grossKlein?: boolean }
+  | {
+      art: 'vergleich';
+      quelle: Quelle;
+      /** Variable, Antwort-Variable, Nummer des Arguments oder eine Vorlage. */
+      name?: string;
+      bereich?: Bereich;
+      op: Vergleich;
+      wert?: string;
+      bis?: string;
+      grossKlein?: boolean;
+    };
+
+/** Was eine Vergleichs-Bedingung prüft. */
+export type Quelle = 'text' | 'args' | 'arg' | 'variable' | 'antwort' | 'vorlage';
+export type Vergleich =
+  | 'gleich'
+  | 'ungleich'
+  | 'enthaelt'
+  | 'enthaelt_nicht'
+  | 'beginnt'
+  | 'endet'
+  | 'leer'
+  | 'nicht_leer'
+  | 'zahl'
+  | 'groesser'
+  | 'kleiner'
+  | 'groesser_gleich'
+  | 'kleiner_gleich'
+  | 'zwischen'
+  | 'muster';
+export type Zeiteinheit = 'sekunden' | 'minuten' | 'stunden' | 'tage';
 
 /** Wo ein Kästchen im Knoten-Editor steht (ganze Bildpunkte). */
 export interface Lage {
@@ -119,14 +155,29 @@ export type AktionArt =
       an?: MailAn;
       mitglieder?: string[];
     }
-  | { art: 'verzweigen'; bedingung: Bedingung; dann?: string | null; sonst?: string | null };
+  | { art: 'verzoegern'; dauer: number; einheit: Zeiteinheit }
+  | {
+      art: 'verzweigen';
+      bedingung: Bedingung;
+      /** Ergebnis umdrehen („nicht“). */
+      nicht?: boolean;
+      dann?: string | null;
+      sonst?: string | null;
+    };
 
 /**
  * `weiter` zeigt auf den nächsten Knoten; fehlt es, folgt der nächste
  * Eintrag der Liste – ausser bei `ende` (dann ist nach diesem Knoten
  * Schluss). `lage` braucht nur der Knoten-Editor.
  */
-export type Aktion = AktionArt & { id: string; weiter?: string; ende?: boolean; lage?: Lage };
+export type Aktion = AktionArt & {
+  id: string;
+  weiter?: string;
+  ende?: boolean;
+  lage?: Lage;
+  /** Zusammenfluss bei mehreren Eingängen (nur mit `kanten`): Standard `alle`. */
+  eingang?: 'alle' | 'eine';
+};
 
 export interface Regel {
   id: string;
@@ -137,7 +188,22 @@ export interface Regel {
   aktionen: Aktion[];
   /** Lage von Auslöser und Bedingungen im Knoten-Editor. */
   lagen?: { ausloeser?: Lage; bedingungen?: Lage[] };
+  /**
+   * Ablauf mit Verbindungen (Knoten-Editor): Ist das Feld da, gelten nur
+   * diese Kanten – `weiter`, `ende`, `dann`, `sonst` und die Liste der
+   * Bedingungen nicht. Siehe `botsFluss.ts`.
+   */
+  kanten?: FlussKante[];
 }
+
+export const ZEITEINHEIT_SEKUNDEN: Record<Zeiteinheit, number> = {
+  sekunden: 1,
+  minuten: 60,
+  stunden: 3600,
+  tage: 86400,
+};
+/** Verzögerung: 10 Sekunden bis 30 Tage. */
+export const VERZOEGERUNG = { min: 10, max: 30 * 86400 } as const;
 
 export interface Wortfilter {
   muster: string;
@@ -228,6 +294,23 @@ const zeitzone = z
 const text = z.string().trim().min(1).max(G.text);
 const wochentag = z.number().int().min(1).max(7);
 const bereich = z.enum(['chat', 'person']);
+export const VERGLEICHE = [
+  'gleich',
+  'ungleich',
+  'enthaelt',
+  'enthaelt_nicht',
+  'beginnt',
+  'endet',
+  'leer',
+  'nicht_leer',
+  'zahl',
+  'groesser',
+  'kleiner',
+  'groesser_gleich',
+  'kleiner_gleich',
+  'zwischen',
+  'muster',
+] as const satisfies readonly Vergleich[];
 
 export const bedingungSchema = z.discriminatedUnion('art', [
   z.object({ art: z.literal('absender_admin'), ist: z.boolean().optional() }),
@@ -255,7 +338,41 @@ export const bedingungSchema = z.discriminatedUnion('art', [
     modus: z.enum(['enthaelt', 'wort', 'beginnt', 'genau']).optional(),
     grossKlein: z.boolean().optional(),
   }),
+  z.object({
+    art: z.literal('vergleich'),
+    quelle: z.enum(['text', 'args', 'arg', 'variable', 'antwort', 'vorlage']),
+    name: z.string().max(200).optional(),
+    bereich: bereich.optional(),
+    op: z.enum(VERGLEICHE),
+    wert: z.string().max(200).optional(),
+    bis: z.string().max(200).optional(),
+    grossKlein: z.boolean().optional(),
+  }),
 ]);
+
+/**
+ * Was das Schema der Einzelteile nicht ausdrücken kann (zod erlaubt in
+ * einer `discriminatedUnion` keine Verfeinerung) – wie `regeln.rs`.
+ */
+export function zusatzFehler(a: AktionArt | Bedingung): string | null {
+  if (a.art === 'verzweigen') return zusatzFehler(a.bedingung);
+  if (a.art === 'vergleich') {
+    const name = (a.name ?? '').trim();
+    if (
+      (a.quelle === 'variable' || a.quelle === 'antwort') &&
+      !/^[A-Za-z0-9_-]{1,40}$/.test(name)
+    ) {
+      return 'Vergleich: Name der Variable fehlt';
+    }
+    if (a.quelle === 'arg' && !/^[1-9]$/.test(name)) return 'Vergleich: Argument 1 bis 9';
+    if (a.quelle === 'vorlage' && name === '') return 'Vergleich: Vorlage fehlt';
+  }
+  if (a.art === 'verzoegern') {
+    const s = a.dauer * ZEITEINHEIT_SEKUNDEN[a.einheit];
+    if (s < VERZOEGERUNG.min || s > VERZOEGERUNG.max) return 'Verzögerung: 10 Sekunden bis 30 Tage';
+  }
+  return null;
+}
 
 const koordinate = z
   .number()
@@ -330,6 +447,7 @@ const aktionBasis = {
   weiter: kennung.optional(),
   ende: z.boolean().optional(),
   lage: lageSchema.optional(),
+  eingang: z.enum(['alle', 'eine']).optional(),
 };
 
 export const aktionSchema = z.discriminatedUnion('art', [
@@ -431,8 +549,15 @@ export const aktionSchema = z.discriminatedUnion('art', [
   }),
   z.object({
     ...aktionBasis,
+    art: z.literal('verzoegern'),
+    dauer: z.number().int().min(1).max(VERZOEGERUNG.max),
+    einheit: z.enum(['sekunden', 'minuten', 'stunden', 'tage']),
+  }),
+  z.object({
+    ...aktionBasis,
     art: z.literal('verzweigen'),
     bedingung: bedingungSchema,
+    nicht: z.boolean().optional(),
     dann: kennung.nullable().optional(),
     sonst: kennung.nullable().optional(),
   }),
@@ -460,6 +585,15 @@ export const regelSchema = z
         bedingungen: z.array(lageSchema).max(G.bedingungen).optional(),
       })
       .optional(),
+    kanten: z
+      .array(
+        z.object({
+          von: z.string().max(G.kennung),
+          nach: kennung,
+          ausgang: z.enum(['dann', 'sonst']).optional(),
+        }),
+      )
+      .optional(),
   })
   .superRefine((regel, ctx) => {
     const ids = new Set<string>();
@@ -468,7 +602,17 @@ export const regelSchema = z
         ctx.addIssue({ code: 'custom', message: 'Zwei Aktionen mit derselben Kennung' });
       ids.add(a.id);
     }
-    for (const a of regel.aktionen as Aktion[]) {
+    for (const t of [...(regel.bedingungen ?? []), ...regel.aktionen] as (
+      Bedingung | AktionArt
+    )[]) {
+      const f = zusatzFehler(t);
+      if (f) ctx.addIssue({ code: 'custom', message: f });
+    }
+    if (regel.kanten) {
+      const f = flussPruefen(regel as Regel)[0];
+      if (f) ctx.addIssue({ code: 'custom', message: f.text });
+    }
+    for (const a of regel.kanten ? [] : (regel.aktionen as Aktion[])) {
       const ziele = [
         a.weiter,
         a.art === 'verzweigen' ? a.dann : null,
@@ -486,7 +630,7 @@ export const regelSchema = z
         ctx.addIssue({ code: 'custom', message: 'E-Mail: mindestens ein Mitglied auswählen' });
       }
     }
-    if (hatEndlosschleife(regel.aktionen as Aktion[])) {
+    if (!regel.kanten && hatEndlosschleife(regel.aktionen as Aktion[])) {
       ctx.addIssue({
         code: 'custom',
         message:
@@ -944,6 +1088,112 @@ export function bedingungText(b: Bedingung): string {
       return `der Zufall es will (${b.prozent} %)`;
     case 'nachricht':
       return `die Nachricht „${b.muster}“ ${b.modus === 'genau' ? 'genau ist' : b.modus === 'beginnt' ? 'am Anfang hat' : b.modus === 'wort' ? 'als Wort enthält' : 'enthält'}`;
+    case 'vergleich': {
+      const links = QUELLE_TEXT[b.quelle](b.name ?? '');
+      const op = VERGLEICH_TEXT[b.op];
+      const wert = OHNE_WERT.has(b.op)
+        ? ''
+        : b.op === 'zwischen'
+          ? ` ${b.wert ?? ''} und ${b.bis ?? ''}`
+          : ` „${b.wert ?? ''}“`;
+      return `${links} ${op}${wert}`.replace(/ ist ist/, ' ist');
+    }
+  }
+}
+
+export const QUELLE_TEXT: Record<Quelle, (name: string) => string> = {
+  text: () => 'der Nachrichtentext',
+  args: () => 'der Text nach dem Befehl',
+  arg: (n) => `Argument ${n || '1'}`,
+  variable: (n) => `die Variable „${n}“`,
+  antwort: (n) => `die Antwort „${n}“`,
+  vorlage: (n) => `„${n}“`,
+};
+
+export const VERGLEICH_TEXT: Record<Vergleich, string> = {
+  gleich: 'gleich',
+  ungleich: 'ungleich',
+  enthaelt: 'enthält',
+  enthaelt_nicht: 'enthält nicht',
+  beginnt: 'beginnt mit',
+  endet: 'endet mit',
+  leer: 'ist leer',
+  nicht_leer: 'ist nicht leer',
+  zahl: 'ist eine Zahl',
+  groesser: 'grösser als',
+  kleiner: 'kleiner als',
+  groesser_gleich: 'grösser oder gleich',
+  kleiner_gleich: 'kleiner oder gleich',
+  zwischen: 'zwischen',
+  muster: 'passt auf das Muster',
+};
+
+const OHNE_WERT = new Set<Vergleich>(['leer', 'nicht_leer', 'zahl']);
+
+/** Eine Zahl wie `3`, `-2,5` oder `1.75` – sonst `null` (wie `text::zahl`). */
+export function zahlLesen(t: string): number | null {
+  const s = t.trim().replace(',', '.');
+  return /^[+-]?\d+(\.\d+)?$/.test(s) ? Number(s) : null;
+}
+
+/** Ein Vergleich wie im Server (`text::vergleich_gilt`). */
+export function vergleichGilt(
+  op: Vergleich,
+  links: string,
+  wert = '',
+  bis = '',
+  grossKlein = false,
+): boolean {
+  const f = (t: string) => (grossKlein ? t.trim() : t.trim().toLowerCase());
+  const l = f(links);
+  const w = f(wert);
+  const zahlen = (): [number, number] | null => {
+    const a = zahlLesen(links);
+    const b = zahlLesen(wert);
+    return a === null || b === null ? null : [a, b];
+  };
+  switch (op) {
+    case 'gleich':
+      return l === w;
+    case 'ungleich':
+      return l !== w;
+    case 'enthaelt':
+      return l.includes(w);
+    case 'enthaelt_nicht':
+      return !l.includes(w);
+    case 'beginnt':
+      return l.startsWith(w);
+    case 'endet':
+      return l.endsWith(w);
+    case 'leer':
+      return l === '';
+    case 'nicht_leer':
+      return l !== '';
+    case 'zahl':
+      return zahlLesen(links) !== null;
+    case 'groesser':
+    case 'kleiner':
+    case 'groesser_gleich':
+    case 'kleiner_gleich': {
+      const z = zahlen();
+      if (!z) return false;
+      const [a, b] = z;
+      return op === 'groesser'
+        ? a > b
+        : op === 'kleiner'
+          ? a < b
+          : op === 'groesser_gleich'
+            ? a >= b
+            : a <= b;
+    }
+    case 'zwischen': {
+      const a = zahlLesen(links);
+      const v = zahlLesen(wert);
+      const b = zahlLesen(bis);
+      return a !== null && v !== null && b !== null && v <= a && a <= b;
+    }
+    case 'muster':
+      return globPasst(wert.trim(), links.trim(), grossKlein);
   }
 }
 
@@ -1004,10 +1254,19 @@ export function aktionText(a: AktionArt): string {
             : 'der Person';
       return `schickt der Bot ${wem} eine E-Mail „${kurz(a.betreff, 40)}“`;
     }
+    case 'verzoegern':
+      return `wartet der Bot ${a.dauer} ${EINHEIT_TEXT[a.einheit]}`;
     case 'verzweigen':
-      return `prüft der Bot, ob ${bedingungText(a.bedingung)}`;
+      return `prüft der Bot, ob ${a.nicht ? 'NICHT ' : ''}${bedingungText(a.bedingung)}`;
   }
 }
+
+export const EINHEIT_TEXT: Record<Zeiteinheit, string> = {
+  sekunden: 'Sekunden',
+  minuten: 'Minuten',
+  stunden: 'Stunden',
+  tage: 'Tage',
+};
 
 /** Die ganze Regel in einem Satz: „Jeden Montag um 18:00 sendet der Bot: …“ */
 export function regelZusammenfassung(regel: Regel): string {
@@ -1113,6 +1372,11 @@ export const AKTION_AUSWAHL: { art: AktionArt['art']; label: string; neu: () => 
     art: 'warten',
     label: 'Fragen und auf Antwort warten',
     neu: () => ({ art: 'warten', frage: 'Wie heisst du?', variable: 'antwort', sekunden: 600 }),
+  },
+  {
+    art: 'verzoegern',
+    label: 'Verzögerung (später weiter)',
+    neu: () => ({ art: 'verzoegern', dauer: 10, einheit: 'minuten' }),
   },
   {
     art: 'merken',
