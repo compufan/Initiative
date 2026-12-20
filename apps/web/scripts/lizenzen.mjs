@@ -102,6 +102,24 @@ const SCHRIFTEN_LIZENZ = [
  */
 const DATEN = [
   {
+    name: 'Firefox-Translations-Sprachmodelle',
+    lizenz: 'MPL-2.0',
+    urheber: 'Mozilla',
+    quelle: 'https://github.com/mozilla/translations',
+    teil: 'daten',
+    hinweis:
+      'Sprachpakete für das Übersetzen auf dem Gerät; erst auf Wunsch heruntergeladen, über den eigenen Server, geprüft per sha256 (apps/api/src/modules/uebersetzen/geraet_katalog.json).',
+  },
+  {
+    name: 'Argos-Translate-Sprachpakete',
+    lizenz: 'siehe Hinweis',
+    urheber: 'Argos Open Technologies; Daten aus OPUS (J. Tiedemann, LREC 2012), ParaCrawl',
+    quelle: 'https://github.com/argosopentech/argospm-index',
+    teil: 'daten',
+    hinweis:
+      'Nur im optionalen Übersetzer-Dienst auf dem Server (seltene Sprachen). Ausgeführt mit CTranslate2 (MIT, OpenNMT) und SentencePiece (Apache-2.0); Spracherkennung dort mit langdetect (Apache-2.0).',
+  },
+  {
     name: 'Unicode Character Database (Emoji-Namen, englisch)',
     lizenz: 'Unicode-3.0',
     urheber: 'Unicode, Inc.',
@@ -113,6 +131,31 @@ const DATEN = [
 ];
 
 const EINGEBAUT = [
+  {
+    name: 'Marian NMT',
+    lizenz: 'MIT',
+    urheber: 'Marian-Autoren (Microsoft, Universität Edinburgh u. a.)',
+    quelle: 'https://github.com/marian-nmt/marian-dev',
+    teil: 'wasm',
+    beleg: 'Die Übersetzungsmaschine in bergamot-translator.wasm (Fassung der Bergamot-Abspaltung).',
+  },
+  {
+    name: 'intgemm',
+    lizenz: 'MIT',
+    urheber: 'Kenneth Heafield u. a.',
+    quelle: 'https://github.com/kpu/intgemm',
+    teil: 'wasm',
+    beleg: 'Ganzzahl-Matrixrechnung in bergamot-translator.wasm (Rückfall-Funktionen `int8_*`).',
+  },
+  {
+    name: 'SentencePiece',
+    lizenz: 'Apache-2.0',
+    urheber: 'Google LLC',
+    quelle: 'https://github.com/google/sentencepiece',
+    teil: 'wasm',
+    beleg:
+      'Zerlegt Text in Wortteile – in bergamot-translator.wasm und im Übersetzer-Dienst auf dem Server.',
+  },
   {
     name: 'Eigen',
     lizenz: 'MPL-2.0',
@@ -463,6 +506,13 @@ const GEDULDET = {
   'webauthn-attestation-ca': 'MPL-2.0 – gehört zu webauthn-rs.',
   'base64urlsafedata': 'MPL-2.0 – gehört zu webauthn-rs.',
   Eigen: 'MPL-2.0 – fest in MediaPipe einkompiliert, unverändert.',
+  'bergamot-translator.js':
+    'MPL-2.0 – Übersetzen auf dem Gerät. Geändert nur in der .mjs daneben (`globalThis` statt `this` an einer Stelle, `export default` am Ende); beide Dateien liegen offen lesbar unter /models/, die Lizenz als MPL-2.0.txt daneben.',
+  'bergamot-translator.wasm': 'MPL-2.0 – Laufzeit zu bergamot-translator.js, unverändert.',
+  'Firefox-Translations-Sprachmodelle':
+    'MPL-2.0 – unverändert von Mozilla übernommen, geprüft per sha256 aus dem festen Katalog.',
+  'Argos-Translate-Sprachpakete':
+    'Keine eigene Lizenzangabe in den Paketen (Argos Translate selbst: MIT/CC0; Trainingsdaten aus OPUS, Namensnennung erbeten). Nur im optionalen Übersetzer-Dienst auf dem Server, nicht an Geräte ausgeliefert.',
 };
 
 /**

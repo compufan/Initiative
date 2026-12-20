@@ -50,6 +50,7 @@ import type {
 } from '@initiative/shared';
 import type { OrtTreffer } from './ortSuche.js';
 import type { StueckStand } from './stueckUpload.js';
+import type { Katalog } from './uebersetzen/pakete.js';
 import {
   API_PREFIX,
   pressenLaeufeSeiteSchema,
@@ -624,14 +625,22 @@ export const api = {
     rotateCalendarToken: () => post<{ calendarToken: string }>('/auth/calendar-token/rotate'),
   },
   uebersetzen: {
-    /** Ob der Server übersetzen kann (eigenes LibreTranslate) und in welche Sprachen. */
+    /**
+     * Ob der Server selbst übersetzen kann (eigener Dienst) und in welche
+     * Sprachen, und ob er Sprachpakete für das Gerät ausliefert (`geraet`).
+     */
     sprachen: () =>
-      get<{ an: boolean; sprachen: { code: string; name: string }[] }>('/uebersetzen/sprachen'),
-    nachricht: (messageId: string, ziel: string) =>
+      get<{ an: boolean; geraet?: boolean; sprachen: { code: string; name: string }[] }>(
+        '/uebersetzen/sprachen',
+      ),
+    /** Der feste Katalog der Bergamot-Modelle für das Übersetzen auf dem Gerät. */
+    katalog: () => get<Katalog>('/uebersetzen/geraet/katalog'),
+    /** Server-Weg. `quelle`: die auf dem Gerät erkannte Sprache, sonst erkennt der Dienst. */
+    nachricht: (messageId: string, ziel: string, quelle?: string | null) =>
       post<{ text: string; quelle: string | null; ziel: string }>(
         `/messages/${messageId}/uebersetzen`,
         undefined,
-        { query: { ziel } },
+        { query: quelle ? { ziel, quelle } : { ziel } },
       ),
   },
   orte: {

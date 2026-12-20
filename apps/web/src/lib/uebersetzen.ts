@@ -1,16 +1,33 @@
 import { create } from 'zustand';
+import { ohneFormatierung } from '@initiative/shared';
 import { api } from './api.js';
+import { aufDemGeraetUebersetzen, geraetFaehigkeit } from './uebersetzen/geraet.js';
+import {
+  installiertePaare,
+  paarSchluessel,
+  paareEntfernen,
+  paareLaden,
+  sprachpakete,
+  wegWaehlen,
+  type Paar,
+} from './uebersetzen/pakete.js';
+import { spracheErkennen } from './uebersetzen/spracherkennung.js';
 
 /**
- * Nachrichten übersetzen – einzeln, auf Wunsch.
+ * Nachrichten übersetzen – einzeln, auf Wunsch, auf zwei Wegen.
  *
- * Der Server fragt ein selbst betriebenes LibreTranslate (`UEBERSETZEN_URL`);
- * kein Text geht an Dritte. Ob es das gibt und welche Sprachen, meldet
- * `GET /uebersetzen/sprachen` – ohne Dienst zeigt die App die Aktion gar
- * nicht erst an.
+ * 1. **Auf dem Gerät** (zuerst): Mozillas Bergamot im Web Worker mit
+ *    Sprachpaketen, die die Person in den Einstellungen herunterlädt. Der
+ *    Text verlässt das Gerät nicht.
+ * 2. **Auf dem eigenen Server**, nur für Sprachen, die das Gerät nicht kann
+ *    (etwa Irisch) oder wenn das Gerät gar nicht übersetzen kann (kein
+ *    WebAssembly-SIMD, zu wenig Speicher). Kein Text geht an Dritte.
  *
- * Bewusst KEIN „ganzen Chat automatisch übersetzen“: Jede Nachricht wäre eine
- * Rechnung auf der CPU des eigenen Servers, auch die, die niemand lesen will.
+ * Die Entscheidung trifft `wegWaehlen` (in `uebersetzen/pakete.ts`).
+ *
+ * Bewusst KEIN „ganzen Chat automatisch übersetzen“: Auf dem Gerät kostet
+ * jede Nachricht Akku, auf dem Server Rechenzeit – auch die, die niemand
+ * lesen will.
  */
 
 export interface Sprache {
@@ -24,25 +41,50 @@ export interface Uebersetzung {
   ziel: string;
   /** Der Text, der übersetzt wurde – nach einer Bearbeitung passt er nicht mehr. */
   zuText: string;
+  /** Wo übersetzt wurde – für den Hinweis unter der Übersetzung. */
+  weg?: 'geraet' | 'server';
+}
+
+export interface FehlendesPaket {
+  sprachen: string[];
+  groesse: number;
+  paare: Paar[];
+  zuText: string;
 }
 
 interface UebersetzenState {
-  /** `null`: noch nicht gefragt. */
+  /** Server-Sprachen; `null`: noch nicht gefragt. */
   sprachen: Sprache[] | null;
+  /** Ob der Server einen Übersetzungsdienst hat. */
   an: boolean;
+  /** Ob der Server Sprachpakete für das Gerät ausliefert. */
+  geraet: boolean;
+  /** Der Modellkatalog für das Gerät; `null`: (noch) keiner. */
+  katalog: Paar[] | null;
+  /** `von>nach` der Paare, die vollständig auf dem Gerät liegen. */
+  installiert: ReadonlySet<string>;
+  /** Je Sprachcode der laufende Download in Bytes. */
+  laden: Record<string, { geladen: number; gesamt: number }>;
   /** Je Nachricht die letzte Übersetzung. */
   fertig: Record<string, Uebersetzung>;
   /** Nachrichten, bei denen gerade das Original gezeigt wird. */
   original: Record<string, true>;
   laeuft: Record<string, true>;
+  /** Nachrichten, für die erst ein Sprachpaket fehlt. */
+  fehlt: Record<string, FehlendesPaket>;
 }
 
 export const useUebersetzen = create<UebersetzenState>(() => ({
   sprachen: null,
   an: false,
+  geraet: false,
+  katalog: null,
+  installiert: new Set<string>(),
+  laden: {},
   fertig: {},
   original: {},
   laeuft: {},
+  fehlt: {},
 }));
 
 const ZIEL_KEY = 'initiative.uebersetzen-ziel';
@@ -68,9 +110,9 @@ export function schreibeZielEinstellung(code: string | null): void {
 
 /**
  * In welche Sprache übersetzt wird: die eigene Wahl, sonst die erste
- * Browsersprache, die der Server kann, sonst Deutsch (die Sprache der App).
- * `pt-BR` passt auf `pt`, wenn der Server nur das kennt – und umgekehrt
- * `zh` auf `zh-Hans`.
+ * Browsersprache, die verfügbar ist, sonst Deutsch (die Sprache der App).
+ * `pt-BR` passt auf `pt`, wenn nur das da ist – und umgekehrt `zh` auf
+ * `zh-Hans`.
  */
 export function zielSprache(
   einstellung: string | null,
@@ -99,19 +141,49 @@ export function browserSprachen(): readonly string[] {
   return navigator.languages?.length ? navigator.languages : [navigator.language];
 }
 
+/** Ob das Gerät selbst übersetzen kann (Fähigkeit + Katalog vom Server). */
+export function geraetMoeglich(state: Pick<UebersetzenState, 'geraet' | 'katalog'>): boolean {
+  return state.geraet && (state.katalog?.length ?? 0) > 0 && geraetFaehigkeit().bereit;
+}
+
+/**
+ * Alle Zielsprachen: was das Gerät kann (Englisch und jede Sprache mit
+ * `en>xx`) und was der Server anbietet, ohne Doppel.
+ */
+export function zielSprachen(
+  state: Pick<UebersetzenState, 'geraet' | 'katalog' | 'sprachen' | 'an'>,
+): Sprache[] {
+  const codes = new Set<string>();
+  if (geraetMoeglich(state)) {
+    codes.add('en');
+    for (const paar of state.katalog ?? []) if (paar.von === 'en') codes.add(paar.nach);
+  }
+  if (state.an) for (const sprache of state.sprachen ?? []) codes.add(sprache.code);
+  return [...codes]
+    .map((code) => ({ code, name: sprachName(code, state.sprachen ?? []) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+
 let sprachenAnfrage: Promise<void> | null = null;
 
 /**
- * Einmal je Sitzung. Eine leere Liste bei eingerichtetem Dienst heisst
+ * Einmal je Sitzung. Eine leere Server-Liste bei eingerichtetem Dienst heisst
  * „startet noch“ – dann darf der nächste Aufruf es wieder versuchen.
  */
 export function sprachenLaden(): Promise<void> {
-  const { sprachen, an } = useUebersetzen.getState();
-  if (sprachen && (sprachen.length > 0 || !an)) return Promise.resolve();
+  const { sprachen, an, geraet, katalog } = useUebersetzen.getState();
+  const serverFertig = sprachen !== null && (sprachen.length > 0 || !an);
+  const geraetFertig = !geraet || katalog !== null;
+  if (serverFertig && geraetFertig) return Promise.resolve();
   sprachenAnfrage ??= api.uebersetzen
     .sprachen()
-    .then((antwort) => {
-      useUebersetzen.setState({ an: antwort.an, sprachen: antwort.sprachen });
+    .then(async (antwort) => {
+      useUebersetzen.setState({
+        an: antwort.an,
+        sprachen: antwort.sprachen,
+        geraet: Boolean(antwort.geraet),
+      });
+      if (antwort.geraet && geraetFaehigkeit().bereit) await katalogLaden();
     })
     .catch(() => {
       /* offline – beim nächsten Öffnen */
@@ -122,9 +194,17 @@ export function sprachenLaden(): Promise<void> {
   return sprachenAnfrage;
 }
 
+async function katalogLaden(): Promise<void> {
+  const katalog = await api.uebersetzen.katalog();
+  const pakete = katalog.an ? katalog.pakete : [];
+  useUebersetzen.setState({ katalog: pakete, installiert: await installiertePaare(pakete) });
+}
+
 /** Ob die Aktion „Übersetzen“ angeboten wird. */
-export function uebersetzenMoeglich(state: Pick<UebersetzenState, 'an' | 'sprachen'>): boolean {
-  return state.an && (state.sprachen?.length ?? 0) > 0;
+export function uebersetzenMoeglich(
+  state: Pick<UebersetzenState, 'an' | 'sprachen' | 'geraet' | 'katalog'>,
+): boolean {
+  return (state.an && (state.sprachen?.length ?? 0) > 0) || geraetMoeglich(state);
 }
 
 /** Die Übersetzung, wenn sie zum aktuellen Text gehört und nicht ausgeblendet ist. */
@@ -138,33 +218,136 @@ export function sichtbareUebersetzung(
   return fertig;
 }
 
-/** Übersetzt eine Nachricht; wirft mit der Meldung des Servers. */
-export async function nachrichtUebersetzen(messageId: string, body: string): Promise<void> {
-  const state = useUebersetzen.getState();
-  const ziel = zielSprache(leseZielEinstellung(), browserSprachen(), state.sprachen ?? []);
-  const vorhanden = state.fertig[messageId];
-  if (vorhanden && vorhanden.zuText === body && vorhanden.ziel === ziel) {
-    originalZeigen(messageId, false);
-    return;
-  }
+function mitLauf<T>(messageId: string, arbeit: () => Promise<T>): Promise<T> {
   useUebersetzen.setState((s) => ({ laeuft: { ...s.laeuft, [messageId]: true } }));
-  try {
-    const antwort = await api.uebersetzen.nachricht(messageId, ziel);
-    useUebersetzen.setState((s) => {
-      const original = { ...s.original };
-      delete original[messageId];
-      return {
-        fertig: { ...s.fertig, [messageId]: { ...antwort, zuText: body } },
-        original,
-      };
-    });
-  } finally {
+  return arbeit().finally(() => {
     useUebersetzen.setState((s) => {
       const laeuft = { ...s.laeuft };
       delete laeuft[messageId];
       return { laeuft };
     });
+  });
+}
+
+function ablegen(messageId: string, uebersetzung: Uebersetzung): void {
+  useUebersetzen.setState((s) => {
+    const original = { ...s.original };
+    delete original[messageId];
+    const fehlt = { ...s.fehlt };
+    delete fehlt[messageId];
+    return { fertig: { ...s.fertig, [messageId]: uebersetzung }, original, fehlt };
+  });
+}
+
+/**
+ * Übersetzt eine Nachricht; wirft mit einer lesbaren Meldung. Fehlt auf dem
+ * Gerät nur ein Sprachpaket, merkt sie sich das (`fehlt`) – die Zeile unter
+ * der Nachricht bietet dann das Herunterladen an.
+ */
+export async function nachrichtUebersetzen(messageId: string, body: string): Promise<void> {
+  const state = useUebersetzen.getState();
+  const ziel = zielSprache(leseZielEinstellung(), browserSprachen(), zielSprachen(state));
+  const vorhanden = state.fertig[messageId];
+  if (vorhanden && vorhanden.zuText === body && vorhanden.ziel === ziel) {
+    originalZeigen(messageId, false);
+    return;
   }
+  // Ohne Formatierungsmarken – wie auf dem Server: Spoiler bleiben verdeckt.
+  const text = ohneFormatierung(body.trim()).trim();
+  if (!text) throw new Error('Hier gibt es keinen Text zu übersetzen.');
+  const erkannt = spracheErkennen(text);
+  const weg = wegWaehlen({
+    quelle: erkannt?.code ?? null,
+    ziel,
+    geraetBereit: geraetMoeglich(state),
+    katalog: state.katalog ?? [],
+    installiert: state.installiert,
+    serverSprachen: state.an ? (state.sprachen ?? []).map((s) => s.code) : [],
+  });
+
+  switch (weg.art) {
+    case 'gleich':
+      throw new Error(`Die Nachricht ist schon auf ${sprachName(ziel, state.sprachen ?? [])}.`);
+    case 'keiner':
+      throw new Error(weg.grund);
+    case 'paket-fehlt':
+      useUebersetzen.setState((s) => ({
+        fehlt: {
+          ...s.fehlt,
+          [messageId]: {
+            sprachen: weg.sprachen,
+            groesse: weg.groesse,
+            paare: weg.paare,
+            zuText: body,
+          },
+        },
+      }));
+      return;
+    case 'geraet':
+      await mitLauf(messageId, async () => {
+        const fertig = await aufDemGeraetUebersetzen(text, weg.paare);
+        ablegen(messageId, {
+          text: fertig,
+          quelle: erkannt?.code ?? null,
+          ziel,
+          zuText: body,
+          weg: 'geraet',
+        });
+      });
+      return;
+    case 'server':
+      await mitLauf(messageId, async () => {
+        const antwort = await api.uebersetzen.nachricht(messageId, weg.ziel, weg.quelle);
+        ablegen(messageId, { ...antwort, zuText: body, weg: 'server' });
+      });
+  }
+}
+
+/** „Herunterladen und übersetzen“ aus der Zeile unter der Nachricht. */
+export async function paketLadenUndUebersetzen(messageId: string, body: string): Promise<void> {
+  const fehlt = useUebersetzen.getState().fehlt[messageId];
+  if (!fehlt) return nachrichtUebersetzen(messageId, body);
+  await mitLauf(messageId, () => paareMitFortschritt(fehlt.sprachen.join(','), fehlt.paare));
+  await nachrichtUebersetzen(messageId, body);
+}
+
+async function paareMitFortschritt(schluessel: string, paare: readonly Paar[]): Promise<void> {
+  try {
+    await paareLaden(paare, (geladen, gesamt) =>
+      useUebersetzen.setState((s) => ({
+        laden: { ...s.laden, [schluessel]: { geladen, gesamt } },
+      })),
+    );
+  } finally {
+    const katalog = useUebersetzen.getState().katalog ?? [];
+    const installiert = await installiertePaare(katalog);
+    useUebersetzen.setState((s) => {
+      const laden = { ...s.laden };
+      delete laden[schluessel];
+      return { laden, installiert };
+    });
+  }
+}
+
+/** Ein Sprachpaket (beide Richtungen über Englisch) herunterladen. */
+export async function sprachpaketLaden(code: string): Promise<void> {
+  const paket = sprachpakete(useUebersetzen.getState().katalog ?? []).find((p) => p.code === code);
+  if (!paket) throw new Error('Dieses Sprachpaket gibt es nicht.');
+  await paareMitFortschritt(code, paket.paare);
+}
+
+/** Ein Sprachpaket vom Gerät entfernen. */
+export async function sprachpaketEntfernen(code: string): Promise<void> {
+  const { katalog, installiert } = useUebersetzen.getState();
+  const alle = sprachpakete(katalog ?? []);
+  const paket = alle.find((p) => p.code === code);
+  if (!paket) return;
+  const behalten = alle
+    .filter((p) => p.code !== code)
+    .flatMap((p) => p.paare)
+    .filter((p) => installiert.has(paarSchluessel(p)));
+  await paareEntfernen(paket.paare, behalten);
+  useUebersetzen.setState({ installiert: await installiertePaare(katalog ?? []) });
 }
 
 export function originalZeigen(messageId: string, zeigen: boolean): void {

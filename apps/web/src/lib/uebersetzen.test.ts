@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+// Die Zielsprache steht im localStorage – den gibt es unter Node nicht.
+const ablage = new Map<string, string>();
+vi.stubGlobal('localStorage', {
+  getItem: (k: string) => ablage.get(k) ?? null,
+  setItem: (k: string, v: string) => void ablage.set(k, v),
+  removeItem: (k: string) => void ablage.delete(k),
+});
+
 const nachricht = vi.fn();
 const sprachen = vi.fn();
 vi.mock('./api.js', () => ({
@@ -67,7 +75,9 @@ describe('Übersetzen im Zustand', () => {
     schreibeZielEinstellung('en');
     nachricht.mockResolvedValueOnce({ text: 'Hello', quelle: 'de', ziel: 'en' });
     await nachrichtUebersetzen('m1', '*Hallo*');
-    expect(nachricht).toHaveBeenCalledWith('m1', 'en');
+    // Ein Wort allein verrät die Sprache nicht („Hallo“ gibt es auch im
+    // Niederländischen) – dann erkennt der Server selbst.
+    expect(nachricht).toHaveBeenCalledWith('m1', 'en', null);
 
     let state = useUebersetzen.getState();
     expect(sichtbareUebersetzung(state, 'm1', '*Hallo*')?.text).toBe('Hello');
@@ -92,5 +102,59 @@ describe('Übersetzen im Zustand', () => {
     await expect(nachrichtUebersetzen('m2', 'Hallo')).rejects.toThrow('nicht erreichbar');
     expect(useUebersetzen.getState().laeuft).toEqual({});
     expect(useUebersetzen.getState().fertig.m2).toBeUndefined();
+  });
+});
+
+describe('Weg im Zustand', () => {
+  beforeEach(() => {
+    useUebersetzen.setState(useUebersetzen.getInitialState(), true);
+    nachricht.mockReset();
+    schreibeZielEinstellung('de');
+  });
+
+  it('meldet ein fehlendes Paket, statt den Text an den Server zu schicken', async () => {
+    const { geraetAbschalten } = await import('./uebersetzen/geraet.js');
+    geraetAbschalten(null);
+    vi.stubGlobal('caches', { open: async () => ({ keys: async () => [] }) });
+    vi.stubGlobal('Worker', class {});
+    const paar = (von: string, nach: string) => ({
+      von,
+      nach,
+      fassung: '1',
+      groesse: 10,
+      dateien: [{ typ: 'model' as const, name: 'm', groesse: 10, sha256: `${von}${nach}` }],
+    });
+    useUebersetzen.setState({
+      an: true,
+      sprachen: [
+        { code: 'de', name: 'German' },
+        { code: 'fr', name: 'French' },
+      ],
+      geraet: true,
+      katalog: [paar('fr', 'en'), paar('en', 'de')],
+    });
+    await nachrichtUebersetzen('m3', 'Bonjour, merci beaucoup pour le message');
+    expect(nachricht).not.toHaveBeenCalled();
+    const fehlt = useUebersetzen.getState().fehlt.m3;
+    expect(fehlt?.sprachen.sort()).toEqual(['de', 'fr']);
+    expect(fehlt?.groesse).toBe(20);
+    vi.stubGlobal('caches', undefined);
+    vi.stubGlobal('Worker', undefined);
+  });
+
+  it('nimmt den Server für Sprachen, die das Gerät nicht kann', async () => {
+    useUebersetzen.setState({
+      an: true,
+      sprachen: [
+        { code: 'de', name: 'German' },
+        { code: 'ga', name: 'Irish' },
+      ],
+      geraet: true,
+      katalog: [],
+    });
+    nachricht.mockResolvedValueOnce({ text: 'Hallo', quelle: 'ga', ziel: 'de' });
+    await nachrichtUebersetzen('m4', 'Dia duit, conas atá tú?');
+    expect(nachricht).toHaveBeenCalledWith('m4', 'de', 'ga');
+    expect(useUebersetzen.getState().fertig.m4?.weg).toBe('server');
   });
 });

@@ -151,8 +151,9 @@ function Actions({
     (isMine && fuerAlleLoeschenMoeglich(message.createdAt, false));
   const canCopy = Boolean(message.body?.trim());
   /*
-   * Übersetzen nur, wenn der Server einen eigenen Dienst hat (sonst fehlt die
-   * Zeile ganz) und es Text gibt. Einmal ansehbare Medien nie – der Server
+   * Übersetzen nur, wenn es einen Weg gibt – Sprachpakete auf dem Gerät oder
+   * den Dienst auf dem eigenen Server (sonst fehlt die Zeile ganz) – und es
+   * Text gibt. Einmal ansehbare Medien nie – der Server
    * lehnt sie ohnehin ab.
    */
   const dienstDa = useUebersetzen(uebersetzenMoeglich);

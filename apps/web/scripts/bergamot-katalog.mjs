@@ -59,7 +59,10 @@ export function katalogAus(datensaetze, stand) {
     const dateien = fassungen.get(fassung);
     const typen = new Set(dateien.map((d) => d.fileType));
     // Ohne Modell und Wortschatz übersetzt nichts – unvollständige Paare weg.
-    if (!typen.has('model') || !(typen.has('vocab') || (typen.has('srcvocab') && typen.has('trgvocab'))))
+    if (
+      !typen.has('model') ||
+      !(typen.has('vocab') || (typen.has('srcvocab') && typen.has('trgvocab')))
+    )
       continue;
     const [von, nach] = schluessel.split('>');
     liste.push({

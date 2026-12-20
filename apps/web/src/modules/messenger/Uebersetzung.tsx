@@ -1,10 +1,13 @@
+import { formatBytes } from '@initiative/shared';
 import type { ChatMessage } from '../../state/chat.js';
 import {
   originalZeigen,
+  paketLadenUndUebersetzen,
   sichtbareUebersetzung,
   sprachName,
   useUebersetzen,
 } from '../../lib/uebersetzen.js';
+import { toast } from '../../state/ui.js';
 
 /**
  * Die Übersetzung unter dem Original, in derselben Blase.
@@ -22,12 +25,47 @@ export function UebersetzungsZeile({ message }: { message: ChatMessage }) {
   const sichtbar = useUebersetzen((state) =>
     sichtbareUebersetzung(state, message.id, message.body),
   );
+  const fehlt = useUebersetzen((state) => state.fehlt[message.id]);
+  const laden = useUebersetzen((state) =>
+    fehlt ? state.laden[fehlt.sprachen.join(',')] : undefined,
+  );
 
   if (message.deletedAt) return null;
   if (laeuft) {
+    const prozent = laden?.gesamt ? Math.round((laden.geladen / laden.gesamt) * 100) : null;
     return (
       <div className="msg-uebersetzung" aria-live="polite">
-        <span className="msg-uebersetzung-kopf">Wird übersetzt …</span>
+        <span className="msg-uebersetzung-kopf">
+          {prozent !== null ? `Sprachpaket wird geladen … ${prozent} %` : 'Wird übersetzt …'}
+        </span>
+      </div>
+    );
+  }
+  if (fehlt && fehlt.zuText === (message.body ?? '') && !fertig) {
+    // Das Gerät kann diese Sprachen, es fehlt nur das Paket. Der Text geht
+    // dafür nicht an den Server – die Person entscheidet, ob sie lädt.
+    const namen = fehlt.sprachen.map((code) => sprachName(code, sprachen ?? [])).join(' und ');
+    return (
+      <div className="msg-uebersetzung">
+        <span className="msg-uebersetzung-kopf">
+          Zum Übersetzen auf diesem Gerät fehlt das Sprachpaket {namen} (
+          {formatBytes(fehlt.groesse)}).{' '}
+          <button
+            type="button"
+            className="msg-uebersetzung-knopf"
+            onClick={(event) => {
+              event.stopPropagation();
+              paketLadenUndUebersetzen(message.id, message.body ?? '').catch((fehler: unknown) => {
+                toast(
+                  fehler instanceof Error ? fehler.message : 'Laden hat nicht geklappt',
+                  'error',
+                );
+              });
+            }}
+          >
+            Herunterladen und übersetzen
+          </button>
+        </span>
       </div>
     );
   }
@@ -53,7 +91,8 @@ export function UebersetzungsZeile({ message }: { message: ChatMessage }) {
   return (
     <div className="msg-uebersetzung" lang={sichtbar.ziel}>
       <span className="msg-uebersetzung-kopf">
-        {aus ? `Übersetzt aus ${aus}` : 'Übersetzt'} ·{' '}
+        {aus ? `Übersetzt aus ${aus}` : 'Übersetzt'}
+        {sichtbar.weg === 'geraet' ? ' auf diesem Gerät' : ''} ·{' '}
         <button
           type="button"
           className="msg-uebersetzung-knopf"

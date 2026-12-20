@@ -6,20 +6,35 @@ import { createHash } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { MODELLE, gzAbgleichen, gzPruefsumme, laden, vorkomprimieren } from './prepare-models.mjs';
+import {
+  MODELLE,
+  gzAbgleichen,
+  gzPruefsumme,
+  laden,
+  modulAbleiten,
+  vorkomprimieren,
+} from './prepare-models.mjs';
 
 /** Lizenzen, unter denen ein Modell mit der App ausgeliefert werden darf. */
 const ERLAUBT = new Set(['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause']);
+// MPL-2.0 nur mit Namen (Bergamot, Übersetzen auf dem Gerät) – Copyleft je
+// Datei, siehe GEDULDET in scripts/lizenzen.mjs.
+const GEDULDET_MPL = new Set(['bergamot-translator.js', 'bergamot-translator.wasm']);
 
 describe('MODELLE', () => {
   it.each(MODELLE.map((m) => [m.name, m]))('%s ist festgenagelt und geprüft', (_, modell) => {
     // Eine Prüfsumme für JEDEN Download: Auch eine Adresse mit Fassungsnummer
     // im Pfad lässt sich auf dem Server neu belegen.
     expect(modell.sha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(ERLAUBT.has(modell.lizenz)).toBe(true);
+    expect(
+      ERLAUBT.has(modell.lizenz) || (modell.lizenz === 'MPL-2.0' && GEDULDET_MPL.has(modell.name)),
+    ).toBe(true);
     expect(modell.url.startsWith('https://')).toBe(true);
     // Kein beweglicher Verweis: `main`, `latest` oder ein Zweig statt eines Commits.
     expect(modell.url).not.toMatch(/\/(main|master|latest)\//);
+    if (modell.url.includes('raw.githubusercontent.com')) {
+      expect(modell.url).toMatch(/githubusercontent\.com\/[^/]+\/[^/]+\/[0-9a-f]{40}\//);
+    }
     if (modell.url.includes('huggingface.co')) {
       expect(modell.url).toMatch(/\/resolve\/[0-9a-f]{40}\//);
     }
@@ -124,5 +139,27 @@ describe('gzAbgleichen', () => {
     await writeFile(pfad, inhalt);
     expect(await gzAbgleichen(pfad, summe(inhalt))).toBe(true);
     expect(gunzipSync(await readFile(`${pfad}.gz`)).equals(inhalt)).toBe(true);
+  });
+});
+
+describe('modulAbleiten', () => {
+  it('macht den Klebecode strikt-tauglich und hängt den Export an', async () => {
+    const pfad = await frischerOrdner();
+    await writeFile(
+      join(pfad, 'k.js'),
+      'function loadBergamot(M) { var global_object = this; return M; }',
+    );
+    await modulAbleiten(join(pfad, 'k.js'), join(pfad, 'k.mjs'));
+    expect(await readFile(join(pfad, 'k.mjs'), 'utf8')).toBe(
+      'function loadBergamot(M) { var global_object = globalThis; return M; }\nexport default loadBergamot;\n',
+    );
+  });
+
+  it('bricht ab, wenn die erwartete Stelle fehlt', async () => {
+    const pfad = await frischerOrdner();
+    await writeFile(join(pfad, 'k.js'), 'function loadBergamot(M) { return M; }');
+    await expect(modulAbleiten(join(pfad, 'k.js'), join(pfad, 'k.mjs'))).rejects.toThrow(
+      'nicht genau einmal',
+    );
   });
 });

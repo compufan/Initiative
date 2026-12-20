@@ -13,7 +13,7 @@
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, copyFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, copyFile, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip } from 'node:zlib';
@@ -236,6 +236,42 @@ export const MODELLE = [
     // Verfahren schlicht als nicht verfuegbar.
     optional: true,
   },
+  {
+    // Übersetzen auf dem Gerät: der Emscripten-Klebecode von Bergamot, genau
+    // die Fassung, die Firefox ausliefert (v0.6.0+eea6e5a8, MPL-2.0). Fest
+    // auf einen Commit von mozilla-firefox/firefox, Prüfsumme dazu.
+    //
+    // Der Klebecode ist ein klassisches Skript (`function loadBergamot`).
+    // Unsere Worker sind ES-Module (vite.config.ts, `worker.format: 'es'`),
+    // und ein Modul-Worker kann kein `importScripts`. Deshalb legt
+    // `modulAbleiten` daneben eine `.mjs` (zwei kleine Änderungen, siehe
+    // dort) – offen einsehbar wie die ganze Datei (MPL-2.0 verlangt genau das).
+    name: 'bergamot-translator.js',
+    lizenz: 'MPL-2.0',
+    urheber: 'Mozilla, Bergamot-Projekt (github.com/mozilla/translations)',
+    url: 'https://raw.githubusercontent.com/mozilla-firefox/firefox/f6498ea8bb27b2d48a4013fab10d622125f33557/toolkit/components/translations/bergamot-translator/bergamot-translator.js',
+    mindestGroesse: 50_000,
+    sha256: 'faff1ef6285b0d26f01787776fd49299dfb756ecb9688aa990c250e66797b47d',
+    alsModul: 'bergamot-translator.mjs',
+    hinweis:
+      'Übersetzen auf dem Gerät. Daneben bergamot-translator.mjs: dieselbe Datei als ES-Modul (`globalThis` statt `this` in exportAsmFunctions, `export default loadBergamot;` am Ende).',
+    // Ohne Übersetzen auf dem Gerät läuft die App weiter (Server-Weg).
+    optional: true,
+  },
+  {
+    // Die Bergamot-Laufzeit als WebAssembly (Marian NMT, intgemm,
+    // SentencePiece einkompiliert). Dieselbe Datei, die Firefox über Remote
+    // Settings verteilt (translations-wasm, release v0.6.0, Fassung 3.0).
+    name: 'bergamot-translator.wasm',
+    lizenz: 'MPL-2.0',
+    urheber: 'Mozilla, Bergamot-Projekt (github.com/mozilla/translations)',
+    url: 'https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-wasm/05082c31-aee8-4249-9e01-c1865afd7520.wasm',
+    mindestGroesse: 4_000_000,
+    sha256: 'a3a89d9ad0a4ed8f27bf3e403701b23f5709816f6376438503f2fa5b0182c2dc',
+    hinweis:
+      'Übersetzen auf dem Gerät; enthält Marian NMT (MIT), intgemm (MIT), SentencePiece (Apache-2.0).',
+    optional: true,
+  },
 ];
 
 async function vorhanden(pfad, mindestGroesse = 1) {
@@ -390,6 +426,30 @@ export async function vorkomprimieren(pfad, groesse) {
   }
 }
 
+/**
+ * Aus dem klassischen Emscripten-Skript von Bergamot ein ES-Modul machen.
+ *
+ * Zwei Änderungen, sonst nichts:
+ * 1. `var global_object = this;` → `globalThis`. Ein ES-Modul läuft im
+ *    strikten Modus, dort ist `this` in einer Funktion `undefined`, und der
+ *    Klebecode legt seine WASM-Exporte über genau diese Zeile global ab
+ *    („Cannot set properties of undefined (setting '___wasm_call_ctors')“).
+ * 2. `export default loadBergamot;` am Ende.
+ *
+ * Fehlt die Zeile aus 1. (neue Fassung des Klebecodes), bricht das hier laut
+ * ab, statt ein Modul zu legen, das erst im Browser scheitert. Läuft nur
+ * über eine geprüfte Datei (siehe `modelleLaden`).
+ */
+export async function modulAbleiten(quelle, ziel) {
+  const text = await readFile(quelle, 'utf8');
+  const stelle = 'var global_object = this;';
+  if (text.split(stelle).length !== 2) {
+    throw new Error(`${quelle}: erwartete Zeile „${stelle}“ nicht genau einmal gefunden`);
+  }
+  const modul = text.replace(stelle, 'var global_object = globalThis;');
+  await writeFile(ziel, `${modul}\nexport default loadBergamot;\n`, 'utf8');
+}
+
 async function modelleLaden() {
   const ziel = join(publicDir, 'models');
   await mkdir(ziel, { recursive: true });
@@ -440,6 +500,11 @@ async function modelleLaden() {
       uebersprungen.push(`${modell.name} (${fehler.message})`);
     }
   }
+  for (const modell of MODELLE) {
+    if (modell.alsModul && (await vorhanden(join(ziel, modell.name), modell.mindestGroesse))) {
+      await modulAbleiten(join(ziel, modell.name), join(ziel, modell.alsModul));
+    }
+  }
   for (const eintrag of uebersprungen) {
     console.warn(`  Uebersprungen: ${eintrag}`);
     console.warn('  Dieses Verfahren steht in dieser Fassung der App nicht zur Verfuegung.');
@@ -462,6 +527,8 @@ async function lizenzenSchreiben() {
   const ziel = join(publicDir, 'models');
   await mkdir(ziel, { recursive: true });
   await copyFile(join(hier, 'apache-2.0.txt'), join(ziel, 'APACHE-2.0.txt'));
+  // Bergamot (Übersetzen auf dem Gerät) steht unter der MPL-2.0.
+  await copyFile(join(hier, 'mpl-2.0.txt'), join(ziel, 'MPL-2.0.txt'));
 
   const zeilen = [
     'Lizenzen der Modelle in diesem Verzeichnis',
@@ -469,7 +536,8 @@ async function lizenzenSchreiben() {
     '',
     'Die App selbst steht unter der MIT-Lizenz (siehe LICENSE im Wurzelverzeichnis).',
     'Die folgenden Modelldateien stammen von Dritten und behalten ihre eigene Lizenz.',
-    'Der Volltext der Apache-Lizenz 2.0 liegt daneben als APACHE-2.0.txt.',
+    'Der Volltext der Apache-Lizenz 2.0 liegt daneben als APACHE-2.0.txt,',
+    'der der Mozilla Public License 2.0 als MPL-2.0.txt.',
     '',
   ];
   for (const modell of MODELLE) {
