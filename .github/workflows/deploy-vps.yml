@@ -120,6 +120,20 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # Der optionale Übersetzer (Profil `uebersetzen`). Klein und schnell
+      # gebaut; der Server zieht ihn nur, wenn das Profil an ist.
+      - name: Übersetzer
+        if: steps.guard.outputs.ready == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: deploy/uebersetzer
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/initiative-uebersetzer:${{ steps.tag.outputs.tag }}
+            ghcr.io/${{ github.repository_owner }}/initiative-uebersetzer:live
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
   ausrollen:
     name: Auf dem Server starten
     needs: bauen
@@ -199,6 +213,13 @@ jobs:
         continue-on-error: true
         with:
           package-name: initiative-web
+          package-type: container
+          min-versions-to-keep: 10
+          delete-only-untagged-versions: false
+      - uses: actions/delete-package-versions@v5
+        continue-on-error: true
+        with:
+          package-name: initiative-uebersetzer
           package-type: container
           min-versions-to-keep: 10
           delete-only-untagged-versions: false

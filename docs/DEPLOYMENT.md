@@ -251,7 +251,9 @@ immer hinter einem NAT liegt – gehört ein TURN-Server dazu, siehe
 
 | Variable          | Standard | Bedeutung |
 | ----------------- | -------- | --------- |
-| `UEBERSETZEN_URL` | leer     | Adresse eines **selbst betriebenen** LibreTranslate, z. B. `http://uebersetzer:5000` im Compose-Stapel. Leer: Übersetzen ist aus, die App zeigt die Aktion nicht. Bewusst keine Vorgabe auf einen öffentlichen Dienst. Siehe [Übersetzen: LibreTranslate](#übersetzen-libretranslate). |
+| `UEBERSETZEN_GERAET` | `an` | Übersetzen **auf dem Gerät**: Der Server liefert Mozillas Bergamot-Sprachmodelle aus (bei Bedarf von Mozillas CDN geholt, per sha256 geprüft). `aus` schaltet den Weg ab. |
+| `UEBERSETZEN_GERAET_DIR` | `<LOCAL_STORAGE_DIR>/.uebersetzen-geraet` | Ablage der geladenen Modelle (höchstens rund 3,4 GB, wenn jemand alle Sprachen lädt). |
+| `UEBERSETZEN_URL` | leer     | Server-Weg nur für Sprachen, die das Gerät nicht kann: der eigene Dienst `uebersetzer`, z. B. `http://uebersetzer:5000`. Leer: kein Server-Weg. Bewusst keine Vorgabe auf einen öffentlichen Dienst. Siehe [Übersetzen](#übersetzen-gerät-und-eigener-server). |
 
 ### GIF-Suche (GIPHY)
 
@@ -1274,67 +1276,64 @@ Berechtigung.
 
 1:1-Anrufe gehen per WebRTC von Gerät zu Gerät. Finden die beiden keinen
 direkten Weg (NAT, Mobilfunk, Firmen-WLAN), leitet ein **TURN-Server** Ton und
-Bild weiter. Die App bringt keinen mit; coturn ist der übliche, freie.
+Bild weiter. Er steht als Dienst `coturn` im Profil `anrufe` in
+`deploy/vps/docker-compose.yml` und wird **nur über die `.env`** eingeschaltet
+– keine Datei zu bearbeiten. Die Medien sind per DTLS-SRTP Ende-zu-Ende
+verschlüsselt; coturn sieht nur verschlüsselte Pakete.
 
-**Ports und Firewall** (am Server und bei der Hosting-Firewall freigeben):
+**Ports** (Vorgabe; `network_mode: host`, also direkt am Server):
 
-| Port            | Protokoll | Wofür                                                     |
-| --------------- | --------- | --------------------------------------------------------- |
-| 3478            | UDP + TCP | STUN/TURN                                                 |
-| 5349            | TCP       | TURN über TLS (`turns:`), kommt durch strenge Firewalls   |
-| 49152–49252     | UDP       | Weitergeleitete Medien (Bereich in `min-port`/`max-port`) |
+| Port          | Protokoll | Wofür                     |
+| ------------- | --------- | ------------------------- |
+| 3478          | UDP + TCP | STUN/TURN                 |
+| 49160–49200   | UDP       | weitergeleitete Medien    |
 
-**Geheimnis erzeugen** und in die `.env` der API und in coturn eintragen:
+Kein `turns:` (TLS auf 5349): coturn lädt erneuerte Zertifikate nicht von
+selbst, und Caddys Zertifikatspfad hängt von Domain und Aussteller ab. TURN
+über UDP/TCP 3478 reicht fast immer; nur sehr strenge Firmennetze, die
+ausser 443 alles sperren, bleiben aussen vor.
+
+**Einschalten** – im Terminal auf dem Server:
 
 ```bash
-openssl rand -hex 32    # → TURN_SECRET
+cd /opt/initiative
+openssl rand -hex 32                      # → TURN_SECRET
+curl -4 -s https://ifconfig.co            # → TURN_EXTERNE_IP (öffentliche IPv4)
+nano .env
+#   COMPOSE_PROFILES=anrufe               (mit Übersetzer: uebersetzen,anrufe)
+#   TURN_SECRET=<der Wert von oben>
+#   TURN_REALM=example.org                (die eigene Domain)
+#   TURN_EXTERNE_IP=203.0.113.10
+#   STUN_URLS=stun:example.org:3478
+#   TURN_URLS=turn:example.org:3478?transport=udp,turn:example.org:3478?transport=tcp
+
+sudo ufw allow 3478/udp
+sudo ufw allow 3478/tcp
+sudo ufw allow 49160:49200/udp
+sudo ufw status
+
+docker compose pull coturn
+docker compose up -d                      # startet coturn, liest die API neu ein
+docker compose logs --tail 30 coturn      # „listener opened on …“
 ```
 
-**Compose-Dienst** (Ergänzung zur mitgelieferten `docker-compose.yml`; coturn
-braucht das Host-Netz, sonst stimmen die Adressen in den Kandidaten nicht):
+Fehlt `TURN_SECRET`, `TURN_REALM` oder `TURN_EXTERNE_IP`, beendet sich
+coturn mit einer klaren Meldung, statt ohne Geheimnis offen zu laufen. Hat
+der Anbieter eine eigene Firewall (Hetzner Cloud Firewall o. Ä.), dort
+dieselben Ports freigeben. Der Portbereich lässt sich mit
+`TURN_PORT_MIN`/`TURN_PORT_MAX` ändern (41 Ports tragen rund 20 gleichzeitige
+Gespräche über TURN); dann die ufw-Regel anpassen.
 
-```yaml
-  coturn:
-    image: coturn/coturn:4.6
-    restart: unless-stopped
-    network_mode: host
-    volumes:
-      - ./deploy/turnserver.conf:/etc/coturn/turnserver.conf:ro
-      # Für turns: dieselben Zertifikate wie die Domain (Pfad anpassen).
-      - /etc/letsencrypt:/etc/letsencrypt:ro
-```
+Eingebaute Schranken: kein Weiterleiten in private oder lokale Netze
+(`denied-peer-ip` für 10/8, 172.16/12, 192.168/16, 127/8, 100.64/10,
+169.254/16, fc00::/7, fe80::/10 u. a.) – sonst würde der TURN-Server zum
+Tunnel ins eigene Netz; höchstens 12 Sitzungen je Zugang und 200 insgesamt;
+Zugangsdaten nur auf Zeit (`use-auth-secret`, 4 Stunden, ausgestellt von
+`GET /api/v1/anrufe/ice`).
 
-`deploy/turnserver.conf`:
-
-```ini
-listening-port=3478
-tls-listening-port=5349
-min-port=49152
-max-port=49252
-realm=turn.example.org
-use-auth-secret
-static-auth-secret=HIER_TURN_SECRET
-# Öffentliche Adresse des Servers (hinter NAT: öffentlich/privat).
-external-ip=203.0.113.10
-cert=/etc/letsencrypt/live/turn.example.org/fullchain.pem
-pkey=/etc/letsencrypt/live/turn.example.org/privkey.pem
-# Kein Weiterleiten ins eigene Netz – sonst wird der TURN-Server zum Tunnel.
-no-multicast-peers
-denied-peer-ip=10.0.0.0-10.255.255.255
-denied-peer-ip=172.16.0.0-172.31.255.255
-denied-peer-ip=192.168.0.0-192.168.255.255
-denied-peer-ip=127.0.0.0-127.255.255.255
-no-cli
-fingerprint
-```
-
-Und in der `.env` der API:
-
-```ini
-STUN_URLS=stun:turn.example.org:3478
-TURN_URLS=turn:turn.example.org:3478?transport=udp,turn:turn.example.org:3478?transport=tcp,turns:turn.example.org:5349
-TURN_SECRET=HIER_TURN_SECRET
-```
+**Ausschalten:** `anrufe` aus `COMPOSE_PROFILES`, dann
+`docker compose up -d --remove-orphans`; die ufw-Regeln mit
+`sudo ufw delete allow 3478/udp` usw. entfernen.
 
 **Prüfen:** `curl -H "Authorization: Bearer …" https://…/api/v1/anrufe/ice`
 liefert `iceServers` mit `username` (`Ablauf:Kennung`) und `credential`. Mit
@@ -1357,67 +1356,115 @@ diesen Werten zeigt die „Trickle ICE“-Seite von WebRTC (samples) einen
 - Wechselt das Gerät mitten im Gespräch das Netz (WLAN → Mobilfunk), bricht
   die Verbindung meist ab und muss neu aufgebaut werden.
 
-## Übersetzen: LibreTranslate
+## Übersetzen: Gerät und eigener Server
 
-„Übersetzen“ im Nachrichtenmenü fragt ein LibreTranslate, das als eigener
-Container auf demselben Server läuft (`uebersetzer` in
-`deploy/vps/docker-compose.yml`). Kein Text verlässt den Server; der Dienst
-hat keinen Port nach aussen und braucht deshalb keinen API-Schlüssel.
+„Übersetzen“ im Nachrichtenmenü hat zwei Wege. Die App entscheidet je
+Nachricht: **Gerät zuerst**, der Server nur für Sprachen, die das Gerät nicht
+kann.
 
-**Einrichten** – in `deploy/vps/.env`:
+### 1. Auf dem Gerät (Vorgabe, nichts einzuschalten)
 
-```env
-COMPOSE_PROFILES=uebersetzen
-UEBERSETZEN_URL=http://uebersetzer:5000
-# optional:
-UEBERSETZEN_SPRACHEN=de,en,tr,ar,pl,uk,ru,fr,es,it
-UEBERSETZEN_THREADS=2
+Der Browser übersetzt selbst mit **Bergamot** – derselben Technik wie Firefox
+Translations (Marian NMT als WebAssembly in einem Web Worker). Der Text
+verlässt das Gerät nicht.
+
+- **Laufzeit:** `bergamot-translator.js`/`.wasm` (v0.6.0, MPL-2.0) legt
+  `apps/web/scripts/prepare-models.mjs` beim Bauen nach `public/models/` –
+  feste Adresse, feste sha256. Fehlt sie (kein Netz beim Bauen), gibt es nur
+  den Server-Weg.
+- **Sprachpakete:** Die Person lädt sie in *Einstellungen → Übersetzen*
+  (Liste aller Sprachen mit Grösse, Herunterladen/Entfernen, belegter Platz).
+  Ein Paket ist eine Sprache in beide Richtungen über Englisch, je Richtung
+  rund 35 MB. Die App fragt dafür **unseren Server**
+  (`GET /api/v1/uebersetzen/geraet/datei/{sha256}`); der holt die Datei beim
+  ersten Bedarf einmal von Mozillas CDN, prüft sha256 und Grösse gegen den
+  festen Katalog (`apps/api/src/modules/uebersetzen/geraet_katalog.json`)
+  und legt sie unter `UEBERSETZEN_GERAET_DIR` ab. Mozilla sieht so nur den
+  Server, nie die Geräte. Die API braucht dafür Zugang zu
+  `firefox-settings-attachments.cdn.mozilla.net`.
+- **Sprachen auf dem Gerät** (Katalog vom 20.12.2026, 109 Paare): af, ar, az,
+  be, bg, bn, bs, ca, cs, da, de, el, es, et, eu, fa, fi, fr, gl, gu, he, hi,
+  hr, hu, id, is, it, kn, lt, lv, ml, mr, ms, nb, nl, pl, pt, ro, ru, sk, sl,
+  sq, sr, sv, ta, te, th, tl, tr, ug, uk, ur, vi, zh-Hant in beide
+  Richtungen; Japanisch und Chinesisch (vereinfacht) nur als Ziel.
+- **Geräte ohne WebAssembly-SIMD oder mit sehr wenig Speicher** übersetzen
+  nur über den Server (sofern eingeschaltet); die Einstellungen sagen das.
+- **Katalog erneuern** (bewusster Schritt, neue Prüfsummen):
+  `node apps/web/scripts/bergamot-katalog.mjs`, Ergebnis committen.
+
+### 2. Auf dem eigenen Server (optional, für seltene Sprachen)
+
+Für Irisch, Esperanto, Koreanisch, Swahili, Kirgisisch, Japanisch und
+Chinesisch als Ausgangssprache usw. – oder Geräte, die nicht selbst
+übersetzen können. Der Dienst `uebersetzer` (`deploy/uebersetzer/`, Abbild
+`ghcr.io/<owner>/initiative-uebersetzer`) ist ein kleines Python-Programm
+mit CTranslate2 und den Argos-Translate-Modellen. Er ersetzt LibreTranslate,
+das beim Start **alle** Modelle lädt und im Speicher hält.
+
+**Speicherverhalten (gemessen mit ga→en, en→de, de→en):**
+
+- Ein Prozess, mehrere Threads. Im Leerlauf rund **25 MB**.
+- Ein Sprachpaar wird erst bei der ersten Anfrage geladen – und nur dieses.
+  Fragen zwei Personen gleichzeitig, teilen sie sich das geladene Paar; ein
+  anderes Paar wird **zusätzlich** geladen, nicht der ganze Dienst doppelt.
+  Je Paar **100–230 MB** (ga→en + en→de zusammen 335 MB).
+- Höchstens `UEBERSETZER_MAX_PAARE` (4) bzw. `UEBERSETZER_SPEICHER_MB`
+  (1200) gleichzeitig; ist voll, fliegt das am längsten unbenutzte Paar.
+- Nach `UEBERSETZER_LEERLAUF_MIN` (15) ohne Nutzung wird ein Paar entladen.
+  Nach der ersten Nutzung bleibt eine Grundlast von rund **150 MB**
+  (Laufzeitbibliotheken).
+- Platte: je Paar 100–160 MB im Volume `uebersetzer-modelle`, geladen erst
+  bei Bedarf (oder vorab, siehe unten).
+
+**Einschalten** – im Terminal auf dem Server:
+
+```bash
+cd /opt/initiative
+nano .env
+#   COMPOSE_PROFILES=uebersetzen          (mit coturn: uebersetzen,anrufe)
+#   UEBERSETZEN_URL=http://uebersetzer:5000
+docker compose pull uebersetzer
+docker compose up -d
+docker compose ps uebersetzer             # „healthy“ nach etwa 20 s
 ```
 
-Dann `./deploy.sh <sha>`. Der **erste Start** lädt die Sprachmodelle
-herunter (der Container braucht dafür Internet) und dauert einige Minuten;
-`docker compose logs -f uebersetzer` zeigt den Fortschritt,
-`docker compose ps` meldet `healthy`, wenn er bereit ist. Bis dahin zeigt die
-App die Aktion einfach nicht. Die Modelle liegen im Volume
-`uebersetzer-modelle` und werden danach nicht neu geladen.
+**Sprachen vorab laden** (sonst beim ersten Bedarf, das dauert einige
+Sekunden):
 
-**Platz und Arbeitsspeicher – ehrlich:**
+```bash
+docker compose exec uebersetzer python dienst.py laden ga eo ko
+docker compose exec uebersetzer python dienst.py sprachen    # Angebot
+```
 
-- Übersetzt wird über Englisch: Jede Sprache ausser Englisch braucht zwei
-  Modelle (hin und zurück). Die Vorgabe mit zehn Sprachen sind 18 Modelle.
-- Ein Modellpaket ist 125–200 MB gross (gemessen an den Download-Grössen im
-  Argos-Paketindex, z. B. en→de 150 MB, en→tr 196 MB, de→en 125 MB). Auf der
-  Platte sind das bei zehn Sprachen grob **2,5–3,5 GB**.
-- Eine offizielle RAM-Angabe gibt es in der LibreTranslate-Dokumentation
-  nicht. Geladene Modelle **bleiben im Speicher, solange der Dienst läuft**;
-  ein Entladen im Leerlauf oder Starten nur bei Bedarf sieht LibreTranslate
-  nicht vor. Rechne in der Grössenordnung von einigen hundert MB bis wenigen
-  GB, je nach Zahl der Sprachen, und **miss nach dem ersten Start** (und ein
-  paar Übersetzungen in verschiedene Sprachen) mit `docker stats uebersetzer`.
-  Danach in der Compose-Datei `mem_limit` (etwa 20 % über dem gemessenen Wert)
-  und `cpus` setzen – die Zeilen stehen dort als Kommentar.
-- Wer Speicher sparen muss, kürzt `UEBERSETZEN_SPRACHEN` (z. B. `de,en,tr`)
-  oder lässt das Profil weg: Ohne `COMPOSE_PROFILES=uebersetzen` startet der
-  Dienst nicht und kostet nichts.
+**Beobachten:**
 
-**Sprachen ändern:** `UEBERSETZEN_SPRACHEN` anpassen und `./deploy.sh <sha>`
-(bzw. `docker compose up -d uebersetzer`). Neue Sprachen werden beim Start
-nachgeladen; die App liest die Liste beim nächsten Öffnen des Menüs
-(`GET /api/v1/uebersetzen/sprachen`, eine Stunde zwischengespeichert).
+```bash
+docker stats --no-stream $(docker compose ps -q uebersetzer)
+docker compose exec uebersetzer python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:5000/status').read().decode())"
+docker compose logs --tail 50 uebersetzer   # „entladen (Leerlauf): …“
+```
 
-**Aktualisieren:** Das Abbild hat eine feste Version (`v1.10.0`). Für eine
-neue die Zeile `image:` ändern und neu starten.
+**Angebot begrenzen:** `UEBERSETZER_SPRACHEN=ga,eo,ko` (Englisch ist immer
+dabei) und `docker compose up -d uebersetzer`. Ohne Netz für den Dienst:
+`UEBERSETZER_HERUNTERLADEN=aus` und die Pakete vorher laden.
+
+**Ausschalten:** `uebersetzen` aus `COMPOSE_PROFILES` und `UEBERSETZEN_URL`
+leeren, dann `docker compose up -d --remove-orphans`.
 
 **Grenzen in der API:** höchstens 5000 Zeichen je Text, 30 neue
-Übersetzungen je Konto in zehn Minuten, 20 Sekunden Zeitlimit; Ergebnisse
-24 Stunden im Arbeitsspeicher (nicht in der Datenbank). Ist der Dienst aus
-oder startet gerade, antwortet die API mit 503 und einer klaren Meldung.
+Übersetzungen je Konto in zehn Minuten, 20 Sekunden Zeitlimit; Ergebnisse 24
+Stunden im Arbeitsspeicher (nicht in der Datenbank). Sprachen, die der Dienst
+nicht anbietet, schickt die API gar nicht erst hin (400). Ist er aus oder
+startet gerade, antwortet sie mit 503.
 
-**Lizenz:** LibreTranslate steht unter der AGPL-3.0. Wir betreiben es
-unverändert als eigenständigen Dienst und sprechen es nur über HTTP an; die
-MIT-lizenzierte App wird dadurch nicht zu einem abgeleiteten Werk, und
-solange niemand LibreTranslate selbst verändert, entstehen keine weiteren
-Pflichten.
+**Lizenzen:** Bergamot-Laufzeit und Firefox-Modelle MPL-2.0 (Mozilla,
+github.com/mozilla/translations: „The model files are distributed under the
+MPL 2.0 license“). CTranslate2 MIT, SentencePiece Apache-2.0, langdetect
+Apache-2.0. Die Argos-Modellpakete nennen keine eigene Lizenz (Argos
+Translate selbst: MIT/CC0; Trainingsdaten aus OPUS, Namensnennung erbeten);
+sie werden nur auf dem Server benutzt, nicht an Geräte weitergegeben. Das
+Python-Paket `argostranslate` wird bewusst **nicht** benutzt: Es zieht
+stanza/torch und seit 1.10 `minisbd` (AGPL).
 
 ## GIF-Suche: GIPHY
 

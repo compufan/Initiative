@@ -180,54 +180,113 @@ services:
       - web
       - api
 
-  # Nachrichten übersetzen (optional) – LibreTranslate, selbst betrieben.
+  # Nachrichten übersetzen auf dem SERVER (optional) – nur für Sprachen, die
+  # das Gerät nicht selbst kann (etwa Irisch). Übersetzt wird zuerst auf dem
+  # Gerät (Bergamot im Browser); dafür braucht es diesen Dienst NICHT.
   #
   # Nur mit COMPOSE_PROFILES=uebersetzen in der .env gestartet, dazu
-  # UEBERSETZEN_URL=http://uebersetzer:5000 für die API. Ohne beides läuft er
-  # nicht und kostet keinen Speicher. Kein ports:-Eintrag: Erreichbar ist er
-  # nur für die API im Compose-Netz, nie aus dem Internet – deshalb auch
-  # kein API-Schlüssel.
+  # UEBERSETZEN_URL=http://uebersetzer:5000 für die API. Kein ports:-Eintrag:
+  # Erreichbar ist er nur für die API im Compose-Netz, nie aus dem Internet.
   #
-  # Arbeitsspeicher: Geladene Sprachmodelle bleiben im Speicher, solange der
-  # Dienst läuft; ein Entladen im Leerlauf oder Starten bei Bedarf sieht
-  # LibreTranslate nicht vor. Je Sprache braucht es zwei Modelle (hin und
-  # zurück über Englisch), jedes Paket ist 125–200 MB gross. Den echten Bedarf
-  # nach dem ersten Start mit `docker stats` ansehen und dann eine Grenze
-  # setzen (siehe docs/DEPLOYMENT.md, „Übersetzen“).
+  # Arbeitsspeicher: Der Dienst (deploy/uebersetzer/dienst.py) lädt ein
+  # Sprachpaar erst bei der ersten Anfrage, teilt es zwischen gleichzeitigen
+  # Anfragen (ein Prozess, mehrere Threads) und entlädt es nach
+  # UEBERSETZER_LEERLAUF_MIN ohne Nutzung. Im Leerlauf rund 25 MB, nach der
+  # ersten Nutzung rund 150 MB Grundlast, je geladenes Paar 100–230 MB
+  # (gemessen). Höchstens UEBERSETZER_MAX_PAARE Paare bzw.
+  # UEBERSETZER_SPEICHER_MB gleichzeitig; mem_limit fängt den Rest ab.
   uebersetzer:
-    # Feste Version statt latest: Ein neues Abbild kann andere Modelle laden
-    # oder die Schnittstelle ändern – das soll ein bewusster Schritt sein.
-    image: libretranslate/libretranslate:v1.10.0
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-compufan}/initiative-uebersetzer:${IMAGE_TAG:-live}
     profiles: ["uebersetzen"]
     restart: unless-stopped
     <<: [*logs, *haerten]
-    # Läuft als eigener Benutzer auf Port 5000 – keine Sonderrechte nötig.
     cap_drop:
       - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
     environment:
-      # Nur diese Sprachen laden. Jede weitere kostet Platte und Speicher.
-      LT_LOAD_ONLY: ${UEBERSETZEN_SPRACHEN:-de,en,tr,ar,pl,uk,ru,fr,es,it}
-      LT_THREADS: ${UEBERSETZEN_THREADS:-2}
-      LT_DISABLE_WEB_UI: "true"
-      LT_DISABLE_FILES_TRANSLATION: "true"
-      # Dieselbe Grenze wie in der API (modules/uebersetzen.rs).
-      LT_CHAR_LIMIT: "5000"
-      # Alle Anfragen kommen von der API, also von EINEM Absender. Die
-      # Bremse je Konto sitzt dort; das hier fängt nur eine Schleife ab.
-      LT_REQ_LIMIT: "300"
+      # Welche Sprachen der Server anbietet: `alle` (rund 50, geladen wird
+      # trotzdem nur, was jemand braucht) oder eine Liste wie `ga,eo,ko`.
+      UEBERSETZER_SPRACHEN: ${UEBERSETZER_SPRACHEN:-alle}
+      UEBERSETZER_MAX_PAARE: ${UEBERSETZER_MAX_PAARE:-4}
+      UEBERSETZER_SPEICHER_MB: ${UEBERSETZER_SPEICHER_MB:-1200}
+      UEBERSETZER_LEERLAUF_MIN: ${UEBERSETZER_LEERLAUF_MIN:-15}
+      UEBERSETZER_THREADS: ${UEBERSETZER_THREADS:-2}
+      # `aus`: nur vorab geladene Pakete (`dienst.py laden …`), kein
+      # Nachladen aus dem Netz.
+      UEBERSETZER_HERUNTERLADEN: ${UEBERSETZER_HERUNTERLADEN:-an}
     volumes:
-      # Ohne Volume lädt er bei jedem Start alle Modelle neu herunter.
-      - uebersetzer-modelle:/home/libretranslate/.local
+      # Heruntergeladene Pakete bleiben über Neustarts erhalten.
+      - uebersetzer-modelle:/modelle
     healthcheck:
-      test: ["CMD-SHELL", "./venv/bin/python scripts/healthcheck.py"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=4)"]
       interval: 30s
       timeout: 5s
-      retries: 4
-      # Beim allerersten Start lädt er die Modelle (einige GB) – das dauert.
-      start_period: 20m
-    # Vorschlag, nachdem `docker stats` den echten Bedarf gezeigt hat:
-    # mem_limit: 3g
-    # cpus: "2"
+      retries: 3
+      start_period: 20s
+    mem_limit: ${UEBERSETZER_MEM_LIMIT:-1600m}
+    cpus: ${UEBERSETZER_CPUS:-2}
+
+  # TURN-Server für Anrufe (optional) – coturn.
+  #
+  # Eingeschaltet allein über die .env: `anrufe` zu COMPOSE_PROFILES, dazu
+  # TURN_SECRET, TURN_REALM und TURN_EXTERNE_IP (und für die API TURN_URLS,
+  # STUN_URLS). Siehe docs/DEPLOYMENT.md, „Anrufe: coturn“.
+  #
+  # network_mode host: TURN braucht einen grossen UDP-Portbereich; über
+  # Dockers Portweiterleitung kostet jeder Port einen eigenen Prozess bzw.
+  # Regelsatz. Die Firewall (ufw) muss die Ports deshalb selbst öffnen.
+  #
+  # Kein TLS (turns:): coturn lädt erneuerte Zertifikate nicht von selbst,
+  # und Caddys Zertifikatspfad hängt von Domain und Aussteller ab. TURN über
+  # UDP/TCP 3478 genügt fast immer; die Medien sind ohnehin per DTLS-SRTP
+  # Ende-zu-Ende verschlüsselt, coturn sieht nur verschlüsselte Pakete.
+  coturn:
+    # Feste Version: Ein neues coturn kann Vorgaben ändern.
+    image: coturn/coturn:4.7.0
+    profiles: ["anrufe"]
+    restart: unless-stopped
+    <<: [*logs, *haerten]
+    network_mode: host
+    environment:
+      TURN_SECRET: ${TURN_SECRET:-}
+      TURN_REALM: ${TURN_REALM:-}
+      TURN_EXTERNE_IP: ${TURN_EXTERNE_IP:-}
+      TURN_PORT: ${TURN_PORT:-3478}
+      TURN_PORT_MIN: ${TURN_PORT_MIN:-49160}
+      TURN_PORT_MAX: ${TURN_PORT_MAX:-49200}
+    # Über die Shell statt `${TURN_SECRET:?}` in der Datei: Compose prüft
+    # Pflichtwerte für ALLE Dienste, auch abgeschaltete – ohne coturn würde
+    # sonst jeder `docker compose`-Aufruf scheitern. So bricht nur coturn
+    # selbst ab, wenn etwas fehlt, statt ohne Geheimnis offen zu laufen.
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        for v in TURN_SECRET TURN_REALM TURN_EXTERNE_IP; do
+          if [ -z "$$(printenv "$$v")" ]; then echo "coturn: $$v fehlt in der .env"; exit 1; fi
+        done
+        exec turnserver -n --log-file=stdout --no-cli --no-tls --no-dtls \
+          --listening-port="$$TURN_PORT" \
+          --realm="$$TURN_REALM" \
+          --use-auth-secret --static-auth-secret="$$TURN_SECRET" \
+          --external-ip="$$TURN_EXTERNE_IP" \
+          --min-port="$$TURN_PORT_MIN" --max-port="$$TURN_PORT_MAX" \
+          --fingerprint --no-multicast-peers --no-software-attribute \
+          --stale-nonce=600 --user-quota=12 --total-quota=200 \
+          --denied-peer-ip=0.0.0.0-0.255.255.255 \
+          --denied-peer-ip=10.0.0.0-10.255.255.255 \
+          --denied-peer-ip=100.64.0.0-100.127.255.255 \
+          --denied-peer-ip=127.0.0.0-127.255.255.255 \
+          --denied-peer-ip=169.254.0.0-169.254.255.255 \
+          --denied-peer-ip=172.16.0.0-172.31.255.255 \
+          --denied-peer-ip=192.0.0.0-192.0.0.255 \
+          --denied-peer-ip=192.168.0.0-192.168.255.255 \
+          --denied-peer-ip=198.18.0.0-198.19.255.255 \
+          --denied-peer-ip=224.0.0.0-255.255.255.255 \
+          --denied-peer-ip=::1 \
+          --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff \
+          --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
 
 volumes:
   postgres-data:

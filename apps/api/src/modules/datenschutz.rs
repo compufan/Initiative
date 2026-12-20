@@ -200,8 +200,10 @@ struct Lage {
     kalt: Option<Option<String>>,
     turn: bool,
     stun: Vec<String>,
-    /// Ob ein eigenes LibreTranslate eingetragen ist (`UEBERSETZEN_URL`).
+    /// Ob der eigene Übersetzer-Dienst eingetragen ist (`UEBERSETZEN_URL`).
     uebersetzen: bool,
+    /// Ob Geräte Sprachpakete für das Übersetzen auf dem Gerät bekommen.
+    uebersetzen_geraet: bool,
     /// Ob ein GIPHY-Schlüssel eingetragen ist (`GIPHY_API_KEY`).
     gifs: bool,
     /// Wer die Mails zustellt, wenn über Brevo versendet wird
@@ -252,6 +254,7 @@ async fn datenschutz(State(state): State<AppState>) -> Response {
         turn: !config.turn_urls.is_empty() && config.turn_secret.is_some(),
         stun,
         uebersetzen: !config.uebersetzen_url.is_empty(),
+        uebersetzen_geraet: crate::modules::uebersetzen::geraet::an(),
         gifs: !config.giphy_api_key.is_empty(),
         mail_dienst: (config.mail.modus == crate::mail::MailModus::Brevo).then(|| {
             config
@@ -351,22 +354,45 @@ fn datenschutz_seite(lage: &Lage) -> String {
         }
     };
     /*
-     * Übersetzen nur beschreiben, wenn es eingerichtet ist – und dann so, wie
-     * `modules/uebersetzen.rs` es tut: eigener Dienst, nichts an Dritte,
-     * Zwischenspeicher nur im Arbeitsspeicher.
+     * Übersetzen nur beschreiben, was eingerichtet ist – und genau so, wie es
+     * läuft: auf dem Gerät nichts an niemanden, auf dem Server nur für
+     * seltene Sprachen, eigener Dienst, Zwischenspeicher nur im
+     * Arbeitsspeicher.
      */
-    let uebersetzen = if lage.uebersetzen {
+    let geraet = if lage.uebersetzen_geraet {
+        "<p><strong>Auf deinem Gerät:</strong> Lädst du in den Einstellungen ein \
+         Sprachpaket herunter, übersetzt dein Gerät selbst (mit der Übersetzungstechnik aus \
+         Firefox). Der Text verlässt dabei dein Gerät nicht – weder zu uns noch zu sonst \
+         jemandem. Die Sprachpakete holt unser Server einmalig bei Mozilla und gibt sie dir \
+         weiter; Mozilla erfährt dadurch nichts über dich. Unser Server sieht nur, welches \
+         Sprachpaket dein Konto herunterlädt, nie einen Nachrichtentext. Die Pakete liegen \
+         im Speicher deines Browsers, bis du sie entfernst.</p>\n"
+            .to_string()
+    } else {
+        String::new()
+    };
+    let server = if lage.uebersetzen {
         format!(
-            "<h2>Nachrichten übersetzen</h2>\n<p>Tippst du bei einer Nachricht auf \
-             „Übersetzen“, übersetzt sie ein Übersetzungsprogramm (LibreTranslate), das \
-             <strong>auf unserem eigenen Server</strong> läuft. Der Text geht an keinen fremden \
-             Dienst und verlässt den Server nicht. Übersetzt wird nur, was du ohnehin sehen \
-             darfst, ohne Formatierung und mit verdeckten Spoilern. Das Ergebnis merkt sich der \
-             Server höchstens {stunden} Stunden im Arbeitsspeicher, damit dieselbe Nachricht \
-             nicht zweimal übersetzt werden muss; es wird nicht in die Datenbank geschrieben und \
-             ist nach einem Neustart fort. Das Übersetzungsprogramm selbst speichert keine \
-             Texte. Automatisch übersetzt wird nichts.</p>\n\n",
+            "<p><strong>Auf unserem Server:</strong> Nur für Sprachen, die dein Gerät nicht \
+             kann (etwa Irisch), oder wenn dein Gerät gar nicht selbst übersetzen kann, geht \
+             der Text an ein Übersetzungsprogramm, das <strong>auf unserem eigenen \
+             Server</strong> läuft. Der Text geht an keinen fremden Dienst und verlässt den \
+             Server nicht. Übersetzt wird nur, was du ohnehin sehen darfst, ohne Formatierung \
+             und mit verdeckten Spoilern. Dein Gerät schickt die von ihm erkannte \
+             Ausgangssprache mit. Das Ergebnis merkt sich der Server höchstens {stunden} \
+             Stunden im Arbeitsspeicher, damit dieselbe Nachricht nicht zweimal übersetzt \
+             werden muss; es wird nicht in die Datenbank geschrieben und ist nach einem \
+             Neustart fort. Das Übersetzungsprogramm selbst speichert keine Texte.</p>\n",
             stunden = crate::modules::uebersetzen::GUELTIG.as_secs() / 3600,
+        )
+    } else {
+        String::new()
+    };
+    let uebersetzen = if lage.uebersetzen || lage.uebersetzen_geraet {
+        format!(
+            "<h2>Nachrichten übersetzen</h2>\n<p>„Übersetzen“ im Menü einer Nachricht \
+             übersetzt nur, wenn du darauf tippst; automatisch übersetzt wird nichts.</p>\n\
+             {geraet}{server}\n"
         )
     } else {
         String::new()
@@ -983,6 +1009,7 @@ mod tests {
             turn: false,
             stun: Vec::new(),
             uebersetzen: false,
+            uebersetzen_geraet: false,
             gifs: false,
             mail_dienst: None,
         }
@@ -1077,6 +1104,14 @@ mod tests {
         assert!(seite.contains("<h2>Nachrichten übersetzen</h2>"));
         assert!(seite.contains("auf unserem eigenen Server"));
         assert!(seite.contains("höchstens 24 Stunden im Arbeitsspeicher"));
+        assert!(!seite.contains("Auf deinem Gerät"));
+
+        // Nur das Gerät: nichts verlässt es, kein Wort vom Server-Weg.
+        l.uebersetzen = false;
+        l.uebersetzen_geraet = true;
+        let seite = datenschutz_seite(&l);
+        assert!(seite.contains("Der Text verlässt dabei dein Gerät nicht"));
+        assert!(!seite.contains("Auf unserem Server:"));
     }
 
     #[test]

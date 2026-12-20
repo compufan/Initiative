@@ -369,15 +369,30 @@ Startbildschirm legen und funktioniert auch ohne Netz weiter.
   zeigt die Übersetzung **unter dem Original** in derselben Blase, mit der
   erkannten Ausgangssprache; **„Original zeigen“** blendet sie aus,
   „Übersetzung zeigen“ holt sie ohne neue Anfrage zurück.
-- Übersetzt wird auf dem **eigenen Server** (LibreTranslate, `UEBERSETZEN_URL`);
-  kein Text geht an Dritte. Ohne eingerichteten Dienst fehlt die Aktion.
+- **Auf dem Gerät zuerst**: Mozillas Bergamot (wie Firefox Translations)
+  läuft als WebAssembly im Web Worker; der Text verlässt das Gerät nicht.
+  Sprachpakete wählt jede Person selbst unter Einstellungen → Übersetzen:
+  Liste aller rund 55 Sprachen (auch Griechisch, Ukrainisch, Hindi, Tamil,
+  Uigurisch …) mit Grösse, Suche, Herunterladen/Entfernen, belegter Platz.
+  Übersetzt wird über Englisch als Brücke. Fehlt ein Paket, bietet die Zeile
+  unter der Nachricht „Herunterladen und übersetzen“ an – der Text geht dafür
+  nicht an den Server. Die Modelle liefert der eigene Server aus (geprüft per
+  sha256), nicht Mozilla direkt.
+- **Server nur für seltene Sprachen** (Irisch, Esperanto, Koreanisch,
+  Swahili, Japanisch/Chinesisch als Ausgangssprache …) oder Geräte ohne
+  WebAssembly-SIMD: eigener Dienst `uebersetzer` (CTranslate2 +
+  Argos-Modelle), lädt nur das gebrauchte Sprachpaar und entlädt es nach
+  Leerlauf. Kein Text geht an Dritte. Ohne beide Wege fehlt die Aktion.
+- **Spracherkennung** auf dem Gerät ohne Modell (Schrift + häufige Wörter);
+  die erkannte Sprache steht über der Übersetzung, mit „auf diesem Gerät“,
+  wenn lokal übersetzt wurde.
 - **Zielsprache**: Einstellungen → Übersetzen (je Gerät), sonst die
   Browsersprache, sonst Deutsch.
 - Nur was man sehen darf (Verlaufsgrenze, geleert, gelöscht, abgelaufen
   zählen; einmal ansehbare Medien nie). Formatierung wird vorher entfernt,
   Spoiler bleiben verdeckt. Bewusst **kein automatisches Übersetzen** ganzer
-  Chats – das kostete Rechenzeit für Nachrichten, die niemand übersetzt
-  haben will.
+  Chats – das kostete Akku bzw. Rechenzeit für Nachrichten, die niemand
+  übersetzt haben will.
 
 ### GIFs (GIPHY)
 
@@ -712,8 +727,9 @@ Bis zu 10 Anhänge pro Nachricht.
 - Wer blockiert ist oder blockiert hat, kann nicht anrufen – dieselbe Regel
   wie beim Schreiben.
 - Ton und Bild gehen direkt von Gerät zu Gerät; der Server vermittelt nur.
-  Für Anrufe übers Internet braucht der Betreiber einen TURN-Server
-  ([DEPLOYMENT.md](DEPLOYMENT.md#anrufe-coturn-turn-server)).
+  Für Anrufe übers Internet braucht der Betreiber einen TURN-Server: coturn
+  liegt als Profil `anrufe` im Compose-Stapel und wird allein über die `.env`
+  eingeschaltet ([DEPLOYMENT.md](DEPLOYMENT.md#anrufe-coturn-turn-server)).
 - **Grenzen, ehrlich:** nur zu zweit (Gruppenanrufe bräuchten einen
   Medienserver); auf dem **iPhone** kein Klingeln wie beim Telefon (kein
   CallKit) – bei geschlossener App nur die Mitteilung, erst ein Tipp öffnet
