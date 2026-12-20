@@ -1029,6 +1029,9 @@ async fn vorbereiten(lauf: &mut Lauf<'_>, conn: &mut PgConnection) -> AppResult<
                join users u on u.id = cm.user_id
               where cm.conversation_id = $1
                 and u.geburtstag = to_char(now() at time zone $2, 'MM-DD')
+                -- Wer seinen Geburtstag auf „Niemand“ gestellt hat, wird
+                -- auch vom Bot nicht verraten.
+                and coalesce(u.settings->'privacy'->>'geburtstag', '') <> 'niemand'
               order by 1",
         )
         .bind(lauf.bot.conversation_id)
