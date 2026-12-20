@@ -288,6 +288,14 @@ pub struct Config {
     pub admin_password: Option<String>,
     /// Mailversand (Brevo), Registrierungspflicht der Adresse – siehe `mail`.
     pub mail: crate::mail::MailEinstellungen,
+    /// Geheimnis für `POST /api/v1/betrieb/meldung` (`BETRIEB_GEHEIMNIS`):
+    /// Sicherungsskripte auf dem Host melden damit einen Fehlschlag, den die
+    /// Admins per Mail erfahren. Ohne (oder kürzer als 24 Zeichen) ist der
+    /// Endpunkt aus und antwortet 404.
+    pub betrieb_geheimnis: Option<String>,
+    /// Ab wie viel Prozent Belegung die Admins „Platte fast voll“ bekommen
+    /// (`PLATTE_WARNUNG_PROZENT`, Vorgabe 90, höchstens einmal am Tag).
+    pub platte_warnung_prozent: u8,
 
     pub storage_driver: StorageDriver,
     pub local_storage_dir: String,
@@ -756,6 +764,10 @@ impl Config {
             invite_codes: list("INVITE_CODES"),
             admin_password: var("ADMIN_PASSWORD").filter(|value| value.len() >= 8),
             mail: mail_einstellungen(is_production, &mut platzhalter)?,
+            betrieb_geheimnis: var("BETRIEB_GEHEIMNIS")
+                .filter(|wert| !ist_platzhalter(wert) && wert.trim().len() >= 24)
+                .map(|wert| wert.trim().to_string()),
+            platte_warnung_prozent: number("PLATTE_WARNUNG_PROZENT", 90u8).clamp(50, 99),
 
             storage_driver,
             local_storage_dir: var_or("LOCAL_STORAGE_DIR", "./.data/uploads"),

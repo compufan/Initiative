@@ -119,9 +119,22 @@ pub(crate) async fn issue_session(
     .bind(sha256_hex(&refresh_token))
     .bind(expires_at)
     .bind(sitzung)
-    .bind(geraet)
+    .bind(&geraet)
     .execute(&state.pool)
     .await?;
+    // Sicherheitshinweis bei unbekanntem Gerät. Scheitert er, scheitert nicht
+    // die Anmeldung – ein ausgefallener Hinweis ist das kleinere Übel als ein
+    // ausgesperrtes Mitglied.
+    if let Err(fehler) = crate::mail::arten::anmeldung_pruefen(
+        &state.pool,
+        &state.config.mail,
+        user.id,
+        geraet.as_deref(),
+    )
+    .await
+    {
+        tracing::warn!(%fehler, user = %user.id, "Gerät nicht geprüft");
+    }
     Ok(sitzung_mit(state, user, refresh_token, sitzung))
 }
 

@@ -1816,6 +1816,27 @@ Spielkarte im selben Chat. Die Nachrichten selbst bleiben normale Nachrichten.
   über Safari zum Home-Bildschirm hinzugefügt wurde. Die App erklärt das an
   Ort und Stelle, statt einen toten Schalter zu zeigen.
 
+## E-Mails
+
+Mails gehen nur an eine **bestätigte** Adresse und über dieselbe Warteschlange
+(Brevo). Jede abschaltbare Mail nennt den Weg zu **Einstellungen → E-Mails**
+und trägt einen `List-Unsubscribe`-Kopf.
+
+| Art | Wann | Einstellung (Vorgabe) |
+| --- | ---- | --------------------- |
+| **Sicherheitshinweise** | Anmeldung auf einem bisher unbekannten Gerät (grob: Browser + System, z. B. „Safari auf iPhone“ – keine IP, kein Standort; das erste Gerät lernt still), Passwort geändert, Adresse geändert (an die alte Adresse), Passkey hinzugefügt/entfernt. Mit Zeit in deiner Zeitzone und Link „Warst du das nicht? Geräte abmelden“. | immer an, nicht abschaltbar |
+| **Termineinladungen** | Einladung mit `.ics` (METHOD:REQUEST), Änderung (höhere SEQUENCE), Absage/Löschen/Ausladen (METHOD:CANCEL). „Nur wenn ich selten online bin“: Einladung nur nach ≥ 7 Tagen ohne App; Änderungen und Absagen kommen dann trotzdem, damit der Kalender stimmt. Zu-/Absagen nur in der App. | aus / immer / selten (aus) |
+| **Erinnerung vor Terminen** | Zur im Termin eingestellten Vorlaufzeit, genau einmal (am Vorab-Erinnerungsdienst). | aus |
+| **Wöchentliche Zusammenfassung** | Am gewählten Wochentag ab der gewählten Stunde, einmal je Woche, nur mit Ungelesenem: je Chat Anzahl und letzte Vorschau. Ohne stummgeschaltete, ausgeblendete und geleerte Chats, ohne selbstlöschende und einmal ansehbare Nachrichten; Vorschau nur, wenn sie auch in Mitteilungen erlaubt ist, wahlweise nur Anzahlen. | aus |
+| **Ausgaben** | Am Monatsersten ab 9 Uhr: offene Beträge je Chat („X schuldet dir …“, „Du schuldest …“), dieselbe Rechnung wie die Übersicht. | aus |
+| **Verwaltung** (Admins) | Neue Meldung (nur der Grund), Beitrittsanfrage (an die Admins der Gruppe), Platte fast voll (`PLATTE_WARNUNG_PROZENT`, höchstens 1×/Tag), Sicherung gescheitert (Meldung der Host-Skripte, höchstens alle 6 h je Art), Storage Box nicht erreichbar (nach gut 7 Minuten Ruhe, höchstens alle 12 h). | an |
+| **Bots** | Bot-Aktion „E-Mail senden“. | an |
+| **Datenexport** | Einstellungen → Deine Daten → „Download-Link per E-Mail“: wird im Hintergrund erstellt; Link 24 h gültig, einmal, nur angemeldet und nur fürs eigene Konto; danach gelöscht. | auf Wunsch |
+| **Kontolöschung** | Nach dem Löschen eine letzte Bestätigung an die zuletzt bestätigte Adresse; danach wird sie nicht weiter gespeichert. Kein zusätzlicher Bestätigungslink vorher: Das Passwort bestätigt schon, und ein Mail-Schritt sperrte gerade die aus, die ihr Postfach verloren haben (Art. 17 DSGVO). | immer |
+
+Uhrzeiten stehen in der Zeitzone des Browsers (beim Umschalten mitgespeichert,
+Vorgabe `Europe/Berlin`).
+
 ## Offline
 
 Die App ist dafür gebaut, dass Funklöcher, U-Bahn und Flugmodus nicht stören.

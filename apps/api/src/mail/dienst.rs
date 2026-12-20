@@ -163,10 +163,10 @@ async fn zustellen(state: &AppState, zeile: Beansprucht) -> AppResult<bool> {
             abschliessen(state, zeile.id, "verworfen", Some("token_ungueltig"), None).await?;
             return Ok(false);
         };
-        let pfad = if zweck == "zuruecksetzen" {
-            "passwort-neu"
-        } else {
-            "email-bestaetigen"
+        let pfad = match zweck.as_str() {
+            "zuruecksetzen" => "passwort-neu",
+            "datenexport" => "datenexport",
+            _ => "email-bestaetigen",
         };
         // Im Fragment (`#`), nicht in der Abfrage: Das Fragment schickt der
         // Browser nie an einen Server – der Token steht so in keinem
@@ -174,7 +174,18 @@ async fn zustellen(state: &AppState, zeile: Beansprucht) -> AppResult<bool> {
         link = Some(format!("{}/{pfad}#t={token}", state.config.public_app_url));
     }
 
-    let Some(mail) = vorlagen::rendern(&zeile.vorlage, &zeile.werte, link.as_deref()) else {
+    // Ohne Token: ein gewöhnlicher Link in die App (`pfad`, etwa die
+    // Geräteliste) – nur ein Pfad, damit keine fremde Adresse hineinkommt.
+    if link.is_none() {
+        if let Some(pfad) = zeile.werte["pfad"].as_str().filter(|p| p.starts_with('/') && !p.starts_with("//")) {
+            link = Some(format!("{}{pfad}", state.config.public_app_url));
+        }
+    }
+    let mut werte = zeile.werte.clone();
+    if let Some(karte) = werte.as_object_mut() {
+        karte.insert("app_url".into(), Value::String(state.config.public_app_url.clone()));
+    }
+    let Some(mail) = vorlagen::rendern(&zeile.vorlage, &werte, link.as_deref()) else {
         abschliessen(
             state,
             zeile.id,
@@ -286,6 +297,13 @@ async fn brevo_senden(
         "textContent": mail.text,
         "tags": [zeile.vorlage],
     });
+    // Abbestellbares trägt `List-Unsubscribe`: Mailprogramme zeigen dann einen
+    // eigenen „Abbestellen“-Knopf, der zu Einstellungen → E-Mails führt.
+    if vorlagen::abschaltbar(&zeile.vorlage) {
+        rumpf["headers"] = json!({
+            "List-Unsubscribe": format!("<{}/profil/einstellungen#emails>", state.config.public_app_url)
+        });
+    }
     // Brevo erwartet Anhänge als `{name, content}` mit base64-Inhalt – genau
     // so liegen sie in der Warteschlange.
     if let Some(liste) = zeile.anhaenge.as_array().filter(|l| !l.is_empty()) {

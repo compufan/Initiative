@@ -292,6 +292,16 @@ vorlage, werte, token_id, anhaenge })` – in der Transaktion des auslösenden V
   prüft der Auslöser zusätzlich, ob noch eine andere Zeile dieselbe Datei hält
   (eine in einen Chat weitergegebene Datei ist dieselbe Datei) – sonst nähme ein
   Löschvorgang dem anderen die Bytes weg.
+- **Mail-Arten** (`mail::arten`): Empfänger nur mit bestätigter Adresse
+  (`arten::empfaenger`), Schalter in `settings.mail`, Ortszeit über
+  `arten::ortszeit` (Postgres rechnet die Zeitzone), „genau einmal“ je Person
+  und Zeitraum über `mail_einmal`, Betriebsmeldungen gedrosselt über
+  `mail_drossel` (Migration 0063). Zeitgesteuertes (Zusammenfassung,
+  Monatsabrechnung, Platte, Datenexport) läuft in `services::mail_dienste`,
+  Termine in `services::termin_mail` (in der Transaktion des Termin-Vorgangs,
+  `.ics` über `ical::build_einladung`). Vorlagen tragen einen Fuss
+  (`Fuss::Sicherheit` nicht abschaltbar, `Fuss::Abschaltbar` mit Link zu
+  Einstellungen → E-Mails und `List-Unsubscribe`).
 
 ### Der Speicher in drei Schichten
 

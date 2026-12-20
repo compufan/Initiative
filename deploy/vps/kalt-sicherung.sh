@@ -153,8 +153,24 @@ fi
 ARBEIT="$(mktemp -d "$ZWISCHEN/lauf.XXXXXX")"
 trap 'rm -rf "$ARBEIT"' EXIT
 
+# Fehlschlag an die App melden: Die Admins bekommen eine Mail (gedrosselt,
+# höchstens alle sechs Stunden je Art). Braucht BETRIEB_GEHEIMNIS und DOMAIN
+# aus der .env; über Caddy auf diesem Host (--resolve), damit es auch ohne
+# funktionierendes DNS geht. Scheitert die Meldung, bleibt es beim Exit-Code.
+betrieb_melden() { # $1 Art (backup|auswaerts|kalt-sicherung), $2 Hinweis
+	[ -n "${BETRIEB_GEHEIMNIS:-}" ] && [ -n "${DOMAIN:-}" ] || return 0
+	local hinweis
+	hinweis="$(printf '%s' "${2:-}" | tr -d '"\\' | cut -c1-200)"
+	curl -fsS -m 15 --resolve "${DOMAIN}:443:127.0.0.1" \
+		-X POST "https://${DOMAIN}/api/v1/betrieb/meldung" \
+		-H "Authorization: Bearer ${BETRIEB_GEHEIMNIS}" \
+		-H 'Content-Type: application/json' \
+		--data "{\"art\":\"$1\",\"hinweis\":\"${hinweis}\"}" >/dev/null 2>&1 || true
+}
+
 fehler_melden() {
 	echo "FEHLER Kaltablage-Sicherung: $*" >&2
+	betrieb_melden kalt-sicherung "$*"
 	if [ -n "${KALT_SICHERUNG_HEALTHCHECK_URL:-}" ]; then
 		curl -fsS -m 10 "${KALT_SICHERUNG_HEALTHCHECK_URL%/}/fail" >/dev/null 2>&1 || true
 	fi

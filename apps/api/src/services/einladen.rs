@@ -1090,6 +1090,21 @@ pub async fn termin_loeschen(
     // verschwinden mit ihm wie die Einladungskarte.
     geloescht.extend(super::erinnern::erinnerungen_entfernen(&mut tx, termin.id, None).await?);
     geloescht.extend(super::vorab::vorab_entfernen(&mut tx, termin.id, None).await?);
+    // Die Absage per Mail, solange die Teilnehmer noch dranstehen.
+    let teilnehmer: Vec<Uuid> = sqlx::query_scalar(
+        "select user_id from event_attendees where event_id = $1 and status <> 'no'",
+    )
+    .bind(termin.id)
+    .fetch_all(&mut *tx)
+    .await?;
+    super::termin_mail::einreihen(
+        &mut tx,
+        state,
+        termin.id,
+        super::termin_mail::Anlass::Absage(" – er wurde gelöscht"),
+        &teilnehmer,
+    )
+    .await?;
     tx.commit().await?;
     Ok(geloescht)
 }

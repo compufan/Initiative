@@ -62,6 +62,7 @@ pub fn router() -> Router<AppState> {
         .route("/auth/passwort-neu", post(passwort_neu))
         .route("/test/mails", get(senke_lesen))
         .route("/auth/registrierung", get(registrierung))
+        .merge(crate::mail::betrieb::router())
 }
 
 /// Was das Registrierungsformular verlangt – öffentlich, damit die
@@ -110,28 +111,17 @@ pub(crate) async fn passwort_geaendert_einreihen(
     user_id: Uuid,
     wie: &str,
 ) -> AppResult<()> {
-    let ziel: Option<(String, String)> = sqlx::query_as(
-        "select email, display_name from users
-          where id = $1 and email is not null and email_bestaetigt_at is not null",
+    // Ein Sicherheitshinweis wie alle anderen (`mail::arten`): nur an die
+    // bestätigte Adresse, mit Ortszeit und Link zur Geräteliste.
+    mail::arten::an_konto(
+        conn,
+        &state.config.mail,
+        user_id,
+        "passwort_geaendert",
+        json!({ "wie": wie, "pfad": "/profil/einstellungen#geraete" }),
+        None,
     )
-    .bind(user_id)
-    .fetch_optional(&mut *conn)
     .await?;
-    if let Some((adresse, name)) = ziel {
-        mail::einreihen(
-            conn,
-            &state.config.mail,
-            NeueMail {
-                user_id: Some(user_id),
-                an: &adresse,
-                vorlage: "passwort_geaendert",
-                werte: json!({ "name": name, "wie": wie }),
-                token_id: None,
-                anhaenge: Vec::new(),
-            },
-        )
-        .await?;
-    }
     Ok(())
 }
 
@@ -354,6 +344,23 @@ async fn bestaetigen(
         .execute(&mut *tx)
         .await?;
     } else if konto.1.as_deref() == Some(adresse.as_str()) {
+        // Die bisherige, bestätigte Adresse erfährt, dass sie abgelöst ist –
+        // eingereiht vor dem Umstellen, solange sie noch die bestätigte ist.
+        if let Some(alt) = konto.0.as_deref() {
+            if let Some(ziel) = mail::arten::empfaenger(&mut tx, &[user_id]).await?.pop() {
+                if ziel.email == alt {
+                    mail::arten::an(
+                        &mut tx,
+                        &state.config.mail,
+                        &ziel,
+                        "email_geaendert",
+                        json!({ "neu": maskieren(&adresse) }),
+                        None,
+                    )
+                    .await?;
+                }
+            }
+        }
         let umgestellt = sqlx::query(
             "update users set email = email_neu, email_neu = null, email_bestaetigt_at = now(),
                     updated_at = now()

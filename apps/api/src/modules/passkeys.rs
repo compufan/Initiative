@@ -160,14 +160,27 @@ async fn remove(
     user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<serde_json::Value>> {
-    let result = sqlx::query("delete from passkeys where id = $1 and user_id = $2")
-        .bind(id)
-        .bind(user.id())
-        .execute(&state.pool)
-        .await?;
-    if result.rows_affected() == 0 {
+    let mut tx = state.pool.begin().await?;
+    let label: Option<String> =
+        sqlx::query_scalar("delete from passkeys where id = $1 and user_id = $2 returning label")
+            .bind(id)
+            .bind(user.id())
+            .fetch_optional(&mut *tx)
+            .await?;
+    let Some(label) = label else {
         return Err(AppError::not_found("Nicht gefunden"));
-    }
+    };
+    // Sicherheitshinweis – in derselben Transaktion wie das Entfernen.
+    crate::mail::arten::an_konto(
+        &mut tx,
+        &state.config.mail,
+        user.id(),
+        "passkey_entfernt",
+        json!({ "bezeichnung": label, "pfad": "/profil/einstellungen#passkeys" }),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
     Ok(Json(json!({ "removed": true })))
 }
 
@@ -278,6 +291,7 @@ async fn register_finish(
 
     let label = bezeichnung(input.label);
 
+    let mut tx = state.pool.begin().await?;
     let row = sqlx::query_as::<_, PasskeyDto>(
         "insert into passkeys (id, user_id, credential_id, passkey, label)
          values ($1, $2, $3, $4, $5)
@@ -291,8 +305,18 @@ async fn register_finish(
             .map_err(|error| AppError::internal(format!("Schlüssel: {error}")))?,
     )
     .bind(&label)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await?;
+    crate::mail::arten::an_konto(
+        &mut tx,
+        &state.config.mail,
+        user.id(),
+        "passkey_hinzugefuegt",
+        json!({ "bezeichnung": row.label.clone(), "pfad": "/profil/einstellungen#passkeys" }),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
 
     tracing::info!(user_id = %user.id(), "passkey registered");
     Ok(Json(row))

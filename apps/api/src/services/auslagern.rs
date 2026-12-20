@@ -1273,6 +1273,8 @@ pub fn starten(
         crate::services::lesen::starten(pool.clone());
         let mut rueckholen = crate::services::rueckholen::Zustand::default();
         let mut ruhe_s = 0u64;
+        // Seit wann die Box nicht antwortet – für die Mail an die Admins.
+        let mut gestoert_seit: Option<std::time::Instant> = None;
         let mut letzte_aufraeumung =
             std::time::Instant::now() - std::time::Duration::from_secs(86_400);
         loop {
@@ -1300,9 +1302,33 @@ pub fn starten(
                 } else {
                     (ruhe_s * 2).min(3600)
                 };
+                /*
+                 * Die Admins erfahren es per Mail – nicht beim ersten
+                 * Aussetzer (ein Neustart der Box, ein kurzer Netzschluckauf),
+                 * sondern wenn die Ruhe schon das dritte Mal verlängert wurde
+                 * (gut sieben Minuten ohne Antwort). Gedrosselt in der
+                 * Datenbank: höchstens alle zwölf Stunden.
+                 */
+                let seit = *gestoert_seit.get_or_insert_with(std::time::Instant::now);
+                if ruhe_s >= 240 {
+                    let minuten = seit.elapsed().as_secs() / 60;
+                    if let Err(fehler) = crate::mail::arten::betrieb_melden(
+                        &pool,
+                        &config.mail,
+                        "storage_box",
+                        12,
+                        "betrieb_storage_box",
+                        serde_json::json!({ "seit": format!("etwa {minuten} Minuten") }),
+                    )
+                    .await
+                    {
+                        tracing::warn!(%fehler, "Storage-Box-Meldung nicht eingereiht");
+                    }
+                }
                 ruhe_s
             } else {
                 ruhe_s = 0;
+                gestoert_seit = None;
                 TAKT_S
             };
             // Nach dem Auslagern, nie davor: Ist die Platte knapp, hat das Auslagern

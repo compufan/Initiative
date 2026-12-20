@@ -2,7 +2,7 @@
 //!
 //! Ein eigener kleiner Mechanismus statt einer Vorlagen-Bibliothek: `{{name}}`
 //! wird durch den Wert ersetzt – im HTML maskiert, im Text roh. Mehr braucht
-//! es für fünf kurze Mails nicht, und es kommt keine Abhängigkeit hinzu.
+//! es für zwei Dutzend kurze Mails nicht, und es kommt keine Abhängigkeit hinzu.
 //! Unbekannte Platzhalter bleiben leer statt stehen zu bleiben: Ein
 //! `{{link}}` in einer echten Mail sähe nach Fehler aus.
 
@@ -14,64 +14,320 @@ pub struct Gerendert {
     pub html: String,
 }
 
+/// Was unter einer Mail steht: warum sie kommt und ob man sie abbestellen kann.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Fuss {
+    /// Bestätigen, Reset, Notfall-Code: ausgelöst von der Person selbst.
+    Keine,
+    /// Sicherheitshinweise – nicht abschaltbar, und das steht dabei.
+    Sicherheit,
+    /// Alles, was sich unter Einstellungen → E-Mails abbestellen lässt.
+    Abschaltbar,
+    /// Auf eigenen Wunsch (Datenexport, Löschbestätigung).
+    Wunsch,
+}
+
 struct Vorlage {
     betreff: &'static str,
     /// Absätze; jeder wird im HTML zu einem `<p>`.
     absaetze: &'static [&'static str],
+    /// Ob nach den Absätzen die Liste `zeilen` (Werte) folgt – Termindetails,
+    /// Chats der Zusammenfassung, Salden.
+    liste: bool,
     /// Beschriftung des Knopfs, falls die Mail einen Link hat.
     knopf: Option<&'static str>,
     schluss: &'static str,
+    fuss: Fuss,
 }
 
+const fn v(
+    betreff: &'static str,
+    absaetze: &'static [&'static str],
+    knopf: Option<&'static str>,
+    schluss: &'static str,
+    fuss: Fuss,
+) -> Vorlage {
+    Vorlage {
+        betreff,
+        absaetze,
+        liste: false,
+        knopf,
+        schluss,
+        fuss,
+    }
+}
+
+const fn mit_liste(vorlage: Vorlage) -> Vorlage {
+    Vorlage {
+        liste: true,
+        ..vorlage
+    }
+}
+
+/// Alle Vorlagen – für Tests und Doku.
+pub const ALLE: &[&str] = &[
+    "bestaetigen",
+    "adresse_aendern_hinweis",
+    "zuruecksetzen",
+    "passwort_geaendert",
+    "notfall_code",
+    "sicherheit_anmeldung",
+    "email_geaendert",
+    "passkey_hinzugefuegt",
+    "passkey_entfernt",
+    "termin_einladung",
+    "termin_aenderung",
+    "termin_absage",
+    "termin_erinnerung",
+    "zusammenfassung",
+    "ausgaben_monat",
+    "verwaltung_meldung",
+    "verwaltung_beitritt",
+    "betrieb_platte",
+    "betrieb_sicherung",
+    "betrieb_storage_box",
+    "datenexport",
+    "konto_geloescht",
+    "bot_nachricht",
+];
+
 fn vorlage(name: &str) -> Option<Vorlage> {
+    use Fuss::*;
     Some(match name {
-        "bestaetigen" => Vorlage {
-            betreff: "Bitte bestätige deine E-Mail-Adresse",
-            absaetze: &[
+        "bestaetigen" => v(
+            "Bitte bestätige deine E-Mail-Adresse",
+            &[
                 "Hallo {{name}},",
                 "bitte bestätige, dass diese Adresse zu deinem Konto bei Initiative gehört. Nur eine bestätigte Adresse kann später dein Passwort zurücksetzen.",
             ],
-            knopf: Some("Adresse bestätigen"),
-            schluss: "Der Link gilt 48 Stunden und nur einmal. Hast du das nicht veranlasst, kannst du diese Mail einfach ignorieren.",
-        },
-        "adresse_aendern_hinweis" => Vorlage {
-            betreff: "Deine E-Mail-Adresse soll geändert werden",
-            absaetze: &[
+            Some("Adresse bestätigen"),
+            "Der Link gilt 48 Stunden und nur einmal. Hast du das nicht veranlasst, kannst du diese Mail einfach ignorieren.",
+            Keine,
+        ),
+        "adresse_aendern_hinweis" => v(
+            "Deine E-Mail-Adresse soll geändert werden",
+            &[
                 "Hallo {{name}},",
                 "für dein Konto bei Initiative wurde beantragt, die E-Mail-Adresse auf {{neu}} zu ändern. Wirksam wird das erst, wenn die neue Adresse bestätigt ist. Bis dahin bleibt diese Adresse zuständig.",
             ],
-            knopf: None,
-            schluss: "Warst du das nicht? Dann ändere bitte sofort dein Passwort in der App und melde dich bei einem Admin.",
-        },
-        "zuruecksetzen" => Vorlage {
-            betreff: "Passwort zurücksetzen",
-            absaetze: &[
+            None,
+            "Warst du das nicht? Dann ändere bitte sofort dein Passwort in der App und melde dich bei einem Admin.",
+            Sicherheit,
+        ),
+        "zuruecksetzen" => v(
+            "Passwort zurücksetzen",
+            &[
                 "Hallo {{name}},",
                 "für dein Konto bei Initiative wurde ein neues Passwort angefordert. Über den Knopf setzt du es selbst.",
             ],
-            knopf: Some("Neues Passwort setzen"),
-            schluss: "Der Link gilt eine Stunde und nur einmal. Hast du das nicht angefordert, ignoriere diese Mail – dein bisheriges Passwort bleibt gültig.",
-        },
-        "passwort_geaendert" => Vorlage {
-            betreff: "Dein Passwort wurde geändert",
-            absaetze: &[
+            Some("Neues Passwort setzen"),
+            "Der Link gilt eine Stunde und nur einmal. Hast du das nicht angefordert, ignoriere diese Mail – dein bisheriges Passwort bleibt gültig.",
+            Keine,
+        ),
+        "passwort_geaendert" => v(
+            "Dein Passwort wurde geändert",
+            &[
                 "Hallo {{name}},",
-                "das Passwort deines Kontos bei Initiative wurde gerade geändert ({{wie}}). Alle anderen Geräte wurden dabei abgemeldet.",
+                "das Passwort deines Kontos bei Initiative wurde am {{zeit}} geändert ({{wie}}). Alle anderen Geräte wurden dabei abgemeldet.",
             ],
-            knopf: None,
-            schluss: "Warst du das nicht? Dann melde dich bitte sofort bei einem Admin.",
-        },
-        "notfall_code" => Vorlage {
-            betreff: "Ein Admin hat einen Notfall-Code für dein Konto erstellt",
-            absaetze: &[
+            Some("Angemeldete Geräte ansehen"),
+            "Warst du das nicht? Dann melde dich bitte sofort bei einem Admin.",
+            Sicherheit,
+        ),
+        "notfall_code" => v(
+            "Ein Admin hat einen Notfall-Code für dein Konto erstellt",
+            &[
                 "Hallo {{name}},",
                 "ein Admin hat für dein Konto bei Initiative einen Notfall-Code zum Zurücksetzen des Passworts erstellt. Das geschieht nur auf deine Bitte hin, nach einer persönlichen Prüfung.",
             ],
-            knopf: None,
-            schluss: "Hast du nicht darum gebeten? Dann melde dich bitte sofort bei einem anderen Admin.",
-        },
+            None,
+            "Hast du nicht darum gebeten? Dann melde dich bitte sofort bei einem anderen Admin.",
+            Sicherheit,
+        ),
+        "sicherheit_anmeldung" => v(
+            "Neue Anmeldung auf {{geraet}}",
+            &[
+                "Hallo {{name}},",
+                "dein Konto bei Initiative wurde am {{zeit}} auf einem Gerät angemeldet, das wir bisher nicht kannten: {{geraet}}.",
+                "Warst du das selbst, ist alles in Ordnung – du musst nichts tun.",
+            ],
+            Some("Warst du das nicht? Geräte abmelden"),
+            "Warst du es nicht, melde dort das fremde Gerät ab und ändere dein Passwort. Wir erkennen Geräte nur grob an Browser und System, nicht an Standort oder IP-Adresse.",
+            Sicherheit,
+        ),
+        "email_geaendert" => v(
+            "Deine E-Mail-Adresse wurde geändert",
+            &[
+                "Hallo {{name}},",
+                "die E-Mail-Adresse deines Kontos bei Initiative wurde am {{zeit}} auf {{neu}} geändert. An diese Adresse hier gehen ab jetzt keine Mails mehr.",
+            ],
+            None,
+            "Warst du das nicht? Dann melde dich bitte sofort bei einem Admin – er kann dir nach persönlicher Prüfung einen Notfall-Code geben.",
+            Sicherheit,
+        ),
+        "passkey_hinzugefuegt" => v(
+            "Neuer Passkey für dein Konto",
+            &[
+                "Hallo {{name}},",
+                "deinem Konto bei Initiative wurde am {{zeit}} ein Passkey hinzugefügt: „{{bezeichnung}}“. Mit ihm kann man sich ohne Passwort anmelden.",
+            ],
+            Some("Passkeys ansehen"),
+            "Warst du das nicht? Dann entferne den Passkey sofort, ändere dein Passwort und melde dich bei einem Admin.",
+            Sicherheit,
+        ),
+        "passkey_entfernt" => v(
+            "Ein Passkey wurde entfernt",
+            &[
+                "Hallo {{name}},",
+                "von deinem Konto bei Initiative wurde am {{zeit}} der Passkey „{{bezeichnung}}“ entfernt.",
+            ],
+            Some("Passkeys ansehen"),
+            "Warst du das nicht? Dann ändere bitte dein Passwort und melde dich bei einem Admin.",
+            Sicherheit,
+        ),
+        "termin_einladung" => mit_liste(v(
+            "Einladung: {{titel}}",
+            &["Hallo {{name}},", "{{von}} lädt dich zu „{{titel}}“ ein."],
+            Some("In der App ansehen und antworten"),
+            "Im Anhang liegt der Termin als Kalenderdatei (.ics). Zu- oder Absagen bitte in der App – eine Antwort aus dem Mailprogramm erreicht uns nicht.",
+            Abschaltbar,
+        )),
+        "termin_aenderung" => mit_liste(v(
+            "Geändert: {{titel}}",
+            &[
+                "Hallo {{name}},",
+                "der Termin „{{titel}}“ wurde geändert. So sieht er jetzt aus:",
+            ],
+            Some("In der App ansehen"),
+            "Die Kalenderdatei im Anhang aktualisiert den Eintrag in deinem Kalender.",
+            Abschaltbar,
+        )),
+        "termin_absage" => mit_liste(v(
+            "Abgesagt: {{titel}}",
+            &[
+                "Hallo {{name}},",
+                "der Termin „{{titel}}“ findet nicht statt{{grund}}.",
+            ],
+            None,
+            "Die Kalenderdatei im Anhang nimmt den Eintrag aus deinem Kalender.",
+            Abschaltbar,
+        )),
+        "termin_erinnerung" => mit_liste(v(
+            "Erinnerung: {{titel}} beginnt in {{vorlauf}}",
+            &["Hallo {{name}},", "„{{titel}}“ beginnt in {{vorlauf}}."],
+            Some("In der App ansehen"),
+            "Viel Spass!",
+            Abschaltbar,
+        )),
+        "zusammenfassung" => mit_liste(v(
+            "{{anzahl}} ungelesene Nachrichten in Initiative",
+            &[
+                "Hallo {{name}},",
+                "seit du zuletzt reingeschaut hast, warten {{anzahl}} ungelesene Nachrichten in {{chats}} auf dich:",
+            ],
+            Some("Initiative öffnen"),
+            "Stummgeschaltete Chats, selbstlöschende und einmal ansehbare Nachrichten zählen hier nicht mit.",
+            Abschaltbar,
+        )),
+        "ausgaben_monat" => mit_liste(v(
+            "Ausgaben: offene Beträge zum Monatsende",
+            &[
+                "Hallo {{name}},",
+                "zum Ende von {{monat}} sind diese Beträge noch offen:",
+            ],
+            Some("Ausgaben ansehen"),
+            "Beglichen wird in der App – dort findest du auch die Einzelposten.",
+            Abschaltbar,
+        )),
+        "verwaltung_meldung" => v(
+            "Neue Meldung in Initiative",
+            &[
+                "Hallo {{name}},",
+                "jemand hat gerade etwas gemeldet (Grund: {{grund}}). Bitte sieh dir die Meldung in der Verwaltung an.",
+            ],
+            Some("Zur Verwaltung"),
+            "Den Inhalt der Meldung schicken wir bewusst nicht per Mail.",
+            Abschaltbar,
+        ),
+        "verwaltung_beitritt" => v(
+            "Beitrittsanfrage für {{gruppe}}",
+            &[
+                "Hallo {{name}},",
+                "jemand möchte der Gruppe „{{gruppe}}“ beitreten. Als Admin der Gruppe entscheidest du in der App.",
+            ],
+            Some("Anfrage ansehen"),
+            "Wer anfragt, siehst du in der App.",
+            Abschaltbar,
+        ),
+        "betrieb_platte" => v(
+            "Platte fast voll: {{belegt}} % belegt",
+            &[
+                "Hallo {{name}},",
+                "auf dem Server sind {{belegt}} % der Platte belegt (frei: {{frei}}). Die Warnschwelle liegt bei {{schwelle}} %.",
+                "Bitte Platz schaffen oder die Storage Box einrichten (KALT_TREIBER), bevor Uploads scheitern.",
+            ],
+            None,
+            "Diese Warnung kommt höchstens einmal am Tag.",
+            Abschaltbar,
+        ),
+        "betrieb_sicherung" => v(
+            "Sicherung gescheitert: {{art}}",
+            &[
+                "Hallo {{name}},",
+                "die Sicherung „{{art}}“ ist am {{zeit}} gescheitert.{{hinweis}}",
+                "Bitte auf dem Server nachsehen: journalctl -u initiative-backup --since today",
+            ],
+            None,
+            "Bis eine Sicherung wieder klappt, ist der letzte Stand ungesichert.",
+            Abschaltbar,
+        ),
+        "betrieb_storage_box" => v(
+            "Storage Box nicht erreichbar",
+            &[
+                "Hallo {{name}},",
+                "die kalte Ablage (Storage Box) antwortet seit {{seit}} nicht. Der Auslagerungsdienst wartet und versucht es mit wachsenden Abständen erneut.",
+                "Dateien, die nur dort liegen, lassen sich solange nicht öffnen. Prüfe Erreichbarkeit und Zugangsdaten (Verwaltung → Kaltablage prüfen).",
+            ],
+            None,
+            "Diese Meldung kommt höchstens zweimal am Tag.",
+            Abschaltbar,
+        ),
+        "datenexport" => v(
+            "Dein Datenexport ist fertig",
+            &[
+                "Hallo {{name}},",
+                "der Export deiner Daten bei Initiative ist fertig. Abrufen kannst du ihn über den Knopf – nur, wenn du in der App angemeldet bist.",
+            ],
+            Some("Export herunterladen"),
+            "Der Link gilt 24 Stunden und nur einmal. Danach wird der Export gelöscht; du kannst jederzeit einen neuen anfordern.",
+            Wunsch,
+        ),
+        "konto_geloescht" => v(
+            "Dein Konto wurde gelöscht",
+            &[
+                "Hallo {{name}},",
+                "dein Konto bei Initiative wurde am {{zeit}} gelöscht. Deine Profildaten, Einstellungen, Geräte und Mitgliedschaften sind entfernt; Nachrichten in gemeinsamen Chats bleiben ohne Absender stehen.",
+            ],
+            None,
+            "Diese Adresse speichern wir danach nicht weiter – dies ist die letzte Mail. Warst du das nicht, melde dich bitte bei einem Admin.",
+            Wunsch,
+        ),
+        // Bot-Aktion „E-Mail senden“: Betreff und Text kommen aus der Regel
+        // (Platzhalter schon gefüllt), maskiert wie jeder Wert.
+        "bot_nachricht" => v(
+            "{{betreff}} (Bot „{{bot}}“)",
+            &["Hallo {{name}},", "{{text}}"],
+            Some("In der App öffnen"),
+            "Automatische Nachricht des Bots „{{bot}}“ aus „{{chat}}“. Mails von Bots schaltest du unter Einstellungen → E-Mails → „E-Mails von Bots“ ab.",
+            Abschaltbar,
+        ),
         _ => return None,
     })
+}
+
+/// Ob sich eine Vorlage unter Einstellungen → E-Mails abbestellen lässt.
+pub fn abschaltbar(name: &str) -> bool {
+    vorlage(name).is_some_and(|v| v.fuss == Fuss::Abschaltbar)
 }
 
 /// HTML-maskieren: Werte kommen auch von Menschen (Anzeigename).
@@ -133,6 +389,22 @@ pub fn rendern(name: &str, werte: &Value, link: Option<&str>) -> Option<Gerender
         html.push_str(&fuellen(absatz, werte, true));
         html.push_str("</p>");
     }
+    if vorlage.liste {
+        let zeilen: Vec<&str> = werte
+            .get("zeilen")
+            .and_then(Value::as_array)
+            .map(|liste| liste.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        if !zeilen.is_empty() {
+            html.push_str("<ul style=\"margin:0 0 16px;padding-left:20px\">");
+            for zeile in zeilen {
+                text.push_str(&format!("• {zeile}\n"));
+                html.push_str(&format!("<li>{}</li>", maskieren(zeile)));
+            }
+            text.push('\n');
+            html.push_str("</ul>");
+        }
+    }
     if let (Some(knopf), Some(link)) = (vorlage.knopf, link) {
         text.push_str(&format!("{knopf}:\n{link}\n\n"));
         let link = maskieren(link);
@@ -150,6 +422,29 @@ pub fn rendern(name: &str, werte: &Value, link: Option<&str>) -> Option<Gerender
         "<p style=\"margin:0 0 16px;color:#555\">{}</p><p style=\"margin:0;color:#888;font-size:13px\">– Initiative</p>",
         maskieren(&schluss)
     ));
+    // Warum die Mail kommt und wie man sie loswird – bei allem, was abschaltbar
+    // ist, mit Link zu Einstellungen → E-Mails (`app_url` setzt der Versand).
+    let einstellungen = format!(
+        "{}/profil/einstellungen#emails",
+        werte.get("app_url").and_then(Value::as_str).unwrap_or("")
+    );
+    let fuss = match vorlage.fuss {
+        Fuss::Keine => None,
+        Fuss::Sicherheit => Some(
+            "Sicherheitshinweise bekommst du immer – sie lassen sich nicht abbestellen, damit du von Änderungen an deinem Konto erfährst.".to_string(),
+        ),
+        Fuss::Abschaltbar => Some(format!(
+            "Du bekommst diese Mail, weil sie in deinen Einstellungen eingeschaltet ist. Abbestellen oder ändern: Einstellungen → E-Mails ({einstellungen})."
+        )),
+        Fuss::Wunsch => Some("Diese Mail geht auf deinen eigenen Wunsch hin raus.".to_string()),
+    };
+    if let Some(fuss) = fuss {
+        text.push_str(&format!("\n--\n{fuss}\n"));
+        html.push_str(&format!(
+            "<hr style=\"border:none;border-top:1px solid #eee;margin:20px 0 12px\"><p style=\"margin:0;color:#888;font-size:12px\">{}</p>",
+            maskieren(&fuss)
+        ));
+    }
 
     let betreff = fuellen(vorlage.betreff, werte, false);
     let html = format!(
@@ -188,17 +483,27 @@ mod tests {
 
     #[test]
     fn alle_vorlagen_lassen_sich_rendern() {
-        for name in [
-            "bestaetigen",
-            "adresse_aendern_hinweis",
-            "zuruecksetzen",
-            "passwort_geaendert",
-            "notfall_code",
-        ] {
-            let mail = rendern(name, &json!({ "name": "A" }), Some("https://x")).unwrap();
+        for name in ALLE {
+            let mail = rendern(name, &json!({ "name": "A", "zeilen": ["eins"] }), Some("https://x")).unwrap();
             assert!(!mail.betreff.is_empty());
             assert!(!mail.text.contains("{{"), "{name}");
         }
         assert!(rendern("gibt-es-nicht", &json!({}), None).is_none());
+    }
+
+    #[test]
+    fn abschaltbare_mails_nennen_den_weg_zu_den_einstellungen() {
+        let mail = rendern(
+            "zusammenfassung",
+            &json!({ "name": "A", "app_url": "https://app.example", "zeilen": ["Chat <1>: 2"] }),
+            None,
+        )
+        .unwrap();
+        assert!(mail.text.contains("https://app.example/profil/einstellungen#emails"));
+        assert!(mail.html.contains("Chat &lt;1&gt;: 2"));
+        assert!(abschaltbar("zusammenfassung"));
+        assert!(!abschaltbar("sicherheit_anmeldung"));
+        let sicher = rendern("sicherheit_anmeldung", &json!({ "name": "A" }), None).unwrap();
+        assert!(sicher.text.contains("nicht abbestellen"));
     }
 }

@@ -399,6 +399,15 @@ pub async fn anlegen(state: &AppState, input: NewEvent) -> AppResult<Angelegt> {
         karten.extend(alte_karte);
     }
     einladen::reservieren(&mut tx, event_id, ersteller, &karten).await?;
+    // Einladung per Mail (für wen eingestellt) – in derselben Transaktion.
+    super::termin_mail::einreihen(
+        &mut tx,
+        state,
+        event_id,
+        super::termin_mail::Anlass::Einladung,
+        &ids,
+    )
+    .await?;
     tx.commit().await?;
 
     // Phase 2: erst die neuen Chats melden, damit sie in der Liste stehen, wenn

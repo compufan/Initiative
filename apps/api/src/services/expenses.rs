@@ -382,6 +382,16 @@ pub async fn balances(
     .fetch_all(pool)
     .await?;
 
+    Ok(netto_salden(user_id, zeilen))
+}
+
+/// Aus offenen Posten (Zahler, Schuldner, Cent, Währung) die Salden je
+/// Gegenüber – gemeinsam für die Übersicht und die Monatsabrechnung per Mail,
+/// damit beide dieselbe Rechnung zeigen.
+/// Ein offener Posten: (Zahler, Schuldner, Cent, Währung).
+pub type Posten = (Uuid, Uuid, i64, String);
+
+pub fn netto_salden(user_id: Uuid, zeilen: Vec<Posten>) -> Vec<BalanceDto> {
     let mut netto: HashMap<Uuid, i64> = HashMap::new();
     let mut waehrung = "EUR".to_string();
     for (payer, schuldner, cents, currency) in zeilen {
@@ -404,7 +414,48 @@ pub async fn balances(
         .collect();
     // Grösste Schuld zuerst – das ist die, die man zuerst begleichen will.
     liste.sort_by_key(|eintrag| -eintrag.net_cents.abs());
-    Ok(liste)
+    liste
+}
+
+/// Die Salden je Chat (bzw. ohne Chat) – für die Monatsabrechnung per Mail.
+/// Dieselbe Auswahl wie [`balances`], nur nach `conversation_id` getrennt.
+pub async fn salden_je_chat(
+    conn: &mut sqlx::PgConnection,
+    user_id: Uuid,
+) -> AppResult<Vec<(Option<Uuid>, Vec<BalanceDto>)>> {
+    let zeilen = sqlx::query_as::<_, (Option<Uuid>, Uuid, Uuid, i64, String)>(
+        "select e.conversation_id, e.paid_by, s.user_id, s.amount_cents, e.currency
+           from expenses e
+           join expense_shares s on s.expense_id = e.id
+          where e.deleted_at is null
+            and e.settled_at is null
+            and s.settled_at is null
+            and e.paid_by is not null
+            and s.user_id <> e.paid_by
+            and (e.paid_by = $1 or s.user_id = $1)
+            and not exists (
+              select 1 from expense_hidden_from h
+               where h.expense_id = e.id and h.user_id = $1
+            )
+          order by e.conversation_id nulls last, e.spent_at, e.id",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut je_chat: Vec<(Option<Uuid>, Vec<Posten>)> = Vec::new();
+    for (chat, payer, schuldner, cents, currency) in zeilen {
+        match je_chat.last_mut() {
+            Some((letzter, posten)) if *letzter == chat => {
+                posten.push((payer, schuldner, cents, currency))
+            }
+            _ => je_chat.push((chat, vec![(payer, schuldner, cents, currency)])),
+        }
+    }
+    Ok(je_chat
+        .into_iter()
+        .map(|(chat, posten)| (chat, netto_salden(user_id, posten)))
+        .filter(|(_, salden)| !salden.is_empty())
+        .collect())
 }
 
 /// Der PayPal.Me-Link für einen Betrag.

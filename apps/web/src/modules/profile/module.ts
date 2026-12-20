@@ -4,6 +4,7 @@ import { ProfileScreen } from './ProfileScreen.js';
 import { SettingsScreen } from './SettingsScreen.js';
 import { AdminScreen } from './AdminScreen.js';
 import { LizenzenScreen } from './LizenzenScreen.js';
+import { DatenexportScreen } from './DatenexportScreen.js';
 import { adoptAccountTheme } from './helpers.js';
 import './styles.css';
 
@@ -24,6 +25,8 @@ export default defineWebModule({
     { path: '/profil/einstellungen', element: createElement(SettingsScreen) },
     { path: '/profil/lizenzen', element: createElement(LizenzenScreen) },
     { path: '/verwaltung', element: createElement(AdminScreen) },
+    // Ziel des Links aus der Mail „Dein Datenexport ist fertig“.
+    { path: '/datenexport', element: createElement(DatenexportScreen) },
   ],
   init: adoptAccountTheme,
 });

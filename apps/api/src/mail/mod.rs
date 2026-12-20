@@ -10,6 +10,8 @@
 //! keine Mail verloren, wenn der Versand gerade hakt, und es geht keine raus
 //! für einen Vorgang, der am Ende zurückgerollt wurde.
 
+pub mod arten;
+pub mod betrieb;
 pub mod dienst;
 pub mod vorlagen;
 

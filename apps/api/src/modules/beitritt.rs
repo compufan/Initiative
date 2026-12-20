@@ -343,6 +343,9 @@ async fn beitreten(
         .await?
         .rows_affected()
             > 0;
+        if neu {
+            admins_mailen(&mut tx, &state, chat).await?;
+        }
         tx.commit().await?;
         if neu {
             admins_melden(&state, chat).await?;
@@ -388,6 +391,41 @@ async fn aufnehmen(
         None => NewMessage::system(chat, person, "member.joined", vec![]),
     };
     nachricht_anlegen(tx, zeile).await
+}
+
+/// Die Admins der Gruppe per Mail (wer `settings.mail.verwaltung` an hat) –
+/// in der Transaktion, die die Anfrage anlegt. Wer anfragt, steht nicht in
+/// der Mail; das sieht man in der App.
+async fn admins_mailen(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    state: &AppState,
+    chat: Uuid,
+) -> AppResult<()> {
+    let (gruppe, admins): (Option<String>, Vec<Uuid>) = sqlx::query_as(
+        "select c.title, coalesce(array_agg(m.user_id) filter (where m.user_id is not null), '{}')
+           from conversations c
+           left join conversation_members m
+             on m.conversation_id = c.id and m.role in ('admin', 'owner')
+          where c.id = $1 group by c.id",
+    )
+    .bind(chat)
+    .fetch_one(&mut **tx)
+    .await?;
+    for ziel in crate::mail::arten::empfaenger(tx, &admins).await? {
+        if !ziel.schalter("verwaltung") {
+            continue;
+        }
+        crate::mail::arten::an(
+            tx,
+            &state.config.mail,
+            &ziel,
+            "verwaltung_beitritt",
+            json!({ "gruppe": gruppe.clone().unwrap_or_else(|| "Gruppe".into()), "pfad": format!("/chats/{chat}") }),
+            None,
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 /// Die Admins erfahren von einer neuen Anfrage – ohne Inhalt, sie holen sich

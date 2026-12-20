@@ -76,7 +76,7 @@ export function PasskeyCard() {
   if (available === false && (keys?.length ?? 0) === 0) return null;
 
   return (
-    <section className="card stack" aria-labelledby="prf-passkey-title">
+    <section className="card stack" id="passkeys" aria-labelledby="prf-passkey-title">
       <h2 className="prf-block-title" id="prf-passkey-title">
         Ohne Passwort anmelden
       </h2>

@@ -28,6 +28,8 @@ pub fn router() -> Router<AppState> {
         .route("/users/batch", get(batch))
         .route("/users/me", patch(update_me).delete(loeschen))
         .route("/users/me/export", get(export))
+        .route("/users/me/export/anfordern", axum::routing::post(export_anfordern))
+        .route("/users/me/export/abholen", axum::routing::post(export_abholen))
         .route("/users/{id}", get(by_id))
 }
 
@@ -152,18 +154,22 @@ async fn batch(
 /// Ausdruck der Daten Dritter. Enthalten ist, was ICH geschrieben und
 /// eingetragen habe.
 async fn export(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<Value>> {
-    let id = user.id();
+    Ok(Json(export_daten(&state.pool, user.id()).await?))
+}
 
+/// Der Inhalt des Exports – für den direkten Abruf und für den Export per
+/// Link (`services::mail_dienste`).
+pub async fn export_daten(pool: &sqlx::PgPool, id: Uuid) -> AppResult<Value> {
     let konto = sqlx::query_as::<_, UserRow>("select * from users where id = $1")
         .bind(id)
-        .fetch_optional(&state.pool)
+        .fetch_optional(pool)
         .await?
         .ok_or_else(|| AppError::not_found("Konto nicht gefunden"))?;
 
     // Je Bereich eine schlichte Liste. `json_agg` statt vieler Runden, und
     // `coalesce`, damit leere Bereiche als [] und nicht als null erscheinen.
     let sammeln = |sql: &'static str| {
-        let pool = state.pool.clone();
+        let pool = pool.clone();
         async move {
             sqlx::query_scalar::<_, Value>(sql)
                 .bind(id)
@@ -217,7 +223,7 @@ async fn export(State(state): State<AppState>, user: AuthUser) -> AppResult<Json
     )
     .await;
 
-    Ok(Json(json!({
+    Ok(json!({
         "hinweis": "Alles, was dieser Dienst über dich gespeichert hat. Nachrichten anderer Leute aus gemeinsamen Chats sind nicht enthalten – die gehören ihnen.",
         "erstelltAm": chrono::Utc::now().to_rfc3339(),
         "konto": {
@@ -234,7 +240,108 @@ async fn export(State(state): State<AppState>, user: AuthUser) -> AppResult<Json
         "meineAusgaben": ausgaben,
         "meineTermine": termine,
         "pushGeraete": geraete,
-    })))
+    }))
+}
+
+/// Den Export per Link anfordern: asynchron erzeugt, Link per Mail an die
+/// bestätigte Adresse, 24 Stunden gültig, einmal abrufbar.
+async fn export_anfordern(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> AppResult<(StatusCode, Json<Value>)> {
+    if !state.config.mail.aktiv() {
+        return Err(AppError::bad_request(
+            "Auf diesem Server ist kein Mailversand eingerichtet – lade den Export direkt herunter.",
+        ));
+    }
+    if !state.drossel.erlaubt(
+        &format!("export-link:{}", user.id()),
+        crate::drossel::Regel::neu(3, std::time::Duration::from_secs(3600)),
+    ) {
+        return Err(AppError::too_many(
+            "Du hast gerade schon Exporte angefordert. Warte eine Stunde.",
+        ));
+    }
+    let konto = load_user(&state.pool, user.id()).await?;
+    if konto.email.is_none() || konto.email_bestaetigt_at.is_none() {
+        return Err(AppError::bad_request(
+            "Dafür brauchst du eine bestätigte E-Mail-Adresse.",
+        ));
+    }
+    sqlx::query("insert into datenexporte (id, user_id) values ($1, $2)")
+        .bind(Uuid::now_v7())
+        .bind(user.id())
+        .execute(&state.pool)
+        .await?;
+    // Gleich anstossen statt auf den Takt des Dienstes zu warten.
+    let hintergrund = state.clone();
+    tokio::spawn(async move {
+        crate::services::mail_dienste::exporte_erzeugen(&hintergrund).await;
+    });
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(json!({ "hinweis": "Der Export wird erstellt. Der Link kommt per E-Mail und gilt 24 Stunden." })),
+    ))
+}
+
+#[derive(Debug, Deserialize)]
+struct AbholenInput {
+    token: String,
+}
+
+/// Den Export über den Link aus der Mail abholen – nur angemeldet und nur
+/// für das eigene Konto: Ein weitergeleiteter Link nützt niemand anderem.
+async fn export_abholen(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(input): Json<AbholenInput>,
+) -> AppResult<axum::response::Response> {
+    use axum::response::IntoResponse;
+    let mut tx = state.pool.begin().await?;
+    let token_id: Option<Uuid> = sqlx::query_scalar(
+        "update email_tokens set verbraucht_at = now()
+          where token_hash = $1 and zweck = 'datenexport' and user_id = $2
+            and verbraucht_at is null and gueltig_bis > now()
+      returning id",
+    )
+    .bind(crate::auth::password::sha256_hex(input.token.trim()))
+    .bind(user.id())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let ungueltig = || {
+        AppError::bad_request(
+            "Der Link ist ungültig, abgelaufen oder schon benutzt. Fordere bitte einen neuen Export an.",
+        )
+    };
+    let token_id = token_id.ok_or_else(ungueltig)?;
+    let inhalt: Option<Value> = sqlx::query_scalar(
+        "with alt as (
+           select id, inhalt from datenexporte
+            where token_id = $1 and user_id = $2 and status = 'fertig'
+            for update)
+         update datenexporte d set status = 'abgeholt', inhalt = null
+           from alt where d.id = alt.id
+         returning alt.inhalt",
+    )
+    .bind(token_id)
+    .bind(user.id())
+    .fetch_optional(&mut *tx)
+    .await?
+    .flatten();
+    let inhalt = inhalt.ok_or_else(ungueltig)?;
+    tx.commit().await?;
+    Ok((
+        [
+            (axum::http::header::CONTENT_TYPE, "application/json; charset=utf-8"),
+            (
+                axum::http::header::CONTENT_DISPOSITION,
+                "attachment; filename=\"initiative-export.json\"",
+            ),
+            (axum::http::header::CACHE_CONTROL, "no-store"),
+        ],
+        serde_json::to_vec_pretty(&inhalt).unwrap_or_default(),
+    )
+        .into_response())
 }
 
 /// Das eigene Konto loeschen.
@@ -297,7 +404,58 @@ async fn loeschen(
     }
 
     // Mit Besitzübergabe in den Gruppen, die dabei ihren Besitzer verlieren.
+    // Die Bestätigung geht an die zuletzt bestätigte Adresse. Adresse, Name
+    // und Ortszeit werden VOR dem Löschen gelesen und nur in die Mail
+    // übernommen – die Zeile in der Warteschlange trägt kein Konto mehr
+    // (`user_id` leer) und wird nach dem Versand geleert wie jede andere.
+    //
+    // Kein zusätzlicher Bestätigungslink VOR dem Löschen: Das Passwort ist
+    // schon die Bestätigung, und ein Mail-Schritt sperrte gerade die aus, die
+    // keinen Zugriff mehr auf ihr Postfach haben – Art. 17 DSGVO darf nicht
+    // an einem Postfach hängen. Die Mail danach deckt den Missbrauchsfall ab.
+    let abschied = {
+        let mut conn = state.pool.acquire().await?;
+        match crate::mail::arten::empfaenger(&mut conn, &[user.id()]).await?.pop() {
+            Some(ziel) => {
+                let zeit = crate::mail::arten::ortszeit(
+                    &mut conn,
+                    chrono::Utc::now(),
+                    ziel.zeitzone(),
+                    true,
+                )
+                .await?;
+                Some((ziel.email, ziel.name, zeit))
+            }
+            None => None,
+        }
+    };
+
     crate::services::conversations::konto_loeschen(&state, user.id()).await?;
+
+    if let Some((adresse, name, zeit)) = abschied {
+        let eingereiht: AppResult<()> = async {
+            let mut tx = state.pool.begin().await?;
+            crate::mail::einreihen(
+                &mut tx,
+                &state.config.mail,
+                crate::mail::NeueMail {
+                    user_id: None,
+                    an: &adresse,
+                    vorlage: "konto_geloescht",
+                    werte: json!({ "name": name, "zeit": zeit }),
+                    token_id: None,
+                    anhaenge: Vec::new(),
+                },
+            )
+            .await?;
+            tx.commit().await?;
+            Ok(())
+        }
+        .await;
+        if let Err(fehler) = eingereiht {
+            tracing::warn!(%fehler, "Löschbestätigung nicht eingereiht");
+        }
+    }
 
     tracing::info!(user = %user.id(), "Konto auf eigenen Wunsch geloescht");
     Ok(StatusCode::NO_CONTENT)
@@ -395,10 +553,19 @@ async fn update_me(
             if let Some(privat) = patch.get("privacy") {
                 privatsphaere_pruefen(privat)?;
             }
+            // Die Mail-Einstellungen liest der Server in Diensten; ein falscher
+            // Typ darf dort nicht still als „aus“ oder als Fehler enden.
+            if let Some(mail) = patch.get("mail") {
+                mail_einstellungen_pruefen(&state, mail).await?;
+            }
             let mut merged = merge_settings(&current.settings);
             if let (Some(target), Some(source)) = (merged.as_object_mut(), patch.as_object()) {
                 for (key, value) in source {
-                    if key == "notifications" || key == "modules" || key == "privacy" {
+                    if key == "notifications"
+                        || key == "modules"
+                        || key == "privacy"
+                        || key == "mail"
+                    {
                         if let (Some(existing), Some(incoming)) = (
                             target.get_mut(key).and_then(Value::as_object_mut),
                             value.as_object(),
@@ -505,6 +672,56 @@ fn geburtstag_gueltig(tag: &str) -> bool {
         (Ok(m), Ok(t)) => chrono::NaiveDate::from_ymd_opt(2024, m, t).is_some(),
         _ => false,
     }
+}
+
+/// Prüft `settings.mail` (Einstellungen → E-Mails). Unbekannte Schlüssel
+/// werden abgewiesen statt mitgeschleppt: Ein Tippfehler im Client soll
+/// auffallen, nicht eine Mail-Art heimlich eingeschaltet lassen.
+async fn mail_einstellungen_pruefen(state: &AppState, mail: &Value) -> AppResult<()> {
+    let fehler = |text: &str| AppError::validation(vec![("settings.mail", text.to_string())]);
+    let Some(karte) = mail.as_object() else {
+        return Err(fehler("muss ein Objekt sein"));
+    };
+    for (schluessel, wert) in karte {
+        match schluessel.as_str() {
+            "erinnerungen" | "zusammenfassung" | "zusammenfassungNurAnzahl" | "ausgaben"
+            | "verwaltung" | "bots" => {
+                if !wert.is_boolean() {
+                    return Err(fehler("Schalter müssen wahr oder falsch sein"));
+                }
+            }
+            "termine" => {
+                if !matches!(wert.as_str(), Some("aus" | "immer" | "selten")) {
+                    return Err(fehler("termine: aus, immer oder selten"));
+                }
+            }
+            "zusammenfassungTag" => {
+                if !wert.as_i64().is_some_and(|t| (1..=7).contains(&t)) {
+                    return Err(fehler("zusammenfassungTag: 1 (Montag) bis 7 (Sonntag)"));
+                }
+            }
+            "zusammenfassungStunde" => {
+                if !wert.as_i64().is_some_and(|t| (0..=23).contains(&t)) {
+                    return Err(fehler("zusammenfassungStunde: 0 bis 23"));
+                }
+            }
+            "zeitzone" => {
+                let zone = wert.as_str().unwrap_or("");
+                let bekannt: bool = zone.len() <= 64
+                    && sqlx::query_scalar(
+                        "select exists (select 1 from pg_timezone_names where name = $1)",
+                    )
+                    .bind(zone)
+                    .fetch_one(&state.pool)
+                    .await?;
+                if !bekannt {
+                    return Err(fehler("unbekannte Zeitzone"));
+                }
+            }
+            _ => return Err(fehler("unbekannte Einstellung")),
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

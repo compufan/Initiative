@@ -79,6 +79,21 @@ impl Probe {
     /// Mails an diese Adresse nach einem Durchgang des Versanddienstes.
     async fn mails(&self, an: &str) -> Vec<SenkenMail> {
         mail::dienst::durchgang(&self.state).await.unwrap();
+        // Ein paralleler Test kann die Zeile gerade selbst beansprucht haben
+        // (gleiche Datenbank, gleiche Senke): warten, bis nichts mehr „sendet“.
+        for _ in 0..50 {
+            let sendet: i64 = sqlx::query_scalar(
+                "select count(*) from mail_ausgang where status = 'sendet' and empfaenger = $1",
+            )
+            .bind(an.trim().to_lowercase())
+            .fetch_one(&self.state.pool)
+            .await
+            .unwrap();
+            if sendet == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
         mail::senke_abholen(an)
     }
 

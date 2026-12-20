@@ -39,6 +39,26 @@ set -a
 . ./.env
 set +a
 
+# Fehlschlag an die App melden: Die Admins bekommen eine Mail (gedrosselt,
+# höchstens alle sechs Stunden je Art). Braucht BETRIEB_GEHEIMNIS und DOMAIN
+# aus der .env; über Caddy auf diesem Host (--resolve), damit es auch ohne
+# funktionierendes DNS geht. Scheitert die Meldung, bleibt es beim Exit-Code.
+betrieb_melden() { # $1 Art (backup|auswaerts|kalt-sicherung), $2 Hinweis
+	[ -n "${BETRIEB_GEHEIMNIS:-}" ] && [ -n "${DOMAIN:-}" ] || return 0
+	local hinweis
+	hinweis="$(printf '%s' "${2:-}" | tr -d '"\\' | cut -c1-200)"
+	curl -fsS -m 15 --resolve "${DOMAIN}:443:127.0.0.1" \
+		-X POST "https://${DOMAIN}/api/v1/betrieb/meldung" \
+		-H "Authorization: Bearer ${BETRIEB_GEHEIMNIS}" \
+		-H 'Content-Type: application/json' \
+		--data "{\"art\":\"$1\",\"hinweis\":\"${hinweis}\"}" >/dev/null 2>&1 || true
+}
+
+# Welche Sicherung gerade läuft – für die Meldung bei einem Fehler.
+ART=backup
+[ "${1:-}" = "--auswaerts" ] && ART=auswaerts
+trap 'betrieb_melden "$ART" "Exit $? in Zeile $LINENO"' ERR
+
 ZIEL=/var/backups/initiative
 mkdir -p "$ZIEL"
 # Auch der Ordner selbst geht niemanden etwas an.
@@ -91,6 +111,8 @@ fi
 # Fehler dort darf die wichtigeren Sicherungen nicht verhindern, soll aber
 # laut sein (set -e: kein Healthcheck-Ping, Exit-Code ungleich 0).
 if [ -n "${KALT_SICHERUNG_ZIEL:-}" ] && { [ "${1:-}" = "--kalt" ] || [ "${1:-}" = "--auswaerts" ]; }; then
+	# Meldet einen Fehler selbst; dieselbe Art hier hält die Drossel dicht.
+	ART=kalt-sicherung
 	"$(dirname "$(readlink -f "$0")")/kalt-sicherung.sh"
 fi
 

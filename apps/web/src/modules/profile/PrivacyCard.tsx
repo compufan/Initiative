@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { herunterladen } from '../../lib/herunterladen.js';
 import { Sheet } from '../../components/Sheet.js';
 import { api, API_BASE } from '../../lib/api.js';
+import { mailApi } from '../../lib/mailApi.js';
 import { castErlaubt, castErlauben, castGrund } from '../fernseher/cast.js';
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
@@ -17,6 +18,27 @@ import { Toggle } from './Toggle.js';
 export function PrivacyCard() {
   const [laedt, setLaedt] = useState(false);
   const [loeschen, setLoeschen] = useState(false);
+  const [perMail, setPerMail] = useState<'bereit' | 'laeuft' | 'angefordert'>('bereit');
+  const bestaetigt = useSession((state) =>
+    Boolean(state.user?.email && state.user?.emailBestaetigt),
+  );
+
+  /*
+   * Der Export per Link: Er wird im Hintergrund erstellt, der Link kommt per
+   * Mail, gilt 24 Stunden und nur einmal – und nur angemeldet. Gut für
+   * grosse Konten und fürs Abrufen am Rechner statt am Telefon.
+   */
+  async function perMailAnfordern() {
+    setPerMail('laeuft');
+    try {
+      const antwort = await mailApi.exportAnfordern();
+      toast(antwort.hinweis, 'success');
+      setPerMail('angefordert');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Anfordern fehlgeschlagen', 'error');
+      setPerMail('bereit');
+    }
+  }
 
   async function exportieren() {
     setLaedt(true);
@@ -68,6 +90,21 @@ export function PrivacyCard() {
       >
         {laedt ? 'Wird zusammengestellt …' : 'Meine Daten herunterladen'}
       </button>
+
+      {bestaetigt && (
+        <button
+          type="button"
+          className="btn btn-block"
+          disabled={perMail !== 'bereit'}
+          onClick={() => void perMailAnfordern()}
+        >
+          {perMail === 'angefordert'
+            ? 'Link ist unterwegs – sieh in dein Postfach'
+            : perMail === 'laeuft'
+              ? 'Wird angefordert …'
+              : 'Download-Link per E-Mail schicken'}
+        </button>
+      )}
 
       <button type="button" className="btn btn-block btn-danger" onClick={() => setLoeschen(true)}>
         Konto löschen

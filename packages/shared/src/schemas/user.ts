@@ -61,7 +61,70 @@ export interface UserSettings {
    * Blase und in der Mitteilung. Nur die eigene Anzeige.
    */
   botHinweis?: boolean;
+  /** Einstellungen → E-Mails. Sicherheitshinweise stehen nicht hier: Sie sind nicht abschaltbar. */
+  mail?: MailEinstellungen;
 }
+
+/** Wann Termin-Einladungen per E-Mail kommen. */
+export type TerminMail = 'aus' | 'immer' | 'selten';
+export const TERMIN_MAIL = ['aus', 'immer', 'selten'] as const;
+
+/**
+ * Welche Mails ausser Sicherheitshinweisen kommen. Alles beginnt aus, ausser
+ * Verwaltungsmails (nur Admins) und Bot-Mails (bewusst im Chat eingerichtet).
+ * Nur an eine bestätigte Adresse.
+ */
+export interface MailEinstellungen {
+  /** Einladung mit .ics; `selten`: nur, wenn ich seit 7 Tagen nicht in der App war. */
+  termine: TerminMail;
+  /** Erinnerung vor Terminen zusätzlich per Mail. */
+  erinnerungen: boolean;
+  /** Wöchentliche Zusammenfassung ungelesener Nachrichten. */
+  zusammenfassung: boolean;
+  /** 1 = Montag … 7 = Sonntag. */
+  zusammenfassungTag: number;
+  /** Stunde in der eigenen Zeitzone, 0–23. */
+  zusammenfassungStunde: number;
+  /** Nur Anzahlen, keine Vorschau. */
+  zusammenfassungNurAnzahl: boolean;
+  /** Abrechnung offener Beträge zum Monatsende. */
+  ausgaben: boolean;
+  /** Nur für Admins: Meldungen, Beitrittsanfragen, Betrieb. */
+  verwaltung: boolean;
+  /** Bot-Aktion „E-Mail senden“. */
+  bots?: boolean;
+  /** IANA-Zeitzone für Uhrzeiten in Mails, z. B. `Europe/Berlin`. */
+  zeitzone: string;
+}
+
+export const DEFAULT_MAIL_EINSTELLUNGEN: MailEinstellungen = {
+  termine: 'aus',
+  erinnerungen: false,
+  zusammenfassung: false,
+  zusammenfassungTag: 1,
+  zusammenfassungStunde: 18,
+  zusammenfassungNurAnzahl: false,
+  ausgaben: false,
+  verwaltung: true,
+  bots: true,
+  zeitzone: 'Europe/Berlin',
+};
+
+export const mailEinstellungenSchema = z
+  .object({
+    termine: z.enum(TERMIN_MAIL),
+    erinnerungen: z.boolean(),
+    zusammenfassung: z.boolean(),
+    zusammenfassungTag: z.number().int().min(1).max(7),
+    zusammenfassungStunde: z.number().int().min(0).max(23),
+    zusammenfassungNurAnzahl: z.boolean(),
+    ausgaben: z.boolean(),
+    verwaltung: z.boolean(),
+    bots: z.boolean(),
+    zeitzone: z.string().min(1).max(64),
+  })
+  .partial()
+  .strict();
 
 /**
  * Wem etwas gezeigt wird. „kontakte" heisst: wer mit mir mindestens einen
@@ -113,6 +176,7 @@ export const userSettingsSchema = z.object({
   privacy: privacySettingsSchema.optional(),
   linkVorschauen: z.boolean().optional(),
   botHinweis: z.boolean().optional(),
+  mail: mailEinstellungenSchema.optional(),
 });
 
 export const updateProfileSchema = z.object({

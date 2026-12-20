@@ -279,6 +279,8 @@ immer hinter einem NAT liegt – gehört ein TURN-Server dazu, siehe
 | `REGISTRIERUNG_MAIL_PFLICHT` | an in Produktion mit Brevo, sonst aus | Ob die Registrierung eine E-Mail-Adresse verlangt. Aus in Entwicklung/Tests, damit die vielen Testabläufe über `POST /auth/register` ohne Adresse weiterlaufen; die Oberfläche fragt die Adresse immer ab und markiert sie nach `GET /api/v1/auth/registrierung` als Pflicht. Bestandskonten ohne Adresse werden nur bei Pflicht gefragt. |
 | `MAIL_DIENST_ANGABE` | „Brevo (Sendinblue SAS, Paris, Frankreich)“ | Text zum Auftragsverarbeiter in der Datenschutzerklärung. Beispielwerte mit `<…>` gelten als nicht gesetzt. |
 | `BREVO_API_URL` | `https://api.brevo.com/v3/smtp/email` | Nur für Tests (lokale Nachahmung). |
+| `BETRIEB_GEHEIMNIS` | leer (aus) | Geheimnis (≥ 24 Zeichen) für `POST /api/v1/betrieb/meldung`: `backup.sh` und `kalt-sicherung.sh` melden damit einen Fehlschlag, die Admins bekommen eine Mail. Leer: Endpunkt antwortet 404. Erzeugen: `openssl rand -hex 24`. |
+| `PLATTE_WARNUNG_PROZENT` | `90` | Ab dieser Belegung (Upload-Platte bzw. `UPLOAD_TEILE_DIR`) „Platte fast voll“ an die Admins, höchstens einmal am Tag. Erlaubt 50–99. |
 
 ### Impressum und Datenschutzerklärung
 
@@ -1550,6 +1552,34 @@ E-Mails hat: **Notfall-Code** vom Admin (Verwaltung → Mitglieder →
 „Notfall-Code“) nur nach persönlicher Identitätsprüfung, mit Häkchen und
 Begründung; protokolliert in `passwort_code_protokoll`, das Mitglied bekommt
 eine Benachrichtigungsmail.
+
+**Weitere Mail-Arten** (Sicherheitshinweise, Termine mit `.ics`, Erinnerung,
+Wochen-Zusammenfassung, Ausgaben, Verwaltung, Datenexport, Löschbestätigung)
+brauchen nichts weiter als den Versand oben; was jedes Mitglied bekommt,
+stellt es selbst unter *Einstellungen → E-Mails* ein (siehe
+[FEATURES.md](FEATURES.md#e-mails)). Für Verwaltungsmails braucht der Admin
+eine bestätigte Adresse. Zwei Einstellungen für den Betrieb:
+
+```bash
+cd /opt/initiative
+# Geheimnis für die Fehlermeldung der Sicherungsskripte
+echo "BETRIEB_GEHEIMNIS=$(openssl rand -hex 24)" >> .env
+# Warnschwelle der Platte (Vorgabe 90)
+echo "PLATTE_WARNUNG_PROZENT=90" >> .env
+docker compose up -d --force-recreate api
+# Probe: muss {"gemeldet":N} liefern und den Admins eine Mail schicken
+set -a; . ./.env; set +a
+curl -sS --resolve "$DOMAIN:443:127.0.0.1" -X POST "https://$DOMAIN/api/v1/betrieb/meldung" \
+  -H "Authorization: Bearer $BETRIEB_GEHEIMNIS" -H 'Content-Type: application/json' \
+  --data '{"art":"backup","hinweis":"Probe"}'
+```
+
+`backup.sh` und `kalt-sicherung.sh` rufen den Endpunkt bei einem Fehler selbst
+auf (Trap auf `ERR`, über Caddy auf `127.0.0.1`); ohne `BETRIEB_GEHEIMNIS`
+oder `DOMAIN` tun sie nichts zusätzlich. Gedrosselt wird in der Datenbank
+(`mail_drossel`): je Art höchstens alle 6 Stunden – nach der Probe kommt die
+nächste echte `backup`-Meldung also frühestens 6 h später (zurücksetzen:
+`docker compose exec -T postgres psql -U initiative -c "delete from mail_drossel"`).
 
 **Warteschlange ansehen:**
 `docker compose exec db psql -U initiative -c "select status, vorlage, versuche, fehler, created_at from mail_ausgang order by created_at desc limit 20"`.

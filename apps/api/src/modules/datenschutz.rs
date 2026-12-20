@@ -449,7 +449,28 @@ fn datenschutz_seite(lage: &Lage) -> String {
          ein Prüfwert davon; der Link selbst entsteht erst beim Versenden und steht in keiner \
          Tabelle. Jede Mail wartet bis zum Versand in einer Warteschlange auf unserem Server; \
          danach bleiben dort nur Empfänger, Art und Zustellstatus, 30 Tage lang, damit wir \
-         Zustellprobleme erkennen und niemanden mit Mails überschütten.</p>\n\n"
+         Zustellprobleme erkennen und niemanden mit Mails überschütten.</p>\n         <p><strong>Welche Mails es gibt und was du einstellen kannst</strong> (Einstellungen → \
+         E-Mails; Mails gehen nur an eine <em>bestätigte</em> Adresse):</p>\n<ul>\n         <li><strong>Sicherheitshinweise</strong> – neue Anmeldung auf einem bisher unbekannten \
+         Gerät, Passwort oder Adresse geändert, Passkey hinzugefügt oder entfernt. Immer an, \
+         nicht abschaltbar: Sie schützen dein Konto (Art. 6 Abs. 1 lit. b und Art. 32 DSGVO). \
+         Ein „Gerät“ ist dabei nur die grobe Angabe Browser und System (etwa „Firefox auf \
+         Linux“), gespeichert mit erstem und letztem Auftreten, bis du dein Konto löschst – \
+         keine IP-Adresse, kein Standort, kein Geräte-Fingerabdruck.</li>\n         <li><strong>Termine</strong> – Einladung mit Kalenderdatei (.ics), Änderung und Absage, \
+         wahlweise immer oder nur, wenn du seit 7 Tagen nicht in der App warst; dazu auf Wunsch \
+         die Erinnerung vor dem Termin. Vorgabe: aus.</li>\n         <li><strong>Wöchentliche Zusammenfassung</strong> ungelesener Nachrichten zur gewählten \
+         Zeit – nur wenn es Ungelesenes gibt, ohne stummgeschaltete oder geleerte Chats und ohne \
+         selbstlöschende oder einmal ansehbare Nachrichten; mit Textvorschau nur, wenn du \
+         Vorschauen auch in Mitteilungen erlaubst, sonst nur Anzahlen. Vorgabe: aus.</li>\n         <li><strong>Ausgaben</strong> – am Monatsersten die offenen Beträge je Chat. Vorgabe: aus.</li>\n         <li><strong>Verwaltung</strong> (nur Admins) – neue Meldung (ohne Inhalt), \
+         Beitrittsanfrage, Platte fast voll, gescheiterte Sicherung, Storage Box nicht \
+         erreichbar. Abschaltbar.</li>\n         <li><strong>Konto</strong> – der Link zu deinem Datenexport (24 Stunden, einmal, nur \
+         angemeldet abrufbar; der Export liegt bis dahin in unserer \
+         Datenbank und wird nach dem Abruf oder spätestens nach 24 Stunden gelöscht) und nach \
+         dem Löschen deines Kontos eine letzte Bestätigung an die zuletzt bestätigte Adresse; \
+         danach speichern wir die Adresse nicht weiter.</li>\n</ul>\n         <p>Rechtsgrundlage für Termine, Zusammenfassung, Ausgaben und Bot-Mails ist deine \
+         Einwilligung durch das Einschalten (Art. 6 Abs. 1 lit. a DSGVO), jederzeit widerrufbar \
+         über denselben Schalter oder den Link in jeder Mail; für Verwaltungsmails das \
+         berechtigte Interesse am sicheren Betrieb (Art. 6 Abs. 1 lit. f DSGVO); für Export und \
+         Löschbestätigung deine Rechte aus Art. 15, 17 und 20 DSGVO (Art. 6 Abs. 1 lit. c).</p>\n\n"
     );
     let turn = if lage.turn {
         "Kommt keine direkte Verbindung zustande (etwa hinter strengen Firmen- oder \
@@ -1143,6 +1164,8 @@ mod tests {
     fn email_und_notfallweg_stehen_drin_und_brevo_nur_mit_versand() {
         let ohne = datenschutz_seite(&lage());
         assert!(ohne.contains("<h2>E-Mails</h2>"));
+        assert!(ohne.contains("Sicherheitshinweise</strong>"));
+        assert!(ohne.contains("Art. 6 Abs. 1 lit. a DSGVO"));
         assert!(ohne.contains("Art. 32 DSGVO"));
         assert!(!ohne.contains("fragen wir nicht ab"));
         assert!(!ohne.contains("Brevo"));

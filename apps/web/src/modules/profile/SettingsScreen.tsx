@@ -4,6 +4,7 @@ import { Screen } from '../../components/Screen.js';
 import { AboutCard } from './AboutCard.js';
 import { AccountCard } from './AccountCard.js';
 import { EmailCard } from './EmailCard.js';
+import { EmailEinstellungenCard } from './EmailEinstellungenCard.js';
 import { PrivacyCard } from './PrivacyCard.js';
 import { PrivatsphaereCard } from './PrivatsphaereCard.js';
 import { GeraeteCard } from './GeraeteCard.js';
@@ -48,6 +49,7 @@ export function SettingsScreen() {
       <TiefeCard />
       <PaymentProfileCard />
       <EmailCard />
+      <EmailEinstellungenCard />
       <PasskeyCard />
       <AdminCard />
       <PrivatsphaereCard />

@@ -162,6 +162,83 @@ pub fn build_calendar(events: &[IcsEvent], calendar: &IcsCalendar) -> String {
     format!("{}\r\n", folded.join("\r\n"))
 }
 
+/// Ob eine Einladung per Mail einen Termin anlegt/aktualisiert oder absagt
+/// (iTIP, RFC 5546).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Methode {
+    /// `METHOD:REQUEST` – Einladung und jede Änderung (höhere `SEQUENCE`).
+    Anfrage,
+    /// `METHOD:CANCEL` – Absage, Löschen, Ausladen.
+    Absage,
+}
+
+/// Parameterwert für `CN=`: in Anführungszeichen, die selbst nicht vorkommen
+/// dürfen (RFC 5545, 3.2) – ebenso wenig Zeilenumbrüche.
+fn cn(name: &str) -> String {
+    name.chars()
+        .filter(|z| *z != '"' && !z.is_control())
+        .collect()
+}
+
+/// Eine Einladung als eigene Kalenderdatei für den Mail-Anhang.
+///
+/// Dieselbe `UID` wie im Abo und beim Einzel-Download: Kalender-Apps führen so
+/// EINEN Eintrag nach, egal auf welchem Weg er kam. `sequenz` muss mit jeder
+/// Änderung wachsen (siehe `services::termin_mail`), sonst verwerfen
+/// Outlook und Apple die Aktualisierung als veraltet. `ORGANIZER` verlangt
+/// iTIP für `REQUEST`; dort steht der Name des Erstellers mit der
+/// Absenderadresse der App – seine eigene Adresse geben wir nicht heraus.
+pub fn build_einladung(
+    event: &IcsEvent,
+    domain: &str,
+    methode: Methode,
+    sequenz: i64,
+    organisator: (&str, &str),
+    teilnehmer: (&str, &str),
+) -> String {
+    let mut zeilen = vec![
+        "BEGIN:VCALENDAR".to_string(),
+        "VERSION:2.0".to_string(),
+        "PRODID:-//Initiative//Kalender//DE".to_string(),
+        "CALSCALE:GREGORIAN".to_string(),
+        format!(
+            "METHOD:{}",
+            match methode {
+                Methode::Anfrage => "REQUEST",
+                Methode::Absage => "CANCEL",
+            }
+        ),
+    ];
+    let mut termin = Vec::new();
+    event_lines(event, domain, &mut termin);
+    // Nach `DTSTAMP` (dritte Zeile) einfügen: SEQUENCE, ORGANIZER, ATTENDEE.
+    let zusatz = [
+        format!("SEQUENCE:{}", sequenz.max(0)),
+        format!(
+            "ORGANIZER;CN=\"{}\":mailto:{}",
+            cn(organisator.0),
+            organisator.1
+        ),
+        format!(
+            "ATTENDEE;CN=\"{}\";ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:{}",
+            cn(teilnehmer.0),
+            teilnehmer.1
+        ),
+    ];
+    let einfuegen_bei = termin.len().min(3);
+    for (versatz, zeile) in zusatz.into_iter().enumerate() {
+        termin.insert(einfuegen_bei + versatz, zeile);
+    }
+    if methode == Methode::Absage && !event.abgesagt {
+        let ende = termin.len() - 1;
+        termin.insert(ende, "STATUS:CANCELLED".to_string());
+    }
+    zeilen.extend(termin);
+    zeilen.push("END:VCALENDAR".to_string());
+    let gefaltet: Vec<String> = zeilen.iter().map(|zeile| fold(zeile)).collect();
+    format!("{}\r\n", gefaltet.join("\r\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -296,5 +373,38 @@ mod tests {
         // Dieselbe Kennung: So führen Kalender-Apps den Termin nach, statt einen
         // zweiten anzulegen.
         assert!(ics.contains("UID:01234567-89ab-7def-8000-000000000000@example.com"));
+    }
+
+    #[test]
+    fn einladung_traegt_methode_sequenz_und_beteiligte() {
+        let ics = build_einladung(
+            &sample(),
+            "example.com",
+            Methode::Anfrage,
+            7,
+            ("Tim \"K\"", "app@example.com"),
+            ("Anna", "anna@example.com"),
+        );
+        // Gefaltete Zeilen (RFC 5545, 3.1) für den Vergleich wieder entfalten.
+        let ics = ics.replace("\r\n ", "");
+        assert!(ics.contains("METHOD:REQUEST\r\n"));
+        assert!(ics.contains("SEQUENCE:7\r\n"));
+        assert!(ics.contains("ORGANIZER;CN=\"Tim K\":mailto:app@example.com"));
+        assert!(ics.contains("mailto:anna@example.com"));
+        assert!(ics.contains("UID:01234567-89ab-7def-8000-000000000000@example.com"));
+        assert!(!ics.contains("STATUS:CANCELLED"));
+        let absage = build_einladung(
+            &sample(),
+            "example.com",
+            Methode::Absage,
+            8,
+            ("Tim", "app@example.com"),
+            ("Anna", "anna@example.com"),
+        );
+        assert!(absage.contains("METHOD:CANCEL\r\n"));
+        assert!(absage.contains("STATUS:CANCELLED\r\nEND:VEVENT"));
+        for zeile in absage.split("\r\n") {
+            assert!(zeile.len() <= 75, "{zeile}");
+        }
     }
 }

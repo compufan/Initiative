@@ -220,6 +220,8 @@ pub async fn durchgang(state: &AppState, jetzt: DateTime<Utc>) -> Bilanz {
         }
     }
     benachrichtige_vorab(state, &erinnert).await;
+    // Zusätzlich per Mail für alle, die es eingestellt haben.
+    super::termin_mail::erinnerungen(state, &erinnert).await;
     bilanz
 }
 

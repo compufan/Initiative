@@ -174,6 +174,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     initiative_api::services::anrufe::starten(state.clone());
     // Mails aus der Warteschlange (`mail_ausgang`) – Brevo oder Senke.
     initiative_api::mail::dienst::starten(state.clone());
+    // Zeitgesteuerte Mails: Zusammenfassung, Monatsabrechnung, Platte,
+    // Datenexport per Link (`services::mail_dienste`).
+    initiative_api::services::mail_dienste::starten(state.clone());
 
     let router = app::build(state.clone());
     let listener = tokio::net::TcpListener::bind(addr).await?;

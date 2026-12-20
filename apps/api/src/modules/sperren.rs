@@ -200,6 +200,7 @@ async fn melden(
         }
         crate::services::users::load_user(&state.pool, ziel).await?;
     }
+    let mut tx = state.pool.begin().await?;
     sqlx::query(
         "insert into reports (id, reporter_id, target_user_id, message_id, conversation_id,
                               grund, freitext, nachricht_auszug)
@@ -213,8 +214,25 @@ async fn melden(
     .bind(&input.grund)
     .bind(&freitext)
     .bind(&auszug)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
+    // Die Admins erfahren es per Mail – nur der Grund, nie der Inhalt. In
+    // derselben Transaktion: keine Mail zu einer Meldung, die es nicht gibt.
+    for admin in crate::mail::arten::admins(&mut tx).await? {
+        if admin.user_id == user.id() {
+            continue;
+        }
+        crate::mail::arten::an(
+            &mut tx,
+            &state.config.mail,
+            &admin,
+            "verwaltung_meldung",
+            serde_json::json!({ "grund": input.grund, "pfad": "/verwaltung" }),
+            None,
+        )
+        .await?;
+    }
+    tx.commit().await?;
     Ok(StatusCode::CREATED)
 }
 

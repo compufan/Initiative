@@ -40,6 +40,24 @@ pub fn merge_settings(stored: &Value) -> Value {
         // und in der Mitteilung. Nur die eigene Anzeige; abschaltbar.
         "botHinweis": true,
         "modules": {},
+        // Welche Mails ausser Sicherheitshinweisen kommen (Einstellungen →
+        // E-Mails). Alles Abschaltbare beginnt aus – ausser der Verwaltung,
+        // die nur Admins betrifft und dort gewollt ist. Sicherheitshinweise
+        // stehen bewusst nicht hier: Sie lassen sich nicht abschalten.
+        "mail": {
+            "termine": "aus",
+            "erinnerungen": false,
+            "zusammenfassung": false,
+            "zusammenfassungTag": 1,
+            "zusammenfassungStunde": 18,
+            "zusammenfassungNurAnzahl": false,
+            "ausgaben": false,
+            "verwaltung": true,
+            // Bot-Aktion „E-Mail senden“: an, weil der Chat sie bewusst
+            // eingerichtet hat; abschaltbar in Einstellungen → E-Mails.
+            "bots": true,
+            "zeitzone": crate::mail::arten::ZEITZONE_VORGABE
+        },
         // Wer was von mir sieht. Voreinstellung: alles offen wie bisher – wer
         // nie etwas eingestellt hat, soll nicht ploetzlich unsichtbar werden.
         "privacy": {
@@ -52,7 +70,7 @@ pub fn merge_settings(stored: &Value) -> Value {
     let mut merged = defaults;
     if let (Some(target), Some(source)) = (merged.as_object_mut(), stored.as_object()) {
         for (key, value) in source {
-            if key == "notifications" || key == "privacy" {
+            if key == "notifications" || key == "privacy" || key == "mail" {
                 if let (Some(existing), Some(incoming)) = (
                     target.get_mut(key.as_str()).and_then(Value::as_object_mut),
                     value.as_object(),

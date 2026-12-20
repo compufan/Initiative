@@ -45,7 +45,7 @@ use crate::services::polls::{
     best_option, broadcast_poll, create_poll, load_poll_dto, place_poll, require_poll, NewPoll,
     NewPollOption,
 };
-use crate::services::vorab;
+use crate::services::{termin_mail, vorab};
 use crate::state::AppState;
 use crate::validate::{clean, Validator};
 
@@ -731,6 +731,49 @@ async fn update(
     } else {
         None
     };
+    // Termin-Mails in derselben Transaktion (Atomarität): Einladung für neu
+    // Eingeladene, Absage für Ausgeladene, Änderung/Absage für den Rest.
+    {
+        let hinzu: &[Uuid] = geaendert.as_ref().map(|g| g.hinzu.as_slice()).unwrap_or(&[]);
+        let entfernt: &[Uuid] = geaendert.as_ref().map(|g| g.entfernt.as_slice()).unwrap_or(&[]);
+        termin_mail::einreihen(&mut tx, &state, id, termin_mail::Anlass::Einladung, hinzu).await?;
+        termin_mail::einreihen(
+            &mut tx,
+            &state,
+            id,
+            termin_mail::Anlass::Absage(" – du bist nicht mehr eingeladen"),
+            entfernt,
+        )
+        .await?;
+        let abgesagt = neuer_status.as_deref() == Some("cancelled");
+        if abgesagt || aenderung.is_some() || wieder_aufgenommen {
+            let uebrige: Vec<Uuid> = sqlx::query_scalar(
+                "select user_id from event_attendees
+                  where event_id = $1 and status <> 'no' and user_id <> $2",
+            )
+            .bind(id)
+            .bind(user.id())
+            .fetch_all(&mut *tx)
+            .await?;
+            let uebrige: Vec<Uuid> =
+                uebrige.into_iter().filter(|p| !hinzu.contains(p)).collect();
+            // Wer an Uhrzeit und Ort feilt, schickt nicht bei jedem Tippfehler
+            // eine Mail – dieselbe Bremse wie beim Push, eigener Zähler.
+            let anlass = if abgesagt {
+                Some(termin_mail::Anlass::Absage(""))
+            } else if state.drossel.erlaubt(
+                &format!("termin-mail:{id}"),
+                regeln::TERMIN_AENDERUNG_PUSH,
+            ) {
+                Some(termin_mail::Anlass::Aenderung)
+            } else {
+                None
+            };
+            if let Some(anlass) = anlass {
+                termin_mail::einreihen(&mut tx, &state, id, anlass, &uebrige).await?;
+            }
+        }
+    }
     tx.commit().await?;
 
     einladen::karten_melden(&state, vorab_karten).await;
@@ -970,6 +1013,14 @@ async fn ausladen(
         ..Einladungswunsch::unveraendert()
     };
     let geaendert = einladen::aendern_vorbereiten(&state, &mut tx, &alt, &wunsch).await?;
+    termin_mail::einreihen(
+        &mut tx,
+        &state,
+        id,
+        termin_mail::Anlass::Absage(" – du bist nicht mehr eingeladen"),
+        &geaendert.entfernt,
+    )
+    .await?;
     tx.commit().await?;
 
     let (dto, zustellung) =
@@ -2286,6 +2337,16 @@ async fn confirm_event(
     .bind(input.close_poll)
     .execute(&mut *tx)
     .await?;
+    // Jetzt steht der Zeitpunkt fest: Wer Termin-Mails will, bekommt die
+    // Einladung mit Kalenderdatei.
+    let eingeladene: Vec<Uuid> = sqlx::query_scalar(
+        "select user_id from event_attendees where event_id = $1 and status <> 'no'",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
+    termin_mail::einreihen(&mut tx, &state, id, termin_mail::Anlass::Einladung, &eingeladene)
+        .await?;
     tx.commit().await?;
 
     let poll_dto = load_poll_dto(&state, poll_id, user.id()).await?;
