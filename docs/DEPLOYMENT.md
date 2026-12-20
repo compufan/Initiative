@@ -1532,9 +1532,9 @@ Abhängigkeit). Kostenlos sind 300 Mails am Tag.
    Der Schlüssel wird nur einmal angezeigt.
 5. **Auftragsverarbeitung:** Brevos AV-Vertrag (DPA) ist Teil der AGB; die
    Anschrift von dort als `MAIL_DIENST_ANGABE` eintragen.
-6. Auf dem Server in `deploy/vps/.env`:
+6. Auf dem Server in `/opt/initiative/.env`:
    ```bash
-   nano /opt/initiative/deploy/vps/.env   # Pfad deiner Installation
+   cd /opt/initiative && nano .env
    # BREVO_API_KEY=xkeysib-…
    # MAIL_ABSENDER=keine-antwort@beispiel.de
    # MAIL_DIENST_ANGABE="Brevo (Sendinblue SAS, <Anschrift aus dem DPA>, Frankreich)"
@@ -1582,7 +1582,7 @@ nächste echte `backup`-Meldung also frühestens 6 h später (zurücksetzen:
 `docker compose exec -T postgres psql -U initiative -c "delete from mail_drossel"`).
 
 **Warteschlange ansehen:**
-`docker compose exec db psql -U initiative -c "select status, vorlage, versuche, fehler, created_at from mail_ausgang order by created_at desc limit 20"`.
+`docker compose exec postgres psql -U initiative -c "select status, vorlage, versuche, fehler, created_at from mail_ausgang order by created_at desc limit 20"`.
 `fehlgeschlagen` mit `http_401` heisst: Schlüssel falsch; `http_400`: Absender
 oder Adresse ungültig.
 
