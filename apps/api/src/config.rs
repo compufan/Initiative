@@ -480,6 +480,14 @@ fn mail_einstellungen(
             "MAIL_MODUS=senke ist in Produktion nicht erlaubt",
         ));
     }
+    if api_key
+        .as_deref()
+        .is_some_and(|k| k.starts_with("xsmtpsib-"))
+    {
+        return Err(AppError::config(
+            "BREVO_API_KEY ist ein SMTP-Schlüssel (xsmtpsib-…). Gebraucht wird ein API-Schlüssel (xkeysib-…) aus Brevo → SMTP & API → API Keys",
+        ));
+    }
     let absender = var("MAIL_ABSENDER").filter(|wert| !ist_platzhalter(wert));
     if modus == MailModus::Brevo && (api_key.is_none() || absender.is_none()) {
         return Err(AppError::config(
