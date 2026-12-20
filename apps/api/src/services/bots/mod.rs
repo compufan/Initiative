@@ -55,7 +55,8 @@ use crate::realtime::Event;
 use crate::state::AppState;
 
 use self::regeln::{
-    Aktion, AktionArt, Ausloeser, Bedingung, Bereich, BotRegeln, FilterAktion, ListeTun, Regel,
+    Aktion, AktionArt, Ausloeser, Bedingung, Bereich, BotRegeln, FilterAktion, ListeTun, MailAn,
+    Regel,
 };
 use super::messages::{ausliefern, nachricht_anlegen, Angelegt, NewMessage};
 
@@ -66,6 +67,10 @@ pub const FEHLER_MAX: i32 = 5;
 pub const LAUFZEIT: Duration = Duration::from_secs(15);
 pub const PROTOKOLL_MAX: i64 = 50;
 pub const WERTE_MAX: i64 = 500;
+/// „E-Mail senden“: höchstens so viele Bot-Mails je Bot und Tag …
+pub const MAILS_JE_BOT_TAG: i64 = 10;
+/// … und je Empfänger und Tag (über alle Bots), zusätzlich zur Mail-Bremse.
+pub const MAILS_JE_EMPFAENGER_TAG: i64 = 3;
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct BotRow {
@@ -1733,6 +1738,16 @@ async fn aktion_ausfuehren(
                 lauf.schritte.push(format!("{url} aufgerufen: {status}"));
             }
         }
+        AktionArt::Email {
+            betreff,
+            text,
+            an,
+            mitglieder,
+        } => {
+            let betreff = lauf.rendern(betreff);
+            let text = lauf.rendern(text);
+            mail_senden(lauf, tx, &betreff, &text, *an, mitglieder).await?;
+        }
         AktionArt::Verzweigen {
             bedingung,
             dann,
@@ -1753,6 +1768,130 @@ async fn aktion_ausfuehren(
         }
     }
     Ok(Weiter::Normal)
+}
+
+/// „E-Mail senden“: nur an Mitglieder des Chats mit BESTÄTIGTER Adresse, die
+/// „E-Mails von Bots“ nicht abgeschaltet haben (`settings.mail.bots`,
+/// Standard an), gebremst je Bot und je Empfänger. Eingereiht in der
+/// Transaktion des Laufs – rollt der Lauf zurück, geht auch keine Mail raus.
+async fn mail_senden(
+    lauf: &mut Lauf<'_>,
+    tx: &mut PgConnection,
+    betreff: &str,
+    text: &str,
+    an: MailAn,
+    mitglieder: &[Uuid],
+) -> Result<(), String> {
+    let chat = lauf.bot.conversation_id;
+    let ids: Vec<Uuid> = match an {
+        MailAn::Ausloeser => lauf.ereignis.person.into_iter().collect(),
+        MailAn::Mitglieder => mitglieder.to_vec(),
+        MailAn::Alle => Vec::new(),
+    };
+    if an != MailAn::Alle && ids.is_empty() {
+        lauf.schritte
+            .push("Keine Person zum Anschreiben – keine E-Mail".into());
+        return Ok(());
+    }
+    // WARUM die Mitgliedschaft hier statt beim Speichern: Wer den Chat
+    // verlassen hat, bekommt ab sofort nichts mehr – auch wenn die Regel ihn
+    // noch nennt.
+    let ziele: Vec<(Uuid, String, String)> = sqlx::query_as(
+        "select u.id, u.email, u.display_name from users u
+           join conversation_members m on m.user_id = u.id and m.conversation_id = $1
+          where ($2 or u.id = any($3))
+            and u.email is not null and u.email_bestaetigt_at is not null
+            and coalesce((u.settings -> 'mail' ->> 'bots')::boolean, true)
+          order by u.id
+          limit 200",
+    )
+    .bind(chat)
+    .bind(an == MailAn::Alle)
+    .bind(&ids)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(text_fehler)?;
+    if ziele.is_empty() {
+        lauf.schritte
+            .push("Niemand mit bestätigter Adresse – keine E-Mail".into());
+        return Ok(());
+    }
+    if lauf.modus == Modus::Test {
+        lauf.schritte
+            .push(format!("Würde eine E-Mail an {} Person(en) schicken", ziele.len()));
+        return Ok(());
+    }
+    sqlx::query("delete from bot_mails where created_at < now() - interval '2 days'")
+        .execute(&mut *tx)
+        .await
+        .map_err(text_fehler)?;
+    let mut heute: i64 = sqlx::query_scalar(
+        "select count(*) from bot_mails where bot_id = $1 and created_at > now() - interval '1 day'",
+    )
+    .bind(lauf.bot.id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(text_fehler)?;
+    let chat_name = lauf.rendern("{chat}");
+    let mut gesendet = 0;
+    let mut gebremst = 0;
+    for (id, email, name) in ziele {
+        if heute >= MAILS_JE_BOT_TAG {
+            gebremst += 1;
+            continue;
+        }
+        let empfaenger_heute: i64 = sqlx::query_scalar(
+            "select count(*) from bot_mails where user_id = $1 and created_at > now() - interval '1 day'",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(text_fehler)?;
+        if empfaenger_heute >= MAILS_JE_EMPFAENGER_TAG {
+            gebremst += 1;
+            continue;
+        }
+        let eingereiht = crate::mail::einreihen(
+            tx,
+            &lauf.state.config.mail,
+            crate::mail::NeueMail {
+                user_id: Some(id),
+                an: &email,
+                vorlage: "bot_nachricht",
+                werte: json!({
+                    "name": name,
+                    "betreff": betreff,
+                    "text": text,
+                    "bot": lauf.bot.name,
+                    "chat": chat_name,
+                    "pfad": format!("/chats/{chat}"),
+                }),
+                token_id: None,
+                anhaenge: Vec::new(),
+            },
+        )
+        .await
+        .map_err(text_fehler)?;
+        if !eingereiht {
+            gebremst += 1;
+            continue;
+        }
+        sqlx::query("insert into bot_mails (id, bot_id, user_id) values ($1, $2, $3)")
+            .bind(Uuid::now_v7())
+            .bind(lauf.bot.id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(text_fehler)?;
+        heute += 1;
+        gesendet += 1;
+    }
+    lauf.schritte.push(if gebremst > 0 {
+        format!("E-Mail an {gesendet} Person(en), {gebremst} ausgelassen (Grenze)")
+    } else {
+        format!("E-Mail an {gesendet} Person(en)")
+    });
+    Ok(())
 }
 
 /// Eine Umfrage samt Karte in der Transaktion des Laufs. Wie

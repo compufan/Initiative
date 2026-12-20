@@ -868,6 +868,12 @@ nach aussen gehen nur an Adressen, die der Betreiber ausdrücklich freigegeben h
 ohne Freigabe gar keine. Dabei erfährt das Ziel den Text der Meldung, den Namen des
 Bots und die Kennung des Chats, aber keine Namen von Mitgliedern, sofern die Regel sie
 nicht in den Text schreibt.</p>
+<p><strong>E-Mails von Bots:</strong> Ein Bot kann Mitgliedern des Chats eine E-Mail
+schicken – nur an Mitglieder mit bestätigter Adresse, nie an eine frei eingegebene
+Adresse, höchstens 10 je Bot und 3 je Person und Tag. Die Mail nennt den Bot und den
+Chat; deine Adresse sieht dabei niemand. Unter Einstellungen → E-Mails schaltest du
+„E-Mails von Bots“ jederzeit ab. Versand und Speicherdauer wie bei allen Mails (siehe
+oben).</p>
 <p><strong>Geburtstag:</strong> Du kannst im Profil freiwillig Tag und Monat deines
 Geburtstags eintragen (kein Jahr). Sehen können ihn alle, mit denen du einen Chat
 teilst; ein Geburtstags-Bot in einer deiner Gruppen nennt dann an diesem Tag deinen
@@ -1120,6 +1126,7 @@ mod tests {
         assert!(seite.contains("<h2>Bots</h2>"));
         assert!(seite.contains("Webhooks:"));
         assert!(seite.contains("Geburtstag (nur Tag und Monat, freiwillig)"));
+        assert!(seite.contains("E-Mails von Bots:"));
     }
 
     #[test]

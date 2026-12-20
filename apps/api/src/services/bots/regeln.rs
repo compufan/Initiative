@@ -44,6 +44,23 @@ pub const OPTIONEN_MAX: usize = 10;
 pub const BOTS_JE_CHAT_MAX: i64 = 10;
 /// Grösste Koordinate eines Kästchens im Knoten-Editor (in Bildpunkten).
 pub const LAGE_MAX: i32 = 20_000;
+pub const BETREFF_MAX: usize = 150;
+/// Höchstens so viele ausgewählte Empfänger bei „E-Mail senden“.
+pub const MAIL_MITGLIEDER_MAX: usize = 50;
+
+/// An wen „E-Mail senden“ geht – immer nur Mitglieder des Chats mit
+/// bestätigter Adresse, nie eine freie Adresse.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MailAn {
+    /// Die Person, die die Regel ausgelöst hat.
+    #[default]
+    Ausloeser,
+    /// Alle Mitglieder des Chats.
+    Alle,
+    /// Ausgewählte Mitglieder (`mitglieder`).
+    Mitglieder,
+}
 
 /// Wo ein Kästchen im Knoten-Editor steht. Nur für die Oberfläche.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -450,6 +467,15 @@ pub enum AktionArt {
         #[serde(default)]
         text: Option<String>,
     },
+    /// Eine E-Mail an Mitglieder (Vorlage `bot_nachricht`).
+    Email {
+        betreff: String,
+        text: String,
+        #[serde(default)]
+        an: MailAn,
+        #[serde(default)]
+        mitglieder: Vec<uuid::Uuid>,
+    },
     Verzweigen {
         bedingung: Bedingung,
         #[serde(default)]
@@ -794,6 +820,22 @@ fn aktion_pruefen(a: &AktionArt) -> Result<(), String> {
                 return Err("Adresse: http(s)://…".into());
             }
             laenge("Text", text.as_deref().unwrap_or("x"), 1, TEXT_MAX)
+        }
+        AktionArt::Email {
+            betreff,
+            text,
+            an,
+            mitglieder,
+        } => {
+            laenge("Betreff", betreff, 1, BETREFF_MAX)?;
+            laenge("Text", text, 1, TEXT_MAX)?;
+            if mitglieder.len() > MAIL_MITGLIEDER_MAX {
+                return Err(format!("Höchstens {MAIL_MITGLIEDER_MAX} Empfänger"));
+            }
+            if *an == MailAn::Mitglieder && mitglieder.is_empty() {
+                return Err("E-Mail: mindestens ein Mitglied auswählen".into());
+            }
+            Ok(())
         }
         AktionArt::Verzweigen { bedingung, .. } => bedingung_pruefen(bedingung),
     }

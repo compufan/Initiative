@@ -26,6 +26,8 @@ export const BOT_GRENZEN = {
   botsJeChat: 10,
   /** Grösste Koordinate eines Kästchens im Knoten-Editor (±, Bildpunkte). */
   lage: 20000,
+  betreff: 150,
+  mailMitglieder: 50,
 } as const;
 
 /* ---------- Typen ---------------------------------------------------------- */
@@ -35,6 +37,8 @@ export type Rhythmus = 'taeglich' | 'woechentlich' | 'monatlich' | 'einmalig';
 export type Bereich = 'chat' | 'person';
 export type FilterAktion = 'blockieren' | 'ausblenden' | 'markieren' | 'ersetzen';
 export type ListeTun = 'eintragen' | 'austragen' | 'zeigen' | 'leeren';
+/** Empfänger von „E-Mail senden“: Auslöser-Person, alle oder ausgewählte Mitglieder. */
+export type MailAn = 'ausloeser' | 'alle' | 'mitglieder';
 
 export type Ausloeser =
   | { art: 'nachricht'; muster: string; modus?: Mustermodus; grossKlein?: boolean }
@@ -107,6 +111,14 @@ export type AktionArt =
   | { art: 'zufall'; optionen?: string[]; text?: string | null }
   | { art: 'ausgaben'; text?: string | null }
   | { art: 'http'; url: string; text?: string | null }
+  | {
+      art: 'email';
+      betreff: string;
+      text: string;
+      /** Nur Mitglieder mit bestätigter Adresse – nie freie Adressen. */
+      an?: MailAn;
+      mitglieder?: string[];
+    }
   | { art: 'verzweigen'; bedingung: Bedingung; dann?: string | null; sonst?: string | null };
 
 /**
@@ -411,6 +423,14 @@ export const aktionSchema = z.discriminatedUnion('art', [
   }),
   z.object({
     ...aktionBasis,
+    art: z.literal('email'),
+    betreff: z.string().trim().min(1).max(G.betreff),
+    text,
+    an: z.enum(['ausloeser', 'alle', 'mitglieder']).optional(),
+    mitglieder: z.array(z.string().uuid()).max(G.mailMitglieder).optional(),
+  }),
+  z.object({
+    ...aktionBasis,
     art: z.literal('verzweigen'),
     bedingung: bedingungSchema,
     dann: kennung.nullable().optional(),
@@ -459,6 +479,11 @@ export const regelSchema = z
           code: 'custom',
           message: 'Eine Aktion verweist auf einen unbekannten Schritt',
         });
+      }
+    }
+    for (const a of regel.aktionen as Aktion[]) {
+      if (a.art === 'email' && a.an === 'mitglieder' && (a.mitglieder?.length ?? 0) === 0) {
+        ctx.addIssue({ code: 'custom', message: 'E-Mail: mindestens ein Mitglied auswählen' });
       }
     }
     if (hatEndlosschleife(regel.aktionen as Aktion[])) {
@@ -970,6 +995,15 @@ export function aktionText(a: AktionArt): string {
       return 'fasst der Bot die Ausgaben des Monats zusammen';
     case 'http':
       return `ruft der Bot ${kurz(a.url, 40)} auf`;
+    case 'email': {
+      const wem =
+        a.an === 'alle'
+          ? 'allen Mitgliedern'
+          : a.an === 'mitglieder'
+            ? `${a.mitglieder?.length ?? 0} Mitglied(ern)`
+            : 'der Person';
+      return `schickt der Bot ${wem} eine E-Mail „${kurz(a.betreff, 40)}“`;
+    }
     case 'verzweigen':
       return `prüft der Bot, ob ${bedingungText(a.bedingung)}`;
   }
@@ -1108,6 +1142,16 @@ export const AKTION_AUSWAHL: { art: AktionArt['art']; label: string; neu: () => 
     art: 'langsamer_modus',
     label: 'Langsamer Modus',
     neu: () => ({ art: 'langsamer_modus', sekunden: 30, minuten: 10 }),
+  },
+  {
+    art: 'email',
+    label: 'E-Mail senden',
+    neu: () => ({
+      art: 'email',
+      betreff: 'Nachricht aus {chat}',
+      text: 'Hallo {name}!',
+      an: 'ausloeser',
+    }),
   },
   {
     art: 'http',

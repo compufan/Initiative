@@ -3,6 +3,7 @@ import { api } from '../../lib/api.js';
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
+import { BotMailSchalter } from '../bots/BotMailSchalter.js';
 
 /**
  * Die eigene E-Mail-Adresse: Zustand, setzen/ändern, Bestätigung erneut senden.
@@ -154,6 +155,7 @@ export function EmailCard() {
           </div>
         </form>
       )}
+      <BotMailSchalter />
     </section>
   );
 }

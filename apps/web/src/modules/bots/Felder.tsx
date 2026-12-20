@@ -4,6 +4,7 @@
  * Datei: Beide Editoren sollen dieselben Felder zeigen, damit eine Regel in
  * beiden gleich aussieht und nur eine Stelle gepflegt wird.
  */
+import { createContext, useContext } from 'react';
 import {
   AUSLOESER_AUSWAHL,
   BOT_GRENZEN,
@@ -15,6 +16,9 @@ import {
 } from '@initiative/shared';
 
 const TAGE_KURZ = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+
+/** Mitglieder des Chats – für die Empfängerauswahl von „E-Mail senden“. */
+export const BotMitglieder = createContext<{ id: string; name: string }[]>([]);
 
 /** Auswahl der Bedingungen (Assistent „Und …“ und „Verzweigen“). */
 export const BEDINGUNG_AUSWAHL: { art: Bedingung['art']; label: string }[] = [
@@ -716,6 +720,8 @@ export function AktionFelder({
           />
         </div>
       );
+    case 'email':
+      return <EmailFelder aktion={a} setze={setze} />;
     case 'verzweigen':
       return (
         <BedingungWahl
@@ -726,4 +732,70 @@ export function AktionFelder({
     case 'ausblenden':
       return null;
   }
+}
+
+/** „E-Mail senden“: nur an Mitglieder – nie eine freie Adresse. */
+function EmailFelder({
+  aktion: a,
+  setze,
+}: {
+  aktion: Extract<AktionArt, { art: 'email' }>;
+  setze: (teil: Partial<AktionArt>) => void;
+}) {
+  const mitglieder = useContext(BotMitglieder);
+  const gewaehlt = a.mitglieder ?? [];
+  return (
+    <div className="stack">
+      <label className="bot-feld">
+        <span>Betreff</span>
+        <input
+          className="input"
+          value={a.betreff}
+          maxLength={BOT_GRENZEN.betreff}
+          onChange={(e) => setze({ betreff: e.target.value })}
+        />
+      </label>
+      <TextMitPlatzhaltern
+        label="Text der E-Mail"
+        wert={a.text}
+        onChange={(t) => setze({ text: t })}
+      />
+      <label className="bot-feld">
+        <span>An</span>
+        <select
+          className="select"
+          value={a.an ?? 'ausloeser'}
+          onChange={(e) => setze({ an: e.target.value as typeof a.an })}
+        >
+          <option value="ausloeser">die Person, die ausgelöst hat</option>
+          <option value="alle">alle Mitglieder des Chats</option>
+          <option value="mitglieder">ausgewählte Mitglieder</option>
+        </select>
+      </label>
+      {a.an === 'mitglieder' && (
+        <fieldset className="bot-block" aria-label="Empfänger">
+          {mitglieder.map((m) => (
+            <label key={m.id} className="row bot-haken">
+              <input
+                type="checkbox"
+                checked={gewaehlt.includes(m.id)}
+                onChange={(e) =>
+                  setze({
+                    mitglieder: e.target.checked
+                      ? [...gewaehlt, m.id].slice(0, BOT_GRENZEN.mailMitglieder)
+                      : gewaehlt.filter((x) => x !== m.id),
+                  })
+                }
+              />
+              <span>{m.name}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <p className="muted bot-hinweis">
+        Geht nur an Mitglieder mit bestätigter E-Mail-Adresse, die „E-Mails von Bots“ nicht
+        abgeschaltet haben – höchstens 10 Mails je Bot und Tag, 3 je Person.
+      </p>
+    </div>
+  );
 }

@@ -46,6 +46,7 @@ import {
   AusloeserFelder,
   BEDINGUNG_AUSWAHL,
   BedingungFelder,
+  BotMitglieder,
   neueBedingung,
 } from './Felder.js';
 import { KnotenEditor } from './KnotenEditor.js';
@@ -406,119 +407,130 @@ function BotEditor({
     }
   }
 
-  return (
-    <div className="stack bot-editor">
-      <label className="stack bot-feld">
-        <span className="bot-label">Name des Bots</span>
-        <input
-          className="input"
-          value={name}
-          maxLength={BOT_GRENZEN.name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </label>
+  const mitglieder = useMemo(
+    () =>
+      conversation.members.map((m) => ({
+        id: m.userId,
+        name: m.nickname || m.user.displayName || m.user.username,
+      })),
+    [conversation.members],
+  );
 
-      {werk.regeln.map((regel, index) => (
-        <RegelKarte
-          key={regel.id}
-          regel={regel}
-          conversation={conversation}
-          name={name}
-          werk={werk}
-          onChange={(r) => regelSetzen(index, r)}
-          onGraphFehler={(f) =>
-            setGraphFehler((alt) => (alt[regel.id] === f ? alt : { ...alt, [regel.id]: f }))
-          }
-          onEntfernen={() =>
-            setWerk((alt) => ({ ...alt, regeln: alt.regeln.filter((_, i) => i !== index) }))
-          }
-        />
-      ))}
-      {werk.regeln.length < BOT_GRENZEN.regeln && (
+  return (
+    <BotMitglieder.Provider value={mitglieder}>
+      <div className="stack bot-editor">
+        <label className="stack bot-feld">
+          <span className="bot-label">Name des Bots</span>
+          <input
+            className="input"
+            value={name}
+            maxLength={BOT_GRENZEN.name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+
+        {werk.regeln.map((regel, index) => (
+          <RegelKarte
+            key={regel.id}
+            regel={regel}
+            conversation={conversation}
+            name={name}
+            werk={werk}
+            onChange={(r) => regelSetzen(index, r)}
+            onGraphFehler={(f) =>
+              setGraphFehler((alt) => (alt[regel.id] === f ? alt : { ...alt, [regel.id]: f }))
+            }
+            onEntfernen={() =>
+              setWerk((alt) => ({ ...alt, regeln: alt.regeln.filter((_, i) => i !== index) }))
+            }
+          />
+        ))}
+        {werk.regeln.length < BOT_GRENZEN.regeln && (
+          <button
+            type="button"
+            className="btn btn-block"
+            onClick={() =>
+              setWerk((alt) => ({
+                ...alt,
+                regeln: [
+                  ...alt.regeln,
+                  {
+                    id: neueKennung(
+                      'r',
+                      alt.regeln.map((r) => r.id),
+                    ),
+                    name: '',
+                    ausloeser: { art: 'befehl', befehl: 'befehl' },
+                    aktionen: [{ id: 'a1', art: 'senden', text: 'Hallo {name}!' }],
+                  },
+                ],
+              }))
+            }
+          >
+            ＋ Weitere Regel
+          </button>
+        )}
+
+        <details
+          className="card bot-filter"
+          open={filterOffen}
+          onToggle={(e) => setFilterOffen((e.target as HTMLDetailsElement).open)}
+        >
+          <summary className="bot-label">Wortfilter</summary>
+          <WortfilterEditor werk={werk} onChange={setWerk} />
+        </details>
+
+        {hatWebhook && (
+          <section className="card stack bot-webhook" aria-label="Webhook-Adresse">
+            <span className="bot-label">Webhook-Adresse</span>
+            {webhook ? (
+              <>
+                <code className="bot-url">{webhook}</code>
+                <p className="muted bot-hinweis">
+                  Ein anderer Dienst schickt per POST ein JSON-Objekt an diese geheime Adresse, etwa{' '}
+                  <code>{'{"titel":"Server","text":"down"}'}</code>. Felder stehen als{' '}
+                  <code>{'{webhook.titel}'}</code> bereit. Wer die Adresse kennt, kann hier posten –
+                  teile sie nur mit dem Dienst.
+                </p>
+                <div className="row bot-knoepfe">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      void navigator.clipboard
+                        ?.writeText(webhook)
+                        .then(() => toast('Adresse kopiert', 'success'))
+                        .catch(() => toast('Kopieren nicht möglich', 'error'))
+                    }
+                  >
+                    Kopieren
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={() => void webhookNeu()}>
+                    Neu erzeugen
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="muted bot-hinweis">Die geheime Adresse erscheint nach dem Speichern.</p>
+            )}
+          </section>
+        )}
+
+        {fehler && (
+          <p className="bot-fehler" role="alert">
+            {fehler}
+          </p>
+        )}
         <button
           type="button"
-          className="btn btn-block"
-          onClick={() =>
-            setWerk((alt) => ({
-              ...alt,
-              regeln: [
-                ...alt.regeln,
-                {
-                  id: neueKennung(
-                    'r',
-                    alt.regeln.map((r) => r.id),
-                  ),
-                  name: '',
-                  ausloeser: { art: 'befehl', befehl: 'befehl' },
-                  aktionen: [{ id: 'a1', art: 'senden', text: 'Hallo {name}!' }],
-                },
-              ],
-            }))
-          }
+          className="btn btn-primary btn-block"
+          disabled={busy || Boolean(fehler)}
+          onClick={() => void speichern()}
         >
-          ＋ Weitere Regel
+          {bot ? 'Speichern' : 'Bot anlegen'}
         </button>
-      )}
-
-      <details
-        className="card bot-filter"
-        open={filterOffen}
-        onToggle={(e) => setFilterOffen((e.target as HTMLDetailsElement).open)}
-      >
-        <summary className="bot-label">Wortfilter</summary>
-        <WortfilterEditor werk={werk} onChange={setWerk} />
-      </details>
-
-      {hatWebhook && (
-        <section className="card stack bot-webhook" aria-label="Webhook-Adresse">
-          <span className="bot-label">Webhook-Adresse</span>
-          {webhook ? (
-            <>
-              <code className="bot-url">{webhook}</code>
-              <p className="muted bot-hinweis">
-                Ein anderer Dienst schickt per POST ein JSON-Objekt an diese geheime Adresse, etwa{' '}
-                <code>{'{"titel":"Server","text":"down"}'}</code>. Felder stehen als{' '}
-                <code>{'{webhook.titel}'}</code> bereit. Wer die Adresse kennt, kann hier posten –
-                teile sie nur mit dem Dienst.
-              </p>
-              <div className="row bot-knoepfe">
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() =>
-                    void navigator.clipboard
-                      ?.writeText(webhook)
-                      .then(() => toast('Adresse kopiert', 'success'))
-                      .catch(() => toast('Kopieren nicht möglich', 'error'))
-                  }
-                >
-                  Kopieren
-                </button>
-                <button type="button" className="btn btn-sm" onClick={() => void webhookNeu()}>
-                  Neu erzeugen
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className="muted bot-hinweis">Die geheime Adresse erscheint nach dem Speichern.</p>
-          )}
-        </section>
-      )}
-
-      {fehler && (
-        <p className="bot-fehler" role="alert">
-          {fehler}
-        </p>
-      )}
-      <button
-        type="button"
-        className="btn btn-primary btn-block"
-        disabled={busy || Boolean(fehler)}
-        onClick={() => void speichern()}
-      >
-        {bot ? 'Speichern' : 'Bot anlegen'}
-      </button>
-    </div>
+      </div>
+    </BotMitglieder.Provider>
   );
 }
 

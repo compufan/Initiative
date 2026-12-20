@@ -170,7 +170,7 @@
     "schluessel": "anmeldeliste",
     "symbol": "📝",
     "titel": "Anmeldeliste",
-    "beschreibung": "Mit /dabei eintragen, mit /raus austragen, /liste zeigt alle.",
+    "beschreibung": "Mit /dabei eintragen (Bestätigung auch per E-Mail), mit /raus austragen, /liste zeigt alle.",
     "name": "Anmeldeliste",
     "regeln": {
       "version": 1,
@@ -181,7 +181,14 @@
           "ausloeser": { "art": "befehl", "befehl": "dabei" },
           "aktionen": [
             { "id": "a1", "art": "liste", "name": "teilnehmer", "tun": "eintragen" },
-            { "id": "a2", "art": "senden", "text": "✅ {name} ist dabei ({anzahl}):\n{liste}" }
+            { "id": "a2", "art": "senden", "text": "✅ {name} ist dabei ({anzahl}):\n{liste}" },
+            {
+              "id": "a3",
+              "art": "email",
+              "an": "ausloeser",
+              "betreff": "Angemeldet in „{chat}“",
+              "text": "Du stehst jetzt auf der Anmeldeliste ({anzahl} angemeldet). Austragen kannst du dich mit /raus im Chat."
+            }
           ]
         },
         {

@@ -190,6 +190,7 @@ async fn aufbauen() -> Option<Probe> {
     std::env::set_var("DATABASE_POOL_MAX", "6");
     std::env::set_var("STORAGE_DRIVER", "local");
     std::env::set_var("RATE_LIMIT", "false");
+    std::env::set_var("MAIL_MODUS", "senke");
     std::env::set_var(
         "LOCAL_STORAGE_DIR",
         format!("./.data/bots-{}", Uuid::now_v7().simple()),
@@ -1054,4 +1055,138 @@ async fn termin_naht_bei_serienterminen() {
     bots::dienst::durchgang(&p.state).await.unwrap();
     let texte = Probe::bot_texte(&p.nachrichten(&a, &chat).await);
     assert_eq!(texte, vec!["Gleich: Stammtisch".to_string()]);
+}
+
+/// Bot-Aktion „E-Mail senden“: nur Mitglieder mit bestätigter Adresse,
+/// „E-Mails von Bots“ abgeschaltet wird respektiert, Bremse je Empfänger und
+/// je Bot und Tag, eingereiht in der Transaktion des Laufs (Warteschlange).
+#[tokio::test(flavor = "multi_thread")]
+async fn bot_mail_nur_an_bestaetigte_mitglieder_und_gebremst() {
+    let p = probe!();
+    let a = p.konto(&format!("bma{}", kurz())).await;
+    let b = p.konto(&format!("bmb{}", kurz())).await;
+    let c = p.konto(&format!("bmc{}", kurz())).await;
+    let d = p.konto(&format!("bmd{}", kurz())).await;
+    let fremd = p.konto(&format!("bmf{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&b, &c, &d]).await;
+    let adresse = |k: &Konto| format!("{}@beispiel.test", &k.id[k.id.len() - 12..]);
+    // a, b, fremd bestätigt; c unbestätigt; d bestätigt, aber Bot-Mails aus.
+    for (k, bestaetigt) in [
+        (&a, true),
+        (&b, true),
+        (&c, false),
+        (&d, true),
+        (&fremd, true),
+    ] {
+        sqlx::query(
+            "update users set email = $2,
+                    email_bestaetigt_at = case when $3 then now() end
+              where id = $1",
+        )
+        .bind(Uuid::parse_str(&k.id).unwrap())
+        .bind(adresse(k))
+        .bind(bestaetigt)
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "update users set settings = jsonb_set(settings, '{mail}', '{\"bots\": false}') where id = $1",
+    )
+    .bind(Uuid::parse_str(&d.id).unwrap())
+    .execute(&p.state.pool)
+    .await
+    .unwrap();
+
+    // Freie Adressen gibt es nicht: ein fremdes Konto in `mitglieder` fällt
+    // heraus, weil es kein Mitglied ist.
+    let bot = p
+        .bot(
+            &a,
+            &chat,
+            "Post",
+            json!({ "version": 1, "regeln": [{
+                "id": "r1", "ausloeser": { "art": "befehl", "befehl": "post" },
+                "aktionen": [{ "id": "m", "art": "email", "an": "alle",
+                               "betreff": "Hallo aus {chat}", "text": "Neuigkeiten von {name}" }]
+            }, {
+                "id": "r2", "ausloeser": { "art": "befehl", "befehl": "fremd" },
+                "aktionen": [{ "id": "m", "art": "email", "an": "mitglieder",
+                               "mitglieder": [fremd.id, b.id],
+                               "betreff": "Nur B", "text": "x" }]
+            }]}),
+        )
+        .await;
+    let bot_id = Uuid::parse_str(bot["id"].as_str().unwrap()).unwrap();
+    let ausgang = |an: String| {
+        let pool = p.state.pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "select count(*) from mail_ausgang where empfaenger = $1 and vorlage = 'bot_nachricht'",
+            )
+            .bind(an)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+
+    p.senden(&a, &chat, "/post").await;
+    p.ruhe().await;
+    assert_eq!(ausgang(adresse(&a)).await, 1);
+    assert_eq!(ausgang(adresse(&b)).await, 1);
+    assert_eq!(ausgang(adresse(&c)).await, 0, "unbestätigt: ausgelassen");
+    assert_eq!(ausgang(adresse(&d)).await, 0, "Bot-Mails abgeschaltet");
+    let werte: Value = sqlx::query_scalar(
+        "select werte from mail_ausgang where empfaenger = $1 and vorlage = 'bot_nachricht'",
+    )
+    .bind(adresse(&b))
+    .fetch_one(&p.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(werte["betreff"], "Hallo aus Runde");
+    assert_eq!(werte["bot"], "Post");
+
+    p.senden(&a, &chat, "/fremd").await;
+    p.ruhe().await;
+    assert_eq!(ausgang(adresse(&fremd)).await, 0, "kein Mitglied: nie");
+    assert_eq!(ausgang(adresse(&b)).await, 2);
+
+    // Bremse je Empfänger: höchstens 3 am Tag (b hat 2, bekommt noch eine).
+    p.senden(&a, &chat, "/post").await;
+    p.ruhe().await;
+    p.senden(&a, &chat, "/post").await;
+    p.ruhe().await;
+    assert_eq!(ausgang(adresse(&b)).await, 3, "3 je Empfänger und Tag");
+    assert_eq!(ausgang(adresse(&a)).await, 3);
+
+    // Bremse je Bot: höchstens 10 am Tag – künstlich aufgefüllt.
+    sqlx::query(
+        "insert into bot_mails (id, bot_id, user_id)
+         select gen_random_uuid(), $1, $2 from generate_series(1, 10)",
+    )
+    .bind(bot_id)
+    .bind(Uuid::parse_str(&fremd.id).unwrap())
+    .execute(&p.state.pool)
+    .await
+    .unwrap();
+    let vorher: i64 = sqlx::query_scalar("select count(*) from bot_mails where bot_id = $1")
+        .bind(bot_id)
+        .fetch_one(&p.state.pool)
+        .await
+        .unwrap();
+    sqlx::query("delete from bot_mails where user_id = $1 and bot_id = $2 and created_at < now()")
+        .bind(Uuid::parse_str(&b.id).unwrap())
+        .bind(bot_id)
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    p.senden(&a, &chat, "/post").await;
+    p.ruhe().await;
+    assert_eq!(
+        ausgang(adresse(&b)).await,
+        3,
+        "Bot-Grenze erreicht: nichts mehr"
+    );
+    assert!(vorher >= 10);
 }
