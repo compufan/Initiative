@@ -262,6 +262,12 @@ immer hinter einem NAT liegt – gehört ein TURN-Server dazu, siehe
 | `GIPHY_API_KEY` | leer     | API-Schlüssel von GIPHY. Leer: GIF-Suche aus, kein GIF-Knopf, kein Abschnitt in der Datenschutzerklärung. Siehe [GIF-Suche: GIPHY](#gif-suche-giphy). |
 | `GIPHY_RATING`  | `pg-13`  | Höchste Altersfreigabe der Treffer (`g`, `pg`, `pg-13`, `r`). Ein ungültiger Wert gilt als `pg-13` – ohne Angabe lieferte GIPHY alles. |
 
+### Bots
+
+| Variable            | Standard | Bedeutung |
+| ------------------- | -------- | --------- |
+| `BOT_HTTP_FREIGABE` | leer     | Hosts, die die Bot-Aktion „Webhook aufrufen“ erreichen darf – genaue Namen, durch Komma getrennt (`hooks.slack.com,ntfy.sh`), keine Platzhalter. Leer: Bots rufen nichts nach aussen auf. Zusätzlich gilt der SSRF-Schutz der Link-Vorschau (keine internen Adressen, auch nicht über Weiterleitungen). Eingehende Webhooks brauchen keine Freigabe. |
+
 ### E-Mail (Brevo)
 
 | Variable | Standard | Bedeutung |

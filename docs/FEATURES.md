@@ -483,8 +483,9 @@ Startbildschirm legen und funktioniert auch ohne Netz weiter.
 ## Bots
 
 Bots erledigen Wiederkehrendes im Chat – ohne Programmieren. Stufe 1 ist ein
-Baukasten aus „Wenn – dann“-Regeln wie bei Kurzbefehlen/IFTTT; ein
-Knoten-Editor (Stufe 2) folgt und benutzt dieselben Daten.
+Baukasten aus „Wenn – dann“-Regeln wie bei Kurzbefehlen/IFTTT; der
+Knoten-Editor (Stufe 2) bearbeitet dieselben Regeln als verbindbare Kästchen
+– für Verzweigungen und Schleifen.
 
 **Wo:** Chat-Info → „🤖 Bots“. Alle Mitglieder sehen, welche Bots es gibt;
 einrichten, ändern, pausieren und löschen dürfen in Gruppen Besitzer und
@@ -501,7 +502,7 @@ Admins, im Einzelchat beide. Höchstens zehn Bots je Chat.
 | Würfeln, Wer zahlt?, Essen | `/würfeln`, `/wer-zahlt`, `/essen`, `/münze` |
 | Moderation | Schimpfwortfilter, eigene Wörter, langsamer Modus bei Spam |
 | Benachrichtigung von außen | Webhook: Spielstand, Wetter, „Server down“ |
-| Anmeldeliste | `/dabei`, `/raus`, `/liste` |
+| Anmeldeliste | `/dabei` (Bestätigung auch per E-Mail), `/raus`, `/liste` |
 | Fragebogen | fragt nacheinander und merkt sich die Antworten |
 | Ausgaben am Monatsende | wer hat wie viel bezahlt |
 | Nachricht bei Ereignissen | Ausgabe eingetragen, Spiel beendet, Mitglied geht |
@@ -517,18 +518,61 @@ Admins, im Einzelchat beide. Höchstens zehn Bots je Chat.
   monatlich, einmalig, mit Zeitzone), Monatsende, Geburtstag, neues
   Mitglied, Austritt, Termin angelegt, Termin naht, Umfrage beendet, Ausgabe
   eingetragen, Spiel beendet, Spam (n Nachrichten in s Sekunden), Webhook.
-- **Und (optional):** Person ist/ist nicht Admin, Uhrzeitfenster, Wochentag,
-  Variable = Wert, Zufall %.
+- **Und (optional):** Nachricht enthält … (auch die Antwort nach „Warten“),
+  Person ist/ist nicht Admin, Uhrzeitfenster, Wochentag, Variable = Wert,
+  Zufall %.
 - **Dann:** Nachricht senden, antworten, reagieren, Umfrage anlegen, Termin
   anlegen, später erinnern, fragen und auf Antwort warten (mit Zeitlimit),
   Wert merken, zählen, Anmeldeliste, würfeln, Zufallsauswahl (auch ein
   zufälliges Mitglied), Ausgaben zusammenfassen, Nachricht markieren oder
-  ausblenden, langsamer Modus für eine Weile, Webhook aufrufen, verzweigen.
+  ausblenden, langsamer Modus für eine Weile, Webhook aufrufen, E-Mail
+  senden, verzweigen (nur im Knoten-Editor).
 - **Platzhalter:** `{name}`, `{datum}`, `{uhrzeit}`, `{wochentag}`, `{args}`,
   `{ergebnis}`, `{liste}`, `{anzahl}`, `{zufall:a|b|c}`, `{wert:x}`,
   `{webhook.feld}`, `{termin.titel}`, `{umfrage.ergebnis}`,
   `{geburtstagskinder}` u. a. Was eingesetzt wird, wird nicht noch einmal
   ausgewertet.
+
+**Knoten-Editor (für Fortgeschrittene):** Je Regel umschaltbar zwischen
+„Assistent“ und „Knoten-Editor“. Auslöser, Bedingungen und Schritte stehen
+als Kästchen auf einer Fläche mit Raster; Linien zieht man vom Ausgang
+(unten) auf ein anderes Kästchen, „Verzweigen“ hat zwei Ausgänge – grün
+„ja“ (dann), rot „nein“ (sonst).
+
+- **Bedienen:** Kästchen aus der Liste „＋ Kästchen …“ hinzufügen, ziehen
+  (Maus, Stift, Finger), antippen zum Bearbeiten im Seitenblatt – mit
+  denselben Feldern wie im Assistenten –, entfernen (auch Entf-Taste), eine
+  Linie antippen und „Verbindung löschen“. Fläche verschieben durch Ziehen
+  ins Leere, zoomen mit Mausrad oder zwei Fingern, „Einpassen“, „Anordnen“
+  (von oben nach unten, „ja“ links, „nein“ rechts), „Vollbild“. Rückgängig
+  und Wiederholen (auch Strg+Z / Strg+Y); schnelles Tippen in einem Feld
+  zählt als ein Schritt.
+- **Prüfung direkt am Kästchen:** nicht verbunden („wird nie ausgeführt“),
+  fehlende oder zu lange Pflichtfelder, Endlosschleife (ein Kreis ohne
+  „Fragen und auf Antwort warten“ – der Server lehnt ihn zusätzlich ab),
+  Bedingungen nicht direkt hinter dem Auslöser, Grenzen (15 Schritte,
+  5 Bedingungen). Solange etwas rot ist, lässt sich nicht speichern.
+- **Klartext:** „So läuft die Regel“ zählt die Schritte auf – „3. Der Bot
+  prüft, ob … Wenn ja: Schritt 4, sonst: Schluss.“
+- **Probelauf:** hebt den durchlaufenen Pfad auf der Fläche hervor.
+- **Assistent und Editor:** Der Assistent bearbeitet eine Regel nur, solange
+  sie eine gerade Kette ist; eine verzweigte Regel zeigt „Diese Regel ist
+  verzweigt – nur im Knoten-Editor bearbeitbar“. Die Lage der Kästchen wird
+  in der Regel gespeichert (`lage`, `lagen`), sonst nichts Neues.
+- **Ohne Maus:** Unter der Fläche stehen alle Kästchen auch als Liste
+  („Kästchen als Liste (Tastatur)“) mit „Bearbeiten“, „Entfernen“ und je
+  Ausgang einem Auswahlfeld für das Ziel. Die Kästchen selbst sind mit Tab
+  erreichbar (Enter bearbeitet).
+- **Handy:** auf 375 px bedienbar (Seitenblatt unter der Fläche), mit dem
+  Hinweis, dass ein grosser Bildschirm bequemer ist.
+
+**E-Mail senden:** Ein Schritt schickt eine E-Mail (Betreff und Text mit
+Platzhaltern) an die auslösende Person, an alle oder an ausgewählte
+Mitglieder des Chats – nur an bestätigte Adressen, nie an frei eingegebene.
+Wer unter Einstellungen → E-Mail „E-Mails von Bots“ abschaltet, bekommt
+keine. Höchstens 10 Mails je Bot und Tag und 3 je Person und Tag, zusätzlich
+zur allgemeinen Mail-Bremse; eingereiht in derselben Transaktion wie der
+übrige Lauf. Die Mail nennt Bot und Chat und verlinkt in die App.
 
 **Wortfilter:** eigene Wörter oder Ausdrücke und eine kleine eingebaute
 Schimpfwortliste (Deutsch/Englisch, eigene Zusammenstellung). Je Eintrag:
@@ -576,8 +620,8 @@ Kontakte (wer einen Chat mit dir teilt).
 Kalender-Modul in dessen eigener Transaktion (wiederholbar über einen festen
 Schlüssel, aber nicht zusammen mit den übrigen Schritten der Regel). Die
 Umfrage eines Bots gehört dessen Ersteller (er kann sie schliessen).
-Wiederkehrende Termine (Serien) kennt „Termin naht“ nur mit ihrem ersten
-Vorkommen.
+„Termin naht“ sagt bei Serienterminen jedes Vorkommen an, jedes genau
+einmal.
 
 ## Medien
 

@@ -741,7 +741,13 @@ function KnotenBlatt({
       className="card stack kn-blatt"
       aria-label="Kästchen bearbeiten"
       onKeyDown={(e) => {
-        if (e.key === 'Escape') onSchliessen();
+        if (e.key === 'Escape') {
+          // Nur das Seitenblatt schliessen, nicht das Bots-Blatt dahinter
+          // (`dialogVerlauf` überspringt ein schon verbrauchtes Esc).
+          e.preventDefault();
+          e.stopPropagation();
+          onSchliessen();
+        }
       }}
     >
       <div className="row row-between">
