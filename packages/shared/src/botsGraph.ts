@@ -24,6 +24,7 @@ import {
   ausloeserSchema,
   ausloeserText,
   bedingungSchema,
+  benannteAusgaenge,
   flussPruefen,
   nachfolgerIndizes,
   neueKennung,
@@ -32,6 +33,7 @@ import {
   type AktionArt,
   type Ausloeser,
   type Bedingung,
+  type FlussAusgang,
   type FlussKante,
   type Lage,
   type Regel,
@@ -45,7 +47,7 @@ export const KNOTEN_HOEHE = 72;
 const SPALTE = 240;
 const ZEILE = 130;
 
-export type Ausgang = 'weiter' | 'dann' | 'sonst';
+export type Ausgang = 'weiter' | FlussAusgang;
 export type Eingang = 'alle' | 'eine';
 
 export type GraphKnoten =
@@ -69,17 +71,48 @@ export interface GraphKante {
 export interface BotGraph {
   knoten: GraphKnoten[];
   kanten: GraphKante[];
+  /** Weitere Auslöser der Regel – sie speisen denselben Start wie `@start`. */
+  weitere?: { ausloeser: Ausloeser; lage: Lage }[];
 }
 
-export const AUSGANG_TEXT: Record<Ausgang, string> = {
-  weiter: 'danach',
-  dann: 'dann (ja)',
-  sonst: 'sonst (nein)',
-};
+/** Beschriftung eines Ausgangs; an einer Zufallsweiche mit Anteil in Prozent. */
+export function ausgangText(a: Ausgang, k?: GraphKnoten): string {
+  switch (a) {
+    case 'weiter':
+      return 'danach';
+    case 'dann':
+      return 'dann (ja)';
+    case 'sonst':
+      return 'sonst (nein)';
+    case 'jeder':
+      return 'je Eintrag';
+    case 'fertig':
+      return 'danach (fertig)';
+  }
+  const i = Number(a.slice(1));
+  const g = k?.typ === 'aktion' && k.aktion.art === 'zufallsweiche' ? k.aktion.gewichte : null;
+  const summe = g?.reduce((x, y) => x + y, 0) ?? 0;
+  return g && summe > 0 ? `Weg ${i + 1} (${Math.round((g[i]! * 100) / summe)} %)` : `Weg ${i + 1}`;
+}
+
+/** Kurzform an der Linie. */
+export function ausgangKurz(a: Ausgang): string | null {
+  if (a === 'weiter') return null;
+  if (a === 'dann') return 'ja';
+  if (a === 'sonst') return 'nein';
+  if (a === 'jeder') return 'je';
+  if (a === 'fertig') return 'fertig';
+  return `${Number(a.slice(1)) + 1}`;
+}
 
 /** Welche Ausgänge ein Kästchen hat. */
 export function ausgaenge(k: GraphKnoten): Ausgang[] {
-  return k.typ === 'bedingung' ? ['dann', 'sonst'] : ['weiter'];
+  if (k.typ === 'bedingung') return ['dann', 'sonst'];
+  if (k.typ === 'aktion') {
+    const b = benannteAusgaenge({ ...k.aktion, id: k.id } as Aktion);
+    if (b.length > 0) return b;
+  }
+  return ['weiter'];
 }
 
 export const rasten = (n: number) =>
@@ -179,7 +212,14 @@ export function regelZuGraph(regel: Regel): BotGraph {
       }
     });
   }
-  const g = { knoten, kanten };
+  const g: BotGraph = { knoten, kanten };
+  if ((regel.weitereAusloeser?.length ?? 0) > 0) {
+    const basis = regel.lagen?.ausloeser ?? null0();
+    g.weitere = regel.weitereAusloeser!.map((ausloeser, i) => ({
+      ausloeser,
+      lage: regel.lagen?.weitere?.[i] ?? { x: basis.x - (i + 1) * 220, y: basis.y },
+    }));
+  }
   // WARUM alles neu anordnen, wenn eine Lage fehlt: Eine Regel aus dem
   // Assistenten hat gar keine; einzelne Kästchen irgendwo hinzustellen,
   // brächte Überlagerungen.
@@ -196,7 +236,9 @@ function reihenfolge(g: BotGraph): string[] {
   const schlange = [START];
   while (schlange.length > 0) {
     const id = schlange.shift()!;
-    for (const ausgang of ['dann', 'weiter', 'sonst'] as Ausgang[]) {
+    const k = knotenFinden(g, id);
+    const folge: Ausgang[] = k ? ausgaenge(k) : ['weiter'];
+    for (const ausgang of folge) {
       for (const z of zieleVon(g, id, ausgang)) {
         if (!entdeckt.has(z) && knotenFinden(g, z)) {
           entdeckt.set(z, entdeckt.size);
@@ -261,13 +303,18 @@ export function graphZuFluss(g: BotGraph, basis: Pick<Regel, 'id' | 'name' | 'ak
     nach: k.nach,
     ...(k.ausgang !== 'weiter' ? { ausgang: k.ausgang } : {}),
   }));
+  const weitere = g.weitere ?? [];
   return {
     id: basis.id,
     ...(basis.name !== undefined ? { name: basis.name } : {}),
     ...(basis.aktiv !== undefined ? { aktiv: basis.aktiv } : {}),
     ausloeser: ausloeser.ausloeser,
+    ...(weitere.length > 0 ? { weitereAusloeser: weitere.map((w) => w.ausloeser) } : {}),
     aktionen: ordnung.map((id) => knotenZuAktion(knotenFinden(g, id)!)),
-    lagen: { ausloeser: ausloeser.lage },
+    lagen: {
+      ausloeser: ausloeser.lage,
+      ...(weitere.length > 0 ? { weitere: weitere.map((w) => w.lage) } : {}),
+    },
     kanten,
   };
 }
@@ -294,6 +341,7 @@ function alsKette(g: BotGraph): { kette: string[]; schritte: string[] } | null {
       if (weiter.some((k) => k.ausgang !== 'dann')) return null;
       kette.push(z.id);
     } else if (z.typ === 'aktion') {
+      if (benannteAusgaenge({ ...z.aktion, id: z.id } as Aktion).length > 0) return null;
       schritte.push(z.id);
     } else {
       return null;
@@ -321,6 +369,7 @@ export function graphZuRegel(g: BotGraph, basis: Pick<Regel, 'id' | 'name' | 'ak
       return a as Aktion;
     }),
     lagen: {
+      ...rest.lagen,
       ausloeser: ausloeser.lage,
       bedingungen: k.kette.map((id) => knotenFinden(g, id)!.lage),
     },
@@ -405,8 +454,15 @@ export function knotenErsetzen(g: BotGraph, neu: GraphKnoten): BotGraph {
   const kanten: GraphKante[] = [];
   for (const k of g.kanten) {
     if (k.von !== neu.id || erlaubt.includes(k.ausgang)) kanten.push(k);
-    else if (k.ausgang === 'weiter') kanten.push({ ...k, ausgang: 'dann' });
-    else if (k.ausgang === 'dann') kanten.push({ ...k, ausgang: 'weiter' });
+    else if (
+      k.ausgang === 'weiter' ||
+      k.ausgang === 'dann' ||
+      k.ausgang === 'jeder' ||
+      k.ausgang === 'w0'
+    )
+      kanten.push({ ...k, ausgang: erlaubt[0]! });
+    else if (k.ausgang === 'fertig' && erlaubt.includes('weiter'))
+      kanten.push({ ...k, ausgang: 'weiter' });
   }
   const eindeutig = kanten.filter(
     (k, i) =>
@@ -620,6 +676,20 @@ export function graphPruefen(g: BotGraph): GraphPruefung {
     if (meldung) melde(k.id, meldung);
   }
 
+  const alle = [knotenFinden(g, START), ...(g.weitere ?? [])];
+  if (alle.length > BOT_GRENZEN.ausloeser) {
+    allgemein.push(`Höchstens ${BOT_GRENZEN.ausloeser} Auslöser je Regel`);
+  }
+  (g.weitere ?? []).forEach((w, i) => {
+    const m = zodText(ausloeserSchema.safeParse(w.ausloeser) as ZodErgebnis);
+    if (m) allgemein.push(`Auslöser ${i + 2}: ${m}`);
+  });
+  const zeit = alle.filter(
+    (k) =>
+      k && 'ausloeser' in k && ['zeitplan', 'monatsende', 'geburtstag'].includes(k.ausloeser.art),
+  );
+  if (zeit.length > 1) allgemein.push('Höchstens ein zeitgesteuerter Auslöser je Regel');
+
   // Verbindungen: Kreise, Zusammenflüsse – genau wie der Server.
   try {
     const regel = graphZuFluss(g, { id: 'pruefung' });
@@ -661,7 +731,7 @@ export function graphZusammenfassung(regel: Regel): string[] {
   const fluss = graphZuFluss(g, regel);
   const liste = fluss.aktionen;
   const nr = new Map(liste.map((a, i) => [a.id, i + 1]));
-  const ziele = (von: string, ausgang?: 'dann' | 'sonst') => {
+  const ziele = (von: string, ausgang?: FlussAusgang) => {
     const z = (fluss.kanten ?? [])
       .filter((k) => k.von === von && k.ausgang === ausgang)
       .map((k) => nr.get(k.nach))
@@ -683,6 +753,10 @@ export function graphZusammenfassung(regel: Regel): string[] {
     if (a.art === 'verzweigen')
       return `${satz} Wenn ja: ${ziele(a.id, 'dann')}, sonst: ${ziele(a.id, 'sonst')}.`;
     const wohin = ziele(a.id);
+    if (a.art === 'zufallsweiche')
+      return `${satz} ${a.gewichte.map((_, w) => `Weg ${w + 1}: ${ziele(a.id, `w${w}`)}`).join(', ')}.`;
+    if (a.art === 'fuer_jeden')
+      return `${satz} Je Eintrag: ${ziele(a.id, 'jeder')}${a.teilablauf ? ` und Teilablauf „${a.teilablauf}“` : ''}, danach: ${ziele(a.id, 'fertig')}.`;
     if (a.art === 'warten') return `${satz} Nach der Antwort: ${wohin}.`;
     if (a.art === 'verzoegern') return `${satz} Danach: ${wohin}.`;
     if (wohin === `Schritt ${i + 2}` || (wohin === 'Schluss' && i === liste.length - 1))

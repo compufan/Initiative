@@ -12,7 +12,13 @@
  */
 import { z } from 'zod';
 import vorlagenRoh from './bots/vorlagen.json' with { type: 'json' };
-import { KANTEN_MAX, flussPruefen, type FlussKante } from './botsFluss.js';
+import {
+  KANTEN_MAX,
+  flussPruefen,
+  teilablaeufePruefen,
+  teilablaufFehler,
+  type FlussKante,
+} from './botsFluss.js';
 
 export * from './botsFluss.js';
 
@@ -33,13 +39,42 @@ export const BOT_GRENZEN = {
   lage: 20000,
   betreff: 150,
   mailMitglieder: 50,
+  /** Auslöser je Regel (der erste plus weitere – jeder startet die Regel). */
+  ausloeser: 5,
+  /** Teilabläufe je Bot, Verschachtelung beim Ausführen. */
+  teilablaeufe: 10,
+  teilTiefe: 3,
+  knoepfe: 8,
+  knopfText: 40,
+  weichen: 8,
+  /** Durchgänge eines „Für jeden Eintrag“. */
+  durchgaenge: 500,
+  /** Kästchen-Ausführungen je Lauf (inklusive Schleifen und Teilabläufe). */
+  operationen: 5000,
 } as const;
 
 /* ---------- Typen ---------------------------------------------------------- */
 
 export type Mustermodus = 'enthaelt' | 'wort' | 'beginnt' | 'genau';
 export type Rhythmus = 'taeglich' | 'woechentlich' | 'monatlich' | 'einmalig';
-export type Bereich = 'chat' | 'person';
+/** `lauf`: nur in diesem Lauf (wird nicht gespeichert). */
+export type Bereich = 'chat' | 'person' | 'lauf';
+export type Zeitraum = 'stunde' | 'tag' | 'woche' | 'monat';
+export type RechenArt =
+  'plus' | 'minus' | 'mal' | 'geteilt' | 'rest' | 'runden' | 'min' | 'max' | 'abs';
+export type TextArt =
+  | 'teilen'
+  | 'ersetzen'
+  | 'laenge'
+  | 'gross'
+  | 'klein'
+  | 'wortanfang'
+  | 'trimmen'
+  | 'teilstueck'
+  | 'zahl'
+  | 'anhaengen';
+export type JedenQuelle = 'liste' | 'variable' | 'mitglieder';
+export type ZaehlerVergleich = 'mindestens' | 'hoechstens' | 'gleich';
 export type FilterAktion = 'blockieren' | 'ausblenden' | 'markieren' | 'ersetzen';
 export type ListeTun = 'eintragen' | 'austragen' | 'zeigen' | 'leeren';
 /** Empfänger von „E-Mail senden“: Auslöser-Person, alle oder ausgewählte Mitglieder. */
@@ -67,7 +102,9 @@ export type Ausloeser =
   | { art: 'monatsende'; uhrzeit: string; zeitzone?: string }
   | { art: 'geburtstag'; uhrzeit: string; zeitzone?: string }
   | { art: 'webhook' }
-  | { art: 'spam'; anzahl: number; sekunden: number };
+  | { art: 'spam'; anzahl: number; sekunden: number }
+  /** Jemand tippt einen Knopf unter einer Nachricht dieses Bots (leer: jeder Knopf). */
+  | { art: 'knopf'; knopf?: string };
 
 export type AusloeserArt = Ausloeser['art'];
 
@@ -88,6 +125,15 @@ export type Bedingung =
       wert?: string;
       bis?: string;
       grossKlein?: boolean;
+    }
+  /** Wie oft „Zähler je Zeitraum“ im laufenden Zeitraum gezählt hat. */
+  | {
+      art: 'zaehler';
+      name: string;
+      zeitraum: Zeitraum;
+      op: ZaehlerVergleich;
+      anzahl: number;
+      bereich?: Bereich;
     };
 
 /** Was eine Vergleichs-Bedingung prüft. */
@@ -140,7 +186,14 @@ export type AktionArt =
   | { art: 'markieren'; grund?: string | null }
   | { art: 'langsamer_modus'; sekunden: number; minuten: number }
   | { art: 'warten'; frage: string; variable: string; sekunden?: number }
-  | { art: 'merken'; name: string; wert: string; bereich?: Bereich }
+  | {
+      art: 'merken';
+      name: string;
+      wert: string;
+      bereich?: Bereich;
+      /** Der Wert verfällt nach dieser Zeit (1 Minute bis 365 Tage). */
+      ablauf?: { dauer: number; einheit: Zeiteinheit } | null;
+    }
   | { art: 'zaehlen'; name: string; um?: number; bereich?: Bereich }
   | { art: 'liste'; name: string; tun: ListeTun }
   | { art: 'wuerfeln'; seiten?: number; text?: string | null }
@@ -156,6 +209,51 @@ export type AktionArt =
       mitglieder?: string[];
     }
   | { art: 'verzoegern'; dauer: number; einheit: Zeiteinheit }
+  | { art: 'knoepfe'; text: string; knoepfe: string[]; einmal?: boolean }
+  | {
+      art: 'rechnen';
+      a: string;
+      op: RechenArt;
+      b?: string;
+      /** Nachkommastellen für `runden` (0–6). */
+      stellen?: number;
+      variable?: string | null;
+      bereich?: Bereich;
+    }
+  | {
+      art: 'abrufen';
+      url: string;
+      /** JSON-Feld wie `a.b[0].c`; leer: der Text (höchstens 2000 Zeichen). */
+      pfad?: string | null;
+      variable: string;
+      bereich?: Bereich;
+    }
+  | {
+      art: 'text_bearbeiten';
+      op: TextArt;
+      text: string;
+      variable?: string | null;
+      bereich?: Bereich;
+      suche?: string;
+      ersatz?: string;
+      trenner?: string;
+      von?: number;
+      bis?: number;
+    }
+  | { art: 'zaehler'; name: string; zeitraum: Zeitraum; bereich?: Bereich }
+  | { art: 'zufallsweiche'; gewichte: number[] }
+  | {
+      art: 'fuer_jeden';
+      quelle: JedenQuelle;
+      /** Liste bzw. Variable. */
+      name?: string;
+      trenner?: string;
+      bereich?: Bereich;
+      /** Statt (oder zusätzlich zu) den Kästchen am Ausgang „je Eintrag“. */
+      teilablauf?: string | null;
+      max?: number;
+    }
+  | { art: 'teilablauf'; teilablauf: string }
   | {
       art: 'verzweigen';
       bedingung: Bedingung;
@@ -184,10 +282,12 @@ export interface Regel {
   name?: string;
   aktiv?: boolean;
   ausloeser: Ausloeser;
+  /** Weitere Auslöser: Jeder startet dieselbe Regel (höchstens 4). */
+  weitereAusloeser?: Ausloeser[];
   bedingungen?: Bedingung[];
   aktionen: Aktion[];
   /** Lage von Auslöser und Bedingungen im Knoten-Editor. */
-  lagen?: { ausloeser?: Lage; bedingungen?: Lage[] };
+  lagen?: { ausloeser?: Lage; bedingungen?: Lage[]; weitere?: Lage[] };
   /**
    * Ablauf mit Verbindungen (Knoten-Editor): Ist das Feld da, gelten nur
    * diese Kanten – `weiter`, `ende`, `dann`, `sonst` und die Liste der
@@ -213,9 +313,19 @@ export interface Wortfilter {
   ganzesWort?: boolean;
 }
 
+/** Ein wiederverwendbarer Ablauf ohne Auslöser (Start: Kanten von `@start`). */
+export interface Teilablauf {
+  id: string;
+  name: string;
+  aktionen: Aktion[];
+  kanten: FlussKante[];
+  lagen?: { ausloeser?: Lage };
+}
+
 export interface BotRegeln {
   version: 1;
   regeln: Regel[];
+  teilablaeufe?: Teilablauf[];
   wortfilter?: Wortfilter[];
   schimpfwoerter?: { aktion: FilterAktion; ersatz?: string | null } | null;
 }
@@ -264,6 +374,8 @@ export interface BotMetadaten {
   botMarkiert?: { id: string; name: string; grund?: string | null };
   /** Reaktionen von Bots (keine Personen – darum nicht in `reactions`). */
   botReaktionen?: { emoji: string; bot: { id: string; name: string } }[];
+  /** Knöpfe unter einer Bot-Nachricht. */
+  botKnoepfe?: { knoepfe: string[]; einmal?: boolean };
 }
 
 export interface BotVorlage {
@@ -293,7 +405,11 @@ const zeitzone = z
   .regex(/^[A-Za-z0-9/_+-]+$/, 'Zeitzone ungültig');
 const text = z.string().trim().min(1).max(G.text);
 const wochentag = z.number().int().min(1).max(7);
-const bereich = z.enum(['chat', 'person']);
+const bereich = z.enum(['chat', 'person', 'lauf']);
+const zeitraum = z.enum(['stunde', 'tag', 'woche', 'monat']);
+const optKennung = kennung.nullable().optional();
+/** Ein Rechen-Eingang: Zahl, Variable oder Platzhalter. */
+const operand = z.string().trim().min(1, 'Wert fehlt').max(200);
 export const VERGLEICHE = [
   'gleich',
   'ungleich',
@@ -348,6 +464,14 @@ export const bedingungSchema = z.discriminatedUnion('art', [
     bis: z.string().max(200).optional(),
     grossKlein: z.boolean().optional(),
   }),
+  z.object({
+    art: z.literal('zaehler'),
+    name: kennung,
+    zeitraum,
+    op: z.enum(['mindestens', 'hoechstens', 'gleich']),
+    anzahl: z.number().int().min(0).max(1000000),
+    bereich: bereich.optional(),
+  }),
 ]);
 
 /**
@@ -366,6 +490,25 @@ export function zusatzFehler(a: AktionArt | Bedingung): string | null {
     }
     if (a.quelle === 'arg' && !/^[1-9]$/.test(name)) return 'Vergleich: Argument 1 bis 9';
     if (a.quelle === 'vorlage' && name === '') return 'Vergleich: Vorlage fehlt';
+  }
+  if (a.art === 'rechnen' && !['runden', 'abs'].includes(a.op) && !(a.b ?? '').trim()) {
+    return 'Rechnen: zweiten Wert angeben';
+  }
+  if (a.art === 'fuer_jeden' && a.quelle !== 'mitglieder' && !a.name) {
+    return a.quelle === 'liste' ? 'Für jeden: Liste angeben' : 'Für jeden: Variable angeben';
+  }
+  if (a.art === 'text_bearbeiten') {
+    if (a.op === 'ersetzen' && !a.suche) return 'Text ersetzen: Suchtext angeben';
+    if ((a.op === 'anhaengen' || a.op === 'teilen') && !a.variable) {
+      return 'Text bearbeiten: Variable angeben';
+    }
+    if (a.op === 'teilstueck' && (a.von ?? 1) > (a.bis ?? G.text)) {
+      return 'Teilstück: „von“ muss vor „bis“ liegen';
+    }
+  }
+  if (a.art === 'merken' && a.ablauf) {
+    const s = a.ablauf.dauer * ZEITEINHEIT_SEKUNDEN[a.ablauf.einheit];
+    if (s < 60 || s > 365 * 86400) return 'Ablauf: 1 Minute bis 365 Tage';
   }
   if (a.art === 'verzoegern') {
     const s = a.dauer * ZEITEINHEIT_SEKUNDEN[a.einheit];
@@ -426,6 +569,7 @@ export const ausloeserSchema = z
       anzahl: z.number().int().min(2).max(100),
       sekunden: z.number().int().min(5).max(600),
     }),
+    z.object({ art: z.literal('knopf'), knopf: z.string().max(G.knopfText).optional() }),
   ])
   .superRefine((a, ctx) => {
     // Was je Rhythmus dazugehört (wie `ausloeser_pruefen` auf dem Server).
@@ -502,6 +646,13 @@ export const aktionSchema = z.discriminatedUnion('art', [
     name: kennung,
     wert: z.string().max(500),
     bereich: bereich.optional(),
+    ablauf: z
+      .object({
+        dauer: z.number().int().min(1).max(525600),
+        einheit: z.enum(['sekunden', 'minuten', 'stunden', 'tage']),
+      })
+      .nullable()
+      .optional(),
   }),
   z.object({
     ...aktionBasis,
@@ -555,6 +706,92 @@ export const aktionSchema = z.discriminatedUnion('art', [
   }),
   z.object({
     ...aktionBasis,
+    art: z.literal('knoepfe'),
+    text,
+    knoepfe: z
+      .array(z.string().trim().min(1, 'Knopf ohne Beschriftung').max(G.knopfText))
+      .min(2, 'Mindestens 2 Knöpfe')
+      .max(G.knoepfe, `Höchstens ${G.knoepfe} Knöpfe`),
+    einmal: z.boolean().optional(),
+  }),
+  z.object({
+    ...aktionBasis,
+    art: z.literal('rechnen'),
+    a: operand,
+    op: z.enum(['plus', 'minus', 'mal', 'geteilt', 'rest', 'runden', 'min', 'max', 'abs']),
+    b: z.string().trim().max(200).optional(),
+    stellen: z.number().int().min(0).max(6).optional(),
+    variable: optKennung,
+    bereich: bereich.optional(),
+  }),
+  z.object({
+    ...aktionBasis,
+    art: z.literal('abrufen'),
+    url: z
+      .string()
+      .max(500)
+      .regex(/^https?:\/\/[^/{}\s]+/, 'Adresse: http(s)://… (der Host ohne Platzhalter)'),
+    pfad: z
+      .string()
+      .max(200)
+      .regex(/^[A-Za-z0-9_.\-[\]]*$/, 'Pfad wie a.b[0].c')
+      .nullable()
+      .optional(),
+    variable: kennung,
+    bereich: bereich.optional(),
+  }),
+  z.object({
+    ...aktionBasis,
+    art: z.literal('text_bearbeiten'),
+    op: z.enum([
+      'teilen',
+      'ersetzen',
+      'laenge',
+      'gross',
+      'klein',
+      'wortanfang',
+      'trimmen',
+      'teilstueck',
+      'zahl',
+      'anhaengen',
+    ]),
+    text: z.string().max(G.text),
+    variable: optKennung,
+    bereich: bereich.optional(),
+    suche: z.string().max(200).optional(),
+    ersatz: z.string().max(200).optional(),
+    trenner: z.string().max(20).optional(),
+    von: z.number().int().min(1).max(G.text).optional(),
+    bis: z.number().int().min(1).max(G.text).optional(),
+  }),
+  z.object({
+    ...aktionBasis,
+    art: z.literal('zaehler'),
+    name: kennung,
+    zeitraum,
+    bereich: bereich.optional(),
+  }),
+  z.object({
+    ...aktionBasis,
+    art: z.literal('zufallsweiche'),
+    gewichte: z
+      .array(z.number().int().min(1, 'Gewicht 1 bis 100').max(100, 'Gewicht 1 bis 100'))
+      .min(2, 'Mindestens 2 Ausgänge')
+      .max(G.weichen, `Höchstens ${G.weichen} Ausgänge`),
+  }),
+  z.object({
+    ...aktionBasis,
+    art: z.literal('fuer_jeden'),
+    quelle: z.enum(['liste', 'variable', 'mitglieder']),
+    name: kennung.optional(),
+    trenner: z.string().max(20).optional(),
+    bereich: bereich.optional(),
+    teilablauf: optKennung,
+    max: z.number().int().min(1).max(G.durchgaenge).optional(),
+  }),
+  z.object({ ...aktionBasis, art: z.literal('teilablauf'), teilablauf: kennung }),
+  z.object({
+    ...aktionBasis,
     art: z.literal('verzweigen'),
     bedingung: bedingungSchema,
     nicht: z.boolean().optional(),
@@ -571,31 +808,70 @@ const wortfilterSchema = z.object({
   ganzesWort: z.boolean().optional(),
 });
 
+const ZEIT_ARTEN: string[] = ['zeitplan', 'monatsende', 'geburtstag'];
+const NUR_MIT_KANTEN: string[] = ['zufallsweiche', 'fuer_jeden'];
+const kantenSchema = z.array(
+  z.object({
+    von: z.string().max(G.kennung),
+    nach: kennung,
+    ausgang: z
+      .string()
+      .regex(/^(dann|sonst|jeder|fertig|w[0-7])$/, 'Unbekannter Ausgang')
+      .optional() as z.ZodType<FlussKante['ausgang']>,
+  }),
+);
+
+export const teilablaufSchema = z
+  .object({
+    id: kennung,
+    name: z.string().trim().min(1, 'Teilablauf ohne Namen').max(G.name),
+    aktionen: z.array(aktionSchema).min(1, 'Teilablauf ohne Schritte').max(G.aktionen),
+    kanten: kantenSchema,
+    lagen: z.object({ ausloeser: lageSchema.optional() }).optional(),
+  })
+  .superRefine((t, ctx) => {
+    for (const a of t.aktionen as AktionArt[]) {
+      const f = zusatzFehler(a);
+      if (f) ctx.addIssue({ code: 'custom', message: f });
+    }
+    const f = teilablaufFehler(t as Teilablauf)[0];
+    if (f) ctx.addIssue({ code: 'custom', message: `Teilablauf „${t.name}“: ${f.text}` });
+  });
+
 export const regelSchema = z
   .object({
     id: kennung,
     name: z.string().max(G.name).optional(),
     aktiv: z.boolean().optional(),
     ausloeser: ausloeserSchema,
+    weitereAusloeser: z
+      .array(ausloeserSchema)
+      .max(G.ausloeser - 1, `Höchstens ${G.ausloeser} Auslöser je Regel`)
+      .optional(),
     bedingungen: z.array(bedingungSchema).max(G.bedingungen).optional(),
     aktionen: z.array(aktionSchema).min(1, 'Mindestens eine Aktion').max(G.aktionen),
     lagen: z
       .object({
         ausloeser: lageSchema.optional(),
         bedingungen: z.array(lageSchema).max(G.bedingungen).optional(),
+        weitere: z.array(lageSchema).max(G.ausloeser).optional(),
       })
       .optional(),
-    kanten: z
-      .array(
-        z.object({
-          von: z.string().max(G.kennung),
-          nach: kennung,
-          ausgang: z.enum(['dann', 'sonst']).optional(),
-        }),
-      )
-      .optional(),
+    kanten: kantenSchema.optional(),
   })
   .superRefine((regel, ctx) => {
+    const zeit = [regel.ausloeser, ...(regel.weitereAusloeser ?? [])].filter((a) =>
+      ZEIT_ARTEN.includes(a.art),
+    );
+    if (zeit.length > 1) {
+      ctx.addIssue({ code: 'custom', message: 'Höchstens ein zeitgesteuerter Auslöser je Regel' });
+    }
+    if (!regel.kanten && regel.aktionen.some((a) => NUR_MIT_KANTEN.includes(a.art))) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Zufallsweiche und „Für jeden“ gibt es nur im Knoten-Editor',
+      });
+    }
     const ids = new Set<string>();
     for (const a of regel.aktionen) {
       if (ids.has(a.id))
@@ -706,6 +982,10 @@ export const botRegelnSchema = z
   .object({
     version: z.literal(1),
     regeln: z.array(regelSchema).max(G.regeln),
+    teilablaeufe: z
+      .array(teilablaufSchema)
+      .max(G.teilablaeufe, `Höchstens ${G.teilablaeufe} Teilabläufe`)
+      .optional(),
     wortfilter: z.array(wortfilterSchema).max(G.wortfilter).optional(),
     schimpfwoerter: z
       .object({
@@ -722,6 +1002,8 @@ export const botRegelnSchema = z
         ctx.addIssue({ code: 'custom', message: 'Zwei Regeln mit derselben Kennung' });
       ids.add(r.id);
     }
+    const f = teilablaeufePruefen(werk as BotRegeln);
+    if (f) ctx.addIssue({ code: 'custom', message: f });
   });
 
 /** Die erste verständliche Fehlermeldung – oder `null`, wenn alles passt. */
@@ -926,6 +1208,9 @@ export const PLATZHALTER: { name: string; erklaerung: string }[] = [
   { name: '{spiel.gewinner}', erklaerung: 'Gewinner der Partie' },
   { name: '{geburtstagskinder}', erklaerung: 'wer heute Geburtstag hat' },
   { name: '{summe}', erklaerung: 'Summe der Ausgaben im Monat' },
+  { name: '{knopf}', erklaerung: 'Beschriftung des gedrückten Knopfs' },
+  { name: '{eintrag}', erklaerung: 'aktueller Eintrag in „Für jeden“' },
+  { name: '{nr}', erklaerung: 'Nummer des Eintrags (ab 1)' },
 ];
 
 /**
@@ -1071,8 +1356,44 @@ export function ausloeserText(a: Ausloeser): string {
       return 'Wenn eine Meldung über den Webhook kommt';
     case 'spam':
       return `Wenn jemand ${a.anzahl} Nachrichten in ${a.sekunden} Sekunden schreibt`;
+    case 'knopf':
+      return a.knopf?.trim()
+        ? `Wenn jemand den Knopf „${a.knopf.trim()}“ drückt`
+        : 'Wenn jemand einen Knopf des Bots drückt';
   }
 }
+
+export const ZEITRAUM_TEXT: Record<Zeitraum, string> = {
+  stunde: 'in dieser Stunde',
+  tag: 'heute',
+  woche: 'diese Woche',
+  monat: 'diesen Monat',
+};
+
+export const RECHEN_TEXT: Record<RechenArt, string> = {
+  plus: '+',
+  minus: '−',
+  mal: '×',
+  geteilt: '÷',
+  rest: '% (Rest)',
+  runden: 'runden',
+  min: 'Minimum',
+  max: 'Maximum',
+  abs: 'Betrag',
+};
+
+export const TEXT_ART_TEXT: Record<TextArt, string> = {
+  teilen: 'teilen',
+  ersetzen: 'ersetzen',
+  laenge: 'Länge',
+  gross: 'GROSS',
+  klein: 'klein',
+  wortanfang: 'Wortanfang groß',
+  trimmen: 'Leerzeichen am Rand weg',
+  teilstueck: 'Teilstück',
+  zahl: 'Zahl herausziehen',
+  anhaengen: 'anhängen',
+};
 
 export function bedingungText(b: Bedingung): string {
   switch (b.art) {
@@ -1097,6 +1418,10 @@ export function bedingungText(b: Bedingung): string {
           ? ` ${b.wert ?? ''} und ${b.bis ?? ''}`
           : ` „${b.wert ?? ''}“`;
       return `${links} ${op}${wert}`.replace(/ ist ist/, ' ist');
+    }
+    case 'zaehler': {
+      const op = { mindestens: 'mindestens', hoechstens: 'höchstens', gleich: 'genau' }[b.op];
+      return `„${b.name}“ ${ZEITRAUM_TEXT[b.zeitraum]} ${op} ${b.anzahl}-mal gezählt wurde`;
     }
   }
 }
@@ -1258,6 +1583,24 @@ export function aktionText(a: AktionArt): string {
       return `wartet der Bot ${a.dauer} ${EINHEIT_TEXT[a.einheit]}`;
     case 'verzweigen':
       return `prüft der Bot, ob ${a.nicht ? 'NICHT ' : ''}${bedingungText(a.bedingung)}`;
+    case 'knoepfe':
+      return `sendet der Bot „${kurz(a.text, 30)}“ mit ${a.knoepfe.length} Knöpfen`;
+    case 'rechnen':
+      return ['runden', 'abs'].includes(a.op)
+        ? `rechnet der Bot: ${RECHEN_TEXT[a.op]} von ${kurz(a.a, 20)}`
+        : `rechnet der Bot: ${kurz(a.a, 20)} ${RECHEN_TEXT[a.op]} ${kurz(a.b ?? '', 20)}`;
+    case 'abrufen':
+      return `ruft der Bot Daten von ${kurz(a.url, 40)} ab`;
+    case 'text_bearbeiten':
+      return `bearbeitet der Bot einen Text (${TEXT_ART_TEXT[a.op]})`;
+    case 'zaehler':
+      return `zählt der Bot „${a.name}“ ${ZEITRAUM_TEXT[a.zeitraum]}`;
+    case 'zufallsweiche':
+      return `wählt der Bot zufällig einen von ${a.gewichte.length} Wegen`;
+    case 'fuer_jeden':
+      return `geht der Bot ${a.quelle === 'mitglieder' ? 'alle Mitglieder' : `„${a.name ?? ''}“`} Eintrag für Eintrag durch`;
+    case 'teilablauf':
+      return `führt der Bot den Teilablauf „${a.teilablauf}“ aus`;
   }
 }
 
@@ -1333,6 +1676,7 @@ export const AUSLOESER_AUSWAHL: { art: AusloeserArt; label: string; neu: () => A
   },
   { art: 'webhook', label: 'Webhook (von außen)', neu: () => ({ art: 'webhook' }) },
   { art: 'spam', label: 'Spam erkannt', neu: () => ({ art: 'spam', anzahl: 6, sekunden: 15 }) },
+  { art: 'knopf', label: 'Knopf gedrückt', neu: () => ({ art: 'knopf', knopf: '' }) },
 ];
 
 /** Auswahl im Assistenten: Aktionen mit Klartext und Voreinstellung. */
@@ -1421,5 +1765,45 @@ export const AKTION_AUSWAHL: { art: AktionArt['art']; label: string; neu: () => 
     art: 'http',
     label: 'Webhook aufrufen',
     neu: () => ({ art: 'http', url: 'https://', text: '{text}' }),
+  },
+  {
+    art: 'knoepfe',
+    label: 'Nachricht mit Knöpfen',
+    neu: () => ({ art: 'knoepfe', text: 'Was meinst du?', knoepfe: ['Ja', 'Nein'], einmal: true }),
+  },
+  {
+    art: 'rechnen',
+    label: 'Rechnen',
+    neu: () => ({ art: 'rechnen', a: '{wert:punkte}', op: 'plus', b: '1', variable: 'punkte' }),
+  },
+  {
+    art: 'text_bearbeiten',
+    label: 'Text bearbeiten',
+    neu: () => ({ art: 'text_bearbeiten', op: 'gross', text: '{args}' }),
+  },
+  {
+    art: 'zaehler',
+    label: 'Zähler je Zeitraum',
+    neu: () => ({ art: 'zaehler', name: 'nutzung', zeitraum: 'tag', bereich: 'person' }),
+  },
+  {
+    art: 'abrufen',
+    label: 'Daten abrufen',
+    neu: () => ({ art: 'abrufen', url: 'https://', pfad: '', variable: 'daten', bereich: 'lauf' }),
+  },
+  {
+    art: 'zufallsweiche',
+    label: 'Zufallsweiche',
+    neu: () => ({ art: 'zufallsweiche', gewichte: [50, 50] }),
+  },
+  {
+    art: 'fuer_jeden',
+    label: 'Für jeden Eintrag',
+    neu: () => ({ art: 'fuer_jeden', quelle: 'liste', name: 'teilnehmer' }),
+  },
+  {
+    art: 'teilablauf',
+    label: 'Teilablauf ausführen',
+    neu: () => ({ art: 'teilablauf', teilablauf: 't1' }),
   },
 ];

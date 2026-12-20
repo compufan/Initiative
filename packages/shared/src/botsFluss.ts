@@ -21,7 +21,7 @@
  *   Nachfolger laufen später in einem neuen Lauf (`nach:<id>`). Kreise
  *   gibt es nur über „Fragen und auf Antwort warten“.
  */
-import type { Aktion, Regel } from './bots.js';
+import type { Aktion, BotRegeln, Regel, Teilablauf } from './bots.js';
 
 export const FLUSS_START = '@start';
 export const KANTEN_MAX = 60;
@@ -29,13 +29,66 @@ export const KANTEN_MAX = 60;
 export interface FlussKante {
   von: string;
   nach: string;
-  /** Nur an Bedingungen: `dann` (ja) oder `sonst` (nein). */
-  ausgang?: 'dann' | 'sonst';
+  /**
+   * Bedingung: `dann` (ja) / `sonst` (nein); Zufallsweiche: `w0` … `w7`;
+   * „Für jeden“: `jeder` (je Eintrag) / `fertig` (danach). Sonst keiner.
+   */
+  ausgang?: FlussAusgang;
 }
 
-export type FlussErgebnis = 'weiter' | 'ja' | 'nein' | 'halt';
+export type FlussAusgang = 'dann' | 'sonst' | 'jeder' | 'fertig' | `w${number}`;
+export type FlussErgebnis = 'weiter' | 'ja' | 'nein' | 'halt' | 'fertig' | `w${number}`;
 
 export const istPause = (a: Pick<Aktion, 'art'>) => a.art === 'warten' || a.art === 'verzoegern';
+
+/** Die benannten Ausgänge eines Kästchens (leer: der eine namenlose). */
+export function benannteAusgaenge(a: Aktion | undefined): FlussAusgang[] {
+  if (!a) return [];
+  if (a.art === 'verzweigen') return ['dann', 'sonst'];
+  if (a.art === 'fuer_jeden') return ['jeder', 'fertig'];
+  if (a.art === 'zufallsweiche') return a.gewichte.map((_, i) => `w${i}` as const);
+  return [];
+}
+
+/**
+ * Der Rumpf einer Schleife: alles, was vom Ausgang `jeder` erreichbar ist.
+ */
+export function schleifenRumpf(aktionen: Aktion[], kanten: FlussKante[], id: string): Set<string> {
+  const rumpf = new Set<string>();
+  const offen = kanten.filter((k) => k.von === id && k.ausgang === 'jeder').map((k) => k.nach);
+  while (offen.length > 0) {
+    const v = offen.pop()!;
+    if (rumpf.has(v) || !aktionen.some((a) => a.id === v)) continue;
+    rumpf.add(v);
+    for (const k of kanten) if (k.von === v) offen.push(k.nach);
+  }
+  return rumpf;
+}
+
+export const SCHLEIFE_TEXT = {
+  pause: 'In einer Schleife gibt es kein Warten und keine Verzögerung',
+  aussen: 'Ein Kästchen in der Schleife hat einen Eingang von außerhalb der Schleife',
+  leer: '„Für jeden“ braucht Kästchen am Ausgang „je Eintrag“ oder einen Teilablauf',
+} as const;
+
+function schleifenFehler(aktionen: Aktion[], kanten: FlussKante[]): FlussFehler[] {
+  const aus: FlussFehler[] = [];
+  for (const l of aktionen) {
+    if (l.art !== 'fuer_jeden') continue;
+    const rumpf = schleifenRumpf(aktionen, kanten, l.id);
+    if (rumpf.size === 0 && !l.teilablauf) aus.push({ id: l.id, text: SCHLEIFE_TEXT.leer });
+    if (rumpf.has(l.id)) continue; // Kreis – meldet `kreisKnoten`
+    for (const a of aktionen) {
+      if (rumpf.has(a.id) && istPause(a)) aus.push({ id: a.id, text: SCHLEIFE_TEXT.pause });
+    }
+    for (const k of kanten) {
+      if (!rumpf.has(k.nach)) continue;
+      if (rumpf.has(k.von) || (k.von === l.id && k.ausgang === 'jeder')) continue;
+      aus.push({ id: k.nach, text: SCHLEIFE_TEXT.aussen });
+    }
+  }
+  return aus;
+}
 
 export const kantenId = (k: FlussKante) => `${k.von}|${k.ausgang ?? 'weiter'}|${k.nach}`;
 
@@ -72,8 +125,8 @@ export function flussPruefen(regel: Regel): FlussFehler[] {
       aus.push({ text: 'Eine Verbindung zeigt auf ein unbekanntes Kästchen' });
       continue;
     }
-    const istBedingung = quelle?.art === 'verzweigen';
-    if (istBedingung ? !k.ausgang : k.ausgang !== undefined) {
+    const benannt = benannteAusgaenge(quelle ?? undefined);
+    if (benannt.length > 0 ? !k.ausgang || !benannt.includes(k.ausgang) : k.ausgang !== undefined) {
       aus.push({ id: k.von, text: 'Verbindung mit falschem Ausgang' });
     }
     if (k.von === k.nach && quelle?.art !== 'warten') {
@@ -89,9 +142,93 @@ export function flussPruefen(regel: Regel): FlussFehler[] {
   }
   for (const id of kreisKnoten(regel)) aus.push({ id, text: FLUSS_TEXT.kreis });
   if (aus.length > 0) return aus;
+  aus.push(...schleifenFehler(regel.aktionen, kanten));
+  if (aus.length > 0) return aus;
   for (const id of zusammenflussFehler(regel)) aus.push({ id, text: FLUSS_TEXT.zusammenfluss });
   return aus;
 }
+
+/* ---------- Teilabläufe ---------------------------------------------------- */
+
+/** Fehler eines einzelnen Teilablaufs (Verbindungen, keine Pausen). */
+export function teilablaufFehler(t: Teilablauf): FlussFehler[] {
+  const regel = {
+    id: t.id,
+    ausloeser: { art: 'webhook' },
+    aktionen: t.aktionen,
+    kanten: t.kanten,
+  } as Regel;
+  const aus = flussPruefen(regel).map((f) =>
+    f.text.startsWith('Der Auslöser')
+      ? { ...f, text: 'Der Start ist mit keinem Kästchen verbunden' }
+      : f,
+  );
+  for (const a of t.aktionen) {
+    if (istPause(a)) {
+      aus.push({ id: a.id, text: 'In Teilabläufen gibt es kein Warten und keine Verzögerung' });
+    }
+  }
+  return aus;
+}
+
+/** Welche Teilabläufe eine Liste von Kästchen aufruft. */
+export function aufrufe(aktionen: Aktion[]): string[] {
+  const aus: string[] = [];
+  for (const a of aktionen) {
+    if (a.art === 'teilablauf') aus.push(a.teilablauf);
+    if (a.art === 'fuer_jeden' && a.teilablauf) aus.push(a.teilablauf);
+  }
+  return aus;
+}
+
+/**
+ * Teilabläufe eines Bots: eindeutige Kennungen, nur bekannte Aufrufe, keine
+ * Rekursion, höchstens drei Ebenen tief. Die erste Meldung oder `null`.
+ */
+export function teilablaeufePruefen(
+  werk: Pick<BotRegeln, 'regeln' | 'teilablaeufe'>,
+): string | null {
+  const teile = werk.teilablaeufe ?? [];
+  const nachId = new Map<string, Teilablauf>();
+  for (const t of teile) {
+    if (nachId.has(t.id)) return 'Zwei Teilabläufe mit derselben Kennung';
+    nachId.set(t.id, t);
+  }
+  const quellen = [...werk.regeln.map((r) => r.aktionen), ...teile.map((t) => t.aktionen)];
+  for (const liste of quellen) {
+    for (const id of aufrufe(liste)) {
+      if (!nachId.has(id)) return `Unbekannter Teilablauf „${id}“`;
+    }
+  }
+  // Tiefe = längste Aufrufkette ab diesem Teilablauf; Kreis = Rekursion.
+  const tiefe = new Map<string, number>();
+  const inArbeit = new Set<string>();
+  let rekursion: string | null = null;
+  const messen = (id: string): number => {
+    const fertig = tiefe.get(id);
+    if (fertig !== undefined) return fertig;
+    if (inArbeit.has(id)) {
+      rekursion ??= nachId.get(id)?.name ?? id;
+      return 0;
+    }
+    inArbeit.add(id);
+    let t = 1;
+    for (const z of aufrufe(nachId.get(id)?.aktionen ?? [])) t = Math.max(t, 1 + messen(z));
+    inArbeit.delete(id);
+    tiefe.set(id, t);
+    return t;
+  };
+  for (const t of teile) messen(t.id);
+  if (rekursion) return `Teilablauf „${rekursion}“ ruft sich selbst auf (Rekursion)`;
+  for (const t of teile) {
+    if ((tiefe.get(t.id) ?? 1) > TEIL_TIEFE) {
+      return `Teilabläufe höchstens ${TEIL_TIEFE} Ebenen tief verschachteln („${t.name}“)`;
+    }
+  }
+  return null;
+}
+
+export const TEIL_TIEFE = 3;
 
 /** Kästchen auf einem Kreis, der an keinem „Warten“ anhält. */
 export function kreisKnoten(regel: Regel): string[] {
@@ -198,6 +335,10 @@ export class FlussPlan {
     } else if (start.startsWith('nach:')) {
       const von = start.slice(5);
       this.kanten.forEach((k, i) => (this.gefeuert[i] = k.von === von));
+    } else if (start.startsWith('aus:')) {
+      // `aus:<id>:<ausgang>` – nur dieser Ausgang (Rumpf einer Schleife).
+      const [, von, ausgang] = start.split(':');
+      this.kanten.forEach((k, i) => (this.gefeuert[i] = k.von === von && k.ausgang === ausgang));
     } else if (start !== '' && index.has(start)) {
       this.kanten.push({ von: '@ursprung', nach: start });
       this.gefeuert.push(true);
@@ -269,7 +410,11 @@ export class FlussPlan {
       const feuert =
         a.art === 'verzweigen'
           ? (k.ausgang === 'dann' && e === 'ja') || (k.ausgang === 'sonst' && e === 'nein')
-          : e === 'weiter';
+          : a.art === 'fuer_jeden'
+            ? k.ausgang === 'fertig' && e === 'fertig'
+            : a.art === 'zufallsweiche'
+              ? k.ausgang === e
+              : e === 'weiter';
       if (feuert) this.gefeuert[i] = true;
     });
   }
@@ -281,9 +426,11 @@ export class FlussPlan {
  * Gibt die Kennungen der ausgeführten Kästchen zurück.
  */
 export function flussLauf(
-  regel: Regel,
+  regel: Pick<Regel, 'aktionen' | 'kanten'>,
   gilt: (id: string) => boolean,
   start?: string | null,
+  /** Zufallsweiche: welcher Ausgang (Standard `w0`); Schleifen: Durchgänge (Standard 1). */
+  wahl: { weiche?: (id: string) => number; durchgaenge?: (id: string) => number } = {},
 ): string[] {
   const plan = new FlussPlan(regel.aktionen, regel.kanten ?? [], start);
   const aus: string[] = [];
@@ -291,7 +438,12 @@ export function flussLauf(
     const a = regel.aktionen[v]!;
     aus.push(a.id);
     if (a.art === 'verzweigen') plan.ergebnis(v, gilt(a.id) !== !!a.nicht ? 'ja' : 'nein');
-    else plan.ergebnis(v, istPause(a) ? 'halt' : 'weiter');
+    else if (a.art === 'zufallsweiche') plan.ergebnis(v, `w${wahl.weiche?.(a.id) ?? 0}`);
+    else if (a.art === 'fuer_jeden') {
+      const n = wahl.durchgaenge?.(a.id) ?? 1;
+      for (let i = 0; i < n; i++) aus.push(...flussLauf(regel, gilt, `aus:${a.id}:jeder`, wahl));
+      plan.ergebnis(v, 'fertig');
+    } else plan.ergebnis(v, istPause(a) ? 'halt' : 'weiter');
   }
   return aus;
 }
