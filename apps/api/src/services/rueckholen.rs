@@ -205,12 +205,18 @@ pub async fn durchgang(
     if config.kalt_rueckholen_zugriffe <= 0 {
         return bilanz;
     }
-    if zustand.ruhe_bis.is_some_and(|bis| jetzt < bis) || !crate::services::auslagern::kalt_erreichbar()
+    if zustand.ruhe_bis.is_some_and(|bis| jetzt < bis)
+        || !crate::services::auslagern::kalt_erreichbar()
     {
         return bilanz;
     }
     abbruch_zuruecksetzen();
-    let liste = kandidaten(pool, config.kalt_rueckholen_tage, config.kalt_rueckholen_zugriffe).await;
+    let liste = kandidaten(
+        pool,
+        config.kalt_rueckholen_tage,
+        config.kalt_rueckholen_zugriffe,
+    )
+    .await;
     let mut belegt = crate::services::auslagern::belegt(pool).await;
     let mut bytes_dieser_runde = 0i64;
 
@@ -273,7 +279,11 @@ fn soll_abbrechen() -> bool {
     }
     // Ein Weckruf heisst „Platte knapp" – das Auslagern hat Vorrang. Den
     // verbrauchten Ruf geben wir weiter, damit der Hauptdienst ihn noch sieht.
-    if crate::services::auslagern::WECKEN.notified().now_or_never().is_some() {
+    if crate::services::auslagern::WECKEN
+        .notified()
+        .now_or_never()
+        .is_some()
+    {
         crate::services::auslagern::WECKEN.notify_one();
         return true;
     }
@@ -308,11 +318,14 @@ async fn holen(
         .await
         .map_err(|f| kalt_fehler(format!("Lesen drüben: {f}")))?
     else {
-        return Err(datei("drüben nicht gefunden (siehe Konsistenzcheck)".into()));
+        return Err(datei(
+            "drüben nicht gefunden (siehe Konsistenzcheck)".into(),
+        ));
     };
     let drueben = objekt.total_size.unwrap_or(0);
     let klar = k.size as u64;
-    let erwartet_ok = drueben == klar || (config.media_key.is_some() && drueben == geheimtext_laenge(klar));
+    let erwartet_ok =
+        drueben == klar || (config.media_key.is_some() && drueben == geheimtext_laenge(klar));
     if !erwartet_ok {
         return Err(datei(format!(
             "drüben liegen {drueben} Bytes, erwartet {klar}{}",
@@ -371,7 +384,10 @@ async fn holen(
     drop(aus);
 
     // 2. Nachmessen.
-    let auf_platte = tokio::fs::metadata(&teil).await.map(|m| m.len()).unwrap_or(0);
+    let auf_platte = tokio::fs::metadata(&teil)
+        .await
+        .map(|m| m.len())
+        .unwrap_or(0);
     if gelesen != drueben || auf_platte != drueben {
         weg(teil).await;
         return Err(kalt_fehler(format!(

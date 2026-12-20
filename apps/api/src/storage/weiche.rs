@@ -144,12 +144,10 @@ impl Weiche {
 
 /// Ist das der Schlüssel einer abgeleiteten Miniatur (`….mini-<Kante>.jpg`)?
 fn ist_miniatur(schluessel: &str) -> bool {
-    schluessel
-        .rsplit_once(".mini-")
-        .is_some_and(|(_, rest)| {
-            rest.strip_suffix(".jpg")
-                .is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
-        })
+    schluessel.rsplit_once(".mini-").is_some_and(|(_, rest)| {
+        rest.strip_suffix(".jpg")
+            .is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
+    })
 }
 
 /// Wo eine Datei liegt – oder dass es niemand weiss.

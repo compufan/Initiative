@@ -43,7 +43,10 @@ impl Probe {
         body: Option<Value>,
     ) -> (StatusCode, Value) {
         let (status, _, bytes) = self.roh(method, uri, token, vec![], body).await;
-        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
     }
 
     async fn roh(
@@ -115,7 +118,11 @@ impl Probe {
 
     /// Eine Datei hochladen und fertigmelden.
     async fn hochladen(&self, token: &str, art: &str, mime: &str, inhalt: &[u8]) -> String {
-        let name = if art == "audio" { "ton.wav" } else { "bild.png" };
+        let name = if art == "audio" {
+            "ton.wav"
+        } else {
+            "bild.png"
+        };
         let (status, upload) = self
             .call(
                 "POST",
@@ -225,7 +232,9 @@ fn png() -> Vec<u8> {
 
 /// Ein sehr kurzes WAV – derselbe Kopf, den `apps/web/src/lib/ton/wav.ts` schreibt.
 fn wav() -> Vec<u8> {
-    let werte: Vec<i16> = (0..240).map(|i| ((i as f32 * 0.1).sin() * 8000.0) as i16).collect();
+    let werte: Vec<i16> = (0..240)
+        .map(|i| ((i as f32 * 0.1).sin() * 8000.0) as i16)
+        .collect();
     let daten: Vec<u8> = werte.iter().flat_map(|w| w.to_le_bytes()).collect();
     let mut aus = Vec::new();
     aus.extend_from_slice(b"RIFF");
@@ -269,7 +278,9 @@ async fn ein_sticker_bekommt_ton_und_jeder_darf_ihn_hoeren() {
 
     let sticker = &antwort["stickers"][0];
     assert!(
-        sticker["tonUrl"].as_str().is_some_and(|url| url.contains(&ton)),
+        sticker["tonUrl"]
+            .as_str()
+            .is_some_and(|url| url.contains(&ton)),
         "die Adresse der Tonspur fehlt in der Antwort: {antwort}"
     );
     assert_eq!(sticker["tonDauerMs"], json!(1200));

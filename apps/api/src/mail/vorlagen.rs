@@ -484,7 +484,12 @@ mod tests {
     #[test]
     fn alle_vorlagen_lassen_sich_rendern() {
         for name in ALLE {
-            let mail = rendern(name, &json!({ "name": "A", "zeilen": ["eins"] }), Some("https://x")).unwrap();
+            let mail = rendern(
+                name,
+                &json!({ "name": "A", "zeilen": ["eins"] }),
+                Some("https://x"),
+            )
+            .unwrap();
             assert!(!mail.betreff.is_empty());
             assert!(!mail.text.contains("{{"), "{name}");
         }
@@ -499,7 +504,9 @@ mod tests {
             None,
         )
         .unwrap();
-        assert!(mail.text.contains("https://app.example/profil/einstellungen#emails"));
+        assert!(mail
+            .text
+            .contains("https://app.example/profil/einstellungen#emails"));
         assert!(mail.html.contains("Chat &lt;1&gt;: 2"));
         assert!(abschaltbar("zusammenfassung"));
         assert!(!abschaltbar("sicherheit_anmeldung"));

@@ -584,20 +584,18 @@ pub async fn nachricht_anlegen(
      * Bot-Nachrichten und Karten laufen nicht durch den Filter.
      */
     let mut metadata = input.metadata.clone();
-    let body = if input.r#type == "text"
-        && input.sender_id.is_some()
-        && metadata.get("bot").is_none()
-    {
-        crate::services::bots::wortfilter_anwenden(
-            &mut *conn,
-            input.conversation_id,
-            body,
-            &mut metadata,
-        )
-        .await?
-    } else {
-        body
-    };
+    let body =
+        if input.r#type == "text" && input.sender_id.is_some() && metadata.get("bot").is_none() {
+            crate::services::bots::wortfilter_anwenden(
+                &mut *conn,
+                input.conversation_id,
+                body,
+                &mut metadata,
+            )
+            .await?
+        } else {
+            body
+        };
 
     if let Some(reply_to_id) = input.reply_to_id {
         let exists: Option<(Uuid,)> =

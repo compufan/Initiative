@@ -166,14 +166,18 @@ pub async fn pruefen(
             None => bericht.fehlend.dazu(|| schluessel.clone()),
             Some(drueben) => {
                 let klar = *groesse as u64;
-                let passt = *drueben == klar || (opt.mit_tresor && *drueben == geheimtext_laenge(klar));
+                let passt =
+                    *drueben == klar || (opt.mit_tresor && *drueben == geheimtext_laenge(klar));
                 if !passt {
                     bericht.falsche_groesse.dazu(|| {
-                        format!("{schluessel}: drüben {drueben} Bytes, erwartet {klar}{}", if opt.mit_tresor {
-                            format!(" (verschlüsselt {})", geheimtext_laenge(klar))
-                        } else {
-                            String::new()
-                        })
+                        format!(
+                            "{schluessel}: drüben {drueben} Bytes, erwartet {klar}{}",
+                            if opt.mit_tresor {
+                                format!(" (verschlüsselt {})", geheimtext_laenge(klar))
+                            } else {
+                                String::new()
+                            }
+                        )
                     });
                 }
             }
@@ -188,11 +192,12 @@ pub async fn pruefen(
         .collect();
     let mut bekannt: HashMap<String, String> = HashMap::new();
     for stapel in ohne_zeile.chunks(5000) {
-        let zeilen: Vec<(String, String)> =
-            sqlx::query_as("select storage_key, ablage from attachments where storage_key = any($1)")
-                .bind(stapel)
-                .fetch_all(pool)
-                .await?;
+        let zeilen: Vec<(String, String)> = sqlx::query_as(
+            "select storage_key, ablage from attachments where storage_key = any($1)",
+        )
+        .bind(stapel)
+        .fetch_all(pool)
+        .await?;
         bekannt.extend(zeilen);
         // Was in der Müllliste steht, wird gleich weggeräumt – kein Befund.
         let muell: Vec<(String,)> =
@@ -210,7 +215,9 @@ pub async fn pruefen(
         match bekannt.get(k).map(String::as_str) {
             None => bericht.verwaist.dazu(|| k.clone()),
             Some("muell") => {}
-            Some(ablage) => bericht.rest_von_umzug.dazu(|| format!("{k} (Zeile: {ablage})")),
+            Some(ablage) => bericht
+                .rest_von_umzug
+                .dazu(|| format!("{k} (Zeile: {ablage})")),
         }
     }
 
@@ -235,20 +242,22 @@ pub async fn pruefen(
                 continue;
             }
             match lesen.read(&schluessel, None).await {
-                Ok(Some(objekt)) => match crate::services::auslagern::strom_sha256(objekt.stream).await {
-                    Ok(ist) => {
-                        bericht.stichprobe_bytes += objekt.total_size.unwrap_or(0);
-                        bericht.stichprobe_geprueft += 1;
-                        if ist != soll {
-                            bericht
-                                .stichprobe_abweichend
-                                .dazu(|| format!("{schluessel}: SHA-256 {ist}, erwartet {soll}"));
+                Ok(Some(objekt)) => {
+                    match crate::services::auslagern::strom_sha256(objekt.stream).await {
+                        Ok(ist) => {
+                            bericht.stichprobe_bytes += objekt.total_size.unwrap_or(0);
+                            bericht.stichprobe_geprueft += 1;
+                            if ist != soll {
+                                bericht.stichprobe_abweichend.dazu(|| {
+                                    format!("{schluessel}: SHA-256 {ist}, erwartet {soll}")
+                                });
+                            }
                         }
+                        Err(fehler) => bericht
+                            .stichprobe_nicht_lesbar
+                            .dazu(|| format!("{schluessel}: {fehler}")),
                     }
-                    Err(fehler) => bericht
-                        .stichprobe_nicht_lesbar
-                        .dazu(|| format!("{schluessel}: {fehler}")),
-                },
+                }
                 Ok(None) => bericht
                     .stichprobe_nicht_lesbar
                     .dazu(|| format!("{schluessel}: nicht gefunden")),

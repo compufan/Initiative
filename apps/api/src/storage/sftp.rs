@@ -76,8 +76,8 @@ use axum::body::Bytes;
 use russh::client::{self, Handle};
 use russh::keys::PrivateKeyWithHashAlg;
 use russh_sftp::client::SftpSession;
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::{Mutex, Semaphore};
 use tokio_util::io::ReaderStream;
 
@@ -409,7 +409,10 @@ impl SftpSpeicher {
     /// Betrifft nur DIESEN Platz; die anderen Verbindungen laufen weiter.
     async fn verwerfen(&self, l: &Leihe) {
         let mut da = l.platz.verbindung.lock().await;
-        if da.as_ref().is_some_and(|aktuell| Arc::ptr_eq(aktuell, &l.v)) {
+        if da
+            .as_ref()
+            .is_some_and(|aktuell| Arc::ptr_eq(aktuell, &l.v))
+        {
             *da = None;
         }
     }
@@ -454,7 +457,11 @@ impl SftpSpeicher {
             if let Some(v) = platz.verbindung.lock().await.take() {
                 let _ = v
                     ._griff
-                    .disconnect(russh::Disconnect::ByApplication, "Dienst wird beendet", "de")
+                    .disconnect(
+                        russh::Disconnect::ByApplication,
+                        "Dienst wird beendet",
+                        "de",
+                    )
                     .await;
             }
         }
@@ -954,7 +961,8 @@ impl Storage for SftpSpeicher {
                         b.nr + 1,
                         match (b.verbunden, b.gesund) {
                             (false, _) => "nicht verbunden (wird bei Bedarf aufgebaut)".to_string(),
-                            (true, true) => format!("antwortet in {} ms", b.antwort_ms.unwrap_or(0)),
+                            (true, true) =>
+                                format!("antwortet in {} ms", b.antwort_ms.unwrap_or(0)),
                             (true, false) => "antwortet nicht".to_string(),
                         },
                         if b.aktive_leser > 0 {

@@ -135,7 +135,10 @@ impl Probe {
         let antwort = self.router.clone().oneshot(anfrage).await.unwrap();
         let status = antwort.status();
         let bytes = antwort.into_body().collect().await.unwrap().to_bytes();
-        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
     }
 
     async fn holen(
@@ -878,7 +881,9 @@ async fn die_wirksamen_grenzen_kommen_vom_server() {
     let probe = probe!(|c| c.upload_max_bytes = 1_500_000_000);
     let token = probe.konto().await;
 
-    let (status, g) = probe.call("GET", "/api/v1/media/grenzen", &token, None).await;
+    let (status, g) = probe
+        .call("GET", "/api/v1/media/grenzen", &token, None)
+        .await;
     assert_eq!(status, StatusCode::OK, "{g}");
     assert_eq!(g["maxUploadBytes"]["video"], 1_500_000_000i64);
     assert_eq!(g["maxUploadBytes"]["file"], 1_500_000_000i64);
@@ -893,7 +898,13 @@ async fn die_wirksamen_grenzen_kommen_vom_server() {
 
     // Und der Server hält sich daran: knapp darüber wird abgewiesen.
     let (status, _) = probe
-        .anlegen(&token, "file", "application/octet-stream", 1_500_000_001, None)
+        .anlegen(
+            &token,
+            "file",
+            "application/octet-stream",
+            1_500_000_001,
+            None,
+        )
         .await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
 
@@ -919,7 +930,13 @@ async fn eine_falsche_stueck_summe_wird_abgewiesen_und_nichts_gebucht() {
     let daten = muster(STUECK + 777, 11);
 
     let (status, stand) = probe
-        .anlegen(&token, "file", "application/octet-stream", daten.len(), None)
+        .anlegen(
+            &token,
+            "file",
+            "application/octet-stream",
+            daten.len(),
+            None,
+        )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{stand}");
     let sitzung = stand["sitzungId"].as_str().unwrap().to_string();
@@ -933,7 +950,11 @@ async fn eine_falsche_stueck_summe_wird_abgewiesen_und_nichts_gebucht() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{antwort}");
     let (_, stand) = probe.call("GET", &stand_url, &token, None).await;
-    assert_eq!(stand["empfangen"], json!([]), "ein beschädigtes Stück wurde gebucht");
+    assert_eq!(
+        stand["empfangen"],
+        json!([]),
+        "ein beschädigtes Stück wurde gebucht"
+    );
     assert_eq!(stand["empfangenBytes"], 0);
 
     // Kein Hex: 400, ebenfalls nichts gebucht.
@@ -945,7 +966,14 @@ async fn eine_falsche_stueck_summe_wird_abgewiesen_und_nichts_gebucht() {
     // Das Wiederholen mit der richtigen Summe geht durch (grosse Buchstaben
     // sind erlaubt) und überschreibt, was der falsche Versuch hinterliess.
     let (status, stand) = probe
-        .stueck_mit_summe(&token, &sitzung, 0, erstes, daten.len(), &sha(erstes).to_uppercase())
+        .stueck_mit_summe(
+            &token,
+            &sitzung,
+            0,
+            erstes,
+            daten.len(),
+            &sha(erstes).to_uppercase(),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{stand}");
     assert_eq!(stand["empfangen"], json!([0]));
@@ -957,23 +985,34 @@ async fn eine_falsche_stueck_summe_wird_abgewiesen_und_nichts_gebucht() {
     assert_eq!(status, StatusCode::OK);
 
     let (status, anhang) = probe
-        .call("POST", &format!("{stand_url}/abschliessen"), &token, Some(json!({})))
+        .call(
+            "POST",
+            &format!("{stand_url}/abschliessen"),
+            &token,
+            Some(json!({})),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{anhang}");
     // Der Abschluss liefert die Gesamt-Prüfsumme des Servers, auch ohne dass
     // der Client eine angesagt hätte – und sie steht in der Anhangszeile.
     assert_eq!(anhang["sha256"], sha(&daten));
     let id: Uuid = anhang["id"].as_str().unwrap().parse().unwrap();
-    let gespeichert: Option<String> = sqlx::query_scalar("select sha256 from attachments where id = $1")
-        .bind(id)
-        .fetch_one(&probe.state.pool)
-        .await
-        .unwrap();
+    let gespeichert: Option<String> =
+        sqlx::query_scalar("select sha256 from attachments where id = $1")
+            .bind(id)
+            .fetch_one(&probe.state.pool)
+            .await
+            .unwrap();
     assert_eq!(gespeichert.as_deref(), Some(sha(&daten).as_str()));
 
     // Ein wiederholter Abschluss (Antwort verloren) liefert sie ebenfalls.
     let (status, nochmal) = probe
-        .call("POST", &format!("{stand_url}/abschliessen"), &token, Some(json!({})))
+        .call(
+            "POST",
+            &format!("{stand_url}/abschliessen"),
+            &token,
+            Some(json!({})),
+        )
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(nochmal["sha256"], sha(&daten));

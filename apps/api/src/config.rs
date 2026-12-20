@@ -946,7 +946,10 @@ mod notfall_puffer_tests {
     #[test]
     fn der_notfallpuffer_hat_eine_vorgabe_und_grenzen() {
         assert_eq!(notfall_puffer_bytes(None).unwrap(), 8i64 << 30);
-        assert_eq!(notfall_puffer_bytes(Some("20".into())).unwrap(), 20i64 << 30);
+        assert_eq!(
+            notfall_puffer_bytes(Some("20".into())).unwrap(),
+            20i64 << 30
+        );
         for schlecht in ["0", "-3", "513", "viel", ""] {
             assert!(
                 notfall_puffer_bytes(Some(schlecht.into())).is_err(),

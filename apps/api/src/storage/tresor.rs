@@ -569,7 +569,11 @@ mod tests {
         let schluessel = t.dateischluessel(&salz).unwrap();
         for laenge in [0usize, 1, BLOCK - 1, BLOCK, BLOCK + 1, 3 * BLOCK + 77] {
             let geheim = verschluesseln(&schluessel, &salz, &muster(laenge)).unwrap();
-            assert_eq!(geheim.len() as u64, geheimtext_laenge(laenge as u64), "bei {laenge}");
+            assert_eq!(
+                geheim.len() as u64,
+                geheimtext_laenge(laenge as u64),
+                "bei {laenge}"
+            );
         }
     }
 

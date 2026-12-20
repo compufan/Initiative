@@ -1817,8 +1817,10 @@ async fn mail_senden(
         return Ok(());
     }
     if lauf.modus == Modus::Test {
-        lauf.schritte
-            .push(format!("Würde eine E-Mail an {} Person(en) schicken", ziele.len()));
+        lauf.schritte.push(format!(
+            "Würde eine E-Mail an {} Person(en) schicken",
+            ziele.len()
+        ));
         return Ok(());
     }
     sqlx::query("delete from bot_mails where created_at < now() - interval '2 days'")

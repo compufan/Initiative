@@ -418,7 +418,12 @@ pub async fn grossdatei_probe(
             } else {
                 "Ein Umzug grosser Videos würde genauso scheitern. Prüfe Verbindung, Platz auf der Box und die Fristen."
             };
-            schritte.push(schritt("Grosse Datei schreiben", false, text, Some(hinweis)));
+            schritte.push(schritt(
+                "Grosse Datei schreiben",
+                false,
+                text,
+                Some(hinweis),
+            ));
             let _ = kalt.delete(&schluessel).await;
             return schritte;
         }
@@ -753,9 +758,16 @@ async fn konsistenz_check(
             bericht.stichprobe_ms,
             mb_s
         );
-        for b in [&bericht.stichprobe_abweichend, &bericht.stichprobe_nicht_lesbar] {
+        for b in [
+            &bericht.stichprobe_abweichend,
+            &bericht.stichprobe_nicht_lesbar,
+        ] {
             if b.anzahl > 0 {
-                detail.push_str(&format!("; {} Auffälligkeiten: {}", b.anzahl, b.beispiele.join("; ")));
+                detail.push_str(&format!(
+                    "; {} Auffälligkeiten: {}",
+                    b.anzahl,
+                    b.beispiele.join("; ")
+                ));
             }
         }
         if bericht.stichprobe_geprueft == 0 && ok {

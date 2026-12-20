@@ -28,8 +28,14 @@ pub fn router() -> Router<AppState> {
         .route("/users/batch", get(batch))
         .route("/users/me", patch(update_me).delete(loeschen))
         .route("/users/me/export", get(export))
-        .route("/users/me/export/anfordern", axum::routing::post(export_anfordern))
-        .route("/users/me/export/abholen", axum::routing::post(export_abholen))
+        .route(
+            "/users/me/export/anfordern",
+            axum::routing::post(export_anfordern),
+        )
+        .route(
+            "/users/me/export/abholen",
+            axum::routing::post(export_abholen),
+        )
         .route("/users/{id}", get(by_id))
 }
 
@@ -280,7 +286,9 @@ async fn export_anfordern(
     });
     Ok((
         StatusCode::ACCEPTED,
-        Json(json!({ "hinweis": "Der Export wird erstellt. Der Link kommt per E-Mail und gilt 24 Stunden." })),
+        Json(
+            json!({ "hinweis": "Der Export wird erstellt. Der Link kommt per E-Mail und gilt 24 Stunden." }),
+        ),
     ))
 }
 
@@ -332,7 +340,10 @@ async fn export_abholen(
     tx.commit().await?;
     Ok((
         [
-            (axum::http::header::CONTENT_TYPE, "application/json; charset=utf-8"),
+            (
+                axum::http::header::CONTENT_TYPE,
+                "application/json; charset=utf-8",
+            ),
             (
                 axum::http::header::CONTENT_DISPOSITION,
                 "attachment; filename=\"initiative-export.json\"",
@@ -415,7 +426,10 @@ async fn loeschen(
     // an einem Postfach hängen. Die Mail danach deckt den Missbrauchsfall ab.
     let abschied = {
         let mut conn = state.pool.acquire().await?;
-        match crate::mail::arten::empfaenger(&mut conn, &[user.id()]).await?.pop() {
+        match crate::mail::arten::empfaenger(&mut conn, &[user.id()])
+            .await?
+            .pop()
+        {
             Some(ziel) => {
                 let zeit = crate::mail::arten::ortszeit(
                     &mut conn,
@@ -684,8 +698,12 @@ async fn mail_einstellungen_pruefen(state: &AppState, mail: &Value) -> AppResult
     };
     for (schluessel, wert) in karte {
         match schluessel.as_str() {
-            "erinnerungen" | "zusammenfassung" | "zusammenfassungNurAnzahl" | "ausgaben"
-            | "verwaltung" | "bots" => {
+            "erinnerungen"
+            | "zusammenfassung"
+            | "zusammenfassungNurAnzahl"
+            | "ausgaben"
+            | "verwaltung"
+            | "bots" => {
                 if !wert.is_boolean() {
                     return Err(fehler("Schalter müssen wahr oder falsch sein"));
                 }

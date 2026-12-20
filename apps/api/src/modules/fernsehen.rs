@@ -694,7 +694,9 @@ async fn chat_programm(
         .await
         .is_err()
     {
-        return Err(AppError::not_found("Der Chat steht nicht mehr zur Verfügung"));
+        return Err(AppError::not_found(
+            "Der Chat steht nicht mehr zur Verfügung",
+        ));
     }
 
     let stand = chat_stand(state, gespraech, besitzer, row.stelle).await?;
@@ -764,8 +766,7 @@ async fn chat_programm(
                     // Karte auf das GESPRÄCH wäre ein Generalschlüssel, der im
                     // Verlauf des Fernsehers und in jedem Protokoll dazwischen
                     // landet – siehe `auth::fernsehticket`.
-                    let karte =
-                        fernsehticket::ausstellen(besitzer, a.id, &state.config.jwt_secret);
+                    let karte = fernsehticket::ausstellen(besitzer, a.id, &state.config.jwt_secret);
                     json!({
                         "id": a.id,
                         "art": a.kind,
@@ -1510,8 +1511,10 @@ mod tests {
          */
         let alte_nachricht = jetzt - Duration::hours(5);
         assert!(
-            chat_laeuft_bis(Some(jetzt + Duration::minutes(CHAT_MINUTEN)), Some(alte_nachricht))
-                > jetzt,
+            chat_laeuft_bis(
+                Some(jetzt + Duration::minutes(CHAT_MINUTEN)),
+                Some(alte_nachricht)
+            ) > jetzt,
             "der Griff an die Fernbedienung muss den Chat am Leben halten"
         );
 

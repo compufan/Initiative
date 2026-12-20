@@ -734,8 +734,14 @@ async fn update(
     // Termin-Mails in derselben Transaktion (Atomarität): Einladung für neu
     // Eingeladene, Absage für Ausgeladene, Änderung/Absage für den Rest.
     {
-        let hinzu: &[Uuid] = geaendert.as_ref().map(|g| g.hinzu.as_slice()).unwrap_or(&[]);
-        let entfernt: &[Uuid] = geaendert.as_ref().map(|g| g.entfernt.as_slice()).unwrap_or(&[]);
+        let hinzu: &[Uuid] = geaendert
+            .as_ref()
+            .map(|g| g.hinzu.as_slice())
+            .unwrap_or(&[]);
+        let entfernt: &[Uuid] = geaendert
+            .as_ref()
+            .map(|g| g.entfernt.as_slice())
+            .unwrap_or(&[]);
         termin_mail::einreihen(&mut tx, &state, id, termin_mail::Anlass::Einladung, hinzu).await?;
         termin_mail::einreihen(
             &mut tx,
@@ -755,16 +761,15 @@ async fn update(
             .bind(user.id())
             .fetch_all(&mut *tx)
             .await?;
-            let uebrige: Vec<Uuid> =
-                uebrige.into_iter().filter(|p| !hinzu.contains(p)).collect();
+            let uebrige: Vec<Uuid> = uebrige.into_iter().filter(|p| !hinzu.contains(p)).collect();
             // Wer an Uhrzeit und Ort feilt, schickt nicht bei jedem Tippfehler
             // eine Mail – dieselbe Bremse wie beim Push, eigener Zähler.
             let anlass = if abgesagt {
                 Some(termin_mail::Anlass::Absage(""))
-            } else if state.drossel.erlaubt(
-                &format!("termin-mail:{id}"),
-                regeln::TERMIN_AENDERUNG_PUSH,
-            ) {
+            } else if state
+                .drossel
+                .erlaubt(&format!("termin-mail:{id}"), regeln::TERMIN_AENDERUNG_PUSH)
+            {
                 Some(termin_mail::Anlass::Aenderung)
             } else {
                 None
@@ -2345,8 +2350,14 @@ async fn confirm_event(
     .bind(id)
     .fetch_all(&mut *tx)
     .await?;
-    termin_mail::einreihen(&mut tx, &state, id, termin_mail::Anlass::Einladung, &eingeladene)
-        .await?;
+    termin_mail::einreihen(
+        &mut tx,
+        &state,
+        id,
+        termin_mail::Anlass::Einladung,
+        &eingeladene,
+    )
+    .await?;
     tx.commit().await?;
 
     let poll_dto = load_poll_dto(&state, poll_id, user.id()).await?;

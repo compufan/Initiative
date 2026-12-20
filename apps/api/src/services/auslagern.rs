@@ -1006,13 +1006,12 @@ where
     .map_err(|f| Fehlschlag::lokal(f.to_string()))?
     .rows_affected();
     if geschrieben == 0 {
-        let gibt_es: bool = sqlx::query_scalar(
-            "select exists (select 1 from attachments where storage_key = $1)",
-        )
-        .bind(schluessel)
-        .fetch_one(pool)
-        .await
-        .map_err(|f| Fehlschlag::lokal(f.to_string()))?;
+        let gibt_es: bool =
+            sqlx::query_scalar("select exists (select 1 from attachments where storage_key = $1)")
+                .bind(schluessel)
+                .fetch_one(pool)
+                .await
+                .map_err(|f| Fehlschlag::lokal(f.to_string()))?;
         if gibt_es {
             /*
              * Die Zeile gibt es noch, aber die Marke stimmt nicht mehr: Der

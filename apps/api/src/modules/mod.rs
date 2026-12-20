@@ -19,6 +19,7 @@ pub mod email;
 pub mod expenses;
 pub mod fernsehen;
 pub mod games;
+pub mod gifs;
 pub mod media;
 pub mod messages;
 pub mod orte;
@@ -33,7 +34,6 @@ pub mod storage_check;
 pub mod stuecke;
 pub mod uebersetzen;
 pub mod users;
-pub mod gifs;
 
 use axum::Router;
 

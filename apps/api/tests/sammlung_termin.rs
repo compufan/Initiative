@@ -48,7 +48,10 @@ impl Probe {
         let antwort = self.router.clone().oneshot(request).await.unwrap();
         let status = antwort.status();
         let bytes = antwort.into_body().collect().await.unwrap().to_bytes();
-        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
     }
 
     async fn konto(&self, name: &str) -> Konto {
@@ -77,7 +80,8 @@ impl Probe {
         if let Some(eltern) = eltern {
             body["parentId"] = json!(eltern);
         }
-        self.call("POST", "/api/v1/collections", wer, Some(body)).await
+        self.call("POST", "/api/v1/collections", wer, Some(body))
+            .await
     }
 }
 
@@ -117,7 +121,9 @@ async fn ein_umzug_haelt_die_tiefe_auch_fuer_den_ganzen_zweig() {
     // Eine Kette bis Ebene 7, daneben ein Zweig mit drei Ebenen.
     let mut eltern: Option<String> = None;
     for n in 1..=7 {
-        let (status, s) = probe.sammlung(&a, &format!("E{n}"), eltern.as_deref()).await;
+        let (status, s) = probe
+            .sammlung(&a, &format!("E{n}"), eltern.as_deref())
+            .await;
         assert_eq!(status, StatusCode::CREATED);
         eltern = Some(s["id"].as_str().unwrap().to_string());
     }
@@ -234,11 +240,21 @@ async fn anlegen_unter_einem_ordner_braucht_aendern_und_verknuepfen_auch() {
     let termin = termin["id"].as_str().unwrap();
     let verknuepfen = format!("/api/v1/calendar/events/{termin}/collection");
     let (status, _) = probe
-        .call("PATCH", &verknuepfen, &b, Some(json!({ "collectionId": kind })))
+        .call(
+            "PATCH",
+            &verknuepfen,
+            &b,
+            Some(json!({ "collectionId": kind })),
+        )
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let (status, dto) = probe
-        .call("PATCH", &verknuepfen, &a, Some(json!({ "collectionId": kind })))
+        .call(
+            "PATCH",
+            &verknuepfen,
+            &a,
+            Some(json!({ "collectionId": kind })),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{dto}");
     assert_eq!(dto["collectionId"], json!(kind));
@@ -247,7 +263,12 @@ async fn anlegen_unter_einem_ordner_braucht_aendern_und_verknuepfen_auch() {
     let (_, bobs) = probe.sammlung(&b, "Nur Bobs", None).await;
     let bobs = bobs["id"].as_str().unwrap();
     let (status, _) = probe
-        .call("PATCH", &verknuepfen, &a, Some(json!({ "collectionId": bobs })))
+        .call(
+            "PATCH",
+            &verknuepfen,
+            &a,
+            Some(json!({ "collectionId": bobs })),
+        )
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }

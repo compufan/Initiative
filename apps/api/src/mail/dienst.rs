@@ -177,13 +177,19 @@ async fn zustellen(state: &AppState, zeile: Beansprucht) -> AppResult<bool> {
     // Ohne Token: ein gewöhnlicher Link in die App (`pfad`, etwa die
     // Geräteliste) – nur ein Pfad, damit keine fremde Adresse hineinkommt.
     if link.is_none() {
-        if let Some(pfad) = zeile.werte["pfad"].as_str().filter(|p| p.starts_with('/') && !p.starts_with("//")) {
+        if let Some(pfad) = zeile.werte["pfad"]
+            .as_str()
+            .filter(|p| p.starts_with('/') && !p.starts_with("//"))
+        {
             link = Some(format!("{}{pfad}", state.config.public_app_url));
         }
     }
     let mut werte = zeile.werte.clone();
     if let Some(karte) = werte.as_object_mut() {
-        karte.insert("app_url".into(), Value::String(state.config.public_app_url.clone()));
+        karte.insert(
+            "app_url".into(),
+            Value::String(state.config.public_app_url.clone()),
+        );
     }
     let Some(mail) = vorlagen::rendern(&zeile.vorlage, &werte, link.as_deref()) else {
         abschliessen(

@@ -748,9 +748,17 @@ async fn kleine_dateien_gehen_ueber_put_und_fehlende_lesen_sich_als_nichts() {
 async fn lesezeiten_waehrend_umzug(p: &Probe, runden: usize) -> Vec<std::time::Duration> {
     let klein = muster(64 * 1024);
     let q = quelle(p, "klein.bin", &klein);
-    p.treiber.put_datei("file/x/klein.bin", &q, "x/y").await.unwrap();
+    p.treiber
+        .put_datei("file/x/klein.bin", &q, "x/y")
+        .await
+        .unwrap();
     // Aufwärmen: die Lese-Verbindung(en) stehen, bevor gemessen wird.
-    let o = p.treiber.read("file/x/klein.bin", None).await.unwrap().unwrap();
+    let o = p
+        .treiber
+        .read("file/x/klein.bin", None)
+        .await
+        .unwrap()
+        .unwrap();
     einsammeln(o).await;
 
     // Jedes Schreibpaket (32 KiB) hält die Gegenstelle 150 ms auf: 1 MiB sind
@@ -840,8 +848,15 @@ async fn der_vorrat_bleibt_klein_verteilt_leser_und_baut_tote_verbindungen_neu_a
     let p = probe_mit(1, 2).await;
     let inhalt = muster(3 * MIB);
     let q = quelle(&p, "v.bin", &inhalt);
-    p.treiber.put_datei("file/x/v.bin", &q, "x/y").await.unwrap();
-    assert_eq!(p.z.verbindungen.load(Ordering::SeqCst), 1, "nur Bulk bisher");
+    p.treiber
+        .put_datei("file/x/v.bin", &q, "x/y")
+        .await
+        .unwrap();
+    assert_eq!(
+        p.z.verbindungen.load(Ordering::SeqCst),
+        1,
+        "nur Bulk bisher"
+    );
 
     // Fünf Leser gleichzeitig, Ströme offen gehalten: Sie verteilen sich auf
     // die zwei Lese-Verbindungen – insgesamt 3, nicht 6.
@@ -859,8 +874,14 @@ async fn der_vorrat_bleibt_klein_verteilt_leser_und_baut_tote_verbindungen_neu_a
     }
     let befunde = p.treiber.gesundheit().await;
     assert_eq!(befunde.len(), 3);
-    assert!(befunde.iter().all(|b| b.verbunden && b.gesund), "{befunde:?}");
-    assert!(befunde.iter().all(|b| b.aktive_leser == 0), "Leser zählen sich nicht ab: {befunde:?}");
+    assert!(
+        befunde.iter().all(|b| b.verbunden && b.gesund),
+        "{befunde:?}"
+    );
+    assert!(
+        befunde.iter().all(|b| b.aktive_leser == 0),
+        "Leser zählen sich nicht ab: {befunde:?}"
+    );
 
     // Alle Verbindungen sterben (Box neu gestartet): Der nächste Zugriff
     // baut neu auf – ohne Fehler, auch wenn die tote Verbindung noch als
@@ -868,19 +889,32 @@ async fn der_vorrat_bleibt_klein_verteilt_leser_und_baut_tote_verbindungen_neu_a
     let handles: Vec<_> = p.z.laufende.lock().unwrap().drain(..).collect();
     for h in handles {
         let _ = h
-            .disconnect(russh::Disconnect::ByApplication, "Neustart".into(), "de".into())
+            .disconnect(
+                russh::Disconnect::ByApplication,
+                "Neustart".into(),
+                "de".into(),
+            )
             .await;
     }
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     let o = p
         .treiber
-        .read("file/x/v.bin", Some(ByteRange { start: 10, end: Some(99) }))
+        .read(
+            "file/x/v.bin",
+            Some(ByteRange {
+                start: 10,
+                end: Some(99),
+            }),
+        )
         .await
         .unwrap()
         .unwrap();
     assert_eq!(einsammeln(o).await, inhalt[10..100]);
     p.treiber.delete("file/x/v.bin").await.unwrap();
-    assert!(p.z.verbindungen.load(Ordering::SeqCst) > 3, "es wurde neu verbunden");
+    assert!(
+        p.z.verbindungen.load(Ordering::SeqCst) > 3,
+        "es wurde neu verbunden"
+    );
     assert!(p.z.verbindungen.load(Ordering::SeqCst) <= 6);
 
     // Aufräumen beim Beenden: danach steht keine Verbindung mehr.
@@ -888,7 +922,12 @@ async fn der_vorrat_bleibt_klein_verteilt_leser_und_baut_tote_verbindungen_neu_a
     let befunde = p.treiber.gesundheit().await;
     assert!(befunde.iter().all(|b| !b.verbunden), "{befunde:?}");
     // Und der Treiber bleibt benutzbar (baut bei Bedarf neu auf).
-    assert!(p.treiber.read("file/x/v.bin", None).await.unwrap().is_none());
+    assert!(p
+        .treiber
+        .read("file/x/v.bin", None)
+        .await
+        .unwrap()
+        .is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -896,7 +935,10 @@ async fn eine_tote_lese_verbindung_trifft_die_andere_nicht() {
     let p = probe_mit(1, 2).await;
     let inhalt = muster(MIB);
     let q = quelle(&p, "w.bin", &inhalt);
-    p.treiber.put_datei("file/x/w.bin", &q, "x/y").await.unwrap();
+    p.treiber
+        .put_datei("file/x/w.bin", &q, "x/y")
+        .await
+        .unwrap();
     // Zwei Leser öffnen beide Lese-Verbindungen.
     let a = p.treiber.read("file/x/w.bin", None).await.unwrap().unwrap();
     let b = p.treiber.read("file/x/w.bin", None).await.unwrap().unwrap();
@@ -910,7 +952,10 @@ async fn eine_tote_lese_verbindung_trifft_die_andere_nicht() {
     assert_eq!(einsammeln(b).await, inhalt);
     // Bulk baut sich beim nächsten Schreiben neu auf.
     let q2 = quelle(&p, "w2.bin", &inhalt);
-    p.treiber.put_datei("file/x/w2.bin", &q2, "x/y").await.unwrap();
+    p.treiber
+        .put_datei("file/x/w2.bin", &q2, "x/y")
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

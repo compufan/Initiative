@@ -279,7 +279,8 @@ async fn geloeschtes_verschwindet_auch_aus_dem_speicher() {
     let wurzel = std::env::temp_dir().join(format!("muell-mini-{}", Uuid::now_v7().simple()));
     let warm: Arc<dyn Storage> = Arc::new(LocalStorage::new(wurzel.join("warm").to_str().unwrap()));
     let kalt: Arc<dyn Storage> = Arc::new(LocalStorage::new(wurzel.join("kalt").to_str().unwrap()));
-    let weiche: Arc<dyn Storage> = Arc::new(Weiche::neu(warm.clone(), kalt.clone(), state.pool.clone()));
+    let weiche: Arc<dyn Storage> =
+        Arc::new(Weiche::neu(warm.clone(), kalt.clone(), state.pool.clone()));
 
     for ablage in ["fern", "wandert", "lokal"] {
         let schluessel = format!("image/2026/10/{}/{}.webp", Uuid::now_v7(), Uuid::now_v7());
@@ -333,7 +334,10 @@ async fn geloeschtes_verschwindet_auch_aus_dem_speicher() {
             }
         }
         assert!(uebrig.is_empty(), "{ablage}: übrig geblieben: {uebrig:?}");
-        assert!(!steht_im_muell(&state, &schluessel).await, "{ablage}: Müllzeile steht noch");
+        assert!(
+            !steht_im_muell(&state, &schluessel).await,
+            "{ablage}: Müllzeile steht noch"
+        );
     }
     let _ = std::fs::remove_dir_all(&wurzel);
 

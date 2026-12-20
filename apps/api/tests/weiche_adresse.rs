@@ -17,9 +17,7 @@ use initiative_api::error::AppResult;
 use initiative_api::state::AppState;
 use initiative_api::storage::local::LocalStorage;
 use initiative_api::storage::weiche::Weiche;
-use initiative_api::storage::{
-    ByteRange, DownloadOptions, ObjectStream, PresignedUpload, Storage,
-};
+use initiative_api::storage::{ByteRange, DownloadOptions, ObjectStream, PresignedUpload, Storage};
 use initiative_api::MIGRATOR;
 
 /// Wie ein S3-Eimer mit öffentlicher Domain: jeder Schlüssel hat eine Adresse.
@@ -98,7 +96,10 @@ async fn kalte_dateien_bekommen_keine_s3_adresse() {
         let adresse = weiche.adresse(k, &opt).await.unwrap();
         match *ablage {
             "lokal" => assert_eq!(adresse, Some(format!("https://eimer.example/{k}"))),
-            _ => assert_eq!(adresse, None, "{ablage}: es wurde eine S3-Adresse herausgegeben"),
+            _ => assert_eq!(
+                adresse, None,
+                "{ablage}: es wurde eine S3-Adresse herausgegeben"
+            ),
         }
         // Der synchrone Weg kennt die Ablage nicht und liefert deshalb nie eine.
         assert_eq!(weiche.download_url(k, &opt).unwrap(), None);
