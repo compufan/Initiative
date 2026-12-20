@@ -50,6 +50,8 @@ import {
   neueBedingung,
 } from './Felder.js';
 import { KnotenEditor } from './KnotenEditor.js';
+import { BotsAnleitung } from './BotsAnleitung.js';
+import { ANLEITUNG_TITEL } from './anleitung.js';
 import './bots.css';
 
 interface BotsSheetProps {
@@ -62,7 +64,8 @@ type Ansicht =
   | { art: 'liste' }
   | { art: 'galerie' }
   | { art: 'editor'; bot: BotDto | null; vorlage: string | null; name: string; regeln: BotRegeln }
-  | { art: 'protokoll'; bot: BotDto };
+  | { art: 'protokoll'; bot: BotDto }
+  | { art: 'anleitung' };
 
 const FILTER_AKTIONEN: { wert: FilterAktion; label: string }[] = [
   { wert: 'ersetzen', label: 'ersetzen' },
@@ -132,7 +135,9 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
           : 'Neuer Bot'
         : ansicht.art === 'protokoll'
           ? `Protokoll: ${ansicht.bot.name}`
-          : 'Bots';
+          : ansicht.art === 'anleitung'
+            ? ANLEITUNG_TITEL
+            : 'Bots';
 
   return (
     <Sheet open={open} onClose={onClose} title={titel}>
@@ -152,6 +157,15 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
 
       {ansicht.art === 'liste' && (
         <div className="stack">
+          <div className="row bot-kopfzeile">
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setAnsicht({ art: 'anleitung' })}
+            >
+              ❓ Anleitung
+            </button>
+          </div>
           <p className="muted bot-hinweis">
             Bots erledigen Wiederkehrendes: erinnern, begrüßen, abstimmen lassen, würfeln, Wörter
             filtern. Sie laufen auf unserem Server, ohne fremden Code. Jede Bot-Nachricht ist als
@@ -289,6 +303,8 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
       )}
 
       {ansicht.art === 'protokoll' && <Protokoll bot={ansicht.bot} />}
+
+      {ansicht.art === 'anleitung' && <BotsAnleitung ebene={3} />}
 
       {loeschen && (
         <ConfirmDialog

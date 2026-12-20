@@ -400,6 +400,22 @@ export function ProfileScreen() {
         <button
           type="button"
           className="list-row prf-menu-row"
+          onClick={() => navigate('/hilfe/bots')}
+        >
+          <span className="prf-menu-icon" aria-hidden="true">
+            ❓
+          </span>
+          <span className="prf-menu-text">
+            <strong>Hilfe: Bots</strong>
+            <span className="prf-hint">Anleitung: Bots einrichten, Bausteine, Rezepte</span>
+          </span>
+          <span className="prf-chevron" aria-hidden="true">
+            ›
+          </span>
+        </button>
+        <button
+          type="button"
+          className="list-row prf-menu-row"
           onClick={() => navigate('/sticker')}
         >
           <span className="prf-menu-icon" aria-hidden="true">

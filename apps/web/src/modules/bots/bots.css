@@ -578,3 +578,158 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* ---------- Anleitung (BotsAnleitung.tsx) ---------------------------------- */
+
+.bot-kopfzeile {
+  justify-content: flex-end;
+}
+
+.bh-abschnitt {
+  padding: 0;
+  overflow: hidden;
+}
+
+.bh-abschnitt > summary {
+  cursor: pointer;
+  padding: var(--space-3);
+  list-style-position: inside;
+}
+
+.bh-abschnitt > summary .bh-titel {
+  display: inline;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.bh-inhalt {
+  padding: 0 var(--space-3) var(--space-3);
+  min-width: 0;
+}
+
+.bh-inhalt p,
+.bh-liste {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.bh-liste {
+  padding-left: 1.25rem;
+}
+
+.bh-liste li + li {
+  margin-top: var(--space-1);
+}
+
+.bh-unter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.bh-unter > .bh-titel {
+  margin: var(--space-2) 0 0;
+  font-size: 0.95rem;
+}
+
+.bh code {
+  padding: 0 0.25em;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+.bh-code {
+  margin: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  overflow-x: auto;
+  font-size: 0.8rem;
+  white-space: pre;
+}
+
+.bh-code code {
+  padding: 0;
+  background: none;
+  overflow-wrap: normal;
+}
+
+.bh-hinweis {
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.bh-tabelle {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.bh-tabelle table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.bh-tabelle th,
+.bh-tabelle td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  min-width: 7rem;
+}
+
+.bh-tabelle thead th {
+  background: var(--surface-2);
+}
+
+.bh-tabelle tbody th {
+  font-weight: 600;
+}
+
+.bh-tabelle tr:last-child > * {
+  border-bottom: none;
+}
+
+/* Auf dem Handy: jede Zeile als kleiner Block, die Spaltennamen davor. */
+@media (max-width: 560px) {
+  .bh-tabelle thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .bh-tabelle tr {
+    display: block;
+    padding: var(--space-2);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .bh-tabelle tr:last-child {
+    border-bottom: none;
+  }
+
+  .bh-tabelle tbody th,
+  .bh-tabelle td {
+    display: block;
+    min-width: 0;
+    padding: 2px 0;
+    border-bottom: none;
+  }
+
+  .bh-tabelle td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+  }
+}
