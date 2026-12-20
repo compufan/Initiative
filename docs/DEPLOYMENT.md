@@ -260,6 +260,18 @@ immer hinter einem NAT liegt – gehört ein TURN-Server dazu, siehe
 | `GIPHY_API_KEY` | leer     | API-Schlüssel von GIPHY. Leer: GIF-Suche aus, kein GIF-Knopf, kein Abschnitt in der Datenschutzerklärung. Siehe [GIF-Suche: GIPHY](#gif-suche-giphy). |
 | `GIPHY_RATING`  | `pg-13`  | Höchste Altersfreigabe der Treffer (`g`, `pg`, `pg-13`, `r`). Ein ungültiger Wert gilt als `pg-13` – ohne Angabe lieferte GIPHY alles. |
 
+### E-Mail (Brevo)
+
+| Variable | Standard | Bedeutung |
+| -------- | -------- | --------- |
+| `BREVO_API_KEY` | leer | API-Schlüssel (v3) von Brevo. Leer: in Produktion kein Mailversand, in Entwicklung Senke. Siehe [E-Mail: Brevo](#e-mail-brevo). |
+| `MAIL_ABSENDER` | – | Absenderadresse, bei Brevo bestätigt (Pflicht mit Schlüssel). |
+| `MAIL_ABSENDER_NAME` | `Initiative` | Anzeigename des Absenders. |
+| `MAIL_MODUS` | automatisch | `brevo`, `senke` (nur ausserhalb der Produktion) oder `aus`. |
+| `REGISTRIERUNG_MAIL_PFLICHT` | an in Produktion mit Brevo, sonst aus | Ob die Registrierung eine E-Mail-Adresse verlangt. Aus in Entwicklung/Tests, damit die vielen Testabläufe über `POST /auth/register` ohne Adresse weiterlaufen; die Oberfläche fragt die Adresse immer ab und markiert sie nach `GET /api/v1/auth/registrierung` als Pflicht. Bestandskonten ohne Adresse werden nur bei Pflicht gefragt. |
+| `MAIL_DIENST_ANGABE` | „Brevo (Sendinblue SAS, Paris, Frankreich)“ | Text zum Auftragsverarbeiter in der Datenschutzerklärung. Beispielwerte mit `<…>` gelten als nicht gesetzt. |
+| `BREVO_API_URL` | `https://api.brevo.com/v3/smtp/email` | Nur für Tests (lokale Nachahmung). |
+
 ### Impressum und Datenschutzerklärung
 
 Beide Seiten werden vom Server gerendert und sind **ohne Anmeldung** unter
@@ -1438,6 +1450,58 @@ die App es umsetzt:
 - *Analytics-Pings* sind nur empfohlen – die App sendet keine.
 - Die CSP in `apps/web/Caddyfile` erlaubt dafür `connect-src
   https://api.giphy.com` sowie `img-src`/`media-src https://*.giphy.com`.
+
+## E-Mail: Brevo
+
+Versendet wird über Brevos HTTPS-API (kein SMTP, keine zusätzliche
+Abhängigkeit). Kostenlos sind 300 Mails am Tag.
+
+1. Konto auf <https://www.brevo.com> anlegen (Free-Plan genügt).
+2. **Absender-Domain bestätigen:** *Senders, Domains & Dedicated IPs* →
+   *Domains* → *Add a domain* → deine Domain (z. B. `beispiel.de`). Brevo
+   zeigt die DNS-Einträge an; trage sie bei deinem DNS-Anbieter ein:
+   - **Brevo-Code** (TXT auf `@`): `brevo-code:…` – Nachweis der Domain.
+   - **DKIM** (CNAME `brevo1._domainkey` und `brevo2._domainkey` → Ziele
+     wie von Brevo angezeigt) – signiert die Mails.
+   - **SPF** (TXT auf `@`): Gibt es schon einen SPF-Eintrag, `include:spf.brevo.com`
+     hinzufügen, sonst `v=spf1 include:spf.brevo.com ~all`. Nur EIN
+     SPF-Eintrag je Domain!
+   - **DMARC** (TXT auf `_dmarc`): mindestens `v=DMARC1; p=none; rua=mailto:du@beispiel.de`,
+     später `p=quarantine`.
+   Prüfen auf dem Server: `dig +short TXT beispiel.de`, `dig +short TXT _dmarc.beispiel.de`,
+   `dig +short CNAME brevo1._domainkey.beispiel.de`. Dann in Brevo
+   *Authenticate this email domain* klicken.
+3. **Absender anlegen:** *Senders* → *Add a sender*, z. B.
+   `keine-antwort@beispiel.de`, Name „Initiative“.
+4. **API-Schlüssel:** *SMTP & API* → *API Keys* → *Generate a new API key*.
+   Der Schlüssel wird nur einmal angezeigt.
+5. **Auftragsverarbeitung:** Brevos AV-Vertrag (DPA) ist Teil der AGB; die
+   Anschrift von dort als `MAIL_DIENST_ANGABE` eintragen.
+6. Auf dem Server in `deploy/vps/.env`:
+   ```bash
+   nano /opt/initiative/deploy/vps/.env   # Pfad deiner Installation
+   # BREVO_API_KEY=xkeysib-…
+   # MAIL_ABSENDER=keine-antwort@beispiel.de
+   # MAIL_DIENST_ANGABE="Brevo (Sendinblue SAS, <Anschrift aus dem DPA>, Frankreich)"
+   docker compose up -d --force-recreate api
+   docker compose logs api | grep -i mail   # „Mail versendet“ / Fehlerklasse, nie Inhalte
+   ```
+7. Test: in der App unter *Einstellungen → E-Mail-Adresse* eine Adresse
+   hinterlegen und den Link öffnen.
+
+**Ablauf in der App:** Registrierung mit Einladungscode (vom Admin, mit
+Anzahl Nutzungen) + E-Mail + Passwort → Bestätigungslink (48 h). Unbestätigt
+läuft die App, zeigt aber einen Hinweis. „Passwort vergessen?“ schickt einen
+Link (1 h) nur an bestätigte Adressen. Wer keinen Zugriff mehr auf seine
+E-Mails hat: **Notfall-Code** vom Admin (Verwaltung → Mitglieder →
+„Notfall-Code“) nur nach persönlicher Identitätsprüfung, mit Häkchen und
+Begründung; protokolliert in `passwort_code_protokoll`, das Mitglied bekommt
+eine Benachrichtigungsmail.
+
+**Warteschlange ansehen:**
+`docker compose exec db psql -U initiative -c "select status, vorlage, versuche, fehler, created_at from mail_ausgang order by created_at desc limit 20"`.
+`fehlgeschlagen` mit `http_401` heisst: Schlüssel falsch; `http_400`: Absender
+oder Adresse ungültig.
 
 ## f) Nach dem Deploy
 

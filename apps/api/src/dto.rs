@@ -63,6 +63,9 @@ pub struct SelfUserDto {
     pub email_bestaetigt: bool,
     pub email_neu: Option<String>,
     pub email_erinnern_ab: Option<chrono::DateTime<chrono::Utc>>,
+    /// Ob die App jetzt nach der Adresse fragen soll: keine hinterlegt, die
+    /// Instanz verlangt eine (`mail.pflicht`), und „später“ ist vorbei.
+    pub email_nachfragen: bool,
 }
 
 #[derive(Debug, Serialize)]

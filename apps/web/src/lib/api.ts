@@ -585,9 +585,34 @@ export const api = {
       password: string;
       displayName: string;
       inviteCode?: string;
+      email?: string;
     }) => post<AuthSession>('/auth/register', body, { anonymous: true, sitzung: true }),
     login: (body: { username: string; password: string }) =>
       post<AuthSession>('/auth/login', body, { anonymous: true, sitzung: true }),
+    /** Was die Registrierung verlangt (Pflichtfelder). */
+    registrierung: () =>
+      get<{ mailPflicht: boolean; einladung: boolean }>('/auth/registrierung', {
+        anonymous: true,
+      }),
+    /** Link zum Zurücksetzen anfordern – Antwort immer gleich. */
+    passwortVergessen: (email: string) =>
+      post<{ ok: boolean; hinweis: string }>(
+        '/auth/passwort-vergessen',
+        { email },
+        { anonymous: true },
+      ),
+    /** Neues Passwort mit dem Token aus dem Link (alle Geräte abgemeldet). */
+    passwortNeu: (body: { token: string; newPassword: string }) =>
+      post<void>('/auth/passwort-neu', body, { anonymous: true }),
+    /** Bestätigungslink einlösen – geht auch ohne Anmeldung. */
+    emailBestaetigen: (token: string) =>
+      post<{ email: string }>('/auth/email/bestaetigen', { token }, { anonymous: true }),
+    /** Adresse setzen/ändern; bei bestätigter Adresse mit Passwort. */
+    emailSetzen: (body: { email: string; passwort?: string }) =>
+      post<SelfUserDto>('/auth/email', body),
+    emailErneut: () => post<void>('/auth/email/erneut'),
+    emailSpaeter: () => post<SelfUserDto>('/auth/email/spaeter'),
+    emailAenderungVerwerfen: () => del<SelfUserDto>('/auth/email/neu'),
     /** Passwort mit einem Admin-Code neu setzen (kein Login, alle Geräte abgemeldet). */
     passwortCodeEinloesen: (body: { username: string; code: string; newPassword: string }) =>
       post<void>('/auth/passwort-code', body, { anonymous: true }),
@@ -1241,8 +1266,8 @@ export const api = {
     members: () => get<AdminMemberDto[]>('/admin/members'),
     removeMember: (id: string) => del<{ removed: boolean }>(`/admin/members/${id}`),
     /** Einmal-Code zum Zurücksetzen des Passworts – Klartext nur in dieser Antwort. */
-    passwortCode: (id: string) =>
-      post<{ code: string; gueltigBis: string }>(`/admin/members/${id}/passwort-code`),
+    passwortCode: (id: string, body: { identitaetGeprueft: boolean; begruendung: string }) =>
+      post<{ code: string; gueltigBis: string }>(`/admin/members/${id}/passwort-code`, body),
     passwortCodeZurueckziehen: (id: string) => del<void>(`/admin/members/${id}/passwort-code`),
     storageCheck: () => get<StorageCheck>('/admin/storage-check'),
     /**
@@ -1321,6 +1346,8 @@ export interface InviteDto {
   expiresAt: string | null;
   revokedAt: string | null;
   createdAt: string;
+  /** Anzeigenamen derer, die ihn eingelöst haben. */
+  eingeloestVon?: string[];
 }
 
 export interface AdminMemberDto {
@@ -1332,6 +1359,8 @@ export interface AdminMemberDto {
   createdAt: string;
   /** Ablauf eines offenen Passwort-Codes. */
   passwortCodeBis?: string | null;
+  /** Nur der Zustand der Adresse, nie die Adresse selbst. */
+  emailStatus?: 'bestaetigt' | 'offen' | 'keine';
 }
 
 export type Api = typeof api;

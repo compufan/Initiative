@@ -227,6 +227,32 @@ Server-Nachricht werden beim Zusammenführen verworfen. Belegt durch
 `state/chat.genauEinmal.test.ts` und `e2e/genauEinmal.spec.ts` (Netz reisst
 nach dem Festschreiben bzw. beim Hochladen, Neuladen → genau eine Nachricht).
 
+### E-Mail-Warteschlange
+
+Jede Mail der App geht über `mail::einreihen(conn, &config.mail, NeueMail { user_id, an,
+vorlage, werte, token_id, anhaenge })` – in der Transaktion des auslösenden Vorgangs
+(Migration 0057, `mail_ausgang`). Was zurückgerollt wird, verschickt nie etwas.
+
+- **Vorlagen** stehen in `mail/vorlagen.rs` (Betreff, Absätze mit `{{platzhalter}}`,
+  optional Knopf für einen Link). Eine neue Mail-Art = eine neue Vorlage + ein Aufruf.
+  Werte werden im HTML maskiert, im Text roh eingesetzt.
+- **Links**: `mail::token_anlegen(conn, user, zweck, adresse, stunden)` legt einen
+  Token mit Zufalls-Hash an; den echten Klartext erzeugt erst der Versanddienst und
+  schreibt dessen Hash zurück. Kein Token steht je im Klartext in einer Tabelle.
+  Neue Zwecke brauchen einen Eintrag im `check` von `email_tokens.zweck` und einen
+  Pfad in `dienst::zustellen`.
+- **Anhänge** (z. B. `.ics`): `Anhang { name, typ, inhalt }`, base64 in der Zeile,
+  nach dem Versand geleert. Klein halten.
+- **Versand** (`mail::dienst`): beanspruchen mit `for update skip locked`, Brevo-API,
+  Backoff 1–60 min, nach 6 Versuchen aufgegeben, 400 sofort. Nach 5 min hängende
+  `sendet`-Zeilen werden erneut versucht (bei einem Absturz genau nach Brevos Annahme
+  kann eine Mail doppelt ankommen – bewusst lieber als eine verlorene).
+- **Bremse** in der Datenbank: höchstens 8 Mails je Empfänger und 15 je Konto pro
+  Stunde; darüber wird still nicht eingereiht.
+- **Senke** (`MAIL_MODUS=senke`, Vorgabe ausserhalb der Produktion): Mails landen im
+  Speicher (`mail::senke_abholen`, `GET /api/v1/test/mails?an=`), für Tests ohne Netz.
+- Log nur mit maskiertem Empfänger, Vorlage und Fehlerklasse – nie Inhalt.
+
 ## Warum Rust
 
 - Eine statisch gelinkte Binary (~15 MB) ohne Laufzeit, OpenSSL oder libcurl –

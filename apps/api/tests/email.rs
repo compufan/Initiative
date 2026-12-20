@@ -472,6 +472,8 @@ async fn bestandskonto_ohne_adresse_wird_gefragt() {
     let zugriff = konto["accessToken"].as_str().unwrap().to_string();
     assert_eq!(konto["user"]["email"], Value::Null);
     assert_eq!(konto["user"]["emailErinnernAb"], Value::Null);
+    // Ohne Pflicht (Entwicklung) fragt die App nicht nach.
+    assert_eq!(konto["user"]["emailNachfragen"], json!(false));
 
     let (status, ich) = probe
         .call("POST", "/api/v1/auth/email/spaeter", Some(&zugriff), None)
@@ -495,14 +497,45 @@ async fn bestandskonto_ohne_adresse_wird_gefragt() {
         .call("POST", "/api/v1/auth/email/erneut", Some(&zugriff), None)
         .await;
     assert_eq!(status, StatusCode::ACCEPTED);
-    // Nur der neueste Link gilt.
+    // Nur der neueste Link gilt. Ein paralleler Test kann die erste Mail
+    // schon zugestellt haben – dann muss ihr Link tot sein; sonst wurde sie
+    // verworfen.
     let mails: Vec<_> = probe
         .mails(&email)
         .await
         .into_iter()
         .filter(|m| m.vorlage == "bestaetigen")
         .collect();
-    assert_eq!(mails.len(), 1, "der ältere Link wurde verworfen");
+    assert!(!mails.is_empty() && mails.len() <= 2, "{mails:?}");
+    let token = |m: &SenkenMail| {
+        m.link
+            .as_deref()
+            .unwrap()
+            .split("#t=")
+            .nth(1)
+            .unwrap()
+            .to_string()
+    };
+    if mails.len() == 2 {
+        let (status, _) = probe
+            .call(
+                "POST",
+                "/api/v1/auth/email/bestaetigen",
+                None,
+                Some(json!({ "token": token(&mails[0]) })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "alter Link ist tot");
+    }
+    let (status, _) = probe
+        .call(
+            "POST",
+            "/api/v1/auth/email/bestaetigen",
+            None,
+            Some(json!({ "token": token(mails.last().unwrap()) })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
 }
 
 #[tokio::test]

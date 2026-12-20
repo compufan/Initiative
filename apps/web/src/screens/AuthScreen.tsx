@@ -3,16 +3,27 @@ import { ApiError, API_BASE, api } from '../lib/api.js';
 import { loginWithPasskey, passkeysUsable } from '../lib/passkeys.js';
 import { useSession } from '../state/session.js';
 
-/** `code`: Passwort vergessen – Einmal-Code vom Admin einlösen. */
-type Mode = 'login' | 'register' | 'code';
+/**
+ * `vergessen`: Link zum Zurücksetzen per E-Mail anfordern (der Regelweg).
+ * `code`: Notfall – Einmal-Code vom Admin einlösen, für wen keinen Zugriff
+ * mehr auf seine E-Mails hat.
+ */
+type Mode = 'login' | 'register' | 'vergessen' | 'code';
 
-/** Sign-in / sign-up. Deliberately minimal: username + password, no e-mail. */
+/** Anmelden (Benutzername oder E-Mail), Registrieren mit Einladungscode und E-Mail. */
 export function AuthScreen() {
   const [mode, setMode] = useState<Mode>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
+  const [email, setEmail] = useState('');
+  /**
+   * Pflichtfelder laut Server. Vorgabe „Pflicht“, falls die Abfrage
+   * scheitert: lieber ein Feld zu viel ausfüllen lassen als eine Absage.
+   * In Entwicklung/Tests ist die Adresse freiwillig (`REGISTRIERUNG_MAIL_PFLICHT`).
+   */
+  const [pflicht, setPflicht] = useState({ mailPflicht: true, einladung: true });
   const [adminCode, setAdminCode] = useState('');
   /** Nach dem Einlösen zurück zur Anmeldung, mit diesem Satz darüber. */
   const [erfolg, setErfolg] = useState<string | null>(null);
@@ -24,6 +35,13 @@ export function AuthScreen() {
   const login = useSession((state) => state.login);
   const register = useSession((state) => state.register);
   const applySession = useSession((state) => state.applySession);
+
+  useEffect(() => {
+    void api.auth
+      .registrierung()
+      .then(setPflicht)
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -66,6 +84,12 @@ export function AuthScreen() {
     try {
       if (mode === 'login') {
         await login(username, password);
+      } else if (mode === 'vergessen') {
+        const antwort = await api.auth.passwortVergessen(email.trim());
+        setMode('login');
+        setErfolg(
+          `${antwort.hinweis} Schau in dein Postfach (auch in den Spam-Ordner); der Link gilt eine Stunde.`,
+        );
       } else if (mode === 'code') {
         await api.auth.passwortCodeEinloesen({
           username: username.trim(),
@@ -82,6 +106,7 @@ export function AuthScreen() {
           password,
           displayName: displayName.trim() || username,
           inviteCode: inviteCode.trim() || undefined,
+          email: email.trim() || undefined,
         });
       }
     } catch (caught) {
@@ -122,19 +147,52 @@ export function AuthScreen() {
         </div>
 
         <form className="card stack" onSubmit={submit}>
-          <div className="field">
-            <label htmlFor="username">Benutzername</label>
-            <input
-              id="username"
-              className="input"
-              autoComplete="username"
-              autoCapitalize="none"
-              autoCorrect="off"
-              required
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-            />
-          </div>
+          {mode === 'vergessen' && (
+            <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }}>
+              Wir schicken dir einen Link an deine bestätigte E-Mail-Adresse. Damit setzt du selbst
+              ein neues Passwort.
+            </p>
+          )}
+          {(mode === 'register' || mode === 'vergessen') && (
+            <div className="field">
+              <label htmlFor="email">E-Mail-Adresse</label>
+              <input
+                id="email"
+                className="input"
+                type="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                required={mode === 'vergessen' || pflicht.mailPflicht}
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+              {mode === 'register' && (
+                <p className="muted" style={{ margin: '4px 0 0', fontSize: '0.8rem' }}>
+                  Nur für Anmeldung, Bestätigung, Passwort-Reset und Sicherheitshinweise. Andere
+                  sehen sie nicht.
+                </p>
+              )}
+            </div>
+          )}
+
+          {mode !== 'vergessen' && (
+            <div className="field">
+              <label htmlFor="username">
+                {mode === 'login' ? 'Benutzername oder E-Mail' : 'Benutzername'}
+              </label>
+              <input
+                id="username"
+                className="input"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                required
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+              />
+            </div>
+          )}
 
           {mode === 'register' && (
             <div className="field">
@@ -168,26 +226,33 @@ export function AuthScreen() {
             </div>
           )}
 
-          <div className="field">
-            <label htmlFor="password">{mode === 'code' ? 'Neues Passwort' : 'Passwort'}</label>
-            <input
-              id="password"
-              className="input"
-              type="password"
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              required
-              minLength={mode === 'login' ? undefined : 8}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </div>
+          {mode !== 'vergessen' && (
+            <div className="field">
+              <label htmlFor="password">{mode === 'code' ? 'Neues Passwort' : 'Passwort'}</label>
+              <input
+                id="password"
+                className="input"
+                type="password"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                required
+                minLength={mode === 'login' ? undefined : 8}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </div>
+          )}
 
           {mode === 'register' && (
             <div className="field">
-              <label htmlFor="invite">Einladungscode (falls nötig)</label>
+              <label htmlFor="invite">Einladungscode</label>
               <input
                 id="invite"
                 className="input"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="XXXX-XXXX-XXXX"
+                required={pflicht.einladung}
                 value={inviteCode}
                 onChange={(event) => setInviteCode(event.target.value)}
               />
@@ -213,7 +278,9 @@ export function AuthScreen() {
                 ? 'Anmelden'
                 : mode === 'code'
                   ? 'Passwort neu setzen'
-                  : 'Konto erstellen'}
+                  : mode === 'vergessen'
+                    ? 'Link schicken'
+                    : 'Konto erstellen'}
           </button>
         </form>
 
@@ -233,6 +300,7 @@ export function AuthScreen() {
           className="btn btn-ghost btn-block"
           onClick={() => {
             setMode(mode === 'login' ? 'register' : 'login');
+            setPassword('');
             setError(null);
             setErfolg(null);
           }}
@@ -241,22 +309,42 @@ export function AuthScreen() {
         </button>
 
         {mode === 'login' && (
-          /*
-            Ohne E-Mail gibt es keinen Rücksetz-Link. Der Weg zurück ins
-            Konto führt über einen Admin, der einen Einmal-Code ausstellt.
-          */
           <button
             type="button"
             className="btn btn-ghost btn-block"
             onClick={() => {
-              setMode('code');
+              setMode('vergessen');
               setPassword('');
               setError(null);
               setErfolg(null);
             }}
           >
-            Passwort vergessen? Code vom Admin einlösen
+            Passwort vergessen?
           </button>
+        )}
+
+        {(mode === 'login' || mode === 'vergessen') && (
+          /*
+            Der Notfallweg für Mitglieder ohne Zugriff auf ihre E-Mails: Ein
+            Admin prüft persönlich und stellt einen Einmal-Code aus. Bewusst
+            klein – der Regelweg ist der Link per E-Mail.
+          */
+          <p style={{ textAlign: 'center', margin: 0 }}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ fontSize: '0.8rem', opacity: 0.75 }}
+              data-tipp="Nur wenn du keinen Zugriff mehr auf deine E-Mails hast: Ein Admin prüft persönlich, wer du bist, und gibt dir einen Einmal-Code."
+              onClick={() => {
+                setMode('code');
+                setPassword('');
+                setError(null);
+                setErfolg(null);
+              }}
+            >
+              Notfall-Code vom Admin
+            </button>
+          </p>
         )}
 
         {/*

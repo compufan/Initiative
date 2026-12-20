@@ -19,6 +19,16 @@ export interface SelfUserDto extends UserDto {
   /** Opaque token for the personal ICS calendar feed. */
   calendarToken: string;
   settings: UserSettings;
+  /** Eigene Adresse (nie bei anderen sichtbar); `null` bei Bestandskonten ohne. */
+  email?: string | null;
+  /** Nur eine bestätigte Adresse kann das Passwort zurücksetzen. */
+  emailBestaetigt?: boolean;
+  /** Beantragte neue Adresse – aktiv erst nach Bestätigung. */
+  emailNeu?: string | null;
+  /** „Später erinnern“: vorher nicht erneut nach der Adresse fragen. */
+  emailErinnernAb?: string | null;
+  /** Server: jetzt nach der Adresse fragen (Pflicht an, keine Adresse, nicht vertagt). */
+  emailNachfragen?: boolean;
 }
 
 export interface UserSettings {

@@ -20,6 +20,7 @@ interface SessionState {
     password: string;
     displayName: string;
     inviteCode?: string;
+    email?: string;
   }) => Promise<void>;
   logout: () => Promise<void>;
   applySession: (session: AuthSession) => void;

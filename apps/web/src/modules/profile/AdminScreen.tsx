@@ -7,6 +7,7 @@ import { useListenfilter } from '../../components/Listenfilter.js';
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
+import { Sheet } from '../../components/Sheet.js';
 import { KaltablageCheck } from './KaltablageCheck.js';
 import { MeldungenVerwaltung } from './MeldungenVerwaltung.js';
 import { errorMessage } from './helpers.js';
@@ -78,6 +79,10 @@ export function AdminScreen() {
   const [members, setMembers] = useState<AdminMemberDto[] | null>(null);
   const [note, setNote] = useState('');
   const [maxUses, setMaxUses] = useState('1');
+  const [ablauf, setAblauf] = useState('');
+  /** Notfall-Code: Häkchen „persönlich geprüft“ und Begründung sind Pflicht. */
+  const [geprueft, setGeprueft] = useState(false);
+  const [begruendung, setBegruendung] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<AdminMemberDto | null>(null);
   /** Passwort-Code: erst nachfragen, dann genau einmal zeigen. */
@@ -119,9 +124,12 @@ export function AdminScreen() {
       const created = await api.admin.createInvite({
         note: note.trim() || undefined,
         maxUses: Number.isFinite(parsed) && parsed > 0 ? parsed : undefined,
+        // Ende des gewählten Tages in Ortszeit.
+        expiresAt: ablauf ? new Date(`${ablauf}T23:59:59`).toISOString() : undefined,
       });
       setInvites((current) => [created, ...(current ?? [])]);
       setNote('');
+      setAblauf('');
       toast('Code erstellt', 'success');
     } catch (error) {
       toast(errorMessage(error, 'Code konnte nicht erstellt werden'), 'error');
@@ -183,7 +191,12 @@ export function AdminScreen() {
   async function codeErzeugen(member: AdminMemberDto) {
     setBusy(true);
     try {
-      const antwort = await api.admin.passwortCode(member.id);
+      const antwort = await api.admin.passwortCode(member.id, {
+        identitaetGeprueft: geprueft,
+        begruendung: begruendung.trim(),
+      });
+      setGeprueft(false);
+      setBegruendung('');
       setNeuerCode({ name: member.displayName, ...antwort });
       setMembers(
         (current) =>
@@ -288,8 +301,9 @@ export function AdminScreen() {
           Einladungscode erstellen
         </h2>
         <p className="prf-hint">
-          Der Code wird hier erzeugt; weitergeben kannst du ihn, wie du magst. Bei der Registrierung
-          tippt die eingeladene Person ihn ins Feld „Einladungscode“.
+          Ein Code gilt für so viele Personen, wie du angibst. Gib ihn an die Eingeladenen weiter;
+          jede registriert sich damit, mit ihrer E-Mail-Adresse und einem selbst gewählten Passwort,
+          und verbraucht dabei eine Nutzung.
         </p>
         <div className="field">
           <label htmlFor="adm-note">Notiz (nur für dich)</label>
@@ -302,20 +316,29 @@ export function AdminScreen() {
           />
         </div>
         <div className="field">
-          <label htmlFor="adm-max">Wie oft einlösbar?</label>
+          <label htmlFor="adm-max">Wie viele Personen?</label>
           <input
             id="adm-max"
             className="input"
             type="number"
-            // `min="0"`, weil der Hinweis darunter zu genau diesem Wert
-            // auffordert und `createInvite` ihn als „unbegrenzt" liest. Mit
-            // `min="1"` kam der Zähler des Feldes nie auf 0, und wer ihn
-            // eintippte, bekam ein ungültiges Feld für den dokumentierten Fall.
-            min="0"
+            // Pflicht und begrenzt: Ein Code ohne Grenze öffnete den
+            // geschlossenen Kreis für jeden, der ihn irgendwo aufschnappt.
+            min="1"
+            max="1000"
+            required
             value={maxUses}
             onChange={(event) => setMaxUses(event.target.value)}
           />
-          <p className="prf-hint">Leer oder 0 bedeutet: unbegrenzt.</p>
+        </div>
+        <div className="field">
+          <label htmlFor="adm-ablauf">Gültig bis (freiwillig)</label>
+          <input
+            id="adm-ablauf"
+            className="input"
+            type="date"
+            value={ablauf}
+            onChange={(event) => setAblauf(event.target.value)}
+          />
         </div>
         <button
           type="button"
@@ -361,7 +384,16 @@ export function AdminScreen() {
                     <p className="prf-hint" style={{ margin: 0 }}>
                       {invite.note ? `${invite.note} · ` : ''}
                       {state.label}
+                      {invite.maxUses != null &&
+                        ` · ${invite.uses} von ${invite.maxUses} verbraucht`}
+                      {invite.expiresAt &&
+                        ` · gültig bis ${new Date(invite.expiresAt).toLocaleDateString('de-DE')}`}
                     </p>
+                    {invite.eingeloestVon && invite.eingeloestVon.length > 0 && (
+                      <p className="prf-hint" style={{ margin: 0 }}>
+                        Eingelöst von: {invite.eingeloestVon.join(', ')}
+                      </p>
+                    )}
                     <div className="row" style={{ gap: 8 }}>
                       <button
                         type="button"
@@ -406,7 +438,7 @@ export function AdminScreen() {
         </h2>
         {neuerCode && (
           <div className="card stack" role="status" aria-live="polite">
-            <strong>Passwort-Code für {neuerCode.name}</strong>
+            <strong>Notfall-Code für {neuerCode.name}</strong>
             <code
               style={{ fontSize: '1.4rem', letterSpacing: '0.08em' }}
               data-testid="passwort-code"
@@ -436,6 +468,13 @@ export function AdminScreen() {
                     @{member.username}
                     {member.isAdmin ? ' · Admin' : ''}
                     {member.id === myId ? ' · du' : ''}
+                    {member.emailStatus === 'bestaetigt'
+                      ? ' · E-Mail bestätigt'
+                      : member.emailStatus === 'offen'
+                        ? ' · E-Mail unbestätigt'
+                        : member.emailStatus === 'keine'
+                          ? ' · keine E-Mail'
+                          : ''}
                   </span>
                   {member.passwortCodeBis && (
                     <span className="prf-hint">
@@ -460,10 +499,10 @@ export function AdminScreen() {
                       type="button"
                       className="btn btn-ghost"
                       disabled={busy}
-                      data-tipp="Einmal-Code, mit dem das Mitglied ein vergessenes Passwort selbst neu setzt"
+                      data-tipp="Nur im Notfall: Einmal-Code für ein Mitglied ohne Zugriff auf seine E-Mails – erst nach persönlicher Identitätsprüfung"
                       onClick={() => setCodeFrage(member)}
                     >
-                      Passwort-Code
+                      Notfall-Code
                     </button>
                   ))}
                 {member.id !== myId && (
@@ -493,15 +532,70 @@ export function AdminScreen() {
         onConfirm={() => ruecknahme && void revoke(ruecknahme)}
       />
 
-      <ConfirmDialog
+      <Sheet
         open={codeFrage != null}
-        title={`Passwort-Code für ${codeFrage?.displayName ?? ''}?`}
-        description="Mit dem Code setzt das Mitglied selbst ein neues Passwort – du erfährst es nicht. Gib ihn nur persönlich weiter und nur, wenn du sicher bist, wer ihn bekommt: Wer ihn hat, übernimmt das Konto. Er gilt 24 Stunden; ein neuer ersetzt den alten. Das Mitglied sieht bei der nächsten Anmeldung einen Hinweis."
-        confirmLabel="Code erzeugen"
-        busy={busy}
-        onCancel={() => setCodeFrage(null)}
-        onConfirm={() => codeFrage && void codeErzeugen(codeFrage)}
-      />
+        onClose={() => setCodeFrage(null)}
+        variant="modal"
+        title={`Notfall-Code für ${codeFrage?.displayName ?? ''}`}
+      >
+        <form
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (codeFrage) void codeErzeugen(codeFrage);
+          }}
+        >
+          <p className="prf-hint">
+            <strong>Notfall – nur nach persönlicher Identitätsprüfung.</strong> Der reguläre Weg ist
+            „Passwort vergessen?“ mit dem Link per E-Mail. Diesen Code nur, wenn das Mitglied keinen
+            Zugriff mehr auf seine E-Mails hat und du persönlich geprüft hast, dass es wirklich
+            diese Person ist – im Gespräch oder per Rückfrage über einen dir bekannten Kontakt. Wer
+            den Code hat, übernimmt das Konto. Er gilt 24 Stunden; ein neuer ersetzt den alten. Der
+            Vorgang wird mit deiner Begründung protokolliert, und die hinterlegte Adresse des
+            Mitglieds bekommt eine Benachrichtigung (ohne den Code).
+          </p>
+          <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
+            <input
+              type="checkbox"
+              required
+              checked={geprueft}
+              onChange={(event) => setGeprueft(event.target.checked)}
+            />
+            <span>Identität persönlich geprüft</span>
+          </label>
+          <div className="field">
+            <label htmlFor="adm-begruendung">Begründung (wird protokolliert)</label>
+            <textarea
+              id="adm-begruendung"
+              className="input"
+              required
+              minLength={10}
+              maxLength={500}
+              rows={3}
+              placeholder="z. B. Im Training persönlich gesprochen, Handy mit Mail-Zugang verloren"
+              value={begruendung}
+              onChange={(event) => setBegruendung(event.target.value)}
+            />
+          </div>
+          <div className="prf-dialog-actions">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={busy}
+              onClick={() => setCodeFrage(null)}
+            >
+              Abbrechen
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={busy || !geprueft || begruendung.trim().length < 10}
+            >
+              Code erzeugen
+            </button>
+          </div>
+        </form>
+      </Sheet>
 
       <ConfirmDialog
         open={confirm != null}

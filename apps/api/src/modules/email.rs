@@ -61,6 +61,16 @@ pub fn router() -> Router<AppState> {
         .route("/auth/passwort-vergessen", post(passwort_vergessen))
         .route("/auth/passwort-neu", post(passwort_neu))
         .route("/test/mails", get(senke_lesen))
+        .route("/auth/registrierung", get(registrierung))
+}
+
+/// Was das Registrierungsformular verlangt – öffentlich, damit die
+/// Anmeldeseite Pflichtfelder richtig markiert.
+async fn registrierung(State(state): State<AppState>) -> Json<Value> {
+    Json(json!({
+        "mailPflicht": state.config.mail.pflicht,
+        "einladung": state.config.registration_mode == crate::config::RegistrationMode::Invite,
+    }))
 }
 
 /// Bestätigungsmail für `adresse` einreihen – in der Transaktion des Aufrufers.

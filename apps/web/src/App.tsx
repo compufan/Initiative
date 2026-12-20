@@ -1,8 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserRouter, NavLink, Navigate, useNavigate, useRoutes } from 'react-router-dom';
 import { ToastHost } from './components/Feedback.js';
 import { Tipp } from './components/Tipp.js';
 import { AuthScreen } from './screens/AuthScreen.js';
+import { EmailLinkScreen, emailLinkErkennen, type EmailLink } from './screens/EmailLinkScreen.js';
+import { EmailHinweis } from './modules/profile/EmailHinweis.js';
 import { SplashScreen } from './screens/SplashScreen.js';
 import { UpdateBanner } from './screens/UpdateBanner.js';
 import { initModules, moduleNavItems, moduleRoutes } from './modules/registry.js';
@@ -103,6 +105,7 @@ function AuthedApp() {
       <AppRoutes />
       <BottomNav />
       <ModuleOverlays />
+      <EmailHinweis />
       <ToastHost />
       <Tipp />
     </div>
@@ -111,6 +114,9 @@ function AuthedApp() {
 
 export function App() {
   const status = useSession((state) => state.status);
+  // Die Seiten hinter den Links aus Mails – vor allem anderen, ob angemeldet
+  // oder nicht: Ein Bestätigungslink wird oft auf einem anderen Gerät geöffnet.
+  const [emailLink, setEmailLink] = useState<EmailLink | null>(() => emailLinkErkennen());
 
   useEffect(() => {
     void useSession.getState().bootstrap();
@@ -127,6 +133,22 @@ export function App() {
       }),
     [],
   );
+
+  if (emailLink) {
+    return (
+      <>
+        <EmailLinkScreen
+          link={emailLink}
+          onFertig={() => {
+            // Token aus der Adresszeile und dem Verlauf entfernen.
+            window.history.replaceState(null, '', '/');
+            setEmailLink(null);
+          }}
+        />
+        <ToastHost />
+      </>
+    );
+  }
 
   return (
     <BrowserRouter>

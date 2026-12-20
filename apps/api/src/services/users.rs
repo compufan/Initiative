@@ -78,6 +78,11 @@ pub fn to_self_user_dto(row: &UserRow, config: &Config) -> SelfUserDto {
         email_bestaetigt: row.email.is_some() && row.email_bestaetigt_at.is_some(),
         email_neu: row.email_neu.clone(),
         email_erinnern_ab: row.email_erinnern_ab,
+        email_nachfragen: config.mail.pflicht
+            && row.email.is_none()
+            && row
+                .email_erinnern_ab
+                .is_none_or(|ab| ab <= chrono::Utc::now()),
     }
 }
 

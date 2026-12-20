@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { Screen } from '../../components/Screen.js';
 import { AboutCard } from './AboutCard.js';
 import { AccountCard } from './AccountCard.js';
+import { EmailCard } from './EmailCard.js';
 import { PrivacyCard } from './PrivacyCard.js';
 import { PrivatsphaereCard } from './PrivatsphaereCard.js';
 import { GeraeteCard } from './GeraeteCard.js';
@@ -46,6 +47,7 @@ export function SettingsScreen() {
       <SpieleCard />
       <TiefeCard />
       <PaymentProfileCard />
+      <EmailCard />
       <PasskeyCard />
       <AdminCard />
       <PrivatsphaereCard />

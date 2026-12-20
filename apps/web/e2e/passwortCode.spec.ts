@@ -27,20 +27,27 @@ test('Passwort per Admin-Code zurücksetzen', async ({ page, baseURL }) => {
   const kopf = { authorization: `Bearer ${admin.accessToken}` };
   const stand = await (await http.get(`${API}/admin/status`, { headers: kopf })).json();
   test.skip(!stand.available, 'API ohne ADMIN_PASSWORD');
-  const auf = await http.post(`${API}/admin/unlock`, { headers: kopf, data: { password: PASSWORT } });
+  const auf = await http.post(`${API}/admin/unlock`, {
+    headers: kopf,
+    data: { password: PASSWORT },
+  });
   expect(auf.ok()).toBeTruthy();
   const mitglied = await konto('pwmit');
 
   // Admin: Code in der Verwaltung erzeugen.
   const wurzel = baseURL ?? 'http://localhost:5173';
   await page.goto(wurzel);
-  await page.evaluate(
-    (werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)),
-    { accessToken: admin.accessToken, expiresAt: Date.now() + 3_600_000 },
-  );
+  await page.evaluate((werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)), {
+    accessToken: admin.accessToken,
+    expiresAt: Date.now() + 3_600_000,
+  });
   await page.goto(`${wurzel}/verwaltung`);
   const zeile = page.locator('li', { hasText: `@pwmit${suffix}` });
-  await zeile.getByRole('button', { name: 'Passwort-Code' }).click();
+  await zeile.getByRole('button', { name: 'Notfall-Code' }).click();
+  // Notfallweg: erst nach Häkchen und Begründung.
+  await expect(page.getByRole('button', { name: 'Code erzeugen' })).toBeDisabled();
+  await page.getByLabel('Identität persönlich geprüft').check();
+  await page.getByLabel(/Begründung/).fill('Im Training persönlich gesprochen');
   await page.getByRole('button', { name: 'Code erzeugen' }).click();
   const code = (await page.getByTestId('passwort-code').innerText()).trim();
   expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
@@ -50,7 +57,7 @@ test('Passwort per Admin-Code zurücksetzen', async ({ page, baseURL }) => {
   await page.evaluate(() => localStorage.clear());
   await page.context().clearCookies();
   await page.goto(wurzel);
-  await page.getByRole('button', { name: 'Passwort vergessen? Code vom Admin einlösen' }).click();
+  await page.getByRole('button', { name: 'Notfall-Code vom Admin' }).click();
   await page.getByLabel('Benutzername').fill(`pwmit${suffix}`);
   await page.getByLabel('Code vom Admin').fill(code.toLowerCase());
   await page.getByLabel('Neues Passwort').fill('neuespasswort');
