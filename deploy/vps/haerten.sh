@@ -137,13 +137,18 @@ else
 	rm -f /etc/docker/daemon.json.neu
 fi
 
-# Container erreichen die Aussenwelt weiterhin; von aussen kommt nur an sie
-# heran, was ufw ohnehin durchlässt.
+# Von aussen kommt an Container nur heran, was ufw ohnehin durchlässt (80/443).
+# Was Container selbst nach draussen aufbauen (Storage Box auf Port 23, Push,
+# Mail …), kommt aus einer Docker-Brücke (docker0, br-…) und bleibt frei –
+# eine frühere Fassung liess auch ausgehend nur 80/443 zu und sperrte damit
+# die Storage Box aus.
 cat >/etc/ufw/after.rules.initiative <<'ENDE'
 *filter
 :DOCKER-USER - [0:0]
 -A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
 -A DOCKER-USER -i lo -j RETURN
+-A DOCKER-USER -i docker0 -j RETURN
+-A DOCKER-USER -i br-+ -j RETURN
 -A DOCKER-USER -p tcp --dport 80 -j RETURN
 -A DOCKER-USER -p tcp --dport 443 -j RETURN
 -A DOCKER-USER -j DROP
@@ -153,6 +158,10 @@ if ! grep -q 'DOCKER-USER' /etc/ufw/after.rules; then
 	cat /etc/ufw/after.rules.initiative >>/etc/ufw/after.rules
 	ufw reload >/dev/null
 	echo "Firewall: Docker umgeht sie nicht mehr."
+elif ! grep -q -- '-A DOCKER-USER -i br-+ -j RETURN' /etc/ufw/after.rules; then
+	sed -i '/^-A DOCKER-USER -i lo -j RETURN$/a -A DOCKER-USER -i docker0 -j RETURN\n-A DOCKER-USER -i br-+ -j RETURN' /etc/ufw/after.rules
+	ufw reload >/dev/null
+	echo "Firewall: ausgehende Verbindungen der Container wieder frei."
 fi
 rm -f /etc/ufw/after.rules.initiative
 
