@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOT_GRENZEN,
+  botDatei,
+  botDateiLesen,
   flussLauf,
   regelnPruefen,
   teilablaeufePruefen,
@@ -183,5 +185,18 @@ describe('Bots frei: neue Kästchen', () => {
     expect(
       mit({ art: 'merken', name: 'n', wert: 'x', ablauf: { dauer: 10, einheit: 'sekunden' } }),
     ).toMatch(/Ablauf/);
+  });
+});
+
+describe('Bots als Datei', () => {
+  it('rundet und prüft beim Lesen vollständig', () => {
+    const d = botDatei({ name: 'Quiz', vorlage: null, regeln: werk([schleife]) });
+    const gelesen = botDateiLesen(JSON.stringify(d));
+    expect(gelesen).toEqual({ ok: true, datei: d });
+    expect(botDateiLesen('kein json')).toMatchObject({ ok: false });
+    expect(botDateiLesen(JSON.stringify({ ...d, format: 'x' }))).toMatchObject({ ok: false });
+    expect(botDateiLesen(JSON.stringify({ ...d, version: 2 }))).toMatchObject({ ok: false });
+    const kaputt = { ...d, regeln: werk([{ ...schleife, kanten: [] }]) };
+    expect(botDateiLesen(JSON.stringify(kaputt))).toMatchObject({ ok: false });
   });
 });

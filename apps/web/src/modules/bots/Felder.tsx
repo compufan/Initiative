@@ -19,6 +19,7 @@ import {
   type Ausloeser,
   type Bedingung,
 } from '@initiative/shared';
+import { AblaufFelder, AktionFelderFrei, ZaehlerBedingung } from './FelderFrei.js';
 
 const TAGE_KURZ = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
@@ -34,6 +35,7 @@ export const BEDINGUNG_AUSWAHL: { art: Bedingung['art']; label: string }[] = [
   { art: 'variable', label: 'nur wenn Wert gleich …' },
   { art: 'zufall', label: 'nur mit Wahrscheinlichkeit …' },
   { art: 'vergleich', label: 'Wert vergleichen (Text, Zahl, Antwort …)' },
+  { art: 'zaehler', label: 'Zähler je Zeitraum (≥ / ≤ n)' },
 ];
 
 const QUELLEN: { wert: Quelle; label: string }[] = [
@@ -63,6 +65,15 @@ export function neueBedingung(art: string): Bedingung | null {
       return { art: 'nachricht', muster: 'ja', modus: 'wort' };
     case 'vergleich':
       return { art: 'vergleich', quelle: 'args', op: 'enthaelt', wert: 'ja' };
+    case 'zaehler':
+      return {
+        art: 'zaehler',
+        name: 'nutzung',
+        zeitraum: 'tag',
+        op: 'mindestens',
+        anzahl: 3,
+        bereich: 'person',
+      };
     default:
       return null;
   }
@@ -311,6 +322,17 @@ export function AusloeserFelder({
           onChange={(n) => onChange({ ...a, minuten: n })}
         />
       )}
+      {a.art === 'knopf' && (
+        <label className="bot-feld">
+          <span>Beschriftung des Knopfs (leer = jeder Knopf)</span>
+          <input
+            className="input"
+            value={a.knopf ?? ''}
+            maxLength={BOT_GRENZEN.knopfText}
+            onChange={(e) => onChange({ ...a, knopf: e.target.value })}
+          />
+        </label>
+      )}
       {a.art === 'spam' && (
         <div className="row bot-zeile">
           <Zahl
@@ -341,6 +363,8 @@ export function BedingungFelder({
   onChange: (b: Bedingung) => void;
 }) {
   switch (b.art) {
+    case 'zaehler':
+      return <ZaehlerBedingung bedingung={b} onChange={onChange} />;
     case 'absender_admin':
       return (
         <select
@@ -469,10 +493,11 @@ function VergleichFelder({
           className="select"
           aria-label="Bereich der Variable"
           value={b.bereich ?? 'chat'}
-          onChange={(e) => setze({ bereich: e.target.value as 'chat' | 'person' })}
+          onChange={(e) => setze({ bereich: e.target.value as 'chat' | 'person' | 'lauf' })}
         >
           <option value="chat">für den ganzen Chat</option>
           <option value="person">je Person</option>
+          <option value="lauf">nur in diesem Lauf</option>
         </select>
       )}
       <select
@@ -772,11 +797,13 @@ export function AktionFelder({
             className="select"
             aria-label="Für wen"
             value={a.bereich ?? 'chat'}
-            onChange={(e) => setze({ bereich: e.target.value as 'chat' | 'person' })}
+            onChange={(e) => setze({ bereich: e.target.value as 'chat' | 'person' | 'lauf' })}
           >
             <option value="chat">für den Chat</option>
             <option value="person">je Person</option>
+            <option value="lauf">nur in diesem Lauf</option>
           </select>
+          <AblaufFelder aktion={a} setze={setze} />
         </div>
       );
     case 'liste':
@@ -875,6 +902,8 @@ export function AktionFelder({
       );
     case 'ausblenden':
       return null;
+    default:
+      return <AktionFelderFrei aktion={a} setze={setze} />;
   }
 }
 

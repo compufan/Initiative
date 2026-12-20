@@ -752,3 +752,32 @@
     font-size: 0.75rem;
   }
 }
+
+/* Knöpfe unter Bot-Nachrichten */
+.bot-knopfreihe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.bot-knopf {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.bot-knopf-gewaehlt {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.kn-weiterer {
+  border-style: dashed;
+  cursor: pointer;
+}
+
+.bot-weiterer {
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md, 8px);
+  padding: 8px;
+}

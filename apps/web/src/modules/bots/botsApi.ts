@@ -17,6 +17,10 @@ export const botsApi = {
     request<BotDto>('POST', `/bots/${id}/kopieren`, { body: { zielConversationId } }),
   webhookNeu: (id: string) => request<BotDto>('POST', `/bots/${id}/webhook`),
   laeufe: (id: string) => request<BotLaufDto[]>('GET', `/bots/${id}/laeufe`),
+  knopf: (nachricht: string, knopf: number) =>
+    request<{ knopf: string; laeufe: number }>('POST', `/messages/${nachricht}/bot-knopf`, {
+      body: { knopf },
+    }),
   testen: (
     chat: string,
     body: { name: string; regeln: BotRegeln; regelId: string; text?: string; webhook?: unknown },

@@ -16,6 +16,8 @@ import {
   BOT_GRENZEN,
   BOT_VORLAGEN,
   aktionText,
+  botDatei,
+  botDateiLesen,
   neueKennung,
   regelIstLinear,
   regelZusammenfassung,
@@ -25,6 +27,7 @@ import {
   type AktionArt,
   type Ausloeser,
   type Bedingung,
+  type BotDatei,
   type BotDto,
   type BotLaufDto,
   type BotRegeln,
@@ -32,8 +35,10 @@ import {
   type ConversationDto,
   type FilterAktion,
   type Regel,
+  type Teilablauf,
   type Wortfilter,
 } from '@initiative/shared';
+import { BotTeilablaeufe } from './FelderFrei.js';
 import { Sheet } from '../../components/Sheet.js';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
 import { errorMessage } from '../profile/helpers.js';
@@ -85,6 +90,7 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
   const [ansicht, setAnsicht] = useState<Ansicht>({ art: 'liste' });
   const [loeschen, setLoeschen] = useState<BotDto | null>(null);
   const [kopie, setKopie] = useState<BotDto | null>(null);
+  const [einfuhr, setEinfuhr] = useState<{ datei: BotDatei; ziel: string } | null>(null);
   const myId = useMyId();
   const alleChats = useChat((s) => s.conversations);
   // Ziele zum Kopieren: andere Chats, in denen ich Bots verwalten darf
@@ -142,6 +148,51 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
       );
     } catch (error) {
       toast(errorMessage(error, 'Kopieren fehlgeschlagen'), 'error');
+    }
+  }
+
+  function exportieren(bot: BotDto) {
+    if (!bot.regeln) return;
+    const datei = botDatei({ name: bot.name, vorlage: bot.vorlage, regeln: bot.regeln });
+    const blob = new Blob([JSON.stringify(datei, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${bot.name.replace(/[^\p{L}\p{N}_-]+/gu, '-') || 'bot'}.bot.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function dateiGewaehlt(datei: File | undefined) {
+    if (!datei) return;
+    if (datei.size > 512 * 1024) {
+      toast('Datei zu gross (höchstens 512 KB)', 'error');
+      return;
+    }
+    const gelesen = botDateiLesen(await datei.text());
+    if (!gelesen.ok) {
+      toast(`Import nicht möglich: ${gelesen.fehler}`, 'error');
+      return;
+    }
+    setEinfuhr({ datei: gelesen.datei, ziel: conversation.id });
+  }
+
+  async function importieren() {
+    if (!einfuhr) return;
+    try {
+      const { datei, ziel } = einfuhr;
+      await botsApi.anlegen(ziel, {
+        name: datei.name,
+        vorlage: datei.vorlage,
+        regeln: datei.regeln,
+      });
+      toast(`„${datei.name}“ importiert`, 'success');
+      setEinfuhr(null);
+      if (ziel === conversation.id) void laden();
+    } catch (error) {
+      toast(errorMessage(error, 'Import fehlgeschlagen'), 'error');
     }
   }
 
@@ -268,6 +319,9 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
                       >
                         In anderen Chat kopieren
                       </button>
+                      <button type="button" className="btn btn-sm" onClick={() => exportieren(bot)}>
+                        Als Datei exportieren
+                      </button>
                       <button
                         type="button"
                         className="btn btn-sm btn-danger"
@@ -308,6 +362,69 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
               );
             })}
           </ul>
+          {einfuhr && (
+            <section className="card stack bot-einfuhr" aria-label="Bot importieren">
+              <span className="bot-label">Import: „{einfuhr.datei.name}“</span>
+              <ul className="bot-saetze">
+                {einfuhr.datei.regeln.regeln.map((r) => (
+                  <li key={r.id}>{regelZusammenfassung(r)}</li>
+                ))}
+                {(einfuhr.datei.regeln.teilablaeufe?.length ?? 0) > 0 && (
+                  <li>{einfuhr.datei.regeln.teilablaeufe!.length} Teilablauf/-abläufe</li>
+                )}
+              </ul>
+              <label className="bot-feld">
+                <span>In diesen Chat</span>
+                <select
+                  className="select"
+                  aria-label="Ziel-Chat für den Import"
+                  value={einfuhr.ziel}
+                  onChange={(e) => setEinfuhr({ ...einfuhr, ziel: e.target.value })}
+                >
+                  {darfAnlegen && (
+                    <option value={conversation.id}>
+                      {conversationTitle(conversation, myId ?? '')} (dieser Chat)
+                    </option>
+                  )}
+                  {ziele.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {conversationTitle(c, myId ?? '')}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="muted bot-hinweis">
+                Es entsteht ein neuer Bot – ohne gemerkte Werte, mit neuer Webhook-Adresse.
+              </p>
+              <div className="row bot-knoepfe">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => void importieren()}
+                >
+                  Importieren
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => setEinfuhr(null)}>
+                  Abbrechen
+                </button>
+              </div>
+            </section>
+          )}
+          {(darfAnlegen || ziele.length > 0) && (
+            <label className="btn btn-block bot-datei-waehlen">
+              Bot aus Datei importieren …
+              <input
+                type="file"
+                accept="application/json,.json"
+                hidden
+                aria-label="Bot-Datei wählen"
+                onChange={(e) => {
+                  void dateiGewaehlt(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          )}
           {darfAnlegen ? (
             <button
               type="button"
@@ -446,7 +563,7 @@ function BotEditor({
   const fehler = useMemo(
     () =>
       regelnPruefen(werk) ??
-      werk.regeln.map((r) => graphFehler[r.id]).find((f): f is string => Boolean(f)) ??
+      Object.values(graphFehler).find((f): f is string => Boolean(f)) ??
       null,
     [werk, graphFehler],
   );
@@ -497,121 +614,243 @@ function BotEditor({
     [conversation.members],
   );
 
+  const teile = useMemo(
+    () => (werk.teilablaeufe ?? []).map((t) => ({ id: t.id, name: t.name })),
+    [werk.teilablaeufe],
+  );
+  function teilSetzen(index: number, t: Teilablauf | null) {
+    setWerk((alt) => {
+      const liste = [...(alt.teilablaeufe ?? [])];
+      if (t) liste[index] = t;
+      else liste.splice(index, 1);
+      const { teilablaeufe: _t, ...rest } = alt;
+      return liste.length > 0 ? { ...rest, teilablaeufe: liste } : rest;
+    });
+  }
+
   return (
     <BotMitglieder.Provider value={mitglieder}>
-      <div className="stack bot-editor">
-        <label className="stack bot-feld">
-          <span className="bot-label">Name des Bots</span>
-          <input
-            className="input"
-            value={name}
-            maxLength={BOT_GRENZEN.name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
+      <BotTeilablaeufe.Provider value={teile}>
+        <div className="stack bot-editor">
+          <label className="stack bot-feld">
+            <span className="bot-label">Name des Bots</span>
+            <input
+              className="input"
+              value={name}
+              maxLength={BOT_GRENZEN.name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
 
-        {werk.regeln.map((regel, index) => (
-          <RegelKarte
-            key={regel.id}
-            regel={regel}
-            conversation={conversation}
-            name={name}
-            werk={werk}
-            onChange={(r) => regelSetzen(index, r)}
-            onGraphFehler={(f) =>
-              setGraphFehler((alt) => (alt[regel.id] === f ? alt : { ...alt, [regel.id]: f }))
-            }
-            onEntfernen={() =>
-              setWerk((alt) => ({ ...alt, regeln: alt.regeln.filter((_, i) => i !== index) }))
-            }
-          />
-        ))}
-        {werk.regeln.length < BOT_GRENZEN.regeln && (
+          {werk.regeln.map((regel, index) => (
+            <RegelKarte
+              key={regel.id}
+              regel={regel}
+              conversation={conversation}
+              name={name}
+              werk={werk}
+              onChange={(r) => regelSetzen(index, r)}
+              onGraphFehler={(f) =>
+                setGraphFehler((alt) => (alt[regel.id] === f ? alt : { ...alt, [regel.id]: f }))
+              }
+              onEntfernen={() =>
+                setWerk((alt) => ({ ...alt, regeln: alt.regeln.filter((_, i) => i !== index) }))
+              }
+            />
+          ))}
+          {werk.regeln.length < BOT_GRENZEN.regeln && (
+            <button
+              type="button"
+              className="btn btn-block"
+              onClick={() =>
+                setWerk((alt) => ({
+                  ...alt,
+                  regeln: [
+                    ...alt.regeln,
+                    {
+                      id: neueKennung(
+                        'r',
+                        alt.regeln.map((r) => r.id),
+                      ),
+                      name: '',
+                      ausloeser: { art: 'befehl', befehl: 'befehl' },
+                      aktionen: [{ id: 'a1', art: 'senden', text: 'Hallo {name}!' }],
+                    },
+                  ],
+                }))
+              }
+            >
+              ＋ Weitere Regel
+            </button>
+          )}
+
+          <details className="card bot-teile" open={(werk.teilablaeufe?.length ?? 0) > 0}>
+            <summary className="bot-label">Teilabläufe ({werk.teilablaeufe?.length ?? 0})</summary>
+            <p className="muted bot-hinweis">
+              Wiederverwendbare Abläufe ohne Auslöser – aufrufen mit „Teilablauf ausführen“ oder je
+              Eintrag in „Für jeden“. Höchstens {BOT_GRENZEN.teilablaeufe}, höchstens{' '}
+              {BOT_GRENZEN.teilTiefe} Ebenen tief, kein Warten und keine Verzögerung.
+            </p>
+            {(werk.teilablaeufe ?? []).map((t, i) => (
+              <TeilablaufKarte
+                key={t.id}
+                teil={t}
+                onChange={(neu) => teilSetzen(i, neu)}
+                onGraphFehler={(f) =>
+                  setGraphFehler((alt) =>
+                    alt[`teil:${t.id}`] === f ? alt : { ...alt, [`teil:${t.id}`]: f },
+                  )
+                }
+                onEntfernen={() => teilSetzen(i, null)}
+              />
+            ))}
+            {(werk.teilablaeufe?.length ?? 0) < BOT_GRENZEN.teilablaeufe && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  const id = neueKennung(
+                    't',
+                    (werk.teilablaeufe ?? []).map((t) => t.id),
+                  );
+                  teilSetzen(werk.teilablaeufe?.length ?? 0, {
+                    id,
+                    name: `Teilablauf ${id.slice(1)}`,
+                    aktionen: [{ id: 'a1', art: 'senden', text: 'Hallo aus dem Teilablauf' }],
+                    kanten: [{ von: '@start', nach: 'a1' }],
+                  });
+                }}
+              >
+                ＋ Teilablauf
+              </button>
+            )}
+          </details>
+
+          <details
+            className="card bot-filter"
+            open={filterOffen}
+            onToggle={(e) => setFilterOffen((e.target as HTMLDetailsElement).open)}
+          >
+            <summary className="bot-label">Wortfilter</summary>
+            <WortfilterEditor werk={werk} onChange={setWerk} />
+          </details>
+
+          {hatWebhook && (
+            <section className="card stack bot-webhook" aria-label="Webhook-Adresse">
+              <span className="bot-label">Webhook-Adresse</span>
+              {webhook ? (
+                <>
+                  <code className="bot-url">{webhook}</code>
+                  <p className="muted bot-hinweis">
+                    Ein anderer Dienst schickt per POST ein JSON-Objekt an diese geheime Adresse,
+                    etwa <code>{'{"titel":"Server","text":"down"}'}</code>. Felder stehen als{' '}
+                    <code>{'{webhook.titel}'}</code> bereit. Wer die Adresse kennt, kann hier posten
+                    – teile sie nur mit dem Dienst.
+                  </p>
+                  <div className="row bot-knoepfe">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() =>
+                        void navigator.clipboard
+                          ?.writeText(webhook)
+                          .then(() => toast('Adresse kopiert', 'success'))
+                          .catch(() => toast('Kopieren nicht möglich', 'error'))
+                      }
+                    >
+                      Kopieren
+                    </button>
+                    <button type="button" className="btn btn-sm" onClick={() => void webhookNeu()}>
+                      Neu erzeugen
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p className="muted bot-hinweis">
+                  Die geheime Adresse erscheint nach dem Speichern.
+                </p>
+              )}
+            </section>
+          )}
+
+          {fehler && (
+            <p className="bot-fehler" role="alert">
+              {fehler}
+            </p>
+          )}
           <button
             type="button"
-            className="btn btn-block"
-            onClick={() =>
-              setWerk((alt) => ({
-                ...alt,
-                regeln: [
-                  ...alt.regeln,
-                  {
-                    id: neueKennung(
-                      'r',
-                      alt.regeln.map((r) => r.id),
-                    ),
-                    name: '',
-                    ausloeser: { art: 'befehl', befehl: 'befehl' },
-                    aktionen: [{ id: 'a1', art: 'senden', text: 'Hallo {name}!' }],
-                  },
-                ],
-              }))
-            }
+            className="btn btn-primary btn-block"
+            disabled={busy || Boolean(fehler)}
+            onClick={() => void speichern()}
           >
-            ＋ Weitere Regel
+            {bot ? 'Speichern' : 'Bot anlegen'}
           </button>
-        )}
+        </div>
+      </BotTeilablaeufe.Provider>
+    </BotMitglieder.Provider>
+  );
+}
 
-        <details
-          className="card bot-filter"
-          open={filterOffen}
-          onToggle={(e) => setFilterOffen((e.target as HTMLDetailsElement).open)}
-        >
-          <summary className="bot-label">Wortfilter</summary>
-          <WortfilterEditor werk={werk} onChange={setWerk} />
-        </details>
+/* ---------- Ein Teilablauf ------------------------------------------------- */
 
-        {hatWebhook && (
-          <section className="card stack bot-webhook" aria-label="Webhook-Adresse">
-            <span className="bot-label">Webhook-Adresse</span>
-            {webhook ? (
-              <>
-                <code className="bot-url">{webhook}</code>
-                <p className="muted bot-hinweis">
-                  Ein anderer Dienst schickt per POST ein JSON-Objekt an diese geheime Adresse, etwa{' '}
-                  <code>{'{"titel":"Server","text":"down"}'}</code>. Felder stehen als{' '}
-                  <code>{'{webhook.titel}'}</code> bereit. Wer die Adresse kennt, kann hier posten –
-                  teile sie nur mit dem Dienst.
-                </p>
-                <div className="row bot-knoepfe">
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() =>
-                      void navigator.clipboard
-                        ?.writeText(webhook)
-                        .then(() => toast('Adresse kopiert', 'success'))
-                        .catch(() => toast('Kopieren nicht möglich', 'error'))
-                    }
-                  >
-                    Kopieren
-                  </button>
-                  <button type="button" className="btn btn-sm" onClick={() => void webhookNeu()}>
-                    Neu erzeugen
-                  </button>
-                </div>
-              </>
-            ) : (
-              <p className="muted bot-hinweis">Die geheime Adresse erscheint nach dem Speichern.</p>
-            )}
-          </section>
-        )}
-
-        {fehler && (
-          <p className="bot-fehler" role="alert">
-            {fehler}
-          </p>
-        )}
-        <button
-          type="button"
-          className="btn btn-primary btn-block"
-          disabled={busy || Boolean(fehler)}
-          onClick={() => void speichern()}
-        >
-          {bot ? 'Speichern' : 'Bot anlegen'}
+function TeilablaufKarte({
+  teil,
+  onChange,
+  onGraphFehler,
+  onEntfernen,
+}: {
+  teil: Teilablauf;
+  onChange: (t: Teilablauf) => void;
+  onGraphFehler: (f: string | null) => void;
+  onEntfernen: () => void;
+}) {
+  // Als Regel ohne echten Auslöser – der Start-Knoten ist nur der Anfang.
+  const regel = useMemo<Regel>(
+    () => ({
+      id: teil.id,
+      ausloeser: { art: 'webhook' },
+      aktionen: teil.aktionen,
+      kanten: teil.kanten,
+      ...(teil.lagen?.ausloeser ? { lagen: { ausloeser: teil.lagen.ausloeser } } : {}),
+    }),
+    // Nur beim Öffnen: Danach führt der Editor selbst Buch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [teil.id],
+  );
+  const aktuell = useMemo(() => teil, [teil]);
+  return (
+    <section className="card stack bot-teil" aria-label={`Teilablauf ${teil.name}`}>
+      <div className="row bot-zeile">
+        <label className="bot-feld">
+          <span>Name des Teilablaufs</span>
+          <input
+            className="input"
+            value={teil.name}
+            maxLength={BOT_GRENZEN.name}
+            onChange={(e) => onChange({ ...aktuell, name: e.target.value })}
+          />
+        </label>
+        <button type="button" className="btn btn-sm btn-danger" onClick={onEntfernen}>
+          Entfernen
         </button>
       </div>
-    </BotMitglieder.Provider>
+      <KnotenEditor
+        regel={regel}
+        teilablauf
+        onChange={(r, f) => {
+          onGraphFehler(f ? `Teilablauf „${aktuell.name}“: ${f}` : null);
+          const neu: Teilablauf = {
+            id: aktuell.id,
+            name: aktuell.name,
+            aktionen: r.aktionen,
+            kanten: r.kanten ?? [],
+            ...(r.lagen?.ausloeser ? { lagen: { ausloeser: r.lagen.ausloeser } } : {}),
+          };
+          if (JSON.stringify(neu) !== JSON.stringify(aktuell)) onChange(neu);
+        }}
+      />
+    </section>
   );
 }
 

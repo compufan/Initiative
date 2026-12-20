@@ -24,7 +24,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AKTION_AUSWAHL,
-  AUSGANG_TEXT,
+  ausgangKurz,
+  ausgangText,
   BOT_GRENZEN,
   KNOTEN_BREITE,
   KNOTEN_HOEHE,
@@ -37,6 +38,7 @@ import {
   eingaengeVon,
   eingangSetzen,
   graphPruefen,
+  graphZuFluss,
   graphZuRegel,
   graphZusammenfassung,
   kantenSchluessel,
@@ -80,6 +82,8 @@ interface Props {
   /** Durchlaufene Knoten des letzten Probelaufs. */
   pfad?: string[] | null;
   onChange: (regel: Regel, fehler: string | null) => void;
+  /** Ein Teilablauf: Der Start ist kein Auslöser, nur der Anfang. */
+  teilablauf?: boolean;
 }
 
 const ZOOM_MIN = 0.3;
@@ -89,8 +93,14 @@ const ZOOM_MAX = 2;
 function anschluss(k: GraphKnoten, ausgang: Ausgang | 'eingang'): Lage {
   const { x, y } = k.lage;
   if (ausgang === 'eingang') return { x: x + KNOTEN_BREITE / 2, y };
-  const anteil = ausgang === 'dann' ? 0.25 : ausgang === 'sonst' ? 0.75 : 0.5;
-  return { x: x + KNOTEN_BREITE * anteil, y: y + KNOTEN_HOEHE };
+  return { x: x + KNOTEN_BREITE * ausgangAnteil(k, ausgang), y: y + KNOTEN_HOEHE };
+}
+
+/** Wo ein Ausgang am unteren Rand sitzt (0…1): gleichmässig verteilt. */
+function ausgangAnteil(k: GraphKnoten, ausgang: Ausgang): number {
+  const alle = ausgaenge(k);
+  const i = Math.max(0, alle.indexOf(ausgang));
+  return (i + 1) / (alle.length + 1);
 }
 
 function linie(a: Lage, b: Lage): string {
@@ -123,7 +133,7 @@ type Ziehen =
   | { art: 'linie'; von: string; ausgang: Ausgang; punkt: Lage }
   | { art: 'flaeche'; maus: Lage; pan: { x: number; y: number; zoom: number } };
 
-export function KnotenEditor({ regel, pfad, onChange }: Props) {
+export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
   const [verlauf, setVerlauf] = useState<Verlauf<BotGraph>>(() => verlaufNeu(regelZuGraph(regel)));
   const graph = verlauf.jetzt;
   const [auswahl, setAuswahl] = useState<string | null>(null);
@@ -143,7 +153,11 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
   basis.current = { id: regel.id, name: regel.name, aktiv: regel.aktiv };
 
   const pruefung = useMemo(() => graphPruefen(graph), [graph]);
-  const ausGraph = useMemo(() => graphZuRegel(graph, basis.current), [graph]);
+  // Ein Teilablauf ist immer ein Ablauf mit Verbindungen (keine Kette).
+  const ausGraph = useMemo(
+    () => (teilablauf ? graphZuFluss : graphZuRegel)(graph, basis.current),
+    [graph, teilablauf],
+  );
   const zusammenfassung = useMemo(() => graphZusammenfassung(ausGraph), [ausGraph]);
   const hervor = useMemo(() => (pfad ? pfadHervorheben(graph, pfad) : null), [graph, pfad]);
 
@@ -178,8 +192,9 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
     (g: BotGraph = graph) => {
       const el = flaeche.current;
       if (!el || g.knoten.length === 0) return;
-      const xs = g.knoten.map((k) => k.lage.x);
-      const ys = g.knoten.map((k) => k.lage.y);
+      const lagen = [...g.knoten.map((k) => k.lage), ...(g.weitere ?? []).map((w) => w.lage)];
+      const xs = lagen.map((l) => l.x);
+      const ys = lagen.map((l) => l.y);
       const minX = Math.min(...xs) - 30;
       const minY = Math.min(...ys) - 30;
       const breite = Math.max(...xs) + KNOTEN_BREITE + 30 - minX;
@@ -248,6 +263,12 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
     const ziel = e.target as HTMLElement;
     // Eine Linie antippen wählt sie (das `click` ginge wegen der
     // Zeiger-Erfassung an die Fläche, darum hier).
+    const weiterer = ziel.closest<HTMLElement>('[data-weiterer]');
+    if (weiterer) {
+      setAuswahl(START);
+      setOffen(START);
+      return;
+    }
     const linieUnter = ziel.closest<SVGGElement>('[data-kante]');
     if (linieUnter) {
       setKanteGewaehlt(linieUnter.dataset.kante ?? null);
@@ -621,16 +642,55 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
                   <g key={s} className={klasse} data-kante={s}>
                     <path d={d} className="kn-kante-treffer" />
                     <path d={d} className="kn-kante-linie" markerEnd="url(#kn-pfeil)" />
-                    {k.ausgang !== 'weiter' && (
+                    {ausgangKurz(k.ausgang) && (
                       <text x={von.x} y={von.y + 16} textAnchor="middle" className="kn-kante-text">
-                        {k.ausgang === 'dann' ? 'ja' : 'nein'}
+                        {ausgangKurz(k.ausgang)}
                       </text>
                     )}
                   </g>
                 );
               })}
               {vorschau && <path d={vorschau} className="kn-kante-linie kn-vorschau" />}
+              {(() => {
+                const start = knotenFinden(graph, START);
+                return start
+                  ? (graph.weitere ?? []).map((w, i) => (
+                      <path
+                        key={`w${i}`}
+                        d={linie(
+                          { x: w.lage.x + KNOTEN_BREITE / 2, y: w.lage.y + KNOTEN_HOEHE },
+                          { x: start.lage.x + KNOTEN_BREITE / 2, y: start.lage.y },
+                        )}
+                        className="kn-kante-linie kn-vorschau"
+                      />
+                    ))
+                  : null;
+              })()}
             </svg>
+            {(graph.weitere ?? []).map((w, i) => (
+              <div
+                key={`weiterer-${i}`}
+                className="kn-knoten kn-ausloeser kn-weiterer"
+                data-weiterer={i}
+                style={{ left: w.lage.x, top: w.lage.y }}
+                tabIndex={0}
+                role="button"
+                aria-label={`Weiterer Auslöser: ${ausloeserText(w.ausloeser)}`}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setAuswahl(START);
+                    setOffen(START);
+                  }
+                }}
+              >
+                <span className="kn-kopf">
+                  <span aria-hidden="true">⚡</span>
+                  <span className="kn-nummer">oder</span>
+                </span>
+                <span className="kn-titel">{ausloeserText(w.ausloeser)}</span>
+              </div>
+            ))}
             {graph.knoten.map((k) => {
               const fehler = pruefung.knoten[k.id];
               const klasse = [
@@ -643,7 +703,14 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
                   ? 'kn-pause'
                   : '',
               ].join(' ');
-              const titel = knotenTitel(k);
+              const titel =
+                k.typ !== 'ausloeser'
+                  ? knotenTitel(k)
+                  : teilablauf
+                    ? 'Start des Teilablaufs'
+                    : (graph.weitere?.length ?? 0) > 0
+                      ? `${knotenTitel(k)} – oder ${graph.weitere!.length} weitere`
+                      : knotenTitel(k);
               const ein = eingaengeVon(graph, k.id).length;
               const fluss =
                 ein > 1 && k.typ !== 'ausloeser' ? (k.eingang === 'eine' ? 'ODER' : 'UND') : null;
@@ -700,8 +767,9 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
                     <span
                       key={a}
                       className={`kn-ausgang kn-ausgang-${a}`}
+                      style={{ left: `${ausgangAnteil(k, a) * 100}%` }}
                       data-ausgang={a}
-                      data-tipp={`Ziehen zum Verbinden (${AUSGANG_TEXT[a]})`}
+                      data-tipp={`Ziehen zum Verbinden (${ausgangText(a, k)})`}
                       aria-hidden="true"
                     />
                   ))}
@@ -725,6 +793,11 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
             onEingang={(e) => aendern(eingangSetzen(graph, gewaehlt.id, e))}
             onEntfernen={() => entfernen(gewaehlt.id)}
             onSchliessen={() => setOffen(null)}
+            teilablauf={teilablauf}
+            weitere={graph.weitere ?? []}
+            onWeitere={(weitere) =>
+              aendern({ ...graph, weitere: weitere.length > 0 ? weitere : undefined }, 'weitere')
+            }
           />
         )}
       </div>
@@ -783,7 +856,7 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
               ))}
               {ausgaenge(k).map((a) => (
                 <div key={a} className="bot-feld">
-                  <span>{AUSGANG_TEXT[a]} →</span>
+                  <span>{ausgangText(a, k)} →</span>
                   {zieleVon(graph, k.id, a).map((z) => {
                     const ziel = knotenFinden(graph, z);
                     const name = ziel ? knotenTitel(ziel).slice(0, 60) : z;
@@ -803,7 +876,7 @@ export function KnotenEditor({ regel, pfad, onChange }: Props) {
                   })}
                   <select
                     className="select"
-                    aria-label={`${AUSGANG_TEXT[a]}: Ziel von „${knotenTitel(k).slice(0, 40)}“ hinzufügen`}
+                    aria-label={`${ausgangText(a, k)}: Ziel von „${knotenTitel(k).slice(0, 40)}“ hinzufügen`}
                     value=""
                     onChange={(e) => verbindungSetzen(k.id, a, e.target.value)}
                   >
@@ -835,6 +908,9 @@ function KnotenBlatt({
   onEingang,
   onEntfernen,
   onSchliessen,
+  teilablauf,
+  weitere,
+  onWeitere,
 }: {
   knoten: GraphKnoten;
   eingaenge: number;
@@ -843,6 +919,9 @@ function KnotenBlatt({
   onEingang: (e: Eingang) => void;
   onEntfernen: () => void;
   onSchliessen: () => void;
+  teilablauf?: boolean;
+  weitere: NonNullable<BotGraph['weitere']>;
+  onWeitere: (w: NonNullable<BotGraph['weitere']>) => void;
 }) {
   const artWert = k.typ === 'bedingung' ? 'bedingung' : k.typ === 'aktion' ? k.aktion.art : '';
   const artWechseln = (art: string) => {
@@ -889,11 +968,60 @@ function KnotenBlatt({
           ✕
         </button>
       </div>
-      {k.typ === 'ausloeser' && (
-        <AusloeserFelder
-          ausloeser={k.ausloeser}
-          onChange={(a) => onChange({ ...k, ausloeser: a })}
-        />
+      {k.typ === 'ausloeser' && teilablauf && (
+        <p className="muted bot-hinweis">
+          Ein Teilablauf hat keinen Auslöser: Er läuft, wenn eine Regel „Teilablauf ausführen“ oder
+          „Für jeden Eintrag“ ihn aufruft.
+        </p>
+      )}
+      {k.typ === 'ausloeser' && !teilablauf && (
+        <>
+          <AusloeserFelder
+            ausloeser={k.ausloeser}
+            onChange={(a) => onChange({ ...k, ausloeser: a })}
+          />
+          {weitere.map((w, i) => (
+            <fieldset key={i} className="stack bot-weiterer" aria-label={`Auslöser ${i + 2}`}>
+              <div className="row row-between">
+                <span className="bot-label">oder Auslöser {i + 2}</span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  aria-label={`Auslöser ${i + 2} entfernen`}
+                  onClick={() => onWeitere(weitere.filter((_, j) => j !== i))}
+                >
+                  ✕
+                </button>
+              </div>
+              <AusloeserFelder
+                ausloeser={w.ausloeser}
+                onChange={(a) =>
+                  onWeitere(weitere.map((x, j) => (j === i ? { ...x, ausloeser: a } : x)))
+                }
+              />
+            </fieldset>
+          ))}
+          {weitere.length < BOT_GRENZEN.ausloeser - 1 && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() =>
+                onWeitere([
+                  ...weitere,
+                  {
+                    ausloeser: { art: 'befehl', befehl: 'start' },
+                    lage: {
+                      x: k.lage.x - (weitere.length + 1) * 240,
+                      y: k.lage.y - 40,
+                    },
+                  },
+                ])
+              }
+            >
+              ＋ Weiterer Auslöser (jeder startet die Regel)
+            </button>
+          )}
+        </>
       )}
       {k.typ !== 'ausloeser' && (
         <select

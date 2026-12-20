@@ -23,6 +23,7 @@ import { blasenPropsGleich, type BlasenProps } from './praesenz.js';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
 import { useSterne } from '../../state/sterne.js';
 import { useWischenZumAntworten } from './wischen.js';
+import { BotKnoepfe } from '../bots/BotKnoepfe.js';
 import { EinmalBubble } from './EinmalBubble.js';
 import { verlaufZeigen } from '../../state/angeheftet.js';
 import { UebersetzungsZeile } from './Uebersetzung.js';
@@ -335,6 +336,13 @@ function MessageBubbleInnen({
           )}
         </div>
 
+        {botMeta?.botKnoepfe && !message.deletedAt && (
+          <BotKnoepfe
+            nachricht={message.id}
+            knoepfe={botMeta.botKnoepfe.knoepfe}
+            einmal={botMeta.botKnoepfe.einmal}
+          />
+        )}
         {(botMeta?.botReaktionen?.length ?? 0) > 0 && !message.deletedAt && (
           <div className="msg-reactions" aria-label="Reaktionen von Bots">
             {botMeta?.botReaktionen?.map((r, i) => (

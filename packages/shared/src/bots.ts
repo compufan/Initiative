@@ -1807,3 +1807,62 @@ export const AKTION_AUSWAHL: { art: AktionArt['art']; label: string; neu: () => 
     neu: () => ({ art: 'teilablauf', teilablauf: 't1' }),
   },
 ];
+
+/* ---------- Export und Import ---------------------------------------------- */
+
+export const BOT_DATEI_FORMAT = 'initiative-bot';
+
+/**
+ * Ein Bot als Datei: Name, Vorlage und Regeln – ohne Zustand (Variablen,
+ * Listen, Protokoll) und ohne Webhook-Geheimnis (das steht nie in den Regeln).
+ */
+export interface BotDatei {
+  format: typeof BOT_DATEI_FORMAT;
+  version: 1;
+  name: string;
+  vorlage: string | null;
+  regeln: BotRegeln;
+}
+
+export function botDatei(bot: Pick<BotDto, 'name' | 'vorlage'> & { regeln: BotRegeln }): BotDatei {
+  return {
+    format: BOT_DATEI_FORMAT,
+    version: 1,
+    name: bot.name,
+    vorlage: bot.vorlage,
+    regeln: JSON.parse(JSON.stringify(bot.regeln)) as BotRegeln,
+  };
+}
+
+/** Liest und prüft eine Bot-Datei vollständig (dieselbe Prüfung wie beim Anlegen). */
+export function botDateiLesen(
+  text: string,
+): { ok: true; datei: BotDatei } | { ok: false; fehler: string } {
+  let roh: unknown;
+  try {
+    roh = JSON.parse(text);
+  } catch {
+    return { ok: false, fehler: 'Keine Bot-Datei (kein JSON)' };
+  }
+  const d = roh as Partial<BotDatei> | null;
+  if (!d || typeof d !== 'object' || d.format !== BOT_DATEI_FORMAT) {
+    return { ok: false, fehler: 'Keine Bot-Datei' };
+  }
+  if (d.version !== 1) return { ok: false, fehler: 'Unbekannte Fassung der Bot-Datei' };
+  const name = typeof d.name === 'string' ? d.name.trim() : '';
+  if (!name || name.length > BOT_GRENZEN.name) {
+    return { ok: false, fehler: `Name: 1 bis ${BOT_GRENZEN.name} Zeichen` };
+  }
+  const fehler = regelnPruefen(d.regeln);
+  if (fehler) return { ok: false, fehler };
+  return {
+    ok: true,
+    datei: {
+      format: BOT_DATEI_FORMAT,
+      version: 1,
+      name,
+      vorlage: typeof d.vorlage === 'string' ? d.vorlage.slice(0, 40) : null,
+      regeln: d.regeln as BotRegeln,
+    },
+  };
+}
