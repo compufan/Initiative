@@ -210,6 +210,7 @@ export function PlanningSheet({ open, onClose, initialDate, onSaved }: PlanningS
                   type="button"
                   className="icon-btn"
                   aria-label={`Vorschlag ${index + 1} entfernen`}
+                  data-tipp={`Vorschlag ${index + 1} entfernen`}
                   onClick={() => setSlots((liste) => liste.filter((s) => s.key !== slot.key))}
                 >
                   ✕

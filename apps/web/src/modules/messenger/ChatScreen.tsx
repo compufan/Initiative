@@ -654,6 +654,7 @@ export function ChatScreen() {
           type="button"
           className="icon-btn"
           aria-label="Zurück zu den Chats"
+          data-tipp="Zurück zu den Chats"
           onClick={() => navigate('/chats')}
         >
           ‹
@@ -691,6 +692,7 @@ export function ChatScreen() {
           type="button"
           className="icon-btn"
           aria-label="Im Chat suchen"
+          data-tipp="Im Chat suchen"
           aria-expanded={sucheOffen}
           onClick={() => setSucheOffen((offen) => !offen)}
         >
@@ -700,6 +702,7 @@ export function ChatScreen() {
           type="button"
           className="icon-btn"
           aria-label="Chat-Menü"
+          data-tipp="Chat-Menü"
           aria-haspopup="dialog"
           onClick={() => setMenueOffen(true)}
         >
@@ -816,6 +819,7 @@ export function ChatScreen() {
             type="button"
             className="msg-jump msg-jump-erwaehnung"
             aria-label={`Zur nächsten Erwähnung (${conversation?.ungeleseneErwaehnungen} ungelesen)`}
+            data-tipp={`Zur nächsten Erwähnung (${conversation?.ungeleseneErwaehnungen} ungelesen)`}
             title="Zur nächsten Erwähnung"
             onClick={() => void zurErwaehnung()}
           >
@@ -829,6 +833,7 @@ export function ChatScreen() {
             type="button"
             className="msg-jump"
             aria-label="Zu den neuesten Nachrichten"
+            data-tipp="Zu den neuesten Nachrichten"
             onClick={() => scrollToBottom(true)}
           >
             ↓
@@ -852,6 +857,7 @@ export function ChatScreen() {
               className="msg-zusatz-knopf"
               onClick={() => setSelbstloeschenOffen(true)}
               aria-label={`Selbstlöschende Nachrichten: ${selbstloeschenText(conversation.selbstloeschenS)}`}
+              data-tipp={`Selbstlöschende Nachrichten: ${selbstloeschenText(conversation.selbstloeschenS)}`}
             >
               ⏱ {selbstloeschenText(conversation.selbstloeschenS)}
             </button>

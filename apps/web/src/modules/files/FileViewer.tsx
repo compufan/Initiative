@@ -147,6 +147,7 @@ export function FileViewer({
           target="_blank"
           rel="noreferrer"
           aria-label="In neuem Tab öffnen"
+          data-tipp="In neuem Tab öffnen"
         >
           ↗
         </a>
@@ -155,6 +156,7 @@ export function FileViewer({
             type="button"
             className="icon-btn"
             aria-label="Mehr"
+            data-tipp="Mehr"
             title="Löschen, teilen, Priorität"
             onClick={() => setAktionenOffen(true)}
           >

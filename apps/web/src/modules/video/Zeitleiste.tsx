@@ -205,6 +205,7 @@ export function Zeitleiste({
       onClick={onAbspielen}
       disabled={gesperrt}
       aria-label={spielt ? 'Anhalten' : 'Abspielen'}
+      data-tipp={spielt ? 'Anhalten' : 'Abspielen'}
     >
       {spielt ? '⏸' : '▶'}
     </button>
@@ -268,6 +269,7 @@ export function Zeitleiste({
             disabled={!teilbar}
             title="Teilt den Abschnitt an der Wiedergabestelle – beide Hälften behalten die Bearbeitung"
             aria-label="An der Wiedergabestelle teilen"
+            data-tipp="An der Wiedergabestelle teilen"
           >
             ✂
           </button>
@@ -277,6 +279,7 @@ export function Zeitleiste({
             onClick={() => onVerschieben(-1)}
             disabled={gesperrt || aktiv <= 0}
             aria-label={`Abschnitt ${aktiv + 1} nach vorn`}
+            data-tipp={`Abschnitt ${aktiv + 1} nach vorn`}
             title="Den gewählten Abschnitt eine Stelle nach vorn"
           >
             {/* Pfeile und nicht ◀ ▶ – daneben steht der Abspielknopf. */}←
@@ -287,6 +290,7 @@ export function Zeitleiste({
             onClick={() => onVerschieben(1)}
             disabled={gesperrt || aktiv >= abschnitte.length - 1}
             aria-label={`Abschnitt ${aktiv + 1} nach hinten`}
+            data-tipp={`Abschnitt ${aktiv + 1} nach hinten`}
             title="Den gewählten Abschnitt eine Stelle nach hinten"
           >
             →
@@ -297,6 +301,7 @@ export function Zeitleiste({
             onClick={onEntfernen}
             disabled={gesperrt || abschnitte.length <= 1}
             aria-label={`Abschnitt ${aktiv + 1} entfernen`}
+            data-tipp={`Abschnitt ${aktiv + 1} entfernen`}
           >
             🗑
           </button>
@@ -306,6 +311,7 @@ export function Zeitleiste({
             onClick={onDazu}
             disabled={gesperrt || quelleMs <= 0}
             aria-label="Abschnitt hinzufügen"
+            data-tipp="Abschnitt hinzufügen"
             title="Hängt hinter dem gewählten einen weiteren Abschnitt an – mit derselben Bearbeitung"
           >
             ＋
@@ -321,6 +327,7 @@ export function Zeitleiste({
               onClick={masken.onZurueck}
               disabled={gesperrt}
               aria-label="Letzte Änderung an den Bereichen zurücknehmen"
+              data-tipp="Letzte Änderung an den Bereichen zurücknehmen"
               title="Letzte Änderung an den Bereichen zurücknehmen"
               onFocus={() => masken.onZurueckHalten?.(true)}
               onBlur={() => masken.onZurueckHalten?.(false)}
@@ -341,6 +348,7 @@ export function Zeitleiste({
               className="btn btn-sm"
               onClick={() => setNamenOffen(true)}
               aria-label="Bereich wählen"
+              data-tipp="Bereich wählen"
               title="Einen Bereich wählen – für Zeitraum, Ausschalten, Trennen, Löschen"
             >
               ◐

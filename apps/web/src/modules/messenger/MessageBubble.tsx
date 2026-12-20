@@ -313,6 +313,7 @@ function MessageBubbleInnen({
           type="button"
           className="msg-more icon-btn"
           aria-label="Nachrichtenoptionen"
+          data-tipp="Nachrichtenoptionen"
           onClick={() => onOpenActions(message)}
         >
           ⋯

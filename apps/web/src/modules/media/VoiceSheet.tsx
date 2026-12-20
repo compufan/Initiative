@@ -361,6 +361,7 @@ export function VoiceSheet({ conversationId, onClose }: ComposerActionProps) {
                 else void start();
               }}
               aria-label={recording ? 'Aufnahme beenden' : 'Aufnahme starten'}
+              data-tipp={recording ? 'Aufnahme beenden' : 'Aufnahme starten'}
             >
               {recording ? '⏹' : '🎤'}
             </button>

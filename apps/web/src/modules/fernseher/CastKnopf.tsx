@@ -646,6 +646,7 @@ export function CastKnopf({ stuecke, sekunden, was, modusWahl, stil = 'rund' }: 
           className="media-round-btn"
           onClick={() => void schicken('linear')}
           aria-label={was ? `${was} auf den Fernseher` : 'Hier auf den Fernseher'}
+          data-tipp={was ? `${was} auf den Fernseher` : 'Hier auf den Fernseher'}
           title={was ? `${was} auf den Fernseher` : 'Hier auf den Fernseher'}
         >
           ▶

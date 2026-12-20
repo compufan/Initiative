@@ -293,6 +293,7 @@ export function EventDetailScreen() {
             type="button"
             className="icon-btn"
             aria-label="Termin bearbeiten"
+            data-tipp="Termin bearbeiten"
             onClick={() => setEditorOpen(true)}
           >
             ✎
@@ -406,6 +407,7 @@ export function EventDetailScreen() {
                       type="button"
                       className="icon-btn"
                       aria-label={`${name} ausladen`}
+                      data-tipp={`${name} ausladen`}
                       title="Ausladen"
                       onClick={() =>
                         attendee.status === 'yes' || attendee.status === 'maybe'

@@ -240,6 +240,7 @@ export function MedienUebersicht({
                     type="button"
                     className="mu-sprung"
                     aria-label="Zur Nachricht springen"
+                    data-tipp="Zur Nachricht springen"
                     title="Zur Nachricht"
                     onClick={() => springen(eintrag.messageId)}
                   >
@@ -275,6 +276,7 @@ export function MedienUebersicht({
                   type="button"
                   className="icon-btn"
                   aria-label="Zur Nachricht springen"
+                  data-tipp="Zur Nachricht springen"
                   onClick={() => springen(eintrag.messageId)}
                 >
                   ↗
@@ -309,6 +311,7 @@ export function MedienUebersicht({
                   type="button"
                   className="icon-btn"
                   aria-label="Zur Nachricht springen"
+                  data-tipp="Zur Nachricht springen"
                   onClick={() => springen(eintrag.messageId)}
                 >
                   ↗
@@ -326,6 +329,7 @@ export function MedienUebersicht({
                   type="button"
                   className="icon-btn mu-abspielen"
                   aria-label={`Sprachnachricht von ${senderName(conversation, eintrag.senderId)} abspielen`}
+                  data-tipp={`Sprachnachricht von ${senderName(conversation, eintrag.senderId)} abspielen`}
                   onClick={() =>
                     void abspielen({
                       conversationId: conversation.id,
@@ -350,6 +354,7 @@ export function MedienUebersicht({
                   type="button"
                   className="icon-btn"
                   aria-label="Zur Nachricht springen"
+                  data-tipp="Zur Nachricht springen"
                   onClick={() => springen(eintrag.messageId)}
                 >
                   ↗

@@ -887,6 +887,7 @@ export function EinladungsWahl({
                               type="button"
                               className="icon-btn"
                               aria-label={`Gruppenchat ${gruppe.titel} entfernen`}
+                              data-tipp={`Gruppenchat ${gruppe.titel} entfernen`}
                               title="Entfernen – die Personen bleiben gewählt"
                               onClick={() => onChange(gruppeEntfernen(auswahl, id))}
                             >

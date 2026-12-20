@@ -530,6 +530,7 @@ export function EventEditor(props: EventEditorProps) {
             className={`cal-color cal-color-none ${form.color == null ? 'is-active' : ''}`}
             aria-pressed={form.color == null}
             aria-label="Standardfarbe"
+            data-tipp="Standardfarbe"
             onClick={() => patch({ color: null })}
           >
             ✕

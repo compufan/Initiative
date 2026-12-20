@@ -379,6 +379,7 @@ export function VideoNachrichtSheet({ conversationId, onClose }: ComposerActionP
               onClick={() => setSeite((alt) => (alt === 'user' ? 'environment' : 'user'))}
               disabled={!bereit}
               aria-label="Kamera wechseln"
+              data-tipp="Kamera wechseln"
             >
               🔄
             </button>

@@ -266,6 +266,7 @@ export function Lightbox({ items, index, onClose, ablegen, alsRezept, zielName }
             target="_blank"
             rel="noreferrer"
             aria-label="Herunterladen"
+            data-tipp="Herunterladen"
           >
             ⬇
           </a>
@@ -282,6 +283,7 @@ export function Lightbox({ items, index, onClose, ablegen, alsRezept, zielName }
             type="button"
             className="media-round-btn"
             aria-label="Mehr"
+            data-tipp="Mehr"
             title="Teilen, Priorität"
             onClick={() => setAktionenOffen(true)}
           >
@@ -324,6 +326,7 @@ export function Lightbox({ items, index, onClose, ablegen, alsRezept, zielName }
             className="media-round-btn"
             onClick={() => go(-1)}
             aria-label="Vorheriges Foto"
+            data-tipp="Vorheriges Foto"
           >
             ‹
           </button>
@@ -332,6 +335,7 @@ export function Lightbox({ items, index, onClose, ablegen, alsRezept, zielName }
             className="media-round-btn"
             onClick={() => go(1)}
             aria-label="Nächstes Foto"
+            data-tipp="Nächstes Foto"
           >
             ›
           </button>

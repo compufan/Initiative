@@ -388,6 +388,7 @@ export function StickerLibraryScreen() {
           type="button"
           className="icon-btn"
           aria-label="Sticker erstellen"
+          data-tipp="Sticker erstellen"
           onClick={() => setStudioOpen(true)}
         >
           ✏️

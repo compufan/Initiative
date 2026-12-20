@@ -206,6 +206,7 @@ function FernsehKnopfFuerDatei({
         data-verbunden={verbunden ? 'ja' : 'nein'}
         data-geraet={geraet}
         aria-label={verbunden ? 'Läuft auf dem Fernseher' : 'Auf den Fernseher'}
+        data-tipp={verbunden ? 'Läuft auf dem Fernseher' : 'Auf den Fernseher'}
         title={verbunden ? 'Läuft auf dem Fernseher' : 'Auf den Fernseher'}
         onClick={(ereignis) => {
           // Der Knopf liegt über dem Video; ohne das hier hielte der Klick

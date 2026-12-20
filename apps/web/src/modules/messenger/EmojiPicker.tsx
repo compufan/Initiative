@@ -97,6 +97,7 @@ function Auswahl({ onWaehlen }: { onWaehlen: (emoji: string) => void }) {
               role="tab"
               aria-selected={kategorie === 'zuletzt'}
               aria-label="Zuletzt benutzt"
+              data-tipp="Zuletzt benutzt"
               title="Zuletzt benutzt"
               className={`emoji-kategorie ${kategorie === 'zuletzt' ? 'is-aktiv' : ''}`}
               onClick={() => setKategorie('zuletzt')}
@@ -111,6 +112,7 @@ function Auswahl({ onWaehlen }: { onWaehlen: (emoji: string) => void }) {
               role="tab"
               aria-selected={kategorie === k.id}
               aria-label={k.name}
+              data-tipp={k.name}
               title={k.name}
               className={`emoji-kategorie ${kategorie === k.id ? 'is-aktiv' : ''}`}
               onClick={() => {

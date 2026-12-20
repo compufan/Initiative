@@ -57,6 +57,7 @@ export function LinkVorschauKarte({
             type="button"
             className="icon-btn"
             aria-label="Link-Vorschau entfernen"
+            data-tipp="Link-Vorschau entfernen"
             onClick={onVerwerfen}
           >
             ✕

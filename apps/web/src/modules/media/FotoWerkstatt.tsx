@@ -81,6 +81,7 @@ export function FotoWerkstatt({ foto, ablegen, alsRezept, zielName, onOffen }: F
         onClick={() => void oeffnen('bearbeiten')}
         disabled={laedt}
         aria-label="Bild bearbeiten"
+        data-tipp="Bild bearbeiten"
         title="Zuschneiden, drehen, malen, beschriften"
       >
         {laedt ? '…' : '✏️'}
@@ -91,6 +92,7 @@ export function FotoWerkstatt({ foto, ablegen, alsRezept, zielName, onOffen }: F
         onClick={() => void oeffnen('sticker')}
         disabled={laedt}
         aria-label="Sticker daraus machen"
+        data-tipp="Sticker daraus machen"
         title="Freistellen und als Sticker speichern"
       >
         🪄

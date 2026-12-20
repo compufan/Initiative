@@ -410,6 +410,7 @@ export function CameraSheet({ conversationId, onClose }: ComposerActionProps) {
             onClose();
           }}
           aria-label="Kamera schließen"
+          data-tipp="Kamera schließen"
         >
           ✕
         </button>
@@ -441,6 +442,7 @@ export function CameraSheet({ conversationId, onClose }: ComposerActionProps) {
             className={`media-round-btn media-hd-knopf${hd ? ' is-active' : ''}`}
             aria-pressed={hd}
             aria-label="Fotos in HD"
+            data-tipp="Fotos in HD: volle Auflösung, dafür grössere Datei"
             title={hd ? 'HD an – bis 4096 Punkte' : 'HD aus – 1920 Punkte'}
             onClick={() => {
               setHd(!hd);
@@ -458,6 +460,7 @@ export function CameraSheet({ conversationId, onClose }: ComposerActionProps) {
             onClick={() => setFacing((value) => (value === 'user' ? 'environment' : 'user'))}
             disabled={recording}
             aria-label="Kamera wechseln"
+            data-tipp="Kamera wechseln"
           >
             🔄
           </button>

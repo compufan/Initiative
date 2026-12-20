@@ -114,6 +114,39 @@ describe('useLongPress', () => {
     expect(ausgeloest()).toBe(0);
   });
 
+  it('überlässt das lange Drücken einem inneren Knopf mit Tipp', () => {
+    // Sonst wählte das Halten die Nachricht aus UND die Tipp-Blase schluckte
+    // danach den nächsten Klick.
+    const { haken, ausgeloest } = aufbau();
+    const knopf = { tipp: true };
+    const aussen = { contains: () => true };
+    const druck = {
+      ...zeiger(100, 100),
+      target: { closest: (wahl: string) => (wahl === '[data-tipp]' ? knopf : null) },
+      currentTarget: aussen,
+    };
+    haken.onPointerDown(druck as never);
+    vi.advanceTimersByTime(500);
+    expect(ausgeloest()).toBe(0);
+    let verhindert = false;
+    haken.onContextMenu({ ...druck, preventDefault: () => (verhindert = true) } as never);
+    expect(ausgeloest()).toBe(0);
+    expect(verhindert).toBe(true);
+  });
+
+  it('löst aus, wenn der Tipp am Element mit der Geste selbst hängt', () => {
+    const { haken, ausgeloest } = aufbau();
+    const aussen = { contains: () => true };
+    const druck = {
+      ...zeiger(100, 100),
+      target: { closest: () => aussen },
+      currentTarget: aussen,
+    };
+    haken.onPointerDown(druck as never);
+    vi.advanceTimersByTime(500);
+    expect(ausgeloest()).toBe(1);
+  });
+
   it('geht bei der rechten Maustaste nicht an', () => {
     const { haken, ausgeloest } = aufbau();
     haken.onPointerDown({ ...zeiger(100, 100), button: 2 } as never);

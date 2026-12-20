@@ -2108,6 +2108,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
           className="stk-round-btn"
           onClick={schliessenVersuchen}
           aria-label="Editor schließen"
+          data-tipp="Editor schließen"
         >
           ✕
         </button>
@@ -2117,6 +2118,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
           onClick={undo}
           disabled={!canUndo}
           aria-label="Rückgängig"
+          data-tipp="Rückgängig"
         >
           ↶
         </button>
@@ -2126,6 +2128,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
           onClick={redo}
           disabled={!canRedo}
           aria-label="Wiederherstellen"
+          data-tipp="Wiederherstellen"
         >
           ↷
         </button>

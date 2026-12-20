@@ -68,6 +68,7 @@ export function DateMatrix({ poll, bestId, disabled, onVote }: DateMatrixProps) 
                     className={`poll-vote poll-vote-${value}${active ? ' is-active' : ''}`}
                     aria-pressed={active}
                     aria-label={VOTE_META[value].label}
+                    data-tipp={VOTE_META[value].label}
                     disabled={disabled}
                     onClick={() => choose(option.id, value)}
                   >

@@ -278,6 +278,7 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
                       type="button"
                       className="icon-btn poll-tool"
                       aria-label={`${heading} entfernen`}
+                      data-tipp={`${heading} entfernen`}
                       onClick={() => toggleDay(key)}
                     >
                       ✕

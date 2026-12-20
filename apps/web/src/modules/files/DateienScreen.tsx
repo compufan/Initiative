@@ -302,6 +302,7 @@ export function DateienScreen() {
                 type="button"
                 className="icon-btn"
                 aria-label="Dateien hinzufügen"
+                data-tipp="Dateien hinzufügen"
                 title="Dateien hinzufügen"
                 onClick={() => setHochladen(true)}
               >
@@ -312,6 +313,7 @@ export function DateienScreen() {
               type="button"
               className="icon-btn"
               aria-label="Neue Sammlung"
+              data-tipp="Neue Sammlung"
               onClick={() => setNeu(true)}
             >
               ＋

@@ -31,6 +31,7 @@ export function MiniCalendar({ month, onMonthChange, selected, onToggleDay }: Mi
           type="button"
           className="icon-btn"
           aria-label="Vorheriger Monat"
+          data-tipp="Vorheriger Monat"
           onClick={() => onMonthChange(addMonths(month, -1))}
         >
           ‹
@@ -40,6 +41,7 @@ export function MiniCalendar({ month, onMonthChange, selected, onToggleDay }: Mi
           type="button"
           className="icon-btn"
           aria-label="Nächster Monat"
+          data-tipp="Nächster Monat"
           onClick={() => onMonthChange(addMonths(month, 1))}
         >
           ›

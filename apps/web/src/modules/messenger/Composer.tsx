@@ -482,6 +482,7 @@ export function Composer({
             type="button"
             className="icon-btn"
             aria-label="Bearbeiten abbrechen"
+            data-tipp="Bearbeiten abbrechen"
             onClick={() => bearbeitenBeenden()}
           >
             ✕
@@ -513,6 +514,7 @@ export function Composer({
             type="button"
             className="icon-btn"
             aria-label="Antwort verwerfen"
+            data-tipp="Antwort verwerfen"
             onClick={onCancelReply}
           >
             ✕
@@ -546,6 +548,7 @@ export function Composer({
               type="button"
               className={`msg-format msg-format-${format.art}`}
               aria-label={format.label}
+              data-tipp={format.label}
               title={format.titel}
               // Der Fokus bleibt in der Zeile, damit die Auswahl stehen bleibt.
               onPointerDown={(event) => event.preventDefault()}
@@ -565,6 +568,7 @@ export function Composer({
             type="button"
             className="icon-btn msg-composer-plus"
             aria-label="Mehr hinzufügen"
+            data-tipp="Foto, Datei, Umfrage, Termin und mehr anhängen"
             onClick={() => setActionsOpen(true)}
           >
             ＋
@@ -585,6 +589,7 @@ export function Composer({
               type="button"
               className="icon-btn msg-composer-pinned"
               aria-label={action.label}
+              data-tipp={action.label}
               title={action.label}
               onClick={() => setActiveAction(action)}
             >

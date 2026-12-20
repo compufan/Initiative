@@ -109,6 +109,7 @@ export function AuswahlLeiste({
             type="button"
             className="icon-btn"
             aria-label="Antworten"
+            data-tipp="Antworten"
             title="Antworten"
             onClick={() => onAntworten(eine)}
           >
@@ -120,6 +121,7 @@ export function AuswahlLeiste({
             type="button"
             className="icon-btn"
             aria-label={alleGespeichert ? 'Nicht mehr speichern' : 'Speichern'}
+            data-tipp={alleGespeichert ? 'Nicht mehr speichern' : 'Speichern'}
             title={alleGespeichert ? 'Nicht mehr speichern' : 'Speichern (Stern)'}
             aria-pressed={alleGespeichert}
             onClick={() => void speichern()}
@@ -131,6 +133,7 @@ export function AuswahlLeiste({
           type="button"
           className="icon-btn"
           aria-label="Kopieren"
+          data-tipp="Kopieren"
           title="Als Text mit Absender und Zeit kopieren"
           onClick={() => void kopieren()}
         >
@@ -141,6 +144,7 @@ export function AuswahlLeiste({
             type="button"
             className="icon-btn"
             aria-label="Weiterleiten"
+            data-tipp="Weiterleiten"
             title="Weiterleiten"
             onClick={() => onWeiterleiten(nachrichten)}
           >
@@ -151,6 +155,7 @@ export function AuswahlLeiste({
           type="button"
           className="icon-btn"
           aria-label="Löschen"
+          data-tipp="Löschen"
           title="Löschen"
           onClick={() => setLoeschenFrage(true)}
         >
@@ -161,6 +166,7 @@ export function AuswahlLeiste({
             type="button"
             className="icon-btn"
             aria-label="Weitere Aktionen"
+            data-tipp="Weitere Aktionen"
             title="Weitere Aktionen"
             onClick={() => onMehr(eine)}
           >

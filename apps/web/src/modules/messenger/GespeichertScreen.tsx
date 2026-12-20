@@ -98,6 +98,7 @@ export function GespeichertScreen() {
                   type="button"
                   className="icon-btn"
                   aria-label="Nicht mehr speichern"
+                  data-tipp="Nicht mehr speichern"
                   title="Nicht mehr speichern"
                   onClick={() => void entfernen(item)}
                 >

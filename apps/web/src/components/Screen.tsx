@@ -22,6 +22,7 @@ export function Screen({ title, subtitle, back, actions, children, bare }: Scree
             type="button"
             className="icon-btn"
             aria-label="Zurück"
+            data-tipp="Zurück"
             onClick={() => (typeof back === 'string' ? navigate(back) : navigate(-1))}
           >
             ‹

@@ -257,6 +257,7 @@ export function ChatListScreen() {
             type="button"
             className="icon-btn"
             aria-label={searchOpen ? 'Suche schließen' : 'Chats durchsuchen'}
+            data-tipp={searchOpen ? 'Suche schließen' : 'Chats durchsuchen'}
             aria-expanded={searchOpen}
             onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
           >
@@ -759,6 +760,7 @@ function ChatRow({
         type="button"
         className="icon-btn chat-row-menu"
         aria-label={`Aktionen für ${titel}`}
+        data-tipp={`Aktionen für ${titel}`}
         aria-haspopup="dialog"
         onPointerDown={(event) => event.stopPropagation()}
         onClick={onAktionen}

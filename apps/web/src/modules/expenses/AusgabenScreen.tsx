@@ -193,6 +193,7 @@ export function AusgabenScreen() {
           type="button"
           className="icon-btn"
           aria-label="Ausgabe eintragen"
+          data-tipp="Ausgabe eintragen"
           onClick={() => setNeu(true)}
         >
           ＋

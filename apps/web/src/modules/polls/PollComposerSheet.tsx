@@ -208,6 +208,7 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
                 type="button"
                 className="icon-btn poll-tool"
                 aria-label={`Option ${index + 1} nach oben`}
+                data-tipp={`Option ${index + 1} nach oben`}
                 disabled={index === 0}
                 onClick={() => verschieben(index, index - 1)}
               >
@@ -217,6 +218,7 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
                 type="button"
                 className="icon-btn poll-tool"
                 aria-label={`Option ${index + 1} nach unten`}
+                data-tipp={`Option ${index + 1} nach unten`}
                 disabled={index === options.length - 1}
                 onClick={() => verschieben(index, index + 1)}
               >
@@ -226,6 +228,7 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
                 type="button"
                 className="icon-btn poll-tool"
                 aria-label={`Option ${index + 1} entfernen`}
+                data-tipp={`Option ${index + 1} entfernen`}
                 disabled={options.length <= 2}
                 onClick={() => removeOption(index)}
               >

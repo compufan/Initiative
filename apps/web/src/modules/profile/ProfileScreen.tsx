@@ -185,6 +185,7 @@ export function ProfileScreen() {
           type="button"
           className="icon-btn"
           aria-label="Einstellungen"
+          data-tipp="Einstellungen"
           onClick={() => navigate('/profil/einstellungen')}
         >
           ⚙️
@@ -279,6 +280,7 @@ export function ProfileScreen() {
             className="prf-name-btn"
             onClick={() => startEdit('displayName')}
             aria-label="Anzeigenamen ändern"
+            data-tipp="Anzeigenamen ändern"
           >
             <span className="prf-name">{user.displayName}</span>
             <span className="prf-pencil" aria-hidden="true">

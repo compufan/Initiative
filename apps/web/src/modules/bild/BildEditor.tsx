@@ -3116,6 +3116,7 @@ export function BildEditor({
           className="icon-btn"
           onClick={schliessenVersuchen}
           aria-label="Schließen"
+          data-tipp="Schließen"
         >
           ✕
         </button>
@@ -3126,6 +3127,7 @@ export function BildEditor({
           onClick={zurueck}
           disabled={!kannZurueck || gesperrt}
           aria-label="Rückgängig"
+          data-tipp="Rückgängig"
         >
           ↺
         </button>
@@ -3135,6 +3137,7 @@ export function BildEditor({
           onClick={wieder}
           disabled={!kannVor || gesperrt}
           aria-label="Wiederherstellen"
+          data-tipp="Wiederherstellen"
         >
           ↻
         </button>
@@ -3176,6 +3179,7 @@ export function BildEditor({
             className="btn btn-sm"
             onClick={() => setLupe({ zoom: 1, x: 0, y: 0 })}
             aria-label="Ansicht zurücksetzen"
+            data-tipp="Ansicht zurücksetzen"
             title="Ansicht zurücksetzen"
           >
             🔍 {Math.round(lupe.zoom * 10) / 10}×

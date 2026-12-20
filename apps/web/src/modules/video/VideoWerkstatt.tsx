@@ -118,6 +118,7 @@ export function VideoWerkstatt({
         onClick={() => void oeffnen('bearbeiten')}
         disabled={laedt}
         aria-label="Video bearbeiten"
+        data-tipp="Video bearbeiten"
         title="Zuschneiden, Licht, Farbe, Freistellen, Tiefenschärfe"
       >
         {laedt ? '…' : '✏️'}
@@ -128,6 +129,7 @@ export function VideoWerkstatt({
         onClick={() => void oeffnen('gif')}
         disabled={laedt}
         aria-label="GIF aus dem Video machen"
+        data-tipp="GIF aus dem Video machen"
         title="Ausschnitt wählen, freistellen, als GIF speichern"
       >
         🎞️

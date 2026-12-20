@@ -85,6 +85,7 @@ export function useLongPress(onTrigger: () => void, delay = 450): LongPressHandl
        */
       const ziel = event.target as Node | null;
       if (ziel && !event.currentTarget.contains(ziel)) return;
+      if (tippWinkt(event.target, event.currentTarget)) return;
       /*
        * Erst aufräumen, DANN den Anfangspunkt merken.
        *
@@ -130,6 +131,10 @@ export function useLongPress(onTrigger: () => void, delay = 450): LongPressHandl
        */
       const ziel = event.target as Node | null;
       if (ziel && event.currentTarget && !event.currentTarget.contains(ziel)) return;
+      if (tippWinkt(event.target, event.currentTarget)) {
+        event.preventDefault();
+        return;
+      }
 
       /*
        * `preventDefault` immer – das Systemmenü stört in beiden Fällen.
@@ -151,4 +156,21 @@ export function useLongPress(onTrigger: () => void, delay = 450): LongPressHandl
       onTrigger();
     },
   };
+}
+
+/**
+ * Liegt der Druck auf einem inneren Element mit eigenem Tipp (`data-tipp`)?
+ *
+ * WARUM: Langes Drücken auf so ein Element heisst „Was macht das?“ – die
+ * Tipp-Blase erscheint nach 500 ms. Lief hier zugleich der eigene Wecker
+ * (450 ms), geschah beides: Die Nachricht wurde ausgewählt UND die Blase
+ * schluckte danach den nächsten Klick. Das innere, genauere Element gewinnt;
+ * ausserhalb davon wirkt das lange Drücken wie bisher.
+ */
+function tippWinkt(ziel: unknown, aussen: unknown): boolean {
+  const element = ziel as { closest?: (wahl: string) => unknown } | null;
+  const tipp = element?.closest?.('[data-tipp]');
+  if (!tipp || tipp === aussen) return false;
+  const behaelter = aussen as { contains?: (k: unknown) => boolean } | null;
+  return Boolean(behaelter?.contains?.(tipp));
 }

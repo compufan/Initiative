@@ -120,6 +120,7 @@ export function ChatSuche({
           type="button"
           className="icon-btn"
           aria-label="Älterer Treffer"
+          data-tipp="Älterer Treffer"
           disabled={treffer.length === 0}
           onClick={() => gehe(1)}
         >
@@ -129,6 +130,7 @@ export function ChatSuche({
           type="button"
           className="icon-btn"
           aria-label="Neuerer Treffer"
+          data-tipp="Neuerer Treffer"
           disabled={treffer.length === 0}
           onClick={() => gehe(-1)}
         >

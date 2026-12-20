@@ -386,6 +386,7 @@ export function Fernsehansicht({
           onClick={() => gehe(-1)}
           disabled={anzahl < 2}
           aria-label="Zurück"
+          data-tipp="Zurück"
         >
           ‹
         </button>
@@ -394,6 +395,7 @@ export function Fernsehansicht({
           className="fa-knopf"
           onClick={() => setPausiert((jetzt) => !jetzt)}
           aria-label={pausiert ? 'Weiter abspielen' : 'Anhalten'}
+          data-tipp={pausiert ? 'Weiter abspielen' : 'Anhalten'}
         >
           {pausiert ? '▶' : '⏸'}
         </button>
@@ -403,6 +405,7 @@ export function Fernsehansicht({
           onClick={() => gehe(1)}
           disabled={anzahl < 2}
           aria-label="Weiter"
+          data-tipp="Weiter"
         >
           ›
         </button>
@@ -416,6 +419,7 @@ export function Fernsehansicht({
           className="fa-knopf fa-schliessen"
           onClick={onClose}
           aria-label="Fernsehansicht beenden"
+          data-tipp="Fernsehansicht beenden"
         >
           ✕
         </button>

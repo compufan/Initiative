@@ -930,6 +930,7 @@ export function MaskenChips({
             onClick={() => leiste.onAn(maske.id, !maske.aktiv)}
             title={maske.aktiv ? 'Bereich ausschalten' : 'Bereich einschalten'}
             aria-label={`„${maske.name}" wirkt`}
+            data-tipp={`„${maske.name}" wirkt`}
           >
             {maske.aktiv ? '👁' : '🚫'}
           </button>
@@ -938,6 +939,7 @@ export function MaskenChips({
             className="btn btn-sm"
             onClick={() => leiste.onLoeschen(maske.id)}
             aria-label={`Bereich „${maske.name}" löschen`}
+            data-tipp={`Bereich „${maske.name}" löschen`}
           >
             🗑
           </button>
@@ -986,6 +988,7 @@ export function MaskenChips({
               className="btn btn-sm"
               onClick={leiste.onZurueck}
               aria-label="Letzte Änderung an den Bereichen zurücknehmen"
+              data-tipp="Letzte Änderung an den Bereichen zurücknehmen"
               {...halten}
             >
               ↺

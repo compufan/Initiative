@@ -29,6 +29,7 @@ export function AnrufKnoepfe({
         type="button"
         className="icon-btn"
         aria-label="Anrufen"
+        data-tipp="Anrufen"
         title="Anrufen"
         disabled={belegt}
         onClick={() => void anrufen(conversation.id, gegenueber.userId, false)}
@@ -39,6 +40,7 @@ export function AnrufKnoepfe({
         type="button"
         className="icon-btn"
         aria-label="Videoanruf"
+        data-tipp="Videoanruf"
         title="Videoanruf"
         disabled={belegt}
         onClick={() => void anrufen(conversation.id, gegenueber.userId, true)}

@@ -206,6 +206,7 @@ function NotePunkt({
           type="button"
           className="icon-btn nl-mehr"
           aria-label={`Einstellungen für „${punkt.text}“`}
+          data-tipp={`Einstellungen für „${punkt.text}“`}
           aria-expanded={offen}
           onClick={() => setOffen((wert) => !wert)}
         >

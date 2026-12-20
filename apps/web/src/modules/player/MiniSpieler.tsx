@@ -26,6 +26,7 @@ export function MiniSpieler() {
         type="button"
         className="mini-spieler-knopf"
         aria-label={spielt ? 'Pause' : 'Weiter abspielen'}
+        data-tipp={spielt ? 'Pause' : 'Weiter abspielen'}
         onClick={umschalten}
       >
         {spielt ? '⏸' : '▶'}
@@ -46,6 +47,7 @@ export function MiniSpieler() {
         type="button"
         className="mini-spieler-knopf"
         aria-label="10 Sekunden zurück"
+        data-tipp="10 Sekunden zurück"
         onClick={() => springen(-10, true)}
       >
         ↺
@@ -54,6 +56,7 @@ export function MiniSpieler() {
         type="button"
         className="mini-spieler-tempo"
         aria-label={`Geschwindigkeit ${tempo}-fach – wechseln`}
+        data-tipp={`Geschwindigkeit ${tempo}-fach – wechseln`}
         onClick={tempoWechseln}
       >
         {tempo}×
@@ -62,6 +65,7 @@ export function MiniSpieler() {
         type="button"
         className="mini-spieler-knopf"
         aria-label="Spieler schliessen"
+        data-tipp="Spieler schliessen"
         onClick={schliessen}
       >
         ✕
