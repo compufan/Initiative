@@ -400,7 +400,7 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
           <p className="muted bot-hinweis">
             {'{eintrag}'} ist der aktuelle Eintrag, {'{nr}'} seine Nummer. Höchstens{' '}
             {BOT_GRENZEN.durchgaenge} Durchgänge und 5 Nachrichten je Lauf – Ergebnisse mit „Text
-            bearbeiten → anhängen“ sammeln und am Ausgang „danach“ einmal senden.
+            bearbeiten → anhängen“ sammeln und am Ausgang „fertig“ einmal senden.
           </p>
         </div>
       );

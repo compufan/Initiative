@@ -295,6 +295,61 @@
     }
   },
   {
+    "schluessel": "quiz",
+    "symbol": "❓",
+    "titel": "Quiz mit Knöpfen",
+    "beschreibung": "/quiz stellt eine Frage mit Antwort-Knöpfen. Jede Person darf einmal tippen, richtige Antworten bringen Punkte.",
+    "name": "Quiz",
+    "regeln": {
+      "version": 1,
+      "regeln": [
+        {
+          "id": "r1",
+          "name": "Frage stellen",
+          "ausloeser": { "art": "befehl", "befehl": "quiz" },
+          "aktionen": [{ "id": "a1", "art": "knoepfe", "text": "❓ Wie viele Beine hat eine Spinne?", "knoepfe": ["6", "8", "10"], "einmal": true }]
+        },
+        {
+          "id": "r2",
+          "name": "Richtig",
+          "ausloeser": { "art": "knopf", "knopf": "8" },
+          "aktionen": [
+            { "id": "a1", "art": "rechnen", "a": "{wert:punkte}", "op": "plus", "b": "1", "variable": "punkte", "bereich": "person" },
+            { "id": "a2", "art": "senden", "text": "✅ {name} liegt richtig ({knopf}) und hat jetzt {ergebnis} Punkte." }
+          ]
+        },
+        {
+          "id": "r3",
+          "name": "Falsch",
+          "ausloeser": { "art": "knopf", "knopf": "6" },
+          "weitereAusloeser": [{ "art": "knopf", "knopf": "10" }],
+          "aktionen": [{ "id": "a1", "art": "senden", "text": "❌ {name}: {knopf} stimmt leider nicht." }]
+        }
+      ]
+    }
+  },
+  {
+    "schluessel": "wetter",
+    "symbol": "🌦️",
+    "titel": "Wetter abrufen",
+    "beschreibung": "/wetter Ort holt die Temperatur von einem Wetterdienst. Die Adresse ist ein Platzhalter: Trag deinen Dienst ein; der Betreiber muss dessen Host in BOT_HTTP_FREIGABE freigeben.",
+    "name": "Wetter",
+    "regeln": {
+      "version": 1,
+      "regeln": [
+        {
+          "id": "r1",
+          "name": "Wetter",
+          "ausloeser": { "art": "befehl", "befehl": "wetter" },
+          "aktionen": [
+            { "id": "a1", "art": "abrufen", "url": "https://wetter.example.org/aktuell?ort={args}", "pfad": "aktuell.temperatur", "variable": "temp", "bereich": "lauf" },
+            { "id": "a2", "art": "senden", "text": "🌡️ In {args} sind es gerade {wert:temp} °C." }
+          ]
+        }
+      ]
+    }
+  },
+  {
     "schluessel": "eigener",
     "symbol": "✨",
     "titel": "Eigener Bot",

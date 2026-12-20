@@ -248,7 +248,11 @@ async fn alle_vorlagen_lassen_sich_anlegen() {
     let a = p.konto(&format!("bva{}", kurz())).await;
     let b = p.konto(&format!("bvb{}", kurz())).await;
     for (i, v) in vorlagen().iter().enumerate() {
-        // Höchstens zehn Bots je Chat – also je fünf Vorlagen ein Chat.
+        // „Daten abrufen“ braucht eine Freigabe (BOT_HTTP_FREIGABE) – die
+        // Wetter-Vorlage prüft daten_abrufen_freigabe_ssrf_und_json.
+        if v["regeln"].to_string().contains("\"abrufen\"") {
+            continue;
+        }
         let chat = p.gruppe(&a, &[&b]).await;
         let bot = p
             .bot(&a, &chat, v["name"].as_str().unwrap(), v["regeln"].clone())
@@ -1634,7 +1638,13 @@ async fn daten_abrufen_freigabe_ssrf_und_json() {
         )
     };
     // Nicht freigegeben: nicht einmal speichern.
-    std::env::set_var("BOT_HTTP_FREIGABE", "localhost, 127.0.0.1, wetter.test");
+    std::env::set_var(
+        "BOT_HTTP_FREIGABE",
+        "localhost, 127.0.0.1, wetter.test, wetter.example.org",
+    );
+    // Die Vorlage „Wetter abrufen“ lässt sich mit Freigabe anlegen.
+    let eigener_chat = p.gruppe(&a, &[&freund]).await;
+    p.bot(&a, &eigener_chat, "Wetter", vorlage("wetter")).await;
     let (status, body) = p
         .call(
             "POST",

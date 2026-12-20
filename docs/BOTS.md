@@ -13,17 +13,19 @@ Diese Anleitung steht auch in der App: im Chat → Chatname → **🤖 Bots** �
 5. [Auslöser (Wenn …)](#ausloeser)
 6. [Bedingungen (Und …)](#bedingungen)
 7. [Aktionen (Dann …)](#aktionen)
-8. [Platzhalter](#platzhalter)
-9. [Wortfilter und Schimpfwörter](#wortfilter)
-10. [Der Knoten-Editor (für Fortgeschrittene)](#knoten)
-11. [Webhook: Meldungen von außen](#webhook)
-12. [E-Mails durch Bots](#email)
-13. [Bot-Kennzeichnung und eigene Einstellungen](#kennzeichnung)
-14. [Grenzen und Schutz](#grenzen)
-15. [Rezepte zum Nachbauen](#rezepte)
-16. [Für Betreiber: Einstellungen auf dem Server](#server)
-17. [Häufige Fragen und Fehlerbehebung](#faq)
-18. [Datenschutz](#datenschutz)
+8. [Teilabläufe](#teilablaeufe)
+9. [Export und Import als Datei](#export)
+10. [Platzhalter](#platzhalter)
+11. [Wortfilter und Schimpfwörter](#wortfilter)
+12. [Der Knoten-Editor (für Fortgeschrittene)](#knoten)
+13. [Webhook: Meldungen von außen](#webhook)
+14. [E-Mails durch Bots](#email)
+15. [Bot-Kennzeichnung und eigene Einstellungen](#kennzeichnung)
+16. [Grenzen und Schutz](#grenzen)
+17. [Rezepte zum Nachbauen](#rezepte)
+18. [Für Betreiber: Einstellungen auf dem Server](#server)
+19. [Häufige Fragen und Fehlerbehebung](#faq)
+20. [Datenschutz](#datenschutz)
 
 <a id="zugriff"></a>
 
@@ -115,13 +117,15 @@ Jede Vorlage ist ein fertiger Bot, den du vor dem Anlegen beliebig ändern kanns
 | ❓ Fragebogen | Stellt nach /anmelden Fragen nacheinander und merkt sich die Antworten. |
 | 💶 Ausgaben am Monatsende | Fasst am letzten Tag des Monats zusammen, wer wie viel bezahlt hat. |
 | ⚡ Nachricht bei Ereignissen | Vorbereitete Nachrichten, wenn eine Ausgabe eingetragen, ein Spiel beendet wird oder jemand geht. |
+| ❓ Quiz mit Knöpfen | /quiz stellt eine Frage mit Antwort-Knöpfen. Jede Person darf einmal tippen, richtige Antworten bringen Punkte. |
+| 🌦️ Wetter abrufen | /wetter Ort holt die Temperatur von einem Wetterdienst. Die Adresse ist ein Platzhalter: Trag deinen Dienst ein; der Betreiber muss dessen Host in BOT_HTTP_FREIGABE freigeben. |
 | ✨ Eigener Bot | Leer anfangen: eine Regel „Wenn … dann …“ selbst zusammenstellen. |
 
 <a id="ausloeser"></a>
 
 ## Auslöser (Wenn …)
 
-Jede Regel hat genau einen Auslöser. Die Namen stehen so im Auswahlfeld unter **Wenn …**.
+Jede Regel hat einen Auslöser; im Knoten-Editor kannst du bis zu 5 Auslöser an denselben Start hängen (Start lange drücken → **＋ Weiterer Auslöser**). Jeder davon startet die Regel – z. B. „Befehl /stand“ **oder** „Zu einer Uhrzeit“. Höchstens ein Auslöser je Regel darf zeitgesteuert sein. Die Namen stehen so im Auswahlfeld unter **Wenn …**.
 
 | Auslöser | Wann die Regel läuft | Einstellungen |
 | --- | --- | --- |
@@ -139,6 +143,7 @@ Jede Regel hat genau einen Auslöser. Die Namen stehen so im Auswahlfeld unter *
 | Geburtstag | An Tagen, an denen ein Mitglied Geburtstag hat (nur wer ihn im Profil eingetragen hat). | Uhrzeit, Zeitzone. |
 | Webhook (von außen) | Ein anderer Dienst ruft die geheime Webhook-Adresse des Bots auf (siehe Abschnitt „Webhook“). | – |
 | Spam erkannt | Jemand schreibt sehr viele Nachrichten in kurzer Zeit. | 2–100 Nachrichten in 5–600 Sekunden. |
+| Knopf gedrückt | Jemand tippt auf einen Knopf unter einer Nachricht dieses Bots (siehe „Nachricht mit Knöpfen“). | Beschriftung des Knopfs (leer = jeder Knopf; Groß/klein egal). Die Beschriftung steht in `{knopf}`, die Person in `{name}`. |
 
 > Nachrichten von Bots lösen **keine** Befehle oder Nachrichten-Auslöser aus. So können sich zwei Bots nicht gegenseitig endlos antworten.
 
@@ -158,6 +163,7 @@ Bedingungen sind freiwillig. Eine Regel läuft nur, wenn **alle** ihre Bedingung
 | nur an bestimmten Tagen | Nur an den gewählten Wochentagen. |
 | nur wenn Wert gleich … | Eine gemerkte Variable hat einen bestimmten Wert (für den Chat oder für die Person). |
 | nur mit Wahrscheinlichkeit … | Läuft nur mit der angegebenen Wahrscheinlichkeit (0–100 %), z. B. für gelegentliche Sprüche. |
+| Zähler je Zeitraum (≥ / ≤ n) | Prüft, wie oft der Schritt „Zähler je Zeitraum“ mit diesem Namen in der aktuellen Stunde, am Tag, in der Woche oder im Monat gezählt hat – mindestens, höchstens oder genau n-mal (für den Chat oder je Person). |
 | Wert vergleichen | Vergleicht den Nachrichtentext, den Text nach dem Befehl, ein einzelnes Argument, eine Variable, die Antwort aus „Fragen und warten“ oder einen eigenen Text mit Platzhaltern – siehe Tabelle unten. |
 
 ### Vergleiche bei „Wert vergleichen“
@@ -203,6 +209,39 @@ Die Schritte laufen von oben nach unten. Höchstens 25 Schritte je Regel; mit de
 | Webhook aufrufen | Schickt eine Meldung an einen anderen Dienst – nur an Adressen, die der Betreiber freigegeben hat. |
 | Verzögerung (später weiter) | Wartet 10 Sekunden bis 30 Tage, dann laufen die folgenden Schritte – mit denselben Angaben wie beim Auslösen (Person, Text, Argumente). Im Probelauf wird nicht gewartet. |
 | Bedingung als Kästchen | Nur im Knoten-Editor: prüft eine Bedingung mitten im Ablauf und geht je nach Ergebnis über **ja** oder **nein** weiter. |
+| Nachricht mit Knöpfen | Der Bot schreibt eine Nachricht mit 2–8 Knöpfen darunter (je bis 40 Zeichen). Ein Tipp startet Regeln mit dem Auslöser **Knopf gedrückt** und beantwortet ein offenes „Fragen und auf Antwort warten“ derselben Person. Mit **nur einmal je Person** zählt nur der erste Tipp. |
+| Rechnen | Rechnet mit zwei Werten: + − × ÷, Rest (%), runden (0–6 Stellen), Minimum, Maximum, Betrag. Werte dürfen Zahlen (Komma oder Punkt), Variablen oder Platzhalter wie `{wert:punkte}` sein; ein leerer Wert zählt als 0. Ergebnis in `{ergebnis}` und auf Wunsch in einer Variable. Teilen durch 0 bricht mit klarer Fehlermeldung ab. |
+| Text bearbeiten | Teilen (an einem Trennzeichen, ergibt eine Liste), ersetzen, Länge, GROSS, klein, Wortanfang groß, Leerzeichen am Rand weg, Teilstück (von/bis), Zahl herausziehen, anhängen (an eine Variable, mit Trennzeichen). Ergebnis in `{ergebnis}` und auf Wunsch in einer Variable. |
+| Zähler je Zeitraum | Zählt um 1 hoch – getrennt nach Stunde, Tag, Woche oder Monat (für den Chat oder je Person). Mit dem neuen Zeitraum beginnt er wieder bei 0. Stand in `{ergebnis}`; prüfen mit der Bedingung „Zähler je Zeitraum (≥ / ≤ n)“. |
+| Daten abrufen | Holt eine Adresse per GET – nur von Hosts, die der Betreiber freigegeben hat. Platzhalter in der Adresse werden kodiert eingesetzt. Aus JSON wird ein Feld wie `a.b[0].c` übernommen, sonst der Text (höchstens 2000 Zeichen). Der HTTP-Status steht in `{ergebnis}`. 5 Sekunden, höchstens 256 KB. |
+| Zufallsweiche | Nur im Knoten-Editor: geht zufällig über einen von 2–8 Ausgängen weiter; jeder Ausgang hat ein Gewicht (z. B. 3 : 1 = 75 % : 25 %). |
+| Für jeden Eintrag | Geht eine Anmeldeliste, eine Variable (Liste, z. B. aus „Daten abrufen“ oder „Text bearbeiten → teilen“, oder Text mit Trennzeichen) oder alle Mitglieder durch – höchstens 500 Einträge. Für jeden laufen die Kästchen am Ausgang **je Eintrag** oder ein Teilablauf; danach geht es über **fertig** weiter. Eintrag in `{eintrag}` (bei Mitgliedern `{eintrag.name}`), Nummer in `{nr}`, Anzahl in `{anzahl}`. |
+| Teilablauf ausführen | Führt einen benannten Teilablauf des Bots aus und macht danach weiter. Teilabläufe dürfen andere aufrufen, höchstens 3 Ebenen tief und nie sich selbst (auch nicht über Umwege). |
+
+**Wert merken** kann auf Wunsch **ablaufen** (nach Minuten, Stunden oder Tagen) – danach ist der Wert wieder leer. Als Bereich gibt es neben **Chat** und **Person** auch **nur in diesem Lauf**: Solche Werte werden nicht gespeichert und sind ideal für Zwischenergebnisse.
+
+<a id="teilablaeufe"></a>
+
+## Teilabläufe
+
+Ein Teilablauf ist ein benannter Ablauf ohne Auslöser, den mehrere Regeln benutzen können – z. B. „Punkte vergeben“. Du legst ihn in den Bot-Einstellungen unter **Teilabläufe** an (höchstens 10 je Bot) und baust ihn im Knoten-Editor wie eine Regel.
+
+- Aufrufen: Schritt **Teilablauf ausführen** oder bei **Für jeden Eintrag** als Rumpf wählen.
+- Der Teilablauf sieht dieselben Platzhalter und Werte wie der Aufrufer; was er merkt oder rechnet, ist danach auch beim Aufrufer da.
+- Kein Warten und keine Verzögerung in Teilabläufen. Schritte und Nachrichten zählen zum Budget des Laufs, der ihn aufruft.
+- Teilabläufe dürfen einander aufrufen – höchstens 3 Ebenen tief. Kreise (A ruft B, B ruft A) lehnt die Prüfung beim Speichern ab.
+
+<a id="export"></a>
+
+## Export und Import als Datei
+
+1. In der Bot-Liste beim Bot **Als Datei exportieren** tippen – es entsteht `Name.bot.json`.
+2. Im Ziel-Chat (oder in einer anderen Installation) **Bot aus Datei importieren** wählen und die Datei aussuchen.
+3. Die Vorschau zeigt Name, Regeln und Fehler. Ziel-Chat wählen → **Importieren**. Der Bot entsteht neu und aktiv.
+
+- In der Datei stehen Name, Regeln, Teilabläufe und Wortfilter (Format `initiative-bot`, Version 1) – **keine** gemerkten Werte, Listen, Protokolle und **kein** Webhook-Geheimnis.
+- Beim Import wird genauso streng geprüft wie beim Anlegen; „Daten abrufen“ und Webhooks gehen nur, wenn die Adressen in dieser Installation freigegeben sind.
+- Du kannst nur in Chats importieren, in denen du Bots verwalten darfst. Dateien bis 512 KB.
 
 <a id="platzhalter"></a>
 
@@ -235,6 +274,9 @@ Platzhalter stehen in geschweiften Klammern und werden beim Senden ersetzt. Unbe
 | `{spiel.gewinner}` | Gewinner der Partie |
 | `{geburtstagskinder}` | wer heute Geburtstag hat |
 | `{summe}` | Summe der Ausgaben im Monat |
+| `{knopf}` | Beschriftung des gedrückten Knopfs |
+| `{eintrag}` | aktueller Eintrag in „Für jeden“ |
+| `{nr}` | Nummer des Eintrags (ab 1) |
 | `{monat}` | aktueller Monat, z. B. 12.2026 |
 | `{bot}` | Name des Bots |
 | `{text}` | der Text der auslösenden Nachricht |
@@ -367,7 +409,15 @@ Jede Nachricht eines Bots ist mit **🤖 Bot: Name** gekennzeichnet, damit niema
 | Länge eines Textes | 2000 Zeichen |
 | Länge eines Musters | 100 Zeichen |
 | Name eines Bots | 60 Zeichen |
-| Schritte je Lauf (auch über Verzweigungen) | 30 |
+| Schritte je Lauf (alle Kästchen, auch in Schleifen und Teilabläufen) | 5000 |
+| Einträge bei „Für jeden Eintrag“ | 500 |
+| Auslöser je Regel | 5 |
+| Teilabläufe je Bot / Tiefe | 10 / 3 |
+| Knöpfe je Nachricht | 2–8, je 40 Zeichen |
+| Ausgänge einer Zufallsweiche | 2–8 |
+| Daten abrufen, Webhooks, Termine, Erinnerungen, Mails je Lauf | 10 zusammen |
+| Daten abrufen | 5 Sekunden, 256 KB, nur freigegebene Hosts |
+| Knopf-Tipps je Person und Minute | 30 |
 | Nachrichten je Lauf | 5 |
 | Nachrichten je Bot und Minute | 20 |
 | Laufzeit je Lauf | 15 Sekunden |
@@ -378,6 +428,7 @@ Jede Nachricht eines Bots ist mit **🤖 Bot: Name** gekennzeichnet, damit niema
 - **Fehler:** Scheitert eine Regel, wird alles, was sie in diesem Lauf getan hätte, zurückgenommen und der Fehler im **Protokoll** vermerkt. Nach **5 Fehlern in Folge** pausiert sich der Bot selbst; der Grund steht rot in der Liste. Nach dem Beheben auf **Fortsetzen** tippen – das setzt den Fehlerzähler zurück.
 - **Keine Kettenreaktion:** Bot-Nachrichten lösen keine Befehle und keine Nachrichten-Auslöser aus.
 - **Keine Endlosschleifen:** Kreise im Knoten-Editor müssen an „Fragen und auf Antwort warten“ anhalten.
+- **Schleifen ohne Spam:** Auch in „Für jeden Eintrag“ bleibt es bei 5 Nachrichten je Lauf und 5000 Schritten insgesamt. Im Rumpf einer Schleife gibt es kein Warten und keine Verzögerung. Wer für jeden Eintrag etwas ausgeben will, sammelt mit **Text bearbeiten → anhängen** in einer Variable (Bereich „nur in diesem Lauf“) und sendet nach **fertig** eine einzige Nachricht.
 - **Rechte des Erstellers:** Ein Bot schreibt nur, solange die Person, die ihn angelegt hat, im Chat schreiben dürfte (noch Mitglied, nicht durch „Nur Admins senden“ oder eine Sperre gehindert).
 - **Keine regulären Ausdrücke:** Muster kennen nur `*` und `?`. Das ist Absicht – so kann kein Muster den Server lahmlegen.
 
@@ -478,6 +529,35 @@ Soll Folge A schon laufen, wenn **eine** der beiden Bedingungen zutrifft: Folge 
 
 - In der Bot-Liste bei dem Bot **In anderen Chat kopieren** → Ziel-Chat wählen.
 - Angeboten werden nur Chats, in denen du Bots verwalten darfst. Kopiert werden Name, Regeln und Wortfilter – nicht die gemerkten Werte, Listen und das Protokoll; die Webhook-Adresse ist neu.
+
+### 14. Quiz mit Knöpfen
+
+- Vorlage **Quiz mit Knöpfen**: **Befehl** `quiz` → **Nachricht mit Knöpfen** „Wie viele Beine hat eine Spinne?“ mit 6, 8, 10 und **nur einmal je Person**.
+- Zweite Regel: **Knopf gedrückt** `8` → **Rechnen** `{wert:punkte}` + 1 in `punkte` (je Person) → **Nachricht senden** `✅ {name} hat {ergebnis} Punkte`.
+- Dritte Regel mit zwei Auslösern: **Knopf gedrückt** `6` **und** `10` → `❌ {knopf} stimmt leider nicht`.
+
+### 15. Alle Einträge in einer Nachricht (Schleife sammeln)
+
+- **Befehl** `runde` → **Für jeden Eintrag** (Anmeldeliste `training`).
+- Am Ausgang **je Eintrag**: **Text bearbeiten → anhängen** Text `{nr}. {eintrag}` an Variable `ausgabe` (Bereich „nur in diesem Lauf“, Trennzeichen Zeilenumbruch).
+- Am Ausgang **fertig**: **Nachricht senden** `Dabei sind:
+{wert:ausgabe}`. So entsteht genau **eine** Nachricht, egal wie viele Einträge.
+
+### 16. Höchstens dreimal am Tag (Zähler je Zeitraum)
+
+- **Befehl** `witz` → Bedingung **Zähler je Zeitraum** `witz` je Person am Tag **höchstens 2** → **Zähler je Zeitraum** `witz` → **Zufallsauswahl** mit Witzen.
+- Im **nein**-Zweig: **Antworten** `Für heute ist Schluss mit Witzen 😄`. Morgen beginnt der Zähler wieder bei 0.
+
+### 17. Wetter oder andere Daten abrufen
+
+- Vorlage **Wetter abrufen**: **Befehl** `wetter` → **Daten abrufen** `https://wetter.example.org/aktuell?ort={args}`, Feld `aktuell.temperatur`, Variable `temp` → **Nachricht senden** `🌡️ {wert:temp} °C`.
+- Die Adresse ist ein Platzhalter. Trag deinen Dienst ein – der Betreiber muss dessen Host in `BOT_HTTP_FREIGABE` freigeben, sonst lässt sich der Bot nicht speichern.
+- Ist der Status in `{ergebnis}` nicht 200, kannst du mit **Wert vergleichen** auf `{ergebnis}` eine Fehlermeldung schicken.
+
+### 18. Mal so, mal so (Zufallsweiche)
+
+- **Befehl** `hallo` → **Zufallsweiche** mit Gewichten 3 und 1 → Ausgang 1: **Antworten** `Hallo {name}!`, Ausgang 2: **Reagieren** 👋.
+- Im Schnitt antwortet der Bot dreimal mit Text und einmal mit einem Emoji.
 
 <a id="server"></a>
 
