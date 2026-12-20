@@ -1,0 +1,270 @@
+/* Bots: Liste, Vorlagen, Assistent. Nur Tokens – Hell und Dunkel kommen von
+   dort. Auf 375 px ausgelegt: alles einspaltig, Zeilen dürfen umbrechen. */
+
+.bot-zurueck {
+  align-self: flex-start;
+  margin-bottom: var(--space-2);
+}
+
+.bot-hinweis {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.bot-liste,
+.bot-saetze,
+.bot-protokoll,
+.bot-aktionen,
+.bot-filterliste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.bot-eintrag-kopf {
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.bot-eintrag-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bot-symbol {
+  font-size: 1.6rem;
+  line-height: 1;
+  flex: none;
+}
+
+.bot-status {
+  font-size: 0.8rem;
+  color: var(--success, var(--accent));
+}
+
+.bot-status-aus {
+  color: var(--text-muted);
+}
+
+.bot-saetze li {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.bot-knoepfe {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.bot-fehler {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.85rem;
+}
+
+.bot-galerie {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.bot-vorlage {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.bot-vorlage:focus-visible,
+.bot-tag:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.bot-vorlage-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.9rem;
+}
+
+.bot-label {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.bot-feld {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  min-width: 0;
+  flex: 1 1 140px;
+}
+
+.bot-feld-zahl {
+  flex: 0 1 140px;
+}
+
+.bot-regel-name {
+  flex: 1;
+  font-weight: 600;
+}
+
+.bot-satz {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--accent-soft, var(--surface-2));
+  font-size: 0.9rem;
+}
+
+.bot-block {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.bot-zeile {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: flex-end;
+}
+
+.bot-aktion {
+  border-left: 3px solid var(--border-strong, var(--border));
+  padding-left: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.bot-aktion-titel {
+  font-size: 0.85rem;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.bot-aktion-knoepfe {
+  flex: none;
+  gap: 2px;
+}
+
+.bot-tage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bot-tag {
+  min-width: 40px;
+  min-height: 36px;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.bot-tag[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.bot-haken {
+  gap: var(--space-2);
+  font-size: 0.85rem;
+  align-items: center;
+}
+
+.bot-befehl {
+  gap: 4px;
+  align-items: center;
+}
+
+.bot-url {
+  display: block;
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: 0.75rem;
+  word-break: break-all;
+}
+
+.bot-test {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.bot-test-blase {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  white-space: pre-wrap;
+  font-size: 0.9rem;
+}
+
+.bot-kennung {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.bot-lauf {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.bot-lauf-kopf {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.bot-lauf-fehler .bot-lauf-text {
+  color: var(--danger);
+}
+
+.bot-lauf-text {
+  overflow-wrap: anywhere;
+}
+
+/* An der Nachrichtenblase. */
+.msg-bot-kennung {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.msg-bot-filter,
+.msg-bot-markiert {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.msg-bot-markiert {
+  color: var(--danger);
+}
+
+.msg-bot-reaktion {
+  font-size: 0.8rem;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+}

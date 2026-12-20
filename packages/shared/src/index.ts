@@ -36,6 +36,7 @@ export * from './games/pressen-sim.js';
 export * from './games/pressen-figur.js';
 export * from './games/pressen.js';
 
+export * from './bots.js';
 export * from './util/poll.js';
 export * from './util/recurrence.js';
 export * from './util/ics.js';

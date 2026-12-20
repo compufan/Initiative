@@ -9,6 +9,7 @@ import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { connectionInfo, errorMessage, memberSince, patchMe } from './helpers.js';
+import { GeburtstagCard } from './GeburtstagCard.js';
 import { BildEditor } from '../werkstaetten.js';
 
 type EditField = 'displayName' | 'bio' | null;
@@ -341,6 +342,8 @@ export function ProfileScreen() {
           </button>
         )}
       </section>
+
+      <GeburtstagCard />
 
       <section className="card prf-connection" aria-label="Verbindungsstatus">
         <span className={`prf-dot is-${status.tone}`} aria-hidden="true" />

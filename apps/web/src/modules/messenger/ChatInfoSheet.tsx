@@ -32,6 +32,7 @@ import { geleertAnwenden } from './leeren.js';
 import './verwaltung.css';
 
 import { FernsehSheet } from '../fernseher/FernsehSheet.js';
+import { BotsSheet } from '../bots/BotsSheet.js';
 import { ChatExport, MedienUebersicht } from '../media/MedienUebersicht.js';
 
 /** Was addMembersSchema erlaubt (packages/shared/src/schemas/conversation.ts). */
@@ -49,6 +50,7 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
   const presence = useChat((state) => state.presence);
   const conversations = useChat((state) => state.conversations);
   const [aufFernseher, setAufFernseher] = useState(false);
+  const [botsOffen, setBotsOffen] = useState(false);
   const [medienOffen, setMedienOffen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
@@ -310,6 +312,14 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
           Telefon ferngesteuert, geht auf jedem Fernseher mit Browser und ist
           aus vier Metern lesbar statt eine geschrumpfte Telefonoberfläche.
       */}
+      {/* Bots: Wiederkehrendes, Begrüßung, Abstimmungen, Befehle, Wortfilter. */}
+      <section className="stack">
+        <button type="button" className="btn btn-block" onClick={() => setBotsOffen(true)}>
+          🤖 Bots
+        </button>
+      </section>
+      <BotsSheet open={botsOffen} conversation={conversation} onClose={() => setBotsOffen(false)} />
+
       <section className="stack">
         <button type="button" className="btn btn-block" onClick={() => setAufFernseher(true)}>
           📺 Diesen Chat auf den Fernseher

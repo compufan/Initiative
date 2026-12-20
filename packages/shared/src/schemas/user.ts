@@ -11,6 +11,8 @@ export interface UserDto {
   accent: string;
   lastSeenAt: string | null;
   createdAt: string;
+  /** Geburtstag `MM-TT` – freiwillig, nur für Kontakte sichtbar. */
+  geburtstag?: string;
 }
 
 export interface SelfUserDto extends UserDto {
@@ -44,6 +46,11 @@ export interface UserSettings {
    * Bild eines Links, den ICH sende. Die fremde Seite erfährt sonst nichts.
    */
   linkVorschauen?: boolean;
+  /**
+   * Nachrichten von Bots mit „🤖 Bot: …“ kennzeichnen (Standard an) – an der
+   * Blase und in der Mitteilung. Nur die eigene Anzeige.
+   */
+  botHinweis?: boolean;
 }
 
 /**
@@ -95,6 +102,7 @@ export const userSettingsSchema = z.object({
   modules: z.record(z.unknown()).optional(),
   privacy: privacySettingsSchema.optional(),
   linkVorschauen: z.boolean().optional(),
+  botHinweis: z.boolean().optional(),
 });
 
 export const updateProfileSchema = z.object({
@@ -102,6 +110,11 @@ export const updateProfileSchema = z.object({
   bio: z.string().trim().max(LIMITS.bioMax).nullable().optional(),
   avatarAttachmentId: z.string().uuid().nullable().optional(),
   settings: userSettingsSchema.optional(),
+  geburtstag: z
+    .string()
+    .regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Geburtstag als MM-TT')
+    .nullable()
+    .optional(),
 });
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 

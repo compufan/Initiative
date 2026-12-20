@@ -1,5 +1,8 @@
 import { useUi, type MarkePraesenz, type ThemePreference } from '../../state/ui.js';
-import { patchMe } from './helpers.js';
+import { useSession } from '../../state/session.js';
+import { toast } from '../../state/ui.js';
+import { errorMessage, patchMe } from './helpers.js';
+import { Toggle } from './Toggle.js';
 
 const THEMES: { value: ThemePreference; label: string; icon: string }[] = [
   { value: 'system', label: 'System', icon: '🌗' },
@@ -27,6 +30,14 @@ export function AppearanceCard() {
   const setTheme = useUi((state) => state.setTheme);
   const marke = useUi((state) => state.marke);
   const setMarke = useUi((state) => state.setMarke);
+  const botHinweis = useSession((state) => state.user?.settings?.botHinweis !== false);
+
+  /** Nur die eigene Anzeige: Was andere sehen, stellen sie selbst ein. */
+  function botHinweisSetzen(an: boolean) {
+    patchMe({ settings: { botHinweis: an } })
+      .then(() => toast(an ? 'Bot-Nachrichten werden gekennzeichnet' : 'Bot-Kennzeichnung aus', 'success'))
+      .catch((error: unknown) => toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error'));
+  }
 
   function choose(next: ThemePreference) {
     setTheme(next);
@@ -96,6 +107,13 @@ export function AppearanceCard() {
           </button>
         ))}
       </div>
+
+      <Toggle
+        label="Bot-Nachrichten kennzeichnen"
+        description="Zeigt „🤖 Bot: Name“ an Nachrichten und Mitteilungen von Bots. Gilt nur für deine Anzeige."
+        checked={botHinweis}
+        onChange={botHinweisSetzen}
+      />
     </section>
   );
 }

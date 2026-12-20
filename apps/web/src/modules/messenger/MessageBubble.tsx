@@ -1,10 +1,17 @@
 import { memo, useState, type ComponentType, type PointerEvent as ReactPointerEvent } from 'react';
-import { hakenText, messagePreview, ohneFormatierung, type Haken } from '@initiative/shared';
+import {
+  hakenText,
+  messagePreview,
+  ohneFormatierung,
+  type BotMetadaten,
+  type Haken,
+} from '@initiative/shared';
 import { messageRenderers } from '../registry.js';
 import type { MessageRendererProps } from '../types.js';
 import { Avatar } from '../../components/Avatar.js';
 import { useChat } from '../../state/chat.js';
-import { useMyId } from '../../state/session.js';
+import { useMyId, useSession } from '../../state/session.js';
+import '../bots/bots.css';
 import { toast } from '../../state/ui.js';
 import { TextBubble } from './TextBubble.js';
 import { formatTime, senderName } from './helpers.js';
@@ -49,7 +56,12 @@ function MessageBubbleInnen({
   onReaktionen,
 }: BlasenProps) {
   const myId = useMyId();
-  const isMine = message.senderId == null || message.senderId === myId;
+  // Bot-Nachrichten haben keinen Absender – sie sind trotzdem nicht „meine“.
+  const botMeta = message.metadata as BotMetadaten | undefined;
+  const bot = botMeta?.bot;
+  const isMine = !bot && (message.senderId == null || message.senderId === myId);
+  // „🤖 Bot: …“ an der Blase – Standard an, abschaltbar in den Einstellungen.
+  const botHinweis = useSession((state) => state.user?.settings?.botHinweis !== false);
   // Einmal ansehbar: nie die gewöhnliche Medienblase (die zeigte Vorschau
   // und Bild) – eine eigene, die erst auf Tipp und genau einmal öffnet.
   const Renderer =
@@ -157,7 +169,8 @@ function MessageBubbleInnen({
       )}
       {!isMine && (
         <span className="msg-avatar-slot">
-          {showAvatar && isGroup && (
+          {showAvatar && isGroup && bot && <Avatar name={bot.name} id={bot.id} url={null} size={30} />}
+          {showAvatar && isGroup && !bot && (
             <Avatar
               name={senderName(conversation, message.senderId)}
               id={message.senderId ?? message.id}
@@ -172,8 +185,22 @@ function MessageBubbleInnen({
       )}
 
       <div className="msg-col" {...gesten}>
-        {showName && (
-          <span className="msg-sender">{senderName(conversation, message.senderId)}</span>
+        {bot ? (
+          // Immer sichtbar, auch im Einzelchat: Man soll wissen, dass hier
+          // ein Bot schreibt und kein Mensch.
+          <span className="msg-sender msg-bot-kennung">
+            {botHinweis ? (
+              <>
+                <span aria-hidden="true">🤖 </span>Bot: {bot.name}
+              </>
+            ) : (
+              bot.name
+            )}
+          </span>
+        ) : (
+          showName && (
+            <span className="msg-sender">{senderName(conversation, message.senderId)}</span>
+          )
         )}
 
         {weitergeleitet && (
@@ -215,6 +242,21 @@ function MessageBubbleInnen({
               title={`Verschwindet ${new Date(message.expiresAt).toLocaleString('de-DE')}`}
             >
               ⏱
+            </span>
+          )}
+          {botMeta?.botFilter && !message.deletedAt && (
+            <span className="msg-bot-filter" title={`Wortfilter des Bots „${botMeta.botFilter.name}“`}>
+              {botMeta.botFilter.art === 'markiert'
+                ? 'markiert vom Bot-Filter'
+                : botMeta.botFilter.art === 'ausgeblendet'
+                  ? 'ausgeblendet durch Bot-Filter'
+                  : 'bearbeitet durch Bot-Filter'}
+            </span>
+          )}
+          {botMeta?.botMarkiert && !message.deletedAt && (
+            <span className="msg-bot-markiert">
+              ⚠️ markiert von {botMeta.botMarkiert.name}
+              {botMeta.botMarkiert.grund ? `: ${botMeta.botMarkiert.grund}` : ''}
             </span>
           )}
           {message.editedAt && !message.deletedAt && (
@@ -263,6 +305,16 @@ function MessageBubbleInnen({
             <Haekchen haken={haken ?? 'gesendet'} />
           )}
         </div>
+
+        {(botMeta?.botReaktionen?.length ?? 0) > 0 && !message.deletedAt && (
+          <div className="msg-reactions" aria-label="Reaktionen von Bots">
+            {botMeta?.botReaktionen?.map((r, i) => (
+              <span key={i} className="msg-bot-reaktion" title={`Reaktion des Bots „${r.bot.name}“`}>
+                🤖 {r.emoji}
+              </span>
+            ))}
+          </div>
+        )}
 
         {message.reactions.length > 0 && (
           <div className="msg-reactions">
