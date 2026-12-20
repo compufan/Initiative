@@ -111,8 +111,19 @@ services:
       TRUST_PROXY: "true"
       # Siehe .env: die eine Entscheidung, die sich nie mehr korrigieren laesst.
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
+      # Fest und nicht aus der .env: Der Schlüssel kommt nur über den Mount
+      # unten in den Container. Ein Pfad wie /root/.ssh/… aus einer alten
+      # .env zeigte ins Leere – der Dienst läuft als uid 10001, nicht als root.
+      KALT_SFTP_SCHLUESSEL: /run/secrets/initiative/storagebox_key
     volumes:
       - uploads:/data/uploads
+      # SSH-Schlüssel der Storage Box (Kaltablage), nur lesbar. Ein
+      # Verzeichnis statt der Datei: Fehlt eine Datei als Quelle, legt Docker
+      # an ihrer Stelle ein leeres VERZEICHNIS an – danach scheitert
+      # ssh-keygen an genau diesem Pfad. Ein fehlendes Verzeichnis ist
+      # harmlos. Die Datei gehört uid 10001 und hat Rechte 600, siehe
+      # docs/DEPLOYMENT.md „Storage Box anbinden“.
+      - ./geheim:/run/secrets/initiative:ro
 
   web:
     image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-compufan}/initiative-web:${IMAGE_TAG:-live}

@@ -254,6 +254,12 @@ struct Wachmann {
     erwartet: Option<String>,
 }
 
+/// Der Fingerabdruck ohne Leerraum und ohne die Vorsilbe „SHA256:“.
+fn abdruck_kern(abdruck: &str) -> &str {
+    let rein = abdruck.trim();
+    rein.strip_prefix("SHA256:").unwrap_or(rein)
+}
+
 impl client::Handler for Wachmann {
     type Error = russh::Error;
 
@@ -282,7 +288,9 @@ impl client::Handler for Wachmann {
             .to_string();
         match &self.erwartet {
             Some(soll) => {
-                let gleich = abdruck.trim() == soll.trim();
+                // WARUM normalisiert: `ssh-keygen -lf` zeigt „SHA256:abc…“,
+                // die Vorlage sagte lange „ohne SHA256:“ – beides soll passen.
+                let gleich = abdruck_kern(&abdruck) == abdruck_kern(soll);
                 if !gleich {
                     tracing::error!(
                         erwartet = %soll,
@@ -461,13 +469,22 @@ impl SftpSpeicher {
         let schluessel = tokio::fs::read_to_string(&e.schluesseldatei)
             .await
             .map_err(|fehler| {
+                // WARUM so ausführlich: Das ist der häufigste Einrichtungsfehler
+                // (Datei nicht eingehängt oder root gehört sie), und die
+                // Admin-Prüfung zeigt genau diesen Text.
                 AppError::internal(format!(
-                    "Der SSH-Schlüssel {} liess sich nicht lesen: {fehler}",
+                    "Der SSH-Schlüssel {} liess sich nicht lesen: {fehler}. Liegt er auf dem \
+                     Server unter geheim/ (eingehängt nach /run/secrets/initiative), gehört er \
+                     uid 10001 und hat Rechte 600?",
                     e.schluesseldatei
                 ))
             })?;
-        let privat = russh::keys::decode_secret_key(&schluessel, None)
-            .map_err(|fehler| AppError::internal(format!("SSH-Schlüssel unbrauchbar: {fehler}")))?;
+        let privat = russh::keys::decode_secret_key(&schluessel, None).map_err(|fehler| {
+            AppError::internal(format!(
+                "SSH-Schlüssel unbrauchbar: {fehler}. Erwartet wird der PRIVATE Schlüssel \
+                 ohne Passphrase (ssh-keygen -t ed25519 -N \"\"), nicht die .pub-Datei."
+            ))
+        })?;
 
         let konfig = Arc::new(client::Config {
             inactivity_timeout: Some(std::time::Duration::from_secs(300)),
@@ -482,7 +499,13 @@ impl SftpSpeicher {
         )
         .await
         .map_err(|_| AppError::internal("Die Storage Box antwortet nicht"))?
-        .map_err(|fehler| AppError::internal(format!("Storage Box nicht erreichbar: {fehler}")))?;
+        .map_err(|fehler| match fehler {
+            russh::Error::UnknownKey => AppError::internal(
+                "Der Host-Schlüssel der Storage Box passt nicht zu KALT_SFTP_FINGERABDRUCK – \
+                 Verbindung abgelehnt",
+            ),
+            anderer => AppError::internal(format!("Storage Box nicht erreichbar: {anderer}")),
+        })?;
 
         /*
          * `PrivateKeyWithHashAlg` mit `None`: Welcher Signaturalgorithmus
@@ -499,7 +522,8 @@ impl SftpSpeicher {
             .map_err(|fehler| AppError::internal(format!("Anmeldung abgelehnt: {fehler}")))?;
         if !angemeldet.success() {
             return Err(AppError::internal(
-                "Die Storage Box hat den SSH-Schlüssel nicht angenommen",
+                "Die Storage Box hat den SSH-Schlüssel nicht angenommen – steht der öffentliche \
+                 Schlüssel in .ssh/authorized_keys des Unterkontos KALT_SFTP_BENUTZER?",
             ));
         }
 
@@ -1188,5 +1212,17 @@ impl<R: tokio::io::AsyncRead + Unpin> tokio::io::AsyncRead for Freigabe<R> {
 impl<R> Drop for Freigabe<R> {
     fn drop(&mut self) {
         self.plaetze.add_permits(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::abdruck_kern;
+
+    #[test]
+    fn fingerabdruck_mit_und_ohne_vorsilbe() {
+        assert_eq!(abdruck_kern("SHA256:abc+/="), "abc+/=");
+        assert_eq!(abdruck_kern(" abc+/= "), "abc+/=");
+        assert_eq!(abdruck_kern("SHA256:abc"), abdruck_kern("abc"));
     }
 }

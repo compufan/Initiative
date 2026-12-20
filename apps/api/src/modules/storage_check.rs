@@ -410,12 +410,15 @@ pub async fn grossdatei_probe(
             None,
         )),
         Err(fehler) => {
-            schritte.push(schritt(
-                "Grosse Datei schreiben",
-                false,
-                fehler.to_string(),
-                Some("Ein Umzug grosser Videos würde genauso scheitern. Prüfe Verbindung, Platz auf der Box und die Fristen."),
-            ));
+            let text = fehler.to_string();
+            // WARUM unterschieden: Scheitert schon die Anmeldung, ist der
+            // Hinweis auf Platz und Fristen irreführend.
+            let hinweis = if text.contains("SSH-Schlüssel") || text.contains("Host-Schlüssel") {
+                "Die Anmeldung an der Box scheitert. Siehe docs/DEPLOYMENT.md „Storage Box anbinden“: Schlüsseldatei, authorized_keys, Fingerabdruck."
+            } else {
+                "Ein Umzug grosser Videos würde genauso scheitern. Prüfe Verbindung, Platz auf der Box und die Fristen."
+            };
+            schritte.push(schritt("Grosse Datei schreiben", false, text, Some(hinweis)));
             let _ = kalt.delete(&schluessel).await;
             return schritte;
         }

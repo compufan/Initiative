@@ -166,7 +166,7 @@ wertloser Wert.
 | `KALT_SFTP_WIRT`       | –                 | Pflicht bei `sftp`, z. B. `u670518.your-storagebox.de`.                                                     |
 | `KALT_SFTP_HAFEN`      | `23`              | Bei Hetzner **23**, nicht 22 – siehe unten.                                                                 |
 | `KALT_SFTP_BENUTZER`   | –                 | Pflicht bei `sftp`. Am besten ein Unterkonto.                                                               |
-| `KALT_SFTP_SCHLUESSEL` | `/root/.ssh/storagebox_key` | Privater Schlüssel. Passwörter gibt es hier nicht.                                             |
+| `KALT_SFTP_SCHLUESSEL` | `/root/.ssh/storagebox_key` | Privater Schlüssel. Passwörter gibt es hier nicht. Im Stapel `deploy/vps` fest `/run/secrets/initiative/storagebox_key`. |
 | `KALT_SFTP_FINGERABDRUCK` | leer           | SHA256-Fingerabdruck des Wirtsschlüssels, ohne `SHA256:`. Leer = jeder Schlüssel wird angenommen.            |
 | `KALT_SFTP_PFAD`       | `initiative`      | Unterverzeichnis auf der Box.                                                                               |
 | `KALT_SFTP_BULK_VERBINDUNGEN` | `1`        | SSH-Verbindungen für Umzug/Löschen/Aufräumen (1 bis 3).                                                      |
@@ -503,46 +503,79 @@ wird gerade noch angesehen.
 Die Priorität stellt man in einer Sammlung ein und sie hängt am Anhang, nicht
 am Sammlungseintrag: Es gibt die Datei nur einmal.
 
-#### Hetzner Storage Box einrichten
+#### Storage Box anbinden
 
-```bash
-KALT_TREIBER=sftp
-KALT_SFTP_WIRT=uXXXXXX.your-storagebox.de
-KALT_SFTP_HAFEN=23
-KALT_SFTP_BENUTZER=uXXXXXX-sub1
-KALT_SFTP_SCHLUESSEL=/root/.ssh/storagebox_key
-KALT_SFTP_FINGERABDRUCK=<siehe unten>
-KALT_SFTP_PFAD=initiative
-```
+Schritt für Schritt, auf dem Server unter `/opt/initiative` (dort liegen
+`.env` und `docker-compose.yml` aus `deploy/vps`). `uXXXXXX` ist die Kennung
+der Box, `uXXXXXX-sub1` das Unterkonto.
 
-Vier Dinge, die man nur einmal falsch macht:
-
-1. **Port 23, nicht 22.** Auf 22 läuft bei Hetzner eine abgespeckte Fassung
-   ohne Unterverzeichnisse. Der volle Funktionsumfang – und damit alles, was
-   dieser Dienst braucht – liegt auf 23.
-2. **Ein Unterkonto anlegen, nicht das Hauptkonto benutzen.** Im Hetzner-Menü:
-   *Storage Box → Unterkonten → Unterkonto erstellen*, mit einem eigenen
-   Verzeichnis und ohne Schreibrechte auf den Rest. Verliert der Server seinen
-   Schlüssel an jemanden, ist damit nur dieses Verzeichnis offen und nicht die
-   ganze Box mitsamt den Sicherungen.
-3. **Schlüssel statt Passwort.** Auf dem Server:
+1. **SSH einschalten.** Hetzner-Konsole → Storage Box → Einstellungen:
+   *SSH-Unterstützung* und *Externe Erreichbarkeit* aktivieren. Ohne das
+   antwortet Port 23 nicht.
+2. **Unterkonto anlegen, nicht das Hauptkonto benutzen.** *Storage Box →
+   Unterkonten → Unterkonto erstellen*: Basisverzeichnis z. B. `/initiative`,
+   ebenfalls *SSH-Unterstützung* an, Passwort notieren (nur für Schritt 4).
+   Verliert der Server seinen Schlüssel an jemanden, ist damit nur dieses
+   Verzeichnis offen und nicht die ganze Box samt Sicherungen.
+3. **Schlüssel erzeugen** – ohne Passphrase, der Dienst fragt nicht nach einer:
 
    ```bash
-   ssh-keygen -t ed25519 -f ~/.ssh/storagebox_key -N ""
-   # Den oeffentlichen Schluessel im Hetzner-Menue beim Unterkonto hinterlegen
-   ssh -p 23 uXXXXXX-sub1@uXXXXXX.your-storagebox.de ls
+   sudo mkdir -p /opt/initiative/geheim && cd /opt/initiative/geheim
+   sudo ssh-keygen -t ed25519 -N "" -C initiative-kalt -f storagebox_key
    ```
 
-4. **Den Fingerabdruck eintragen.** Ohne ihn nimmt der Dienst jeden
-   Wirtsschlüssel an, und das ist genau die Lücke, durch die sich jemand
-   dazwischensetzt:
+4. **Öffentlichen Schlüssel auf die Box laden.** Hetzner nimmt ihn über SFTP
+   in `.ssh/authorized_keys` des Unterkontos entgegen (fragt einmal nach dessen
+   Passwort). **Port 23, nicht 22** – auf 22 läuft eine abgespeckte Fassung
+   ohne Unterverzeichnisse:
+
+   ```bash
+   sudo ssh-copy-id -p 23 -s -i storagebox_key.pub uXXXXXX-sub1@uXXXXXX.your-storagebox.de
+   sudo ssh -p 23 -i storagebox_key uXXXXXX-sub1@uXXXXXX.your-storagebox.de ls   # ohne Passwortfrage?
+   ```
+
+5. **Dateirechte für den Container.** Die API läuft als uid 10001 (siehe
+   `apps/api/Dockerfile`), `docker-compose.yml` hängt `./geheim` nur lesbar
+   nach `/run/secrets/initiative` ein:
+
+   ```bash
+   sudo chown -R 10001:10001 /opt/initiative/geheim
+   sudo chmod 700 /opt/initiative/geheim && sudo chmod 600 /opt/initiative/geheim/storagebox_key
+   ```
+
+   root auf dem Host (Sicherung, `kalt-sicherung.sh`) liest die Datei
+   trotzdem; das Skript übersetzt den Container-Pfad selbst nach
+   `/opt/initiative/geheim/…`.
+6. **Fingerabdruck ermitteln.** Ohne ihn nimmt der Dienst jeden
+   Wirtsschlüssel an – genau die Lücke, durch die sich jemand dazwischensetzt:
 
    ```bash
    ssh-keyscan -p 23 uXXXXXX.your-storagebox.de 2>/dev/null | ssh-keygen -lf -
    ```
 
-   Aus `256 SHA256:abc123… uXXXXXX… (ED25519)` gehört `abc123…` in
-   `KALT_SFTP_FINGERABDRUCK` – ohne das `SHA256:` davor.
+   Aus `256 SHA256:abc123… uXXXXXX… (ED25519)` gehört `SHA256:abc123…`
+   (mit oder ohne Vorsilbe) in `KALT_SFTP_FINGERABDRUCK`. Mit den
+   Fingerabdrücken in Hetzners Dokumentation vergleichen.
+7. **`.env` eintragen:**
+
+   ```bash
+   KALT_TREIBER=sftp
+   KALT_SFTP_WIRT=uXXXXXX.your-storagebox.de
+   KALT_SFTP_HAFEN=23
+   KALT_SFTP_BENUTZER=uXXXXXX-sub1
+   KALT_SFTP_SCHLUESSEL=/run/secrets/initiative/storagebox_key   # Pfad im Container
+   KALT_SFTP_PFAD=initiative            # relativ zum Basisverzeichnis des Unterkontos
+   KALT_SFTP_FINGERABDRUCK=SHA256:abc123…
+   KALT_HOSTING="Die Kaltablage ist eine Storage Box der Hetzner Online GmbH, Industriestr. 25, 91710 Gunzenhausen, in einem Rechenzentrum in <Land>. Der Anbieter ist Auftragsverarbeiter nach Art. 28 DSGVO."
+   ```
+
+8. **Neu starten:** `docker compose up -d api`.
+9. **Prüfen:** In der App Verwaltung → „Kalte Ablage (Storage Box)“ →
+   **Box prüfen (64 MiB)**. Schlägt schon das Schreiben fehl, nennt der Schritt
+   die Ursache: Schlüsseldatei nicht lesbar (Mount/Besitz/Rechte),
+   Schlüssel unbrauchbar (`.pub` statt privatem Schlüssel, Passphrase),
+   Schlüssel nicht angenommen (`authorized_keys`), Host-Schlüssel passt nicht
+   zum Fingerabdruck.
 
 > **Nicht ins Dateisystem einhängen.** Es ist verlockend, die Box mit `sshfs`
 > oder `davfs2` zu mounten und `LOCAL_STORAGE_DIR` daraufzuzeigen. Das geht bis

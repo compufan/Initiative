@@ -82,6 +82,17 @@ esac
 
 # --- Quelle bestimmen -------------------------------------------------------
 QUELLE="${KALT_SICHERUNG_QUELLE:-}"
+# Container-Pfad -> Host-Pfad: KALT_SFTP_SCHLUESSEL in der .env nennt den Ort
+# IM api-Container (/run/secrets/initiative/…). Dieses Skript läuft auf dem
+# Host, wo derselbe Schlüssel unter /opt/initiative/geheim/ liegt (siehe den
+# Mount in docker-compose.yml). Ohne diese Übersetzung zeigte -i ins Leere.
+auf_host() {
+	case "$1" in
+	/run/secrets/initiative/*) printf '%s' "/opt/initiative/geheim/${1#/run/secrets/initiative/}" ;;
+	*) printf '%s' "$1" ;;
+	esac
+}
+KALT_SFTP_SCHLUESSEL="$(auf_host "${KALT_SFTP_SCHLUESSEL:-}")"
 QUELLE_SCHLUESSEL="${KALT_SICHERUNG_QUELLE_SCHLUESSEL:-${KALT_SFTP_SCHLUESSEL:-}}"
 QUELLE_PORT="${KALT_SFTP_HAFEN:-23}"
 if [ -z "$QUELLE" ]; then
