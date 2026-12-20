@@ -81,39 +81,21 @@ export function UebersetzenWahlBlatt({
 
   return (
     <div className="stack" data-testid="uebersetzen-wahl">
-      <div className="field">
-        <label htmlFor="uebersetzen-von">Von</label>
-        <select
-          id="uebersetzen-von"
-          className="select"
-          value={wahl.quelle ?? ''}
-          onChange={(event) => setWahl({ ...wahl, quelle: event.target.value || null })}
-        >
-          <option value="">
-            Automatisch erkennen{plan.erkannt ? ` (${name(plan.erkannt)})` : ''}
-          </option>
-          {quellSprachen(state).map((sprache) => (
-            <option key={sprache.code} value={sprache.code}>
-              {sprache.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="field">
-        <label htmlFor="uebersetzen-nach">Nach</label>
-        <select
-          id="uebersetzen-nach"
-          className="select"
-          value={wahl.ziel}
-          onChange={(event) => setWahl({ ...wahl, ziel: event.target.value })}
-        >
-          {zielSprachen(state).map((sprache) => (
-            <option key={sprache.code} value={sprache.code}>
-              {sprache.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      <SprachAuswahl
+        id="uebersetzen-von"
+        label="Von"
+        wert={wahl.quelle ?? ''}
+        leerText={`Automatisch erkennen${plan.erkannt ? ` (${name(plan.erkannt)})` : ''}`}
+        sprachen={quellSprachen(state)}
+        onWahl={(code) => setWahl({ ...wahl, quelle: code || null })}
+      />
+      <SprachAuswahl
+        id="uebersetzen-nach"
+        label="Nach"
+        wert={wahl.ziel}
+        sprachen={zielSprachen(state)}
+        onWahl={(code) => setWahl({ ...wahl, ziel: code })}
+      />
       <p className="prf-hint" role="note" data-weg={plan.weg.art}>
         {hinweis}
       </p>
@@ -125,6 +107,74 @@ export function UebersetzenWahlBlatt({
           Zurück
         </button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Sprachfeld mit Suche: Bei 50+ Sprachen ist eine blanke Auswahlliste auf dem
+ * Handy mühsam. Das Suchfeld filtert nach Name und Code; die gewählte Sprache
+ * bleibt immer in der Liste, damit das Feld nie leer springt.
+ */
+function SprachAuswahl({
+  id,
+  label,
+  wert,
+  leerText,
+  sprachen,
+  onWahl,
+}: {
+  id: string;
+  label: string;
+  wert: string;
+  leerText?: string;
+  sprachen: { code: string; name: string }[];
+  onWahl: (code: string) => void;
+}) {
+  const [suche, setSuche] = useState('');
+  const s = suche.trim().toLowerCase();
+  const treffer = s
+    ? sprachen.filter(
+        (sprache) =>
+          sprache.code === wert || `${sprache.name} ${sprache.code}`.toLowerCase().includes(s),
+      )
+    : sprachen;
+  function suchen(text: string) {
+    setSuche(text);
+    const t = text.trim().toLowerCase();
+    if (!t) return;
+    // Genau ein Treffer: gleich wählen, ein Tipp weniger.
+    const passend = sprachen.filter((sprache) =>
+      `${sprache.name} ${sprache.code}`.toLowerCase().includes(t),
+    );
+    if (passend.length === 1 && passend[0].code !== wert) onWahl(passend[0].code);
+  }
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        type="search"
+        className="input"
+        placeholder="Sprache suchen …"
+        aria-label={id === 'uebersetzen-von' ? 'Ausgangssprache suchen' : 'Zielsprache suchen'}
+        value={suche}
+        onChange={(event) => suchen(event.target.value)}
+        data-testid={`${id}-suche`}
+      />
+      <select
+        id={id}
+        className="select"
+        value={wert}
+        onChange={(event) => onWahl(event.target.value)}
+      >
+        {leerText !== undefined && <option value="">{leerText}</option>}
+        {treffer.map((sprache) => (
+          <option key={sprache.code} value={sprache.code}>
+            {sprache.name}
+          </option>
+        ))}
+      </select>
+      {s && treffer.length === 0 && <p className="prf-hint">Keine Sprache gefunden.</p>}
     </div>
   );
 }

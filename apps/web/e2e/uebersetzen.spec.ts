@@ -148,6 +148,11 @@ test('Gerät zuerst, Server nur für Irisch; Sprachpakete verwalten', async ({ p
   const wahl = page.getByTestId('uebersetzen-wahl');
   await expect(wahl.getByLabel('Von')).toHaveValue('');
   await expect(wahl.getByLabel('Nach')).toHaveValue('de');
+  // Suche: ein eindeutiger Treffer wird gleich gewählt.
+  await wahl.getByLabel('Zielsprache suchen').fill('englisch');
+  await expect(wahl.getByLabel('Nach')).toHaveValue('en');
+  await wahl.getByLabel('Zielsprache suchen').fill('deutsch');
+  await expect(wahl.getByLabel('Nach')).toHaveValue('de');
   await expect(wahl.getByText(/an euren eigenen Server/)).toBeVisible();
   await wahl.getByRole('button', { name: 'Über den Server übersetzen' }).click();
   await expect(irisch.locator('.msg-uebersetzung-text')).toHaveText(
