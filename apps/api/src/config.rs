@@ -387,8 +387,6 @@ pub struct Config {
     /// Vorgabe auf einen öffentlichen Dienst – Nachrichtentexte gehen nicht
     /// an Dritte.
     pub uebersetzen_url: String,
-}
-
     /// GIPHY-Schlüssel (`GIPHY_API_KEY`), siehe `modules/gifs.rs`. Leer: Die
     /// GIF-Suche ist aus. Der Schlüssel geht an angemeldete Geräte, denn GIPHY
     /// verlangt, dass Suche und Medien direkt vom Gerät abgerufen werden.
@@ -396,6 +394,8 @@ pub struct Config {
     /// Höchste Altersfreigabe der Treffer (`GIPHY_RATING`: g, pg, pg-13, r).
     /// Ohne Angabe liefert GIPHY alles – deshalb hier die Vorgabe `pg-13`.
     pub giphy_rating: String,
+}
+
 fn var(key: &str) -> Option<String> {
     match std::env::var(key) {
         Ok(value) if !value.trim().is_empty() => Some(value.trim().to_string()),
