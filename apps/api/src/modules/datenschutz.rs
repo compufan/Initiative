@@ -200,6 +200,8 @@ struct Lage {
     kalt: Option<Option<String>>,
     turn: bool,
     stun: Vec<String>,
+    /// Ob ein eigenes LibreTranslate eingetragen ist (`UEBERSETZEN_URL`).
+    uebersetzen: bool,
 }
 
 /// Nur der Rechnername einer `stun:`/`turn:`-Adresse – ohne Anmeldedaten,
@@ -244,6 +246,7 @@ async fn datenschutz(State(state): State<AppState>) -> Response {
             .then(|| config.kalt_hosting.as_deref().map(sicher)),
         turn: !config.turn_urls.is_empty() && config.turn_secret.is_some(),
         stun,
+        uebersetzen: !config.uebersetzen_url.is_empty(),
     };
     rahmen("Datenschutz", &datenschutz_seite(&lage))
 }
@@ -332,6 +335,27 @@ fn datenschutz_seite(lage: &Lage) -> String {
                  400 Tagen weg.</p>"
             )
         }
+    };
+    /*
+     * Übersetzen nur beschreiben, wenn es eingerichtet ist – und dann so, wie
+     * `modules/uebersetzen.rs` es tut: eigener Dienst, nichts an Dritte,
+     * Zwischenspeicher nur im Arbeitsspeicher.
+     */
+    let uebersetzen = if lage.uebersetzen {
+        format!(
+            "<h2>Nachrichten übersetzen</h2>\n<p>Tippst du bei einer Nachricht auf \
+             „Übersetzen“, übersetzt sie ein Übersetzungsprogramm (LibreTranslate), das \
+             <strong>auf unserem eigenen Server</strong> läuft. Der Text geht an keinen fremden \
+             Dienst und verlässt den Server nicht. Übersetzt wird nur, was du ohnehin sehen \
+             darfst, ohne Formatierung und mit verdeckten Spoilern. Das Ergebnis merkt sich der \
+             Server höchstens {stunden} Stunden im Arbeitsspeicher, damit dieselbe Nachricht \
+             nicht zweimal übersetzt werden muss; es wird nicht in die Datenbank geschrieben und \
+             ist nach einem Neustart fort. Das Übersetzungsprogramm selbst speichert keine \
+             Texte. Automatisch übersetzt wird nichts.</p>\n\n",
+            stunden = crate::modules::uebersetzen::GUELTIG.as_secs() / 3600,
+        )
+    } else {
+        String::new()
     };
     let turn = if lage.turn {
         "Kommt keine direkte Verbindung zustande (etwa hinter strengen Firmen- oder \
@@ -685,7 +709,7 @@ Skripte und ohne Kekse. Das Vorschaubild legen wir verkleinert in unserem Speich
 Titel und Text stehen in deiner Nachricht. Wer sie öffnet, lädt nichts von der fremden
 Seite. Ohne die Einstellung erzeugt niemand eine Vorschau für deine Links.</p>
 
-<h2>Standort teilen</h2>
+{uebersetzen}<h2>Standort teilen</h2>
 <p>Teilst du deinen Standort, bestimmt ihn dein Gerät (mit deiner Erlaubnis) und schickt
 Koordinaten und Genauigkeit in die Nachricht. Für die Adresse fragt unser Server den
 Suchdienst der Ortssuche mit einem auf etwa zehn Meter gerundeten Punkt. Eine Karte von
@@ -840,6 +864,7 @@ mod tests {
             kalt: None,
             turn: false,
             stun: Vec::new(),
+            uebersetzen: false,
         }
     }
 
@@ -909,6 +934,17 @@ mod tests {
         let seite = datenschutz_seite(&l);
         assert!(seite.contains("Betreiber dieser App stellt"));
         assert!(seite.contains("STUN-Dienst (turn.example.org)"));
+    }
+
+    #[test]
+    fn uebersetzen_nur_wenn_eingerichtet() {
+        let mut l = lage();
+        assert!(!datenschutz_seite(&l).contains("Nachrichten übersetzen"));
+        l.uebersetzen = true;
+        let seite = datenschutz_seite(&l);
+        assert!(seite.contains("<h2>Nachrichten übersetzen</h2>"));
+        assert!(seite.contains("auf unserem eigenen Server"));
+        assert!(seite.contains("höchstens 24 Stunden im Arbeitsspeicher"));
     }
 
     #[test]

@@ -180,9 +180,59 @@ services:
       - web
       - api
 
+  # Nachrichten übersetzen (optional) – LibreTranslate, selbst betrieben.
+  #
+  # Nur mit COMPOSE_PROFILES=uebersetzen in der .env gestartet, dazu
+  # UEBERSETZEN_URL=http://uebersetzer:5000 für die API. Ohne beides läuft er
+  # nicht und kostet keinen Speicher. Kein ports:-Eintrag: Erreichbar ist er
+  # nur für die API im Compose-Netz, nie aus dem Internet – deshalb auch
+  # kein API-Schlüssel.
+  #
+  # Arbeitsspeicher: Geladene Sprachmodelle bleiben im Speicher, solange der
+  # Dienst läuft; ein Entladen im Leerlauf oder Starten bei Bedarf sieht
+  # LibreTranslate nicht vor. Je Sprache braucht es zwei Modelle (hin und
+  # zurück über Englisch), jedes Paket ist 125–200 MB gross. Den echten Bedarf
+  # nach dem ersten Start mit `docker stats` ansehen und dann eine Grenze
+  # setzen (siehe docs/DEPLOYMENT.md, „Übersetzen“).
+  uebersetzer:
+    # Feste Version statt latest: Ein neues Abbild kann andere Modelle laden
+    # oder die Schnittstelle ändern – das soll ein bewusster Schritt sein.
+    image: libretranslate/libretranslate:v1.10.0
+    profiles: ["uebersetzen"]
+    restart: unless-stopped
+    <<: [*logs, *haerten]
+    # Läuft als eigener Benutzer auf Port 5000 – keine Sonderrechte nötig.
+    cap_drop:
+      - ALL
+    environment:
+      # Nur diese Sprachen laden. Jede weitere kostet Platte und Speicher.
+      LT_LOAD_ONLY: ${UEBERSETZEN_SPRACHEN:-de,en,tr,ar,pl,uk,ru,fr,es,it}
+      LT_THREADS: ${UEBERSETZEN_THREADS:-2}
+      LT_DISABLE_WEB_UI: "true"
+      LT_DISABLE_FILES_TRANSLATION: "true"
+      # Dieselbe Grenze wie in der API (modules/uebersetzen.rs).
+      LT_CHAR_LIMIT: "5000"
+      # Alle Anfragen kommen von der API, also von EINEM Absender. Die
+      # Bremse je Konto sitzt dort; das hier fängt nur eine Schleife ab.
+      LT_REQ_LIMIT: "300"
+    volumes:
+      # Ohne Volume lädt er bei jedem Start alle Modelle neu herunter.
+      - uebersetzer-modelle:/home/libretranslate/.local
+    healthcheck:
+      test: ["CMD-SHELL", "./venv/bin/python scripts/healthcheck.py"]
+      interval: 30s
+      timeout: 5s
+      retries: 4
+      # Beim allerersten Start lädt er die Modelle (einige GB) – das dauert.
+      start_period: 20m
+    # Vorschlag, nachdem `docker stats` den echten Bedarf gezeigt hat:
+    # mem_limit: 3g
+    # cpus: "2"
+
 volumes:
   postgres-data:
   uploads:
   caddy-data:
   caddy-config:
   caddy-logs:
+  uebersetzer-modelle:

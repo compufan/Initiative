@@ -247,6 +247,12 @@ WLAN). Für Anrufe über das Internet – vor allem aus dem Mobilfunknetz, das f
 immer hinter einem NAT liegt – gehört ein TURN-Server dazu, siehe
 [Anrufe: coturn](#anrufe-coturn-turn-server).
 
+### Übersetzen
+
+| Variable          | Standard | Bedeutung |
+| ----------------- | -------- | --------- |
+| `UEBERSETZEN_URL` | leer     | Adresse eines **selbst betriebenen** LibreTranslate, z. B. `http://uebersetzer:5000` im Compose-Stapel. Leer: Übersetzen ist aus, die App zeigt die Aktion nicht. Bewusst keine Vorgabe auf einen öffentlichen Dienst. Siehe [Übersetzen: LibreTranslate](#übersetzen-libretranslate). |
+
 ### Impressum und Datenschutzerklärung
 
 Beide Seiten werden vom Server gerendert und sind **ohne Anmeldung** unter
@@ -1331,6 +1337,68 @@ diesen Werten zeigt die „Trickle ICE“-Seite von WebRTC (samples) einen
   dauerhaftes Klingeln wie beim Telefon gibt es auch hier nicht.
 - Wechselt das Gerät mitten im Gespräch das Netz (WLAN → Mobilfunk), bricht
   die Verbindung meist ab und muss neu aufgebaut werden.
+
+## Übersetzen: LibreTranslate
+
+„Übersetzen“ im Nachrichtenmenü fragt ein LibreTranslate, das als eigener
+Container auf demselben Server läuft (`uebersetzer` in
+`deploy/vps/docker-compose.yml`). Kein Text verlässt den Server; der Dienst
+hat keinen Port nach aussen und braucht deshalb keinen API-Schlüssel.
+
+**Einrichten** – in `deploy/vps/.env`:
+
+```env
+COMPOSE_PROFILES=uebersetzen
+UEBERSETZEN_URL=http://uebersetzer:5000
+# optional:
+UEBERSETZEN_SPRACHEN=de,en,tr,ar,pl,uk,ru,fr,es,it
+UEBERSETZEN_THREADS=2
+```
+
+Dann `./deploy.sh <sha>`. Der **erste Start** lädt die Sprachmodelle
+herunter (der Container braucht dafür Internet) und dauert einige Minuten;
+`docker compose logs -f uebersetzer` zeigt den Fortschritt,
+`docker compose ps` meldet `healthy`, wenn er bereit ist. Bis dahin zeigt die
+App die Aktion einfach nicht. Die Modelle liegen im Volume
+`uebersetzer-modelle` und werden danach nicht neu geladen.
+
+**Platz und Arbeitsspeicher – ehrlich:**
+
+- Übersetzt wird über Englisch: Jede Sprache ausser Englisch braucht zwei
+  Modelle (hin und zurück). Die Vorgabe mit zehn Sprachen sind 18 Modelle.
+- Ein Modellpaket ist 125–200 MB gross (gemessen an den Download-Grössen im
+  Argos-Paketindex, z. B. en→de 150 MB, en→tr 196 MB, de→en 125 MB). Auf der
+  Platte sind das bei zehn Sprachen grob **2,5–3,5 GB**.
+- Eine offizielle RAM-Angabe gibt es in der LibreTranslate-Dokumentation
+  nicht. Geladene Modelle **bleiben im Speicher, solange der Dienst läuft**;
+  ein Entladen im Leerlauf oder Starten nur bei Bedarf sieht LibreTranslate
+  nicht vor. Rechne in der Grössenordnung von einigen hundert MB bis wenigen
+  GB, je nach Zahl der Sprachen, und **miss nach dem ersten Start** (und ein
+  paar Übersetzungen in verschiedene Sprachen) mit `docker stats uebersetzer`.
+  Danach in der Compose-Datei `mem_limit` (etwa 20 % über dem gemessenen Wert)
+  und `cpus` setzen – die Zeilen stehen dort als Kommentar.
+- Wer Speicher sparen muss, kürzt `UEBERSETZEN_SPRACHEN` (z. B. `de,en,tr`)
+  oder lässt das Profil weg: Ohne `COMPOSE_PROFILES=uebersetzen` startet der
+  Dienst nicht und kostet nichts.
+
+**Sprachen ändern:** `UEBERSETZEN_SPRACHEN` anpassen und `./deploy.sh <sha>`
+(bzw. `docker compose up -d uebersetzer`). Neue Sprachen werden beim Start
+nachgeladen; die App liest die Liste beim nächsten Öffnen des Menüs
+(`GET /api/v1/uebersetzen/sprachen`, eine Stunde zwischengespeichert).
+
+**Aktualisieren:** Das Abbild hat eine feste Version (`v1.10.0`). Für eine
+neue die Zeile `image:` ändern und neu starten.
+
+**Grenzen in der API:** höchstens 5000 Zeichen je Text, 30 neue
+Übersetzungen je Konto in zehn Minuten, 20 Sekunden Zeitlimit; Ergebnisse
+24 Stunden im Arbeitsspeicher (nicht in der Datenbank). Ist der Dienst aus
+oder startet gerade, antwortet die API mit 503 und einer klaren Meldung.
+
+**Lizenz:** LibreTranslate steht unter der AGPL-3.0. Wir betreiben es
+unverändert als eigenständigen Dienst und sprechen es nur über HTTP an; die
+MIT-lizenzierte App wird dadurch nicht zu einem abgeleiteten Werk, und
+solange niemand LibreTranslate selbst verändert, entstehen keine weiteren
+Pflichten.
 
 ## f) Nach dem Deploy
 

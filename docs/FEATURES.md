@@ -363,6 +363,22 @@ Startbildschirm legen und funktioniert auch ohne Netz weiter.
 - Abgerufen werden nur öffentliche Adressen (keine Umleitung ins interne
   Netz), höchstens 512 KB in fünf Sekunden, ohne Skripte.
 
+### Übersetzen
+
+- **„Übersetzen“** im Menü einer Nachricht (Text und Bildunterschriften)
+  zeigt die Übersetzung **unter dem Original** in derselben Blase, mit der
+  erkannten Ausgangssprache; **„Original zeigen“** blendet sie aus,
+  „Übersetzung zeigen“ holt sie ohne neue Anfrage zurück.
+- Übersetzt wird auf dem **eigenen Server** (LibreTranslate, `UEBERSETZEN_URL`);
+  kein Text geht an Dritte. Ohne eingerichteten Dienst fehlt die Aktion.
+- **Zielsprache**: Einstellungen → Übersetzen (je Gerät), sonst die
+  Browsersprache, sonst Deutsch.
+- Nur was man sehen darf (Verlaufsgrenze, geleert, gelöscht, abgelaufen
+  zählen; einmal ansehbare Medien nie). Formatierung wird vorher entfernt,
+  Spoiler bleiben verdeckt. Bewusst **kein automatisches Übersetzen** ganzer
+  Chats – das kostete Rechenzeit für Nachrichten, die niemand übersetzt
+  haben will.
+
 ### Standort und Kontakt teilen
 
 - **＋ → „Standort“**: Das Gerät bestimmt den Standort (mit Erlaubnis), die
