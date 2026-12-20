@@ -1,0 +1,151 @@
+import { useEffect, useMemo, useState } from 'react';
+import { LIMITS, type CollectionItemDto } from '@initiative/shared';
+import { Sheet } from '../../components/Sheet.js';
+import { Spinner } from '../../components/Feedback.js';
+import { api } from '../../lib/api.js';
+import { toast } from '../../state/ui.js';
+import { miniaturSrc } from '../media/helpers.js';
+import type { ComposerActionProps } from '../types.js';
+import { useFiles } from './state.js';
+
+/**
+ * „+ → Aus Sammlung“: Fotos und Videos aus einer Sammlung in den Chat stellen.
+ *
+ * Es wird nichts hochgeladen und nichts kopiert – der Server legt einen
+ * Verweis auf dieselbe Datei an (`/media/teilen`). Die Zugriffsregeln des
+ * Bildes gelten weiter: Gehört es dir, sieht es der Chat. Gehört es jemand
+ * anderem, sehen es nur die im Chat, die die Sammlung ohnehin sehen dürfen –
+ * alle anderen bekommen „🔒 Freigabe fehlt“.
+ */
+export function AusSammlungSheet({ conversationId, onClose }: ComposerActionProps) {
+  const collections = useFiles((state) => state.collections);
+  const load = useFiles((state) => state.load);
+  const status = useFiles((state) => state.status);
+  const alleItems = useFiles((state) => state.items);
+  const loadItems = useFiles((state) => state.loadItems);
+  const [sammlung, setSammlung] = useState<string | null>(null);
+  const [gewaehlt, setGewaehlt] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useEffect(() => {
+    if (sammlung) void loadItems(sammlung, true);
+  }, [sammlung, loadItems]);
+
+  const sortiert = useMemo(
+    () => [...collections].sort((a, b) => a.name.localeCompare(b.name, 'de')),
+    [collections],
+  );
+  const medien: CollectionItemDto[] = (sammlung ? (alleItems[sammlung] ?? []) : []).filter(
+    (item) =>
+      (item.attachment.kind === 'image' || item.attachment.kind === 'video') &&
+      item.attachment.status === 'ready',
+  );
+  const name = collections.find((c) => c.id === sammlung)?.name;
+
+  function umschalten(id: string) {
+    setGewaehlt((liste) => {
+      if (liste.includes(id)) return liste.filter((x) => x !== id);
+      if (liste.length >= LIMITS.attachmentsPerMessage) {
+        toast(`Höchstens ${LIMITS.attachmentsPerMessage} auf einmal`, 'info');
+        return liste;
+      }
+      return [...liste, id];
+    });
+  }
+
+  async function senden() {
+    if (gewaehlt.length === 0 || busy) return;
+    setBusy(true);
+    try {
+      await api.media.teilen(gewaehlt, conversationId);
+      toast(gewaehlt.length === 1 ? 'Geschickt.' : `${gewaehlt.length} geschickt.`, 'success');
+      onClose();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Senden fehlgeschlagen', 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet open onClose={onClose} title={name ? `Aus „${name}“` : 'Aus Sammlung'}>
+      <div className="stack">
+        {!sammlung ? (
+          status === 'loading' && collections.length === 0 ? (
+            <Spinner label="Sammlungen werden geladen …" />
+          ) : sortiert.length === 0 ? (
+            <p className="fil-hint">Du hast noch keine Sammlung, auf die du Zugriff hast.</p>
+          ) : (
+            <ul className="list">
+              {sortiert.map((collection) => (
+                <li key={collection.id}>
+                  <button
+                    type="button"
+                    className="list-row"
+                    onClick={() => {
+                      setGewaehlt([]);
+                      setSammlung(collection.id);
+                    }}
+                  >
+                    <span aria-hidden="true">📁</span>
+                    <span className="truncate">{collection.name}</span>
+                    <span className="fil-meta">{collection.itemCount}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : (
+          <>
+            <button type="button" className="list-row" onClick={() => setSammlung(null)}>
+              <span aria-hidden="true">‹</span>
+              <span>Andere Sammlung</span>
+            </button>
+            <p className="fil-hint">
+              Wird nur verlinkt, nicht kopiert. Wer im Chat keinen Zugriff auf das Bild hat, sieht
+              statt der Vorschau nur „Freigabe fehlt“.
+            </p>
+            {medien.length === 0 ? (
+              <p className="fil-hint">In dieser Sammlung liegen keine Fotos oder Videos.</p>
+            ) : (
+              <div className="fil-grid">
+                {medien.map((item) => {
+                  const an = gewaehlt.includes(item.attachment.id);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="fil-tile"
+                      aria-pressed={an}
+                      aria-label={`${item.title ?? item.attachment.fileName ?? 'Foto'} auswählen`}
+                      onClick={() => umschalten(item.attachment.id)}
+                      style={{ outline: an ? '3px solid var(--accent, #2a7)' : undefined }}
+                    >
+                      {item.attachment.kind === 'image' ? (
+                        <img src={miniaturSrc(item.attachment, 160)} alt="" loading="lazy" />
+                      ) : (
+                        <span aria-hidden="true">🎬</span>
+                      )}
+                      {an && <span aria-hidden="true">✅</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={gewaehlt.length === 0 || busy}
+              onClick={() => void senden()}
+            >
+              {gewaehlt.length > 0 ? `Senden (${gewaehlt.length})` : 'Senden'}
+            </button>
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}

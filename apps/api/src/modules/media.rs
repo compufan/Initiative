@@ -817,7 +817,7 @@ async fn zugriff(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<crate::services::zugriff::Kreis>> {
     let attachment = load_attachment(&state.pool, id).await?;
-    if attachment.uploader_id != Some(user.id()) {
+    if attachment.besitzer_id != Some(user.id()) {
         // Wie überall auf diesen Routen: nicht verraten, dass es sie gibt.
         return Err(AppError::not_found("Datei nicht gefunden"));
     }

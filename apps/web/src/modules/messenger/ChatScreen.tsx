@@ -26,6 +26,7 @@ import { AnrufKnoepfe } from '../anruf/AnrufKnoepfe.js';
 import { Composer } from './Composer.js';
 import { MessageActionsSheet } from './MessageActionsSheet.js';
 import { MessageBubble } from './MessageBubble.js';
+import { albenBilden } from '../media/album.js';
 import { VerlaufsAntraege, VerlaufsGrenze, useVerlaufsantraege } from './VerlaufBand.js';
 import { praesenzVon } from './praesenz.js';
 import { WeiterleitenSheet } from './WeiterleitenSheet.js';
@@ -260,8 +261,28 @@ export function ChatScreen() {
     const anchor = unreadAnchor.current;
     let previous: ChatMessage | undefined;
     let dividerPlaced = false;
+    // Alben: Die erste Nachricht zeigt alle Medien, die übrigen entfallen.
+    const alben = albenBilden(messages);
+    const imAlbum = new Set<string>();
+    for (const glieder of alben.values()) for (const g of glieder.slice(1)) imAlbum.add(g.id);
 
-    for (const message of messages) {
+    for (const original of messages) {
+      if (imAlbum.has(original.id)) continue;
+      const glieder = alben.get(original.id);
+      const message: ChatMessage = glieder
+        ? {
+            ...original,
+            type: 'image',
+            attachments: glieder.flatMap((g) => g.attachments),
+            metadata: {
+              ...original.metadata,
+              albumIds: glieder.map((g) => g.id),
+              albumNachrichten: Object.fromEntries(
+                glieder.flatMap((g) => g.attachments.map((a) => [a.id, g.id])),
+              ),
+            },
+          }
+        : original;
       let breakGroup = false;
       if (!previous || dayKey(previous.createdAt) !== dayKey(message.createdAt)) {
         out.push({
@@ -533,12 +554,21 @@ export function ChatScreen() {
   /* ---------- Auswahl, Antworten, Bearbeiten ---------- */
 
   const auswahlUmschalten = useCallback((message: ChatMessage) => {
+    // Ein Album wählt alle seine Nachrichten auf einmal (wie bei WhatsApp).
+    const ids = message.metadata?.albumIds ?? [message.id];
     setAuswahl((bisher) => {
       const neu = new Set(bisher ?? []);
-      if (neu.has(message.id)) neu.delete(message.id);
-      else neu.add(message.id);
+      if (neu.has(message.id)) for (const id of ids) neu.delete(id);
+      else for (const id of ids) neu.add(id);
       return neu.size === 0 ? null : neu;
     });
+  }, []);
+
+  /** „⋯“ an einem Album: alle seine Nachrichten auswählen statt nur der ersten. */
+  const aktionenOeffnen = useCallback((message: ChatMessage) => {
+    const ids = message.metadata?.albumIds;
+    if (ids) setAuswahl(new Set(ids));
+    else setActionsFor(message);
   }, []);
 
   const antworten = useCallback((message: ChatMessage) => {
@@ -814,7 +844,7 @@ export function ChatScreen() {
                   conversation={conversation}
                   showSender={item.showSender}
                   showAvatar={item.showAvatar}
-                  onOpenActions={setActionsFor}
+                  onOpenActions={aktionenOeffnen}
                   onJumpTo={jumpTo}
                   haken={item.haken}
                   auswahl={auswahl ? auswahl.has(item.message.id) : null}

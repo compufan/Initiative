@@ -154,6 +154,13 @@ pub struct AttachmentRow {
     pub ausgelagert_at: Option<DateTime<Utc>>,
     /// Bei einer weitergegebenen Datei: das Original. Siehe Migration 0020.
     pub quelle_id: Option<Uuid>,
+    /// Wem das Bild gehört – über alle Fassungen hinweg (Migration 0066).
+    #[sqlx(default)]
+    pub besitzer_id: Option<Uuid>,
+    /// Öffnet diese Fassung ihren Chat? `false` = blosser Verweis eines
+    /// anderen auf ein fremdes Bild (Migration 0066).
+    #[sqlx(default)]
+    pub gewaehrt: bool,
 }
 
 #[derive(Debug, Clone, FromRow)]

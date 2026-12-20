@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { defineWebModule } from '../types.js';
 import { AddToCollectionSheet } from './AddToCollectionSheet.js';
+import { AusSammlungSheet } from './AusSammlungSheet.js';
 import { DateienScreen } from './DateienScreen.js';
 import './styles.css';
 
@@ -23,6 +24,9 @@ export default defineWebModule({
   routes: [
     { path: '/dateien', element: createElement(DateienScreen) },
     { path: '/dateien/:collectionId', element: createElement(DateienScreen) },
+  ],
+  composerActions: [
+    { key: 'aus-sammlung', label: 'Aus Sammlung', icon: '🗂️', order: 25, render: AusSammlungSheet },
   ],
   messageActions: [
     {

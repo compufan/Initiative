@@ -1306,12 +1306,24 @@ async fn full_api_scenario() {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
-    // … bis Bob ihr genau diese eine Datei zum Ändern freigibt.
+    // Ein Einzelrecht erweitert den Kreis des Bildes – das darf nur, wem es
+    // gehört (Alice hat es hochgeladen), nicht wer es abgelegt hat.
     let (status, _) = app
         .call(
             "POST",
             &format!("/api/v1/collections/items/{eintrag_id}/grants"),
             Some(&bob_token),
+            Some(json!({ "userId": carol_id, "level": "edit" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // … bis Alice ihr genau diese eine Datei zum Ändern freigibt.
+    let (status, _) = app
+        .call(
+            "POST",
+            &format!("/api/v1/collections/items/{eintrag_id}/grants"),
+            Some(&alice_token),
             Some(json!({ "userId": carol_id, "level": "edit" })),
         )
         .await;
@@ -1384,12 +1396,12 @@ async fn full_api_scenario() {
         "ohne jedes Recht darf die Datei nicht in einen fremden Ordner"
     );
 
-    // Bob gibt ihr genau diese eine Datei frei – mehr nicht.
+    // Alice gibt ihr genau diese eine Datei frei – mehr nicht.
     let (status, _) = app
         .call(
             "POST",
             &format!("/api/v1/collections/items/{eintrag_id}/grants"),
-            Some(&bob_token),
+            Some(&alice_token),
             Some(json!({ "userId": frida_id, "level": "view" })),
         )
         .await;

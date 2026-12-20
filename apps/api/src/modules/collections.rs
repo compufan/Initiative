@@ -520,6 +520,21 @@ async fn add_item(
     // hochgeladen oder in einem Chat, in dem man ist.
     assert_may_use_attachment(&state, &attachment, user.id()).await?;
 
+    // Abgelegt wird das Bild selbst, nicht die Fassung aus einem Chat: Der
+    // Eintrag zeigt aufs Original, solange es das gibt.
+    let attachment = match sqlx::query_as::<_, AttachmentRow>(
+        "select r.* from attachments a join attachments r on r.id = a.wurzel_id
+          where a.id = $1 and r.status = 'ready'",
+    )
+    .bind(attachment.id)
+    .fetch_optional(&state.pool)
+    .await?
+    {
+        Some(wurzel) => wurzel,
+        None => attachment,
+    };
+    nur_besitzer_erweitert(&state, attachment.id, id, user.id()).await?;
+
     let next_sort: i32 = sqlx::query_scalar(
         "select coalesce(max(sort_key), 0) + 1 from collection_items where collection_id = $1",
     )
@@ -568,6 +583,69 @@ async fn add_item(
             created_at: item.created_at,
             updated_at: item.updated_at,
         }),
+    ))
+}
+
+/// Satz für jeden Versuch, den Kreis eines fremden Bildes zu erweitern.
+pub const NUR_BESITZER_ERWEITERT: &str =
+    "Nur die Person, die das Bild hochgeladen hat, kann den Zugriff erweitern.";
+
+/**
+ * Ablegen in `collection_id` – erweitert das den Kreis?
+ *
+ * Wer eine Sammlung sieht, sieht ALLE Bilder darin. Ein fremdes Bild darf
+ * deshalb nur hinein, wenn jede Person mit Zugriff auf die Sammlung es schon
+ * heute sehen darf. Der Besitzer darf immer – dann wächst der Kreis eben.
+ */
+async fn nur_besitzer_erweitert(
+    state: &AppState,
+    attachment_id: Uuid,
+    collection_id: Uuid,
+    user_id: Uuid,
+) -> AppResult<()> {
+    if crate::services::zugriff::besitzer(&state.pool, attachment_id).await? == Some(user_id) {
+        return Ok(());
+    }
+    if crate::services::zugriff::sammlung_erweitert(&state.pool, attachment_id, collection_id)
+        .await?
+    {
+        return Err(AppError::forbidden(NUR_BESITZER_ERWEITERT));
+    }
+    Ok(())
+}
+
+/**
+ * Darf diese Person den Eintrag aus seiner Sammlung nehmen (entfernen oder
+ * verschieben)?
+ *
+ * Herausnehmen schränkt ein, und einschränken darf der Besitzer des Bildes.
+ * Daneben: wer den Eintrag selbst angelegt hat (er durfte es nur, weil alle
+ * ohnehin Zugriff hatten – das Herausnehmen stellt genau diesen Stand wieder
+ * her) und wer die Sammlung besitzt (er kann ihren Kreis ohnehin jederzeit
+ * verkleinern).
+ */
+async fn darf_herausnehmen(state: &AppState, item_id: Uuid, user_id: Uuid) -> AppResult<()> {
+    let zeile: Option<(Uuid, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+        "select i.collection_id, i.added_by, a.besitzer_id
+           from collection_items i join attachments a on a.id = i.attachment_id
+          where i.id = $1",
+    )
+    .bind(item_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some((sammlung, added_by, besitzer)) = zeile else {
+        return Err(AppError::not_found("Eintrag nicht gefunden"));
+    };
+    if besitzer == Some(user_id) || added_by == Some(user_id) {
+        return Ok(());
+    }
+    let stufe =
+        crate::services::permissions::collection_level(&state.pool, sammlung, user_id).await?;
+    if stufe.allows(Level::Own) {
+        return Ok(());
+    }
+    Err(AppError::forbidden(
+        "Nur die Person, die das Bild hochgeladen hat, kann es aus der Sammlung nehmen.",
     ))
 }
 
@@ -682,6 +760,16 @@ async fn update_item(
     require_item(&state.pool, item_id, user.id(), Level::Edit).await?;
     if let Some(ziel) = input.collection_id {
         require_collection(&state.pool, ziel, user.id(), Level::Edit).await?;
+        if ziel != id {
+            // Verschieben = hier herausnehmen und dort ablegen: beide Regeln.
+            darf_herausnehmen(&state, item_id, user.id()).await?;
+            let anhang: Uuid =
+                sqlx::query_scalar("select attachment_id from collection_items where id = $1")
+                    .bind(item_id)
+                    .fetch_one(&state.pool)
+                    .await?;
+            nur_besitzer_erweitert(&state, anhang, ziel, user.id()).await?;
+        }
     }
 
     sqlx::query(
@@ -713,6 +801,7 @@ async fn remove_item(
     Path((id, item_id)): Path<(Uuid, Uuid)>,
 ) -> AppResult<StatusCode> {
     require_item(&state.pool, item_id, user.id(), Level::Edit).await?;
+    darf_herausnehmen(&state, item_id, user.id()).await?;
     sqlx::query(
         "update collection_items set deleted_at = now(), updated_at = now()
           where id = $1 and collection_id = $2",
@@ -772,6 +861,18 @@ async fn grant_item(
     Json(input): Json<GrantInput>,
 ) -> AppResult<(StatusCode, Json<CollectionGrantDto>)> {
     require_item(&state.pool, item_id, user.id(), Level::Own).await?;
+    // Ein Einzelrecht erweitert den Kreis des Bildes – das darf nur sein Besitzer.
+    let besitzer: Option<Uuid> = sqlx::query_scalar(
+        "select a.besitzer_id from collection_items i join attachments a on a.id = i.attachment_id
+          where i.id = $1",
+    )
+    .bind(item_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .flatten();
+    if besitzer != Some(user.id()) {
+        return Err(AppError::forbidden(NUR_BESITZER_ERWEITERT));
+    }
     let row = write_grant(&state, None, Some(item_id), input, user.id()).await?;
     Ok((StatusCode::CREATED, Json(to_grant_dto(row))))
 }

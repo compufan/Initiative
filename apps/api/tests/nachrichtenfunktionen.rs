@@ -440,6 +440,36 @@ async fn weiterleiten_nur_was_man_sehen_darf_und_atomar() {
         .await;
     let ohne_id = ohne["items"][0]["id"].as_str().unwrap().to_string();
     assert_eq!(ohne["items"][0]["metadata"]["weitergeleitet"], json!({}));
+    // Bodos Weiterleitung ist nur ein Verweis auf Annas Bild (Migration
+    // 0066): Weiterleiten darf Cleo es erst, wenn Anna es ihr zeigt – hier
+    // über eine Sammlung.
+    let (_, sammlung) = p
+        .call(
+            "POST",
+            "/collections",
+            &anna.token,
+            Some(json!({ "name": "Für Cleo" })),
+        )
+        .await;
+    let sammlung = sammlung["id"].as_str().unwrap().to_string();
+    let (status, _) = p
+        .call(
+            "POST",
+            &format!("/collections/{sammlung}/items"),
+            &anna.token,
+            Some(json!({ "attachmentId": anhang })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = p
+        .call(
+            "POST",
+            &format!("/collections/{sammlung}/grants"),
+            &anna.token,
+            Some(json!({ "userId": cleo.id, "level": "view" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
     let (_, kette) = p
         .call(
             "POST",

@@ -9,6 +9,21 @@ import { prepareImage } from '../../lib/upload.js';
 import { toast } from '../../state/ui.js';
 import { MAX_KANTE } from '../bild/kennwerte.js';
 import { istHd } from './fotoQualitaet.js';
+import { rasterKacheln } from './album.js';
+import { FreigabeFehltKachel } from './FreigabeFehlt.js';
+
+function VideoKachel({ attachment, onOpen }: { attachment: AttachmentDto; onOpen: () => void }) {
+  return (
+    <button type="button" className="media-frame" onClick={onOpen} aria-label="Video öffnen">
+      {attachment.previewDataUrl && (
+        <img className="media-blur" src={attachment.previewDataUrl} alt="" aria-hidden="true" />
+      )}
+      <span className="media-video-zeichen" aria-hidden="true">
+        ▶
+      </span>
+    </button>
+  );
+}
 
 function ImageTile({
   attachment,
@@ -60,7 +75,19 @@ function ImageTile({
 /** Photo bubble – instant blurred preview, no layout jump, tap to enlarge. */
 export function ImageBubble({ message, isMine }: MessageRendererProps) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
-  const images = message.attachments.filter((attachment) => attachment.kind === 'image');
+  // Ein Album (`ChatScreen` fasst Nachrichten zusammen) trägt auch Videos.
+  const album = message.metadata?.albumNachrichten;
+  const images = message.attachments.filter(
+    (attachment) => attachment.kind === 'image' || (album != null && attachment.kind === 'video'),
+  );
+  const nachrichtFuer =
+    album ?? Object.fromEntries(images.map((attachment) => [attachment.id, message.id]));
+  // Im Betrachter nur, was man auch öffnen darf.
+  const offen = images.filter((attachment) => !attachment.freigabeFehlt);
+  const oeffnen = (attachment: AttachmentDto) => {
+    const index = offen.indexOf(attachment);
+    if (index >= 0) setOpenIndex(index);
+  };
 
   if (images.length === 0) {
     return (
@@ -68,30 +95,51 @@ export function ImageBubble({ message, isMine }: MessageRendererProps) {
     );
   }
 
+  const { kacheln, mehr } = rasterKacheln(images);
+
   return (
-    <div className="media-bubble">
+    <div className="media-bubble" data-album={album ? images.length : undefined}>
       {images.length === 1 ? (
-        <ImageTile attachment={images[0]} square={false} onOpen={() => setOpenIndex(0)} />
+        images[0].freigabeFehlt ? (
+          <FreigabeFehltKachel anhang={images[0]} />
+        ) : (
+          <ImageTile attachment={images[0]} square={false} onOpen={() => setOpenIndex(0)} />
+        )
       ) : (
         <div
-          className={images.length === 2 ? 'media-grid media-grid-2' : 'media-grid media-grid-3'}
+          className={images.length === 3 ? 'media-grid media-grid-3' : 'media-grid media-grid-2'}
         >
-          {images.map((attachment, index) => (
-            <ImageTile
-              key={attachment.id}
-              attachment={attachment}
-              square
-              onOpen={() => setOpenIndex(index)}
-            />
+          {kacheln.map((attachment, index) => (
+            <div key={attachment.id} style={{ position: 'relative' }}>
+              {attachment.freigabeFehlt ? (
+                <FreigabeFehltKachel anhang={attachment} />
+              ) : attachment.kind === 'video' ? (
+                <VideoKachel attachment={attachment} onOpen={() => oeffnen(attachment)} />
+              ) : (
+                <ImageTile attachment={attachment} square onOpen={() => oeffnen(attachment)} />
+              )}
+              {mehr > 0 && index === kacheln.length - 1 && (
+                <button
+                  type="button"
+                  className="media-mehr"
+                  aria-label={`${mehr} weitere öffnen`}
+                  onClick={() => oeffnen(attachment)}
+                >
+                  +{mehr}
+                </button>
+              )}
+            </div>
           ))}
         </div>
       )}
       <MediaCaption body={message.body} isMine={isMine} />
       {openIndex !== null && (
         <Lightbox
-          items={images}
+          items={offen}
           index={openIndex}
           onClose={() => setOpenIndex(null)}
+          conversationId={message.conversationId}
+          nachrichtFuer={nachrichtFuer}
           zielName="In den Chat"
           alsRezept={async (original, rezept, name) => {
             /*

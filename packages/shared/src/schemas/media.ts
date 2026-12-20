@@ -31,6 +31,22 @@ export interface AttachmentDto {
    */
   ablage: 'lokal' | 'wandert' | 'fern';
   createdAt: string;
+  /** Verweis auf ein fremdes Bild (nicht von der Besitzerin eingestellt). */
+  verweis?: boolean;
+  /**
+   * Die Freigabe fehlt: keine Vorschau, kein Name, keine Datei. Die Blase
+   * zeigt nur den Hinweis – siehe `sammlungName`.
+   */
+  freigabeFehlt?: boolean;
+  /** In welcher Sammlung das Bild liegt (für „nur für Mitglieder der Sammlung …“). */
+  sammlungName?: string;
+}
+
+/** Der Hinweis an Stelle eines Bildes, dessen Freigabe fehlt. */
+export function freigabeHinweis(anhang: Pick<AttachmentDto, 'sammlungName'>): string {
+  return anhang.sammlungName
+    ? `🔒 Freigabe fehlt – nur für Mitglieder der Sammlung „${anhang.sammlungName}“`
+    : '🔒 Freigabe fehlt';
 }
 
 export const PRIORITAETEN = ['niedrig', 'normal', 'hoch'] as const;

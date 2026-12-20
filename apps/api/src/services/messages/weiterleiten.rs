@@ -200,6 +200,15 @@ pub async fn weiterleiten(
     .bind(original.id)
     .fetch_all(&mut *tx)
     .await?;
+    // Weiterleiten darf nur, was man selbst sehen darf. Ein Verweis auf ein
+    // fremdes Bild, für das die Freigabe fehlt, bleibt, wo er ist.
+    for quelle in &quellen {
+        if !crate::services::attachments::darf_anhang_sehen(&state.pool, *quelle, user_id).await? {
+            return Err(AppError::forbidden(
+                "Auf mindestens eine dieser Dateien hast du keinen Zugriff",
+            ));
+        }
+    }
 
     let mut angelegte = Vec::with_capacity(ziele.len());
     for ziel in &ziele {

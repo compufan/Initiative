@@ -85,7 +85,8 @@ pub async fn hydrate_messages(
     reply_ids.dedup();
 
     let attachments =
-        super::attachments::load_by_message_ids(&state.pool, &ids, &state.config).await?;
+        super::attachments::load_by_message_ids(&state.pool, &ids, &state.config, viewer_id)
+            .await?;
 
     let reaction_rows =
         sqlx::query_as::<_, ReactionRow>("select * from reactions where message_id = any($1)")
@@ -937,7 +938,11 @@ async fn ausspielen(
      * um je Empfänger frisch aufzubereiten – einfacher und sicher richtig.
      */
     if message.deleted_at.is_none()
-        && (message.r#type == "contact" || ist_einmal(&message.metadata))
+        && (message.r#type == "contact"
+            || ist_einmal(&message.metadata)
+            // Ein Verweis auf ein fremdes Bild: Wer keinen Zugriff hat, bekommt
+            // die geschwärzte Fassung – also je Empfänger aufbereiten.
+            || message.attachments.iter().any(|anhang| anhang.verweis))
     {
         let zeile = require_message(&state.pool, message.id).await?;
         for id in &empfaenger {

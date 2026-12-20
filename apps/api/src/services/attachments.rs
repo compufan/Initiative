@@ -25,13 +25,52 @@ pub fn to_attachment_dto(row: &AttachmentRow, config: &Config) -> AttachmentDto 
         prioritaet: row.prioritaet.clone(),
         ablage: row.ablage.clone(),
         created_at: row.created_at,
+        verweis: !row.gewaehrt,
+        freigabe_fehlt: false,
+        sammlung_name: None,
     }
+}
+
+/**
+ * Was jemand ohne Zugriff von einem Verweis sehen darf: die Art, sonst nichts.
+ *
+ * Keine Vorschau (auch kein Blurhash-artiges Daten-URL), kein Dateiname, keine
+ * Masse, keine Wellenform. Dazu der Name EINER Sammlung, in der das Bild liegt –
+ * damit der Hinweis sagen kann, wo die Freigabe fehlt.
+ */
+pub fn schwaerzen(dto: &mut AttachmentDto, sammlung: Option<String>) {
+    dto.file_name = None;
+    dto.preview_data_url = None;
+    dto.width = None;
+    dto.height = None;
+    dto.duration_ms = None;
+    dto.waveform = None;
+    dto.size = 0;
+    dto.freigabe_fehlt = true;
+    dto.sammlung_name = sammlung;
+}
+
+/// Name einer (nicht gelöschten) Sammlung, in der eine Fassung dieses Bildes liegt.
+pub async fn sammlung_des_bildes(pool: &PgPool, attachment_id: Uuid) -> AppResult<Option<String>> {
+    Ok(sqlx::query_scalar(
+        "select c.name from attachments a
+           join attachments f on f.wurzel_id = a.wurzel_id
+           join collection_items i on i.attachment_id = f.id and i.deleted_at is null
+           join collections c on c.id = i.collection_id and c.deleted_at is null
+          where a.id = $1
+          order by i.created_at asc
+          limit 1",
+    )
+    .bind(attachment_id)
+    .fetch_optional(pool)
+    .await?)
 }
 
 pub async fn load_by_message_ids(
     pool: &PgPool,
     message_ids: &[Uuid],
     config: &Config,
+    viewer_id: Uuid,
 ) -> AppResult<HashMap<Uuid, Vec<AttachmentDto>>> {
     let mut grouped: HashMap<Uuid, Vec<AttachmentDto>> = HashMap::new();
     if message_ids.is_empty() {
@@ -46,10 +85,17 @@ pub async fn load_by_message_ids(
 
     for row in rows {
         if let Some(message_id) = row.message_id {
-            grouped
-                .entry(message_id)
-                .or_default()
-                .push(to_attachment_dto(&row, config));
+            let mut dto = to_attachment_dto(&row, config);
+            // Nur ein Verweis kann jemandem im Chat verschlossen sein: Eine
+            // Fassung des Besitzers öffnet den Chat (`anhang_gruende`).
+            if !row.gewaehrt
+                && row.besitzer_id != Some(viewer_id)
+                && !darf_anhang_sehen(pool, row.id, viewer_id).await?
+            {
+                let name = sammlung_des_bildes(pool, row.id).await?;
+                schwaerzen(&mut dto, name);
+            }
+            grouped.entry(message_id).or_default().push(dto);
         }
     }
     Ok(grouped)
@@ -149,22 +195,15 @@ pub async fn darf_anhang_verwalten(
     user_id: Uuid,
 ) -> AppResult<bool> {
     let wurzel: Option<(Uuid, Option<Uuid>)> = sqlx::query_as(
-        "select coalesce(quelle_id, id), uploader_id from attachments where id = $1",
+        "select coalesce(quelle_id, id), besitzer_id from attachments where id = $1",
     )
     .bind(attachment_id)
     .fetch_optional(pool)
     .await?;
-    let Some((wurzel, _)) = wurzel else {
+    let Some((wurzel, besitzer)) = wurzel else {
         return Ok(false);
     };
-
-    let ist_eigen: Option<(Uuid,)> =
-        sqlx::query_as("select id from attachments where id = $1 and uploader_id = $2")
-            .bind(wurzel)
-            .bind(user_id)
-            .fetch_optional(pool)
-            .await?;
-    if ist_eigen.is_some() {
+    if besitzer == Some(user_id) {
         return Ok(true);
     }
 

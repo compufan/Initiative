@@ -519,11 +519,11 @@ async fn weitergeben_legt_keine_zweite_datei_an() {
     assert_eq!(zurueck, daten);
 
     /*
-     * Das Original selbst bleibt für Bert verschlossen.
+     * Zugriff gilt fürs Bild, nicht für die Zeile (Migration 0066).
      *
-     * Weitergegeben wurde eine Fassung IN DIESEN CHAT. Daraus ein Recht am
-     * Original abzuleiten hiesse, dass jede Weitergabe die Sammlung öffnet,
-     * aus der die Datei kam.
+     * Anna hat es selbst in diesen Chat gestellt, also sieht Bert es – unter
+     * jeder Kennung, auch der des Originals. Das öffnet keine Sammlung: Bert
+     * bekommt genau dieses eine Bild.
      */
     let (status, _) = probe
         .roh(
@@ -536,25 +536,22 @@ async fn weitergeben_legt_keine_zweite_datei_an() {
         .await;
     assert_eq!(
         status,
-        StatusCode::NOT_FOUND,
-        "die Weitergabe hat das Original mit geöffnet"
+        StatusCode::OK,
+        "Fassung der Besitzerin öffnet das Bild"
     );
 
     /*
-     * Und Bert kann Annas Original nicht seinerseits irgendwohin geben.
-     *
-     * Bert ist Mitglied dieses Chats und darf hier alles Mögliche
-     * hineinstellen – nur nicht Annas Original, das er selbst nicht sehen
-     * darf. Ohne diese Prüfung wäre „teilen" ein Weg, an jede Datei zu
-     * kommen, deren Kennung man kennt: einmal weitergeben, und die
-     * Zugriffsprüfung des Originals ist umgangen.
+     * Und eine Datei, die Bert NICHT sehen darf, kann er nicht weitergeben.
+     * Ohne diese Prüfung wäre „teilen" ein Weg, an jede Datei zu kommen, deren
+     * Kennung man kennt.
      */
+    let fremd = probe.hochladen(&anna, &daten).await;
     let (status, antwort) = probe
         .call(
             "POST",
             "/api/v1/media/teilen",
             Some(&bert),
-            Some(json!({ "ids": [anhang], "conversationId": chat_id })),
+            Some(json!({ "ids": [fremd], "conversationId": chat_id })),
         )
         .await;
     assert_eq!(

@@ -6,6 +6,7 @@ import { CastKnopf } from '../fernseher/CastKnopf.js';
 import { DateiAktionen } from './DateiAktionen.js';
 import { mediaDownloadSrc, mediaSrc } from './helpers.js';
 import { useDialogAnmeldung } from '../../lib/dialogAnmeldung.js';
+import { SammlungAblegenSheet } from '../files/AddToCollectionSheet.js';
 
 interface LightboxProps {
   items: AttachmentDto[];
@@ -18,6 +19,9 @@ interface LightboxProps {
   ablegen?: (blob: Blob, name: string) => Promise<void>;
   alsRezept?: (original: Blob, rezept: Blob, name: string) => Promise<void>;
   zielName?: string;
+  /** Für „Zur Sammlung hinzufügen“: der Chat und je Anhang seine Nachricht. */
+  conversationId?: string | null;
+  nachrichtFuer?: Record<string, string>;
 }
 
 type GestureMode = 'none' | 'pan' | 'pinch' | 'dismiss';
@@ -50,7 +54,16 @@ function distanceBetween(touches: TouchList): number {
  * Full screen photo viewer: pinch and double tap to zoom, drag to pan, swipe
  * down to close. `touch-action: none` keeps Safari from hijacking the gesture.
  */
-export function Lightbox({ items, index, onClose, ablegen, alsRezept, zielName }: LightboxProps) {
+export function Lightbox({
+  items,
+  index,
+  onClose,
+  ablegen,
+  alsRezept,
+  zielName,
+  conversationId = null,
+  nachrichtFuer,
+}: LightboxProps) {
   const [current, setCurrent] = useState(index);
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -62,6 +75,7 @@ export function Lightbox({ items, index, onClose, ablegen, alsRezept, zielName }
    */
   const [werkstattOffen, setWerkstattOffen] = useState(false);
   const [aktionenOffen, setAktionenOffen] = useState(false);
+  const [sammlungOffen, setSammlungOffen] = useState(false);
   const gesture = useRef<GestureState>({
     mode: 'none',
     startDistance: 0,
@@ -116,14 +130,14 @@ export function Lightbox({ items, index, onClose, ablegen, alsRezept, zielName }
      * dort an. Ein eigener Esc-Hörer hier hätte bei einem offenen Blatt
      * darüber beide auf einmal geschlossen.
      */
-    if (werkstattOffen || aktionenOffen) return undefined;
+    if (werkstattOffen || aktionenOffen || sammlungOffen) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'ArrowRight') go(1);
       if (event.key === 'ArrowLeft') go(-1);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [go, werkstattOffen, aktionenOffen]);
+  }, [go, werkstattOffen, aktionenOffen, sammlungOffen]);
 
   const toggleZoom = useCallback(() => {
     setScale((value) => (value > 1 ? 1 : DOUBLE_TAP_SCALE));
@@ -253,13 +267,15 @@ export function Lightbox({ items, index, onClose, ablegen, alsRezept, zielName }
             Begründung im Ganzen steht in `fernseher/cast.ts`.
           */}
           <CastKnopf stuecke={[item.id]} was={item.fileName ?? 'Dieses Foto'} />
-          <FotoWerkstatt
-            foto={item}
-            ablegen={ablegen}
-            alsRezept={alsRezept}
-            zielName={zielName}
-            onOffen={setWerkstattOffen}
-          />
+          {item.kind !== 'video' && (
+            <FotoWerkstatt
+              foto={item}
+              ablegen={ablegen}
+              alsRezept={alsRezept}
+              zielName={zielName}
+              onOffen={setWerkstattOffen}
+            />
+          )}
           <a
             className="media-round-btn"
             href={mediaDownloadSrc(item)}
@@ -282,6 +298,16 @@ export function Lightbox({ items, index, onClose, ablegen, alsRezept, zielName }
           <button
             type="button"
             className="media-round-btn"
+            aria-label="Zur Sammlung hinzufügen"
+            data-tipp="Zur Sammlung hinzufügen"
+            title="Zur Sammlung hinzufügen"
+            onClick={() => setSammlungOffen(true)}
+          >
+            📁
+          </button>
+          <button
+            type="button"
+            className="media-round-btn"
             aria-label="Mehr"
             data-tipp="Mehr"
             title="Teilen, Priorität"
@@ -297,6 +323,13 @@ export function Lightbox({ items, index, onClose, ablegen, alsRezept, zielName }
         onClose={() => setAktionenOffen(false)}
         anhaenge={[item]}
       />
+      {sammlungOffen && (
+        <SammlungAblegenSheet
+          eintraege={[{ anhang: item, messageId: nachrichtFuer?.[item.id] }]}
+          conversationId={conversationId}
+          onClose={() => setSammlungOffen(false)}
+        />
+      )}
 
       <div
         className="media-zoom"
@@ -306,17 +339,28 @@ export function Lightbox({ items, index, onClose, ablegen, alsRezept, zielName }
         onTouchCancel={onTouchEnd}
         onDoubleClick={beiDoppelklick}
       >
-        <img
-          src={mediaSrc(item)}
-          alt={item.fileName ?? 'Foto'}
-          className="media-zoom-image"
-          draggable={false}
-          style={{
-            transform: `translate3d(${offset.x}px, ${offset.y + dismissY}px, 0) scale(${scale})`,
-            opacity: 1 - fadeOut,
-            transition: gesture.current.mode === 'none' ? 'transform 160ms ease-out' : 'none',
-          }}
-        />
+        {item.kind === 'video' ? (
+          <video
+            key={item.id}
+            src={mediaSrc(item)}
+            className="media-zoom-image"
+            controls
+            playsInline
+            preload="metadata"
+          />
+        ) : (
+          <img
+            src={mediaSrc(item)}
+            alt={item.fileName ?? 'Foto'}
+            className="media-zoom-image"
+            draggable={false}
+            style={{
+              transform: `translate3d(${offset.x}px, ${offset.y + dismissY}px, 0) scale(${scale})`,
+              opacity: 1 - fadeOut,
+              transition: gesture.current.mode === 'none' ? 'transform 160ms ease-out' : 'none',
+            }}
+          />
+        )}
       </div>
 
       {items.length > 1 && (

@@ -143,6 +143,7 @@ pub async fn uebersicht(
            join attachments a on a.message_id = m.id
           where {SICHTBAR}
             and a.status = 'ready' and a.kind = any($3)
+            and (a.gewaehrt or darf_anhang_sehen(a.id, $2))
             and ($4::uuid is null or (m.id, a.id) < ($4, $5))
           order by m.id desc, a.id desc
           limit $6"
@@ -526,9 +527,11 @@ pub async fn exportieren<W: AsyncWrite + Unpin + Send>(
         let ids: Vec<Uuid> = zeilen.iter().map(|zeile| zeile.id).collect();
         let anhaenge = sqlx::query_as::<_, AttachmentRow>(
             "select * from attachments where message_id = any($1) and status = 'ready'
+                and (gewaehrt or darf_anhang_sehen(id, $2))
               order by created_at asc, id asc",
         )
         .bind(&ids)
+        .bind(wunsch.person)
         .fetch_all(&state.pool)
         .await
         .map_err(io)?;

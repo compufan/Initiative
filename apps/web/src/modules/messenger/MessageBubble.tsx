@@ -7,6 +7,7 @@ import {
   type Haken,
 } from '@initiative/shared';
 import { messageRenderers } from '../registry.js';
+import { FreigabeFehltBubble } from '../media/FreigabeFehlt.js';
 import type { MessageRendererProps } from '../types.js';
 import { Avatar } from '../../components/Avatar.js';
 import { useChat } from '../../state/chat.js';
@@ -70,7 +71,11 @@ function MessageBubbleInnen({
   const Renderer =
     message.metadata?.einmalAnsehen && !message.deletedAt
       ? EinmalBubble
-      : rendererFor(message.type);
+      : !message.deletedAt &&
+          message.attachments.length > 0 &&
+          message.attachments.every((anhang) => anhang.freigabeFehlt)
+        ? FreigabeFehltBubble
+        : rendererFor(message.type);
   const istLokal = Boolean(message.pending || message.failed) || message.id.startsWith('local:');
   /*
    * Langes Drücken beginnt die Auswahl (wie bei WhatsApp); in der Auswahl

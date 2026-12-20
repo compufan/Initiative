@@ -7,6 +7,7 @@ import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { canModerate, senderName } from './helpers.js';
 import { weiterleitbar } from './WeiterleitenSheet.js';
+import { SammlungAblegenSheet } from '../files/AddToCollectionSheet.js';
 
 /**
  * Die Kopfleiste der Mehrfachauswahl: wie viele, und was mit ihnen geschehen
@@ -30,11 +31,20 @@ export function AuswahlLeiste({
   const myId = useMyId();
   const sterne = useSterne((state) => state.ids);
   const [loeschenFrage, setLoeschenFrage] = useState(false);
+  const [sammlungOffen, setSammlungOffen] = useState(false);
   const anzahl = nachrichten.length;
   const eine = anzahl === 1 ? nachrichten[0] : null;
   const alleGespeichert = anzahl > 0 && nachrichten.every((item) => sterne[item.id]);
   const lebend = nachrichten.filter((item) => !item.deletedAt);
   const kannWeiterleiten = nachrichten.some(weiterleitbar);
+  // Alle Fotos, Videos und Dateien der Auswahl auf einmal in eine Sammlung.
+  const ablage = lebend.flatMap((item) =>
+    item.metadata?.einmalAnsehen
+      ? []
+      : item.attachments
+          .filter((anhang) => !anhang.freigabeFehlt && anhang.status === 'ready')
+          .map((anhang) => ({ anhang, messageId: item.id })),
+  );
   const darfModerieren = canModerate(conversation, myId);
   // „Für alle“ nur, wenn es für JEDE ausgewählte geht – sonst wäre unklar,
   // welche verschwinden und welche nicht.
@@ -54,7 +64,9 @@ export function AuswahlLeiste({
           minute: '2-digit',
         });
         const name = item.senderId === myId ? 'Ich' : senderName(conversation, item.senderId);
-        const inhalt = item.body?.trim() ? item.body.trim() : ohneFormatierung(messagePreview(item));
+        const inhalt = item.body?.trim()
+          ? item.body.trim()
+          : ohneFormatierung(messagePreview(item));
         return `[${zeit}] ${name}: ${inhalt}`;
       })
       .join('\n');
@@ -146,6 +158,18 @@ export function AuswahlLeiste({
         >
           📋
         </button>
+        {ablage.length > 0 && (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Zur Sammlung hinzufügen"
+            data-tipp="Zur Sammlung hinzufügen"
+            title="Zur Sammlung hinzufügen"
+            onClick={() => setSammlungOffen(true)}
+          >
+            📁
+          </button>
+        )}
         {kannWeiterleiten && (
           <button
             type="button"
@@ -214,6 +238,13 @@ export function AuswahlLeiste({
           </button>
         </div>
       </Sheet>
+      {sammlungOffen && (
+        <SammlungAblegenSheet
+          eintraege={ablage}
+          conversationId={conversation?.id ?? null}
+          onClose={() => setSammlungOffen(false)}
+        />
+      )}
     </header>
   );
 }

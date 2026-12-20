@@ -17,6 +17,12 @@ export interface ReactionDto {
  * compatible with older clients (they fall back to rendering `body`).
  */
 export interface MessageMetadata {
+  /**
+   * Nur im Client: Die Anzeige fasst mehrere Medien-Nachrichten zu einem Album
+   * zusammen (`ChatScreen`, `media/album.ts`). Nie gesendet, nie gespeichert.
+   */
+  albumIds?: string[];
+  albumNachrichten?: Record<string, string>;
   stickerId?: string;
   pollId?: string;
   eventId?: string;

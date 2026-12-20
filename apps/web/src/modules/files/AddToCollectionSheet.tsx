@@ -16,6 +16,37 @@ import { useFiles } from './state.js';
  * auch mit einer Datei, die jemand anderes geschickt hat.
  */
 export function AddToCollectionSheet({ message, conversation, onClose }: MessageActionProps) {
+  return (
+    <SammlungAblegenSheet
+      eintraege={message.attachments
+        .filter((anhang) => !anhang.freigabeFehlt)
+        .map((anhang) => ({ anhang, messageId: message.id }))}
+      conversationId={conversation?.id ?? null}
+      onClose={onClose}
+    />
+  );
+}
+
+export interface AblageEintrag {
+  anhang: AttachmentDto;
+  /** Aus welcher Nachricht – für den Rücksprung in den Chat. */
+  messageId?: string;
+}
+
+/**
+ * Dasselbe Blatt für eine Nachricht, ein geöffnetes Foto und eine
+ * Mehrfachauswahl im Chat: eine Liste von Dateien, eine Sammlung.
+ */
+export function SammlungAblegenSheet({
+  eintraege,
+  conversationId,
+  onClose,
+}: {
+  eintraege: AblageEintrag[];
+  conversationId: string | null;
+  onClose: () => void;
+}) {
+  const conversation = conversationId ? { id: conversationId } : null;
   const collections = useFiles((state) => state.collections);
   const load = useFiles((state) => state.load);
   const status = useFiles((state) => state.status);
@@ -23,7 +54,7 @@ export function AddToCollectionSheet({ message, conversation, onClose }: Message
   const [neu, setNeu] = useState(false);
   const [erledigt, setErledigt] = useState<string[]>([]);
 
-  const anhaenge: AttachmentDto[] = message.attachments;
+  const anhaenge: AttachmentDto[] = eintraege.map((eintrag) => eintrag.anhang);
 
   useEffect(() => {
     void load();
@@ -49,10 +80,10 @@ export function AddToCollectionSheet({ message, conversation, onClose }: Message
   async function hinzufuegen(collectionId: string) {
     setBusy(collectionId);
     try {
-      for (const anhang of anhaenge) {
+      for (const { anhang, messageId } of eintraege) {
         await api.collections.addItem(collectionId, {
           attachmentId: anhang.id,
-          messageId: message.id,
+          ...(messageId ? { messageId } : {}),
         });
       }
       // Der Inhalt dieses Ordners ist jetzt veraltet.

@@ -124,6 +124,16 @@ pub struct AttachmentDto {
      */
     pub ablage: String,
     pub created_at: DateTime<Utc>,
+    /// Ein Verweis auf ein fremdes Bild (nicht vom Besitzer eingestellt).
+    /// Dann hängt, was jemand sieht, von seinem eigenen Zugriff ab.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub verweis: bool,
+    /// Der Betrachter hat keinen Zugriff: keine Vorschau, kein Name.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub freigabe_fehlt: bool,
+    /// Für den Hinweis „nur für Mitglieder der Sammlung „X““.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sammlung_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

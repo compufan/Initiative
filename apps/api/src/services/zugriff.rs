@@ -151,95 +151,11 @@ pub async fn einmal_gebunden(pool: &PgPool, attachment_id: Uuid) -> AppResult<bo
  * * **Sticker** sind Medien wie andere und bekommen keinen Freibrief.
  */
 pub async fn anhang(pool: &PgPool, attachment_id: Uuid, user_id: Uuid) -> AppResult<Auskunft> {
-    if einmal_gebunden(pool, attachment_id).await? {
-        return Ok(Auskunft {
-            besitzer: None,
-            grund: Grund::Keins,
-        });
-    }
+    // Die Regel steht in SQL (`anhang_gruende`, Migration 0066), damit
+    // Listen (Medienübersicht, Export) sie in derselben Abfrage verwenden
+    // können, statt eine zweite Fassung zu pflegen.
     let zeile = sqlx::query_as::<_, GrundZeile>(
-        r#"
-select art, bezug from (
-  select 'besitz' as art, null::uuid as bezug, 0 as rang
-    from attachments a where a.id = $1 and a.uploader_id = $2
-  union all
-  select 'gespraech', m.conversation_id, 1
-    from attachments a
-    join messages m on m.id = a.message_id
-    join conversation_members cm on cm.conversation_id = m.conversation_id
-   where a.id = $1 and cm.user_id = $2
-     and (cm.sieht_ab is null or m.created_at >= cm.sieht_ab)
-  union all
-  select 'profilbild', null::uuid, 2
-    from users u where u.avatar_attachment_id = $1
-  union all
-  select 'gruppenbild', c.id, 3
-    from conversations c
-    join conversation_members cm on cm.conversation_id = c.id
-   where c.avatar_attachment_id = $1 and cm.user_id = $2
-  union all
-  -- Das Bild einer Gruppe mit gültigem Einladungslink zeigt die Vorschau des
-  -- Links (`modules::beitritt`) jeder angemeldeten Person, die den Link hat –
-  -- wie ein Profilbild. Inhalte gibt es erst nach dem Beitritt.
-  select 'gruppenbild_link', c.id, 3
-    from conversations c
-   where c.avatar_attachment_id = $1
-     and exists (select 1 from conversation_invites i
-                  where i.conversation_id = c.id and i.revoked_at is null
-                    and (i.expires_at is null or i.expires_at > now())
-                    and (i.max_uses is null or i.uses < i.max_uses))
-  union all
-  -- Bild ODER Tonspur: Ein Sticker hat seit Migration 0022 zwei Anhaenge, und
-  -- beide muessen denselben Weg gehen. Stuende hier nur `s.attachment_id`,
-  -- erschiene das Bild und der Ton lieferte 404 – und zwar NUR bei anderen,
-  -- weil beim Hochladenden schon der Zweig `besitz` greift. Ein Fehler, den
-  -- man beim Ausprobieren nie sieht.
-  select 'sticker_oeffentlich', null::uuid, 4
-    from stickers s join sticker_packs p on p.id = s.pack_id
-   where $1 in (s.attachment_id, s.ton_attachment_id) and p.is_public
-  union all
-  select 'sticker_eigenes', null::uuid, 5
-    from stickers s join sticker_packs p on p.id = s.pack_id
-   where $1 in (s.attachment_id, s.ton_attachment_id) and p.owner_id = $2
-  union all
-  select 'sticker_gespraech', m.conversation_id, 6
-    from stickers s
-    join messages m on m.metadata ->> 'stickerId' = s.id::text
-    join conversation_members cm on cm.conversation_id = m.conversation_id
-   where $1 in (s.attachment_id, s.ton_attachment_id) and cm.user_id = $2
-     and (cm.sieht_ab is null or m.created_at >= cm.sieht_ab)
-  union all
-  select 'sammlung', i.collection_id, 7
-    from collection_items i
-   where i.attachment_id = $1 and i.deleted_at is null
-     and i.collection_id in (select sichtbare_sammlungen($2))
-  union all
-  select 'einzelrecht', null::uuid, 8
-    from collection_items i
-    join collection_grants g on g.item_id = i.id
-   where i.attachment_id = $1 and i.deleted_at is null
-     and (
-       g.user_id = $2
-       or (g.conversation_id is not null and exists (
-             select 1 from conversation_members m
-              where m.conversation_id = g.conversation_id and m.user_id = $2))
-     )
-  union all
-  select 'termin', e.id, 9
-    from event_attachments ea
-    join calendar_events e on e.id = ea.event_id
-   where ea.attachment_id = $1
-     -- Nur wer eingeladen ist. Ein Chat, in dem der Termin als Karte steht,
-     -- verleiht keinen Zugang (`migrations/0023_einladen.sql`).
-     and (
-       e.created_by = $2
-       or exists (select 1 from event_attendees t
-                   where t.event_id = e.id and t.user_id = $2)
-     )
-) as gruende
-order by rang
-limit 1
-"#,
+        "select art, bezug from anhang_gruende($1, $2) order by rang limit 1",
     )
     .bind(attachment_id)
     .bind(user_id)
@@ -247,7 +163,7 @@ limit 1
     .await?;
 
     let besitzer: Option<Uuid> =
-        sqlx::query_scalar("select uploader_id from attachments where id = $1")
+        sqlx::query_scalar("select besitzer_id from attachments where id = $1")
             .bind(attachment_id)
             .fetch_optional(pool)
             .await?
@@ -257,6 +173,39 @@ limit 1
         besitzer,
         grund: zeile.map(zu_grund).unwrap_or(Grund::Keins),
     })
+}
+
+/// Wem gehört dieses Bild (über alle Fassungen hinweg)?
+pub async fn besitzer(pool: &PgPool, attachment_id: Uuid) -> AppResult<Option<Uuid>> {
+    Ok(
+        sqlx::query_scalar("select besitzer_id from attachments where id = $1")
+            .bind(attachment_id)
+            .fetch_optional(pool)
+            .await?
+            .flatten(),
+    )
+}
+
+/**
+ * Würde das Ablegen in dieser Sammlung den Kreis erweitern?
+ *
+ * Wahr, wenn mindestens eine Person, die die Sammlung sieht, das Bild heute
+ * NICHT sehen darf. Dann darf nur der Besitzer ablegen – sonst gäbe jemand ein
+ * fremdes Bild an Leute weiter, denen der Besitzer es nie gezeigt hat.
+ */
+pub async fn sammlung_erweitert(
+    pool: &PgPool,
+    attachment_id: Uuid,
+    collection_id: Uuid,
+) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "select exists (select 1 from wer_sieht_sammlung($2) p
+                         where not darf_anhang_sehen($1, p))",
+    )
+    .bind(attachment_id)
+    .bind(collection_id)
+    .fetch_one(pool)
+    .await?)
 }
 
 /// Eine Person im Kreis derer, die etwas sehen dürfen.
@@ -293,7 +242,7 @@ pub struct Kreis {
  */
 pub async fn wer_sieht_anhang(pool: &PgPool, attachment_id: Uuid) -> AppResult<Kreis> {
     let besitzer: Option<Uuid> =
-        sqlx::query_scalar("select uploader_id from attachments where id = $1")
+        sqlx::query_scalar("select besitzer_id from attachments where id = $1")
             .bind(attachment_id)
             .fetch_optional(pool)
             .await?
@@ -315,15 +264,20 @@ pub async fn wer_sieht_anhang(pool: &PgPool, attachment_id: Uuid) -> AppResult<K
 
     let zeilen = sqlx::query_as::<_, (Uuid, String, Option<Uuid>)>(
         r#"
+with familie as (
+  select f.id, f.message_id, f.gewaehrt from attachments f
+   where f.wurzel_id = (select wurzel_id from attachments where id = $1)
+)
 select person, art, bezug from (
-  select a.uploader_id as person, 'besitz' as art, null::uuid as bezug, 0 as rang
-    from attachments a where a.id = $1 and a.uploader_id is not null
+  select a.besitzer_id as person, 'besitz' as art, null::uuid as bezug, 0 as rang
+    from attachments a where a.id = $1 and a.besitzer_id is not null
   union all
   select cm.user_id, 'gespraech', m.conversation_id, 1
-    from attachments a
-    join messages m on m.id = a.message_id
+    from familie f
+    join messages m on m.id = f.message_id
     join conversation_members cm on cm.conversation_id = m.conversation_id
-   where a.id = $1
+   where f.gewaehrt
+     and (m.metadata ->> 'einmalAnsehen') is distinct from 'true'
      and (cm.sieht_ab is null or m.created_at >= cm.sieht_ab)
   union all
   select cm.user_id, 'gruppenbild', c.id, 3
@@ -343,20 +297,20 @@ select person, art, bezug from (
      and (cm.sieht_ab is null or m.created_at >= cm.sieht_ab)
   union all
   select p, 'sammlung', i.collection_id, 7
-    from collection_items i,
+    from familie f join collection_items i on i.attachment_id = f.id,
          lateral wer_sieht_sammlung(i.collection_id) as p
-   where i.attachment_id = $1 and i.deleted_at is null
+   where i.deleted_at is null
   union all
   select g.user_id, 'einzelrecht', null::uuid, 8
-    from collection_items i
+    from familie f join collection_items i on i.attachment_id = f.id
     join collection_grants g on g.item_id = i.id
-   where i.attachment_id = $1 and i.deleted_at is null and g.user_id is not null
+   where i.deleted_at is null and g.user_id is not null
   union all
   select m.user_id, 'einzelrecht', null::uuid, 8
-    from collection_items i
+    from familie f join collection_items i on i.attachment_id = f.id
     join collection_grants g on g.item_id = i.id
     join conversation_members m on m.conversation_id = g.conversation_id
-   where i.attachment_id = $1 and i.deleted_at is null and g.conversation_id is not null
+   where i.deleted_at is null and g.conversation_id is not null
   union all
   select e.created_by, 'termin', e.id, 9
     from event_attachments ea join calendar_events e on e.id = ea.event_id
