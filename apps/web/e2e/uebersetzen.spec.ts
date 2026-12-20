@@ -144,6 +144,12 @@ test('Gerät zuerst, Server nur für Irisch; Sprachpakete verwalten', async ({ p
   const irisch = page.locator('.msg-row').filter({ hasText: 'Dia duit' }).last();
   await irisch.getByRole('button', { name: 'Nachrichtenoptionen' }).click();
   await page.getByRole('button', { name: 'Übersetzen' }).click();
+  // Erst die Wahl: von (automatisch) nach (zuletzt gewählt), und der Weg.
+  const wahl = page.getByTestId('uebersetzen-wahl');
+  await expect(wahl.getByLabel('Von')).toHaveValue('');
+  await expect(wahl.getByLabel('Nach')).toHaveValue('de');
+  await expect(wahl.getByText(/an euren eigenen Server/)).toBeVisible();
+  await wahl.getByRole('button', { name: 'Über den Server übersetzen' }).click();
   await expect(irisch.locator('.msg-uebersetzung-text')).toHaveText(
     '[ga>de] Dia duit, conas atá tú?',
   );
@@ -154,8 +160,13 @@ test('Gerät zuerst, Server nur für Irisch; Sprachpakete verwalten', async ({ p
   const englisch = page.locator('.msg-row').filter({ hasText: 'morning' }).last();
   await englisch.getByRole('button', { name: 'Nachrichtenoptionen' }).click();
   await page.getByRole('button', { name: 'Übersetzen' }).click();
-  await expect(englisch.getByText(/fehlt das Sprachpaket Deutsch/)).toBeVisible();
-  await englisch.getByRole('button', { name: 'Herunterladen und übersetzen' }).click();
+  await expect(page.getByLabel('Von').locator('option:checked')).toHaveText(
+    'Automatisch erkennen (Englisch)',
+  );
+  await expect(page.getByText(/fehlt auf diesem Gerät das Sprachpaket Deutsch/)).toBeVisible();
+  // Der Knopf ist die Bestätigung – erst jetzt wird geladen.
+  expect(zaehler.dateien).toBe(0);
+  await page.getByRole('button', { name: 'Sprachpaket laden und übersetzen' }).click();
   await expect(englisch.locator('.msg-uebersetzung-text')).toHaveText(
     '[en>de] Good morning, how are you? Thanks for the message.',
   );

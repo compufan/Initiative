@@ -17,12 +17,8 @@ import { useMyId } from '../../state/session.js';
 import { canModerate } from './helpers.js';
 import { toast } from '../../state/ui.js';
 import { weiterleitbar } from './WeiterleitenSheet.js';
-import {
-  nachrichtUebersetzen,
-  sprachenLaden,
-  uebersetzenMoeglich,
-  useUebersetzen,
-} from '../../lib/uebersetzen.js';
+import { UebersetzenWahlBlatt } from './UebersetzenWahl.js';
+import { sprachenLaden, uebersetzenMoeglich, useUebersetzen } from '../../lib/uebersetzen.js';
 
 /** Was einen übersetzbaren Text trägt – dieselben Arten wie beim Server. */
 const UEBERSETZBAR = ['text', 'image', 'video', 'file', 'audio'];
@@ -146,9 +142,7 @@ function Actions({
   const moderiert = !isLocal && canModerate(conversation, myId) && conversation?.type === 'group';
   // Für alle löschen: eigene binnen 48 Stunden, Admins einer Gruppe ohne Frist.
   const canDelete =
-    isLocal ||
-    moderiert ||
-    (isMine && fuerAlleLoeschenMoeglich(message.createdAt, false));
+    isLocal || moderiert || (isMine && fuerAlleLoeschenMoeglich(message.createdAt, false));
   const canCopy = Boolean(message.body?.trim());
   /*
    * Übersetzen nur, wenn es einen Weg gibt – Sprachpakete auf dem Gerät oder
@@ -168,12 +162,8 @@ function Actions({
     !message.deletedAt &&
     UEBERSETZBAR.includes(message.type);
 
-  function uebersetzen() {
-    onClose();
-    nachrichtUebersetzen(message.id, message.body ?? '').catch((fehler: unknown) => {
-      toast(fehler instanceof Error ? fehler.message : 'Übersetzen hat nicht geklappt', 'error');
-    });
-  }
+  // „Übersetzen“ fragt erst nach den Sprachen – im selben Blatt.
+  const [sprachWahl, setSprachWahl] = useState(false);
 
   // Was andere Bereiche der App an dieser Nachricht anbieten – etwa „Zur
   // Sammlung hinzufügen“. Der Messenger muss davon nichts wissen.
@@ -260,6 +250,16 @@ function Actions({
     }
   }
 
+  if (sprachWahl) {
+    return (
+      <UebersetzenWahlBlatt
+        message={message}
+        onFertig={onClose}
+        onZurueck={() => setSprachWahl(false)}
+      />
+    );
+  }
+
   return (
     <div className="stack">
       <div className="msg-reaction-picker">
@@ -324,7 +324,7 @@ function Actions({
           </button>
         )}
         {kannUebersetzen && (
-          <button type="button" className="list-row" onClick={uebersetzen}>
+          <button type="button" className="list-row" onClick={() => setSprachWahl(true)}>
             <span aria-hidden="true">🌐</span>
             <span>Übersetzen</span>
           </button>

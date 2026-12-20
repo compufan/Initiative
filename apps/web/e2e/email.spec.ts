@@ -70,7 +70,7 @@ test('Registrieren mit Code und E-Mail, bestätigen, Passwort vergessen', async 
   ).code;
 
   // Registrieren über die Oberfläche: Code, E-Mail, eigenes Passwort.
-  const email = `mail${suffix}@beispiel.de`;
+  let email = `mail${suffix}@beispiel.de`;
   await page.goto('/');
   await page.getByRole('button', { name: 'Noch kein Konto? Registrieren' }).click();
   await page.getByLabel('E-Mail-Adresse').fill(email);
@@ -99,6 +99,28 @@ test('Registrieren mit Code und E-Mail, bestätigen, Passwort vergessen', async 
   await expect(page.getByText(`Deine Adresse ${email} ist bestätigt.`)).toBeVisible();
   await page.getByRole('button', { name: 'Zur App' }).click();
   await expect(page.getByTestId('email-hinweis')).toHaveCount(0);
+
+  // Adresse in der App ändern: vom Profil direkt ins Formular, mit Passwort.
+  // Die alte bleibt, bis die neue bestätigt ist, und bekommt einen Hinweis.
+  const neu = `neu${suffix}@beispiel.de`;
+  await page.goto('/profil');
+  await page.getByRole('button', { name: /E-Mail-Adresse ändern/ }).click();
+  await page.getByLabel('Neue Adresse').fill(neu);
+  await page.getByLabel('Dein Passwort').fill('altespasswort');
+  await page.locator('#email-aendern').getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByText(`Neue Adresse ${neu} wartet auf Bestätigung.`)).toBeVisible();
+  await expect(page.getByTestId('email-zustand')).toContainText(email);
+  await expect
+    .poll(async () => {
+      const antwort = await http.get(`${API}/test/mails?an=${encodeURIComponent(email)}`);
+      const mails = (await antwort.json()) as SenkenMail[];
+      return mails.some((m) => m.vorlage === 'adresse_aendern_hinweis');
+    })
+    .toBe(true);
+  await page.goto(await letzterLink(http, neu, 'bestaetigen'));
+  await expect(page.getByText(`Deine Adresse ${neu} ist bestätigt.`)).toBeVisible();
+  await page.getByRole('button', { name: 'Zur App' }).click();
+  email = neu;
 
   // Abmelden: frischer Zustand, dann „Passwort vergessen?“.
   await page.evaluate(() => localStorage.clear());

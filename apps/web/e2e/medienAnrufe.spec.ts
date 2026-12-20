@@ -263,17 +263,24 @@ test('Sprachnachricht: gedrückt halten, spielt nach dem Chatwechsel weiter', as
   const box = (await mikro.boundingBox())!;
   await annaSeite.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await annaSeite.mouse.down();
-  await expect(annaSeite.getByText('‹ Zum Abbrechen wischen')).toBeVisible({ timeout: 10_000 });
+  await expect(annaSeite.getByText('Zum Abbrechen nach rechts wischen ›')).toBeVisible({
+    timeout: 10_000,
+  });
   await annaSeite.waitForTimeout(3000);
   await annaSeite.mouse.up();
   await expect(annaSeite.locator('.media-bubble-audio')).toHaveCount(1, { timeout: 30_000 });
 
-  // Wischen nach links bricht ab – es kommt keine zweite.
+  // Wischen nach rechts bricht ab – bis zum Rand reicht der Platz, es kommt
+  // keine zweite.
+  const rand = annaSeite.viewportSize()!.width - 1;
   await annaSeite.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await annaSeite.mouse.down();
-  await expect(annaSeite.getByText('‹ Zum Abbrechen wischen')).toBeVisible({ timeout: 10_000 });
+  await expect(annaSeite.getByText('Zum Abbrechen nach rechts wischen ›')).toBeVisible({
+    timeout: 10_000,
+  });
   await annaSeite.waitForTimeout(800);
-  await annaSeite.mouse.move(box.x - 150, box.y + box.height / 2, { steps: 8 });
+  await annaSeite.mouse.move(rand, box.y + box.height / 2, { steps: 8 });
+  await expect(annaSeite.getByText('Aufnahme verworfen')).toBeVisible();
   await annaSeite.mouse.up();
   await annaSeite.waitForTimeout(1000);
   await expect(annaSeite.locator('.media-bubble-audio')).toHaveCount(1);

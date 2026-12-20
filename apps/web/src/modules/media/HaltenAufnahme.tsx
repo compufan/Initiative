@@ -26,7 +26,7 @@ type Zustand = 'ruhe' | 'startet' | 'haelt' | 'gesperrt' | 'sendet';
  * Das Mikrofon in der Eingabezeile: gedrückt halten nimmt auf.
  *
  * * Loslassen sendet.
- * * Nach links wischen bricht ab.
+ * * Nach rechts wischen bricht ab (siehe `haltenGeste.ts`).
  * * Nach oben wischen sperrt – die Aufnahme läuft ohne Finger weiter, mit
  *   „Senden“ und „Verwerfen“.
  * * Ein kurzer Tipp, die Eingabetaste oder die Leertaste öffnen das
@@ -38,7 +38,7 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
   const [dauer, setDauer] = useState(0);
   const [versatz, setVersatz] = useState(0);
   const aufnahme = useRef<TonAufnahme | null>(null);
-  const start = useRef<{ x: number; y: number; zeit: number } | null>(null);
+  const start = useRef<{ x: number; y: number; zeit: number; raum: number } | null>(null);
   const klickSchlucken = useRef(false);
   const zustandRef = useRef<Zustand>('ruhe');
   const lebt = useRef(true);
@@ -149,7 +149,9 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
     if (ereignis.button !== 0 || zustandRef.current !== 'ruhe') return;
     if (!supportsRecorder() || !supportsCapture()) return;
     ereignis.currentTarget.setPointerCapture?.(ereignis.pointerId);
-    start.current = { x: ereignis.clientX, y: ereignis.clientY, zeit: Date.now() };
+    // Platz bis zum rechten Rand – danach richtet sich die Abbruchschwelle.
+    const raum = (document.documentElement.clientWidth || window.innerWidth) - ereignis.clientX;
+    start.current = { x: ereignis.clientX, y: ereignis.clientY, zeit: Date.now(), raum };
     // Wer schon hält, hat die Geste gefunden.
     if (hinweisOffen) hinweisErledigt();
     setzen('startet');
@@ -173,8 +175,8 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
     if (zustandRef.current !== 'haelt' || !start.current) return;
     const dx = ereignis.clientX - start.current.x;
     const dy = ereignis.clientY - start.current.y;
-    setVersatz(Math.min(0, dx));
-    const lage = haltenLage(dx, dy);
+    setVersatz(Math.max(0, dx));
+    const lage = haltenLage(dx, dy, start.current.raum);
     if (lage === 'abbrechen') {
       klickSchlucken.current = true;
       verwerfen();
@@ -205,7 +207,7 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
     void senden();
   }
 
-  const anteil = abbruchFortschritt(versatz);
+  const anteil = abbruchFortschritt(versatz, start.current?.raum);
 
   return (
     <>
@@ -235,7 +237,7 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
       {hinweisOffen && zustand === 'ruhe' && (
         <Ersthinweis
           anker={knopf}
-          text="Mikrofon gedrückt halten zum Aufnehmen, loslassen sendet. Nach links wischen bricht ab, nach oben sperrt. Kurz tippen öffnet das Aufnahmeblatt."
+          text="Mikrofon gedrückt halten zum Aufnehmen, loslassen sendet. Nach rechts wischen bricht ab, nach oben sperrt. Kurz tippen öffnet das Aufnahmeblatt."
           onSchliessen={hinweisErledigt}
         />
       )}
@@ -254,7 +256,7 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
                   className="media-halten-hinweis"
                   style={{ transform: `translateX(${versatz}px)`, opacity: 1 - anteil * 0.7 }}
                 >
-                  ‹ Zum Abbrechen wischen
+                  Zum Abbrechen nach rechts wischen ›
                 </span>
                 <span className="media-halten-schloss" aria-hidden="true">
                   🔒

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useLocation } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
@@ -14,7 +15,9 @@ import { BotMailSchalter } from '../bots/BotMailSchalter.js';
 export function EmailCard() {
   const user = useSession((state) => state.user);
   const setUser = useSession((state) => state.setUser);
-  const [offen, setOffen] = useState(false);
+  // `#email-aendern` (aus dem Profil) öffnet gleich das Formular.
+  const { hash } = useLocation();
+  const [offen, setOffen] = useState(hash === '#email-aendern');
   const [adresse, setAdresse] = useState('');
   const [passwort, setPasswort] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,7 +36,12 @@ export function EmailCard() {
       setOffen(false);
       setAdresse('');
       setPasswort('');
-      toast('Wir haben dir einen Bestätigungslink geschickt.', 'success');
+      toast(
+        bestaetigt
+          ? 'Bestätigungslink an die neue Adresse ist unterwegs. Bis du ihn öffnest, gilt die bisherige.'
+          : 'Wir haben dir einen Bestätigungslink geschickt.',
+        'success',
+      );
     } catch (fehler) {
       toast(errorMessage(fehler, 'Adresse konnte nicht gespeichert werden'), 'error');
     } finally {
@@ -114,7 +122,7 @@ export function EmailCard() {
         )}
       </div>
       {offen && (
-        <form className="stack" onSubmit={speichern}>
+        <form className="stack" id="email-aendern" onSubmit={speichern}>
           <div className="field">
             <label htmlFor="email-neu">{user.email ? 'Neue Adresse' : 'Adresse'}</label>
             <input
@@ -123,6 +131,7 @@ export function EmailCard() {
               type="email"
               autoComplete="email"
               required
+              autoFocus={hash === '#email-aendern'}
               value={adresse}
               onChange={(event) => setAdresse(event.target.value)}
             />

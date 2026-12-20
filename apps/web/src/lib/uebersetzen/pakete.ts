@@ -155,7 +155,17 @@ export function wegWaehlen(lage: WegLage): Weg {
   const ueberServer = server();
   if (ueberServer) return ueberServer;
   if (lage.quelle === null) {
-    return { art: 'keiner', grund: 'Die Sprache dieser Nachricht ist nicht erkannt.' };
+    return {
+      art: 'keiner',
+      grund: 'Die Sprache dieser Nachricht ist nicht erkannt. Wähle sie bitte aus.',
+    };
+  }
+  if (lage.serverSprachen.length === 0) {
+    return {
+      art: 'keiner',
+      grund:
+        'Für diese Sprachen gibt es kein Sprachpaket für das Gerät, und auf dem Server ist kein Übersetzungsdienst eingerichtet.',
+    };
   }
   return {
     art: 'keiner',

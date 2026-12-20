@@ -370,6 +370,33 @@ export function ProfileScreen() {
             ›
           </span>
         </button>
+        {/*
+          Die eigene Adresse ändern war nur tief in den Einstellungen zu
+          finden (Rückmeldung: „Man sollte die Mail direkt in der App ändern
+          können“). Die Zeile führt direkt ins offene Formular.
+        */}
+        <button
+          type="button"
+          className="list-row prf-menu-row"
+          onClick={() => navigate('/profil/einstellungen#email-aendern')}
+        >
+          <span className="prf-menu-icon" aria-hidden="true">
+            ✉️
+          </span>
+          <span className="prf-menu-text">
+            <strong>E-Mail-Adresse ändern</strong>
+            <span className="prf-hint">
+              {user.emailNeu
+                ? `${user.emailNeu} wartet auf Bestätigung`
+                : user.email
+                  ? `${user.email}${user.emailBestaetigt ? '' : ' (noch nicht bestätigt)'}`
+                  : 'Noch keine Adresse hinterlegt'}
+            </span>
+          </span>
+          <span className="prf-chevron" aria-hidden="true">
+            ›
+          </span>
+        </button>
         <button
           type="button"
           className="list-row prf-menu-row"
