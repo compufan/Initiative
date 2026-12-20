@@ -465,6 +465,105 @@ Startbildschirm legen und funktioniert auch ohne Netz weiter.
 - **Online-Status**: Ob ein Kontakt gerade online ist beziehungsweise wann er
   zuletzt gesehen wurde.
 
+## Bots
+
+Bots erledigen Wiederkehrendes im Chat – ohne Programmieren. Stufe 1 ist ein
+Baukasten aus „Wenn – dann“-Regeln wie bei Kurzbefehlen/IFTTT; ein
+Knoten-Editor (Stufe 2) folgt und benutzt dieselben Daten.
+
+**Wo:** Chat-Info → „🤖 Bots“. Alle Mitglieder sehen, welche Bots es gibt;
+einrichten, ändern, pausieren und löschen dürfen in Gruppen Besitzer und
+Admins, im Einzelchat beide. Höchstens zehn Bots je Chat.
+
+**Vorlagen** (zum Anklicken, danach im Assistenten anpassbar):
+
+| Vorlage | Was sie tut |
+| --- | --- |
+| Wiederkehrende Nachricht | z. B. jeden Montag 18:00 „Wer ist beim Training?“ |
+| Begrüßung neuer Mitglieder | Willkommen samt Gruppenregeln |
+| Abstimmung mit Ergebnis | legt regelmässig eine Umfrage an und sagt das Ergebnis an |
+| Geburtstage und Termine | gratuliert (Geburtstag im Profil), erinnert vor Terminen, meldet neue |
+| Würfeln, Wer zahlt?, Essen | `/würfeln`, `/wer-zahlt`, `/essen`, `/münze` |
+| Moderation | Schimpfwortfilter, eigene Wörter, langsamer Modus bei Spam |
+| Benachrichtigung von außen | Webhook: Spielstand, Wetter, „Server down“ |
+| Anmeldeliste | `/dabei`, `/raus`, `/liste` |
+| Fragebogen | fragt nacheinander und merkt sich die Antworten |
+| Ausgaben am Monatsende | wer hat wie viel bezahlt |
+| Nachricht bei Ereignissen | Ausgabe eingetragen, Spiel beendet, Mitglied geht |
+| Eigener Bot | leer anfangen |
+
+**Assistent „Wenn … / Und … / Dann …“:** Jede Regel steht oben als ein Satz
+(„Jeden Montag um 18:00 sendet der Bot: …“), die Felder darunter ändern ihn.
+„Probelauf“ zeigt, was der Bot schreiben würde, ohne zu senden.
+
+- **Wenn:** Befehl (`/name` mit Argumenten), Nachricht enthält (Wort, Anfang,
+  genau; `*` und `?` als Platzhalter – bewusst keine regulären Ausdrücke,
+  damit kein Muster den Server lahmlegt), Zeitplan (täglich, wöchentlich,
+  monatlich, einmalig, mit Zeitzone), Monatsende, Geburtstag, neues
+  Mitglied, Austritt, Termin angelegt, Termin naht, Umfrage beendet, Ausgabe
+  eingetragen, Spiel beendet, Spam (n Nachrichten in s Sekunden), Webhook.
+- **Und (optional):** Person ist/ist nicht Admin, Uhrzeitfenster, Wochentag,
+  Variable = Wert, Zufall %.
+- **Dann:** Nachricht senden, antworten, reagieren, Umfrage anlegen, Termin
+  anlegen, später erinnern, fragen und auf Antwort warten (mit Zeitlimit),
+  Wert merken, zählen, Anmeldeliste, würfeln, Zufallsauswahl (auch ein
+  zufälliges Mitglied), Ausgaben zusammenfassen, Nachricht markieren oder
+  ausblenden, langsamer Modus für eine Weile, Webhook aufrufen, verzweigen.
+- **Platzhalter:** `{name}`, `{datum}`, `{uhrzeit}`, `{wochentag}`, `{args}`,
+  `{ergebnis}`, `{liste}`, `{anzahl}`, `{zufall:a|b|c}`, `{wert:x}`,
+  `{webhook.feld}`, `{termin.titel}`, `{umfrage.ergebnis}`,
+  `{geburtstagskinder}` u. a. Was eingesetzt wird, wird nicht noch einmal
+  ausgewertet.
+
+**Wortfilter:** eigene Wörter oder Ausdrücke und eine kleine eingebaute
+Schimpfwortliste (Deutsch/Englisch, eigene Zusammenstellung). Je Eintrag:
+blockieren (wird nicht gesendet), ausblenden (Hinweis statt Text),
+markieren oder ersetzen (durch `***` oder ein Ersatzwort), ganze Wörter,
+Groß/Klein. Der Filter läuft vor dem Speichern in derselben Transaktion wie
+die Nachricht – ein ersetztes Wort steht nie in der Datenbank. Auch
+Bearbeiten läuft durch den Filter. Die Blase zeigt „bearbeitet durch
+Bot-Filter“.
+
+**Bot-Hinweis:** Jede Bot-Nachricht trägt „🤖 Bot: Name“ an der Blase und in
+der Mitteilung. Abschaltbar unter Einstellungen → Darstellung → „Bot-Nachrichten
+kennzeichnen“ (nur für die eigene Anzeige). Bot-Nachrichten haben keinen
+menschlichen Absender und erscheinen nie als eigene.
+
+**Webhook:** Jeder Bot hat eine geheime Adresse
+(`POST /api/v1/bot-webhook/{id}/{geheimnis}`, JSON-Objekt bis 16 KB,
+höchstens 30 Aufrufe je Minute). „Neu erzeugen“ macht die alte sofort
+ungültig.
+
+**Grenzen und Schutz:**
+
+- Bot-Nachrichten lösen keine Nachrichten-Auslöser aus – keine Kaskaden.
+- Je Lauf höchstens 30 Schritte und 5 Nachrichten, 15 Sekunden Laufzeit;
+  je Bot höchstens 20 Nachrichten in der Minute.
+- Nach 5 Fehlern in Folge hält der Bot an; der Grund steht in der Liste,
+  „Fortsetzen“ setzt zurück. Das Protokoll zeigt die letzten 50 Läufe.
+- Ein Bot schreibt nur, solange sein Ersteller selbst schreiben dürfte
+  (Mitglied, „Nur Admins senden“, Sperre im Einzelchat).
+- „Webhook aufrufen“ geht nur an Hosts, die der Betreiber in
+  `BOT_HTTP_FREIGABE` (durch Komma getrennt) einträgt – ohne Eintrag gar
+  nicht –, und auch dann durch den SSRF-Schutz der Link-Vorschau (keine
+  internen Adressen, keine Umleitungen, 5 s).
+- Zeitgesteuertes feuert genau einmal, auch mit mehreren Server-Instanzen;
+  Ansagen („Umfrage beendet“, „Termin naht“ …) ebenfalls genau einmal.
+  Termin, Umfrage beendet, Ausgabe und Spiel findet der Dienst durch
+  Nachsehen alle 20 Sekunden.
+- Regeln je Bot: 20, Aktionen je Regel: 15, Bedingungen: 5, Wortfilter: 200,
+  Texte: 2000 Zeichen.
+
+**Geburtstag im Profil:** freiwillig, nur Tag und Monat, sichtbar für
+Kontakte (wer einen Chat mit dir teilt).
+
+**Bekannte Grenzen:** Ein vom Bot angelegter Termin entsteht über das
+Kalender-Modul in dessen eigener Transaktion (wiederholbar über einen festen
+Schlüssel, aber nicht zusammen mit den übrigen Schritten der Regel). Die
+Umfrage eines Bots gehört dessen Ersteller (er kann sie schliessen).
+Wiederkehrende Termine (Serien) kennt „Termin naht“ nur mit ihrem ersten
+Vorkommen.
+
 ## Medien
 
 ### Kamera

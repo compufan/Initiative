@@ -206,6 +206,12 @@ Push-Mitteilung für etwas, das nicht festgeschrieben ist.
   Zeile, die Bytes über `storage_muell` (Auslöser in derselben Transaktion,
   Migration 0013/0020) – nie umgekehrt. Weitergeben sperrt das Original
   (`for share`), damit der Müll-Auslöser die geteilten Bytes nicht wegräumt.
+- **Bots** (`services::bots`): eine Regel, eine Transaktion – Nachrichten,
+  Umfrage samt Karte, Variablen, Protokoll und der Anspruch (Zeitplan
+  vorrücken per bedingtem Update, „schon angesagt“ per Primärschlüssel in
+  `bot_erledigt`) gelten zusammen; gemeldet wird nach dem Commit. Wortfilter
+  laufen in `nachricht_anlegen` vor dem Insert, in der Transaktion der
+  Nachricht. Bot-Nachrichten haben `sender_id = null` und `bot_id`.
 - **Auslagern/Rückholen** sind bewusst keine Transaktion, sondern eine
   Zustandsmaschine über zwei Speicher (`lokal → wandert → fern`, Löschen der
   alten Fassung zuletzt): bei Abbruch lieber doppelt als weg.

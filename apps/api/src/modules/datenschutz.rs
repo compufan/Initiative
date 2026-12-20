@@ -514,6 +514,9 @@ dass dein altes Passwort nicht mehr geht.</p>
     <td>Die Links prüfen; Zustellung, Wiederholung, Schutz vor Mail-Fluten</td>
     <td>Links bis zum Einlösen oder Ablauf und höchstens eine Woche danach; die
         Warteschlange 30 Tage nach dem Versand</td></tr>
+<tr><td>Geburtstag (nur Tag und Monat, freiwillig)</td>
+    <td>Damit Kontakte und Geburtstags-Bots daran denken</td>
+    <td>Bis du ihn entfernst oder dein Konto löschst</td></tr>
 <tr><td>Profilbild, „Über mich“, Farbe</td>
     <td>Damit man dich in der Liste wiedererkennt</td>
     <td>Bis du sie änderst oder dein Konto löschst</td></tr>
@@ -820,6 +823,30 @@ und Bildschirmfotos lassen sich im Web nicht verhindern.</p>
 Zeitzone deines Geräts, nur zur Anzeige), bis sie gesendet ist. Bis dahin siehst nur du
 sie.</p>
 
+<h2>Bots</h2>
+<p>Admins einer Gruppe (im Einzelchat beide) können Bots einrichten: Regeln, die
+Nachrichten schicken, Umfragen anlegen, Wörter filtern oder zählen. Ein Bot ist kein
+Konto und kein fremder Dienst – er läuft auf diesem Server, ohne fremden Code. Jede
+Nachricht eines Bots ist als solche gekennzeichnet; welche Bots ein Chat hat, sehen
+alle Mitglieder in der Chat-Info.</p>
+<p>Gespeichert werden die Regeln, was ein Bot sich merken soll (Zähler, Anmeldelisten
+mit Namen, Antworten auf seine Fragen) und ein Protokoll der letzten 50 Läufe. Ein
+Wortfilter prüft Nachrichten, bevor sie gespeichert werden; ersetzt er ein Wort, wird
+der ursprüngliche Text nie gespeichert. Mit dem Bot oder dem Chat wird alles gelöscht;
+Nachrichten des Bots bleiben im Verlauf wie andere auch. Rechtsgrundlage ist dieselbe
+wie für den Chat selbst (Art. 6 Abs. 1 lit. b DSGVO).</p>
+<p><strong>Webhooks:</strong> Ein Bot kann eine geheime Adresse haben, an die ein anderer
+Dienst Meldungen schickt (etwa einen Spielstand). Was dort ankommt, landet als
+Nachricht im Chat; der Absender-Dienst erfährt über den Chat nichts. Aufrufe eines Bots
+nach aussen gehen nur an Adressen, die der Betreiber ausdrücklich freigegeben hat –
+ohne Freigabe gar keine. Dabei erfährt das Ziel den Text der Meldung, den Namen des
+Bots und die Kennung des Chats, aber keine Namen von Mitgliedern, sofern die Regel sie
+nicht in den Text schreibt.</p>
+<p><strong>Geburtstag:</strong> Du kannst im Profil freiwillig Tag und Monat deines
+Geburtstags eintragen (kein Jahr). Sehen können ihn alle, mit denen du einen Chat
+teilst; ein Geburtstags-Bot in einer deiner Gruppen nennt dann an diesem Tag deinen
+Namen. Löschen kannst du ihn jederzeit im Profil.</p>
+
 <h2>Was auf deinem Gerät bleibt</h2>
 <p>Die App legt in deinem Browser ab: einen kurzlebigen Zugangstoken (im lokalen
 Speicher des Browsers), zwei Kekse – einen zum Verlängern der Anmeldung und einen für
@@ -1050,6 +1077,14 @@ mod tests {
         assert!(seite.contains("<h2>Nachrichten übersetzen</h2>"));
         assert!(seite.contains("auf unserem eigenen Server"));
         assert!(seite.contains("höchstens 24 Stunden im Arbeitsspeicher"));
+    }
+
+    #[test]
+    fn bots_webhooks_und_geburtstag_stehen_drin() {
+        let seite = datenschutz_seite(&lage());
+        assert!(seite.contains("<h2>Bots</h2>"));
+        assert!(seite.contains("Webhooks:"));
+        assert!(seite.contains("Geburtstag (nur Tag und Monat, freiwillig)"));
     }
 
     #[test]
