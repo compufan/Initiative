@@ -379,6 +379,26 @@ Startbildschirm legen und funktioniert auch ohne Netz weiter.
   Chats – das kostete Rechenzeit für Nachrichten, die niemand übersetzt
   haben will.
 
+### GIFs (GIPHY)
+
+- **GIF-Knopf** in der Eingabezeile neben dem Sticker (nur, wenn der Betreiber
+  `GIPHY_API_KEY` gesetzt hat): Blatt mit Suchfeld, beliebten GIFs als
+  Mauerwerk in zwei Spalten, Nachladen beim Scrollen, **„Powered by GIPHY“**
+  sichtbar. Tastatur: Tab durch die Kacheln, Enter sendet.
+- Gesendet wird eine Nachricht der Art `gif` mit `metadata.gif`
+  `{id, titel, breite, hoehe, quelle:'giphy', mp4, webp?, standbild?}`; der
+  Server nimmt nur Adressen auf GIPHYs Medien-Hosts an. Weiterleiten geht.
+- Im Verlauf ein stummes Schleifen-Video mit „GIPHY“-Marke; bei „Bewegung
+  reduzieren“ erst das Standbild, Abspielen auf Tippen.
+- **Datenschutz / Bedingungen:** GIPHY verbietet Proxys und Zwischenspeicher
+  (developers.giphy.com/docs/api: „Do not proxy requests to GIPHY, either API
+  calls or media URL loads“, „Do not cache API responses or media URLs“).
+  Deshalb fragt das **Gerät direkt** bei GIPHY, und GIPHY sieht die IP-Adresse.
+  **Einstellungen → Privatsphäre → „GIF-Suche anzeigen“** (Standard an)
+  schaltet das ab: kein GIF-Knopf, empfangene GIFs erst auf Tippen geladen.
+  Keine Analytics-Pings (nur empfohlen, nicht Pflicht). Altersfreigabe
+  `GIPHY_RATING`, Vorgabe `pg-13`.
+
 ### Standort und Kontakt teilen
 
 - **＋ → „Standort“**: Das Gerät bestimmt den Standort (mit Erlaubnis), die

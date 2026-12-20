@@ -389,6 +389,13 @@ pub struct Config {
     pub uebersetzen_url: String,
 }
 
+    /// GIPHY-Schlüssel (`GIPHY_API_KEY`), siehe `modules/gifs.rs`. Leer: Die
+    /// GIF-Suche ist aus. Der Schlüssel geht an angemeldete Geräte, denn GIPHY
+    /// verlangt, dass Suche und Medien direkt vom Gerät abgerufen werden.
+    pub giphy_api_key: String,
+    /// Höchste Altersfreigabe der Treffer (`GIPHY_RATING`: g, pg, pg-13, r).
+    /// Ohne Angabe liefert GIPHY alles – deshalb hier die Vorgabe `pg-13`.
+    pub giphy_rating: String,
 fn var(key: &str) -> Option<String> {
     match std::env::var(key) {
         Ok(value) if !value.trim().is_empty() => Some(value.trim().to_string()),
@@ -803,6 +810,16 @@ fn media_key_lesen(roh: &str) -> Result<[u8; 32], AppError> {
 }
 
 #[cfg(test)]
+            giphy_api_key: var_or("GIPHY_API_KEY", ""),
+            giphy_rating: {
+                let wert = var_or("GIPHY_RATING", "pg-13").to_lowercase();
+                // Ein Tippfehler soll nicht still „alles“ heissen.
+                if ["g", "pg", "pg-13", "r"].contains(&wert.as_str()) {
+                    wert
+                } else {
+                    "pg-13".to_string()
+                }
+            },
 mod media_key_tests {
     use super::media_key_lesen;
     use base64::engine::general_purpose::STANDARD;

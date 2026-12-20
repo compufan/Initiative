@@ -202,6 +202,8 @@ struct Lage {
     stun: Vec<String>,
     /// Ob ein eigenes LibreTranslate eingetragen ist (`UEBERSETZEN_URL`).
     uebersetzen: bool,
+    /// Ob ein GIPHY-Schlüssel eingetragen ist (`GIPHY_API_KEY`).
+    gifs: bool,
 }
 
 /// Nur der Rechnername einer `stun:`/`turn:`-Adresse – ohne Anmeldedaten,
@@ -247,6 +249,7 @@ async fn datenschutz(State(state): State<AppState>) -> Response {
         turn: !config.turn_urls.is_empty() && config.turn_secret.is_some(),
         stun,
         uebersetzen: !config.uebersetzen_url.is_empty(),
+        gifs: !config.giphy_api_key.is_empty(),
     };
     rahmen("Datenschutz", &datenschutz_seite(&lage))
 }
@@ -356,6 +359,32 @@ fn datenschutz_seite(lage: &Lage) -> String {
         )
     } else {
         String::new()
+    };
+    /*
+     * GIF-Suche nur beschreiben, wenn sie eingerichtet ist – und ehrlich:
+     * GIPHY verbietet Proxys (siehe `modules/gifs.rs`), also sieht GIPHY die
+     * Adresse des Geräts. Das muss hier stehen, nicht verschwiegen werden.
+     */
+    let gifs = if lage.gifs {
+        "<h2>GIF-Suche (GIPHY)</h2>\n<p>Die GIF-Suche nutzt den Dienst <strong>GIPHY</strong> \
+         (GIPHY, Inc., New York, USA – ein Unternehmen von Shutterstock). Öffnest du die \
+         GIF-Auswahl, fragt <strong>dein Gerät direkt</strong> bei GIPHY nach Trends und \
+         deinen Suchbegriffen und lädt die Vorschaubilder von dort. GIPHY erhält dabei deine \
+         IP-Adresse, die Suchbegriffe, die Art deines Browsers und unseren App-Schlüssel – \
+         über unseren Server leiten dürfen wir das nach den Bedingungen von GIPHY nicht. \
+         Die Daten gehen damit in die USA, ein Land ausserhalb der EU; es gilt die \
+         Datenschutzerklärung von GIPHY. Wir schicken GIPHY keine Namen, keine Konto-Kennung \
+         und keine Nutzungsstatistik (die freiwilligen „Analytics“-Meldungen senden wir \
+         nicht).</p>\n<p>Schickst du ein GIF, stehen in der Nachricht nur seine Kennung, \
+         der Titel, die Masse und die Adressen bei GIPHY; die Datei selbst legen wir nicht \
+         auf unserem Server ab. Wer das GIF im Chat sieht, lädt es ebenfalls direkt von \
+         GIPHY. Suchergebnisse speichert unser Server nicht.</p>\n<p>Abschalten: In den \
+         Einstellungen (Privatsphäre) unter „GIF-Suche anzeigen“. Dann zeigt die App keine \
+         GIF-Auswahl, und empfangene GIFs werden erst geladen, wenn du darauf tippst – vorher \
+         erfährt GIPHY nichts von dir. Rechtsgrundlage ist deine Einwilligung durch das \
+         Benutzen der Funktion (Art. 6 Abs. 1 lit. a DSGVO).</p>\n\n"
+    } else {
+        ""
     };
     let turn = if lage.turn {
         "Kommt keine direkte Verbindung zustande (etwa hinter strengen Firmen- oder \
@@ -709,7 +738,7 @@ Skripte und ohne Kekse. Das Vorschaubild legen wir verkleinert in unserem Speich
 Titel und Text stehen in deiner Nachricht. Wer sie öffnet, lädt nichts von der fremden
 Seite. Ohne die Einstellung erzeugt niemand eine Vorschau für deine Links.</p>
 
-{uebersetzen}<h2>Standort teilen</h2>
+{uebersetzen}{gifs}<h2>Standort teilen</h2>
 <p>Teilst du deinen Standort, bestimmt ihn dein Gerät (mit deiner Erlaubnis) und schickt
 Koordinaten und Genauigkeit in die Nachricht. Für die Adresse fragt unser Server den
 Suchdienst der Ortssuche mit einem auf etwa zehn Meter gerundeten Punkt. Eine Karte von
@@ -865,6 +894,7 @@ mod tests {
             turn: false,
             stun: Vec::new(),
             uebersetzen: false,
+            gifs: false,
         }
     }
 
@@ -934,6 +964,18 @@ mod tests {
         let seite = datenschutz_seite(&l);
         assert!(seite.contains("Betreiber dieser App stellt"));
         assert!(seite.contains("STUN-Dienst (turn.example.org)"));
+    }
+
+    #[test]
+    fn gifs_nur_wenn_eingerichtet_und_ehrlich() {
+        let mut l = lage();
+        assert!(!datenschutz_seite(&l).contains("GIPHY"));
+        l.gifs = true;
+        let seite = datenschutz_seite(&l);
+        assert!(seite.contains("<h2>GIF-Suche (GIPHY)</h2>"));
+        assert!(seite.contains("IP-Adresse"));
+        assert!(seite.contains("USA"));
+        assert!(seite.contains("GIF-Suche anzeigen"));
     }
 
     #[test]

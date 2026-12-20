@@ -1,5 +1,6 @@
-//! Übersetzen über ein selbst betriebenes LibreTranslate – gegen einen
-//! kleinen nachgeahmten Dienst auf einem freien lokalen Port.
+//! Übersetzen über den eigenen Übersetzer (Schnittstelle wie LibreTranslate)
+//! – gegen einen kleinen nachgeahmten Dienst auf einem freien lokalen Port –
+//! und die Modell-Auslieferung für den Geräte-Weg.
 //!
 //! Geprüft: nur Sichtbares (Mitglied, nicht geleert, nicht gelöscht, kein
 //! Einmal-Ansehen), Formatierungsmarken gehen nicht an den Dienst, der
@@ -27,19 +28,28 @@ use initiative_api::{app, MIGRATOR};
 struct Mitschrift {
     anfragen: AtomicUsize,
     texte: Mutex<Vec<String>>,
+    quellen: Mutex<Vec<String>>,
 }
 
-/// Startet den nachgeahmten LibreTranslate und liefert seine Adresse.
+/// Startet den nachgeahmten Übersetzer (Sprachen en, de, ga) und liefert
+/// seine Adresse.
 async fn nachgeahmter_dienst(mitschrift: Arc<Mitschrift>) -> String {
+    let sprachen = ["en", "de", "ga"].map(String::from).to_vec();
+    nachgeahmter_dienst_mit(mitschrift, sprachen).await
+}
+
+async fn nachgeahmter_dienst_mit(mitschrift: Arc<Mitschrift>, sprachen: Vec<String>) -> String {
     let fuer_uebersetzen = mitschrift.clone();
+    let liste: Vec<Value> = sprachen
+        .iter()
+        .map(|code| json!({ "code": code, "name": code, "targets": sprachen }))
+        .collect();
     let dienst = Router::new()
         .route(
             "/languages",
-            get(|| async {
-                axum::Json(json!([
-                    { "code": "en", "name": "English", "targets": ["de"] },
-                    { "code": "de", "name": "German", "targets": ["en"] },
-                ]))
+            get(move || {
+                let liste = liste.clone();
+                async move { axum::Json(Value::Array(liste)) }
             }),
         )
         .route(
@@ -51,20 +61,26 @@ async fn nachgeahmter_dienst(mitschrift: Arc<Mitschrift>) -> String {
                     let q = anfrage["q"].as_str().unwrap_or("").to_string();
                     mitschrift.texte.lock().unwrap().push(q.clone());
                     let ziel = anfrage["target"].as_str().unwrap_or("");
-                    if ziel == "xx" {
-                        return (
-                            axum::http::StatusCode::BAD_REQUEST,
-                            axum::Json(json!({ "error": "xx is not supported" })),
-                        );
+                    let quelle = anfrage["source"].as_str().unwrap_or("").to_string();
+                    mitschrift.quellen.lock().unwrap().push(quelle.clone());
+                    if quelle == "auto" {
+                        (
+                            axum::http::StatusCode::OK,
+                            axum::Json(json!({
+                                "translatedText": format!("[{ziel}] {q}"),
+                                "detectedLanguage": { "confidence": 90.0, "language": "en" },
+                            })),
+                        )
+                    } else {
+                        // Mit bekannter Ausgangssprache meldet der echte
+                        // Dienst keine erkannte Sprache.
+                        (
+                            axum::http::StatusCode::OK,
+                            axum::Json(
+                                json!({ "translatedText": format!("[{quelle}>{ziel}] {q}") }),
+                            ),
+                        )
                     }
-                    assert_eq!(anfrage["source"], "auto");
-                    (
-                        axum::http::StatusCode::OK,
-                        axum::Json(json!({
-                            "translatedText": format!("[{ziel}] {q}"),
-                            "detectedLanguage": { "confidence": 90.0, "language": "en" },
-                        })),
-                    )
                 }
             }),
         );
@@ -229,6 +245,7 @@ async fn uebersetzt_nur_sichtbares_mit_zwischenspeicher() {
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(liste["an"], true);
+    assert_eq!(liste["geraet"], true);
     assert_eq!(liste["sprachen"][0]["code"], "de", "sortiert: {liste}");
 
     // Formatierung geht nicht an den Dienst, der Spoiler bleibt verdeckt.
@@ -267,11 +284,47 @@ async fn uebersetzt_nur_sichtbares_mit_zwischenspeicher() {
     let (status, _) = p.uebersetzen(&fremd, &nachricht, "de").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
-    // Eine Sprache, die der Dienst nicht kann, und kein Code: 400.
-    let (status, _) = p.uebersetzen(&bodo, &nachricht, "xx").await;
+    // Eine Sprache, die der Dienst nicht anbietet, und kein Code: 400 –
+    // und zwar ohne den Dienst zu fragen (Server-Weg nur für Server-Sprachen).
+    let vorher = mitschrift.anfragen.load(Ordering::SeqCst);
+    let (status, _) = p.uebersetzen(&bodo, &nachricht, "fr").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, _) = p.uebersetzen(&bodo, &nachricht, "DEUTSCH").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = p
+        .call(
+            "POST",
+            &format!("/messages/{nachricht}/uebersetzen?ziel=de&quelle=fr"),
+            &bodo.token,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(mitschrift.anfragen.load(Ordering::SeqCst), vorher);
+
+    // Die vom Gerät erkannte Ausgangssprache geht als `source` mit
+    // (der Dienst erkennt Irisch nicht selbst).
+    let irisch = p.senden(&anna, &chat, "Dia duit").await;
+    let (status, antwort) = p
+        .call(
+            "POST",
+            &format!("/messages/{irisch}/uebersetzen?ziel=de&quelle=ga"),
+            &bodo.token,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{antwort}");
+    assert_eq!(antwort["text"], "[ga>de] Dia duit");
+    assert_eq!(antwort["quelle"], "ga");
+    assert_eq!(
+        mitschrift
+            .quellen
+            .lock()
+            .unwrap()
+            .last()
+            .map(String::as_str),
+        Some("ga")
+    );
 
     // Für sich geleert: weg, auch für die Übersetzung (Zwischenspeicher
     // eingeschlossen – die Sichtprüfung kommt vor ihm).
@@ -313,7 +366,11 @@ async fn uebersetzt_nur_sichtbares_mit_zwischenspeicher() {
 #[tokio::test(flavor = "multi_thread")]
 async fn bremse_je_konto() {
     let mitschrift = Arc::new(Mitschrift::default());
-    let dienst = nachgeahmter_dienst(mitschrift.clone()).await;
+    // Viele Zielsprachen, damit die Bremse greift und nicht die Sprachliste.
+    let codes: Vec<String> = (b'a'..=b'z')
+        .flat_map(|a| [format!("{}a", a as char), format!("{}b", a as char)])
+        .collect();
+    let dienst = nachgeahmter_dienst_mit(mitschrift.clone(), codes.clone()).await;
     let Some(p) = aufbauen("uebersetzen-bremse", dienst).await else {
         return;
     };
@@ -323,9 +380,6 @@ async fn bremse_je_konto() {
     let nachricht = p.senden(&anna, &chat, "Hello").await;
 
     // Jede Zielsprache ist eine neue Übersetzung; nach dem Vorrat ist Schluss.
-    let codes: Vec<String> = (b'a'..=b'z')
-        .flat_map(|a| [format!("{}a", a as char), format!("{}b", a as char)])
-        .collect();
     let mut gebremst = None;
     for (i, ziel) in codes.iter().enumerate() {
         let (status, _) = p.uebersetzen(&bodo, &nachricht, ziel).await;
@@ -338,7 +392,7 @@ async fn bremse_je_konto() {
     assert_eq!(gebremst, Some(30));
     // Ein anderes Konto ist davon nicht betroffen, und ein Treffer aus dem
     // Zwischenspeicher geht auch gebremst noch.
-    let (status, _) = p.uebersetzen(&anna, &nachricht, "zz").await;
+    let (status, _) = p.uebersetzen(&anna, &nachricht, "zb").await;
     assert_eq!(status, StatusCode::OK);
     let (status, _) = p.uebersetzen(&bodo, &nachricht, "aa").await;
     assert_eq!(status, StatusCode::OK);
@@ -358,7 +412,10 @@ async fn dienst_aus_ist_ein_klares_503() {
         .call("GET", "/uebersetzen/sprachen", &bodo.token, None)
         .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(liste, json!({ "an": false, "sprachen": [] }));
+    assert_eq!(
+        liste,
+        json!({ "an": false, "geraet": true, "sprachen": [] })
+    );
     let (status, antwort) = p.uebersetzen(&bodo, &nachricht, "de").await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert!(
@@ -385,7 +442,119 @@ async fn dienst_aus_ist_ein_klares_503() {
     let (_, liste) = p
         .call("GET", "/uebersetzen/sprachen", &bodo.token, None)
         .await;
-    assert_eq!(liste, json!({ "an": true, "sprachen": [] }));
+    assert_eq!(liste, json!({ "an": true, "geraet": true, "sprachen": [] }));
     let (status, _) = p.uebersetzen(&bodo, &nachricht, "de").await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+}
+
+/// Geräte-Weg: Katalog und Modelldateien. Mozillas CDN ist nachgeahmt – er
+/// liefert absichtlich falsche Bytes, die der Server verwerfen muss. Eine
+/// schon abgelegte Datei geht ohne Rückfrage beim CDN raus.
+#[tokio::test(flavor = "multi_thread")]
+async fn geraet_liefert_nur_gepruefte_modelle() {
+    let cdn_anfragen = Arc::new(AtomicUsize::new(0));
+    let zaehler = cdn_anfragen.clone();
+    let cdn = Router::new().fallback(move || {
+        let zaehler = zaehler.clone();
+        async move {
+            zaehler.fetch_add(1, Ordering::SeqCst);
+            "keine echte Modelldatei"
+        }
+    });
+    let lauscher = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let cdn_adresse = format!("http://{}", lauscher.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(lauscher, cdn).await.unwrap() });
+    let ablage = format!("./.data/uebersetzen-geraet-{}", Uuid::now_v7().simple());
+    std::env::set_var("UEBERSETZEN_GERAET_QUELLE", &cdn_adresse);
+    std::env::set_var("UEBERSETZEN_GERAET_DIR", &ablage);
+
+    let Some(p) = aufbauen("uebersetzen-geraet", String::new()).await else {
+        return;
+    };
+    let anna = p.konto("uga").await;
+    let (status, katalog) = p
+        .call("GET", "/uebersetzen/geraet/katalog", &anna.token, None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(katalog["an"], true);
+    let pakete = katalog["pakete"].as_array().unwrap();
+    let ende = pakete
+        .iter()
+        .find(|p| p["von"] == "en" && p["nach"] == "de")
+        .expect("en>de im Katalog");
+    let modell = ende["dateien"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["typ"] == "model")
+        .unwrap();
+    assert!(
+        modell.get("pfad").is_none(),
+        "CDN-Pfad geht nicht ans Gerät"
+    );
+    let sha = modell["sha256"].as_str().unwrap();
+    let groesse = modell["groesse"].as_u64().unwrap();
+
+    // Unbekannt: 404, ohne das CDN zu fragen.
+    let (status, _) = p
+        .call(
+            "GET",
+            &format!("/uebersetzen/geraet/datei/{}", "0".repeat(64)),
+            &anna.token,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(cdn_anfragen.load(Ordering::SeqCst), 0);
+
+    // Falsche Bytes vom CDN: verworfen, nichts bleibt liegen.
+    let (status, _) = p
+        .call(
+            "GET",
+            &format!("/uebersetzen/geraet/datei/{sha}"),
+            &anna.token,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert_eq!(cdn_anfragen.load(Ordering::SeqCst), 1);
+    assert!(!std::path::Path::new(&ablage).join(sha).exists());
+    assert!(!std::path::Path::new(&ablage)
+        .join(format!("{sha}.teil"))
+        .exists());
+
+    // Liegt die Datei schon (hier: Platzhalter in passender Grösse), geht sie
+    // ohne CDN raus, mit einer Kopfzeile, die das Gerät für immer behalten darf.
+    std::fs::create_dir_all(&ablage).unwrap();
+    std::fs::File::create(std::path::Path::new(&ablage).join(sha))
+        .unwrap()
+        .set_len(groesse)
+        .unwrap();
+    let antwort = p
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/v1/uebersetzen/geraet/datei/{sha}"))
+                .header("authorization", format!("Bearer {}", anna.token))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(antwort.status(), StatusCode::OK);
+    assert!(antwort.headers()["cache-control"]
+        .to_str()
+        .unwrap()
+        .contains("immutable"));
+    let bytes = antwort.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(bytes.len() as u64, groesse);
+    assert_eq!(cdn_anfragen.load(Ordering::SeqCst), 1);
+
+    // Ohne Anmeldung: nichts.
+    let (status, _) = p
+        .call("GET", "/uebersetzen/geraet/katalog", "kaputt", None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let _ = std::fs::remove_dir_all(&ablage);
 }

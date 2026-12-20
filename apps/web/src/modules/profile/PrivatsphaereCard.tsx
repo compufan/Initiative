@@ -12,6 +12,7 @@ import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { Toggle } from './Toggle.js';
 import { errorMessage, patchMe } from './helpers.js';
+import { gifEinstellungenLaden, gifsGewuenscht, useGifs } from '../gifs/giphy.js';
 
 const SICHT_TEXT: Record<Sichtbarkeit, string> = {
   alle: 'Alle',
@@ -72,6 +73,11 @@ function SichtWahl({
  */
 export function PrivatsphaereCard() {
   const user = useSession((state) => state.user);
+  // Den Schalter gibt es nur, wenn der Server GIPHY eingerichtet hat.
+  const gifsAmServer = useGifs((state) => state.einstellungen?.an === true);
+  useEffect(() => {
+    void gifEinstellungenLaden();
+  }, []);
   const p = privatsphaere(user?.settings);
   const [busy, setBusy] = useState(false);
   const [gesperrt, setGesperrt] = useState<UserDto[] | null>(null);
@@ -108,6 +114,18 @@ export function PrivatsphaereCard() {
     try {
       await patchMe({ settings: { linkVorschauen: an } });
       toast(an ? 'Link-Vorschauen an' : 'Link-Vorschauen aus', 'success');
+    } catch (error) {
+      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function gifsSetzen(an: boolean) {
+    setBusy(true);
+    try {
+      await patchMe({ settings: { modules: { gifs: { anzeigen: an } } } });
+      toast(an ? 'GIF-Suche an' : 'GIF-Suche aus', 'success');
     } catch (error) {
       toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
     } finally {
@@ -164,6 +182,15 @@ export function PrivatsphaereCard() {
         busy={busy}
         onChange={(an) => void linkVorschauenSetzen(an)}
       />
+      {gifsAmServer && (
+        <Toggle
+          label="GIF-Suche anzeigen"
+          description="GIFs kommen von GIPHY (USA). An: Dein Gerät fragt GIPHY direkt nach Suchbegriffen und lädt GIFs im Chat von dort – GIPHY sieht dabei deine IP-Adresse. Aus: keine GIF-Auswahl, und empfangene GIFs lädt die App erst, wenn du darauf tippst."
+          checked={gifsGewuenscht(user)}
+          busy={busy}
+          onChange={(an) => void gifsSetzen(an)}
+        />
+      )}
       <Toggle
         label="Tipp-Anzeige"
         description="Ob andere „schreibt …“ von dir sehen. Gegenseitig: aus heisst, du siehst es auch bei anderen nicht."

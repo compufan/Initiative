@@ -32,6 +32,7 @@ pub mod storage_check;
 pub mod stuecke;
 pub mod uebersetzen;
 pub mod users;
+pub mod gifs;
 
 use axum::Router;
 
@@ -56,6 +57,7 @@ pub fn router() -> Router<AppState> {
         .merge(uebersetzen::router())
         .merge(media::router())
         .merge(stuecke::router())
+        .merge(gifs::router())
         .merge(stickers::router())
         .merge(anhaenge::router())
         .merge(anrufe::router())

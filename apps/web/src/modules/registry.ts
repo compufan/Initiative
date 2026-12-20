@@ -3,6 +3,7 @@ import type { RouteObject } from 'react-router-dom';
 import messenger from './messenger/module.js';
 import media from './media/module.js';
 import stickers from './stickers/module.js';
+import gifs from './gifs/module.js';
 import files from './files/module.js';
 import fernseher from './fernseher/module.js';
 import calendar from './calendar/module.js';
@@ -35,6 +36,7 @@ export const appModules: AppModuleDefinition[] = [
   expenses,
   games,
   stickers,
+  gifs,
   polls,
   profile,
   player,

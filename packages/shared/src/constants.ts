@@ -29,6 +29,8 @@ export const MESSAGE_TYPES = [
   'location',
   /** Eine Kontaktkarte (`metadata.kontakt.userId`). */
   'contact',
+  /** Ein GIF von GIPHY (`metadata.gif`) – geladen direkt von GIPHY, siehe `modules/gifs.rs`. */
+  'gif',
 ] as const;
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 

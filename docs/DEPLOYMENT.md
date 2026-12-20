@@ -253,6 +253,13 @@ immer hinter einem NAT liegt – gehört ein TURN-Server dazu, siehe
 | ----------------- | -------- | --------- |
 | `UEBERSETZEN_URL` | leer     | Adresse eines **selbst betriebenen** LibreTranslate, z. B. `http://uebersetzer:5000` im Compose-Stapel. Leer: Übersetzen ist aus, die App zeigt die Aktion nicht. Bewusst keine Vorgabe auf einen öffentlichen Dienst. Siehe [Übersetzen: LibreTranslate](#übersetzen-libretranslate). |
 
+### GIF-Suche (GIPHY)
+
+| Variable        | Standard | Bedeutung |
+| --------------- | -------- | --------- |
+| `GIPHY_API_KEY` | leer     | API-Schlüssel von GIPHY. Leer: GIF-Suche aus, kein GIF-Knopf, kein Abschnitt in der Datenschutzerklärung. Siehe [GIF-Suche: GIPHY](#gif-suche-giphy). |
+| `GIPHY_RATING`  | `pg-13`  | Höchste Altersfreigabe der Treffer (`g`, `pg`, `pg-13`, `r`). Ein ungültiger Wert gilt als `pg-13` – ohne Angabe lieferte GIPHY alles. |
+
 ### Impressum und Datenschutzerklärung
 
 Beide Seiten werden vom Server gerendert und sind **ohne Anmeldung** unter
@@ -1399,6 +1406,38 @@ unverändert als eigenständigen Dienst und sprechen es nur über HTTP an; die
 MIT-lizenzierte App wird dadurch nicht zu einem abgeleiteten Werk, und
 solange niemand LibreTranslate selbst verändert, entstehen keine weiteren
 Pflichten.
+
+## GIF-Suche: GIPHY
+
+1. Auf <https://developers.giphy.com> ein Konto anlegen, **Create an App** →
+   **API** (nicht SDK) → Plattform **Web**, Name und Beschreibung der App
+   eintragen. Der angezeigte Schlüssel ist ein **Beta-Schlüssel**: höchstens
+   100 Anfragen je Stunde für die ganze Installation, 50 Treffer je Suche.
+2. `GIPHY_API_KEY=<Schlüssel>` (und optional `GIPHY_RATING`) in die `.env`,
+   dann `./deploy.sh <sha>`. Die App zeigt den GIF-Knopf neben dem Sticker.
+3. Reicht das Kontingent nicht (eine Suche tippt mehrere Seiten, jede Seite
+   ist eine Anfrage), im Dashboard bei der App **Upgrade to Production**
+   beantragen. GIPHY prüft die App (Bildschirmfotos mit sichtbarem
+   „Powered by GIPHY“) und meldet sich ggf. wegen der Bedingungen.
+
+**Was GIPHY verlangt** (developers.giphy.com/docs/api, Stand 12/2026) und wie
+die App es umsetzt:
+
+- *Kein Proxy, Anfragen vom Gerät:* Suche, Trends und Medien lädt das Gerät
+  direkt von `api.giphy.com` bzw. `media*.giphy.com`. Der Server gibt nur den
+  Schlüssel an angemeldete Geräte (`GET /api/v1/gifs/einstellungen`). Folge:
+  GIPHY sieht die IP-Adressen der Nutzer – die Datenschutzerklärung sagt das,
+  und jede Person kann die GIF-Suche abschalten (dann lädt die App auch
+  empfangene GIFs erst auf Tippen).
+- *Nichts zwischenspeichern, Adressen nicht ändern:* Der Server speichert
+  keine Suchergebnisse und keine GIF-Dateien; der Service Worker legt nur
+  Medien vom eigenen Server ab. In einer Nachricht stehen nur Kennung, Titel,
+  Masse und die unveränderten Adressen – und nur Adressen auf GIPHYs
+  Medien-Hosts (sonst 400).
+- *„Powered by GIPHY“* steht sichtbar in der Auswahl, „GIPHY“ an jeder Blase.
+- *Analytics-Pings* sind nur empfohlen – die App sendet keine.
+- Die CSP in `apps/web/Caddyfile` erlaubt dafür `connect-src
+  https://api.giphy.com` sowie `img-src`/`media-src https://*.giphy.com`.
 
 ## f) Nach dem Deploy
 

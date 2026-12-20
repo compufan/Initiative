@@ -81,6 +81,10 @@ function isMediaRequest(url: URL): boolean {
   // Auch `/bytes` und `/download`: Ohne die liesse sich eine Datei, die man
   // gerade offline vor Augen hat, weder bearbeiten noch speichern – der
   // Anker am Ende des Musters schloss beide bisher aus.
+  //
+  // Nur vom eigenen Server: GIFs von GIPHY liegen ebenfalls unter `/media/`
+  // (media1.giphy.com/media/…), und GIPHY verbietet, sie abzulegen.
+  if (url.origin !== self.location.origin) return false;
   return (
     /\/api\/v1\/media\/[0-9a-f-]{36}(\/(bytes|download))?$/.test(url.pathname) ||
     url.pathname.startsWith('/media/')

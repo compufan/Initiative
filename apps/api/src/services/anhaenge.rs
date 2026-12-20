@@ -466,6 +466,7 @@ fn nachrichtentext(zeile: &MessageRow) -> String {
         "sticker" => Some("Sticker"),
         "location" => Some("Standort"),
         "contact" => Some("Kontakt"),
+        "gif" => Some("GIF"),
         _ => None,
     };
     match (art, rumpf.is_empty()) {

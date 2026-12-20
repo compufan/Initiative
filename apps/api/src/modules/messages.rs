@@ -379,6 +379,7 @@ async fn send_message(
         "gameSessionId",
         "standort",
         "kontakt",
+        "gif",
     ]
     .iter()
     .any(|key| metadata.get(*key).is_some());
@@ -478,6 +479,9 @@ const CLIENT_METADATEN: &[&str] = &[
     "linkVorschau",
     "kontakt",
     "standort",
+    // Ein GIF von GIPHY: nur Kennung, Masse und Adressen auf GIPHYs Hosts –
+    // geprüft in `modules::gifs::gif_pruefen`.
+    "gif",
 ];
 
 pub(crate) fn client_metadaten_pruefen(typ: &str, metadata: &Value) -> AppResult<()> {
@@ -571,6 +575,14 @@ pub(crate) fn client_metadaten_pruefen(typ: &str, metadata: &Value) -> AppResult
         return Err(AppError::bad_request(
             "Ein Standort ist eine Nachricht der Art „location“ mit `standort`",
         ));
+    }
+    if (typ == "gif") != felder.contains_key("gif") {
+        return Err(AppError::bad_request(
+            "Ein GIF ist eine Nachricht der Art „gif“ mit `gif`",
+        ));
+    }
+    if let Some(gif) = felder.get("gif") {
+        crate::modules::gifs::gif_pruefen(gif).map_err(AppError::bad_request)?;
     }
     Ok(())
 }

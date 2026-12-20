@@ -50,6 +50,8 @@ export interface MessageMetadata {
   linkVorschau?: LinkVorschau;
   /** Kontaktkarte (Art `contact`): die geteilte Person. */
   kontakt?: { userId: string };
+  /** Ein GIF von GIPHY (Art `gif`). */
+  gif?: GifAngaben;
   /** Vom Server je Betrachter: das Profil der geteilten Person (oder null). */
   kontaktProfil?: KontaktProfil | null;
   /** Standort (Art `location`), einmalig oder live. */
@@ -172,6 +174,58 @@ export interface MessageSnippet {
   deletedAt: string | null;
 }
 
+/**
+ * Ein geteiltes GIF – nur, was zum Zeigen nötig ist.
+ *
+ * Die Adressen stehen so drin, wie GIPHY sie geliefert hat: Die Bedingungen
+ * verbieten, sie zu kürzen oder zu ändern, und Proxys ebenso – das Gerät lädt
+ * direkt von GIPHY (siehe `modules/gifs.rs` im Server). Der Server nimmt nur
+ * Adressen auf GIPHYs Medien-Hosts an.
+ */
+export interface GifAngaben {
+  id: string;
+  titel?: string | null;
+  breite: number;
+  hoehe: number;
+  quelle: 'giphy';
+  /** Schleifen-Video (stumm) – klein und überall abspielbar. */
+  mp4: string;
+  webp?: string | null;
+  /** Ein Standbild für „Bewegung reduzieren“. */
+  standbild?: string | null;
+}
+
+/** Medien-Hosts von GIPHY – dieselbe Regel wie `giphy_medien_url` im Server. */
+export function giphyMedienUrl(url: string): boolean {
+  if (url.length > 1024 || /\s/.test(url)) return false;
+  let adresse: URL;
+  try {
+    adresse = new URL(url);
+  } catch {
+    return false;
+  }
+  if (adresse.protocol !== 'https:' || adresse.username || adresse.password || adresse.port) {
+    return false;
+  }
+  if (/^media\d?\.giphy\.com$/.test(adresse.hostname)) return adresse.pathname.startsWith('/media/');
+  return adresse.hostname === 'i.giphy.com' && adresse.pathname.length > 1;
+}
+
+const giphyUrl = z.string().max(1024).refine(giphyMedienUrl, 'GIF-Adressen müssen auf GIPHY liegen');
+
+export const gifAngabenSchema: z.ZodType<GifAngaben> = z
+  .object({
+    id: z.string().regex(/^[A-Za-z0-9]{1,64}$/),
+    titel: z.string().max(200).nullable().optional(),
+    breite: z.number().int().min(1).max(4096),
+    hoehe: z.number().int().min(1).max(4096),
+    quelle: z.literal('giphy'),
+    mp4: giphyUrl,
+    webp: giphyUrl.nullable().optional(),
+    standbild: giphyUrl.nullable().optional(),
+  })
+  .strict();
+
 export const messageMetadataSchema: z.ZodType<MessageMetadata> = z.object({
   stickerId: z.string().uuid().optional(),
   pollId: z.string().uuid().optional(),
@@ -209,7 +263,7 @@ export const messageMetadataSchema: z.ZodType<MessageMetadata> = z.object({
  */
 export type ClientMessageMetadata = Pick<
   MessageMetadata,
-  'stickerId' | 'forwardedFrom' | 'module' | 'mentions' | 'mentionsAlle' | 'einmalAnsehen' | 'kontakt'
+  'stickerId' | 'forwardedFrom' | 'module' | 'mentions' | 'mentionsAlle' | 'einmalAnsehen' | 'kontakt' | 'gif'
 > & {
   linkVorschau?: Omit<LinkVorschau, 'bildUrl'>;
   standort?: Standort;
@@ -227,6 +281,7 @@ export const clientMessageMetadataSchema: z.ZodType<ClientMessageMetadata> = z
     mentionsAlle: z.literal(true).optional(),
     einmalAnsehen: z.literal(true).optional(),
     kontakt: z.object({ userId: z.string().uuid() }).strict().optional(),
+    gif: gifAngabenSchema.optional(),
     linkVorschau: z
       .object({
         url: z.string().url().max(2048),
@@ -277,7 +332,8 @@ export const sendMessageSchema = z
       (v.attachmentIds?.length ?? 0) > 0 ||
       v.metadata?.stickerId != null ||
       v.metadata?.standort != null ||
-      v.metadata?.kontakt != null,
+      v.metadata?.kontakt != null ||
+      v.metadata?.gif != null,
     { message: 'message needs a body, an attachment or a referenced entity' },
   );
 export type SendMessageInput = z.infer<typeof sendMessageSchema>;

@@ -92,7 +92,12 @@
 		# nachgemessen, alle drei heruntergeladen und durchgesehen. Der
 		# Steuerkanal zum Gerät läuft im Browser, nicht auf der Seite. Deshalb
 		# steht gstatic NICHT in `connect-src`.
-		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' wss:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+		#
+		# GIPHY (GIF-Suche): `api.giphy.com` für Suche/Trends, `*.giphy.com`
+		# für Bilder und Videos. GIPHY verbietet Proxys, das Gerät muss direkt
+		# laden (siehe `apps/api/src/modules/gifs.rs`). Ohne `GIPHY_API_KEY`
+		# fragt die App nie dort an.
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.giphy.com; media-src 'self' blob: https://*.giphy.com; font-src 'self'; connect-src 'self' wss: https://api.giphy.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
 
 		# Das Blatt für den Fernseher ist ein eigener Einstiegspunkt und keine
 		# Seite der App: In einem Fernseher steckt selten ein aktueller

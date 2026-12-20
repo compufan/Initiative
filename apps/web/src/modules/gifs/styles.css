@@ -1,0 +1,165 @@
+/* GIF-Auswahl und -Blase. Farben nur über die Tokens – Hell und Dunkel. */
+
+.gif-knopf span {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  border: 2px solid currentColor;
+  border-radius: 6px;
+  padding: 1px 4px;
+  line-height: 1;
+}
+
+.gif-auswahl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 50dvh;
+}
+
+.gif-kopf {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-1);
+  background: var(--bg-elevated);
+}
+
+/* Pflichthinweis „Powered by GIPHY“: gut lesbar, nicht versteckt. */
+.gif-powered {
+  margin: 0;
+  align-self: flex-end;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.gif-powered strong {
+  color: var(--text);
+  letter-spacing: 0.04em;
+}
+
+.gif-raster {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1);
+  align-items: start;
+}
+
+.gif-spalte {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.gif-kachel {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface-3);
+  cursor: pointer;
+}
+
+.gif-kachel img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gif-kachel:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.gif-kachel:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.gif-kachel-laeuft {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+.gif-ende {
+  display: flex;
+  justify-content: center;
+  min-height: 48px;
+  padding: var(--space-2) 0;
+}
+
+.gif-blase {
+  position: relative;
+  width: min(240px, 66vw);
+  max-height: 320px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface-3);
+}
+
+.gif-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gif-marke {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #fff;
+  background: rgb(0 0 0 / 55%);
+  pointer-events: none;
+}
+
+.gif-platzhalter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  border: 1px dashed var(--border);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.gif-abspielen {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(0 0 0 / 55%);
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.gif-fehlt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  text-align: center;
+}

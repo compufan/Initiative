@@ -40,7 +40,7 @@ use super::{alle_ausliefern_mit_ergebnis, nachricht_anlegen, NewMessage};
 
 /// Diese Arten lassen sich weiterleiten (siehe Modulkommentar).
 pub const WEITERLEITBAR: &[&str] = &[
-    "text", "image", "video", "audio", "file", "sticker", "rezept",
+    "text", "image", "video", "audio", "file", "sticker", "rezept", "gif",
 ];
 
 /// Höchstens so viele Ziele auf einmal – wie bei WhatsApp eine Handvoll, und
@@ -182,6 +182,10 @@ pub async fn weiterleiten(
     // `rezept`), gehört zum Inhalt und reist mit.
     if let Some(modul) = original.metadata.get("module") {
         metadata.insert("module".into(), modul.clone());
+    }
+    // Ein GIF ist nichts als diese Angaben (Adressen auf GIPHY, unverändert).
+    if let Some(gif) = original.metadata.get("gif") {
+        metadata.insert("gif".into(), gif.clone());
     }
     metadata.insert("weitergeleitet".into(), kennzeichen);
     let metadata = Value::Object(metadata);
