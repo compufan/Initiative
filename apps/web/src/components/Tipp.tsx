@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { tippLage, type TippLage } from './tippLage.js';
+import { tippFuer } from './tippZiel.js';
 
 /**
  * Tooltips, die auch auf einem Telefon ankommen.
@@ -21,6 +22,8 @@ import { tippLage, type TippLage } from './tippLage.js';
  * - **Finger**: 500 ms drücken. Bewegt sich der Finger, wird abgebrochen –
  *   sonst öffnete jedes Scrollen Blasen.
  * - **Maus**: Zeigen genügt, nach 400 ms.
+ * - `data-tipp-zeigen="…"` statt `data-tipp`: NUR Maus – für Elemente, deren
+ *   langes Drücken schon etwas tut (Senden-Menü, Mikrofon). Siehe tippZiel.ts.
  *
  * # Das Lesen darf nicht auslösen
  *
@@ -113,9 +116,10 @@ export function Tipp() {
       schlucken.current = false;
       abbrechen();
       if (event.pointerType === 'mouse') return;
-      const element = (event.target as Element | null)?.closest<HTMLElement>('[data-tipp]');
-      const text = element?.dataset.tipp;
-      if (!element || !text) return;
+      // `data-tipp-zeigen` bleibt hier aussen vor – siehe tippZiel.ts.
+      const treffer = tippFuer(event.target, 'finger');
+      if (!treffer) return;
+      const { element, text } = treffer;
       start.current = { x: event.clientX, y: event.clientY };
       ziel.current = element;
       uhr.current = window.setTimeout(() => {
@@ -136,13 +140,13 @@ export function Tipp() {
 
     const beiZeigen = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse') return;
-      const element = (event.target as Element | null)?.closest<HTMLElement>('[data-tipp]');
-      const text = element?.dataset.tipp;
-      if (!element || !text) {
+      const treffer = tippFuer(event.target, 'maus');
+      if (!treffer) {
         abbrechen();
         setSichtbar(null);
         return;
       }
+      const { element, text } = treffer;
       if (ziel.current === element) return;
       abbrechen();
       ziel.current = element;

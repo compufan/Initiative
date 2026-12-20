@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ChatOrdnerDto, ConversationDto } from '@initiative/shared';
+import { HalteErklaerung } from '../../components/Ersthinweis.js';
 import { Sheet } from '../../components/Sheet.js';
 import { api } from '../../lib/api.js';
 import { verwaltung } from '../../lib/verwaltungApi.js';
@@ -215,6 +216,12 @@ export function ChatAktionenSheet({
           </>
         ) : (
           <>
+            {/* WARUM: Das Blatt öffnet sich durch langes Drücken – wer das
+                aus Versehen tat, soll lesen können, wo er gelandet ist. */}
+            <HalteErklaerung>
+              Schnellaktionen für diesen Chat – geöffnet durch langes Drücken auf die Zeile (am
+              Computer: Rechtsklick). Wischen über die Zeile geht auch.
+            </HalteErklaerung>
             {!chat.archived && (
               <button
                 type="button"

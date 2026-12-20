@@ -839,6 +839,19 @@
   white-space: nowrap;
 }
 
+/* Die Erklärung gleich nach dem langen Drücken: klein, höchstens zwei Zeilen. */
+.msg-auswahl-erklaerung {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 400;
+  line-height: 1.2;
+  white-space: normal;
+}
+
 .msg-auswahl-knoepfe {
   display: flex;
   align-items: center;
@@ -897,6 +910,15 @@
   box-shadow: var(--shadow);
   z-index: 5;
   overflow: hidden;
+}
+
+/* Die Erklärung bestimmt die Breite nicht mit – sie bricht innerhalb der
+   Breite um, die die Menüpunkte vorgeben. */
+.msg-leise-menue .halte-erklaerung {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  padding-top: 10px;
 }
 
 /* ---------- Suche im Chat ---------- */

@@ -101,6 +101,7 @@ import {
   entwurfLoeschen,
   entwurfSichern,
 } from './entwurf.js';
+import { Ersthinweis, useEinmalHinweis } from '../../components/Ersthinweis.js';
 import './styles.css';
 
 type Werkzeug = 'zuschnitt' | 'ton' | 'bereich' | 'malen' | 'text';
@@ -925,6 +926,11 @@ export function BildEditor({
     );
   }, [doc]);
 
+  // „Vorher“ wirkt nur, solange man drückt – das errät niemand. Ein Tipp
+  // per Halten ginge nicht (das Halten IST die Bedienung), also ein Kärtchen
+  // beim ersten Mal, sobald es etwas zu vergleichen gibt.
+  const vorherKnopf = useRef<HTMLButtonElement | null>(null);
+  const [vorherHinweis, vorherHinweisErledigt] = useEinmalHinweis('bild-vorher-halten');
   const vergleichSetzen = useCallback((an: boolean) => {
     vergleichRef.current = an;
     setVergleich(an);
@@ -3156,10 +3162,15 @@ export function BildEditor({
         <button
           type="button"
           className={`btn btn-sm ${vergleich ? 'is-active' : ''}`}
+          ref={vorherKnopf}
           aria-label="Original zeigen, solange gedrückt"
+          data-tipp-zeigen="Gedrückt halten: Original zeigen"
           aria-pressed={vergleich}
           disabled={!doc || !hatBearbeitung}
-          onPointerDown={() => vergleichSetzen(true)}
+          onPointerDown={() => {
+            if (vorherHinweis) vorherHinweisErledigt();
+            vergleichSetzen(true);
+          }}
           onPointerUp={() => vergleichSetzen(false)}
           onPointerLeave={() => vergleichSetzen(false)}
           onPointerCancel={() => vergleichSetzen(false)}
@@ -3171,6 +3182,13 @@ export function BildEditor({
         >
           👁 Vorher
         </button>
+        {vorherHinweis && doc && hatBearbeitung && (
+          <Ersthinweis
+            anker={vorherKnopf}
+            text="„Vorher“ gedrückt halten zeigt das Original. Loslassen zeigt wieder deine Bearbeitung."
+            onSchliessen={vorherHinweisErledigt}
+          />
+        )}
         {/* Nur sichtbar, wenn herangezoomt ist – ein Knopf, der immer „1×“
             sagt, ist Zierrat. Antippen setzt zurück. */}
         {lupe.zoom > 1 && (
@@ -3252,6 +3270,7 @@ export function BildEditor({
                 value={doc?.neigung ?? 0}
                 onChange={(event) => neigenSetzen(Number(event.target.value))}
                 aria-label="Geraderichten – Bild um kleine Winkel drehen"
+                data-tipp-zeigen="Geraderichten – Bild um kleine Winkel drehen"
               />
               <output>{(doc?.neigung ?? 0).toFixed(1)}°</output>
             </label>

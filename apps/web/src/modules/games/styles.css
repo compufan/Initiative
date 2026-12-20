@@ -720,7 +720,9 @@
 /* Daumenfreundlich: Steuerkreuz auf der LINKEN, Neigen auf der RECHTEN Seite –
    überall gleich (Normalansicht, Vollbild, Hoch- und Querformat). Beide sitzen
    unten, wo die Daumen liegen. Tastatur: unverändert Pfeile und Leertaste. */
+/* Anker für das einmalige Kärtchen „Halten bewegt“ (absolut darüber). */
 .pressen-steuerung {
+  position: relative;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
@@ -1072,6 +1074,15 @@
    Kreuz ganz links, Neigen ganz rechts – je ein Daumen. */
 .pressen.is-vollbild .pressen-steuerung {
   max-width: none;
+}
+
+.pressen-ersthinweis {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 3;
+  width: max-content;
+  transform: translateX(-50%);
 }
 
 .pressen.is-vollbild .pressen-malus-text,

@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { HalteErklaerung } from '../../components/Ersthinweis.js';
 import {
   alleErwaehnt,
   erwaehnungEinfuegen,
@@ -624,7 +625,13 @@ export function Composer({
             className="msg-send"
             aria-label={bearbeiten ? 'Änderung speichern' : 'Senden'}
             aria-haspopup={bearbeiten ? undefined : 'menu'}
-            title={bearbeiten ? undefined : 'Lange drücken: ohne Ton oder später senden'}
+            // Nur Maus: Am Telefon gehört langes Drücken dem Menü unten; dort
+            // steht die Erklärung oben im Menü selbst.
+            data-tipp-zeigen={
+              bearbeiten
+                ? 'Änderung speichern'
+                : 'Senden · Lange drücken oder Rechtsklick: ohne Ton oder später senden'
+            }
             disabled={!canSend}
             onPointerDown={druckAnfang}
             onPointerUp={druckEnde}
@@ -646,7 +653,16 @@ export function Composer({
             {bearbeiten ? '✓' : '➤'}
           </button>
           {leiseMenue && (
-            <div className="msg-leise-menue" role="menu" aria-label="Senden-Optionen">
+            <div
+              className="msg-leise-menue"
+              role="menu"
+              aria-label="Senden-Optionen"
+              aria-describedby="senden-erklaerung"
+            >
+              <HalteErklaerung id="senden-erklaerung">
+                Ohne Ton: kommt ohne Benachrichtigungston an. Später senden: du wählst, wann die
+                Nachricht rausgeht.
+              </HalteErklaerung>
               <button
                 type="button"
                 role="menuitem"

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { ComposerKnopfProps } from '../types.js';
+import { Ersthinweis, useEinmalHinweis } from '../../components/Ersthinweis.js';
 import { waveformFromBlob } from '../../lib/upload.js';
 import { useChat } from '../../state/chat.js';
 import { toast } from '../../state/ui.js';
@@ -41,6 +42,10 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
   const klickSchlucken = useRef(false);
   const zustandRef = useRef<Zustand>('ruhe');
   const lebt = useRef(true);
+  const knopf = useRef<HTMLButtonElement | null>(null);
+  // Halten ist hier die Bedienung selbst – ein Tipp per Halten ginge nicht.
+  // Darum erklärt es ein Kärtchen beim ersten Mal (je Gerät).
+  const [hinweisOffen, hinweisErledigt] = useEinmalHinweis('mikrofon-halten');
 
   const setzen = (neu: Zustand) => {
     zustandRef.current = neu;
@@ -145,6 +150,8 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
     if (!supportsRecorder() || !supportsCapture()) return;
     ereignis.currentTarget.setPointerCapture?.(ereignis.pointerId);
     start.current = { x: ereignis.clientX, y: ereignis.clientY, zeit: Date.now() };
+    // Wer schon hält, hat die Geste gefunden.
+    if (hinweisOffen) hinweisErledigt();
     setzen('startet');
     try {
       const neu = await TonAufnahme.starten();
@@ -206,7 +213,8 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
         type="button"
         className={`icon-btn msg-composer-pinned media-halten${laeuft ? ' is-recording' : ''}`}
         aria-label="Sprachnachricht – gedrückt halten zum Aufnehmen, tippen für das Aufnahmeblatt"
-        title="Gedrückt halten: aufnehmen · Tippen: Aufnahmeblatt"
+        ref={knopf}
+        data-tipp-zeigen="Gedrückt halten: aufnehmen · Klicken: Aufnahmeblatt"
         onPointerDown={(ereignis) => void beginnen(ereignis)}
         onPointerMove={bewegen}
         onPointerUp={loslassen}
@@ -224,6 +232,13 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
       >
         <span aria-hidden="true">🎤</span>
       </button>
+      {hinweisOffen && zustand === 'ruhe' && (
+        <Ersthinweis
+          anker={knopf}
+          text="Mikrofon gedrückt halten zum Aufnehmen, loslassen sendet. Nach links wischen bricht ab, nach oben sperrt. Kurz tippen öffnet das Aufnahmeblatt."
+          onSchliessen={hinweisErledigt}
+        />
+      )}
       {(laeuft || zustand === 'sendet') &&
         createPortal(
           <div

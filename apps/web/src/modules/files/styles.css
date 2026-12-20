@@ -510,3 +510,11 @@
   background: var(--surface);
   border-radius: var(--radius);
 }
+
+/* Eigene Zeile unter den Knöpfen, damit diese nicht springen. */
+.fil-auswahl-erklaerung {
+  flex: 1 1 100%;
+  order: 9;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}

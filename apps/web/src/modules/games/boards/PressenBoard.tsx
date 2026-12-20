@@ -41,6 +41,7 @@ import {
 import { ergebnisAnzeige } from './pressenErgebnis.js';
 import { usePressenVollbild, vollbildWunschLesen } from './pressenVollbild.js';
 import { getruemmertMerken, getruemmertZaehler, usePressenLauf } from './pressenLauf.js';
+import { Ersthinweis, useEinmalHinweis } from '../../../components/Ersthinweis.js';
 
 /** Liest den Spielstand vorsichtig – ein unbekannter Stand wird zu einer leeren Runde. */
 function lesen(session: GameSessionDto): PressenAnsicht {
@@ -270,8 +271,12 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
     };
   }, [laeuft, druecke]);
 
+  // Halten bewegt bzw. neigt – ein Tipp per Halten ginge hier nicht. Ein
+  // Kärtchen erklärt es beim ersten Mal; der erste Druck zählt als gelernt.
+  const [steuerHinweis, steuerHinweisErledigt] = useEinmalHinweis('pressen-halten');
   const halten = (taste: Taste) => ({
     onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
+      if (steuerHinweis) steuerHinweisErledigt();
       e.preventDefault();
       e.currentTarget.setPointerCapture?.(e.pointerId);
       druecke(taste, true);
@@ -681,6 +686,15 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
 
       {mySeat != null && lauf.phase === 'laeuft' && (
         <div className="pressen-steuerung">
+          {/* Nicht im Vollbild: Dort ist die Steuerung Teil eines Rasters
+              (display: contents), ein schwebendes Kärtchen fände keinen Halt. */}
+          {steuerHinweis && !vollbild.aktiv && (
+            <Ersthinweis
+              klasse="pressen-ersthinweis"
+              text="Pfeile gedrückt halten bewegt das Glas, „Neigen“ halten neigt es. Loslassen hört auf."
+              onSchliessen={steuerHinweisErledigt}
+            />
+          )}
           <div className="pressen-kreuz" role="group" aria-label="Glas bewegen">
             <button
               type="button"
@@ -688,6 +702,7 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
               aria-label="Glas nach hinten, im Bild nach oben (Pfeiltaste hoch)"
               aria-pressed={gedrueckt.hoch}
               {...halten('hoch')}
+              data-tipp-zeigen="Halten: Glas nach hinten (Pfeil hoch)"
             >
               ▲
             </button>
@@ -697,6 +712,7 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
               aria-label="Glas nach links (Pfeiltaste links)"
               aria-pressed={gedrueckt.links}
               {...halten('links')}
+              data-tipp-zeigen="Halten: Glas nach links (Pfeil links)"
             >
               ◀
             </button>
@@ -706,6 +722,7 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
               aria-label="Glas nach rechts (Pfeiltaste rechts)"
               aria-pressed={gedrueckt.rechts}
               {...halten('rechts')}
+              data-tipp-zeigen="Halten: Glas nach rechts (Pfeil rechts)"
             >
               ▶
             </button>
@@ -715,6 +732,7 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
               aria-label="Glas nach vorn, im Bild nach unten (Pfeiltaste runter)"
               aria-pressed={gedrueckt.runter}
               {...halten('runter')}
+              data-tipp-zeigen="Halten: Glas nach vorn (Pfeil runter)"
             >
               ▼
             </button>
@@ -725,6 +743,7 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
             aria-label="Glas neigen – gedrückt halten (Leertaste)"
             aria-pressed={gedrueckt.neigen}
             {...halten('neigen')}
+            data-tipp-zeigen="Halten: Glas neigen (Leertaste)"
           >
             Neigen
           </button>

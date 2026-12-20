@@ -40,8 +40,31 @@ describe('Tipps und langes Drücken', () => {
       ['modules/messenger/MessageBubble.tsx', 'className="msg-col"'],
     ];
     for (const [datei, merkmal] of konflikte) {
-      expect(tagMit(quelle(datei), merkmal), `${datei}: ${merkmal}`).not.toContain('data-tipp');
+      expect(tagMit(quelle(datei), merkmal), `${datei}: ${merkmal}`).not.toMatch(/data-tipp=/);
     }
+  });
+
+  it('gibt Halten-Knöpfen einen Tipp nur fürs Zeigen mit der Maus', () => {
+    const nurZeigen: Array<[string, string]> = [
+      ['modules/messenger/Composer.tsx', 'className="msg-send"'],
+      ['modules/media/HaltenAufnahme.tsx', 'media-halten'],
+      ['modules/games/boards/PressenBoard.tsx', "{...halten('hoch')}"],
+      ['modules/games/boards/PressenBoard.tsx', "{...halten('neigen')}"],
+      ['modules/bild/BildEditor.tsx', 'aria-label="Original zeigen, solange gedrückt"'],
+    ];
+    for (const [datei, merkmal] of nurZeigen) {
+      const tag = tagMit(quelle(datei), merkmal);
+      expect(tag, `${datei}: ${merkmal}`).toContain('data-tipp-zeigen');
+      // Ein natives `title` daneben gäbe am Desktop zwei Blasen übereinander.
+      expect(tag, `${datei}: ${merkmal}`).not.toMatch(/\stitle=/);
+    }
+  });
+
+  it('erklärt Menüs, die langes Drücken öffnet', () => {
+    expect(quelle('modules/messenger/Composer.tsx')).toMatch(/<HalteErklaerung[^>]*>\s*Ohne Ton/);
+    expect(quelle('modules/messenger/ChatAktionenSheet.tsx')).toContain('<HalteErklaerung>');
+    expect(quelle('modules/messenger/AuswahlLeiste.tsx')).toContain('tippe weitere Nachrichten');
+    expect(quelle('modules/files/DateienScreen.tsx')).toContain('Tippe weitere Dateien');
   });
 
   it('erklärt reine Symbolknöpfe', () => {

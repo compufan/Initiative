@@ -815,6 +815,52 @@ canvas {
 }
 
 /*
+ * Einmaliger Hinweis zu einer Halten-Geste (Ersthinweis.tsx). Nur das ✕
+ * nimmt Zeiger an: Das Kärtchen darf nichts darunter verschlucken.
+ */
+.ersthinweis {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 8px 8px 8px 12px;
+  border-radius: 10px;
+  background: var(--tipp-grund, rgba(20, 22, 30, 0.96));
+  color: #fff;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  pointer-events: none;
+}
+
+.ersthinweis-schwebend {
+  position: fixed;
+  z-index: 9998;
+}
+
+.ersthinweis-zu {
+  flex: none;
+  min-width: 32px;
+  min-height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 14%);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* Die kurze Erklärung oben in einem Menü, das langes Drücken geöffnet hat. */
+.halte-erklaerung {
+  margin: 0;
+  padding: 4px 12px 8px;
+  color: var(--text-muted, inherit);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+/*
  * Nur für Vorlesehilfen sichtbar.
  *
  * Es gab so etwas bisher nur als `.media-visually-hidden` im Medienmodul –

@@ -102,6 +102,13 @@ export function AuswahlLeiste({
       </button>
       <span className="msg-auswahl-zahl" aria-live="polite">
         {anzahl === 1 ? '1 ausgewählt' : `${anzahl} ausgewählt`}
+        {/* WARUM nur bei einer: Gleich nach dem langen Drücken ist unklar,
+            was passiert ist; wer schon mehrere gewählt hat, weiss es. */}
+        {anzahl === 1 && (
+          <small className="msg-auswahl-erklaerung">
+            Auswahl: tippe weitere Nachrichten an, um sie dazuzunehmen.
+          </small>
+        )}
       </span>
       <span className="msg-auswahl-knoepfe">
         {eine && !eine.deletedAt && (

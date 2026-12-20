@@ -483,6 +483,12 @@ export function DateienScreen() {
           {auswahlAktiv && (
             <div className="fil-toolbar fil-auswahlleiste" role="status">
               <strong>{gewaehlt.length} ausgewählt</strong>
+              {/* Gleich nach dem langen Drücken: sagen, was die Auswahl ist. */}
+              {gewaehlt.length === 1 && (
+                <span className="fil-auswahl-erklaerung">
+                  Tippe weitere Dateien an, um sie dazuzunehmen.
+                </span>
+              )}
               <button
                 type="button"
                 className="btn btn-sm"
