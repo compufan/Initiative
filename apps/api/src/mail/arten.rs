@@ -247,6 +247,15 @@ pub async fn betrieb_melden(
             anzahl += 1;
         }
     }
+    if anzahl == 0 {
+        // Niemand erreichbar (kein Admin mit bestätigter Adresse): die Drossel
+        // nicht setzen, sonst verschluckt sie die nächste echte Meldung.
+        tracing::warn!(
+            schluessel,
+            "Betriebsmeldung: kein Admin mit bestätigter E-Mail-Adresse"
+        );
+        return Ok(0);
+    }
     tx.commit().await?;
     tracing::info!(schluessel, anzahl, "Betriebsmeldung an Admins eingereiht");
     Ok(anzahl)
