@@ -11,7 +11,7 @@
  * verglichen in höchstens Textlänge × Musterlänge Schritten (kein ReDoS).
  */
 import { z } from 'zod';
-import vorlagenRoh from './bots/vorlagen.json';
+import vorlagenRoh from './bots/vorlagen.json' with { type: 'json' };
 
 export const BOT_GRENZEN = {
   regeln: 20,
