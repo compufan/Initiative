@@ -21,6 +21,7 @@ pub mod media;
 pub mod messages;
 pub mod orte;
 pub mod passkeys;
+pub mod passwort_code;
 pub mod polls;
 pub mod push;
 pub mod sitzungen;
@@ -41,6 +42,7 @@ pub fn router() -> Router<AppState> {
         .merge(admin::router())
         .merge(storage_check::router())
         .merge(passkeys::router())
+        .merge(passwort_code::router())
         .merge(users::router())
         .merge(conversations::router())
         .merge(beitritt::router())

@@ -175,6 +175,7 @@ fn sitzung_mit(
         expires_in: state.config.access_token_ttl.as_secs() as i64,
         refresh_token: Some(refresh_token),
         user: to_self_user_dto(user, &state.config),
+        passwort_hinweis: None,
     }
 }
 
@@ -474,7 +475,9 @@ async fn login(
         .execute(&state.pool)
         .await;
 
-    let sitzung = issue_session(&state, &user, &kopf).await?;
+    let mut sitzung = issue_session(&state, &user, &kopf).await?;
+    sitzung.passwort_hinweis =
+        crate::modules::passwort_code::hinweis_abholen(&state.pool, user.id).await;
     Ok(ausliefern(&state.config, &kopf, user.id, sitzung))
 }
 

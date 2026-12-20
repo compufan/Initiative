@@ -228,6 +228,9 @@ struct MemberDto {
     is_admin: bool,
     last_seen_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
+    /// Ablauf eines offenen Passwort-Codes (siehe `passwort_code`).
+    #[sqlx(skip)]
+    passwort_code_bis: Option<DateTime<Utc>>,
 }
 
 async fn list_members(
@@ -241,6 +244,14 @@ async fn list_members(
     )
     .fetch_all(&state.pool)
     .await?;
+    let codes = crate::modules::passwort_code::offene_codes(&state.pool).await?;
+    let rows: Vec<MemberDto> = rows
+        .into_iter()
+        .map(|mut zeile| {
+            zeile.passwort_code_bis = codes.get(&zeile.id).copied();
+            zeile
+        })
+        .collect();
     Ok(Json(rows))
 }
 

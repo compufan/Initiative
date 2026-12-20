@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ApiError, API_BASE } from '../lib/api.js';
+import { ApiError, API_BASE, api } from '../lib/api.js';
 import { loginWithPasskey, passkeysUsable } from '../lib/passkeys.js';
 import { useSession } from '../state/session.js';
 
-type Mode = 'login' | 'register';
+/** `code`: Passwort vergessen – Einmal-Code vom Admin einlösen. */
+type Mode = 'login' | 'register' | 'code';
 
 /** Sign-in / sign-up. Deliberately minimal: username + password, no e-mail. */
 export function AuthScreen() {
@@ -12,6 +13,9 @@ export function AuthScreen() {
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
+  const [adminCode, setAdminCode] = useState('');
+  /** Nach dem Einlösen zurück zur Anmeldung, mit diesem Satz darüber. */
+  const [erfolg, setErfolg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -62,6 +66,16 @@ export function AuthScreen() {
     try {
       if (mode === 'login') {
         await login(username, password);
+      } else if (mode === 'code') {
+        await api.auth.passwortCodeEinloesen({
+          username: username.trim(),
+          code: adminCode,
+          newPassword: password,
+        });
+        setAdminCode('');
+        setPassword('');
+        setMode('login');
+        setErfolg('Neues Passwort gesetzt. Melde dich jetzt damit an.');
       } else {
         await register({
           username,
@@ -136,15 +150,33 @@ export function AuthScreen() {
             </div>
           )}
 
+          {mode === 'code' && (
+            <div className="field">
+              <label htmlFor="adminCode">Code vom Admin</label>
+              <input
+                id="adminCode"
+                className="input"
+                autoComplete="one-time-code"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                required
+                placeholder="XXXX-XXXX-XXXX"
+                value={adminCode}
+                onChange={(event) => setAdminCode(event.target.value)}
+              />
+            </div>
+          )}
+
           <div className="field">
-            <label htmlFor="password">Passwort</label>
+            <label htmlFor="password">{mode === 'code' ? 'Neues Passwort' : 'Passwort'}</label>
             <input
               id="password"
               className="input"
               type="password"
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               required
-              minLength={mode === 'register' ? 8 : undefined}
+              minLength={mode === 'login' ? undefined : 8}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
             />
@@ -162,6 +194,12 @@ export function AuthScreen() {
             </div>
           )}
 
+          {erfolg && mode === 'login' && (
+            <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }} role="status">
+              {erfolg}
+            </p>
+          )}
+
           {error && (
             <p style={{ color: 'var(--danger)', margin: 0, fontSize: '0.9rem' }} role="alert">
               {error}
@@ -169,7 +207,13 @@ export function AuthScreen() {
           )}
 
           <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
-            {busy ? '…' : mode === 'login' ? 'Anmelden' : 'Konto erstellen'}
+            {busy
+              ? '…'
+              : mode === 'login'
+                ? 'Anmelden'
+                : mode === 'code'
+                  ? 'Passwort neu setzen'
+                  : 'Konto erstellen'}
           </button>
         </form>
 
@@ -190,10 +234,30 @@ export function AuthScreen() {
           onClick={() => {
             setMode(mode === 'login' ? 'register' : 'login');
             setError(null);
+            setErfolg(null);
           }}
         >
           {mode === 'login' ? 'Noch kein Konto? Registrieren' : 'Schon registriert? Anmelden'}
         </button>
+
+        {mode === 'login' && (
+          /*
+            Ohne E-Mail gibt es keinen Rücksetz-Link. Der Weg zurück ins
+            Konto führt über einen Admin, der einen Einmal-Code ausstellt.
+          */
+          <button
+            type="button"
+            className="btn btn-ghost btn-block"
+            onClick={() => {
+              setMode('code');
+              setPassword('');
+              setError(null);
+              setErfolg(null);
+            }}
+          >
+            Passwort vergessen? Code vom Admin einlösen
+          </button>
+        )}
 
         {/*
           Impressum und Datenschutz gehören VOR die Anmeldung.

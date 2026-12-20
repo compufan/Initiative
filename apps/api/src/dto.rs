@@ -68,6 +68,10 @@ pub struct AuthSession {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refresh_token: Option<String>,
     pub user: SelfUserDto,
+    /// Wann das Passwort zuletzt über einen Admin-Code zurückgesetzt wurde –
+    /// nur bei der ersten Anmeldung danach (`passwort_code::hinweis_abholen`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub passwort_hinweis: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize)]

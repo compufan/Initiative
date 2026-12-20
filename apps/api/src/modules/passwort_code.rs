@@ -1,0 +1,310 @@
+//! Passwort zurücksetzen über einen Einmal-Code vom Admin.
+//!
+//! Es gibt keine E-Mail-Adresse und damit keinen Rücksetz-Link. Ein Admin
+//! erzeugt deshalb für ein Mitglied einen Code, sieht ihn genau einmal und
+//! gibt ihn persönlich weiter. Das Mitglied löst ihn am Anmeldebildschirm mit
+//! Benutzername und neuem Passwort ein. Der Admin erfährt das neue Passwort
+//! nie; die Datenbank kennt nur den Hash des Codes (Migration 0049).
+
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::routing::post;
+use axum::{Json, Router};
+use chrono::{DateTime, Duration, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::auth::password::{hash_password_async, random_bytes, sha256_hex};
+use crate::auth::{jwt::constant_time_eq, sitzungen, AdminUser};
+use crate::drossel::{regeln, Absender};
+use crate::error::{AppError, AppResult};
+use crate::state::AppState;
+use crate::validate::check_password;
+
+/// So lange gilt ein Code. Ein Tag reicht, um ihn persönlich weiterzugeben,
+/// und ist kurz genug, dass ein vergessener Code nicht ewig herumliegt.
+const GUELTIG_STUNDEN: i64 = 24;
+
+/// Ohne 0/O und 1/I: Der Code wird abgelesen und abgetippt. Genau 32 Zeichen,
+/// damit `byte % 32` jedes Zeichen gleich wahrscheinlich macht.
+const ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/admin/members/{id}/passwort-code",
+            post(erzeugen).delete(zurueckziehen),
+        )
+        .route("/auth/passwort-code", post(einloesen))
+}
+
+/// 12 Zeichen in drei Vierergruppen, z. B. `K7QX-M3ZA-9PTR` (60 Bit).
+fn neuer_code() -> String {
+    let zufall = random_bytes(12);
+    let mut code = String::with_capacity(14);
+    for (stelle, byte) in zufall.iter().enumerate() {
+        if stelle > 0 && stelle % 4 == 0 {
+            code.push('-');
+        }
+        code.push(ALPHABET[(*byte as usize) % 32] as char);
+    }
+    code
+}
+
+/// Gross, ohne Trenner und Leerzeichen – so wie er gehasht wurde. Wer `o`
+/// statt `0` tippt, landet ohnehin nicht im Alphabet; verwechselbare Zeichen
+/// gibt es dort nicht.
+fn normalisieren(eingabe: &str) -> String {
+    eingabe
+        .chars()
+        .filter(|zeichen| zeichen.is_ascii_alphanumeric())
+        .map(|zeichen| zeichen.to_ascii_uppercase())
+        .collect()
+}
+
+fn code_hash(code: &str) -> String {
+    sha256_hex(&format!("passwort-code:{}", normalisieren(code)))
+}
+
+async fn protokollieren<'e, E>(
+    executor: E,
+    user_id: Uuid,
+    admin_id: Option<Uuid>,
+    aktion: &str,
+) -> AppResult<()>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Postgres>,
+{
+    sqlx::query(
+        "insert into passwort_code_protokoll (id, user_id, admin_id, aktion) values ($1, $2, $3, $4)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(user_id)
+    .bind(admin_id)
+    .bind(aktion)
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ErzeugtDto {
+    /// Klartext – nur in dieser einen Antwort.
+    code: String,
+    gueltig_bis: DateTime<Utc>,
+}
+
+async fn erzeugen(
+    State(state): State<AppState>,
+    admin: AdminUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<ErzeugtDto>> {
+    // Ein übernommenes Admin-Konto soll nicht im Sekundentakt Codes für alle
+    // Mitglieder ausstellen können.
+    if !state.drossel.erlaubt(
+        &format!("pwcode:admin:{}", admin.id()),
+        regeln::PASSWORT_CODE_ERZEUGEN,
+    ) {
+        return Err(AppError::too_many(
+            "Zu viele Codes in kurzer Zeit. Warte einen Moment.",
+        ));
+    }
+    let code = neuer_code();
+    let gueltig_bis = Utc::now() + Duration::hours(GUELTIG_STUNDEN);
+
+    let mut tx = state.pool.begin().await?;
+    let gibt_es: bool = sqlx::query_scalar("select exists (select 1 from users where id = $1)")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if !gibt_es {
+        return Err(AppError::not_found("Konto nicht gefunden"));
+    }
+    // Ein Code je Konto: Der neue ersetzt den alten im selben Schritt.
+    sqlx::query(
+        "insert into passwort_codes (user_id, code_hash, erstellt_von, erstellt_at, gueltig_bis)
+         values ($1, $2, $3, now(), $4)
+         on conflict (user_id) do update
+           set code_hash = excluded.code_hash, erstellt_von = excluded.erstellt_von,
+               erstellt_at = now(), gueltig_bis = excluded.gueltig_bis",
+    )
+    .bind(id)
+    .bind(code_hash(&code))
+    .bind(admin.id())
+    .bind(gueltig_bis)
+    .execute(&mut *tx)
+    .await?;
+    protokollieren(&mut *tx, id, Some(admin.id()), "erzeugt").await?;
+    tx.commit().await?;
+
+    tracing::info!(by = %admin.id(), fuer = %id, "Passwort-Code erzeugt");
+    Ok(Json(ErzeugtDto { code, gueltig_bis }))
+}
+
+async fn zurueckziehen(
+    State(state): State<AppState>,
+    admin: AdminUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    let mut tx = state.pool.begin().await?;
+    let weg = sqlx::query("delete from passwort_codes where user_id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    if weg == 0 {
+        return Err(AppError::not_found("Für dieses Konto gibt es keinen Code."));
+    }
+    protokollieren(&mut *tx, id, Some(admin.id()), "zurueckgezogen").await?;
+    tx.commit().await?;
+    tracing::info!(by = %admin.id(), fuer = %id, "Passwort-Code zurückgezogen");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EinloesenInput {
+    username: String,
+    code: String,
+    new_password: String,
+}
+
+/// Immer derselbe Satz – ob es das Konto gibt, ob ein Code besteht, ob er
+/// abgelaufen ist, darf die Antwort nicht verraten.
+fn passt_nicht() -> AppError {
+    AppError::unauthorized("Benutzername oder Code stimmt nicht, oder der Code ist abgelaufen.")
+}
+
+async fn einloesen(
+    State(state): State<AppState>,
+    absender: Absender,
+    Json(input): Json<EinloesenInput>,
+) -> AppResult<StatusCode> {
+    let username = input.username.trim().to_lowercase();
+    // Zwei Zähler wie an der Anmeldung: viele Konten von einer Adresse, ein
+    // Konto von vielen Adressen.
+    let von = format!("pwcode:ip:{absender}");
+    let konto = format!("pwcode:konto:{username}");
+    if !state.drossel.erlaubt(&von, regeln::ANMELDEN_ADRESSE)
+        || !state.drossel.erlaubt(&konto, regeln::ANMELDEN)
+    {
+        return Err(AppError::too_many(
+            "Zu viele Versuche. Warte einen Moment und versuch es dann noch einmal.",
+        ));
+    }
+    // Vor dem Nachschlagen: verrät nichts über das Konto.
+    check_password(&input.new_password)?;
+
+    let gespeichert: Option<(Uuid, String)> = sqlx::query_as(
+        "select c.user_id, c.code_hash
+           from passwort_codes c join users u on u.id = c.user_id
+          where u.username = $1 and c.gueltig_bis > now()",
+    )
+    .bind(&username)
+    .fetch_optional(&state.pool)
+    .await?;
+    let vorgelegt = code_hash(&input.code);
+    let Some((user_id, hash)) =
+        gespeichert.filter(|(_, hash)| constant_time_eq(hash.as_bytes(), vorgelegt.as_bytes()))
+    else {
+        return Err(passt_nicht());
+    };
+
+    // Argon2 erst nach dem Treffer – sonst rechnete jeder Fehlversuch eine
+    // halbe Sekunde.
+    let password_hash = hash_password_async(input.new_password).await?;
+
+    let mut tx = state.pool.begin().await?;
+    // Der Code wird im selben Schritt verbraucht, in dem er geprüft wird: Zwei
+    // gleichzeitige Einlösungen setzen nicht beide ein Passwort.
+    let verbraucht = sqlx::query(
+        "delete from passwort_codes where user_id = $1 and code_hash = $2 and gueltig_bis > now()",
+    )
+    .bind(user_id)
+    .bind(&hash)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if verbraucht == 0 {
+        return Err(passt_nicht());
+    }
+    sqlx::query(
+        "update users set password_hash = $1, passwort_code_hinweis = now(), updated_at = now()
+          where id = $2",
+    )
+    .bind(password_hash)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    // Alle Geräte abmelden: Wer das alte Passwort kannte oder ein Gerät
+    // in der Hand hat, soll nach der Rücksetzung draussen sein.
+    let ketten: Vec<Uuid> = sqlx::query_scalar(
+        "delete from refresh_tokens where user_id = $1 returning coalesce(sitzung_id, id)",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    protokollieren(&mut *tx, user_id, None, "eingeloest").await?;
+    tx.commit().await?;
+
+    for kette in ketten {
+        sitzungen::beenden(kette);
+    }
+    state.drossel.zuruecksetzen(&konto);
+    tracing::info!(user = %user_id, "Passwort per Admin-Code zurückgesetzt");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Den Hinweis auf eine Rücksetzung per Admin-Code einmal abholen – die
+/// Anmeldung gibt ihn dem Konto mit und leert ihn im selben Schritt.
+pub(crate) async fn hinweis_abholen(pool: &sqlx::PgPool, user_id: Uuid) -> Option<DateTime<Utc>> {
+    sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
+        "with alt as (select passwort_code_hinweis as wann from users where id = $1 for update)
+         update users set passwort_code_hinweis = null
+           from alt
+          where users.id = $1 and alt.wann is not null
+         returning alt.wann",
+    )
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten()
+    .flatten()
+}
+
+/// Ablaufzeitpunkt eines offenen Codes je Konto – für die Mitgliederliste.
+pub(crate) async fn offene_codes(
+    pool: &sqlx::PgPool,
+) -> AppResult<std::collections::HashMap<Uuid, DateTime<Utc>>> {
+    let zeilen: Vec<(Uuid, DateTime<Utc>)> =
+        sqlx::query_as("select user_id, gueltig_bis from passwort_codes where gueltig_bis > now()")
+            .fetch_all(pool)
+            .await?;
+    Ok(zeilen.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn code_ist_eintippbar() {
+        for _ in 0..200 {
+            let code = neuer_code();
+            assert_eq!(code.len(), 14);
+            assert_eq!(code.matches('-').count(), 2);
+            for verwechselbar in ['0', 'O', '1', 'I'] {
+                assert!(!code.contains(verwechselbar), "{code}");
+            }
+        }
+        assert_ne!(neuer_code(), neuer_code());
+    }
+
+    #[test]
+    fn eingabe_wird_vereinheitlicht() {
+        assert_eq!(code_hash("k7qx m3za-9ptr"), code_hash("K7QX-M3ZA-9PTR"));
+        assert_ne!(code_hash("K7QX-M3ZA-9PTR"), code_hash("K7QX-M3ZA-9PTS"));
+    }
+}

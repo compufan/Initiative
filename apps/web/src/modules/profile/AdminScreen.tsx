@@ -80,6 +80,13 @@ export function AdminScreen() {
   const [maxUses, setMaxUses] = useState('1');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<AdminMemberDto | null>(null);
+  /** Passwort-Code: erst nachfragen, dann genau einmal zeigen. */
+  const [codeFrage, setCodeFrage] = useState<AdminMemberDto | null>(null);
+  const [neuerCode, setNeuerCode] = useState<{
+    name: string;
+    code: string;
+    gueltigBis: string;
+  } | null>(null);
   /** Der Einladungscode, dessen Rücknahme gerade zur Bestätigung steht. */
   const [ruecknahme, setRuecknahme] = useState<string | null>(null);
   const [storage, setStorage] = useState<StorageCheck | null>(null);
@@ -170,6 +177,43 @@ export function AdminScreen() {
     } finally {
       setBusy(false);
       setConfirm(null);
+    }
+  }
+
+  async function codeErzeugen(member: AdminMemberDto) {
+    setBusy(true);
+    try {
+      const antwort = await api.admin.passwortCode(member.id);
+      setNeuerCode({ name: member.displayName, ...antwort });
+      setMembers(
+        (current) =>
+          current?.map((item) =>
+            item.id === member.id ? { ...item, passwortCodeBis: antwort.gueltigBis } : item,
+          ) ?? null,
+      );
+    } catch (error) {
+      toast(errorMessage(error, 'Code konnte nicht erzeugt werden'), 'error');
+    } finally {
+      setBusy(false);
+      setCodeFrage(null);
+    }
+  }
+
+  async function codeZurueckziehen(member: AdminMemberDto) {
+    setBusy(true);
+    try {
+      await api.admin.passwortCodeZurueckziehen(member.id);
+      setMembers(
+        (current) =>
+          current?.map((item) =>
+            item.id === member.id ? { ...item, passwortCodeBis: null } : item,
+          ) ?? null,
+      );
+      toast('Code zurückgezogen', 'success');
+    } catch (error) {
+      toast(errorMessage(error, 'Zurückziehen fehlgeschlagen'), 'error');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -360,6 +404,26 @@ export function AdminScreen() {
         <h2 className="prf-block-title" id="adm-members-title">
           Mitglieder
         </h2>
+        {neuerCode && (
+          <div className="card stack" role="status" aria-live="polite">
+            <strong>Passwort-Code für {neuerCode.name}</strong>
+            <code
+              style={{ fontSize: '1.4rem', letterSpacing: '0.08em' }}
+              data-testid="passwort-code"
+            >
+              {neuerCode.code}
+            </code>
+            <span className="prf-hint">
+              Gib ihn persönlich weiter – er wird nur jetzt angezeigt. Gültig bis{' '}
+              {new Date(neuerCode.gueltigBis).toLocaleString('de-DE')}. Eingelöst wird er auf dem
+              Anmeldebildschirm unter „Passwort vergessen?“; danach sind alle Geräte des Kontos
+              abgemeldet.
+            </span>
+            <button type="button" className="btn" onClick={() => setNeuerCode(null)}>
+              Fertig
+            </button>
+          </div>
+        )}
         {members == null ? (
           <Spinner label="Mitglieder werden geladen …" />
         ) : (
@@ -373,7 +437,35 @@ export function AdminScreen() {
                     {member.isAdmin ? ' · Admin' : ''}
                     {member.id === myId ? ' · du' : ''}
                   </span>
+                  {member.passwortCodeBis && (
+                    <span className="prf-hint">
+                      Passwort-Code offen bis{' '}
+                      {new Date(member.passwortCodeBis).toLocaleString('de-DE')}
+                    </span>
+                  )}
                 </span>
+                {member.id !== myId &&
+                  (member.passwortCodeBis ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={busy}
+                      data-tipp="Der offene Passwort-Code lässt sich danach nicht mehr einlösen"
+                      onClick={() => void codeZurueckziehen(member)}
+                    >
+                      Code zurückziehen
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={busy}
+                      data-tipp="Einmal-Code, mit dem das Mitglied ein vergessenes Passwort selbst neu setzt"
+                      onClick={() => setCodeFrage(member)}
+                    >
+                      Passwort-Code
+                    </button>
+                  ))}
                 {member.id !== myId && (
                   <button
                     type="button"
@@ -399,6 +491,16 @@ export function AdminScreen() {
         busy={busy}
         onCancel={() => setRuecknahme(null)}
         onConfirm={() => ruecknahme && void revoke(ruecknahme)}
+      />
+
+      <ConfirmDialog
+        open={codeFrage != null}
+        title={`Passwort-Code für ${codeFrage?.displayName ?? ''}?`}
+        description="Mit dem Code setzt das Mitglied selbst ein neues Passwort – du erfährst es nicht. Gib ihn nur persönlich weiter und nur, wenn du sicher bist, wer ihn bekommt: Wer ihn hat, übernimmt das Konto. Er gilt 24 Stunden; ein neuer ersetzt den alten. Das Mitglied sieht bei der nächsten Anmeldung einen Hinweis."
+        confirmLabel="Code erzeugen"
+        busy={busy}
+        onCancel={() => setCodeFrage(null)}
+        onConfirm={() => codeFrage && void codeErzeugen(codeFrage)}
       />
 
       <ConfirmDialog

@@ -325,6 +325,10 @@ pub mod regeln {
     /// zu erraten.
     pub const PASSWORT: Regel = Regel::neu(10, Duration::from_secs(600));
 
+    /// Passwort-Codes erzeugen, je Admin: Ein übernommenes Admin-Konto soll
+    /// nicht in einem Zug für alle Mitglieder Codes ausstellen.
+    pub const PASSWORT_CODE_ERZEUGEN: Regel = Regel::neu(10, Duration::from_secs(3600));
+
     /// Einladungen ändern oder verschicken, gezählt **je Konto**: dreissig je
     /// Stunde.
     ///

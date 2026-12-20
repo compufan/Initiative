@@ -588,6 +588,9 @@ export const api = {
     }) => post<AuthSession>('/auth/register', body, { anonymous: true, sitzung: true }),
     login: (body: { username: string; password: string }) =>
       post<AuthSession>('/auth/login', body, { anonymous: true, sitzung: true }),
+    /** Passwort mit einem Admin-Code neu setzen (kein Login, alle Geräte abgemeldet). */
+    passwortCodeEinloesen: (body: { username: string; code: string; newPassword: string }) =>
+      post<void>('/auth/passwort-code', body, { anonymous: true }),
     /** Widerruft die Sitzung (Keks und ggf. alten Token) und vergisst sie lokal. */
     logout: () => abmelden(),
     me: () => get<SelfUserDto>('/auth/me'),
@@ -1226,6 +1229,10 @@ export const api = {
       del<{ revoked: boolean }>(`/admin/invites/${encodeURIComponent(code)}`),
     members: () => get<AdminMemberDto[]>('/admin/members'),
     removeMember: (id: string) => del<{ removed: boolean }>(`/admin/members/${id}`),
+    /** Einmal-Code zum Zurücksetzen des Passworts – Klartext nur in dieser Antwort. */
+    passwortCode: (id: string) =>
+      post<{ code: string; gueltigBis: string }>(`/admin/members/${id}/passwort-code`),
+    passwortCodeZurueckziehen: (id: string) => del<void>(`/admin/members/${id}/passwort-code`),
     storageCheck: () => get<StorageCheck>('/admin/storage-check'),
     /**
      * Probe der kalten Ablage (Storage Box): schreibt `mib` MiB, liest zurück,
@@ -1312,6 +1319,8 @@ export interface AdminMemberDto {
   isAdmin: boolean;
   lastSeenAt: string | null;
   createdAt: string;
+  /** Ablauf eines offenen Passwort-Codes. */
+  passwortCodeBis?: string | null;
 }
 
 export type Api = typeof api;

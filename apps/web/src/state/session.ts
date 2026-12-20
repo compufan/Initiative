@@ -4,6 +4,7 @@ import { ApiError, api, getTokens, onTokenChange, setTokens } from '../lib/api.j
 import { realtime, type ConnectionState } from '../lib/realtime.js';
 import { grenzenLaden, grenzenZuruecksetzen } from '../lib/uploadGrenzen.js';
 import { clearOfflineData, readMeta, writeMeta } from '../lib/db.js';
+import { toast } from './ui.js';
 
 export type SessionStatus = 'loading' | 'anonymous' | 'authenticated';
 
@@ -91,6 +92,16 @@ export const useSession = create<SessionState>((set, get) => ({
     void writeMeta(USER_CACHE_KEY, session.user);
     realtime.reconnect();
     void grenzenLaden(api.media.grenzen);
+    if (session.passwortHinweis) {
+      // WARUM: Hat jemand anderes den Code eingelöst, ist das der Moment, in
+      // dem der Kontoinhaber davon erfahren kann.
+      toast(
+        `Dein Passwort wurde über einen Admin-Code zurückgesetzt am ${new Date(
+          session.passwortHinweis,
+        ).toLocaleString('de-DE')}. Warst du das nicht, melde dich beim Admin.`,
+        'error',
+      );
+    }
   },
 
   async logout() {

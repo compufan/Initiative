@@ -47,4 +47,9 @@ export interface AuthTokens {
 
 export interface AuthSession extends AuthTokens {
   user: import('./user.js').SelfUserDto;
+  /**
+   * Nur bei der ersten Anmeldung nach einer Rücksetzung über einen
+   * Admin-Code: wann das war (ISO-Zeit).
+   */
+  passwortHinweis?: string;
 }
