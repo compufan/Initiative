@@ -1,4 +1,5 @@
 import { expect, request, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 /**
  * Bots mit zwei Browsern gegen den echten Server: Begrüßungs-Bot, /würfeln,
@@ -130,4 +131,88 @@ test('Bots: Begrüßung, /würfeln, Wortfilter, Bot-Hinweis abschaltbar', async 
   await expect(ohne.locator('.msg-bot-kennung')).toHaveText('Begrüßung');
   // Bodo sieht ihn weiter.
   await expect(willkommen.locator('.msg-bot-kennung')).toHaveText('🤖 Bot: Begrüßung');
+});
+
+test('Bots: Knöpfe unter Bot-Nachrichten, Export und Import als Datei', async ({ browser }) => {
+  const http = await request.newContext();
+  const anna = await registrieren(http, 'bka');
+  const bodo = await registrieren(http, 'bkb');
+  const gruppe = async (titel: string) => {
+    const antwort = await http.post(`${API}/conversations`, {
+      headers: { authorization: `Bearer ${anna.accessToken}` },
+      data: { type: 'group', title: titel, memberIds: [bodo.user.id] },
+    });
+    expect(antwort.ok()).toBeTruthy();
+    return (await antwort.json()).id as string;
+  };
+  const quizChat = await gruppe('Quiz-Runde');
+  const zielChat = await gruppe('Import-Ziel');
+
+  const a = await seiteFuer(browser, anna, `/chats/${quizChat}`);
+  const b = await seiteFuer(browser, bodo, `/chats/${quizChat}`);
+  await expect(a.getByPlaceholder('Nachricht schreiben')).toBeVisible();
+
+  // ---- Quiz-Vorlage anlegen und als Datei exportieren ----------------------
+  await a.getByRole('button', { name: 'Chat-Info öffnen' }).click();
+  await a.getByRole('dialog', { name: 'Chat-Info' }).getByRole('button', { name: /Bots/ }).click();
+  await vorlageAnlegen(a, 'Quiz mit Knöpfen');
+  const liste = a.getByRole('dialog', { name: 'Bots' });
+  const herunter = a.waitForEvent('download');
+  await liste.getByRole('button', { name: 'Als Datei exportieren' }).click();
+  const download = await herunter;
+  expect(download.suggestedFilename()).toBe('Quiz.bot.json');
+  const pfad = await download.path();
+  const inhalt = JSON.parse(readFileSync(pfad!, 'utf8'));
+  expect(inhalt.format).toBe('initiative-bot');
+  expect(inhalt.version).toBe(1);
+  expect(JSON.stringify(inhalt)).not.toContain('webhook');
+
+  // ---- Import in den zweiten Chat: Vorschau, Ziel wählen, anlegen ----------
+  await liste.getByLabel('Bot-Datei wählen').setInputFiles(pfad!);
+  const vorschau = liste.getByRole('region', { name: 'Bot importieren' });
+  await expect(vorschau).toContainText('Import: „Quiz“');
+  await vorschau.getByLabel('Ziel-Chat für den Import').selectOption(zielChat);
+  await vorschau.getByRole('button', { name: 'Importieren' }).click();
+  await expect(a.getByText('„Quiz“ importiert')).toBeVisible();
+  const bots = await http.get(`${API}/conversations/${zielChat}/bots`, {
+    headers: { authorization: `Bearer ${anna.accessToken}` },
+  });
+  expect(bots.ok()).toBeTruthy();
+  expect(((await bots.json()) as { name: string }[]).map((x) => x.name)).toEqual(['Quiz']);
+  // Kaputte Datei: klare Meldung, kein Bot.
+  await liste.getByLabel('Bot-Datei wählen').setInputFiles({
+    name: 'kaputt.bot.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{"format":"initiative-bot","version":9}'),
+  });
+  await expect(a.getByText(/Import nicht möglich/)).toBeVisible();
+  await a.keyboard.press('Escape');
+  await a.keyboard.press('Escape');
+
+  // ---- /quiz: Knöpfe, ein Tipp je Person, Antwort des Bots -----------------
+  await b.getByPlaceholder('Nachricht schreiben').fill('/quiz');
+  await b.getByRole('button', { name: 'Senden' }).click();
+  const frage = b.locator('.msg-row').filter({ hasText: 'Wie viele Beine hat eine Spinne?' });
+  const reihe = frage.getByRole('group', { name: 'Antworten an den Bot' });
+  await expect(reihe.getByRole('button')).toHaveCount(3, { timeout: 15_000 });
+  await reihe.getByRole('button', { name: '8' }).click();
+  await expect(reihe.getByRole('button', { name: '8' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(reihe.getByRole('button', { name: '6' })).toBeDisabled();
+  await expect(a.locator('.msg-row').filter({ hasText: /liegt richtig \(8\) und hat jetzt 1 Punkte/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  // Ein zweiter Tipp derselben Person zählt nicht (Server: 409).
+  const nachricht = await frage.getAttribute('data-message-id');
+  const nochmal = await http.post(`${API}/messages/${nachricht}/bot-knopf`, {
+    headers: { authorization: `Bearer ${bodo.accessToken}` },
+    data: { knopf: 0 },
+  });
+  expect(nochmal.status()).toBe(409);
+  // Anna kann noch tippen.
+  const annasReihe = a
+    .locator('.msg-row')
+    .filter({ hasText: 'Wie viele Beine hat eine Spinne?' })
+    .getByRole('group', { name: 'Antworten an den Bot' });
+  await annasReihe.getByRole('button', { name: '10' }).click();
+  await expect(b.locator('.msg-row').filter({ hasText: /stimmt leider nicht/ })).toBeVisible({ timeout: 15_000 });
 });
