@@ -486,3 +486,36 @@
   font-weight: 700;
   margin-right: var(--space-1);
 }
+
+/* ---------- Übersetzung unter dem Original ---------- */
+
+.msg-uebersetzung {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+.msg-uebersetzung-zu {
+  border-top: 0;
+  padding-top: 0;
+}
+.msg-uebersetzung-kopf {
+  font-size: 0.78em;
+  opacity: 0.8;
+}
+.msg-uebersetzung-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.msg-uebersetzung-knopf {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  min-height: 24px;
+}

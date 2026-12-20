@@ -1,4 +1,4 @@
-import { createElement, useMemo, useState } from 'react';
+import { createElement, useEffect, useMemo, useState } from 'react';
 import {
   REACTION_EMOJIS,
   bearbeitenMoeglich,
@@ -17,6 +17,15 @@ import { useMyId } from '../../state/session.js';
 import { canModerate } from './helpers.js';
 import { toast } from '../../state/ui.js';
 import { weiterleitbar } from './WeiterleitenSheet.js';
+import {
+  nachrichtUebersetzen,
+  sprachenLaden,
+  uebersetzenMoeglich,
+  useUebersetzen,
+} from '../../lib/uebersetzen.js';
+
+/** Was einen übersetzbaren Text trägt – dieselben Arten wie beim Server. */
+const UEBERSETZBAR = ['text', 'image', 'video', 'file', 'audio'];
 
 /** Was das Blatt an den Chat zurückgibt – der Chat öffnet die Folgeblätter. */
 export interface NachrichtenHandlungen {
@@ -141,6 +150,29 @@ function Actions({
     moderiert ||
     (isMine && fuerAlleLoeschenMoeglich(message.createdAt, false));
   const canCopy = Boolean(message.body?.trim());
+  /*
+   * Übersetzen nur, wenn der Server einen eigenen Dienst hat (sonst fehlt die
+   * Zeile ganz) und es Text gibt. Einmal ansehbare Medien nie – der Server
+   * lehnt sie ohnehin ab.
+   */
+  const dienstDa = useUebersetzen(uebersetzenMoeglich);
+  useEffect(() => {
+    void sprachenLaden();
+  }, []);
+  const kannUebersetzen =
+    dienstDa &&
+    canCopy &&
+    !isLocal &&
+    !einmal &&
+    !message.deletedAt &&
+    UEBERSETZBAR.includes(message.type);
+
+  function uebersetzen() {
+    onClose();
+    nachrichtUebersetzen(message.id, message.body ?? '').catch((fehler: unknown) => {
+      toast(fehler instanceof Error ? fehler.message : 'Übersetzen hat nicht geklappt', 'error');
+    });
+  }
 
   // Was andere Bereiche der App an dieser Nachricht anbieten – etwa „Zur
   // Sammlung hinzufügen“. Der Messenger muss davon nichts wissen.
@@ -288,6 +320,12 @@ function Actions({
           <button type="button" className="list-row" onClick={() => void copy()}>
             <span aria-hidden="true">📋</span>
             <span>Kopieren</span>
+          </button>
+        )}
+        {kannUebersetzen && (
+          <button type="button" className="list-row" onClick={uebersetzen}>
+            <span aria-hidden="true">🌐</span>
+            <span>Übersetzen</span>
           </button>
         )}
         {kannWeiterleiten && (

@@ -13,6 +13,7 @@ import { TiefeCard } from './TiefeCard.js';
 import { PaymentProfileCard } from '../expenses/PaymentProfileCard.js';
 import { PasskeyCard } from './PasskeyCard.js';
 import { AppearanceCard } from './AppearanceCard.js';
+import { UebersetzenCard } from './UebersetzenCard.js';
 import { CalendarCard } from './CalendarCard.js';
 import { KartenAppCard } from './KartenAppCard.js';
 import { InstallCard } from './InstallCard.js';
@@ -40,6 +41,7 @@ export function SettingsScreen() {
       <InstallCard />
       <CalendarCard />
       <KartenAppCard />
+      <UebersetzenCard />
       <CutoutCard />
       <SpieleCard />
       <TiefeCard />

@@ -2,6 +2,7 @@ import { useFiles } from '../modules/files/state.js';
 import { useChat } from './chat.js';
 import { useLeute } from './leute.js';
 import { useVerlauf } from './verlauf.js';
+import { useUebersetzen } from '../lib/uebersetzen.js';
 
 /**
  * Den Arbeitsspeicher des abgemeldeten Kontos leeren.
@@ -20,4 +21,6 @@ export function sitzungsZustandLeeren(): void {
   useVerlauf.setState(useVerlauf.getInitialState(), true);
   useFiles.setState(useFiles.getInitialState(), true);
   useLeute.setState(useLeute.getInitialState(), true);
+  // Übersetzungen sind Nachrichtentexte des vorigen Kontos.
+  useUebersetzen.setState(useUebersetzen.getInitialState(), true);
 }

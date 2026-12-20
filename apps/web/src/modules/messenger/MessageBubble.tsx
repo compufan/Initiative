@@ -15,6 +15,7 @@ import { useSterne } from '../../state/sterne.js';
 import { useWischenZumAntworten } from './wischen.js';
 import { EinmalBubble } from './EinmalBubble.js';
 import { verlaufZeigen } from '../../state/angeheftet.js';
+import { UebersetzungsZeile } from './Uebersetzung.js';
 
 let rendererCache: Record<string, ComponentType<MessageRendererProps>> | null = null;
 
@@ -196,6 +197,9 @@ function MessageBubbleInnen({
         )}
 
         <Renderer message={message} conversation={conversation} isMine={isMine} />
+        {/* Bei Text steht die Übersetzung in der Blase selbst (TextBubble);
+            bei Medien gehört sie zur Bildunterschrift darüber. */}
+        {message.type !== 'text' && <UebersetzungsZeile message={message} />}
 
         <div className="msg-meta">
           {gespeichert && (

@@ -598,6 +598,17 @@ export const api = {
       post<void>('/auth/password', body),
     rotateCalendarToken: () => post<{ calendarToken: string }>('/auth/calendar-token/rotate'),
   },
+  uebersetzen: {
+    /** Ob der Server übersetzen kann (eigenes LibreTranslate) und in welche Sprachen. */
+    sprachen: () =>
+      get<{ an: boolean; sprachen: { code: string; name: string }[] }>('/uebersetzen/sprachen'),
+    nachricht: (messageId: string, ziel: string) =>
+      post<{ text: string; quelle: string | null; ziel: string }>(
+        `/messages/${messageId}/uebersetzen`,
+        undefined,
+        { query: { ziel } },
+      ),
+  },
   orte: {
     /** Vorschläge für Adressen und Orte; `quelle` ist die Namensnennung, die angezeigt werden muss. */
     suche: (q: string, signal?: AbortSignal) =>

@@ -11,6 +11,7 @@ import { useSuchbegriff } from './suchbegriff.js';
 import { erwaehnteIn } from './erwaehnungshilfe.js';
 import { LinkVorschauKarte } from './LinkVorschauKarte.js';
 import { useMyId } from '../../state/session.js';
+import { UebersetzungsZeile } from './Uebersetzung.js';
 
 /**
  * Wer in der Nachricht erwähnt ist – für die Hervorhebung. Über einen Kontext,
@@ -282,6 +283,7 @@ export function TextBubble({ message, isMine, conversation }: MessageRendererPro
       <Erwaehnungen.Provider value={sicht}>
         <FormatierterText text={body} begriff={begriff} />
       </Erwaehnungen.Provider>
+      <UebersetzungsZeile message={message} />
       {vorschau && <LinkVorschauKarte vorschau={vorschau} />}
     </div>
   );
