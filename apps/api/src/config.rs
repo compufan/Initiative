@@ -755,6 +755,16 @@ impl Config {
                 .unwrap_or_else(|| "unbekannt".to_string()),
             geo_url: var_or("GEO_URL", "https://photon.komoot.io/api/"),
             uebersetzen_url: trim_slash(var_or("UEBERSETZEN_URL", "").trim().to_string()),
+            giphy_api_key: var_or("GIPHY_API_KEY", ""),
+            giphy_rating: {
+                let wert = var_or("GIPHY_RATING", "pg-13").to_lowercase();
+                // Ein Tippfehler soll nicht still „alles“ heissen.
+                if ["g", "pg", "pg-13", "r"].contains(&wert.as_str()) {
+                    wert
+                } else {
+                    "pg-13".to_string()
+                }
+            },
             geo_bevorzugt: {
                 let eintraege = list("GEO_BEVORZUGT");
                 if eintraege.is_empty() {
@@ -810,16 +820,6 @@ fn media_key_lesen(roh: &str) -> Result<[u8; 32], AppError> {
 }
 
 #[cfg(test)]
-            giphy_api_key: var_or("GIPHY_API_KEY", ""),
-            giphy_rating: {
-                let wert = var_or("GIPHY_RATING", "pg-13").to_lowercase();
-                // Ein Tippfehler soll nicht still „alles“ heissen.
-                if ["g", "pg", "pg-13", "r"].contains(&wert.as_str()) {
-                    wert
-                } else {
-                    "pg-13".to_string()
-                }
-            },
 mod media_key_tests {
     use super::media_key_lesen;
     use base64::engine::general_purpose::STANDARD;
