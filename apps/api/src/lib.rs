@@ -9,6 +9,7 @@ pub mod drossel;
 pub mod dto;
 pub mod error;
 pub mod games;
+pub mod mail;
 pub mod ical;
 pub mod migrate;
 pub mod modules;

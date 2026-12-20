@@ -24,6 +24,16 @@ pub struct UserRow {
     /// Freiwillig, nur Tag und Monat (`MM-TT`, Migration 0050).
     #[sqlx(default)]
     pub geburtstag: Option<String>,
+    /// Aktive Adresse, klein geschrieben (Migration 0057).
+    #[sqlx(default)]
+    pub email: Option<String>,
+    #[sqlx(default)]
+    pub email_bestaetigt_at: Option<DateTime<Utc>>,
+    /// Beantragte neue Adresse, aktiv erst nach Bestätigung.
+    #[sqlx(default)]
+    pub email_neu: Option<String>,
+    #[sqlx(default)]
+    pub email_erinnern_ab: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, FromRow)]

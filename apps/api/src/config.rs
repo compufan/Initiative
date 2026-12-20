@@ -286,6 +286,8 @@ pub struct Config {
     /// Frontend-Bundle. Ohne gesetztes Passwort ist der Admin-Modus komplett
     /// abgeschaltet – niemand kann ihn dann aktivieren.
     pub admin_password: Option<String>,
+    /// Mailversand (Brevo), Registrierungspflicht der Adresse – siehe `mail`.
+    pub mail: crate::mail::MailEinstellungen,
 
     pub storage_driver: StorageDriver,
     pub local_storage_dir: String,
@@ -436,6 +438,58 @@ fn angabe(key: &'static str, platzhalter: &mut Vec<&'static str>) -> Option<Stri
         return None;
     }
     Some(wert)
+}
+
+/**
+ * Mailversand aus der Umgebung.
+ *
+ * Mit `BREVO_API_KEY` wird über Brevo gesendet, sonst in Entwicklung in die
+ * Senke im Arbeitsspeicher und in Produktion gar nicht. `MAIL_MODUS` kann das
+ * ausdrücklich festlegen. Die Senke in Produktion ist ein Startfehler: Sie
+ * hält Reset-Links im Speicher, statt sie zuzustellen.
+ */
+fn mail_einstellungen(
+    is_production: bool,
+    platzhalter: &mut Vec<&'static str>,
+) -> Result<crate::mail::MailEinstellungen, AppError> {
+    use crate::mail::{MailEinstellungen, MailModus, BREVO_URL};
+    let api_key = var("BREVO_API_KEY").filter(|wert| !ist_platzhalter(wert));
+    let modus = match var("MAIL_MODUS").as_deref() {
+        Some("brevo") => MailModus::Brevo,
+        Some("senke") => MailModus::Senke,
+        Some("aus") => MailModus::Aus,
+        Some(anderes) => {
+            return Err(AppError::config(format!(
+                "MAIL_MODUS kennt nur brevo, senke oder aus – nicht {anderes}"
+            )))
+        }
+        None if api_key.is_some() => MailModus::Brevo,
+        None if is_production => MailModus::Aus,
+        None => MailModus::Senke,
+    };
+    if is_production && modus == MailModus::Senke {
+        return Err(AppError::config(
+            "MAIL_MODUS=senke ist in Produktion nicht erlaubt",
+        ));
+    }
+    let absender = var("MAIL_ABSENDER").filter(|wert| !ist_platzhalter(wert));
+    if modus == MailModus::Brevo && (api_key.is_none() || absender.is_none()) {
+        return Err(AppError::config(
+            "Mailversand über Brevo braucht BREVO_API_KEY und MAIL_ABSENDER (eine bei Brevo bestätigte Absenderadresse)",
+        ));
+    }
+    Ok(MailEinstellungen {
+        modus,
+        api_key,
+        api_url: var_or("BREVO_API_URL", BREVO_URL),
+        absender: absender.unwrap_or_else(|| "keine-antwort@localhost".into()),
+        absender_name: var_or("MAIL_ABSENDER_NAME", "Initiative"),
+        pflicht: flag(
+            "REGISTRIERUNG_MAIL_PFLICHT",
+            is_production && modus == MailModus::Brevo,
+        ),
+        dienst_angabe: angabe("MAIL_DIENST_ANGABE", platzhalter),
+    })
 }
 
 fn var_or(key: &str, fallback: &str) -> String {
@@ -701,6 +755,7 @@ impl Config {
             },
             invite_codes: list("INVITE_CODES"),
             admin_password: var("ADMIN_PASSWORD").filter(|value| value.len() >= 8),
+            mail: mail_einstellungen(is_production, &mut platzhalter)?,
 
             storage_driver,
             local_storage_dir: var_or("LOCAL_STORAGE_DIR", "./.data/uploads"),

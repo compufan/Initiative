@@ -204,6 +204,9 @@ struct Lage {
     uebersetzen: bool,
     /// Ob ein GIPHY-Schlüssel eingetragen ist (`GIPHY_API_KEY`).
     gifs: bool,
+    /// Wer die Mails zustellt, wenn über Brevo versendet wird
+    /// (`MAIL_DIENST_ANGABE` oder die Vorgabe); `None` ohne Versand.
+    mail_dienst: Option<String>,
 }
 
 /// Nur der Rechnername einer `stun:`/`turn:`-Adresse – ohne Anmeldedaten,
@@ -250,6 +253,14 @@ async fn datenschutz(State(state): State<AppState>) -> Response {
         stun,
         uebersetzen: !config.uebersetzen_url.is_empty(),
         gifs: !config.giphy_api_key.is_empty(),
+        mail_dienst: (config.mail.modus == crate::mail::MailModus::Brevo).then(|| {
+            config
+                .mail
+                .dienst_angabe
+                .as_deref()
+                .map(sicher)
+                .unwrap_or_else(|| "Brevo (Sendinblue SAS, Paris, Frankreich)".into())
+        }),
     };
     rahmen("Datenschutz", &datenschutz_seite(&lage))
 }
@@ -386,6 +397,34 @@ fn datenschutz_seite(lage: &Lage) -> String {
     } else {
         ""
     };
+    /*
+     * E-Mail: Wer zustellt, steht nur da, wenn wirklich über Brevo versendet
+     * wird – sonst verlässt keine Mail den Server, und einen Dienstleister zu
+     * nennen, der nichts bekommt, wäre falsch.
+     */
+    let mail_versand = match &lage.mail_dienst {
+        Some(dienst) => format!(
+            "Zugestellt werden die Mails über den Versanddienst <strong>{dienst}</strong> als \
+             Auftragsverarbeiter (Art. 28 DSGVO). Er erhält dafür deine Adresse, Betreff und \
+             Inhalt der Mail und verarbeitet sie in der EU. Er speichert Zustellprotokolle \
+             nach seinen eigenen Fristen."
+        ),
+        None => "Auf diesem Server ist derzeit kein Versanddienst eingerichtet; es verlassen \
+                 keine Mails den Server."
+            .to_string(),
+    };
+    let mail_abschnitt = format!(
+        "<h2>E-Mails</h2>\n<p>Wir schreiben dir nur, wenn es dein Konto betrifft: den Link zum \
+         Bestätigen deiner Adresse, den Link zum Zurücksetzen des Passworts und Hinweise wie \
+         „Dein Passwort wurde geändert“, „Deine Adresse soll geändert werden“ oder „Ein Admin \
+         hat einen Notfall-Code erstellt“. <strong>Keine Werbung, keine Newsletter, keine \
+         Weitergabe.</strong> {mail_versand}</p>\n<p>Die Links sind zufällig und gelten nur \
+         einmal – zum Bestätigen 48 Stunden, zum Zurücksetzen eine Stunde. Gespeichert ist nur \
+         ein Prüfwert davon; der Link selbst entsteht erst beim Versenden und steht in keiner \
+         Tabelle. Jede Mail wartet bis zum Versand in einer Warteschlange auf unserem Server; \
+         danach bleiben dort nur Empfänger, Art und Zustellstatus, 30 Tage lang, damit wir \
+         Zustellprobleme erkennen und niemanden mit Mails überschütten.</p>\n\n"
+    );
     let turn = if lage.turn {
         "Kommt keine direkte Verbindung zustande (etwa hinter strengen Firmen- oder \
          Mobilfunk-Netzen), läuft der Strom über einen Vermittlungsserver (TURN), den der \
@@ -429,23 +468,37 @@ ohne Einschränkung. Was dabei geschieht, steht weiter unten unter
 den Geräten – was das bedeutet, steht unter „Anrufe".</p>
 
 <h2>Was du angeben musst – und was nicht</h2>
-<p>Für ein Konto brauchen wir zwei Dinge: einen Benutzernamen und ein Passwort.
-{einladung}</p>
+<p>Für ein Konto brauchen wir drei Dinge: einen Benutzernamen, ein Passwort und eine
+E-Mail-Adresse. {einladung}</p>
+<p><strong>Wozu die E-Mail-Adresse:</strong> zum Anmelden (statt des Benutzernamens),
+um sie einmal per Link zu bestätigen, um ein vergessenes Passwort zurückzusetzen und
+für Sicherheitshinweise zu deinem Konto. Bestätigt werden muss sie, weil nur eine
+Adresse, die nachweislich dir gehört, ein Passwort zurücksetzen darf – ein Tippfehler
+würde sonst Reset-Links an Fremde schicken. Andere Mitglieder sehen deine Adresse nicht,
+auch die Verwaltung nicht (sie sieht nur, ob eine bestätigte Adresse da ist). Konten aus
+der Zeit vor der E-Mail-Pflicht werden einmal danach gefragt.</p>
 <p>Alles andere ist freiwillig: Anzeigename, Profilbild, „Über mich“,
 Zahlungsangaben, Benachrichtigungen, Kalender-Abo, Anmeldung per Passkey. Lässt du
 davon etwas weg, funktioniert die betreffende Sache nicht – das Konto und der Rest
 der App schon.</p>
-<p><strong>Eine E-Mail-Adresse fragen wir nicht ab.</strong> Ein vergessenes Passwort
-lässt sich deshalb nicht per E-Mail zurücksetzen. Zurück ins Konto kommst du über eine
-andere angemeldete Sitzung, einen Passkey – oder über einen <strong>Einmal-Code, den
-ein Admin</strong> dieser Instanz für dein Konto erzeugt und dir persönlich gibt. Mit
-ihm setzt du am Anmeldebildschirm selbst ein neues Passwort; der Admin erfährt es
-nicht. Der Code gilt 24 Stunden und nur einmal, gespeichert ist nur ein Prüfwert davon.
-Nach dem Einlösen sind alle deine Geräte abgemeldet. Wer wann für wen einen Code
-erzeugt, zurückgezogen oder eingelöst hat, wird festgehalten, und bei der nächsten
-Anmeldung zeigt dir die App, dass und wann dein Passwort so zurückgesetzt wurde. Die
-Kehrseite: Ein Admin kann so ein Konto übernehmen – du merkst es aber, weil dein altes
-Passwort danach nicht mehr geht.</p>
+<p><strong>Passwort vergessen?</strong> Auf der Anmeldeseite bekommst du einen Link an
+deine bestätigte Adresse. Die Antwort dort ist immer dieselbe, ob es die Adresse gibt
+oder nicht. Nach dem Zurücksetzen sind alle deine Geräte abgemeldet, und an deine
+Adresse geht ein Hinweis.</p>
+<p><strong>Kein Zugriff mehr auf deine E-Mails?</strong> Dann bleibt ein Notfallweg:
+Du meldest dich bei einem Admin dieser Instanz. Er prüft persönlich, dass du es bist –
+im Gespräch oder per Rückfrage über einen ihm bekannten Kontakt – und erzeugt erst dann
+einen <strong>Einmal-Code</strong>. Dabei muss er bestätigen, dass er die Identität
+geprüft hat, und eine Begründung eintragen; festgehalten wird, wer wann für wen mit
+welcher Begründung einen Code erzeugt, zurückgezogen oder eingelöst hat. An deine
+hinterlegte Adresse geht eine Benachrichtigung (ohne den Code). Mit dem Code setzt du am
+Anmeldebildschirm selbst ein neues Passwort; der Admin erfährt es nicht. Er gilt 24
+Stunden und nur einmal, gespeichert ist nur ein Prüfwert. Danach sind alle Geräte
+abgemeldet, und bei der nächsten Anmeldung zeigt dir die App, dass und wann das
+geschah. So wird nur nach Prüfung zurückgesetzt, und alles bleibt nachvollziehbar – das
+ist die „angemessene Sicherheit“, die Art. 32 DSGVO verlangt. Die Kehrseite: Ein Admin
+könnte so ein Konto übernehmen – du merkst es aber an der Benachrichtigung und daran,
+dass dein altes Passwort nicht mehr geht.</p>
 
 <h2>Was gespeichert wird</h2>
 <table>
@@ -453,6 +506,14 @@ Passwort danach nicht mehr geht.</p>
 <tr><td>Benutzername, Anzeigename, Passwort (nur als Prüfwert, nie im Klartext)</td>
     <td>Damit du dich anmelden kannst und andere dich erkennen</td>
     <td>Bis du dein Konto löschst</td></tr>
+<tr><td>E-Mail-Adresse, ob und wann sie bestätigt wurde, eine beantragte neue Adresse</td>
+    <td>Anmelden, Passwort zurücksetzen, Sicherheitshinweise (siehe „E-Mails“)</td>
+    <td>Bis du sie änderst oder dein Konto löschst</td></tr>
+<tr><td>Links zum Bestätigen und Zurücksetzen (nur als Prüfwert); Mail-Warteschlange
+        (Empfänger, Art, Zustellstatus)</td>
+    <td>Die Links prüfen; Zustellung, Wiederholung, Schutz vor Mail-Fluten</td>
+    <td>Links bis zum Einlösen oder Ablauf und höchstens eine Woche danach; die
+        Warteschlange 30 Tage nach dem Versand</td></tr>
 <tr><td>Profilbild, „Über mich“, Farbe</td>
     <td>Damit man dich in der Liste wiedererkennt</td>
     <td>Bis du sie änderst oder dein Konto löschst</td></tr>
@@ -502,9 +563,9 @@ Passwort danach nicht mehr geht.</p>
 <tr><td>Passkeys, wenn du welche anlegst (öffentlicher Schlüssel, Kennung, Zähler)</td>
     <td>Anmelden ohne Passwort</td>
     <td>Bis du den Passkey oder dein Konto löschst</td></tr>
-<tr><td>Passwort-Code vom Admin (nur als Prüfwert) und das Protokoll dazu (wer, wann,
-        für wen, was)</td>
-    <td>Zurück ins Konto ohne E-Mail (siehe oben); Nachvollziehbarkeit</td>
+<tr><td>Notfall-Code vom Admin (nur als Prüfwert) und das Protokoll dazu (wer, wann,
+        für wen, was, mit welcher Begründung)</td>
+    <td>Zurück ins Konto ohne Zugriff auf die E-Mails (siehe oben); Nachvollziehbarkeit</td>
     <td>Der Code bis zum Einlösen, Zurückziehen oder nach 24 Stunden ungültig; das
         Protokoll bis das Konto gelöscht wird</td></tr>
 <tr><td>Kalender-Kennung für das Abo</td>
@@ -550,7 +611,8 @@ Passwort danach nicht mehr geht.</p>
 <h2>Worauf sich das stützt</h2>
 <table>
 <tr><th>Verarbeitung</th><th>Rechtsgrundlage</th></tr>
-<tr><td>Konto, Anmeldung, angemeldet bleiben, Passwort-Code vom Admin</td>
+<tr><td>Konto, E-Mail-Adresse und die Mails zum Konto, Anmeldung, angemeldet bleiben,
+        Passwort zurücksetzen, Notfall-Code vom Admin</td>
     <td>Art. 6 Abs. 1 lit. b DSGVO – Erfüllung des Nutzungsvertrags</td></tr>
 <tr><td>Chats, Dateien, Termine, Umfragen, Ausgaben, Spiele, Anrufe – der Dienst selbst,
         samt Entwürfen, Stern-Liste, Bearbeitungsverlauf, Erwähnungen, Zustell- und
@@ -738,7 +800,7 @@ Skripte und ohne Kekse. Das Vorschaubild legen wir verkleinert in unserem Speich
 Titel und Text stehen in deiner Nachricht. Wer sie öffnet, lädt nichts von der fremden
 Seite. Ohne die Einstellung erzeugt niemand eine Vorschau für deine Links.</p>
 
-{uebersetzen}{gifs}<h2>Standort teilen</h2>
+{uebersetzen}{gifs}{mail_abschnitt}<h2>Standort teilen</h2>
 <p>Teilst du deinen Standort, bestimmt ihn dein Gerät (mit deiner Erlaubnis) und schickt
 Koordinaten und Genauigkeit in die Nachricht. Für die Adresse fragt unser Server den
 Suchdienst der Ortssuche mit einem auf etwa zehn Meter gerundeten Punkt. Eine Karte von
@@ -895,6 +957,7 @@ mod tests {
             stun: Vec::new(),
             uebersetzen: false,
             gifs: false,
+            mail_dienst: None,
         }
     }
 
@@ -913,7 +976,7 @@ mod tests {
         }
         for richtig in [
             "Anzeigename, Profilbild und „Über mich“</strong> kann\njedes angemeldete Konto",
-            "Einmal-Code, den\nein Admin",
+            "Einmal-Code</strong>",
             "300 Dateien bzw. 300 MB",
             "Bearbeitungsverlauf",
             "Entwürfe",
@@ -997,5 +1060,20 @@ mod tests {
             "turn.example.org"
         );
         assert_eq!(rechner("stun:example.net"), "example.net");
+    }
+
+    #[test]
+    fn email_und_notfallweg_stehen_drin_und_brevo_nur_mit_versand() {
+        let ohne = datenschutz_seite(&lage());
+        assert!(ohne.contains("<h2>E-Mails</h2>"));
+        assert!(ohne.contains("Art. 32 DSGVO"));
+        assert!(!ohne.contains("fragen wir nicht ab"));
+        assert!(!ohne.contains("Brevo"));
+        let mit = datenschutz_seite(&Lage {
+            mail_dienst: Some("Brevo (Sendinblue SAS, Paris, Frankreich)".into()),
+            ..lage()
+        });
+        assert!(mit.contains("Brevo (Sendinblue SAS"));
+        assert!(mit.contains("Auftragsverarbeiter"));
     }
 }

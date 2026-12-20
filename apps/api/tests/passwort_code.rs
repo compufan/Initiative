@@ -92,6 +92,11 @@ async fn aufbauen() -> Option<Probe> {
     })
 }
 
+/// Die Pflichtangaben des Notfallwegs: persönlich geprüft, mit Begründung.
+fn notfall() -> Value {
+    json!({ "identitaetGeprueft": true, "begruendung": "Persönlich gesprochen, kein Zugriff auf Mail" })
+}
+
 #[tokio::test]
 async fn admin_code_setzt_passwort_zurueck() {
     let Some(probe) = aufbauen().await else {
@@ -114,13 +119,19 @@ async fn admin_code_setzt_passwort_zurueck() {
     let pfad = format!("/api/v1/admin/members/{mitglied_id}/passwort-code");
 
     // Nur ein Admin darf.
-    let (status, _) = probe.call("POST", &pfad, Some(&fremd), None).await;
+    let (status, _) = probe
+        .call("POST", &pfad, Some(&fremd), Some(notfall()))
+        .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
     // Erster Code wird vom zweiten ersetzt.
-    let (status, erster) = probe.call("POST", &pfad, Some(&admin), None).await;
+    let (status, erster) = probe
+        .call("POST", &pfad, Some(&admin), Some(notfall()))
+        .await;
     assert_eq!(status, StatusCode::OK, "{erster}");
-    let (_, zweiter) = probe.call("POST", &pfad, Some(&admin), None).await;
+    let (_, zweiter) = probe
+        .call("POST", &pfad, Some(&admin), Some(notfall()))
+        .await;
     let code = zweiter["code"].as_str().unwrap().to_string();
     assert_eq!(code.len(), 14);
     let gespeichert: String =
@@ -233,7 +244,9 @@ async fn admin_code_setzt_passwort_zurueck() {
     );
 
     // Zurückziehen: danach gilt der Code nicht mehr.
-    let (_, dritter) = probe.call("POST", &pfad, Some(&admin), None).await;
+    let (_, dritter) = probe
+        .call("POST", &pfad, Some(&admin), Some(notfall()))
+        .await;
     let (status, _) = probe.call("DELETE", &pfad, Some(&admin), None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _) = probe

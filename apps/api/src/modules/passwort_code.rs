@@ -1,8 +1,11 @@
-//! Passwort zurücksetzen über einen Einmal-Code vom Admin.
+//! Passwort zurücksetzen über einen Einmal-Code vom Admin – der NOTFALLWEG.
 //!
-//! Es gibt keine E-Mail-Adresse und damit keinen Rücksetz-Link. Ein Admin
-//! erzeugt deshalb für ein Mitglied einen Code, sieht ihn genau einmal und
-//! gibt ihn persönlich weiter. Das Mitglied löst ihn am Anmeldebildschirm mit
+//! Der reguläre Weg ist der Link per E-Mail (`modules::email`). Dieser hier
+//! ist für Mitglieder, die keinen Zugriff mehr auf ihre Adresse haben: Ein
+//! Admin prüft persönlich, wer vor ihm steht, erzeugt mit einer Begründung
+//! (Pflicht, protokolliert) einen Code, sieht ihn genau einmal und gibt ihn
+//! persönlich weiter. Hat das Konto eine Adresse, geht dorthin ein Hinweis –
+//! wer den Code erschlichen hat, fällt so auf. Das Mitglied löst ihn am Anmeldebildschirm mit
 //! Benutzername und neuem Passwort ein. Der Admin erfährt das neue Passwort
 //! nie; die Datenbank kennt nur den Hash des Codes (Migration 0049).
 
@@ -71,17 +74,21 @@ async fn protokollieren<'e, E>(
     user_id: Uuid,
     admin_id: Option<Uuid>,
     aktion: &str,
+    begruendung: Option<&str>,
 ) -> AppResult<()>
 where
     E: sqlx::Executor<'e, Database = sqlx::Postgres>,
 {
     sqlx::query(
-        "insert into passwort_code_protokoll (id, user_id, admin_id, aktion) values ($1, $2, $3, $4)",
+        "insert into passwort_code_protokoll
+           (id, user_id, admin_id, aktion, begruendung, identitaet_geprueft)
+         values ($1, $2, $3, $4, $5, $5 is not null)",
     )
     .bind(Uuid::now_v7())
     .bind(user_id)
     .bind(admin_id)
     .bind(aktion)
+    .bind(begruendung)
     .execute(executor)
     .await?;
     Ok(())
@@ -95,11 +102,40 @@ struct ErzeugtDto {
     gueltig_bis: DateTime<Utc>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ErzeugenInput {
+    /// Pflicht: der Admin bestätigt, die Identität persönlich geprüft zu
+    /// haben (Gespräch, Rückfrage über einen bekannten Kontakt).
+    #[serde(default)]
+    identitaet_geprueft: bool,
+    /// Pflicht: wie die Identität geprüft wurde und warum der E-Mail-Weg nicht
+    /// geht. Landet im Protokoll.
+    #[serde(default)]
+    begruendung: String,
+}
+
 async fn erzeugen(
     State(state): State<AppState>,
     admin: AdminUser,
     Path(id): Path<Uuid>,
+    Json(input): Json<ErzeugenInput>,
 ) -> AppResult<Json<ErzeugtDto>> {
+    // Nur nach persönlicher Prüfung und nachvollziehbar (Art. 32 DSGVO):
+    // Wer den Code hat, übernimmt das Konto.
+    if !input.identitaet_geprueft {
+        return Err(AppError::validation(vec![(
+            "identitaetGeprueft",
+            "Bitte bestätige, dass du die Identität persönlich geprüft hast.".to_string(),
+        )]));
+    }
+    let begruendung = input.begruendung.trim();
+    if begruendung.chars().count() < 10 || begruendung.chars().count() > 500 {
+        return Err(AppError::validation(vec![(
+            "begruendung",
+            "Bitte kurz begründen (10 bis 500 Zeichen): wie die Identität geprüft wurde und warum der E-Mail-Weg nicht geht.".to_string(),
+        )]));
+    }
     // Ein übernommenes Admin-Konto soll nicht im Sekundentakt Codes für alle
     // Mitglieder ausstellen können.
     if !state.drossel.erlaubt(
@@ -114,13 +150,14 @@ async fn erzeugen(
     let gueltig_bis = Utc::now() + Duration::hours(GUELTIG_STUNDEN);
 
     let mut tx = state.pool.begin().await?;
-    let gibt_es: bool = sqlx::query_scalar("select exists (select 1 from users where id = $1)")
-        .bind(id)
-        .fetch_one(&mut *tx)
-        .await?;
-    if !gibt_es {
+    let konto: Option<(Option<String>, String)> =
+        sqlx::query_as("select email, display_name from users where id = $1")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let Some((adresse, name)) = konto else {
         return Err(AppError::not_found("Konto nicht gefunden"));
-    }
+    };
     // Ein Code je Konto: Der neue ersetzt den alten im selben Schritt.
     sqlx::query(
         "insert into passwort_codes (user_id, code_hash, erstellt_von, erstellt_at, gueltig_bis)
@@ -135,7 +172,23 @@ async fn erzeugen(
     .bind(gueltig_bis)
     .execute(&mut *tx)
     .await?;
-    protokollieren(&mut *tx, id, Some(admin.id()), "erzeugt").await?;
+    protokollieren(&mut *tx, id, Some(admin.id()), "erzeugt", Some(begruendung)).await?;
+    // Auch an eine unbestätigte Adresse: Es ist nur ein Hinweis ohne Link.
+    if let Some(adresse) = adresse {
+        crate::mail::einreihen(
+            &mut tx,
+            &state.config.mail,
+            crate::mail::NeueMail {
+                user_id: Some(id),
+                an: &adresse,
+                vorlage: "notfall_code",
+                werte: serde_json::json!({ "name": name }),
+                token_id: None,
+                anhaenge: Vec::new(),
+            },
+        )
+        .await?;
+    }
     tx.commit().await?;
 
     tracing::info!(by = %admin.id(), fuer = %id, "Passwort-Code erzeugt");
@@ -156,7 +209,7 @@ async fn zurueckziehen(
     if weg == 0 {
         return Err(AppError::not_found("Für dieses Konto gibt es keinen Code."));
     }
-    protokollieren(&mut *tx, id, Some(admin.id()), "zurueckgezogen").await?;
+    protokollieren(&mut *tx, id, Some(admin.id()), "zurueckgezogen", None).await?;
     tx.commit().await?;
     tracing::info!(by = %admin.id(), fuer = %id, "Passwort-Code zurückgezogen");
     Ok(StatusCode::NO_CONTENT)
@@ -245,7 +298,14 @@ async fn einloesen(
     .bind(user_id)
     .fetch_all(&mut *tx)
     .await?;
-    protokollieren(&mut *tx, user_id, None, "eingeloest").await?;
+    protokollieren(&mut *tx, user_id, None, "eingeloest", None).await?;
+    crate::modules::email::passwort_geaendert_einreihen(
+        &mut tx,
+        &state,
+        user_id,
+        "mit einem Notfall-Code vom Admin",
+    )
+    .await?;
     tx.commit().await?;
 
     for kette in ketten {

@@ -126,18 +126,26 @@ struct InviteDto {
     expires_at: Option<DateTime<Utc>>,
     revoked_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
+    /// Anzeigenamen derer, die ihn eingelöst haben (älteste zuerst) – damit
+    /// der Admin sieht, ob „der für Chris“ schon bei Chris angekommen ist.
+    eingeloest_von: Vec<String>,
 }
+
+/// Spalten eines Codes samt Einlösern – für Liste und Neuanlage gleich.
+const INVITE_SPALTEN: &str = "code, note, max_uses, uses, expires_at, revoked_at, created_at,
+       array(select u.display_name from invite_redemptions r join users u on u.id = r.user_id
+              where r.code = invite_codes.code order by r.redeemed_at) as eingeloest_von";
 
 async fn list_invites(
     State(state): State<AppState>,
     _admin: AdminUser,
 ) -> AppResult<Json<Vec<InviteDto>>> {
-    let rows = sqlx::query_as::<_, InviteDto>(
-        "select code, note, max_uses, uses, expires_at, revoked_at, created_at
+    let rows = sqlx::query_as::<_, InviteDto>(&format!(
+        "select {INVITE_SPALTEN}
            from invite_codes
           order by created_at desc
-          limit 200",
-    )
+          limit 200"
+    ))
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(rows))
@@ -148,7 +156,9 @@ async fn list_invites(
 struct CreateInviteInput {
     /// Wofür der Code gedacht ist – reine Gedächtnisstütze.
     note: Option<String>,
-    /// Wie oft er eingelöst werden darf. `None` = unbegrenzt.
+    /// Wie oft er eingelöst werden darf – Pflicht, 1 bis 1000. Ein Code ohne
+    /// Grenze öffnete den geschlossenen Kreis für jeden, der ihn irgendwo
+    /// aufschnappt.
     max_uses: Option<i32>,
     /// Gültig bis. `None` = unbegrenzt.
     expires_at: Option<DateTime<Utc>>,
@@ -173,17 +183,27 @@ async fn create_invite(
     admin: AdminUser,
     Json(input): Json<CreateInviteInput>,
 ) -> AppResult<Json<InviteDto>> {
-    if input.max_uses.is_some_and(|value| value < 1) {
-        return Err(AppError::bad_request(
-            "max_uses muss mindestens 1 sein oder weggelassen werden",
-        ));
+    if !input
+        .max_uses
+        .is_some_and(|wert| (1..=1000).contains(&wert))
+    {
+        return Err(AppError::validation(vec![(
+            "maxUses",
+            "Wie oft der Code einlösbar ist: 1 bis 1000".to_string(),
+        )]));
+    }
+    if input.expires_at.is_some_and(|bis| bis <= Utc::now()) {
+        return Err(AppError::validation(vec![(
+            "expiresAt",
+            "Das Ablaufdatum liegt in der Vergangenheit".to_string(),
+        )]));
     }
 
-    let row = sqlx::query_as::<_, InviteDto>(
+    let row = sqlx::query_as::<_, InviteDto>(&format!(
         "insert into invite_codes (code, note, created_by, max_uses, expires_at)
          values ($1, $2, $3, $4, $5)
-         returning code, note, max_uses, uses, expires_at, revoked_at, created_at",
-    )
+         returning {INVITE_SPALTEN}"
+    ))
     .bind(generate_code())
     .bind(
         input
@@ -228,6 +248,10 @@ struct MemberDto {
     is_admin: bool,
     last_seen_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
+    /// `bestaetigt` | `offen` | `keine` – nur der Zustand, nicht die Adresse:
+    /// Der Admin braucht ihn, um zu wissen, ob der E-Mail-Weg geht oder nur
+    /// der Notfall-Code bleibt.
+    email_status: String,
     /// Ablauf eines offenen Passwort-Codes (siehe `passwort_code`).
     #[sqlx(skip)]
     passwort_code_bis: Option<DateTime<Utc>>,
@@ -238,7 +262,10 @@ async fn list_members(
     _admin: AdminUser,
 ) -> AppResult<Json<Vec<MemberDto>>> {
     let rows = sqlx::query_as::<_, MemberDto>(
-        "select id, username, display_name, is_admin, last_seen_at, created_at
+        "select id, username, display_name, is_admin, last_seen_at, created_at,
+                case when email is null then 'keine'
+                     when email_bestaetigt_at is null then 'offen'
+                     else 'bestaetigt' end as email_status
            from users
           order by created_at asc",
     )

@@ -15,6 +15,7 @@ pub mod calendar;
 pub mod collections;
 pub mod conversations;
 pub mod datenschutz;
+pub mod email;
 pub mod expenses;
 pub mod fernsehen;
 pub mod games;
@@ -46,6 +47,7 @@ pub fn router() -> Router<AppState> {
         .merge(storage_check::router())
         .merge(passkeys::router())
         .merge(passwort_code::router())
+        .merge(email::router())
         .merge(users::router())
         .merge(conversations::router())
         .merge(beitritt::router())

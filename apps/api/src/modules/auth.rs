@@ -68,6 +68,8 @@ struct RegisterInput {
     password: String,
     display_name: String,
     invite_code: Option<String>,
+    /// Pflicht, wenn `mail.pflicht` (Produktion); die Oberfläche fragt immer.
+    email: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -308,20 +310,30 @@ async fn register(
         return Err(zu_schnell());
     }
 
+    // Codes werden gross mit Bindestrichen ausgegeben; wer sie klein oder mit
+    // Leerzeichen abtippt, meint trotzdem denselben.
+    let code = input
+        .invite_code
+        .as_deref()
+        .map(|roh| roh.trim().to_uppercase())
+        .unwrap_or_default();
+    let mut code_aus_umgebung = false;
     match state.config.registration_mode {
         RegistrationMode::Closed => {
             return Err(AppError::forbidden("Registrierung ist deaktiviert"))
         }
         RegistrationMode::Invite => {
-            let provided = input.invite_code.clone().unwrap_or_default();
-            let from_env = state
-                .config
-                .invite_codes
-                .iter()
-                .any(|code| code == &provided);
+            code_aus_umgebung = !code.is_empty()
+                && state
+                    .config
+                    .invite_codes
+                    .iter()
+                    .any(|c| c.to_uppercase() == code);
             // Von Admins angelegte Codes stehen in der Datenbank; INVITE_CODES
             // bleibt als Notnagel bestehen, falls niemand mehr hineinkommt.
-            if !from_env && !invite_code_is_valid(&state, &provided).await? {
+            // Diese Vorprüfung spart nur das teure Hashen – verbindlich ist
+            // erst das Einlösen in der Transaktion unten.
+            if !code_aus_umgebung && !invite_code_is_valid(&state, &code).await? {
                 return Err(AppError::forbidden("Ungültiger Einladungscode"));
             }
         }
@@ -339,6 +351,21 @@ async fn register(
             crate::constants::DISPLAY_NAME_MAX,
         )
         .finish()?;
+    let email = match input
+        .email
+        .as_deref()
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+    {
+        Some(roh) => Some(crate::mail::email_normalisieren(roh)?),
+        None if state.config.mail.pflicht => {
+            return Err(AppError::validation(vec![(
+                "email",
+                "Bitte gib deine E-Mail-Adresse an.".to_string(),
+            )]))
+        }
+        None => None,
+    };
 
     let existing: Option<(Uuid,)> = sqlx::query_as("select id from users where username = $1")
         .bind(&username)
@@ -347,11 +374,28 @@ async fn register(
     if existing.is_some() {
         return Err(AppError::conflict("Benutzername ist bereits vergeben"));
     }
+    if let Some(email) = &email {
+        let vergeben: bool =
+            sqlx::query_scalar("select exists (select 1 from users where email = $1)")
+                .bind(email)
+                .fetch_one(&state.pool)
+                .await?;
+        if vergeben {
+            return Err(AppError::conflict(
+                "Diese E-Mail-Adresse gehört schon zu einem anderen Konto.",
+            ));
+        }
+    }
 
     let password_hash = hash_password_async(input.password).await?;
+
+    // Konto, Einlösung des Codes und Bestätigungsmail in EINER Transaktion:
+    // Ist der Code inzwischen aufgebraucht, gibt es kein Konto; gibt es das
+    // Konto, ist die Nutzung gezählt und die Mail eingereiht.
+    let mut tx = state.pool.begin().await?;
     let user = sqlx::query_as::<_, UserRow>(
-        "insert into users (id, username, display_name, password_hash, calendar_token)
-         values ($1, $2, $3, $4, $5)
+        "insert into users (id, username, display_name, password_hash, calendar_token, email)
+         values ($1, $2, $3, $4, $5, $6)
          returning *",
     )
     .bind(Uuid::now_v7())
@@ -359,12 +403,36 @@ async fn register(
     .bind(&display_name)
     .bind(password_hash)
     .bind(random_token(24))
-    .fetch_one(&state.pool)
-    .await?;
+    .bind(&email)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|fehler| {
+        if crate::mail::eindeutig_verletzt(&fehler) {
+            AppError::conflict("Benutzername oder E-Mail-Adresse ist bereits vergeben")
+        } else {
+            fehler.into()
+        }
+    })?;
 
-    if state.config.registration_mode == RegistrationMode::Invite {
-        redeem_invite_code(&state, &input.invite_code.unwrap_or_default(), user.id).await?;
+    if state.config.registration_mode == RegistrationMode::Invite
+        && !redeem_invite_code(&mut tx, &code, user.id).await?
+        && !code_aus_umgebung
+    {
+        return Err(AppError::forbidden(
+            "Dieser Einladungscode ist aufgebraucht, abgelaufen oder zurückgezogen.",
+        ));
     }
+    if let Some(email) = &email {
+        crate::modules::email::bestaetigung_einreihen(
+            &mut tx,
+            &state,
+            user.id,
+            &display_name,
+            email,
+        )
+        .await?;
+    }
+    tx.commit().await?;
 
     let sitzung = issue_session(&state, &user, &kopf).await?;
     Ok((
@@ -391,11 +459,17 @@ async fn invite_code_is_valid(state: &AppState, code: &str) -> AppResult<bool> {
     Ok(usable.unwrap_or(false))
 }
 
-/// Zählt die Einlösung. Das `where` wiederholt die Bedingungen, damit zwei
-/// gleichzeitige Registrierungen ein Limit nicht gemeinsam überschreiten.
-async fn redeem_invite_code(state: &AppState, code: &str, user_id: Uuid) -> AppResult<()> {
+/// Zählt die Einlösung – in der Transaktion der Registrierung. Das `where`
+/// wiederholt die Bedingungen: Die zweite von zwei gleichzeitigen
+/// Registrierungen wartet an der Zeilensperre, prüft danach neu und findet
+/// das Limit erreicht. `false` heisst: nichts eingelöst.
+async fn redeem_invite_code(
+    conn: &mut sqlx::PgConnection,
+    code: &str,
+    user_id: Uuid,
+) -> AppResult<bool> {
     if code.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
     let consumed = sqlx::query(
         "update invite_codes
@@ -406,18 +480,19 @@ async fn redeem_invite_code(state: &AppState, code: &str, user_id: Uuid) -> AppR
             and (max_uses is null or uses < max_uses)",
     )
     .bind(code)
-    .execute(&state.pool)
+    .execute(&mut *conn)
     .await?;
 
-    // Kein Treffer heißt: der Code kam aus INVITE_CODES, nicht aus der Tabelle.
-    if consumed.rows_affected() > 0 {
-        sqlx::query("insert into invite_redemptions (code, user_id) values ($1, $2)")
-            .bind(code)
-            .bind(user_id)
-            .execute(&state.pool)
-            .await?;
+    // Kein Treffer heißt: aufgebraucht – oder der Code kam aus INVITE_CODES.
+    if consumed.rows_affected() == 0 {
+        return Ok(false);
     }
-    Ok(())
+    sqlx::query("insert into invite_redemptions (code, user_id) values ($1, $2)")
+        .bind(code)
+        .bind(user_id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(true)
 }
 
 async fn login(
@@ -439,7 +514,14 @@ async fn login(
         return Err(zu_schnell());
     }
 
-    let user = sqlx::query_as::<_, UserRow>("select * from users where username = $1")
+    // Benutzername ODER E-Mail: Ein Benutzername enthält nie ein `@`
+    // (`normalise_username`), also entscheidet das Zeichen, wo gesucht wird.
+    let spalte = if username.contains('@') {
+        "email"
+    } else {
+        "username"
+    };
+    let user = sqlx::query_as::<_, UserRow>(&format!("select * from users where {spalte} = $1"))
         .bind(&username)
         .fetch_optional(&state.pool)
         .await?;
@@ -718,18 +800,25 @@ async fn change_password(
     check_password(&input.new_password)?;
 
     let password_hash = hash_password_async(input.new_password).await?;
+    // Passwort, Abmelden der anderen Geräte und Hinweis-Mail gemeinsam – sonst
+    // könnte ein Fehler dazwischen das neue Passwort setzen und die alten
+    // Sitzungen leben lassen.
+    let mut tx = state.pool.begin().await?;
     sqlx::query("update users set password_hash = $1, updated_at = now() where id = $2")
         .bind(password_hash)
         .bind(row.id)
-        .execute(&state.pool)
+        .execute(&mut *tx)
         .await?;
     // Every other device has to sign in again.
     sqlx::query(
         "update refresh_tokens set revoked_at = now() where user_id = $1 and revoked_at is null",
     )
     .bind(row.id)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
+    crate::modules::email::passwort_geaendert_einreihen(&mut tx, &state, row.id, "in der App")
+        .await?;
+    tx.commit().await?;
 
     Ok(StatusCode::NO_CONTENT)
 }

@@ -58,6 +58,11 @@ pub struct SelfUserDto {
     pub user: UserDto,
     pub calendar_token: String,
     pub settings: Value,
+    /// Nur für das eigene Konto – nie in `UserDto`.
+    pub email: Option<String>,
+    pub email_bestaetigt: bool,
+    pub email_neu: Option<String>,
+    pub email_erinnern_ab: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Debug, Serialize)]
