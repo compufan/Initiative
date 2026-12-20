@@ -28,6 +28,7 @@ import {
   MeldenSheet,
   MitgliedSheet,
 } from './GruppenVerwaltung.js';
+import { NamensZusatz } from './profilAnzeige.js';
 import { geleertAnwenden } from './leeren.js';
 import './verwaltung.css';
 
@@ -359,6 +360,7 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
                   <span className="truncate" style={{ display: 'block', fontWeight: 600 }}>
                     {memberName(member)}
                     {member.userId === myId ? ' (du)' : ''}
+                    <NamensZusatz mitglied={member} />
                   </span>
                   <span className="muted truncate" style={{ display: 'block', fontSize: '0.8rem' }}>
                     {online ? 'online' : formatLastSeen(lastSeen)}

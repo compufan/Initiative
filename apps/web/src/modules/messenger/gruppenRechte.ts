@@ -40,6 +40,10 @@ export function darfSchreiben(chat: ConversationDto, myId: string): boolean {
 
 export interface MitgliedAktionen {
   spitzname: boolean;
+  /** Beiname in diesem Chat – jeder nur für sich. */
+  beiname: boolean;
+  /** Titel in diesem Chat (Gruppe: Admins für alle; Direktchat: beide für beide). */
+  titel: boolean;
   zumAdmin: boolean;
   adminEntziehen: boolean;
   besitzUebergeben: boolean;
@@ -47,13 +51,17 @@ export interface MitgliedAktionen {
 }
 
 /**
- * Was ich mit diesem Mitglied tun darf.
+ * Was ich mit diesem Mitglied tun darf – dieselben Regeln wie im Server
+ * (`modules::conversations::update_member`).
  *
  * * Andere ändern oder entfernen nur Moderatoren, und nur, wer unter ihnen
  *   steht – Admins also keine Admins und nie den Besitzer.
  * * Ernennen geht bis zum eigenen Rang; Besitz nur als Übergabe durch den
  *   Besitzer.
- * * Den eigenen Spitznamen darf jeder setzen, die eigene Rolle niemand.
+ * * Den eigenen Spitznamen und Beinamen darf jeder setzen, die eigene Rolle
+ *   niemand.
+ * * Titel: in Gruppen Besitzer und Admins für alle (auch sich selbst), im
+ *   Direktchat beide für beide.
  */
 export function mitgliedAktionen(
   chat: ConversationDto,
@@ -62,6 +70,8 @@ export function mitgliedAktionen(
 ): MitgliedAktionen {
   const keine: MitgliedAktionen = {
     spitzname: false,
+    beiname: false,
+    titel: false,
     zumAdmin: false,
     adminEntziehen: false,
     besitzUebergeben: false,
@@ -69,12 +79,19 @@ export function mitgliedAktionen(
   };
   const meins = ich(chat, myId);
   const ziel = chat.members.find((mitglied) => mitglied.userId === zielId);
-  if (!istGruppe(chat) || !meins || !ziel) return keine;
-  if (zielId === myId) return { ...keine, spitzname: true };
-  if (!darfModerieren(chat, myId)) return keine;
+  if (!meins || !ziel) return keine;
+  const selbst = zielId === myId;
+  if (!istGruppe(chat)) {
+    return { ...keine, spitzname: selbst, beiname: selbst, titel: true };
+  }
+  const moderator = darfModerieren(chat, myId);
+  if (selbst) return { ...keine, spitzname: true, beiname: true, titel: moderator };
+  if (!moderator) return keine;
   const unterMir = rang(ziel.role) < rang(meins.role);
   return {
     spitzname: unterMir,
+    beiname: false,
+    titel: true,
     zumAdmin: unterMir && ziel.role === 'member',
     adminEntziehen: unterMir && ziel.role === 'admin',
     besitzUebergeben: meins.role === 'owner',

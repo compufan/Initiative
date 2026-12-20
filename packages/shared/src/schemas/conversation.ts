@@ -14,6 +14,10 @@ export interface ConversationMemberDto {
   role: MemberRole;
   joinedAt: string;
   nickname: string | null;
+  /** Beiname nur in diesem Chat, z. B. „die Schnelle". */
+  beiname?: string | null;
+  /** Titel nur in diesem Chat – kleines Abzeichen am Namen. */
+  titel?: string | null;
   lastReadMessageId: string | null;
   /**
    * Ab wann dieses Mitglied den Verlauf sieht; `null` heisst „von Anfang an".
@@ -237,6 +241,8 @@ export const addMembersSchema = z.object({
 export const updateMemberSchema = z.object({
   role: z.enum(MEMBER_ROLES).optional(),
   nickname: z.string().trim().max(LIMITS.displayNameMax).nullable().optional(),
+  beiname: z.string().trim().max(LIMITS.kurznameMax).nullable().optional(),
+  titel: z.string().trim().max(LIMITS.kurznameMax).nullable().optional(),
 });
 
 export const markReadSchema = z.object({ messageId: z.string().uuid() });

@@ -27,6 +27,7 @@ import { verwaltung } from '../../lib/verwaltungApi.js';
 import { ChatAktionenSheet, archivUmschalten, lesenUmschalten } from './ChatAktionenSheet.js';
 import { OrdnerSheet } from './OrdnerSheet.js';
 import { useLongPress } from './useLongPress.js';
+import { profilOeffnen } from './ProfilSheet.js';
 import { systemText } from './SystemBubble.js';
 import {
   abzeichen,
@@ -590,6 +591,11 @@ function ChatRow({
   onWisch: (aktion: WischAktion) => void;
 }) {
   const avatar = conversationAvatar(conversation, myId);
+  /** Im Direktchat: wessen Profil das Bild öffnet. */
+  const profilVon =
+    conversation.type === 'direct'
+      ? conversation.members.find((m) => m.userId !== myId)?.userId
+      : undefined;
   const last = conversation.lastMessage;
   const stumm = istStumm(conversation);
   const marke = abzeichen(conversation);
@@ -694,6 +700,13 @@ function ChatRow({
             gewischt.current = false;
             return;
           }
+          // Das Profilbild im Direktchat öffnet das Profil, nicht den Chat.
+          if (profilVon && (event.target as Element).closest('[data-profil]')) {
+            event.preventDefault();
+            event.stopPropagation();
+            profilOeffnen(conversation.id, profilVon);
+            return;
+          }
           // Öffnen nimmt die Markierung „ungelesen“ zurück – auch wenn keine
           // neue Nachricht da ist, die das Lesen ohnehin erledigen würde.
           if (conversation.markedUnread) {
@@ -717,7 +730,14 @@ function ChatRow({
         }}
         aria-keyshortcuts="Delete U Shift+F10"
       >
-        <Avatar name={avatar.name} id={avatar.id} url={avatar.url} size={50} online={online} />
+        <span
+          className="avatar-tipp"
+          data-profil={profilVon ? '' : undefined}
+          aria-label={profilVon ? `Profil von ${avatar.name}` : undefined}
+          data-testid={profilVon ? 'chatliste-avatar' : undefined}
+        >
+          <Avatar name={avatar.name} id={avatar.id} url={avatar.url} size={50} online={online} />
+        </span>
         <span className="chat-row-main">
           <span className="chat-row-line">
             <span className="chat-row-name truncate">{titel}</span>

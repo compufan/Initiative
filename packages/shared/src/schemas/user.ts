@@ -13,6 +13,8 @@ export interface UserDto {
   createdAt: string;
   /** Geburtstag `MM-TT` – freiwillig, nur für Kontakte sichtbar. */
   geburtstag?: string;
+  /** Spitzname aus dem Profil – nur, wenn die Person ihn mir zeigt. */
+  spitzname?: string;
 }
 
 export interface SelfUserDto extends UserDto {
@@ -146,6 +148,12 @@ export interface PrivacySettings {
   readReceipts: boolean;
   /** Ob andere „schreibt …" von mir sehen. Gegenseitig wie `readReceipts`. */
   typing: boolean;
+  /** Wer „Über mich" sieht (Standard: alle). */
+  bio?: Sichtbarkeit;
+  /** Wer den Spitznamen aus dem Profil sieht (Standard: alle). */
+  spitzname?: Sichtbarkeit;
+  /** Wer den Geburtstag sieht (Standard: Kontakte). Das Jahr wird nie gespeichert. */
+  geburtstag?: Sichtbarkeit;
 }
 
 export const DEFAULT_PRIVACY: PrivacySettings = {
@@ -153,6 +161,9 @@ export const DEFAULT_PRIVACY: PrivacySettings = {
   online: 'alle',
   readReceipts: true,
   typing: true,
+  bio: 'alle',
+  spitzname: 'alle',
+  geburtstag: 'kontakte',
 };
 
 export const privacySettingsSchema = z
@@ -161,6 +172,9 @@ export const privacySettingsSchema = z
     online: z.enum(SICHTBARKEITEN),
     readReceipts: z.boolean(),
     typing: z.boolean(),
+    bio: z.enum(SICHTBARKEITEN),
+    spitzname: z.enum(SICHTBARKEITEN),
+    geburtstag: z.enum(SICHTBARKEITEN),
   })
   .partial();
 
@@ -189,6 +203,7 @@ export const updateProfileSchema = z.object({
     .regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Geburtstag als MM-TT')
     .nullable()
     .optional(),
+  spitzname: z.string().trim().max(LIMITS.kurznameMax).nullable().optional(),
 });
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 

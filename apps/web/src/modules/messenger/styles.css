@@ -1129,3 +1129,49 @@
   color: var(--text-muted);
   font-size: 0.85rem;
 }
+
+/* ---------- Profilblatt und Namen je Chat ---------- */
+.profil-kopf {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  text-align: center;
+}
+.profil-name {
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+.profil-angaben {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+.profil-angaben dt {
+  color: var(--text-muted, inherit);
+  opacity: 0.75;
+  font-size: 0.85rem;
+}
+.profil-angaben dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.namens-beiname {
+  font-weight: 400;
+  font-style: italic;
+}
+.namens-titel {
+  margin-left: 0.35em;
+  font-size: 0.7rem;
+  vertical-align: middle;
+}
+.avatar-tipp {
+  display: inline-flex;
+  border-radius: 50%;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+  background: none;
+}

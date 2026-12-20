@@ -66,6 +66,8 @@ export const LIMITS = {
   usernameMin: 3,
   usernameMax: 32,
   displayNameMax: 64,
+  /** Spitzname (Profil), Beiname und Titel je Chat. */
+  kurznameMax: 32,
   bioMax: 280,
   messageBodyMax: 8000,
   /**

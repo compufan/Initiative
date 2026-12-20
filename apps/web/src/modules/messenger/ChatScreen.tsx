@@ -13,12 +13,9 @@ import { BearbeitungsverlaufSheet } from './BearbeitungsverlaufSheet.js';
 import { GeplantListeSheet } from './GeplantSheet.js';
 import { SelbstloeschenSheet } from './SelbstloeschenSheet.js';
 import { darfInfoAendern } from './gruppenRechte.js';
-import {
-  chatZusatzVerdrahten,
-  geplantLaden,
-  useChatZusatz,
-} from '../../state/angeheftet.js';
+import { chatZusatzVerdrahten, geplantLaden, useChatZusatz } from '../../state/angeheftet.js';
 import { Avatar } from '../../components/Avatar.js';
+import { profilOeffnen } from './ProfilSheet.js';
 import { EmptyState, Spinner } from '../../components/Feedback.js';
 import { useChat, type ChatMessage } from '../../state/chat.js';
 import { useMyId, useSession } from '../../state/session.js';
@@ -247,7 +244,9 @@ export function ChatScreen() {
   const lesebestaetigungen = !(lesebestaetigungenAus && conversation?.type === 'direct');
 
   // Den Antwortbezug eines Entwurfs wiederherstellen, sobald die Nachricht da ist.
-  const entwurfAntwort = useEntwuerfe((state) => state.entwuerfe[conversationId]?.replyToId ?? null);
+  const entwurfAntwort = useEntwuerfe(
+    (state) => state.entwuerfe[conversationId]?.replyToId ?? null,
+  );
   useEffect(() => {
     if (!entwurfAntwort || replyTo?.id === entwurfAntwort) return;
     const ziel = messages.find((item) => item.id === entwurfAntwort);
@@ -287,9 +286,7 @@ export function ChatScreen() {
         message,
         showSender: !grouped,
         showAvatar: !grouped,
-        haken: meine
-          ? hakenFuer(message, myId, mitgliedStaende, { lesebestaetigungen })
-          : null,
+        haken: meine ? hakenFuer(message, myId, mitgliedStaende, { lesebestaetigungen }) : null,
       });
       previous = message;
     }
@@ -649,66 +646,82 @@ export function ChatScreen() {
           }}
         />
       ) : (
-      <header className="app-header msg-header">
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="Zurück zu den Chats"
-          data-tipp="Zurück zu den Chats"
-          onClick={() => navigate('/chats')}
-        >
-          ‹
-        </button>
-        <button
-          type="button"
-          className="msg-header-main"
-          onClick={() => setInfoOpen(true)}
-          aria-label="Chat-Info öffnen"
-        >
-          {avatar ? (
-            <Avatar
-              name={avatar.name}
-              id={avatar.id}
-              url={avatar.url}
-              size={38}
-              online={conversation?.type === 'direct' ? online : undefined}
-            />
-          ) : (
-            <span className="skeleton" style={{ width: 38, height: 38, borderRadius: '50%' }} />
-          )}
-          <span style={{ minWidth: 0 }}>
-            <span className="msg-header-title truncate">
-              {conversation ? conversationTitle(conversation, myId) : 'Chat'}
+        <header className="app-header msg-header">
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Zurück zu den Chats"
+            data-tipp="Zurück zu den Chats"
+            onClick={() => navigate('/chats')}
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            className="msg-header-main"
+            onClick={() => setInfoOpen(true)}
+            aria-label="Chat-Info öffnen"
+          >
+            {avatar ? (
+              <span
+                className="avatar-tipp"
+                data-testid="chatkopf-avatar"
+                onClick={(event) => {
+                  // Im Direktchat öffnet das Bild das Profil des Gegenübers;
+                  // der Rest des Kopfes bleibt die Chat-Info.
+                  const gegenueber =
+                    conversation?.type === 'direct'
+                      ? conversation.members.find((m) => m.userId !== myId)?.userId
+                      : undefined;
+                  if (!conversation || !gegenueber) return;
+                  event.stopPropagation();
+                  profilOeffnen(conversation.id, gegenueber);
+                }}
+              >
+                <Avatar
+                  name={avatar.name}
+                  id={avatar.id}
+                  url={avatar.url}
+                  size={38}
+                  online={conversation?.type === 'direct' ? online : undefined}
+                />
+              </span>
+            ) : (
+              <span className="skeleton" style={{ width: 38, height: 38, borderRadius: '50%' }} />
+            )}
+            <span style={{ minWidth: 0 }}>
+              <span className="msg-header-title truncate">
+                {conversation ? conversationTitle(conversation, myId) : 'Chat'}
+              </span>
+              <span
+                className={`msg-header-status truncate ${typingNames.length > 0 ? 'is-typing' : ''}`}
+              >
+                {status}
+              </span>
             </span>
-            <span
-              className={`msg-header-status truncate ${typingNames.length > 0 ? 'is-typing' : ''}`}
-            >
-              {status}
-            </span>
-          </span>
-        </button>
-        {conversation && <AnrufKnoepfe conversation={conversation} myId={myId} />}
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="Im Chat suchen"
-          data-tipp="Im Chat suchen"
-          aria-expanded={sucheOffen}
-          onClick={() => setSucheOffen((offen) => !offen)}
-        >
-          🔍
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="Chat-Menü"
-          data-tipp="Chat-Menü"
-          aria-haspopup="dialog"
-          onClick={() => setMenueOffen(true)}
-        >
-          ⋮
-        </button>
-      </header>
+          </button>
+          {conversation && <AnrufKnoepfe conversation={conversation} myId={myId} />}
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Im Chat suchen"
+            data-tipp="Im Chat suchen"
+            aria-expanded={sucheOffen}
+            onClick={() => setSucheOffen((offen) => !offen)}
+          >
+            🔍
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Chat-Menü"
+            data-tipp="Chat-Menü"
+            aria-haspopup="dialog"
+            onClick={() => setMenueOffen(true)}
+          >
+            ⋮
+          </button>
+        </header>
       )}
 
       {sucheOffen && !auswahl && (
@@ -823,8 +836,7 @@ export function ChatScreen() {
             title="Zur nächsten Erwähnung"
             onClick={() => void zurErwaehnung()}
           >
-            @
-            <span className="chat-badge">{conversation?.ungeleseneErwaehnungen}</span>
+            @<span className="chat-badge">{conversation?.ungeleseneErwaehnungen}</span>
           </button>
         )}
 
@@ -847,8 +859,15 @@ export function ChatScreen() {
       {(geplantAnzahl > 0 || conversation?.selbstloeschenS) && (
         <div className="msg-zusatzleiste">
           {geplantAnzahl > 0 && (
-            <button type="button" className="msg-zusatz-knopf" onClick={() => setGeplantOffen(true)}>
-              🕒 {geplantAnzahl === 1 ? '1 geplante Nachricht' : `${geplantAnzahl} geplante Nachrichten`}
+            <button
+              type="button"
+              className="msg-zusatz-knopf"
+              onClick={() => setGeplantOffen(true)}
+            >
+              🕒{' '}
+              {geplantAnzahl === 1
+                ? '1 geplante Nachricht'
+                : `${geplantAnzahl} geplante Nachrichten`}
             </button>
           )}
           {conversation?.selbstloeschenS ? (

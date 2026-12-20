@@ -15,6 +15,8 @@ import '../bots/bots.css';
 import { toast } from '../../state/ui.js';
 import { TextBubble } from './TextBubble.js';
 import { formatTime, senderName } from './helpers.js';
+import { mitgliedIn, NamensZusatz } from './profilAnzeige.js';
+import { profilOeffnen } from './ProfilSheet.js';
 import { useLongPress } from './useLongPress.js';
 import { blasenPropsGleich, type BlasenProps } from './praesenz.js';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
@@ -60,12 +62,15 @@ function MessageBubbleInnen({
   const botMeta = message.metadata as BotMetadaten | undefined;
   const bot = botMeta?.bot;
   const isMine = !bot && (message.senderId == null || message.senderId === myId);
+  const absender = bot ? undefined : mitgliedIn(conversation, message.senderId);
   // „🤖 Bot: …“ an der Blase – Standard an, abschaltbar in den Einstellungen.
   const botHinweis = useSession((state) => state.user?.settings?.botHinweis !== false);
   // Einmal ansehbar: nie die gewöhnliche Medienblase (die zeigte Vorschau
   // und Bild) – eine eigene, die erst auf Tipp und genau einmal öffnet.
   const Renderer =
-    message.metadata?.einmalAnsehen && !message.deletedAt ? EinmalBubble : rendererFor(message.type);
+    message.metadata?.einmalAnsehen && !message.deletedAt
+      ? EinmalBubble
+      : rendererFor(message.type);
   const istLokal = Boolean(message.pending || message.failed) || message.id.startsWith('local:');
   /*
    * Langes Drücken beginnt die Auswahl (wie bei WhatsApp); in der Auswahl
@@ -169,17 +174,30 @@ function MessageBubbleInnen({
       )}
       {!isMine && (
         <span className="msg-avatar-slot">
-          {showAvatar && isGroup && bot && <Avatar name={bot.name} id={bot.id} url={null} size={30} />}
+          {showAvatar && isGroup && bot && (
+            <Avatar name={bot.name} id={bot.id} url={null} size={30} />
+          )}
           {showAvatar && isGroup && !bot && (
-            <Avatar
-              name={senderName(conversation, message.senderId)}
-              id={message.senderId ?? message.id}
-              url={
-                conversation?.members.find((member) => member.userId === message.senderId)?.user
-                  .avatarUrl ?? null
-              }
-              size={30}
-            />
+            <button
+              type="button"
+              className="avatar-tipp"
+              aria-label={`Profil von ${senderName(conversation, message.senderId)}`}
+              data-testid="nachricht-avatar"
+              disabled={!conversation || !message.senderId}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (conversation && message.senderId) {
+                  profilOeffnen(conversation.id, message.senderId);
+                }
+              }}
+            >
+              <Avatar
+                name={senderName(conversation, message.senderId)}
+                id={message.senderId ?? message.id}
+                url={absender?.user.avatarUrl ?? null}
+                size={30}
+              />
+            </button>
           )}
         </span>
       )}
@@ -199,7 +217,10 @@ function MessageBubbleInnen({
           </span>
         ) : (
           showName && (
-            <span className="msg-sender">{senderName(conversation, message.senderId)}</span>
+            <span className="msg-sender">
+              {senderName(conversation, message.senderId)}
+              <NamensZusatz mitglied={absender} />
+            </span>
           )
         )}
 
@@ -245,7 +266,10 @@ function MessageBubbleInnen({
             </span>
           )}
           {botMeta?.botFilter && !message.deletedAt && (
-            <span className="msg-bot-filter" title={`Wortfilter des Bots „${botMeta.botFilter.name}“`}>
+            <span
+              className="msg-bot-filter"
+              title={`Wortfilter des Bots „${botMeta.botFilter.name}“`}
+            >
               {botMeta.botFilter.art === 'markiert'
                 ? 'markiert vom Bot-Filter'
                 : botMeta.botFilter.art === 'ausgeblendet'
@@ -309,7 +333,11 @@ function MessageBubbleInnen({
         {(botMeta?.botReaktionen?.length ?? 0) > 0 && !message.deletedAt && (
           <div className="msg-reactions" aria-label="Reaktionen von Bots">
             {botMeta?.botReaktionen?.map((r, i) => (
-              <span key={i} className="msg-bot-reaktion" title={`Reaktion des Bots „${r.bot.name}“`}>
+              <span
+                key={i}
+                className="msg-bot-reaktion"
+                title={`Reaktion des Bots „${r.bot.name}“`}
+              >
                 🤖 {r.emoji}
               </span>
             ))}

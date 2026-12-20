@@ -25,7 +25,7 @@ export function privatsphaere(settings: { privacy?: Partial<PrivacySettings> } |
   return { ...DEFAULT_PRIVACY, ...(settings?.privacy ?? {}) };
 }
 
-function SichtWahl({
+export function SichtWahl({
   label,
   hinweis,
   wert,

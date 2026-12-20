@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, NavLink, Navigate, useNavigate, useRoutes } from 'react-router-dom';
 import { ToastHost } from './components/Feedback.js';
+import { ProfilHost } from './modules/messenger/ProfilSheet.js';
 import { Tipp } from './components/Tipp.js';
 import { AuthScreen } from './screens/AuthScreen.js';
 import { EmailLinkScreen, emailLinkErkennen, type EmailLink } from './screens/EmailLinkScreen.js';
@@ -105,6 +106,7 @@ function AuthedApp() {
       <AppRoutes />
       <BottomNav />
       <ModuleOverlays />
+      <ProfilHost />
       <EmailHinweis />
       <ToastHost />
       <Tipp />

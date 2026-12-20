@@ -197,7 +197,8 @@ pub async fn export_daten(pool: &sqlx::PgPool, id: Uuid) -> AppResult<Value> {
     let chats = sammeln(
         "select coalesce(json_agg(json_build_object(
            'id', c.id, 'type', c.type, 'title', c.title,
-           'rolle', m.role, 'dabeiSeit', m.joined_at
+           'rolle', m.role, 'dabeiSeit', m.joined_at,
+           'spitzname', m.nickname, 'beiname', m.beiname, 'titel', m.titel
          ) order by m.joined_at), '[]'::json)
          from conversation_members m join conversations c on c.id = m.conversation_id
          where m.user_id = $1",
@@ -237,6 +238,8 @@ pub async fn export_daten(pool: &sqlx::PgPool, id: Uuid) -> AppResult<Value> {
             "benutzername": konto.username,
             "anzeigename": konto.display_name,
             "ueberMich": konto.bio,
+            "spitzname": konto.spitzname,
+            "geburtstag": konto.geburtstag,
             "einstellungen": konto.settings,
             "angelegtAm": konto.created_at,
             "zuletztGesehen": konto.last_seen_at,
@@ -505,6 +508,9 @@ struct UpdateProfileInput {
     /// Geburtstag `MM-TT` (freiwillig); `null` löscht ihn.
     #[serde(default, deserialize_with = "crate::modules::double_option")]
     geburtstag: Option<Option<String>>,
+    /// Spitzname im Profil (höchstens 32 Zeichen); leer oder `null` löscht ihn.
+    #[serde(default, deserialize_with = "crate::modules::double_option")]
+    spitzname: Option<Option<String>>,
 }
 
 async fn update_me(
@@ -543,6 +549,16 @@ async fn update_me(
                 geburtstag_gueltig(tag),
                 "Geburtstag als MM-TT (z. B. 05-17)",
             )
+            .finish()?;
+    }
+
+    let spitzname = input
+        .spitzname
+        .clone()
+        .map(|s| s.and_then(|t| crate::modules::conversations::kurzname(&t)));
+    if let Some(Some(name)) = &spitzname {
+        Validator::new()
+            .length("spitzname", name, 0, crate::constants::KURZNAME_MAX)
             .finish()?;
     }
 
@@ -605,6 +621,7 @@ async fn update_me(
            avatar_attachment_id = case when $5 then $6 else avatar_attachment_id end,
            settings = coalesce($7, settings),
            geburtstag = case when $8 then $9 else geburtstag end,
+           spitzname = case when $10 then $11 else spitzname end,
            updated_at = now()
          where id = $1
          returning *",
@@ -618,6 +635,8 @@ async fn update_me(
     .bind(&settings)
     .bind(geburtstag.is_some())
     .bind(geburtstag.flatten())
+    .bind(spitzname.is_some())
+    .bind(spitzname.flatten())
     .fetch_one(&state.pool)
     .await
     .map_err(|error| match error {
@@ -659,7 +678,7 @@ fn privatsphaere_pruefen(privat: &Value) -> AppResult<()> {
     };
     for (schluessel, wert) in felder {
         let gueltig = match schluessel.as_str() {
-            "lastSeen" | "online" => wert
+            "lastSeen" | "online" | "bio" | "spitzname" | "geburtstag" => wert
                 .as_str()
                 .is_some_and(|w| ["alle", "kontakte", "niemand"].contains(&w)),
             "readReceipts" | "typing" => wert.is_boolean(),

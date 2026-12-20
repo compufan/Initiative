@@ -63,8 +63,9 @@ export function GeburtstagCard() {
         Geburtstag
       </h2>
       <p className="prf-hint">
-        Freiwillig, nur Tag und Monat. Sehen können ihn alle, mit denen du einen Chat teilst – und
-        ein Geburtstags-Bot in deinen Gruppen gratuliert dir.
+        Freiwillig, nur Tag und Monat – ein Jahr wird nie gespeichert. Wer ihn sieht, wählst du
+        unter „Was andere in deinem Profil sehen“ (Standard: Kontakte). Ein Geburtstags-Bot in
+        deinen Gruppen gratuliert dir.
       </p>
       <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
         <select

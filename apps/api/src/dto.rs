@@ -49,6 +49,9 @@ pub struct UserDto {
     /// `privatsphaere::maskieren`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub geburtstag: Option<String>,
+    /// Spitzname aus dem Profil – nach `privacy.spitzname` gefiltert.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spitzname: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -180,6 +183,10 @@ pub struct ConversationMemberDto {
     pub role: String,
     pub joined_at: DateTime<Utc>,
     pub nickname: Option<String>,
+    /// Beiname in diesem Chat (z. B. „die Schnelle“).
+    pub beiname: Option<String>,
+    /// Titel in diesem Chat – ein kleines Abzeichen am Namen.
+    pub titel: Option<String>,
     pub last_read_message_id: Option<Uuid>,
     /// Ab wann dieses Mitglied den Verlauf sieht; `None` heisst „von Anfang
     /// an". Steht für **alle** Mitglieder da, nicht nur für den Betrachter:

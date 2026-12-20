@@ -713,6 +713,25 @@ struct UpdateMemberInput {
     role: Option<String>,
     #[serde(default, deserialize_with = "super::double_option")]
     nickname: Option<Option<String>>,
+    /// Beiname in diesem Chat – nur für sich selbst.
+    #[serde(default, deserialize_with = "super::double_option")]
+    beiname: Option<Option<String>>,
+    /// Titel in diesem Chat: in Gruppen von Besitzer/Admins für alle, im
+    /// Direktchat von beiden für beide.
+    #[serde(default, deserialize_with = "super::double_option")]
+    titel: Option<Option<String>>,
+}
+
+/// Spitzname, Beiname, Titel: Steuerzeichen raus, aussen getrimmt, leer
+/// heisst „entfernen“.
+pub fn kurzname(text: &str) -> Option<String> {
+    let sauber: String = text.chars().filter(|c| !c.is_control()).collect();
+    let sauber = sauber.trim();
+    (!sauber.is_empty()).then(|| sauber.to_string())
+}
+
+fn kurzname_eingabe(wert: Option<Option<String>>) -> Option<Option<String>> {
+    wert.map(|w| w.and_then(|t| kurzname(&t)))
 }
 
 async fn update_member(
@@ -723,8 +742,31 @@ async fn update_member(
 ) -> AppResult<Json<ConversationDto>> {
     let ich = assert_membership(&state.pool, id, user.id()).await?;
     let fremd = target_id != user.id();
-    if input.role.is_some() || fremd {
+    let nickname = kurzname_eingabe(input.nickname.clone());
+    let beiname = kurzname_eingabe(input.beiname.clone());
+    let titel = kurzname_eingabe(input.titel.clone());
+    // Rolle und fremde Spitznamen sind Moderation (nur Gruppen, nur Admins,
+    // nur bei Rangniedrigeren). Beiname und Titel haben eigene Regeln.
+    let moderation = input.role.is_some() || (fremd && nickname.is_some());
+    if moderation {
         darf_moderieren(&state, id, &ich).await?;
+    }
+    if fremd && beiname.is_some() {
+        return Err(AppError::forbidden(
+            "Den Beinamen setzt jeder nur für sich selbst",
+        ));
+    }
+    if titel.is_some() && ist_gruppe(&state, id).await? && ich.role == "member" {
+        return Err(AppError::forbidden(
+            "Titel vergeben in Gruppen nur Besitzer und Admins",
+        ));
+    }
+    for (feld, wert) in [("beiname", &beiname), ("titel", &titel)] {
+        if let Some(Some(text)) = wert {
+            Validator::new()
+                .length(feld, text, 0, crate::constants::KURZNAME_MAX)
+                .finish()?;
+        }
     }
     if let Some(role) = &input.role {
         Validator::new()
@@ -733,7 +775,7 @@ async fn update_member(
     }
     // Der Spitzname steht bei jeder Nachricht dieser Person im Chat – so lang
     // wie ein Anzeigename, nicht länger.
-    if let Some(Some(nickname)) = &input.nickname {
+    if let Some(Some(nickname)) = &nickname {
         Validator::new()
             .length("nickname", nickname, 0, crate::constants::DISPLAY_NAME_MAX)
             .finish()?;
@@ -742,7 +784,7 @@ async fn update_member(
     let ziel = get_membership(&state.pool, id, target_id)
         .await?
         .ok_or_else(|| AppError::not_found("Mitglied nicht gefunden"))?;
-    if fremd {
+    if fremd && moderation {
         nur_unter_mir(&ich, &ziel)?;
     }
 
@@ -804,14 +846,20 @@ async fn update_member(
     sqlx::query(
         "update conversation_members set
            role = coalesce($3, role),
-           nickname = case when $4 then $5 else nickname end
+           nickname = case when $4 then $5 else nickname end,
+           beiname = case when $6 then $7 else beiname end,
+           titel = case when $8 then $9 else titel end
          where conversation_id = $1 and user_id = $2",
     )
     .bind(id)
     .bind(target_id)
     .bind(&input.role)
-    .bind(input.nickname.is_some())
-    .bind(input.nickname.flatten())
+    .bind(nickname.is_some())
+    .bind(nickname.flatten())
+    .bind(beiname.is_some())
+    .bind(beiname.flatten())
+    .bind(titel.is_some())
+    .bind(titel.flatten())
     .execute(&mut *tx)
     .await?;
     if uebergabe {

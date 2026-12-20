@@ -44,12 +44,17 @@ pub enum Sichtbarkeit {
 
 impl Sichtbarkeit {
     fn aus(wert: Option<&Value>) -> Self {
+        Self::aus_oder(wert, Self::Alle)
+    }
+
+    /// Fehlt die Angabe oder ist sie kaputt, gilt `vorgabe` – dieselbe wie in
+    /// `users::merge_settings`.
+    fn aus_oder(wert: Option<&Value>, vorgabe: Self) -> Self {
         match wert.and_then(Value::as_str) {
             Some("niemand") => Self::Niemand,
             Some("kontakte") => Self::Kontakte,
-            // Fehlt die Angabe oder ist sie kaputt, gilt die Voreinstellung –
-            // dieselbe wie in `users::merge_settings`.
-            _ => Self::Alle,
+            Some("alle") => Self::Alle,
+            _ => vorgabe,
         }
     }
 
@@ -69,6 +74,12 @@ pub struct Privatsphaere {
     pub online: Sichtbarkeit,
     pub lesebestaetigungen: bool,
     pub tippen: bool,
+    /// Wer „Über mich“ sieht (Voreinstellung: alle).
+    pub ueber_mich: Sichtbarkeit,
+    /// Wer den Spitznamen aus dem Profil sieht (Voreinstellung: alle).
+    pub spitzname: Sichtbarkeit,
+    /// Wer den Geburtstag sieht (Voreinstellung: Kontakte).
+    pub geburtstag: Sichtbarkeit,
 }
 
 impl Default for Privatsphaere {
@@ -78,6 +89,9 @@ impl Default for Privatsphaere {
             online: Sichtbarkeit::Alle,
             lesebestaetigungen: true,
             tippen: true,
+            ueber_mich: Sichtbarkeit::Alle,
+            spitzname: Sichtbarkeit::Alle,
+            geburtstag: Sichtbarkeit::Kontakte,
         }
     }
 }
@@ -96,6 +110,12 @@ impl Privatsphaere {
             online: Sichtbarkeit::aus(p.and_then(|p| p.get("online"))),
             lesebestaetigungen: schalter("readReceipts"),
             tippen: schalter("typing"),
+            ueber_mich: Sichtbarkeit::aus(p.and_then(|p| p.get("bio"))),
+            spitzname: Sichtbarkeit::aus(p.and_then(|p| p.get("spitzname"))),
+            geburtstag: Sichtbarkeit::aus_oder(
+                p.and_then(|p| p.get("geburtstag")),
+                Sichtbarkeit::Kontakte,
+            ),
         }
     }
 }
@@ -220,11 +240,19 @@ pub fn maskieren(
         profil.last_seen_at = None;
         profil.bio = None;
         profil.geburtstag = None;
+        profil.spitzname = None;
         return;
     }
-    // Den Geburtstag sehen nur Kontakte (wer einen Chat mit mir teilt).
-    if !kontakt {
+    // Profilangaben nach Wahl der Person; den Geburtstag sehen in der
+    // Voreinstellung nur Kontakte (wer einen Chat mit mir teilt).
+    if !einstellungen.geburtstag.erlaubt(kontakt) {
         profil.geburtstag = None;
+    }
+    if !einstellungen.ueber_mich.erlaubt(kontakt) {
+        profil.bio = None;
+    }
+    if !einstellungen.spitzname.erlaubt(kontakt) {
+        profil.spitzname = None;
     }
     if !einstellungen.zuletzt_online.erlaubt(kontakt) {
         profil.last_seen_at = None;
@@ -353,6 +381,7 @@ mod tests {
             last_seen_at: Some(chrono::Utc::now()),
             created_at: chrono::Utc::now(),
             geburtstag: Some("05-17".into()),
+            spitzname: Some("Ali".into()),
         }
     }
 
@@ -390,12 +419,34 @@ mod tests {
     }
 
     #[test]
+    fn profilangaben_nach_wahl() {
+        // Voreinstellung: Geburtstag nur für Kontakte, der Rest für alle.
+        let mut fremd = profil();
+        maskieren(&mut fremd, &Privatsphaere::default(), false, false);
+        assert!(fremd.geburtstag.is_none());
+        assert!(fremd.bio.is_some() && fremd.spitzname.is_some());
+
+        let p = Privatsphaere::aus_einstellungen(&json!({
+            "privacy": { "bio": "niemand", "spitzname": "kontakte", "geburtstag": "alle" }
+        }));
+        let mut fremd = profil();
+        maskieren(&mut fremd, &p, false, false);
+        assert!(fremd.bio.is_none() && fremd.spitzname.is_none());
+        assert!(fremd.geburtstag.is_some());
+        let mut kontakt = profil();
+        maskieren(&mut kontakt, &p, true, false);
+        assert!(kontakt.bio.is_none());
+        assert!(kontakt.spitzname.is_some());
+    }
+
+    #[test]
     fn wer_mich_sperrt_zeigt_mir_nichts() {
         let mut gesperrt = profil();
         maskieren(&mut gesperrt, &Privatsphaere::default(), true, true);
         assert!(gesperrt.avatar_url.is_none());
         assert!(gesperrt.last_seen_at.is_none());
         assert!(gesperrt.bio.is_none());
+        assert!(gesperrt.spitzname.is_none() && gesperrt.geburtstag.is_none());
         assert_eq!(gesperrt.display_name, "A", "der Name bleibt");
     }
 }

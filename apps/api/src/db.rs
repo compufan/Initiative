@@ -34,6 +34,9 @@ pub struct UserRow {
     pub email_neu: Option<String>,
     #[sqlx(default)]
     pub email_erinnern_ab: Option<DateTime<Utc>>,
+    /// Spitzname im Profil (0065), Sichtbarkeit nach `privacy.spitzname`.
+    #[sqlx(default)]
+    pub spitzname: Option<String>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -78,6 +81,12 @@ pub struct ConversationMemberRow {
     pub user_id: Uuid,
     pub role: String,
     pub nickname: Option<String>,
+    /// Beiname nur in diesem Chat (0065), z. B. „die Schnelle“.
+    #[sqlx(default)]
+    pub beiname: Option<String>,
+    /// Titel nur in diesem Chat (0065), als kleines Abzeichen.
+    #[sqlx(default)]
+    pub titel: Option<String>,
     pub last_read_message_id: Option<Uuid>,
     pub muted_until: Option<DateTime<Utc>>,
     pub archived: bool,

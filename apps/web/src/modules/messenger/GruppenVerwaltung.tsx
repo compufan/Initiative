@@ -7,6 +7,7 @@
  * an – entschieden wird im Server.
  */
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   BESCHREIBUNG_MAX,
   HINTERGRUENDE,
@@ -23,6 +24,7 @@ import {
 } from '@initiative/shared';
 import { Avatar } from '../../components/Avatar.js';
 import { Sheet } from '../../components/Sheet.js';
+import { api } from '../../lib/api.js';
 import { prepareImage, uploadBlob } from '../../lib/upload.js';
 import { verwaltung } from '../../lib/verwaltungApi.js';
 import { useChat } from '../../state/chat.js';
@@ -31,6 +33,7 @@ import { Toggle } from '../profile/Toggle.js';
 import { istStumm, STUMM_VORGABEN, stummBis, stummText } from './chatliste.js';
 import { darfInfoAendern, langsamText, mitgliedAktionen } from './gruppenRechte.js';
 import { memberName, roleLabel } from './helpers.js';
+import { geburtstagText, NamensZusatz } from './profilAnzeige.js';
 
 function fehlertext(fehler: unknown, ersatz: string): string {
   return fehler instanceof Error && fehler.message ? fehler.message : ersatz;
@@ -687,7 +690,7 @@ export function Einladungslinks({ chat, titel }: { chat: ConversationDto; titel:
   );
 }
 
-/* ---------- Ein Mitglied: Rolle, Spitzname, entfernen, melden, blockieren ---------- */
+/* ---------- Ein Mitglied: Profil, Namen im Chat, Rolle, entfernen, melden, blockieren ---------- */
 
 export function MitgliedSheet({
   chat,
@@ -707,11 +710,52 @@ export function MitgliedSheet({
   const darf = mitgliedAktionen(chat, myId, mitglied.userId);
   const [busy, setBusy] = useState(false);
   const [spitzname, setSpitzname] = useState(mitglied.nickname ?? '');
+  const [beiname, setBeiname] = useState(mitglied.beiname ?? '');
+  const [titel, setTitel] = useState(mitglied.titel ?? '');
+  const [namenOffen, setNamenOffen] = useState(false);
   const [frage, setFrage] = useState<'entfernen' | 'besitz' | null>(null);
   const [melden, setMelden] = useState(false);
   const spitzId = useId();
+  const beinameId = useId();
+  const titelId = useId();
   const name = memberName(mitglied);
   const fremd = mitglied.userId !== myId;
+  const navigate = useNavigate();
+  const profil = mitglied.user;
+  const darfNamen = darf.spitzname || darf.beiname || darf.titel;
+
+  /** Nur Felder, die ich ändern darf und die sich geändert haben. */
+  function namenPatch(): Record<string, string | null> {
+    const patch: Record<string, string | null> = {};
+    const neu = (wert: string) => wert.trim() || null;
+    if (darf.spitzname && neu(spitzname) !== (mitglied.nickname ?? null)) {
+      patch.nickname = neu(spitzname);
+    }
+    if (darf.beiname && neu(beiname) !== (mitglied.beiname ?? null)) {
+      patch.beiname = neu(beiname);
+    }
+    if (darf.titel && neu(titel) !== (mitglied.titel ?? null)) patch.titel = neu(titel);
+    return patch;
+  }
+
+  async function schreiben() {
+    if (chat.type === 'direct') {
+      onClose();
+      navigate(`/chats/${chat.id}`);
+      return;
+    }
+    setBusy(true);
+    try {
+      const neu = await api.conversations.create({ type: 'direct', memberIds: [mitglied.userId] });
+      useChat.getState().upsertConversation(neu);
+      onClose();
+      navigate(`/chats/${neu.id}`);
+    } catch (error) {
+      toast(fehlertext(error, 'Chat konnte nicht gestartet werden'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function rolle(patch: Record<string, unknown>, erfolg: string) {
     setBusy(true);
@@ -767,19 +811,51 @@ export function MitgliedSheet({
   }
 
   return (
-    <Sheet open onClose={onClose} title={name}>
-      <div className="stack chat-aktionen">
-        <div className="gv-zeile">
-          <Avatar name={name} id={mitglied.userId} url={mitglied.user.avatarUrl} size={48} />
-          <span style={{ minWidth: 0 }}>
-            <strong className="truncate" style={{ display: 'block' }}>
-              {mitglied.user.displayName}
-            </strong>
-            <span className="muted" style={{ fontSize: '0.82rem' }}>
-              @{mitglied.user.username} · {roleLabel(mitglied.role)}
-            </span>
+    <Sheet open onClose={onClose} title={fremd ? 'Profil' : 'Dein Profil'}>
+      <div className="stack chat-aktionen" data-testid="profil-sheet">
+        <div className="profil-kopf">
+          <Avatar name={name} id={mitglied.userId} url={profil.avatarUrl} size={88} />
+          <strong className="profil-name">
+            {name}
+            <NamensZusatz mitglied={mitglied} />
+          </strong>
+          <span className="muted" style={{ fontSize: '0.82rem' }}>
+            {name !== profil.displayName ? `${profil.displayName} · ` : ''}@{profil.username}
+            {chat.type === 'group' ? ` · ${roleLabel(mitglied.role)}` : ''}
           </span>
         </div>
+        {(profil.spitzname || profil.bio || profil.geburtstag) && (
+          <dl className="profil-angaben">
+            {profil.spitzname && (
+              <>
+                <dt>Spitzname</dt>
+                <dd>{profil.spitzname}</dd>
+              </>
+            )}
+            {profil.bio && (
+              <>
+                <dt>Über mich</dt>
+                <dd>{profil.bio}</dd>
+              </>
+            )}
+            {profil.geburtstag && (
+              <>
+                <dt>Geburtstag</dt>
+                <dd data-testid="profil-geburtstag">🎂 {geburtstagText(profil.geburtstag)}</dd>
+              </>
+            )}
+          </dl>
+        )}
+        {fremd && !frage && (
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            disabled={busy}
+            onClick={() => void schreiben()}
+          >
+            💬 Nachricht schreiben
+          </button>
+        )}
 
         {frage ? (
           <>
@@ -810,29 +886,79 @@ export function MitgliedSheet({
           </>
         ) : (
           <>
-            {darf.spitzname && (
+            {darfNamen && !namenOffen && (
+              <button type="button" className="btn btn-block" onClick={() => setNamenOffen(true)}>
+                ✏️ Im Chat: Spitzname, Beiname, Titel ändern
+              </button>
+            )}
+            {darfNamen && namenOffen && (
               <form
-                className="row"
-                style={{ gap: 'var(--space-2)', alignItems: 'flex-end' }}
+                className="stack"
+                style={{ gap: 'var(--space-2)' }}
                 onSubmit={(event) => {
                   event.preventDefault();
-                  void rolle({ nickname: spitzname.trim() || null }, 'Spitzname gespeichert');
+                  const patch = namenPatch();
+                  if (Object.keys(patch).length === 0) {
+                    setNamenOffen(false);
+                    return;
+                  }
+                  void rolle(patch, 'Gespeichert');
                 }}
               >
-                <div className="field" style={{ flex: 1 }}>
-                  <label htmlFor={spitzId}>Spitzname in dieser Gruppe</label>
-                  <input
-                    id={spitzId}
-                    className="input"
-                    value={spitzname}
-                    maxLength={LIMITS.displayNameMax}
-                    placeholder={mitglied.user.displayName}
-                    onChange={(event) => setSpitzname(event.target.value)}
-                  />
+                {darf.spitzname && (
+                  <div className="field">
+                    <label htmlFor={spitzId}>Spitzname in diesem Chat</label>
+                    <input
+                      id={spitzId}
+                      className="input"
+                      value={spitzname}
+                      maxLength={LIMITS.kurznameMax}
+                      placeholder={profil.displayName}
+                      onChange={(event) => setSpitzname(event.target.value)}
+                    />
+                  </div>
+                )}
+                {darf.beiname && (
+                  <div className="field">
+                    <label htmlFor={beinameId}>Beiname (z. B. „die Schnelle“)</label>
+                    <input
+                      id={beinameId}
+                      className="input"
+                      value={beiname}
+                      maxLength={LIMITS.kurznameMax}
+                      onChange={(event) => setBeiname(event.target.value)}
+                    />
+                  </div>
+                )}
+                {darf.titel && (
+                  <div className="field">
+                    <label htmlFor={titelId}>Titel (Abzeichen am Namen)</label>
+                    <input
+                      id={titelId}
+                      className="input"
+                      value={titel}
+                      maxLength={LIMITS.kurznameMax}
+                      placeholder="z. B. Kassenwart"
+                      onChange={(event) => setTitel(event.target.value)}
+                    />
+                  </div>
+                )}
+                <span className="muted" style={{ fontSize: '0.8rem' }}>
+                  Gilt nur in diesem Chat. Leer lassen entfernt den Eintrag.
+                </span>
+                <div className="row" style={{ gap: 'var(--space-2)' }}>
+                  <button type="button" className="btn" onClick={() => setNamenOffen(false)}>
+                    Abbrechen
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    style={{ flex: 1 }}
+                    disabled={busy}
+                  >
+                    Speichern
+                  </button>
                 </div>
-                <button type="submit" className="btn" disabled={busy}>
-                  Speichern
-                </button>
               </form>
             )}
             {darf.zumAdmin && (

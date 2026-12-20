@@ -55,6 +55,8 @@ describe('Rangordnung wie im Server', () => {
   it('Admins nicht nach oben', () => {
     expect(mitgliedAktionen(chat, 'a', 'o')).toEqual({
       spitzname: false,
+      beiname: false,
+      titel: true,
       zumAdmin: false,
       adminEntziehen: false,
       besitzUebergeben: false,
@@ -78,13 +80,24 @@ describe('Rangordnung wie im Server', () => {
   });
   it('Mitglieder moderieren nicht, setzen aber den eigenen Spitznamen', () => {
     expect(mitgliedAktionen(chat, 'm', 'a').entfernen).toBe(false);
-    expect(mitgliedAktionen(chat, 'm', 'm').spitzname).toBe(true);
+    expect(mitgliedAktionen(chat, 'm', 'm')).toMatchObject({
+      spitzname: true,
+      beiname: true,
+      titel: false,
+    });
+    expect(mitgliedAktionen(chat, 'm', 'a').titel).toBe(false);
     expect(darfModerieren(chat, 'm')).toBe(false);
   });
   it('im Direktchat gibt es nichts zu moderieren', () => {
     const direkt = gruppe({ type: 'direct' });
     expect(darfModerieren(direkt, 'o')).toBe(false);
-    expect(mitgliedAktionen(direkt, 'o', 'm').entfernen).toBe(false);
+    expect(mitgliedAktionen(direkt, 'o', 'm')).toMatchObject({
+      entfernen: false,
+      spitzname: false,
+      beiname: false,
+      titel: true,
+    });
+    expect(mitgliedAktionen(direkt, 'o', 'o')).toMatchObject({ spitzname: true, beiname: true });
   });
 });
 

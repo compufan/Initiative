@@ -610,6 +610,8 @@ fn mitglied_dto(
         role: row.role.clone(),
         joined_at: row.joined_at,
         nickname: row.nickname.clone(),
+        beiname: row.beiname.clone(),
+        titel: row.titel.clone(),
         last_read_message_id: gelesen,
         sieht_ab: if row.cleared_until.is_some() {
             row.sieht_ab_vor_leeren
@@ -718,6 +720,7 @@ fn unknown_user(user_id: Uuid) -> UserDto {
         last_seen_at: None,
         created_at: chrono::DateTime::UNIX_EPOCH,
         geburtstag: None,
+        spitzname: None,
     }
 }
 

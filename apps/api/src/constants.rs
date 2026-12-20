@@ -47,6 +47,8 @@ pub const PASSWORD_MIN: usize = 8;
 pub const PASSWORD_MAX: usize = 200;
 pub const DISPLAY_NAME_MAX: usize = 64;
 pub const BIO_MAX: usize = 280;
+/// Spitzname (Profil), Beiname und Titel je Chat.
+pub const KURZNAME_MAX: usize = 32;
 pub const MESSAGE_BODY_MAX: usize = 8000;
 /// Wie gross die Zusatzangaben (`metadata`) einer Nachricht vom Client sein
 /// dürfen, als JSON gezählt. Was der Client legitim schickt (eine

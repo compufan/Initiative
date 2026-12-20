@@ -20,6 +20,7 @@ pub fn to_user_dto(row: &UserRow, config: &Config) -> UserDto {
         last_seen_at: row.last_seen_at,
         created_at: row.created_at,
         geburtstag: row.geburtstag.clone(),
+        spitzname: row.spitzname.clone(),
     }
 }
 
@@ -64,7 +65,10 @@ pub fn merge_settings(stored: &Value) -> Value {
             "lastSeen": "alle",
             "online": "alle",
             "readReceipts": true,
-            "typing": true
+            "typing": true,
+            "bio": "alle",
+            "spitzname": "alle",
+            "geburtstag": "kontakte"
         }
     });
     let mut merged = defaults;
