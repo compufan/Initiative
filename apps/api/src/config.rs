@@ -461,7 +461,20 @@ fn mail_einstellungen(
     platzhalter: &mut Vec<&'static str>,
 ) -> Result<crate::mail::MailEinstellungen, AppError> {
     use crate::mail::{MailEinstellungen, MailModus, BREVO_URL};
-    let api_key = var("BREVO_API_KEY").filter(|wert| !ist_platzhalter(wert));
+    let api_key = var("BREVO_API_KEY")
+        .filter(|wert| !ist_platzhalter(wert))
+        .filter(|wert| {
+            // Ein SMTP-Schlüssel taugt nicht für die HTTP-API. Nicht am Start
+            // scheitern (die App soll laufen), sondern laut sagen, was fehlt.
+            let smtp = wert.starts_with("xsmtpsib-");
+            if smtp {
+                tracing::error!(
+                    "BREVO_API_KEY ist ein SMTP-Schlüssel (xsmtpsib-…) – gebraucht wird ein \
+                     API-Schlüssel (xkeysib-…) aus Brevo → SMTP & API → API Keys. Mailversand bleibt aus."
+                );
+            }
+            !smtp
+        });
     let modus = match var("MAIL_MODUS").as_deref() {
         Some("brevo") => MailModus::Brevo,
         Some("senke") => MailModus::Senke,
@@ -478,14 +491,6 @@ fn mail_einstellungen(
     if is_production && modus == MailModus::Senke {
         return Err(AppError::config(
             "MAIL_MODUS=senke ist in Produktion nicht erlaubt",
-        ));
-    }
-    if api_key
-        .as_deref()
-        .is_some_and(|k| k.starts_with("xsmtpsib-"))
-    {
-        return Err(AppError::config(
-            "BREVO_API_KEY ist ein SMTP-Schlüssel (xsmtpsib-…). Gebraucht wird ein API-Schlüssel (xkeysib-…) aus Brevo → SMTP & API → API Keys",
         ));
     }
     let absender = var("MAIL_ABSENDER").filter(|wert| !ist_platzhalter(wert));
