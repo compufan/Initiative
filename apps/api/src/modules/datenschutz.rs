@@ -469,11 +469,14 @@ Passwort danach nicht mehr geht.</p>
 <tr><td>Spiel „Pressen“: jeder gewertete Lauf (Zeiten, Menge, Gegner)</td>
     <td>Für deine Statistik; die Zeilen liest nur dein Konto</td>
     <td>Bis du dein Konto löschst</td></tr>
-<tr><td>Anrufe: wer wen wann angerufen hat, ob mit Video, ob angenommen, Dauer – und die
-        technischen Verbindungsbeschreibungen (SDP) beider Geräte</td>
-    <td>Für die Zeile „Anruf, 3 Min.“ bzw. „verpasst“ im Chat und für den
-        Verbindungsaufbau</td>
+<tr><td>Anrufe: wer wen wann angerufen hat, ob mit Video, ob angenommen, Dauer</td>
+    <td>Für die Zeile „Anruf, 3 Min.“ bzw. „verpasst“ im Chat</td>
     <td>Bis der Chat gelöscht wird; die Systemzeile im Chat wie jede Nachricht</td></tr>
+<tr><td>Anrufe: die technischen Verbindungsbeschreibungen (SDP) beider Geräte – sie
+        können IP-Adressen enthalten</td>
+    <td>Nur für den Verbindungsaufbau</td>
+    <td>Bis der Anruf endet (aufgelegt, abgelehnt, verpasst, besetzt) – dann werden sie
+        im selben Schritt gelöscht; was liegen bleibt, spätestens nach zwei Stunden</td></tr>
 <tr><td>Prüfsumme (SHA-256) einer in Stücken hochgeladenen Datei</td>
     <td>Um beim Umziehen und beim Prüfen des Speichers zu erkennen, ob eine Datei heil
         ist</td>
@@ -639,9 +642,11 @@ lit. a DSGVO). Du kannst sie jederzeit in den Einstellungen zurücknehmen.</p>
 verschlüsselt (WebRTC) <strong>direkt zwischen den beiden Geräten</strong>. Dabei
 erfahren die beiden Gesprächspartner technisch bedingt gegenseitig ihre IP-Adressen.
 {turn}{stun}</p>
-<p>Gespeichert werden der Anruf selbst (wer, wann, ob mit Video, ob angenommen, Dauer)
-und die Verbindungsbeschreibungen beider Geräte – siehe die Tabelle oben. Ton und Bild
-werden nicht aufgezeichnet.</p>
+<p>Gespeichert wird der Anruf selbst (wer, wann, ob mit Video, ob angenommen, Dauer).
+Die Verbindungsbeschreibungen beider Geräte, die IP-Adressen enthalten können, liegen
+nur während des Verbindungsaufbaus und des Gesprächs bei uns und werden gelöscht, sobald
+der Anruf endet – spätestens nach zwei Stunden. Die Verbindungskandidaten (ICE) leitet
+der Server nur weiter und speichert sie nicht. Ton und Bild werden nicht aufgezeichnet.</p>
 
 <h2>Kalender-Abo</h2>
 <p>Wenn du die Kalender-Adresse in Google Kalender, iCloud oder Outlook einträgst,

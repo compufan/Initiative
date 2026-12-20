@@ -1036,6 +1036,128 @@ async fn verpasster_anruf_steht_genau_einmal_im_chat() {
     p.state.hub.unregister(bert.id, b.id);
 }
 
+async fn sdp_von(p: &Probe, anruf: Uuid) -> (String, Option<String>, Option<String>) {
+    sqlx::query_as("select status, angebot_sdp, antwort_sdp from anrufe where id = $1")
+        .bind(anruf)
+        .fetch_one(&p.state.pool)
+        .await
+        .unwrap()
+}
+
+/// Verbindungsdaten (SDP, können IP-Adressen enthalten) leben nur so lange
+/// wie der Anruf; Zeitpunkte und Ausgang bleiben für die Chat-Zeile.
+#[tokio::test(flavor = "multi_thread")]
+async fn verbindungsdaten_verschwinden_mit_dem_anrufende() {
+    let p = probe!("sdp_leeren");
+    let anna = p.konto("Anna").await;
+    let bert = p.konto("Bert").await;
+    let cleo = p.konto("Cleo").await;
+    let chat = p.chat(&anna, "direct", &[&bert]).await;
+    let chat_cb = p.chat(&cleo, "direct", &[&bert]).await;
+    let a = Leitung::neu(&p, &anna);
+    let b = Leitung::neu(&p, &bert);
+    let c = Leitung::neu(&p, &cleo);
+
+    // Angenommen und aufgelegt: während des Gesprächs liegen beide SDP da …
+    let anruf = Uuid::now_v7();
+    a.signal(
+        &p,
+        "anruf.angebot",
+        json!({ "anrufId": anruf, "conversationId": chat, "video": false, "sdp": "v=0 c=IN IP4 192.0.2.1" }),
+    )
+    .await;
+    b.signal(
+        &p,
+        "anruf.antwort",
+        json!({ "anrufId": anruf, "sdp": "v=0 c=IN IP4 192.0.2.2" }),
+    )
+    .await;
+    let (status, angebot, antwort) = sdp_von(&p, anruf).await;
+    assert_eq!(status, "verbunden");
+    assert!(angebot.is_some() && antwort.is_some());
+
+    // … Bert ist besetzt: dieser Anruf speichert gar kein SDP.
+    let besetzt = Uuid::now_v7();
+    c.signal(
+        &p,
+        "anruf.angebot",
+        json!({ "anrufId": besetzt, "conversationId": chat_cb, "video": false, "sdp": "v=0 geheim" }),
+    )
+    .await;
+    assert_eq!(
+        sdp_von(&p, besetzt).await,
+        ("besetzt".to_string(), None, None)
+    );
+
+    // Nach dem Auflegen sind sie weg, im selben Schritt wie „beendet“.
+    anrufe::auflegen(&p.state, anna.id, anruf, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        sdp_von(&p, anruf).await,
+        ("beendet".to_string(), None, None)
+    );
+    let (angenommen, beendet): (
+        Option<chrono::DateTime<chrono::Utc>>,
+        Option<chrono::DateTime<chrono::Utc>>,
+    ) = sqlx::query_as("select angenommen_at, beendet_at from anrufe where id = $1")
+        .bind(anruf)
+        .fetch_one(&p.state.pool)
+        .await
+        .unwrap();
+    assert!(
+        angenommen.is_some() && beendet.is_some(),
+        "Dauer bleibt ablesbar"
+    );
+
+    // Abgelehnt ebenso.
+    let abgelehnt = Uuid::now_v7();
+    a.signal(
+        &p,
+        "anruf.angebot",
+        json!({ "anrufId": abgelehnt, "conversationId": chat, "video": true, "sdp": "v=0 x" }),
+    )
+    .await;
+    b.signal(&p, "anruf.abgelehnt", json!({ "anrufId": abgelehnt }))
+        .await;
+    assert_eq!(
+        sdp_von(&p, abgelehnt).await,
+        ("abgelehnt".to_string(), None, None)
+    );
+
+    // Altbestand: ein beendeter Anruf von früher mit SDP, und ein seit drei
+    // Stunden „verbundener“ (Geräte abgestürzt) – beide räumt der Dienst ab.
+    let alt = Uuid::now_v7();
+    let haengt = Uuid::now_v7();
+    for (id, status, vor) in [(alt, "beendet", "1 day"), (haengt, "verbunden", "3 hours")] {
+        sqlx::query(
+            "insert into anrufe (id, conversation_id, anrufer_id, angerufener_id, status,
+                                 begonnen_at, angebot_sdp, antwort_sdp)
+             values ($1, $2, $3, $4, $5, now() - $6::interval, 'v=0 a', 'v=0 b')",
+        )
+        .bind(id)
+        .bind(chat)
+        .bind(anna.id)
+        .bind(bert.id)
+        .bind(status)
+        .bind(vor)
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    }
+    anrufe::verbindungsdaten_leeren(&p.state).await;
+    assert_eq!(sdp_von(&p, alt).await, ("beendet".to_string(), None, None));
+    // Der Zustand bleibt – abgeschlossen wird erst nach VERBUNDEN_HOECHSTENS.
+    assert_eq!(
+        sdp_von(&p, haengt).await,
+        ("verbunden".to_string(), None, None)
+    );
+
+    p.state.hub.unregister(anna.id, a.id);
+    p.state.hub.unregister(bert.id, b.id);
+    p.state.hub.unregister(cleo.id, c.id);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn ice_zugangsdaten_nach_coturn() {
     let p = probe!("ice");

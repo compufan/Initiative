@@ -282,7 +282,12 @@ async fn angebot(state: &AppState, ich: Uuid, verbindung: Uuid, payload: &Value)
     let neu = sqlx::query_as::<_, AnrufZeile>(
         "insert into anrufe (id, conversation_id, anrufer_id, angerufener_id, video, status,
                              angebot_sdp, beendet_at)
-         values ($1, $2, $3, $4, $5, $6, $7, case when $6 = 'besetzt' then now() end)
+         values ($1, $2, $3, $4, $5, $6,
+                 -- WARUM: Ein besetzter Anruf ist sofort zu Ende; seine
+                 -- Verbindungsbeschreibung (kann IP-Adressen enthalten)
+                 -- braucht niemand mehr – sie wird gar nicht erst gespeichert.
+                 case when $6 = 'besetzt' then null else $7 end,
+                 case when $6 = 'besetzt' then now() end)
          on conflict (id) do nothing
          returning *",
     )
@@ -564,7 +569,12 @@ pub async fn abschliessen(
 ) -> AppResult<bool> {
     let mut tx = state.pool.begin().await?;
     let zeile = sqlx::query_as::<_, AnrufZeile>(
-        "update anrufe set status = $3, beendet_at = now()
+        // WARUM die SDP-Spalten hier mit leeren: Sie können IP-Adressen
+        // enthalten und werden nur für den Verbindungsaufbau gebraucht. Im
+        // selben Update wie der Zustandsübergang – es gibt keinen Moment, in
+        // dem ein beendeter Anruf noch Verbindungsdaten trägt.
+        "update anrufe set status = $3, beendet_at = now(),
+                           angebot_sdp = null, antwort_sdp = null
           where id = $1 and status = any($2)
           returning *",
     )
@@ -617,6 +627,7 @@ pub async fn abschliessen(
  * bedingt.
  */
 pub async fn abraeumen(state: &AppState) {
+    verbindungsdaten_leeren(state).await;
     let faellig: Vec<(Uuid, String)> = match sqlx::query_as(
         "select id, status from anrufe
           where (status = 'klingelt' and begonnen_at < now() - make_interval(secs => $1))
@@ -643,6 +654,34 @@ pub async fn abraeumen(state: &AppState) {
         if let Err(fehler) = ergebnis {
             tracing::warn!(%fehler, anruf = %id, "Anruf konnte nicht abgeschlossen werden");
         }
+    }
+}
+
+/// Ab diesem Alter gelten Verbindungsdaten in jedem Fall als Altbestand.
+pub const VERBINDUNGSDATEN_HOECHSTENS: Duration = Duration::from_secs(2 * 3600);
+
+/**
+ * Verbindungsdaten (SDP) leeren, wo sie nicht mehr gebraucht werden.
+ *
+ * WARUM zusätzlich zum Leeren in `abschliessen`: Zeilen aus der Zeit vor
+ * dieser Regel tragen sie noch, und ein Anruf, dessen Geräte abgestürzt
+ * sind, bliebe bis zum Ende von `VERBUNDEN_HOECHSTENS` (Stunden) offen. Nach
+ * zwei Stunden ist eine Verbindungsbeschreibung ohnehin wertlos – ein
+ * Neuaufbau braucht ein frisches Angebot. Zeitpunkte, Dauer und Ausgang
+ * bleiben stehen; die Chat-Zeile braucht nur sie.
+ */
+pub async fn verbindungsdaten_leeren(state: &AppState) {
+    let ergebnis = sqlx::query(
+        "update anrufe set angebot_sdp = null, antwort_sdp = null
+          where (angebot_sdp is not null or antwort_sdp is not null)
+            and (status not in ('klingelt', 'verbunden')
+                 or begonnen_at < now() - make_interval(secs => $1))",
+    )
+    .bind(VERBINDUNGSDATEN_HOECHSTENS.as_secs_f64())
+    .execute(&state.pool)
+    .await;
+    if let Err(fehler) = ergebnis {
+        tracing::warn!(%fehler, "Anrufe: Verbindungsdaten leeren gescheitert");
     }
 }
 
