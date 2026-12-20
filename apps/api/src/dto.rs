@@ -45,6 +45,10 @@ pub struct UserDto {
     pub accent: String,
     pub last_seen_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    /// Geburtstag (`MM-TT`) – nur für Kontakte sichtbar, siehe
+    /// `privatsphaere::maskieren`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub geburtstag: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -330,6 +330,9 @@ struct UpdateProfileInput {
     #[serde(default, deserialize_with = "crate::modules::double_option")]
     avatar_attachment_id: Option<Option<Uuid>>,
     settings: Option<Value>,
+    /// Geburtstag `MM-TT` (freiwillig); `null` löscht ihn.
+    #[serde(default, deserialize_with = "crate::modules::double_option")]
+    geburtstag: Option<Option<String>>,
 }
 
 async fn update_me(
@@ -355,6 +358,19 @@ async fn update_me(
     if let Some(Some(bio)) = &input.bio {
         Validator::new()
             .length("bio", bio, 0, crate::constants::BIO_MAX)
+            .finish()?;
+    }
+    let geburtstag = input
+        .geburtstag
+        .clone()
+        .map(|g| g.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()));
+    if let Some(Some(tag)) = &geburtstag {
+        Validator::new()
+            .require(
+                "geburtstag",
+                geburtstag_gueltig(tag),
+                "Geburtstag als MM-TT (z. B. 05-17)",
+            )
             .finish()?;
     }
 
@@ -407,6 +423,7 @@ async fn update_me(
            bio = case when $3 then $4 else bio end,
            avatar_attachment_id = case when $5 then $6 else avatar_attachment_id end,
            settings = coalesce($7, settings),
+           geburtstag = case when $8 then $9 else geburtstag end,
            updated_at = now()
          where id = $1
          returning *",
@@ -418,6 +435,8 @@ async fn update_me(
     .bind(input.avatar_attachment_id.is_some())
     .bind(input.avatar_attachment_id.flatten())
     .bind(&settings)
+    .bind(geburtstag.is_some())
+    .bind(geburtstag.flatten())
     .fetch_one(&state.pool)
     .await
     .map_err(|error| match error {
@@ -472,4 +491,30 @@ fn privatsphaere_pruefen(privat: &Value) -> AppResult<()> {
         }
     }
     Ok(())
+}
+
+/// `MM-TT` mit einem Tag, den es in einem Schaltjahr gibt (29.02. erlaubt).
+fn geburtstag_gueltig(tag: &str) -> bool {
+    let Some((m, t)) = tag.split_once('-') else {
+        return false;
+    };
+    if m.len() != 2 || t.len() != 2 {
+        return false;
+    }
+    match (m.parse::<u32>(), t.parse::<u32>()) {
+        (Ok(m), Ok(t)) => chrono::NaiveDate::from_ymd_opt(2024, m, t).is_some(),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod geburtstag_tests {
+    #[test]
+    fn form() {
+        assert!(super::geburtstag_gueltig("02-29"));
+        assert!(super::geburtstag_gueltig("12-31"));
+        assert!(!super::geburtstag_gueltig("02-30"));
+        assert!(!super::geburtstag_gueltig("2-3"));
+        assert!(!super::geburtstag_gueltig("13-01"));
+    }
 }

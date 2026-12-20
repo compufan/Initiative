@@ -19,6 +19,7 @@ pub fn to_user_dto(row: &UserRow, config: &Config) -> UserDto {
         accent: accent_for(&row.id.to_string()).to_string(),
         last_seen_at: row.last_seen_at,
         created_at: row.created_at,
+        geburtstag: row.geburtstag.clone(),
     }
 }
 
@@ -35,6 +36,9 @@ pub fn merge_settings(stored: &Value) -> Value {
         // Link-Vorschauen holt der Server nur auf Wunsch (Datenschutz): Die
         // fremde Seite erfährt sonst, dass jemand ihren Link teilt.
         "linkVorschauen": false,
+        // Nachrichten von Bots tragen einen Hinweis („🤖 Bot: …“) an der Blase
+        // und in der Mitteilung. Nur die eigene Anzeige; abschaltbar.
+        "botHinweis": true,
         "modules": {},
         // Wer was von mir sieht. Voreinstellung: alles offen wie bisher – wer
         // nie etwas eingestellt hat, soll nicht ploetzlich unsichtbar werden.

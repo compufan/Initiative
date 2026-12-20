@@ -21,6 +21,9 @@ pub struct UserRow {
     pub last_seen_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// Freiwillig, nur Tag und Monat (`MM-TT`, Migration 0050).
+    #[sqlx(default)]
+    pub geburtstag: Option<String>,
 }
 
 #[derive(Debug, Clone, FromRow)]

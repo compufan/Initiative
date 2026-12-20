@@ -282,6 +282,28 @@ pub async fn bild_abrufen(url: Url) -> Result<Vec<u8>, Fehler> {
     Ok(bytes)
 }
 
+/// Schickt JSON per POST – für die Aktion „Webhook aufrufen“ der Bots.
+///
+/// Derselbe Schutz wie beim Abrufen einer Seite (öffentliche Adressen, eigener
+/// Resolver, kein Proxy, Zeitlimit), aber **ohne** Umleitungen: Ein POST, der
+/// woandershin umgeleitet wird, ginge an ein Ziel, das niemand freigegeben
+/// hat. Die Antwort wird nicht gelesen, nur der Status zählt.
+pub async fn json_senden(url: Url, daten: &serde_json::Value) -> Result<u16, Fehler> {
+    adresse_pruefen(&url)?;
+    let client = client()?;
+    let antwort = tokio::time::timeout(ZEITLIMIT, client.post(url).json(daten).send())
+        .await
+        .map_err(|_| Fehler::NichtErreichbar("Zeitlimit".into()))?
+        .map_err(|fehler| {
+            if format!("{fehler:?}").contains("keine öffentliche Adresse") {
+                Fehler::Verboten("Adresse im internen Netz")
+            } else {
+                Fehler::NichtErreichbar("Ziel nicht erreichbar".into())
+            }
+        })?;
+    Ok(antwort.status().as_u16())
+}
+
 /* ---------- Der Scanner ---------------------------------------------------- */
 
 fn entitaeten(text: &str) -> String {

@@ -166,6 +166,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
      * Instanzen dürfen laufen: Beansprucht wird mit `skip locked`.
      */
     initiative_api::services::messages::geplant::starten(state.clone());
+    // Der Bot-Dienst: Zeitpläne, Ansagen durch Nachsehen, Erinnerungen.
+    initiative_api::services::bots::dienst::starten_dienst(state.clone());
     initiative_api::services::messages::selbstloeschen::starten(state.clone());
     // Klingeln über das Zeitlimit hinaus abschliessen, auch wenn die Instanz
     // mit dem Zeitgeber nicht mehr läuft.

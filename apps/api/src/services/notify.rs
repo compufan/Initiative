@@ -84,6 +84,8 @@ pub async fn notify_new_message_mit(
     let now = chrono::Utc::now();
     let mut with_preview: Vec<Uuid> = Vec::new();
     let mut without_preview: Vec<Uuid> = Vec::new();
+    // Wer bei Bot-Nachrichten den Hinweis „🤖 Bot“ NICHT sehen will.
+    let mut ohne_bot_hinweis: HashSet<Uuid> = HashSet::new();
 
     for target in targets {
         if !noch.contains(&target.id) {
@@ -105,6 +107,9 @@ pub async fn notify_new_message_mit(
         let (push_enabled, previews) = benachrichtigungen(&target.settings);
         if !push_enabled {
             continue;
+        }
+        if !bot_hinweis(&target.settings) {
+            ohne_bot_hinweis.insert(target.id);
         }
         if previews && target.notify_preview {
             with_preview.push(target.id);
@@ -130,6 +135,15 @@ pub async fn notify_new_message_mit(
         }
         None => "Initiative".to_string(),
     };
+    // Eine Bot-Nachricht hat keinen Absender, aber einen Namen – und trägt
+    // standardmässig den Hinweis, dass sie von einem Bot kommt.
+    let bot_name = message
+        .metadata
+        .get("bot")
+        .and_then(|b| b.get("name"))
+        .and_then(serde_json::Value::as_str)
+        .map(String::from);
+    let sender_name = bot_name.clone().unwrap_or(sender_name);
 
     let conversation = sqlx::query_as::<_, (Option<String>, String)>(
         "select title, type from conversations where id = $1",
@@ -169,9 +183,35 @@ pub async fn notify_new_message_mit(
     // hielt den Absender so lange fest; in einer grossen Gruppe summierte es
     // sich zu Sekunden für jede Nachricht.
     let mut ziele: Vec<(Vec<Uuid>, PushPayload)> = Vec::new();
+    // Bei Bot-Nachrichten zwei Fassungen: mit Hinweis (Voreinstellung) und
+    // ohne – für die, die ihn in den Einstellungen abgeschaltet haben.
+    if bot_name.is_some() && !with_preview.is_empty() {
+        let (ohne, mit): (Vec<Uuid>, Vec<Uuid>) = std::mem::take(&mut with_preview)
+            .into_iter()
+            .partition(|id| ohne_bot_hinweis.contains(id));
+        if !ohne.is_empty() {
+            ziele.push((
+                ohne,
+                PushPayload {
+                    title: title.clone(),
+                    body: preview.clone(),
+                    tag: Some(format!("conversation:{}", message.conversation_id)),
+                    url: format!("/chats/{}", message.conversation_id),
+                    conversation_id: Some(message.conversation_id),
+                    message_id: Some(message.id),
+                    kind: art.to_string(),
+                },
+            ));
+        }
+        with_preview = mit;
+    }
     if !with_preview.is_empty() {
         let payload = PushPayload {
-            title: title.clone(),
+            title: if bot_name.is_some() {
+                format!("🤖 Bot: {title}")
+            } else {
+                title.clone()
+            },
             body: preview,
             tag: Some(format!("conversation:{}", message.conversation_id)),
             url: format!("/chats/{}", message.conversation_id),
@@ -363,6 +403,14 @@ pub fn persoenlich_erwaehnt(person: Uuid, metadata: &serde_json::Value) -> bool 
                 .filter_map(serde_json::Value::as_str)
                 .any(|id| Uuid::parse_str(id).is_ok_and(|id| id == person))
         })
+}
+
+/// Will diese Person den Hinweis an Bot-Nachrichten sehen? (Voreinstellung ja.)
+fn bot_hinweis(settings: &serde_json::Value) -> bool {
+    settings
+        .get("botHinweis")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true)
 }
 
 fn benachrichtigungen(settings: &serde_json::Value) -> (bool, bool) {

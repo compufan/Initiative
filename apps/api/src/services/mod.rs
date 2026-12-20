@@ -3,6 +3,7 @@ pub mod anrufe;
 pub mod attachments;
 pub mod auslagern;
 pub mod bierjunge;
+pub mod bots;
 pub mod calendar;
 pub mod conversations;
 pub mod einladen;

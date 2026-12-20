@@ -1,0 +1,57 @@
+# Eingebaute Schimpfwortliste der Bots (Deutsch und Englisch).
+#
+# Eigene, bewusst kleine Zusammenstellung für dieses Projekt – keine Kopie
+# einer fremden Liste, daher ohne Lizenzauflage (gemeinfrei, CC0). Gemeint
+# sind eindeutige Beleidigungen; Wörter mit harmloser Zweitbedeutung fehlen
+# absichtlich, damit der Filter nicht „Scheibe“ oder „Analyse“ trifft.
+#
+# Ein Eintrag je Zeile, verglichen als ganzes Wort ohne Gross/Klein.
+# `*` steht für beliebig viele Buchstaben im selben Wort.
+arschloch
+arschlöcher
+arschgeige
+scheisse
+scheiße
+scheiss*
+scheiß*
+drecksau
+dreckskerl
+wichser
+wixer
+fotze
+hurensohn
+hurensöhne
+hure
+bastard
+missgeburt
+spast
+spasti
+vollidiot
+idiot
+depp
+trottel
+schlampe
+penner
+mistkerl
+miststück
+fick
+ficken
+fickt
+verpiss
+verpisst
+halt*maul
+fuck
+fucking
+fucker
+motherfucker
+shit
+bullshit
+asshole
+bitch
+bastards
+dickhead
+wanker
+twat
+cunt
+moron
+retard

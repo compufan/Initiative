@@ -134,6 +134,20 @@ pub async fn senden_erlaubt(
             "In dieser Gruppe dürfen nur Admins schreiben.",
         ));
     }
+    // Ein Moderations-Bot kann den langsamen Modus kurzzeitig einschalten
+    // (`bots`, Aktion „langsamer Modus“) – er geht von selbst wieder aus und
+    // überschreibt die Einstellung der Admins nicht; es gilt die strengere.
+    let bot_langsam: Option<i32> = sqlx::query_scalar(
+        "select bot_langsam_s from conversations where id = $1 and bot_langsam_bis > now()",
+    )
+    .bind(conversation_id)
+    .fetch_optional(pool)
+    .await?
+    .flatten();
+    let mut einstellungen = einstellungen;
+    if let Some(sekunden) = bot_langsam {
+        einstellungen.langsamer_modus = einstellungen.langsamer_modus.max(sekunden.max(0) as u32);
+    }
     if einstellungen.langsamer_modus > 0 && !ist_admin {
         let frei: Option<Uuid> = sqlx::query_scalar(
             "update conversation_members set zuletzt_gesendet = now()
@@ -703,6 +717,7 @@ fn unknown_user(user_id: Uuid) -> UserDto {
         accent: "#78716c".to_string(),
         last_seen_at: None,
         created_at: chrono::DateTime::UNIX_EPOCH,
+        geburtstag: None,
     }
 }
 

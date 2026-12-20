@@ -1,0 +1,296 @@
+[
+  {
+    "schluessel": "training",
+    "symbol": "🔁",
+    "titel": "Wiederkehrende Nachricht",
+    "beschreibung": "Schickt regelmässig eine Nachricht, zum Beispiel jeden Montag „Wer ist beim Training?“.",
+    "name": "Trainings-Erinnerung",
+    "regeln": {
+      "version": 1,
+      "regeln": [
+        {
+          "id": "r1",
+          "name": "Jeden Montag fragen",
+          "ausloeser": { "art": "zeitplan", "rhythmus": "woechentlich", "uhrzeit": "18:00", "wochentage": [1], "zeitzone": "Europe/Berlin" },
+          "aktionen": [{ "id": "a1", "art": "senden", "text": "Jeden Montag: Wer ist beim Training? 🏃" }]
+        }
+      ]
+    }
+  },
+  {
+    "schluessel": "begruessung",
+    "symbol": "👋",
+    "titel": "Begrüßung neuer Mitglieder",
+    "beschreibung": "Heisst jedes neue Mitglied willkommen und nennt die Regeln der Gruppe.",
+    "name": "Begrüßung",
+    "regeln": {
+      "version": 1,
+      "regeln": [
+        {
+          "id": "r1",
+          "name": "Willkommen",
+          "ausloeser": { "art": "mitglied_neu" },
+          "aktionen": [{ "id": "a1", "art": "senden", "text": "Willkommen, {name}! 👋\nUnsere Regeln:\n1. Freundlich bleiben\n2. Kein Spam\n3. Fragen sind immer willkommen" }]
+        }
+      ]
+    }
+  },
+  {
+    "schluessel": "abstimmung",
+    "symbol": "📊",
+    "titel": "Abstimmung mit Ergebnis",
+    "beschreibung": "Legt regelmässig eine Umfrage an und sagt das Ergebnis an, sobald sie endet.",
+    "name": "Wochenend-Abstimmung",
+    "regeln": {
+      "version": 1,
+      "regeln": [
+        {
+          "id": "r1",
+          "name": "Freitags abstimmen",
+          "ausloeser": { "art": "zeitplan", "rhythmus": "woechentlich", "uhrzeit": "12:00", "wochentage": [5], "zeitzone": "Europe/Berlin" },
+          "aktionen": [{ "id": "a1", "art": "umfrage", "frage": "Was machen wir am Wochenende?", "optionen": ["Kino", "Wandern", "Spieleabend"], "endetNachStunden": 24 }]
+        },
+        {
+          "id": "r2",
+          "name": "Ergebnis ansagen",
+          "ausloeser": { "art": "umfrage_beendet" },
+          "aktionen": [{ "id": "a1", "art": "senden", "text": "📊 Ergebnis zu „{umfrage.frage}“: {umfrage.ergebnis}. Vorne: {umfrage.gewinner}" }]
+        }
+      ]
+    }
+  },
+  {
+    "schluessel": "geburtstage",
+    "symbol": "🎂",
+    "titel": "Geburtstage und Termine",
+    "beschreibung": "Gratuliert am Geburtstag (wer ihn im Profil angegeben hat) und erinnert an Termine.",
+    "name": "Kalender-Ansagen",
+    "regeln": {
+      "version": 1,
+      "regeln": [
+        {
+          "id": "r1",
+          "name": "Geburtstag",
+          "ausloeser": { "art": "geburtstag", "uhrzeit": "09:00", "zeitzone": "Europe/Berlin" },
+          "aktionen": [{ "id": "a1", "art": "senden", "text": "🎉 Alles Gute zum Geburtstag, {geburtstagskinder}!" }]
+        },
+        {
+          "id": "r2",
+          "name": "Termin naht",
+          "ausloeser": { "art": "termin_naht", "minuten": 60 },
+          "aktionen": [{ "id": "a1", "art": "senden", "text": "⏰ Gleich geht es los: {termin.titel} ({termin.beginn})" }]
+        },
+        {
+          "id": "r3",
+          "name": "Neuer Termin",
+          "ausloeser": { "art": "termin_angelegt" },
+          "aktionen": [{ "id": "a1", "art": "senden", "text": "📅 Neuer Termin: {termin.titel} am {termin.beginn}" }]
+        }
+      ]
+    }
+  },
+  {
+    "schluessel": "befehle",
+    "symbol": "🎲",
+    "titel": "Würfeln, Wer zahlt?, Essen",
+    "beschreibung": "Befehle für den Chat: /würfeln, /wer-zahlt, /essen und /münze.",
+    "name": "Zufall",
+    "regeln": {
+      "version": 1,
+      "regeln": [
+        {
+          "id": "r1",
+          "name": "Würfeln",
+          "ausloeser": { "art": "befehl", "befehl": "würfeln" },
+          "aktionen": [{ "id": "a1", "art": "wuerfeln", "seiten": 6, "text": "🎲 {name} würfelt eine {ergebnis}." }]
+        },
+        {
+          "id": "r2",
+          "name": "Wer zahlt?",
+          "ausloeser": { "art": "befehl", "befehl": "wer-zahlt" },
+          "aktionen": [{ "id": "a1", "art": "zufall", "optionen": [], "text": "💸 Heute zahlt: {ergebnis}" }]
+        },
+        {
+          "id": "r3",
+          "name": "Essen",
+          "ausloeser": { "art": "befehl", "befehl": "essen" },
+          "aktionen": [{ "id": "a1", "art": "zufall", "optionen": ["Pizza", "Sushi", "Döner", "Pasta", "Salat", "Burger"], "text": "🍽️ Wie wär's mit {ergebnis}?" }]
+        },
+        {
+          "id": "r4",
+          "name": "Münze",
+          "ausloeser": { "art": "befehl", "befehl": "münze" },
+          "aktionen": [{ "id": "a1", "art": "zufall", "optionen": ["Kopf", "Zahl"], "text": "🪙 {ergebnis}!" }]
+        }
+      ]
+    }
+  },
+  {
+    "schluessel": "moderation",
+    "symbol": "🛡️",
+    "titel": "Moderation",
+    "beschreibung": "Filtert Schimpfwörter und eigene Wörter (blockieren, ausblenden, markieren oder ersetzen) und bremst bei Spam.",
+    "name": "Moderation",
+    "regeln": {
+      "version": 1,
+      "regeln": [
+        {
+          "id": "r1",
+          "name": "Langsamer Modus bei Spam",
+          "ausloeser": { "art": "spam", "anzahl": 6, "sekunden": 15 },
+          "aktionen": [
+            { "id": "a1", "art": "langsamer_modus", "sekunden": 30, "minuten": 10 },
+            { "id": "a2", "art": "senden", "text": "🐢 Kurz durchatmen: Für 10 Minuten gilt der langsame Modus." }
+          ]
+        }
+      ],
+      "wortfilter": [],
+      "schimpfwoerter": { "aktion": "ersetzen" }
+    }
+  },
+  {
+    "schluessel": "webhook",
+    "symbol": "📣",
+    "titel": "Benachrichtigung von außen",
+    "beschreibung": "Ein anderer Dienst schickt per Webhook eine Meldung (Spielstand, Wetter, Server down).",
+    "name": "Meldungen",
+    "regeln": {
+      "version": 1,
+      "regeln": [
+        {
+          "id": "r1",
+          "name": "Meldung weitergeben",
+          "ausloeser": { "art": "webhook" },
+          "aktionen": [{ "id": "a1", "art": "senden", "text": "📣 {webhook.titel}: {webhook.text}" }]
+        }
+      ]
+    }
+  },
+  {
+    "schluessel": "anmeldeliste",
+    "symbol": "📝",
+    "titel": "Anmeldeliste",
+    "beschreibung": "Mit /dabei eintragen, mit /raus austragen, /liste zeigt alle.",
+    "name": "Anmeldeliste",
+    "regeln": {
+      "version": 1,
+      "regeln": [
+        {
+          "id": "r1",
+          "name": "Eintragen",
+          "ausloeser": { "art": "befehl", "befehl": "dabei" },
+          "aktionen": [
+            { "id": "a1", "art": "liste", "name": "teilnehmer", "tun": "eintragen" },
+            { "id": "a2", "art": "senden", "text": "✅ {name} ist dabei ({anzahl}):\n{liste}" }
+          ]
+        },
+        {
+          "id": "r2",
+          "name": "Austragen",
+          "ausloeser": { "art": "befehl", "befehl": "raus" },
+          "aktionen": [
+            { "id": "a1", "art": "liste", "name": "teilnehmer", "tun": "austragen" },
+            { "id": "a2", "art": "senden", "text": "❌ {name} ist raus ({anzahl}):\n{liste}" }
+          ]
+        },
+        {
+          "id": "r3",
+          "name": "Liste zeigen",
+          "ausloeser": { "art": "befehl", "befehl": "liste" },
+          "aktionen": [
+            { "id": "a1", "art": "liste", "name": "teilnehmer", "tun": "zeigen" },
+            { "id": "a2", "art": "senden", "text": "📝 Angemeldet ({anzahl}):\n{liste}" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "schluessel": "fragebogen",
+    "symbol": "❓",
+    "titel": "Fragebogen",
+    "beschreibung": "Stellt nach /anmelden Fragen nacheinander und merkt sich die Antworten.",
+    "name": "Fragebogen",
+    "regeln": {
+      "version": 1,
+      "regeln": [
+        {
+          "id": "r1",
+          "name": "Anmeldung",
+          "ausloeser": { "art": "befehl", "befehl": "anmelden" },
+          "aktionen": [
+            { "id": "a1", "art": "warten", "frage": "Wie heisst du mit vollem Namen?", "variable": "vollname", "sekunden": 600 },
+            { "id": "a2", "art": "warten", "frage": "Danke! Was bringst du mit?", "variable": "mitbringsel", "sekunden": 600 },
+            { "id": "a3", "art": "senden", "text": "📋 Notiert: {wert:vollname} bringt {wert:mitbringsel} mit." }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "schluessel": "ausgaben",
+    "symbol": "💶",
+    "titel": "Ausgaben am Monatsende",
+    "beschreibung": "Fasst am letzten Tag des Monats zusammen, wer wie viel bezahlt hat.",
+    "name": "Monatsabrechnung",
+    "regeln": {
+      "version": 1,
+      "regeln": [
+        {
+          "id": "r1",
+          "name": "Zusammenfassung",
+          "ausloeser": { "art": "monatsende", "uhrzeit": "20:00", "zeitzone": "Europe/Berlin" },
+          "aktionen": [{ "id": "a1", "art": "ausgaben" }]
+        }
+      ]
+    }
+  },
+  {
+    "schluessel": "ereignisse",
+    "symbol": "⚡",
+    "titel": "Nachricht bei Ereignissen",
+    "beschreibung": "Vorbereitete Nachrichten, wenn eine Ausgabe eingetragen, ein Spiel beendet wird oder jemand geht.",
+    "name": "Ereignis-Ansagen",
+    "regeln": {
+      "version": 1,
+      "regeln": [
+        {
+          "id": "r1",
+          "name": "Ausgabe eingetragen",
+          "ausloeser": { "art": "ausgabe_angelegt" },
+          "aktionen": [{ "id": "a1", "art": "senden", "text": "💶 {ausgabe.von} hat „{ausgabe.titel}“ für {ausgabe.betrag} eingetragen." }]
+        },
+        {
+          "id": "r2",
+          "name": "Spiel beendet",
+          "ausloeser": { "art": "spiel_beendet" },
+          "aktionen": [{ "id": "a1", "art": "senden", "text": "🏆 Partie beendet – gewonnen hat {spiel.gewinner}!" }]
+        },
+        {
+          "id": "r3",
+          "name": "Mitglied geht",
+          "ausloeser": { "art": "mitglied_weg" },
+          "aktionen": [{ "id": "a1", "art": "senden", "text": "👋 {name} hat die Gruppe verlassen." }]
+        }
+      ]
+    }
+  },
+  {
+    "schluessel": "eigener",
+    "symbol": "✨",
+    "titel": "Eigener Bot",
+    "beschreibung": "Leer anfangen: eine Regel „Wenn … dann …“ selbst zusammenstellen.",
+    "name": "Mein Bot",
+    "regeln": {
+      "version": 1,
+      "regeln": [
+        {
+          "id": "r1",
+          "name": "Hallo",
+          "ausloeser": { "art": "befehl", "befehl": "hallo" },
+          "aktionen": [{ "id": "a1", "art": "senden", "text": "Hallo {name}! 👋" }]
+        }
+      ]
+    }
+  }
+]

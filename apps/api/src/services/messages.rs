@@ -574,6 +574,31 @@ pub async fn nachricht_anlegen(
         });
     }
 
+    /*
+     * Wortfilter der Bots – VOR dem Schreiben und in derselben Transaktion.
+     *
+     * Ersetzen ist eine Umschreibung vor dem Speichern, kein nachträgliches
+     * Bearbeiten: Der ursprüngliche Text steht nie in der Datenbank und geht
+     * an niemanden hinaus. Blockieren lässt die ganze Nachricht scheitern
+     * (der Wiederholungsschlüssel bleibt frei). Nur Texte von Menschen –
+     * Bot-Nachrichten und Karten laufen nicht durch den Filter.
+     */
+    let mut metadata = input.metadata.clone();
+    let body = if input.r#type == "text"
+        && input.sender_id.is_some()
+        && metadata.get("bot").is_none()
+    {
+        crate::services::bots::wortfilter_anwenden(
+            &mut *conn,
+            input.conversation_id,
+            body,
+            &mut metadata,
+        )
+        .await?
+    } else {
+        body
+    };
+
     if let Some(reply_to_id) = input.reply_to_id {
         let exists: Option<(Uuid,)> =
             sqlx::query_as("select id from messages where id = $1 and conversation_id = $2")
@@ -624,7 +649,7 @@ pub async fn nachricht_anlegen(
     .bind(&input.r#type)
     .bind(&body)
     .bind(input.reply_to_id)
-    .bind(&input.metadata)
+    .bind(&metadata)
     .bind(&input.client_id)
     .fetch_optional(&mut *conn)
     .await?;
@@ -722,6 +747,11 @@ pub async fn ausliefern(state: &AppState, angelegt: Angelegt) -> AppResult<Messa
     // Ausspielen: Die Nachricht steht im Chat, bevor die Spielkarte folgt).
     if message.r#type == "text" {
         super::bierjunge::nach_nachricht(state, &message).await;
+    }
+    // Bots (Befehle, Muster, Beitritte …) – im Hintergrund und nur für
+    // Nachrichten von Menschen, siehe `bots::nach_nachricht_starten`.
+    if message.r#type == "text" || message.r#type == "system" {
+        super::bots::nach_nachricht_starten(state, &message);
     }
     Ok(message)
 }

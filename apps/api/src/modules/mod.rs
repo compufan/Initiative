@@ -10,6 +10,7 @@ pub mod anhaenge;
 pub mod anrufe;
 pub mod auth;
 pub mod beitritt;
+pub mod bots;
 pub mod calendar;
 pub mod collections;
 pub mod conversations;
@@ -47,6 +48,7 @@ pub fn router() -> Router<AppState> {
         .merge(users::router())
         .merge(conversations::router())
         .merge(beitritt::router())
+        .merge(bots::router())
         .merge(sperren::router())
         .merge(sitzungen::router())
         .merge(messages::router())

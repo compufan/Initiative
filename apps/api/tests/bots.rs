@@ -1,0 +1,943 @@
+//! Bots: Auslöser, Vorlagen, Zeitplan genau einmal, Webhook, Kaskadenschutz,
+//! Bremse und Abschalten, Freigabeliste und SSRF, Wortfilter (atomar), Rechte,
+//! Bot-Hinweis.
+//!
+//! Läuft gegen eine echte Datenbank (`TEST_DATABASE_URL`); ohne wird
+//! übersprungen.
+
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use axum::Router;
+use http_body_util::BodyExt;
+use serde_json::{json, Value};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use initiative_api::config::Config;
+use initiative_api::push::Mitschnitt;
+use initiative_api::services::bots;
+use initiative_api::state::AppState;
+use initiative_api::{app, MIGRATOR};
+
+struct Probe {
+    router: Router,
+    state: AppState,
+    push: Mitschnitt,
+}
+
+impl Drop for Probe {
+    fn drop(&mut self) {
+        let vorrat = self.state.pool.clone();
+        tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(vorrat.close()));
+    }
+}
+
+struct Konto {
+    token: String,
+    id: String,
+}
+
+impl Probe {
+    async fn roh(
+        &self,
+        method: &str,
+        uri: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut b = Request::builder()
+            .method(method)
+            .uri(format!("/api/v1{uri}"));
+        if let Some(t) = token {
+            b = b.header("authorization", format!("Bearer {t}"));
+        }
+        let req = match body {
+            Some(v) => b
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::to_vec(&v).unwrap()))
+                .unwrap(),
+            None => b.body(Body::empty()).unwrap(),
+        };
+        let res = self.router.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    async fn call(
+        &self,
+        method: &str,
+        uri: &str,
+        wer: &Konto,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        self.roh(method, uri, Some(&wer.token), body).await
+    }
+
+    async fn konto(&self, name: &str) -> Konto {
+        let (status, body) = self
+            .roh(
+                "POST",
+                "/auth/register",
+                None,
+                Some(json!({ "username": name, "displayName": name, "password": "richtigespasswort" })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        Konto {
+            token: body["accessToken"].as_str().unwrap().into(),
+            id: body["user"]["id"].as_str().unwrap().into(),
+        }
+    }
+
+    async fn gruppe(&self, von: &Konto, andere: &[&Konto]) -> String {
+        let ids: Vec<&str> = andere.iter().map(|k| k.id.as_str()).collect();
+        let (status, chat) = self
+            .call(
+                "POST",
+                "/conversations",
+                von,
+                Some(json!({ "type": "group", "title": "Runde", "memberIds": ids })),
+            )
+            .await;
+        assert!(status.is_success(), "{chat}");
+        chat["id"].as_str().unwrap().into()
+    }
+
+    async fn direkt(&self, von: &Konto, mit: &Konto) -> String {
+        let (status, chat) = self
+            .call(
+                "POST",
+                "/conversations",
+                von,
+                Some(json!({ "type": "direct", "memberIds": [mit.id] })),
+            )
+            .await;
+        assert!(status.is_success(), "{chat}");
+        chat["id"].as_str().unwrap().into()
+    }
+
+    async fn senden(&self, von: &Konto, chat: &str, text: &str) -> (StatusCode, Value) {
+        self.call(
+            "POST",
+            &format!("/conversations/{chat}/messages"),
+            von,
+            Some(json!({ "type": "text", "body": text })),
+        )
+        .await
+    }
+
+    async fn bot(&self, von: &Konto, chat: &str, name: &str, regeln: Value) -> Value {
+        let (status, bot) = self
+            .call(
+                "POST",
+                &format!("/conversations/{chat}/bots"),
+                von,
+                Some(json!({ "name": name, "regeln": regeln })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{bot}");
+        bot
+    }
+
+    async fn nachrichten(&self, wer: &Konto, chat: &str) -> Vec<Value> {
+        let (status, liste) = self
+            .call("GET", &format!("/conversations/{chat}/messages"), wer, None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{liste}");
+        liste["items"].as_array().unwrap().clone()
+    }
+
+    fn bot_texte(liste: &[Value]) -> Vec<String> {
+        liste
+            .iter()
+            .filter(|m| m["metadata"]["bot"].is_object() && m["type"] == "text")
+            .map(|m| m["body"].as_str().unwrap_or("").to_string())
+            .collect()
+    }
+
+    /// Wartet, bis `wie_viele` Bot-Texte im Chat stehen (die Bots laufen im
+    /// Hintergrund), und gibt sie zurück.
+    async fn warte_bot(&self, wer: &Konto, chat: &str, wie_viele: usize) -> Vec<String> {
+        for _ in 0..60 {
+            let texte = Self::bot_texte(&self.nachrichten(wer, chat).await);
+            if texte.len() >= wie_viele {
+                return texte;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        Self::bot_texte(&self.nachrichten(wer, chat).await)
+    }
+
+    async fn ruhe(&self) {
+        tokio::time::sleep(Duration::from_millis(700)).await;
+    }
+}
+
+async fn aufbauen() -> Option<Probe> {
+    let url = std::env::var("TEST_DATABASE_URL")
+        .or_else(|_| std::env::var("DATABASE_URL"))
+        .ok()?;
+    std::env::set_var("DATABASE_URL", &url);
+    std::env::set_var("NODE_ENV", "test");
+    std::env::set_var("JWT_SECRET", "test-secret-value-at-least-16-characters");
+    std::env::set_var("REALTIME_BUS", "memory");
+    std::env::set_var("DATABASE_POOL_MAX", "6");
+    std::env::set_var("STORAGE_DRIVER", "local");
+    std::env::set_var("RATE_LIMIT", "false");
+    std::env::set_var(
+        "LOCAL_STORAGE_DIR",
+        format!("./.data/bots-{}", Uuid::now_v7().simple()),
+    );
+    std::env::set_var("PUBLIC_API_URL", "http://localhost:8080");
+    std::env::set_var("PUBLIC_APP_URL", "http://localhost:5173");
+    let state = AppState::new(Config::from_env().expect("config"))
+        .await
+        .expect("state");
+    MIGRATOR.run(&state.pool).await.expect("migrations");
+    let push = state.push.mitschneiden();
+    Some(Probe {
+        router: app::build(state.clone()),
+        state,
+        push,
+    })
+}
+
+fn kurz() -> String {
+    let voll = Uuid::now_v7().simple().to_string();
+    voll[voll.len() - 10..].to_string()
+}
+
+fn vorlagen() -> Vec<Value> {
+    let pfad = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packages/shared/src/bots/vorlagen.json"
+    );
+    serde_json::from_str(&std::fs::read_to_string(pfad).unwrap()).unwrap()
+}
+
+fn vorlage(schluessel: &str) -> Value {
+    vorlagen()
+        .into_iter()
+        .find(|v| v["schluessel"] == schluessel)
+        .unwrap()["regeln"]
+        .clone()
+}
+
+macro_rules! probe {
+    () => {
+        match aufbauen().await {
+            Some(p) => p,
+            None => {
+                eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+                return;
+            }
+        }
+    };
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn alle_vorlagen_lassen_sich_anlegen() {
+    let p = probe!();
+    let a = p.konto(&format!("bva{}", kurz())).await;
+    let b = p.konto(&format!("bvb{}", kurz())).await;
+    for (i, v) in vorlagen().iter().enumerate() {
+        // Höchstens zehn Bots je Chat – also je fünf Vorlagen ein Chat.
+        let chat = p.gruppe(&a, &[&b]).await;
+        let bot = p
+            .bot(&a, &chat, v["name"].as_str().unwrap(), v["regeln"].clone())
+            .await;
+        assert_eq!(bot["aktiv"], true, "Vorlage {i}");
+        assert!(bot["webhookUrl"]
+            .as_str()
+            .unwrap()
+            .contains("/api/v1/bot-webhook/"));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn befehle_und_bot_hinweis() {
+    let p = probe!();
+    let a = p.konto(&format!("bwa{}", kurz())).await;
+    let b = p.konto(&format!("bwb{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+    p.bot(&a, &chat, "Zufall", vorlage("befehle")).await;
+
+    let (status, _) = p.senden(&b, &chat, "/Würfeln").await;
+    assert_eq!(status, StatusCode::CREATED);
+    let texte = p.warte_bot(&a, &chat, 1).await;
+    assert_eq!(texte.len(), 1, "{texte:?}");
+    assert!(
+        texte[0].starts_with("🎲 ") && texte[0].contains(" würfelt eine "),
+        "{texte:?}"
+    );
+    let zahl: u32 = texte[0]
+        .trim_end_matches('.')
+        .rsplit(' ')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((1..=6).contains(&zahl));
+
+    // Die Bot-Nachricht: kein Absender, Hinweis-Feld mit Name und Kennung.
+    let liste = p.nachrichten(&a, &chat).await;
+    let m = liste
+        .iter()
+        .find(|m| m["metadata"]["bot"].is_object())
+        .unwrap();
+    assert!(m["senderId"].is_null(), "{m}");
+    assert_eq!(m["metadata"]["bot"]["name"], "Zufall");
+
+    // Push: Titel mit Hinweis – ausser für die, die ihn abgeschaltet haben.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let titel: Vec<String> = p
+        .push
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, n)| n.message_id.map(|i| i.to_string()) == m["id"].as_str().map(String::from))
+        .map(|(_, n)| n.title.clone())
+        .collect();
+    assert!(
+        titel.iter().all(|t| t.starts_with("🤖 Bot: Zufall")),
+        "{titel:?}"
+    );
+
+    let (status, _) = p
+        .call(
+            "PATCH",
+            "/users/me",
+            &a,
+            Some(json!({ "settings": { "botHinweis": false } })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    p.senden(&b, &chat, "/essen").await;
+    let texte = p.warte_bot(&a, &chat, 2).await;
+    assert!(
+        texte.iter().any(|t| t.starts_with("🍽️ Wie wär's mit ")),
+        "{texte:?}"
+    );
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let fuer_a: Vec<String> = p
+        .push
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(id, n)| id.to_string() == a.id && n.body.contains("Wie wär"))
+        .map(|(_, n)| n.title.clone())
+        .collect();
+    assert!(fuer_a.iter().all(|t| !t.contains("🤖")), "{fuer_a:?}");
+
+    // /wer-zahlt wählt ein Mitglied.
+    p.senden(&b, &chat, "/wer-zahlt").await;
+    let texte = p.warte_bot(&a, &chat, 3).await;
+    assert!(
+        texte.iter().any(|t| t.starts_with("💸 Heute zahlt: ")),
+        "{texte:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn begruessung_neuer_mitglieder_und_abschied() {
+    let p = probe!();
+    let a = p.konto(&format!("bga{}", kurz())).await;
+    let b = p.konto(&format!("bgb{}", kurz())).await;
+    let neu_name = format!("bgc{}", kurz());
+    let c = p.konto(&neu_name).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+    p.bot(&a, &chat, "Begrüßung", vorlage("begruessung")).await;
+    let mut ereignisse = vorlage("ereignisse");
+    ereignisse["regeln"] = json!([ereignisse["regeln"][2].clone()]);
+    p.bot(&a, &chat, "Abschied", ereignisse).await;
+
+    let (status, body) = p
+        .call(
+            "POST",
+            &format!("/conversations/{chat}/members"),
+            &a,
+            Some(json!({ "memberIds": [c.id] })),
+        )
+        .await;
+    assert!(status.is_success(), "{body}");
+    let texte = p.warte_bot(&a, &chat, 1).await;
+    assert!(
+        texte[0].starts_with(&format!("Willkommen, {neu_name}!")),
+        "{texte:?}"
+    );
+
+    let (status, body) = p
+        .call(
+            "DELETE",
+            &format!("/conversations/{chat}/members/{}", c.id),
+            &c,
+            None,
+        )
+        .await;
+    assert!(status.is_success(), "{body}");
+    let texte = p.warte_bot(&a, &chat, 2).await;
+    assert!(
+        texte
+            .iter()
+            .any(|t| t == &format!("👋 {neu_name} hat die Gruppe verlassen.")),
+        "{texte:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wortfilter_ersetzt_und_blockiert_atomar() {
+    let p = probe!();
+    let a = p.konto(&format!("bfa{}", kurz())).await;
+    let b = p.konto(&format!("bfb{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+    p.bot(
+        &a,
+        &chat,
+        "Filter",
+        json!({
+            "version": 1,
+            "regeln": [],
+            "wortfilter": [
+                { "muster": "brokkoli", "aktion": "ersetzen", "ersatz": "Gemüse" },
+                { "muster": "geheimwort", "aktion": "blockieren" },
+                { "muster": "werbung*", "aktion": "markieren" }
+            ],
+            "schimpfwoerter": { "aktion": "ersetzen" }
+        }),
+    )
+    .await;
+
+    let (status, m) = p.senden(&b, &chat, "Ich mag BROKKOLI, du Arschloch").await;
+    assert_eq!(status, StatusCode::CREATED, "{m}");
+    assert_eq!(m["body"], "Ich mag Gemüse, du *********");
+    assert_eq!(m["metadata"]["botFilter"]["art"], "ersetzt");
+    // Der ursprüngliche Text steht nirgends in der Datenbank.
+    let roh: i64 = sqlx::query_scalar(
+        "select count(*) from messages where body ilike '%brokkoli%' and conversation_id = $1",
+    )
+    .bind(Uuid::parse_str(&chat).unwrap())
+    .fetch_one(&p.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(roh, 0);
+
+    // Blockiert: keine Nachricht, der Wiederholungsschlüssel bleibt frei.
+    let (status, fehler) = p
+        .call(
+            "POST",
+            &format!("/conversations/{chat}/messages"),
+            &b,
+            Some(json!({ "type": "text", "body": "das GEHEIMWORT", "clientId": "c-block-1" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{fehler}");
+    let (status, ok) = p
+        .call(
+            "POST",
+            &format!("/conversations/{chat}/messages"),
+            &b,
+            Some(json!({ "type": "text", "body": "harmlos", "clientId": "c-block-1" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(ok["body"], "harmlos");
+
+    let (_, m) = p.senden(&b, &chat, "Werbungen hier").await;
+    assert_eq!(m["body"], "Werbungen hier");
+    assert_eq!(m["metadata"]["botFilter"]["art"], "markiert");
+
+    // Bearbeiten läuft ebenso durch den Filter.
+    let (_, m) = p.senden(&b, &chat, "Salat").await;
+    let (status, bearbeitet) = p
+        .call(
+            "PATCH",
+            &format!("/messages/{}", m["id"].as_str().unwrap()),
+            &b,
+            Some(json!({ "body": "Salat mit Brokkoli" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{bearbeitet}");
+    assert_eq!(bearbeitet["body"], "Salat mit Gemüse");
+
+    // Das Protokoll hält die Filterläufe fest.
+    let bots_liste = p
+        .call("GET", &format!("/conversations/{chat}/bots"), &a, None)
+        .await
+        .1;
+    let id = bots_liste[0]["id"].as_str().unwrap();
+    let (_, laeufe) = p.call("GET", &format!("/bots/{id}/laeufe"), &a, None).await;
+    assert!(laeufe
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|l| l["meldung"].as_str().unwrap_or("").contains("ersetzt")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn rechte_in_gruppe_und_einzelchat() {
+    let p = probe!();
+    let a = p.konto(&format!("bra{}", kurz())).await;
+    let b = p.konto(&format!("brb{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+    let (status, _) = p
+        .call(
+            "POST",
+            &format!("/conversations/{chat}/bots"),
+            &b,
+            Some(json!({ "name": "x", "regeln": vorlage("eigener") })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let bot = p.bot(&a, &chat, "Hallo", vorlage("eigener")).await;
+    let (_, liste) = p
+        .call("GET", &format!("/conversations/{chat}/bots"), &b, None)
+        .await;
+    assert_eq!(liste[0]["name"], "Hallo");
+    assert!(
+        liste[0].get("regeln").is_none() && liste[0].get("webhookUrl").is_none(),
+        "{liste}"
+    );
+    let (status, _) = p
+        .call(
+            "DELETE",
+            &format!("/bots/{}", bot["id"].as_str().unwrap()),
+            &b,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Fremde sehen gar nichts.
+    let c = p.konto(&format!("brc{}", kurz())).await;
+    let (status, _) = p
+        .call("GET", &format!("/conversations/{chat}/bots"), &c, None)
+        .await;
+    assert_ne!(status, StatusCode::OK);
+
+    // Im Einzelchat dürfen beide.
+    let direkt = p.direkt(&a, &b).await;
+    p.bot(&b, &direkt, "Hallo", vorlage("eigener")).await;
+
+    // Ungültiges wird abgelehnt: Grenzen und unbekannte Zeitzone.
+    let mut kaputt = vorlage("training");
+    kaputt["regeln"][0]["ausloeser"]["zeitzone"] = json!("Mars/Olympus");
+    let (status, _) = p
+        .call(
+            "POST",
+            &format!("/conversations/{chat}/bots"),
+            &a,
+            Some(json!({ "name": "x", "regeln": kaputt })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn zeitplan_feuert_genau_einmal() {
+    let p = probe!();
+    let a = p.konto(&format!("bza{}", kurz())).await;
+    let b = p.konto(&format!("bzb{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+    let bot = p.bot(&a, &chat, "Training", vorlage("training")).await;
+    let bot_id = Uuid::parse_str(bot["id"].as_str().unwrap()).unwrap();
+    let naechster: chrono::DateTime<chrono::Utc> =
+        sqlx::query_scalar("select naechster from bot_zeitplan where bot_id = $1")
+            .bind(bot_id)
+            .fetch_one(&p.state.pool)
+            .await
+            .unwrap();
+    assert!(naechster > chrono::Utc::now());
+    sqlx::query(
+        "update bot_zeitplan set naechster = now() - interval '1 minute' where bot_id = $1",
+    )
+    .bind(bot_id)
+    .execute(&p.state.pool)
+    .await
+    .unwrap();
+    // Zwei Durchgänge gleichzeitig – wie zwei Instanzen.
+    let (x, y) = tokio::join!(
+        bots::dienst::durchgang(&p.state),
+        bots::dienst::durchgang(&p.state)
+    );
+    x.unwrap();
+    y.unwrap();
+    bots::dienst::durchgang(&p.state).await.unwrap();
+    let texte = Probe::bot_texte(&p.nachrichten(&a, &chat).await);
+    assert_eq!(
+        texte,
+        vec!["Jeden Montag: Wer ist beim Training? 🏃".to_string()]
+    );
+    let neu: chrono::DateTime<chrono::Utc> =
+        sqlx::query_scalar("select naechster from bot_zeitplan where bot_id = $1")
+            .bind(bot_id)
+            .fetch_one(&p.state.pool)
+            .await
+            .unwrap();
+    assert!(neu > chrono::Utc::now());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn abstimmung_wird_angelegt_und_ergebnis_angesagt() {
+    let p = probe!();
+    let a = p.konto(&format!("bua{}", kurz())).await;
+    let b = p.konto(&format!("bub{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+    let bot = p.bot(&a, &chat, "Abstimmung", vorlage("abstimmung")).await;
+    let bot_id = Uuid::parse_str(bot["id"].as_str().unwrap()).unwrap();
+    sqlx::query(
+        "update bot_zeitplan set naechster = now() - interval '1 second' where bot_id = $1",
+    )
+    .bind(bot_id)
+    .execute(&p.state.pool)
+    .await
+    .unwrap();
+    bots::dienst::durchgang(&p.state).await.unwrap();
+    let liste = p.nachrichten(&b, &chat).await;
+    let karte = liste
+        .iter()
+        .find(|m| m["type"] == "poll")
+        .expect("Umfragekarte");
+    assert!(karte["senderId"].is_null());
+    assert_eq!(karte["metadata"]["bot"]["name"], "Abstimmung");
+    let umfrage = karte["poll"].clone();
+    assert_eq!(umfrage["question"], "Was machen wir am Wochenende?");
+    let option = umfrage["options"][1]["id"].as_str().unwrap();
+    let (status, body) = p
+        .call(
+            "POST",
+            &format!("/polls/{}/vote", umfrage["id"].as_str().unwrap()),
+            &b,
+            Some(json!({ "votes": [{ "optionId": option }] })),
+        )
+        .await;
+    assert!(status.is_success(), "{body}");
+    let (status, body) = p
+        .call(
+            "POST",
+            &format!("/polls/{}/close", umfrage["id"].as_str().unwrap()),
+            &a,
+            None,
+        )
+        .await;
+    assert!(status.is_success(), "{body}");
+    bots::dienst::durchgang(&p.state).await.unwrap();
+    bots::dienst::durchgang(&p.state).await.unwrap();
+    let texte = Probe::bot_texte(&p.nachrichten(&a, &chat).await);
+    assert_eq!(texte.len(), 1, "{texte:?}");
+    assert!(
+        texte[0].contains("Wandern: 1") && texte[0].ends_with("Vorne: Wandern"),
+        "{texte:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn webhook_mit_und_ohne_geheimnis() {
+    let p = probe!();
+    let a = p.konto(&format!("bha{}", kurz())).await;
+    let zweit = p.konto(&format!("bhaz{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&zweit]).await;
+    let bot = p.bot(&a, &chat, "Meldungen", vorlage("webhook")).await;
+    let url = bot["webhookUrl"].as_str().unwrap();
+    let pfad = url.split("/api/v1").nth(1).unwrap().to_string();
+
+    let (status, _) = p
+        .roh(
+            "POST",
+            &pfad,
+            None,
+            Some(json!({ "titel": "Server", "text": "down {wert:x}" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let texte = Probe::bot_texte(&p.nachrichten(&a, &chat).await);
+    assert_eq!(texte, vec!["📣 Server: down {wert:x}".to_string()]);
+
+    let falsch = format!(
+        "/bot-webhook/{}/{}",
+        bot["id"].as_str().unwrap(),
+        "0".repeat(64)
+    );
+    let (status, _) = p
+        .roh("POST", &falsch, None, Some(json!({ "titel": "x" })))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Neu erzeugen macht die alte Adresse ungültig.
+    let (_, neu) = p
+        .call(
+            "POST",
+            &format!("/bots/{}/webhook", bot["id"].as_str().unwrap()),
+            &a,
+            None,
+        )
+        .await;
+    assert_ne!(neu["webhookUrl"], bot["webhookUrl"]);
+    let (status, _) = p.roh("POST", &pfad, None, Some(json!({}))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn keine_kaskade_aus_bot_nachrichten() {
+    let p = probe!();
+    let a = p.konto(&format!("bka{}", kurz())).await;
+    let zweit = p.konto(&format!("bkaz{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&zweit]).await;
+    p.bot(
+        &a,
+        &chat,
+        "Echo",
+        json!({ "version": 1, "regeln": [{
+            "id": "r1",
+            "ausloeser": { "art": "nachricht", "muster": "hallo" },
+            "aktionen": [{ "id": "a1", "art": "senden", "text": "hallo zurück" }]
+        }]}),
+    )
+    .await;
+    p.bot(
+        &a,
+        &chat,
+        "Echo2",
+        json!({ "version": 1, "regeln": [{
+            "id": "r1",
+            "ausloeser": { "art": "nachricht", "muster": "zurück" },
+            "aktionen": [{ "id": "a1", "art": "senden", "text": "hallo nochmal" }]
+        }]}),
+    )
+    .await;
+    p.senden(&a, &chat, "hallo").await;
+    p.warte_bot(&a, &chat, 1).await;
+    p.ruhe().await;
+    let texte = Probe::bot_texte(&p.nachrichten(&a, &chat).await);
+    assert_eq!(texte, vec!["hallo zurück".to_string()]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn bremse_und_abschalten_nach_fehlern() {
+    let p = probe!();
+    let a = p.konto(&format!("bba{}", kurz())).await;
+    let zweit = p.konto(&format!("bbaz{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&zweit]).await;
+    let senden: Vec<Value> = (1..=5)
+        .map(|i| json!({ "id": format!("a{i}"), "art": "senden", "text": format!("{i}") }))
+        .collect();
+    let bot = p
+        .bot(
+            &a,
+            &chat,
+            "Laut",
+            json!({ "version": 1, "regeln": [{
+            "id": "r1", "ausloeser": { "art": "befehl", "befehl": "laut" }, "aktionen": senden }]}),
+        )
+        .await;
+    for runde in 1..=5 {
+        p.senden(&a, &chat, "/laut").await;
+        p.warte_bot(&a, &chat, (runde * 5).min(20)).await;
+    }
+    p.ruhe().await;
+    let texte = Probe::bot_texte(&p.nachrichten(&a, &chat).await);
+    assert_eq!(texte.len(), 20, "Bremse bei 20 je Minute");
+    let (_, laeufe) = p
+        .call(
+            "GET",
+            &format!("/bots/{}/laeufe", bot["id"].as_str().unwrap()),
+            &a,
+            None,
+        )
+        .await;
+    assert!(
+        laeufe
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l["meldung"].as_str().unwrap_or("").contains("Bremse")),
+        "{laeufe}"
+    );
+
+    // Fünf Fehler in Folge (am Speichern vorbei eingeschleust: ein nicht
+    // freigegebenes Ziel) schalten den Bot ab.
+    let kaputt = p.bot(&a, &chat, "Kaputt", vorlage("eigener")).await;
+    let id = Uuid::parse_str(kaputt["id"].as_str().unwrap()).unwrap();
+    sqlx::query(
+        r#"update bots set regeln = '{"version":1,"regeln":[{"id":"r1","ausloeser":{"art":"befehl","befehl":"kaputt"},"aktionen":[{"id":"a1","art":"http","url":"https://nicht-freigegeben.example/x"}]}]}', arten = '{befehl}' where id = $1"#,
+    )
+    .bind(id)
+    .execute(&p.state.pool)
+    .await
+    .unwrap();
+    for _ in 0..5 {
+        p.senden(&a, &chat, "/kaputt").await;
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    p.ruhe().await;
+    let (aktiv, grund): (bool, Option<String>) =
+        sqlx::query_as("select aktiv, pausiert_grund from bots where id = $1")
+            .bind(id)
+            .fetch_one(&p.state.pool)
+            .await
+            .unwrap();
+    assert!(!aktiv);
+    assert!(grund.unwrap().contains("nicht freigegeben"));
+    // Wieder einschalten setzt zurück.
+    let (_, wieder) = p
+        .call(
+            "PATCH",
+            &format!("/bots/{id}"),
+            &a,
+            Some(json!({ "aktiv": true })),
+        )
+        .await;
+    assert_eq!(wieder["aktiv"], true);
+    assert_eq!(wieder["fehlerInFolge"], 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn freigabeliste_und_ssrf() {
+    let p = probe!();
+    let a = p.konto(&format!("bsa{}", kurz())).await;
+    let zweit = p.konto(&format!("bsaz{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&zweit]).await;
+    let regeln = |url: &str| {
+        json!({ "version": 1, "regeln": [{
+            "id": "r1", "ausloeser": { "art": "befehl", "befehl": "ruf" },
+            "aktionen": [{ "id": "a1", "art": "http", "url": url, "text": "hi" }] }]})
+    };
+    // Ohne Freigabe: nicht einmal speichern.
+    std::env::remove_var("BOT_HTTP_FREIGABE");
+    let (status, body) = p
+        .call(
+            "POST",
+            &format!("/conversations/{chat}/bots"),
+            &a,
+            Some(json!({ "name": "Ruf", "regeln": regeln("https://localhost/x") })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    // Freigegeben, aber intern: Der SSRF-Schutz greift trotzdem.
+    std::env::set_var("BOT_HTTP_FREIGABE", "localhost, 127.0.0.1");
+    let bot = p
+        .bot(&a, &chat, "Ruf", regeln("http://127.0.0.1:9/x"))
+        .await;
+    p.senden(&a, &chat, "/ruf").await;
+    p.ruhe().await;
+    let (_, laeufe) = p
+        .call(
+            "GET",
+            &format!("/bots/{}/laeufe", bot["id"].as_str().unwrap()),
+            &a,
+            None,
+        )
+        .await;
+    let meldung = laeufe[0]["meldung"].as_str().unwrap_or("").to_string();
+    assert_eq!(laeufe[0]["ergebnis"], "fehler", "{laeufe}");
+    assert!(meldung.contains("intern"), "{meldung}");
+    std::env::remove_var("BOT_HTTP_FREIGABE");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn fragebogen_anmeldeliste_und_probelauf() {
+    let p = probe!();
+    let a = p.konto(&format!("bqa{}", kurz())).await;
+    let b_name = format!("bqb{}", kurz());
+    let b = p.konto(&b_name).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+    p.bot(&a, &chat, "Fragebogen", vorlage("fragebogen")).await;
+    p.senden(&b, &chat, "/anmelden").await;
+    p.warte_bot(&a, &chat, 1).await;
+    p.senden(&b, &chat, "Berta Beispiel").await;
+    p.warte_bot(&a, &chat, 2).await;
+    p.senden(&b, &chat, "Kuchen").await;
+    let texte = p.warte_bot(&a, &chat, 3).await;
+    assert_eq!(
+        texte.last().unwrap(),
+        "📋 Notiert: Berta Beispiel bringt Kuchen mit.",
+        "{texte:?}"
+    );
+
+    let liste_chat = p.gruppe(&a, &[&b]).await;
+    p.bot(&a, &liste_chat, "Liste", vorlage("anmeldeliste"))
+        .await;
+    p.senden(&a, &liste_chat, "/dabei").await;
+    p.warte_bot(&a, &liste_chat, 1).await;
+    p.senden(&b, &liste_chat, "/dabei").await;
+    let texte = p.warte_bot(&a, &liste_chat, 2).await;
+    assert!(
+        texte[1].contains("(2)") && texte[1].contains(&format!("2. {b_name}")),
+        "{texte:?}"
+    );
+
+    // Probelauf: zeigt, was käme, und sendet nichts.
+    let vorher = p.nachrichten(&a, &liste_chat).await.len();
+    let (status, ergebnis) = p
+        .call("POST", &format!("/conversations/{liste_chat}/bots/testen"), &a,
+              Some(json!({ "name": "Probe", "regeln": vorlage("befehle"), "regelId": "r1", "text": "/würfeln" })))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ergebnis}");
+    assert!(ergebnis["nachrichten"][0]
+        .as_str()
+        .unwrap()
+        .contains("würfelt eine"));
+    p.ruhe().await;
+    assert_eq!(p.nachrichten(&a, &liste_chat).await.len(), vorher);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spam_schaltet_langsamen_modus_ein() {
+    let p = probe!();
+    let a = p.konto(&format!("bla{}", kurz())).await;
+    let b = p.konto(&format!("blb{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+    let mut regeln = vorlage("moderation");
+    regeln["regeln"][0]["ausloeser"] = json!({ "art": "spam", "anzahl": 3, "sekunden": 30 });
+    p.bot(&a, &chat, "Moderation", regeln).await;
+    for i in 0..3 {
+        let (status, _) = p.senden(&b, &chat, &format!("nachricht {i}")).await;
+        assert_eq!(status, StatusCode::CREATED);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    }
+    p.warte_bot(&a, &chat, 1).await;
+    let (status, _) = p.senden(&b, &chat, "noch eine").await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    // Admins sind ausgenommen.
+    let (status, _) = p.senden(&a, &chat, "Admin darf").await;
+    assert_eq!(status, StatusCode::CREATED);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn geburtstag_nur_fuer_kontakte() {
+    let p = probe!();
+    let a = p.konto(&format!("bya{}", kurz())).await;
+    let b = p.konto(&format!("byb{}", kurz())).await;
+    let fremd = p.konto(&format!("byc{}", kurz())).await;
+    p.gruppe(&a, &[&b]).await;
+    let (status, ich) = p
+        .call(
+            "PATCH",
+            "/users/me",
+            &a,
+            Some(json!({ "geburtstag": "05-17" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ich}");
+    assert_eq!(ich["geburtstag"], "05-17");
+    let (status, _) = p
+        .call(
+            "PATCH",
+            "/users/me",
+            &a,
+            Some(json!({ "geburtstag": "02-30" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (_, sicht_b) = p.call("GET", &format!("/users/{}", a.id), &b, None).await;
+    assert_eq!(sicht_b["geburtstag"], "05-17");
+    let (_, sicht_fremd) = p
+        .call("GET", &format!("/users/{}", a.id), &fremd, None)
+        .await;
+    assert!(sicht_fremd.get("geburtstag").is_none(), "{sicht_fremd}");
+}

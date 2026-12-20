@@ -219,7 +219,12 @@ pub fn maskieren(
         profil.avatar_url = None;
         profil.last_seen_at = None;
         profil.bio = None;
+        profil.geburtstag = None;
         return;
+    }
+    // Den Geburtstag sehen nur Kontakte (wer einen Chat mit mir teilt).
+    if !kontakt {
+        profil.geburtstag = None;
     }
     if !einstellungen.zuletzt_online.erlaubt(kontakt) {
         profil.last_seen_at = None;
@@ -347,6 +352,7 @@ mod tests {
             accent: "#000".into(),
             last_seen_at: Some(chrono::Utc::now()),
             created_at: chrono::Utc::now(),
+            geburtstag: Some("05-17".into()),
         }
     }
 

@@ -1,0 +1,363 @@
+//! Der Bot-Dienst: alles, was nach der Uhr oder durch Nachsehen geschieht.
+//!
+//! Gebaut nach dem Muster der Erinnerungsdienste (`services::erinnern`,
+//! `messages::geplant`):
+//!
+//! * **Zeitpläne** – fällige Zeilen in `bot_zeitplan` werden in der
+//!   Transaktion des Laufs vorgerückt (`Vorab::Zeitplan`, bedingtes Update
+//!   auf den alten Zeitpunkt). Zwei Instanzen, die dieselbe Zeile sehen:
+//!   Eine gewinnt, die andere findet nichts mehr vor. Bricht der Lauf ab,
+//!   bleibt die Zeile fällig und der nächste Durchgang holt sie nach – genau
+//!   einmal.
+//! * **Nachsehen** – „Termin angelegt/naht“, „Umfrage beendet“, „Ausgabe
+//!   angelegt“, „Spiel beendet“: Kandidaten suchen, je Fund ein Lauf mit
+//!   `Vorab::Erledigt` (Primärschlüssel in `bot_erledigt`, gleiche
+//!   Transaktion wie die Ansage).
+//! * **Erinnerungen** (`bot_auftraege`) – Zeile löschen und Nachricht
+//!   schreiben in einer Transaktion.
+
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use serde_json::json;
+use uuid::Uuid;
+
+use crate::error::AppResult;
+use crate::state::AppState;
+
+use super::regeln::Ausloeser;
+use super::{bot_laden, starten, text, BotRow, Ereignis, Modus, Vorab};
+
+const TAKT: Duration = Duration::from_secs(20);
+const STAPEL: i64 = 50;
+
+/// Ein Durchgang. Liefert die Zahl der Läufe.
+pub async fn durchgang(state: &AppState) -> AppResult<usize> {
+    let mut zahl = zeitplaene(state).await?;
+    zahl += nachsehen(state).await?;
+    zahl += auftraege(state).await?;
+    sqlx::query("delete from bot_warten where bis < now()")
+        .execute(&state.pool)
+        .await?;
+    Ok(zahl)
+}
+
+async fn zeitplaene(state: &AppState) -> AppResult<usize> {
+    let faellig: Vec<(Uuid, String, DateTime<Utc>)> = sqlx::query_as(
+        "select z.bot_id, z.regel_id, z.naechster from bot_zeitplan z
+           join bots b on b.id = z.bot_id and b.aktiv
+          where z.naechster <= now()
+          order by z.naechster limit $1",
+    )
+    .bind(STAPEL)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut zahl = 0;
+    for (bot_id, regel_id, alt) in faellig {
+        let Ok(bot) = bot_laden(&state.pool, bot_id).await else {
+            continue;
+        };
+        let Some(regel) = bot
+            .regelwerk()
+            .regeln
+            .into_iter()
+            .find(|r| r.id == regel_id)
+        else {
+            sqlx::query("delete from bot_zeitplan where bot_id = $1 and regel_id = $2")
+                .bind(bot_id)
+                .bind(&regel_id)
+                .execute(&state.pool)
+                .await?;
+            continue;
+        };
+        // Der nächste Zeitpunkt nach dem fälligen – oder nach jetzt, falls
+        // der Server lange stand (kein Nachholen einer ganzen Woche).
+        let zone = text::zeitzone_von(&regel.ausloeser).to_string();
+        let mut conn = state.pool.acquire().await?;
+        let jetzt = super::zeit_lokal(&mut conn, &zone).await?;
+        let neu = match text::naechster_lokal(&regel.ausloeser, jetzt) {
+            Some(lokal) => Some(super::nach_utc(&mut conn, lokal, &zone).await?),
+            None => None,
+        };
+        drop(conn);
+        let ereignis = Ereignis {
+            art: regel.ausloeser.art().into(),
+            chat: bot.conversation_id,
+            ..Default::default()
+        };
+        starten(
+            state,
+            &bot,
+            &regel,
+            &ereignis,
+            Modus::Echt,
+            None,
+            Vorab::Zeitplan { alt, neu },
+        )
+        .await;
+        zahl += 1;
+    }
+    Ok(zahl)
+}
+
+/// Die Bots, die auf eine der Nachseh-Arten hören.
+async fn bots_fuer(state: &AppState, arten: &[&str]) -> AppResult<Vec<BotRow>> {
+    let arten: Vec<String> = arten.iter().map(|a| a.to_string()).collect();
+    Ok(sqlx::query_as::<_, BotRow>(
+        "select * from bots where aktiv and arten && $1 order by created_at limit 500",
+    )
+    .bind(&arten)
+    .fetch_all(&state.pool)
+    .await?)
+}
+
+async fn nachsehen(state: &AppState) -> AppResult<usize> {
+    let bots = bots_fuer(
+        state,
+        &[
+            "termin_angelegt",
+            "termin_naht",
+            "umfrage_beendet",
+            "ausgabe_angelegt",
+            "spiel_beendet",
+        ],
+    )
+    .await?;
+    let mut zahl = 0;
+    for bot in bots {
+        for regel in bot.regelwerk().regeln {
+            if !regel.aktiv {
+                continue;
+            }
+            let funde = funde(state, &bot, &regel.ausloeser).await?;
+            for (schluessel, daten) in funde {
+                let ereignis = Ereignis {
+                    art: regel.ausloeser.art().into(),
+                    chat: bot.conversation_id,
+                    daten,
+                    ..Default::default()
+                };
+                let e = starten(
+                    state,
+                    &bot,
+                    &regel,
+                    &ereignis,
+                    Modus::Echt,
+                    None,
+                    Vorab::Erledigt(schluessel),
+                )
+                .await;
+                if e.ausgefuehrt {
+                    zahl += 1;
+                }
+            }
+        }
+    }
+    Ok(zahl)
+}
+
+type Fund = (String, std::collections::HashMap<String, String>);
+
+async fn funde(state: &AppState, bot: &BotRow, ausloeser: &Ausloeser) -> AppResult<Vec<Fund>> {
+    let chat = bot.conversation_id;
+    let seit = bot.created_at;
+    let mut aus: Vec<Fund> = Vec::new();
+    match ausloeser {
+        Ausloeser::TerminAngelegt | Ausloeser::TerminNaht { .. } => {
+            let (praefix, sql) = match ausloeser {
+                Ausloeser::TerminNaht { minuten } => (
+                    format!("naht{minuten}"),
+                    format!(
+                        "select e.id, e.title,
+                                to_char(e.starts_at at time zone 'Europe/Berlin', 'DD.MM.YYYY HH24:MI')
+                           from calendar_events e
+                          where e.conversation_id = $1 and e.deleted_at is null
+                            and e.starts_at > now()
+                            and e.starts_at <= now() + make_interval(mins => {minuten})
+                            and $2::timestamptz is not null
+                            and not exists (select 1 from bot_erledigt x
+                                             where x.bot_id = $3
+                                               and x.schluessel = 'naht{minuten}:' || e.id)
+                          limit 20"
+                    ),
+                ),
+                _ => (
+                    "termin".to_string(),
+                    "select e.id, e.title,
+                            to_char(e.starts_at at time zone 'Europe/Berlin', 'DD.MM.YYYY HH24:MI')
+                       from calendar_events e
+                      where e.conversation_id = $1 and e.deleted_at is null
+                        and e.created_at > $2 and e.created_at > now() - interval '1 day'
+                        and not exists (select 1 from bot_erledigt x
+                                         where x.bot_id = $3 and x.schluessel = 'termin:' || e.id)
+                      limit 20"
+                        .to_string(),
+                ),
+            };
+            let zeilen: Vec<(Uuid, String, String)> = sqlx::query_as(&sql)
+                .bind(chat)
+                .bind(seit)
+                .bind(bot.id)
+                .fetch_all(&state.pool)
+                .await?;
+            for (id, titel, beginn) in zeilen {
+                let mut d = std::collections::HashMap::new();
+                d.insert("termin.titel".into(), titel);
+                d.insert("termin.beginn".into(), beginn);
+                aus.push((format!("{praefix}:{id}"), d));
+            }
+        }
+        Ausloeser::UmfrageBeendet => {
+            let ids: Vec<Uuid> = sqlx::query_scalar(
+                "select p.id from polls p
+                  where p.conversation_id = $1 and p.created_at > $2
+                    and (p.closed_at is not null or p.closes_at <= now())
+                    and not exists (select 1 from bot_erledigt x
+                                     where x.bot_id = $3 and x.schluessel = 'umfrage:' || p.id)
+                  limit 20",
+            )
+            .bind(chat)
+            .bind(seit)
+            .bind(bot.id)
+            .fetch_all(&state.pool)
+            .await?;
+            let mut conn = state.pool.acquire().await?;
+            for id in ids {
+                let d = super::umfrage_daten(&mut conn, id).await?;
+                aus.push((format!("umfrage:{id}"), d));
+            }
+        }
+        Ausloeser::AusgabeAngelegt => {
+            let zeilen: Vec<(Uuid, String, i64, Option<String>)> = sqlx::query_as(
+                "select e.id, e.title, e.amount_cents, u.display_name from expenses e
+                   left join users u on u.id = e.paid_by
+                  where e.conversation_id = $1 and e.visibility = 'conversation'
+                    and e.deleted_at is null
+                    and e.created_at > $2 and e.created_at > now() - interval '1 day'
+                    and not exists (select 1 from bot_erledigt x
+                                     where x.bot_id = $3 and x.schluessel = 'ausgabe:' || e.id)
+                  limit 20",
+            )
+            .bind(chat)
+            .bind(seit)
+            .bind(bot.id)
+            .fetch_all(&state.pool)
+            .await?;
+            for (id, titel, cent, von) in zeilen {
+                let mut d = std::collections::HashMap::new();
+                d.insert("ausgabe.titel".into(), titel);
+                d.insert("ausgabe.betrag".into(), text::euro(cent));
+                d.insert("ausgabe.von".into(), von.clone().unwrap_or_default());
+                d.insert("name".into(), von.unwrap_or_default());
+                aus.push((format!("ausgabe:{id}"), d));
+            }
+        }
+        Ausloeser::SpielBeendet => {
+            let zeilen: Vec<(Uuid, String, Vec<String>)> = sqlx::query_as(
+                "select g.id, g.game_key,
+                        coalesce(array(select u.display_name from users u
+                                        where u.id::text in (select jsonb_array_elements_text(g.winner_user_ids))
+                                        order by 1), '{}')
+                   from game_sessions g
+                  where g.conversation_id = $1 and g.status = 'finished'
+                    and g.updated_at > $2 and g.updated_at > now() - interval '1 day'
+                    and not exists (select 1 from bot_erledigt x
+                                     where x.bot_id = $3 and x.schluessel = 'spiel:' || g.id)
+                  limit 20",
+            )
+            .bind(chat)
+            .bind(seit)
+            .bind(bot.id)
+            .fetch_all(&state.pool)
+            .await?;
+            for (id, spiel, gewinner) in zeilen {
+                let mut d = std::collections::HashMap::new();
+                d.insert("spiel.name".into(), spiel);
+                d.insert(
+                    "spiel.gewinner".into(),
+                    if gewinner.is_empty() {
+                        "niemand".into()
+                    } else {
+                        gewinner.join(", ")
+                    },
+                );
+                aus.push((format!("spiel:{id}"), d));
+            }
+        }
+        _ => {}
+    }
+    Ok(aus)
+}
+
+async fn auftraege(state: &AppState) -> AppResult<usize> {
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "select id from bot_auftraege where faellig <= now() order by faellig limit $1",
+    )
+    .bind(STAPEL)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut zahl = 0;
+    for id in ids {
+        let mut tx = state.pool.begin().await?;
+        // Beanspruchen und Senden in einer Transaktion: genau einmal.
+        let zeile: Option<(Uuid, String)> = sqlx::query_as(
+            "delete from bot_auftraege
+              where id = (select id from bot_auftraege where id = $1 for update skip locked)
+              returning bot_id, text",
+        )
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((bot_id, body)) = zeile else {
+            continue;
+        };
+        let Ok(bot) = bot_laden(&state.pool, bot_id).await else {
+            continue;
+        };
+        // Wie jeder Lauf: nur solange der Ersteller hier schreiben dürfte.
+        if !bot.aktiv || super::darf_senden(&mut tx, &bot).await.is_err() {
+            tx.commit().await?;
+            continue;
+        }
+        let angelegt = super::nachricht_anlegen(
+            &mut tx,
+            super::NewMessage {
+                conversation_id: bot.conversation_id,
+                sender_id: None,
+                r#type: "text".into(),
+                body: Some(body),
+                attachment_ids: Vec::new(),
+                reply_to_id: None,
+                client_id: None,
+                metadata: json!({ "bot": bot.kennzeichen() }),
+                silent: false,
+            },
+        )
+        .await?;
+        sqlx::query("update messages set bot_id = $1 where id = $2")
+            .bind(bot.id)
+            .bind(angelegt.id())
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        super::ausliefern(state, angelegt).await?;
+        zahl += 1;
+    }
+    Ok(zahl)
+}
+
+/// Startet den Dienst (nach den Migrationen, wie die anderen).
+pub fn starten_dienst(state: AppState) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(TAKT).await;
+            let fuer = state.clone();
+            match tokio::spawn(async move { durchgang(&fuer).await }).await {
+                Ok(Ok(0)) => {}
+                Ok(Ok(zahl)) => tracing::debug!(zahl, "Bots: Durchgang"),
+                Ok(Err(fehler)) => tracing::warn!(%fehler, "Bots: Durchgang gescheitert"),
+                Err(fehler) => tracing::error!(%fehler, "Bots: Durchgang abgebrochen"),
+            }
+        }
+    })
+}

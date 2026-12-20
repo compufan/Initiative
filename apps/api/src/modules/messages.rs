@@ -935,6 +935,19 @@ async fn edit(
             crate::constants::BEARBEITEN_FENSTER_MIN
         )));
     };
+    // Auch eine Bearbeitung läuft durch die Wortfilter der Bots – sonst wäre
+    // „senden, dann bearbeiten“ der Weg um jeden Filter herum.
+    let neuer_text = if row.r#type == "text" {
+        crate::services::bots::wortfilter_anwenden(
+            &mut tx,
+            row.conversation_id,
+            neuer_text,
+            &mut metadata,
+        )
+        .await?
+    } else {
+        neuer_text
+    };
     if vorher == neuer_text && metadata == row.metadata {
         tx.rollback().await?;
         // Unverändert: der Stand, wie er ist, ohne neues Ereignis.

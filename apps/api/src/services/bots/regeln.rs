@@ -1,0 +1,900 @@
+//! Das Regelwerk eines Bots – Form und Grenzen, ohne Datenbank.
+//!
+//! # Warum ein Graph, obwohl Stufe 1 nur Ketten baut
+//!
+//! Jede Aktion ist ein Knoten mit eigener `id`; `weiter` zeigt auf den
+//! nächsten, `verzweigen` hat `dann` und `sonst`. Fehlt `weiter`, geht es mit
+//! dem nächsten Eintrag der Liste weiter – genau das erzeugt der Assistent
+//! („Wenn … / Und … / Dann …“). Der Knoten-Editor (Stufe 2) braucht damit
+//! keine neue Datenform, nur eine andere Oberfläche auf dieselbe.
+//!
+//! # Warum keine regulären Ausdrücke
+//!
+//! Ein Muster, das jemand im Chat eintippt, läuft auf dem Server bei jeder
+//! Nachricht. Ein unglücklicher regulärer Ausdruck („(a+)+$“) hält die CPU
+//! sekundenlang fest (ReDoS), und eine Regex-Bibliothek wäre eine neue
+//! Abhängigkeit. Stattdessen: Wörter und Platzhalter (`*` beliebig viel,
+//! `?` genau ein Zeichen) mit einem Vergleich, dessen Aufwand höchstens
+//! Textlänge × Musterlänge ist – beides begrenzt.
+//!
+//! Die Grenzen hier und im zod-Schema (`packages/shared/src/bots.ts`) sind
+//! dieselben; der Server ist die Stelle, die zählt.
+
+use serde::{Deserialize, Serialize};
+
+pub const REGELN_MAX: usize = 20;
+pub const AKTIONEN_MAX: usize = 15;
+pub const BEDINGUNGEN_MAX: usize = 5;
+pub const WORTFILTER_MAX: usize = 200;
+pub const TEXT_MAX: usize = 2000;
+pub const MUSTER_MAX: usize = 100;
+pub const NAME_MAX: usize = 60;
+pub const ID_MAX: usize = 40;
+pub const OPTIONEN_MAX: usize = 10;
+pub const BOTS_JE_CHAT_MAX: i64 = 10;
+
+fn wahr() -> bool {
+    true
+}
+fn eins() -> u32 {
+    1
+}
+fn berlin() -> String {
+    "Europe/Berlin".to_string()
+}
+fn sechs() -> u32 {
+    6
+}
+fn sechzig() -> u32 {
+    60
+}
+fn eins_i() -> i64 {
+    1
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BotRegeln {
+    #[serde(default = "eins")]
+    pub version: u32,
+    #[serde(default)]
+    pub regeln: Vec<Regel>,
+    #[serde(default)]
+    pub wortfilter: Vec<Wortfilter>,
+    /// Die eingebaute Schimpfwortliste (DE/EN) – aus, wenn `None`.
+    #[serde(default)]
+    pub schimpfwoerter: Option<Schimpfwortfilter>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Regel {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default = "wahr")]
+    pub aktiv: bool,
+    pub ausloeser: Ausloeser,
+    #[serde(default)]
+    pub bedingungen: Vec<Bedingung>,
+    #[serde(default)]
+    pub aktionen: Vec<Aktion>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Mustermodus {
+    /// Kommt irgendwo vor (mit `*`/`?` als Platzhalter).
+    #[default]
+    Enthaelt,
+    /// Als ganzes Wort.
+    Wort,
+    /// Die Nachricht beginnt damit.
+    Beginnt,
+    /// Die ganze Nachricht ist genau das.
+    Genau,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Rhythmus {
+    Taeglich,
+    Woechentlich,
+    Monatlich,
+    Einmalig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(
+    tag = "art",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum Ausloeser {
+    Nachricht {
+        muster: String,
+        #[serde(default)]
+        modus: Mustermodus,
+        #[serde(default)]
+        gross_klein: bool,
+    },
+    Befehl {
+        befehl: String,
+    },
+    Zeitplan {
+        rhythmus: Rhythmus,
+        uhrzeit: String,
+        /// 1 = Montag … 7 = Sonntag.
+        #[serde(default)]
+        wochentage: Vec<u8>,
+        #[serde(default)]
+        tag_im_monat: Option<u8>,
+        /// Für `einmalig`: `JJJJ-MM-TT`.
+        #[serde(default)]
+        datum: Option<String>,
+        #[serde(default = "berlin")]
+        zeitzone: String,
+    },
+    MitgliedNeu,
+    MitgliedWeg,
+    TerminAngelegt,
+    TerminNaht {
+        #[serde(default = "sechzig")]
+        minuten: u32,
+    },
+    UmfrageBeendet,
+    AusgabeAngelegt,
+    SpielBeendet,
+    Monatsende {
+        uhrzeit: String,
+        #[serde(default = "berlin")]
+        zeitzone: String,
+    },
+    Geburtstag {
+        uhrzeit: String,
+        #[serde(default = "berlin")]
+        zeitzone: String,
+    },
+    Webhook,
+    /// Jemand schreibt `anzahl` Nachrichten in `sekunden`.
+    Spam {
+        anzahl: u32,
+        sekunden: u32,
+    },
+}
+
+impl Ausloeser {
+    /// Der Name der Art, wie er in `bots.arten` steht.
+    pub fn art(&self) -> &'static str {
+        match self {
+            Self::Nachricht { .. } => "nachricht",
+            Self::Befehl { .. } => "befehl",
+            Self::Zeitplan { .. } => "zeitplan",
+            Self::MitgliedNeu => "mitglied_neu",
+            Self::MitgliedWeg => "mitglied_weg",
+            Self::TerminAngelegt => "termin_angelegt",
+            Self::TerminNaht { .. } => "termin_naht",
+            Self::UmfrageBeendet => "umfrage_beendet",
+            Self::AusgabeAngelegt => "ausgabe_angelegt",
+            Self::SpielBeendet => "spiel_beendet",
+            Self::Monatsende { .. } => "monatsende",
+            Self::Geburtstag { .. } => "geburtstag",
+            Self::Webhook => "webhook",
+            Self::Spam { .. } => "spam",
+        }
+    }
+
+    /// Läuft die Regel nach der Uhr (Zeile in `bot_zeitplan`)?
+    pub fn zeitgesteuert(&self) -> bool {
+        matches!(
+            self,
+            Self::Zeitplan { .. } | Self::Monatsende { .. } | Self::Geburtstag { .. }
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Bereich {
+    #[default]
+    Chat,
+    Person,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(
+    tag = "art",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum Bedingung {
+    AbsenderAdmin {
+        #[serde(default = "wahr")]
+        ist: bool,
+    },
+    Uhrzeit {
+        von: String,
+        bis: String,
+        #[serde(default = "berlin")]
+        zeitzone: String,
+    },
+    Wochentag {
+        tage: Vec<u8>,
+        #[serde(default = "berlin")]
+        zeitzone: String,
+    },
+    Variable {
+        name: String,
+        gleich: String,
+        #[serde(default)]
+        bereich: Bereich,
+    },
+    Zufall {
+        prozent: u8,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ListeTun {
+    Eintragen,
+    Austragen,
+    Zeigen,
+    Leeren,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Aktion {
+    pub id: String,
+    #[serde(flatten)]
+    pub art: AktionArt,
+    /// Der nächste Knoten. Fehlt er, folgt der nächste Eintrag der Liste.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weiter: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(
+    tag = "art",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum AktionArt {
+    Senden {
+        text: String,
+    },
+    Antworten {
+        text: String,
+    },
+    Reagieren {
+        emoji: String,
+    },
+    Umfrage {
+        frage: String,
+        optionen: Vec<String>,
+        #[serde(default)]
+        mehrfach: bool,
+        #[serde(default)]
+        endet_nach_stunden: Option<u32>,
+    },
+    Termin {
+        titel: String,
+        #[serde(default)]
+        in_tagen: u32,
+        uhrzeit: String,
+        #[serde(default = "sechzig")]
+        dauer_minuten: u32,
+        #[serde(default = "berlin")]
+        zeitzone: String,
+    },
+    Erinnern {
+        text: String,
+        in_minuten: u32,
+    },
+    Ausblenden,
+    Markieren {
+        #[serde(default)]
+        grund: Option<String>,
+    },
+    LangsamerModus {
+        sekunden: u32,
+        minuten: u32,
+    },
+    Warten {
+        frage: String,
+        variable: String,
+        #[serde(default = "zehn_minuten")]
+        sekunden: u32,
+    },
+    Merken {
+        name: String,
+        wert: String,
+        #[serde(default)]
+        bereich: Bereich,
+    },
+    Zaehlen {
+        name: String,
+        #[serde(default = "eins_i")]
+        um: i64,
+        #[serde(default)]
+        bereich: Bereich,
+    },
+    Liste {
+        name: String,
+        tun: ListeTun,
+    },
+    Wuerfeln {
+        #[serde(default = "sechs")]
+        seiten: u32,
+        #[serde(default)]
+        text: Option<String>,
+    },
+    Zufall {
+        /// Leer: ein zufälliges Mitglied des Chats.
+        #[serde(default)]
+        optionen: Vec<String>,
+        #[serde(default)]
+        text: Option<String>,
+    },
+    Ausgaben {
+        #[serde(default)]
+        text: Option<String>,
+    },
+    Http {
+        url: String,
+        #[serde(default)]
+        text: Option<String>,
+    },
+    Verzweigen {
+        bedingung: Bedingung,
+        #[serde(default)]
+        dann: Option<String>,
+        #[serde(default)]
+        sonst: Option<String>,
+    },
+}
+
+fn zehn_minuten() -> u32 {
+    600
+}
+
+impl AktionArt {
+    /// Schickt die Aktion (wenigstens möglicherweise) eine Nachricht?
+    pub fn sendet(&self) -> bool {
+        match self {
+            Self::Senden { .. } | Self::Antworten { .. } | Self::Umfrage { .. } => true,
+            Self::Warten { .. } => true,
+            Self::Wuerfeln { text, .. } | Self::Zufall { text, .. } => text.is_some(),
+            Self::Ausgaben { .. } => true,
+            _ => false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum FilterAktion {
+    /// Nicht senden – der Absender bekommt einen Hinweis.
+    Blockieren,
+    /// Angenommen, aber der Text wird durch einen Hinweis ersetzt.
+    Ausblenden,
+    /// Angenommen und an der Blase gekennzeichnet.
+    Markieren,
+    /// Das Wort wird ersetzt (Sternchen oder Ersatzwort).
+    Ersetzen,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Wortfilter {
+    pub muster: String,
+    pub aktion: FilterAktion,
+    #[serde(default)]
+    pub ersatz: Option<String>,
+    #[serde(default)]
+    pub gross_klein: bool,
+    #[serde(default = "wahr")]
+    pub ganzes_wort: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Schimpfwortfilter {
+    pub aktion: FilterAktion,
+    #[serde(default)]
+    pub ersatz: Option<String>,
+}
+
+/* ---------- Prüfen --------------------------------------------------------- */
+
+fn laenge(feld: &str, text: &str, min: usize, max: usize) -> Result<(), String> {
+    let n = text.chars().count();
+    if n < min || n > max {
+        return Err(format!("{feld}: {min} bis {max} Zeichen"));
+    }
+    Ok(())
+}
+
+fn kennung(feld: &str, text: &str) -> Result<(), String> {
+    laenge(feld, text, 1, ID_MAX)?;
+    if !text
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return Err(format!("{feld}: nur Buchstaben, Ziffern, _ und -"));
+    }
+    Ok(())
+}
+
+/// `HH:MM` → Minuten seit Mitternacht.
+pub fn uhrzeit_lesen(text: &str) -> Option<u32> {
+    let (h, m) = text.split_once(':')?;
+    if h.len() != 2 || m.len() != 2 {
+        return None;
+    }
+    let h: u32 = h.parse().ok()?;
+    let m: u32 = m.parse().ok()?;
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
+fn uhrzeit(feld: &str, text: &str) -> Result<(), String> {
+    uhrzeit_lesen(text)
+        .map(|_| ())
+        .ok_or_else(|| format!("{feld}: Uhrzeit als HH:MM"))
+}
+
+/// Die Form einer Zeitzone. Ob Postgres sie kennt, prüft `modules::bots`.
+pub fn zeitzone_form(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= 64
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-' | '+'))
+}
+
+fn zeitzone(text: &str) -> Result<(), String> {
+    if zeitzone_form(text) {
+        Ok(())
+    } else {
+        Err("Zeitzone ungültig".into())
+    }
+}
+
+/// Einen Befehl vereinheitlichen: klein, ohne Schrägstrich, Umlaute
+/// ausgeschrieben – „/Würfeln“ und „/wuerfeln“ sind derselbe Befehl.
+pub fn befehl_normal(text: &str) -> String {
+    let mut aus = String::new();
+    for c in text.trim().trim_start_matches('/').chars() {
+        for k in c.to_lowercase() {
+            match k {
+                'ä' => aus.push_str("ae"),
+                'ö' => aus.push_str("oe"),
+                'ü' => aus.push_str("ue"),
+                'ß' => aus.push_str("ss"),
+                _ => aus.push(k),
+            }
+        }
+    }
+    aus
+}
+
+fn bedingung_pruefen(b: &Bedingung) -> Result<(), String> {
+    match b {
+        Bedingung::AbsenderAdmin { .. } => Ok(()),
+        Bedingung::Uhrzeit {
+            von,
+            bis,
+            zeitzone: z,
+        } => {
+            uhrzeit("von", von)?;
+            uhrzeit("bis", bis)?;
+            zeitzone(z)
+        }
+        Bedingung::Wochentag { tage, zeitzone: z } => {
+            if tage.is_empty() || tage.len() > 7 || tage.iter().any(|t| !(1..=7).contains(t)) {
+                return Err("Wochentage: 1 (Montag) bis 7 (Sonntag)".into());
+            }
+            zeitzone(z)
+        }
+        Bedingung::Variable { name, gleich, .. } => {
+            kennung("Variable", name)?;
+            laenge("Wert", gleich, 0, 200)
+        }
+        Bedingung::Zufall { prozent } => {
+            if *prozent > 100 {
+                return Err("Zufall: 0 bis 100 %".into());
+            }
+            Ok(())
+        }
+    }
+}
+
+fn ausloeser_pruefen(a: &Ausloeser) -> Result<(), String> {
+    match a {
+        Ausloeser::Nachricht { muster, .. } => laenge("Muster", muster, 1, MUSTER_MAX),
+        Ausloeser::Befehl { befehl } => {
+            let normal = befehl_normal(befehl);
+            if normal.is_empty()
+                || normal.chars().count() > 32
+                || !normal
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            {
+                return Err("Befehl: 1 bis 32 Buchstaben, Ziffern, - oder _".into());
+            }
+            Ok(())
+        }
+        Ausloeser::Zeitplan {
+            rhythmus,
+            uhrzeit: u,
+            wochentage,
+            tag_im_monat,
+            datum,
+            zeitzone: z,
+        } => {
+            uhrzeit("Uhrzeit", u)?;
+            zeitzone(z)?;
+            match rhythmus {
+                Rhythmus::Woechentlich => {
+                    if wochentage.is_empty() || wochentage.iter().any(|t| !(1..=7).contains(t)) {
+                        return Err("Wöchentlich: mindestens ein Wochentag".into());
+                    }
+                }
+                Rhythmus::Monatlich => {
+                    if !tag_im_monat.is_some_and(|t| (1..=31).contains(&t)) {
+                        return Err("Monatlich: Tag 1 bis 31".into());
+                    }
+                }
+                Rhythmus::Einmalig => {
+                    if datum
+                        .as_deref()
+                        .and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+                        .is_none()
+                    {
+                        return Err("Einmalig: Datum als JJJJ-MM-TT".into());
+                    }
+                }
+                Rhythmus::Taeglich => {}
+            }
+            Ok(())
+        }
+        Ausloeser::TerminNaht { minuten } => {
+            if !(5..=10_080).contains(minuten) {
+                return Err("Termin naht: 5 Minuten bis 7 Tage".into());
+            }
+            Ok(())
+        }
+        Ausloeser::Monatsende {
+            uhrzeit: u,
+            zeitzone: z,
+        }
+        | Ausloeser::Geburtstag {
+            uhrzeit: u,
+            zeitzone: z,
+        } => {
+            uhrzeit("Uhrzeit", u)?;
+            zeitzone(z)
+        }
+        Ausloeser::Spam { anzahl, sekunden } => {
+            if !(2..=100).contains(anzahl) || !(5..=600).contains(sekunden) {
+                return Err("Spam: 2 bis 100 Nachrichten in 5 bis 600 Sekunden".into());
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+fn aktion_pruefen(a: &AktionArt) -> Result<(), String> {
+    match a {
+        AktionArt::Senden { text } | AktionArt::Antworten { text } => {
+            laenge("Text", text, 1, TEXT_MAX)
+        }
+        AktionArt::Reagieren { emoji } => laenge("Emoji", emoji, 1, 16),
+        AktionArt::Umfrage {
+            frage,
+            optionen,
+            endet_nach_stunden,
+            ..
+        } => {
+            laenge("Frage", frage, 1, 300)?;
+            if optionen.len() < 2 || optionen.len() > OPTIONEN_MAX {
+                return Err(format!("Umfrage: 2 bis {OPTIONEN_MAX} Antworten"));
+            }
+            for o in optionen {
+                laenge("Antwort", o, 1, 100)?;
+            }
+            if endet_nach_stunden.is_some_and(|h| h == 0 || h > 24 * 30) {
+                return Err("Umfrage: endet nach 1 Stunde bis 30 Tagen".into());
+            }
+            Ok(())
+        }
+        AktionArt::Termin {
+            titel,
+            in_tagen,
+            uhrzeit: u,
+            dauer_minuten,
+            zeitzone: z,
+        } => {
+            laenge("Titel", titel, 1, 200)?;
+            uhrzeit("Uhrzeit", u)?;
+            zeitzone(z)?;
+            if *in_tagen > 365 || !(5..=1440).contains(dauer_minuten) {
+                return Err("Termin: höchstens 365 Tage voraus, 5 bis 1440 Minuten".into());
+            }
+            Ok(())
+        }
+        AktionArt::Erinnern { text, in_minuten } => {
+            laenge("Text", text, 1, TEXT_MAX)?;
+            if !(1..=525_600).contains(in_minuten) {
+                return Err("Erinnern: 1 Minute bis 1 Jahr".into());
+            }
+            Ok(())
+        }
+        AktionArt::Ausblenden => Ok(()),
+        AktionArt::Markieren { grund } => laenge("Grund", grund.as_deref().unwrap_or(""), 0, 200),
+        AktionArt::LangsamerModus { sekunden, minuten } => {
+            if !(5..=3600).contains(sekunden) || !(1..=1440).contains(minuten) {
+                return Err("Langsamer Modus: 5 bis 3600 Sekunden für 1 bis 1440 Minuten".into());
+            }
+            Ok(())
+        }
+        AktionArt::Warten {
+            frage,
+            variable,
+            sekunden,
+        } => {
+            laenge("Frage", frage, 1, TEXT_MAX)?;
+            kennung("Variable", variable)?;
+            if !(10..=86_400).contains(sekunden) {
+                return Err("Warten: 10 Sekunden bis 1 Tag".into());
+            }
+            Ok(())
+        }
+        AktionArt::Merken { name, wert, .. } => {
+            kennung("Variable", name)?;
+            laenge("Wert", wert, 0, 500)
+        }
+        AktionArt::Zaehlen { name, um, .. } => {
+            kennung("Variable", name)?;
+            if um.abs() > 1_000_000 {
+                return Err("Zählen: Schritt zu gross".into());
+            }
+            Ok(())
+        }
+        AktionArt::Liste { name, .. } => kennung("Liste", name),
+        AktionArt::Wuerfeln { seiten, text } => {
+            if !(2..=1000).contains(seiten) {
+                return Err("Würfeln: 2 bis 1000 Seiten".into());
+            }
+            laenge("Text", text.as_deref().unwrap_or("x"), 1, TEXT_MAX)
+        }
+        AktionArt::Zufall { optionen, text } => {
+            if optionen.len() > 50 {
+                return Err("Zufall: höchstens 50 Möglichkeiten".into());
+            }
+            for o in optionen {
+                laenge("Möglichkeit", o, 1, 100)?;
+            }
+            laenge("Text", text.as_deref().unwrap_or("x"), 1, TEXT_MAX)
+        }
+        AktionArt::Ausgaben { text } => laenge("Text", text.as_deref().unwrap_or("x"), 1, TEXT_MAX),
+        AktionArt::Http { url, text } => {
+            laenge("Adresse", url, 8, 500)?;
+            let ok = url::Url::parse(url)
+                .ok()
+                .is_some_and(|u| matches!(u.scheme(), "http" | "https") && u.host().is_some());
+            if !ok {
+                return Err("Adresse: http(s)://…".into());
+            }
+            laenge("Text", text.as_deref().unwrap_or("x"), 1, TEXT_MAX)
+        }
+        AktionArt::Verzweigen { bedingung, .. } => bedingung_pruefen(bedingung),
+    }
+}
+
+fn filter_pruefen(f: &Wortfilter) -> Result<(), String> {
+    laenge("Wort", f.muster.trim(), 1, MUSTER_MAX)?;
+    laenge("Ersatz", f.ersatz.as_deref().unwrap_or(""), 0, MUSTER_MAX)
+}
+
+/// Prüft ein Regelwerk vollständig. Die Meldung ist für Menschen.
+pub fn pruefen(r: &BotRegeln) -> Result<(), String> {
+    if r.version != 1 {
+        return Err("Unbekannte Fassung des Regelwerks".into());
+    }
+    if r.regeln.len() > REGELN_MAX {
+        return Err(format!("Höchstens {REGELN_MAX} Regeln je Bot"));
+    }
+    if r.wortfilter.len() > WORTFILTER_MAX {
+        return Err(format!("Höchstens {WORTFILTER_MAX} Einträge im Wortfilter"));
+    }
+    for f in &r.wortfilter {
+        filter_pruefen(f)?;
+    }
+    if let Some(s) = &r.schimpfwoerter {
+        laenge("Ersatz", s.ersatz.as_deref().unwrap_or(""), 0, MUSTER_MAX)?;
+    }
+    let mut regel_ids = std::collections::HashSet::new();
+    for regel in &r.regeln {
+        kennung("Regel", &regel.id)?;
+        if !regel_ids.insert(regel.id.as_str()) {
+            return Err("Zwei Regeln mit derselben Kennung".into());
+        }
+        laenge("Name der Regel", &regel.name, 0, NAME_MAX)?;
+        ausloeser_pruefen(&regel.ausloeser)?;
+        if regel.bedingungen.len() > BEDINGUNGEN_MAX {
+            return Err(format!("Höchstens {BEDINGUNGEN_MAX} Bedingungen je Regel"));
+        }
+        for b in &regel.bedingungen {
+            bedingung_pruefen(b)?;
+        }
+        if regel.aktionen.is_empty() {
+            return Err("Jede Regel braucht mindestens eine Aktion".into());
+        }
+        if regel.aktionen.len() > AKTIONEN_MAX {
+            return Err(format!("Höchstens {AKTIONEN_MAX} Aktionen je Regel"));
+        }
+        let mut ids = std::collections::HashSet::new();
+        for a in &regel.aktionen {
+            kennung("Aktion", &a.id)?;
+            if !ids.insert(a.id.as_str()) {
+                return Err("Zwei Aktionen mit derselben Kennung".into());
+            }
+            aktion_pruefen(&a.art)?;
+        }
+        // Jeder Verweis muss auf einen Knoten derselben Regel zeigen.
+        for a in &regel.aktionen {
+            let mut ziele: Vec<&String> = a.weiter.iter().collect();
+            if let AktionArt::Verzweigen { dann, sonst, .. } = &a.art {
+                ziele.extend(dann.iter());
+                ziele.extend(sonst.iter());
+            }
+            if ziele.iter().any(|z| !ids.contains(z.as_str())) {
+                return Err("Eine Aktion verweist auf einen unbekannten Schritt".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Die Arten, auf die der Bot hört (für `bots.arten`). `wortfilter` steht
+/// dabei, wenn ein Filter aktiv ist – so lädt das Senden nur diese Bots.
+pub fn arten(r: &BotRegeln) -> Vec<String> {
+    let mut arten: Vec<String> = r
+        .regeln
+        .iter()
+        .filter(|regel| regel.aktiv)
+        .map(|regel| regel.ausloeser.art().to_string())
+        .collect();
+    if !r.wortfilter.is_empty() || r.schimpfwoerter.is_some() {
+        arten.push("wortfilter".into());
+    }
+    arten.sort();
+    arten.dedup();
+    arten
+}
+
+/// Alle Zeitzonen, die das Regelwerk nennt (zum Prüfen gegen Postgres).
+pub fn zeitzonen(r: &BotRegeln) -> Vec<String> {
+    let mut aus: Vec<String> = Vec::new();
+    let mut dazu = |z: &String| {
+        if !aus.contains(z) {
+            aus.push(z.clone());
+        }
+    };
+    let bedingung = |b: &Bedingung, dazu: &mut dyn FnMut(&String)| match b {
+        Bedingung::Uhrzeit { zeitzone, .. } | Bedingung::Wochentag { zeitzone, .. } => {
+            dazu(zeitzone)
+        }
+        _ => {}
+    };
+    for regel in &r.regeln {
+        match &regel.ausloeser {
+            Ausloeser::Zeitplan { zeitzone, .. }
+            | Ausloeser::Monatsende { zeitzone, .. }
+            | Ausloeser::Geburtstag { zeitzone, .. } => dazu(zeitzone),
+            _ => {}
+        }
+        for b in &regel.bedingungen {
+            bedingung(b, &mut dazu);
+        }
+        for a in &regel.aktionen {
+            match &a.art {
+                AktionArt::Termin { zeitzone, .. } => dazu(zeitzone),
+                AktionArt::Verzweigen { bedingung: b, .. } => bedingung(b, &mut dazu),
+                _ => {}
+            }
+        }
+    }
+    aus
+}
+
+/// Alle Adressen der Aktion „Webhook aufrufen“.
+pub fn http_ziele(r: &BotRegeln) -> Vec<String> {
+    r.regeln
+        .iter()
+        .flat_map(|regel| regel.aktionen.iter())
+        .filter_map(|a| match &a.art {
+            AktionArt::Http { url, .. } => Some(url.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn beispiel() -> serde_json::Value {
+        json!({
+            "version": 1,
+            "regeln": [{
+                "id": "r1",
+                "name": "Training",
+                "ausloeser": { "art": "zeitplan", "rhythmus": "woechentlich",
+                               "uhrzeit": "18:00", "wochentage": [1] },
+                "aktionen": [{ "id": "a1", "art": "senden", "text": "Wer ist beim Training?" }]
+            }, {
+                "id": "r2",
+                "ausloeser": { "art": "befehl", "befehl": "/Würfeln" },
+                "bedingungen": [{ "art": "zufall", "prozent": 100 }],
+                "aktionen": [
+                    { "id": "a1", "art": "wuerfeln", "seiten": 6 },
+                    { "id": "a2", "art": "verzweigen",
+                      "bedingung": { "art": "variable", "name": "x", "gleich": "1" },
+                      "dann": "a3" },
+                    { "id": "a3", "art": "senden", "text": "{ergebnis}" }
+                ]
+            }],
+            "wortfilter": [{ "muster": "doof", "aktion": "ersetzen", "ersatz": "***" }]
+        })
+    }
+
+    #[test]
+    fn beispiel_ist_gueltig_und_rundet() {
+        let r: BotRegeln = serde_json::from_value(beispiel()).unwrap();
+        pruefen(&r).unwrap();
+        let zurueck: BotRegeln = serde_json::from_value(serde_json::to_value(&r).unwrap()).unwrap();
+        assert_eq!(r, zurueck);
+        assert_eq!(arten(&r), vec!["befehl", "wortfilter", "zeitplan"]);
+        assert!(r.wortfilter[0].ganzes_wort, "Standard: ganze Wörter");
+    }
+
+    #[test]
+    fn unbekannter_verweis_scheitert() {
+        let mut wert = beispiel();
+        wert["regeln"][1]["aktionen"][1]["dann"] = json!("gibtsnicht");
+        let r: BotRegeln = serde_json::from_value(wert).unwrap();
+        assert!(pruefen(&r).is_err());
+    }
+
+    #[test]
+    fn grenzen_greifen() {
+        let mut wert = beispiel();
+        wert["regeln"][0]["aktionen"][0]["text"] = json!("x".repeat(TEXT_MAX + 1));
+        let r: BotRegeln = serde_json::from_value(wert).unwrap();
+        assert!(pruefen(&r).is_err());
+
+        let mut wert = beispiel();
+        wert["regeln"][0]["ausloeser"]["wochentage"] = json!([8]);
+        let r: BotRegeln = serde_json::from_value(wert).unwrap();
+        assert!(pruefen(&r).is_err());
+    }
+
+    #[test]
+    fn befehle_werden_vereinheitlicht() {
+        assert_eq!(befehl_normal("/Würfeln"), "wuerfeln");
+        assert_eq!(befehl_normal("wer-zahlt"), "wer-zahlt");
+        assert_eq!(befehl_normal(" /ESSEN "), "essen");
+    }
+
+    #[test]
+    fn uhrzeiten() {
+        assert_eq!(uhrzeit_lesen("18:05"), Some(18 * 60 + 5));
+        assert_eq!(uhrzeit_lesen("24:00"), None);
+        assert_eq!(uhrzeit_lesen("8:00"), None);
+    }
+}
