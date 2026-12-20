@@ -268,3 +268,313 @@
   border-radius: var(--radius-full);
   background: var(--surface-2);
 }
+
+/* ---------- Knoten-Editor (Stufe 2) ---------------------------------------
+   Fläche mit Punktraster, Kästchen fester Grösse (die Linien rechnen mit
+   KNOTEN_BREITE × KNOTEN_HOEHE aus botsGraph.ts), Seitenblatt rechts bzw.
+   am Handy unten. Nur Tokens – Hell und Dunkel kommen von dort. */
+
+.bot-modus {
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.bot-modus .btn[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: var(--accent);
+}
+
+.kn-editor {
+  gap: var(--space-2);
+}
+
+.kn-gross {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ebene-vollbild, 1000);
+  background: var(--bg);
+  padding: calc(var(--safe-top, 0px) + var(--space-3)) var(--space-3) var(--space-3);
+  overflow: auto;
+}
+
+.kn-handy-hinweis {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .kn-handy-hinweis {
+    display: block;
+  }
+}
+
+.kn-werkzeuge {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.kn-palette {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.kn-arbeit {
+  position: relative;
+}
+
+.kn-flaeche {
+  position: relative;
+  height: min(60vh, 520px);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background-color: var(--surface);
+  background-image: radial-gradient(circle, var(--border-strong) 1px, transparent 1.2px);
+  cursor: grab;
+}
+
+.kn-gross .kn-flaeche {
+  height: calc(100dvh - 12rem);
+}
+
+.kn-ebene {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.kn-linien {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  color: var(--text-muted);
+}
+
+.kn-kante {
+  cursor: pointer;
+}
+
+.kn-kante-linie {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.kn-kante-treffer {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+}
+
+.kn-kante-dann {
+  color: var(--success, var(--accent));
+}
+
+.kn-kante-sonst {
+  color: var(--danger);
+}
+
+.kn-kante-text {
+  fill: currentColor;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.kn-kante.kn-gewaehlt .kn-kante-linie {
+  stroke-width: 4;
+  stroke-dasharray: 6 4;
+}
+
+.kn-kante.kn-pfad {
+  color: var(--accent);
+}
+
+.kn-kante.kn-pfad .kn-kante-linie {
+  stroke-width: 4;
+}
+
+.kn-vorschau {
+  stroke-dasharray: 5 5;
+  color: var(--accent);
+  stroke: var(--accent);
+}
+
+.kn-knoten {
+  position: absolute;
+  width: 200px;
+  height: 72px;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated, var(--surface));
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+  cursor: move;
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+
+.kn-knoten:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.kn-ausloeser {
+  border-color: var(--accent);
+}
+
+.kn-bedingung {
+  border-style: dashed;
+}
+
+.kn-verzweigen {
+  border-color: var(--warning, var(--accent));
+}
+
+.kn-knoten.kn-gewaehlt {
+  box-shadow: 0 0 0 3px var(--accent-soft, var(--accent));
+}
+
+.kn-knoten.kn-pfad {
+  background: var(--accent-soft, var(--surface-2));
+  border-color: var(--accent);
+}
+
+.kn-knoten.kn-hat-fehler {
+  border-color: var(--danger);
+}
+
+.kn-kopf {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.kn-nummer {
+  font-weight: 700;
+}
+
+.kn-warnung {
+  color: var(--danger);
+  margin-left: auto;
+}
+
+.kn-titel {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.kn-eingang,
+.kn-ausgang {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  border: 2px solid var(--surface);
+  background: var(--text-muted);
+  transform: translate(-50%, -50%);
+}
+
+.kn-eingang {
+  left: 50%;
+  top: 0;
+}
+
+.kn-ausgang {
+  top: 100%;
+  left: 50%;
+  cursor: crosshair;
+  background: var(--accent);
+  /* Am Finger grösser greifbar als sichtbar. */
+  box-shadow: 0 0 0 8px transparent;
+}
+
+.kn-ausgang-dann {
+  left: 25%;
+  background: var(--success, var(--accent));
+}
+
+.kn-ausgang-sonst {
+  left: 75%;
+  background: var(--danger);
+}
+
+.kn-fehler {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 12px);
+  width: 200px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft, var(--surface-2));
+  color: var(--danger);
+  font-size: 0.7rem;
+  pointer-events: none;
+}
+
+.kn-blatt {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  width: min(320px, calc(100% - 2 * var(--space-2)));
+  max-height: calc(100% - 2 * var(--space-2));
+  overflow: auto;
+  box-shadow: var(--shadow-lg);
+  z-index: 2;
+}
+
+@media (max-width: 700px) {
+  .kn-blatt {
+    position: static;
+    width: auto;
+    max-height: none;
+    margin-top: var(--space-2);
+  }
+}
+
+.kn-zusammenfassung {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.kn-schritt {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.kn-liste {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.kn-liste-eintrag {
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.kn-liste-eintrag .row {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

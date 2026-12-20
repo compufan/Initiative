@@ -941,3 +941,117 @@ async fn geburtstag_nur_fuer_kontakte() {
         .await;
     assert!(sicht_fremd.get("geburtstag").is_none(), "{sicht_fremd}");
 }
+
+/// Stufe 2: Ein verzweigter Graph aus dem Knoten-Editor – „wenn die
+/// Nachricht X enthält, dann A, sonst B“ –, `ende` hält den Zweig an, der
+/// Probelauf liefert den Pfad, ein Kreis ohne Warten wird abgelehnt, und die
+/// Bot-„Antwort“ trägt das Zitat auch im Echtzeit-Ereignis.
+#[tokio::test(flavor = "multi_thread")]
+async fn verzweigung_ende_pfad_und_zitat() {
+    let p = probe!();
+    let a = p.konto(&format!("bva{}", kurz())).await;
+    let b = p.konto(&format!("bvb{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+    let regeln = json!({ "version": 1, "regeln": [{
+        "id": "r1",
+        "ausloeser": { "art": "befehl", "befehl": "frage" },
+        "lagen": { "ausloeser": { "x": 0, "y": 0 } },
+        "aktionen": [
+            { "id": "v", "art": "verzweigen", "lage": { "x": 0, "y": 140 },
+              "bedingung": { "art": "nachricht", "muster": "pizza" },
+              "dann": "a", "sonst": "b" },
+            { "id": "a", "art": "antworten", "text": "A: Pizza!", "ende": true,
+              "lage": { "x": -140, "y": 280 } },
+            { "id": "b", "art": "senden", "text": "B: keine Pizza", "lage": { "x": 140, "y": 280 } }
+        ]
+    }]});
+    let bot = p.bot(&a, &chat, "Weiche", regeln.clone()).await;
+    assert_eq!(bot["regeln"]["regeln"][0]["aktionen"][0]["lage"]["y"], 140);
+
+    let b_uuid = Uuid::parse_str(&b.id).unwrap();
+    let (_, mut ausgang, _) = p.state.hub.register(b_uuid);
+    p.senden(&a, &chat, "/frage Pizza bitte").await;
+    let texte = p.warte_bot(&a, &chat, 1).await;
+    assert_eq!(texte, vec!["A: Pizza!".to_string()], "nur der Dann-Zweig");
+    p.ruhe().await;
+    let mut zitat = None;
+    while let Ok(rahmen) = ausgang.empfang.try_recv() {
+        let v: Value = serde_json::from_str(&rahmen).unwrap();
+        if v["type"] == "message.new" && v["payload"]["message"]["metadata"]["bot"].is_object() {
+            zitat = Some(v["payload"]["message"]["replyTo"].clone());
+        }
+    }
+    let zitat = zitat.expect("Ereignis der Bot-Antwort");
+    assert_eq!(
+        zitat["body"], "/frage Pizza bitte",
+        "Zitat im Ereignis: {zitat}"
+    );
+
+    p.senden(&a, &chat, "/frage Salat").await;
+    let texte = p.warte_bot(&a, &chat, 2).await;
+    assert_eq!(texte.len(), 2, "{texte:?}");
+    assert!(texte.contains(&"B: keine Pizza".to_string()), "{texte:?}");
+
+    // Probelauf: der Pfad für die Hervorhebung im Editor.
+    let (status, ergebnis) = p
+        .call("POST", &format!("/conversations/{chat}/bots/testen"), &a,
+              Some(json!({ "name": "Probe", "regeln": regeln, "regelId": "r1", "text": "/frage salat" })))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ergebnis}");
+    assert_eq!(ergebnis["pfad"], json!(["v", "b"]));
+
+    // Ein Kreis ohne „Warten“ wird nicht gespeichert.
+    let schleife = json!({ "version": 1, "regeln": [{
+        "id": "r1", "ausloeser": { "art": "befehl", "befehl": "kreis" },
+        "aktionen": [
+            { "id": "x", "art": "senden", "text": "x" },
+            { "id": "y", "art": "senden", "text": "y", "weiter": "x" }
+        ]
+    }]});
+    let (status, fehler) = p
+        .call(
+            "POST",
+            &format!("/conversations/{chat}/bots"),
+            &a,
+            Some(json!({ "name": "Kreis", "regeln": schleife })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{fehler}");
+    assert!(fehler.to_string().contains("Endlosschleife"), "{fehler}");
+}
+
+/// „Termin naht“ sagt auch das nächste Vorkommen eines Serientermins an –
+/// genau einmal.
+#[tokio::test(flavor = "multi_thread")]
+async fn termin_naht_bei_serienterminen() {
+    let p = probe!();
+    let a = p.konto(&format!("bsa{}", kurz())).await;
+    let b = p.konto(&format!("bsb{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+    p.bot(
+        &a,
+        &chat,
+        "Vorwarnung",
+        json!({ "version": 1, "regeln": [{
+            "id": "r1", "ausloeser": { "art": "termin_naht", "minuten": 60 },
+            "aktionen": [{ "id": "a1", "art": "senden", "text": "Gleich: {termin.titel}" }]
+        }]}),
+    )
+    .await;
+    // Täglich, begonnen vor einer Woche, eine halbe Stunde nach jetzt.
+    sqlx::query(
+        "insert into calendar_events (id, conversation_id, created_by, title, starts_at, ends_at, rrule)
+         values ($1, $2, $3, 'Stammtisch', now() - interval '7 days' + interval '30 minutes',
+                 now() - interval '7 days' + interval '90 minutes', 'FREQ=DAILY')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(Uuid::parse_str(&chat).unwrap())
+    .bind(Uuid::parse_str(&a.id).unwrap())
+    .execute(&p.state.pool)
+    .await
+    .unwrap();
+    bots::dienst::durchgang(&p.state).await.unwrap();
+    bots::dienst::durchgang(&p.state).await.unwrap();
+    let texte = Probe::bot_texte(&p.nachrichten(&a, &chat).await);
+    assert_eq!(texte, vec!["Gleich: Stammtisch".to_string()]);
+}

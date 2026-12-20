@@ -24,6 +24,8 @@ export const BOT_GRENZEN = {
   kennung: 40,
   optionen: 10,
   botsJeChat: 10,
+  /** Grösste Koordinate eines Kästchens im Knoten-Editor (±, Bildpunkte). */
+  lage: 20000,
 } as const;
 
 /* ---------- Typen ---------------------------------------------------------- */
@@ -65,7 +67,14 @@ export type Bedingung =
   | { art: 'uhrzeit'; von: string; bis: string; zeitzone?: string }
   | { art: 'wochentag'; tage: number[]; zeitzone?: string }
   | { art: 'variable'; name: string; gleich: string; bereich?: Bereich }
-  | { art: 'zufall'; prozent: number };
+  | { art: 'zufall'; prozent: number }
+  | { art: 'nachricht'; muster: string; modus?: Mustermodus; grossKlein?: boolean };
+
+/** Wo ein Kästchen im Knoten-Editor steht (ganze Bildpunkte). */
+export interface Lage {
+  x: number;
+  y: number;
+}
 
 export type AktionArt =
   | { art: 'senden'; text: string }
@@ -100,7 +109,12 @@ export type AktionArt =
   | { art: 'http'; url: string; text?: string | null }
   | { art: 'verzweigen'; bedingung: Bedingung; dann?: string | null; sonst?: string | null };
 
-export type Aktion = AktionArt & { id: string; weiter?: string };
+/**
+ * `weiter` zeigt auf den nächsten Knoten; fehlt es, folgt der nächste
+ * Eintrag der Liste – ausser bei `ende` (dann ist nach diesem Knoten
+ * Schluss). `lage` braucht nur der Knoten-Editor.
+ */
+export type Aktion = AktionArt & { id: string; weiter?: string; ende?: boolean; lage?: Lage };
 
 export interface Regel {
   id: string;
@@ -109,6 +123,8 @@ export interface Regel {
   ausloeser: Ausloeser;
   bedingungen?: Bedingung[];
   aktionen: Aktion[];
+  /** Lage von Auslöser und Bedingungen im Knoten-Editor. */
+  lagen?: { ausloeser?: Lage; bedingungen?: Lage[] };
 }
 
 export interface Wortfilter {
@@ -154,6 +170,8 @@ export interface BotLaufDto {
 export interface BotTestErgebnis {
   ausgefuehrt: boolean;
   schritte: string[];
+  /** Kennungen der durchlaufenen Knoten (Hervorhebung im Knoten-Editor). */
+  pfad?: string[];
   nachrichten: string[];
   fehler: string | null;
 }
@@ -219,7 +237,20 @@ export const bedingungSchema = z.discriminatedUnion('art', [
     bereich: bereich.optional(),
   }),
   z.object({ art: z.literal('zufall'), prozent: z.number().int().min(0).max(100) }),
+  z.object({
+    art: z.literal('nachricht'),
+    muster: z.string().trim().min(1, 'Muster fehlt').max(G.muster),
+    modus: z.enum(['enthaelt', 'wort', 'beginnt', 'genau']).optional(),
+    grossKlein: z.boolean().optional(),
+  }),
 ]);
+
+const koordinate = z
+  .number()
+  .int('Lage: ganze Bildpunkte')
+  .min(-G.lage, 'Kästchen liegt zu weit aussen')
+  .max(G.lage, 'Kästchen liegt zu weit aussen');
+export const lageSchema = z.object({ x: koordinate, y: koordinate });
 
 export const ausloeserSchema = z
   .discriminatedUnion('art', [
@@ -282,7 +313,12 @@ export const ausloeserSchema = z
   });
 
 const optText = text.nullable().optional();
-const aktionBasis = { id: kennung, weiter: kennung.optional() };
+const aktionBasis = {
+  id: kennung,
+  weiter: kennung.optional(),
+  ende: z.boolean().optional(),
+  lage: lageSchema.optional(),
+};
 
 export const aktionSchema = z.discriminatedUnion('art', [
   z.object({ ...aktionBasis, art: z.literal('senden'), text }),
@@ -398,6 +434,12 @@ export const regelSchema = z
     ausloeser: ausloeserSchema,
     bedingungen: z.array(bedingungSchema).max(G.bedingungen).optional(),
     aktionen: z.array(aktionSchema).min(1, 'Mindestens eine Aktion').max(G.aktionen),
+    lagen: z
+      .object({
+        ausloeser: lageSchema.optional(),
+        bedingungen: z.array(lageSchema).max(G.bedingungen).optional(),
+      })
+      .optional(),
   })
   .superRefine((regel, ctx) => {
     const ids = new Set<string>();
@@ -419,7 +461,77 @@ export const regelSchema = z
         });
       }
     }
+    if (hatEndlosschleife(regel.aktionen as Aktion[])) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'Endlosschleife: Ein Kreis von Schritten muss an einem „Auf Antwort warten“ anhalten',
+      });
+    }
   });
+
+/**
+ * Die Nachfolger eines Knotens als Listenplätze – genau wie der Server
+ * läuft (`Aktion::nachfolger`): `verzweigen` über `dann`/`sonst`, sonst
+ * `weiter`, ohne beides der nächste Eintrag (nicht nach `ende`).
+ */
+export function nachfolgerIndizes(liste: Aktion[], i: number): number[] {
+  const a = liste[i]!;
+  const finde = (id: string | null | undefined) => (id ? liste.findIndex((x) => x.id === id) : -1);
+  if (a.art === 'verzweigen') return [finde(a.dann), finde(a.sonst)].filter((x) => x >= 0);
+  if (a.ende) return [];
+  if (a.weiter) return [finde(a.weiter)].filter((x) => x >= 0);
+  return i + 1 < liste.length ? [i + 1] : [];
+}
+
+/** Ein Kreis, der an keinem „Warten“ anhält? (wie `hat_endlosschleife`) */
+export function hatEndlosschleife(liste: Aktion[]): boolean {
+  return schleifenKnoten(liste).size > 0;
+}
+
+/** Die Listenplätze aller Knoten, die in einem Kreis ohne „Warten“ liegen. */
+export function schleifenKnoten(liste: Aktion[]): Set<number> {
+  const haelt = (i: number) => liste[i]!.art === 'warten';
+  const kanten = liste.map((_, i) =>
+    haelt(i) ? [] : nachfolgerIndizes(liste, i).filter((z) => !haelt(z)),
+  );
+  // Tarjan: starke Zusammenhangskomponenten; Grösse > 1 oder Selbstschleife.
+  const index = new Map<number, number>();
+  const tief = new Map<number, number>();
+  const stapel: number[] = [];
+  const aufStapel = new Set<number>();
+  const aus = new Set<number>();
+  let zaehler = 0;
+  const besuche = (v: number) => {
+    index.set(v, zaehler);
+    tief.set(v, zaehler);
+    zaehler++;
+    stapel.push(v);
+    aufStapel.add(v);
+    for (const w of kanten[v]!) {
+      if (!index.has(w)) {
+        besuche(w);
+        tief.set(v, Math.min(tief.get(v)!, tief.get(w)!));
+      } else if (aufStapel.has(w)) {
+        tief.set(v, Math.min(tief.get(v)!, index.get(w)!));
+      }
+    }
+    if (tief.get(v) === index.get(v)) {
+      const teil: number[] = [];
+      let w: number;
+      do {
+        w = stapel.pop()!;
+        aufStapel.delete(w);
+        teil.push(w);
+      } while (w !== v);
+      if (teil.length > 1 || kanten[v]!.includes(v)) teil.forEach((x) => aus.add(x));
+    }
+  };
+  liste.forEach((_, i) => {
+    if (!index.has(i)) besuche(i);
+  });
+  return aus;
+}
 
 export const botRegelnSchema = z
   .object({
@@ -805,6 +917,8 @@ export function bedingungText(b: Bedingung): string {
       return `„${b.name}“ gleich „${b.gleich}“ ist`;
     case 'zufall':
       return `der Zufall es will (${b.prozent} %)`;
+    case 'nachricht':
+      return `die Nachricht „${b.muster}“ ${b.modus === 'genau' ? 'genau ist' : b.modus === 'beginnt' ? 'am Anfang hat' : b.modus === 'wort' ? 'als Wort enthält' : 'enthält'}`;
   }
 }
 

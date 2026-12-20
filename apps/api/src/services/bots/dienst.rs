@@ -158,6 +158,68 @@ async fn nachsehen(state: &AppState) -> AppResult<usize> {
 
 type Fund = (String, std::collections::HashMap<String, String>);
 
+/// Die Vorkommen von Serienterminen, die in den nächsten `minuten` beginnen.
+///
+/// WARUM in Rust statt SQL: Eine Serie steht als eine Zeile mit `rrule` in
+/// der Datenbank, die Vorkommen rechnet `recurrence::expand_occurrences` –
+/// dieselbe Logik wie Kalender und Abo. Der Schlüssel trägt die Nummer des
+/// Vorkommens, damit jedes Vorkommen genau einmal angesagt wird.
+type Serie = (Uuid, String, DateTime<Utc>, DateTime<Utc>, String);
+
+async fn serien_naht(state: &AppState, bot: &BotRow, minuten: u32) -> AppResult<Vec<Fund>> {
+    let serien: Vec<Serie> = sqlx::query_as(
+        "select id, title, starts_at, ends_at, rrule from calendar_events
+          where conversation_id = $1 and deleted_at is null
+            and rrule is not null and rrule <> '' and starts_at <= now() + make_interval(mins => $2)
+          limit 50",
+    )
+    .bind(bot.conversation_id)
+    .bind(minuten as i32)
+    .fetch_all(&state.pool)
+    .await?;
+    let jetzt = Utc::now();
+    let bis = jetzt + chrono::Duration::minutes(i64::from(minuten));
+    let mut aus = Vec::new();
+    for (id, titel, beginn, ende, rrule) in serien {
+        let vorkommen = naechstes_vorkommen(beginn, ende, &rrule, jetzt, bis);
+        let Some((index, start)) = vorkommen else {
+            continue;
+        };
+        let schluessel = format!("naht{minuten}:{id}:{index}");
+        let (erledigt, text): (bool, String) = sqlx::query_as(
+            "select exists (select 1 from bot_erledigt where bot_id = $1 and schluessel = $2),
+                    to_char($3::timestamptz at time zone 'Europe/Berlin', 'DD.MM.YYYY HH24:MI')",
+        )
+        .bind(bot.id)
+        .bind(&schluessel)
+        .bind(start)
+        .fetch_one(&state.pool)
+        .await?;
+        if erledigt {
+            continue;
+        }
+        let mut d = std::collections::HashMap::new();
+        d.insert("termin.titel".into(), titel);
+        d.insert("termin.beginn".into(), text);
+        aus.push((schluessel, d));
+    }
+    Ok(aus)
+}
+
+/// Das erste Vorkommen, das nach `jetzt` und spätestens `bis` beginnt.
+pub fn naechstes_vorkommen(
+    beginn: DateTime<Utc>,
+    ende: DateTime<Utc>,
+    rrule: &str,
+    jetzt: DateTime<Utc>,
+    bis: DateTime<Utc>,
+) -> Option<(u32, DateTime<Utc>)> {
+    crate::recurrence::expand_occurrences(beginn, ende, Some(rrule), jetzt, bis)
+        .into_iter()
+        .find(|v| v.starts_at > jetzt && v.starts_at <= bis)
+        .map(|v| (v.index, v.starts_at))
+}
+
 async fn funde(state: &AppState, bot: &BotRow, ausloeser: &Ausloeser) -> AppResult<Vec<Fund>> {
     let chat = bot.conversation_id;
     let seit = bot.created_at;
@@ -172,6 +234,7 @@ async fn funde(state: &AppState, bot: &BotRow, ausloeser: &Ausloeser) -> AppResu
                                 to_char(e.starts_at at time zone 'Europe/Berlin', 'DD.MM.YYYY HH24:MI')
                            from calendar_events e
                           where e.conversation_id = $1 and e.deleted_at is null
+                            and e.rrule is null
                             and e.starts_at > now()
                             and e.starts_at <= now() + make_interval(mins => {minuten})
                             and $2::timestamptz is not null
@@ -205,6 +268,9 @@ async fn funde(state: &AppState, bot: &BotRow, ausloeser: &Ausloeser) -> AppResu
                 d.insert("termin.titel".into(), titel);
                 d.insert("termin.beginn".into(), beginn);
                 aus.push((format!("{praefix}:{id}"), d));
+            }
+            if let Ausloeser::TerminNaht { minuten } = ausloeser {
+                aus.extend(serien_naht(state, bot, *minuten).await?);
             }
         }
         Ausloeser::UmfrageBeendet => {
@@ -360,4 +426,34 @@ pub fn starten_dienst(state: AppState) -> tokio::task::JoinHandle<()> {
             }
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    #[test]
+    fn naechstes_vorkommen_einer_wochenserie() {
+        // Montags 18:00 UTC seit dem 6. Januar 2025.
+        let beginn = Utc.with_ymd_and_hms(2025, 1, 6, 18, 0, 0).unwrap();
+        let ende = beginn + chrono::Duration::hours(2);
+        let jetzt = Utc.with_ymd_and_hms(2025, 3, 3, 17, 30, 0).unwrap();
+        let bis = jetzt + chrono::Duration::minutes(60);
+        let (index, start) = naechstes_vorkommen(beginn, ende, "FREQ=WEEKLY", jetzt, bis).unwrap();
+        assert_eq!(start, Utc.with_ymd_and_hms(2025, 3, 3, 18, 0, 0).unwrap());
+        assert_eq!(index, 8);
+        // Das laufende Vorkommen zählt nicht, das nächste liegt zu weit weg.
+        let spaeter = Utc.with_ymd_and_hms(2025, 3, 3, 18, 30, 0).unwrap();
+        assert!(naechstes_vorkommen(
+            beginn,
+            ende,
+            "FREQ=WEEKLY",
+            spaeter,
+            spaeter + chrono::Duration::minutes(60)
+        )
+        .is_none());
+        // Mit COUNT=3 ist die Serie im März längst vorbei.
+        assert!(naechstes_vorkommen(beginn, ende, "FREQ=WEEKLY;COUNT=3", jetzt, bis).is_none());
+    }
 }

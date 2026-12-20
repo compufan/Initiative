@@ -725,7 +725,23 @@ pub async fn ausliefern(state: &AppState, angelegt: Angelegt) -> AppResult<Messa
         silent,
         ohne_ton,
     } = angelegt;
-    let viewer = row.sender_id.unwrap_or_else(Uuid::nil);
+    // WARUM der Absender des Zitierten: Bot-Nachrichten haben keinen
+    // Absender, und `hydrate_messages` füllt das Zitat nur für einen
+    // Betrachter, der es sehen darf – mit `nil` fehlte es im Echtzeit-
+    // Ereignis einer Bot-„Antwort“ immer. Wer es nicht sehen darf, dem kürzt
+    // `ausspielen` es trotzdem weg.
+    let viewer = match (row.sender_id, row.reply_to_id) {
+        (Some(absender), _) => absender,
+        (None, Some(zitat)) => {
+            sqlx::query_scalar::<_, Option<Uuid>>("select sender_id from messages where id = $1")
+                .bind(zitat)
+                .fetch_optional(&state.pool)
+                .await?
+                .flatten()
+                .unwrap_or_else(Uuid::nil)
+        }
+        (None, None) => Uuid::nil(),
+    };
     let message = hydrate_messages(state, vec![row], viewer)
         .await?
         .into_iter()

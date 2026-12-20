@@ -5,18 +5,19 @@
  * Für Gelegenheitsnutzer gebaut: Jede Regel steht oben als ein deutscher
  * Satz („Jeden Montag um 18:00 sendet der Bot: …“), die Felder darunter
  * ändern genau diesen Satz. Der Probelauf zeigt, was der Bot schreiben
- * würde – ohne zu senden. Die Daten sind schon ein Graph (Knoten mit
- * `weiter`); dieser Assistent baut lineare Ketten, der Knoten-Editor folgt.
+ * würde – ohne zu senden. Die Daten sind ein Graph (Knoten mit `weiter`);
+ * der Assistent baut lineare Ketten, der Knoten-Editor (`KnotenEditor.tsx`)
+ * dieselbe Regel als verbindbare Kästchen – umschaltbar je Regel, der
+ * Assistent aber nur, solange die Regel linear ist.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AKTION_AUSWAHL,
-  AUSLOESER_AUSWAHL,
   BOT_GRENZEN,
   BOT_VORLAGEN,
-  PLATZHALTER,
   aktionText,
   neueKennung,
+  regelIstLinear,
   regelZusammenfassung,
   regelnPruefen,
   wortfilterAnwenden,
@@ -40,6 +41,14 @@ import { realtime } from '../../lib/realtime.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { botsApi } from './botsApi.js';
+import {
+  AktionFelder,
+  AusloeserFelder,
+  BEDINGUNG_AUSWAHL,
+  BedingungFelder,
+  neueBedingung,
+} from './Felder.js';
+import { KnotenEditor } from './KnotenEditor.js';
 import './bots.css';
 
 interface BotsSheetProps {
@@ -54,7 +63,6 @@ type Ansicht =
   | { art: 'editor'; bot: BotDto | null; vorlage: string | null; name: string; regeln: BotRegeln }
   | { art: 'protokoll'; bot: BotDto };
 
-const TAGE_KURZ = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const FILTER_AKTIONEN: { wert: FilterAktion; label: string }[] = [
   { wert: 'ersetzen', label: 'ersetzen' },
   { wert: 'markieren', label: 'markieren' },
@@ -350,7 +358,16 @@ function BotEditor({
   const [werk, setWerk] = useState<BotRegeln>(start);
   const [busy, setBusy] = useState(false);
   const [webhook, setWebhook] = useState(bot?.webhookUrl ?? null);
-  const fehler = useMemo(() => regelnPruefen(werk), [werk]);
+  // Fehler aus dem Knoten-Editor (nicht verbundene Kästchen u. a.), die das
+  // Schema der Regel nicht sieht – sie sperren das Speichern genauso.
+  const [graphFehler, setGraphFehler] = useState<Record<string, string | null>>({});
+  const fehler = useMemo(
+    () =>
+      regelnPruefen(werk) ??
+      werk.regeln.map((r) => graphFehler[r.id]).find((f): f is string => Boolean(f)) ??
+      null,
+    [werk, graphFehler],
+  );
   const filterSichtbar =
     vorlage === 'moderation' || (werk.wortfilter?.length ?? 0) > 0 || Boolean(werk.schimpfwoerter);
   const [filterOffen, setFilterOffen] = useState(filterSichtbar);
@@ -409,6 +426,9 @@ function BotEditor({
           name={name}
           werk={werk}
           onChange={(r) => regelSetzen(index, r)}
+          onGraphFehler={(f) =>
+            setGraphFehler((alt) => (alt[regel.id] === f ? alt : { ...alt, [regel.id]: f }))
+          }
           onEntfernen={() =>
             setWerk((alt) => ({ ...alt, regeln: alt.regeln.filter((_, i) => i !== index) }))
           }
@@ -510,11 +530,23 @@ interface RegelKarteProps {
   name: string;
   werk: BotRegeln;
   onChange: (regel: Regel) => void;
+  onGraphFehler: (fehler: string | null) => void;
   onEntfernen: () => void;
 }
 
-function RegelKarte({ regel, conversation, name, werk, onChange, onEntfernen }: RegelKarteProps) {
+function RegelKarte({
+  regel,
+  conversation,
+  name,
+  werk,
+  onChange,
+  onGraphFehler,
+  onEntfernen,
+}: RegelKarteProps) {
   const [test, setTest] = useState<BotTestErgebnis | null>(null);
+  const linear = regelIstLinear(regel);
+  const [modus, setModus] = useState<'assistent' | 'knoten'>(linear ? 'assistent' : 'knoten');
+  const knoten = modus === 'knoten' || !linear;
   const [probeText, setProbeText] = useState(
     regel.ausloeser.art === 'befehl' ? `/${regel.ausloeser.befehl}` : '',
   );
@@ -577,134 +609,178 @@ function RegelKarte({ regel, conversation, name, werk, onChange, onEntfernen }: 
           🗑️
         </button>
       </div>
-      <p className="bot-satz" aria-live="polite">
-        {regelZusammenfassung(regel)}
-      </p>
+      <div className="row bot-modus" role="group" aria-label="Bearbeiten mit">
+        <button
+          type="button"
+          className="btn btn-sm"
+          aria-pressed={!knoten}
+          disabled={!linear}
+          onClick={() => {
+            setModus('assistent');
+            onGraphFehler(null);
+          }}
+        >
+          Assistent
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          aria-pressed={knoten}
+          onClick={() => setModus('knoten')}
+        >
+          Knoten-Editor
+        </button>
+      </div>
+      {!linear && (
+        <p className="muted bot-hinweis" role="note">
+          Diese Regel ist verzweigt – nur im Knoten-Editor bearbeitbar.
+        </p>
+      )}
 
-      <fieldset className="bot-block">
-        <legend className="bot-label">Wenn …</legend>
-        <AusloeserFelder
-          ausloeser={regel.ausloeser}
-          onChange={(a) => onChange({ ...regel, ausloeser: a })}
+      {knoten ? (
+        <KnotenEditor
+          regel={regel}
+          pfad={test?.pfad ?? null}
+          onChange={(r, f) => {
+            onChange(r);
+            onGraphFehler(f);
+          }}
         />
-      </fieldset>
+      ) : (
+        <>
+          <p className="bot-satz" aria-live="polite">
+            {regelZusammenfassung(regel)}
+          </p>
 
-      <fieldset className="bot-block">
-        <legend className="bot-label">Und … (optional)</legend>
-        {bedingungen.map((b, i) => (
-          <div key={i} className="row bot-zeile">
-            <BedingungFelder
-              bedingung={b}
-              onChange={(neu) =>
-                onChange({ ...regel, bedingungen: bedingungen.map((x, k) => (k === i ? neu : x)) })
-              }
+          <fieldset className="bot-block">
+            <legend className="bot-label">Wenn …</legend>
+            <AusloeserFelder
+              ausloeser={regel.ausloeser}
+              onChange={(a) => onChange({ ...regel, ausloeser: a })}
             />
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Bedingung entfernen"
-              data-tipp="Entfernt diese Bedingung"
-              onClick={() =>
-                onChange({ ...regel, bedingungen: bedingungen.filter((_, k) => k !== i) })
-              }
-            >
-              ✕
-            </button>
-          </div>
-        ))}
-        {bedingungen.length < BOT_GRENZEN.bedingungen && (
-          <select
-            className="select"
-            aria-label="Bedingung hinzufügen"
-            value=""
-            onChange={(e) => {
-              const neu = neueBedingung(e.target.value);
-              if (neu) onChange({ ...regel, bedingungen: [...bedingungen, neu] });
-            }}
-          >
-            <option value="">＋ Bedingung hinzufügen …</option>
-            <option value="absender_admin">nur wenn Admin</option>
-            <option value="uhrzeit">nur zu bestimmten Uhrzeiten</option>
-            <option value="wochentag">nur an bestimmten Tagen</option>
-            <option value="variable">nur wenn Wert gleich …</option>
-            <option value="zufall">nur mit Wahrscheinlichkeit …</option>
-          </select>
-        )}
-      </fieldset>
+          </fieldset>
 
-      <fieldset className="bot-block">
-        <legend className="bot-label">Dann …</legend>
-        <ol className="bot-aktionen">
-          {regel.aktionen.map((a, i) => (
-            <li key={a.id} className="bot-aktion">
-              <div className="row row-between bot-aktion-kopf">
-                <span className="bot-aktion-titel">{aktionText(a)}</span>
-                <span className="row bot-aktion-knoepfe">
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label="Nach oben"
-                    data-tipp="Schritt früher ausführen"
-                    disabled={i === 0}
-                    onClick={() => verschieben(i, -1)}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label="Nach unten"
-                    data-tipp="Schritt später ausführen"
-                    disabled={i === regel.aktionen.length - 1}
-                    onClick={() => verschieben(i, 1)}
-                  >
-                    ↓
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label="Schritt entfernen"
-                    data-tipp="Entfernt diesen Schritt"
-                    disabled={regel.aktionen.length === 1}
-                    onClick={() =>
-                      onChange({ ...regel, aktionen: regel.aktionen.filter((_, k) => k !== i) })
-                    }
-                  >
-                    ✕
-                  </button>
-                </span>
+          <fieldset className="bot-block">
+            <legend className="bot-label">Und … (optional)</legend>
+            {bedingungen.map((b, i) => (
+              <div key={i} className="row bot-zeile">
+                <BedingungFelder
+                  bedingung={b}
+                  onChange={(neu) =>
+                    onChange({
+                      ...regel,
+                      bedingungen: bedingungen.map((x, k) => (k === i ? neu : x)),
+                    })
+                  }
+                />
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Bedingung entfernen"
+                  data-tipp="Entfernt diese Bedingung"
+                  onClick={() =>
+                    onChange({ ...regel, bedingungen: bedingungen.filter((_, k) => k !== i) })
+                  }
+                >
+                  ✕
+                </button>
               </div>
-              <AktionFelder aktion={a} onChange={(neu) => aktionSetzen(i, neu)} />
-            </li>
-          ))}
-        </ol>
-        {regel.aktionen.length < BOT_GRENZEN.aktionen && (
-          <select
-            className="select"
-            aria-label="Schritt hinzufügen"
-            value=""
-            onChange={(e) => {
-              const wahl = AKTION_AUSWAHL.find((x) => x.art === e.target.value);
-              if (!wahl) return;
-              const id = neueKennung(
-                'a',
-                regel.aktionen.map((a) => a.id),
-              );
-              onChange({
-                ...regel,
-                aktionen: [...regel.aktionen, { ...wahl.neu(), id } as Aktion],
-              });
-            }}
-          >
-            <option value="">＋ Schritt hinzufügen …</option>
-            {AKTION_AUSWAHL.map((x) => (
-              <option key={x.art} value={x.art}>
-                {x.label}
-              </option>
             ))}
-          </select>
-        )}
-      </fieldset>
+            {bedingungen.length < BOT_GRENZEN.bedingungen && (
+              <select
+                className="select"
+                aria-label="Bedingung hinzufügen"
+                value=""
+                onChange={(e) => {
+                  const neu = neueBedingung(e.target.value);
+                  if (neu) onChange({ ...regel, bedingungen: [...bedingungen, neu] });
+                }}
+              >
+                <option value="">＋ Bedingung hinzufügen …</option>
+                {BEDINGUNG_AUSWAHL.map((x) => (
+                  <option key={x.art} value={x.art}>
+                    {x.label}
+                  </option>
+                ))}
+              </select>
+            )}
+          </fieldset>
+
+          <fieldset className="bot-block">
+            <legend className="bot-label">Dann …</legend>
+            <ol className="bot-aktionen">
+              {regel.aktionen.map((a, i) => (
+                <li key={a.id} className="bot-aktion">
+                  <div className="row row-between bot-aktion-kopf">
+                    <span className="bot-aktion-titel">{aktionText(a)}</span>
+                    <span className="row bot-aktion-knoepfe">
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label="Nach oben"
+                        data-tipp="Schritt früher ausführen"
+                        disabled={i === 0}
+                        onClick={() => verschieben(i, -1)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label="Nach unten"
+                        data-tipp="Schritt später ausführen"
+                        disabled={i === regel.aktionen.length - 1}
+                        onClick={() => verschieben(i, 1)}
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label="Schritt entfernen"
+                        data-tipp="Entfernt diesen Schritt"
+                        disabled={regel.aktionen.length === 1}
+                        onClick={() =>
+                          onChange({ ...regel, aktionen: regel.aktionen.filter((_, k) => k !== i) })
+                        }
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  </div>
+                  <AktionFelder aktion={a} onChange={(neu) => aktionSetzen(i, neu)} />
+                </li>
+              ))}
+            </ol>
+            {regel.aktionen.length < BOT_GRENZEN.aktionen && (
+              <select
+                className="select"
+                aria-label="Schritt hinzufügen"
+                value=""
+                onChange={(e) => {
+                  const wahl = AKTION_AUSWAHL.find((x) => x.art === e.target.value);
+                  if (!wahl) return;
+                  const id = neueKennung(
+                    'a',
+                    regel.aktionen.map((a) => a.id),
+                  );
+                  onChange({
+                    ...regel,
+                    aktionen: [...regel.aktionen, { ...wahl.neu(), id } as Aktion],
+                  });
+                }}
+              >
+                <option value="">＋ Schritt hinzufügen …</option>
+                {AKTION_AUSWAHL.map((x) => (
+                  <option key={x.art} value={x.art}>
+                    {x.label}
+                  </option>
+                ))}
+              </select>
+            )}
+          </fieldset>
+        </>
+      )}
 
       <div className="bot-probe stack">
         <span className="bot-label">Ausprobieren (sendet nichts)</span>
@@ -737,638 +813,6 @@ function RegelKarte({ regel, conversation, name, werk, onChange, onEntfernen }: 
       </div>
     </section>
   );
-}
-
-function neueBedingung(art: string): Bedingung | null {
-  switch (art) {
-    case 'absender_admin':
-      return { art: 'absender_admin', ist: true };
-    case 'uhrzeit':
-      return { art: 'uhrzeit', von: '08:00', bis: '22:00', zeitzone: 'Europe/Berlin' };
-    case 'wochentag':
-      return { art: 'wochentag', tage: [1, 2, 3, 4, 5], zeitzone: 'Europe/Berlin' };
-    case 'variable':
-      return { art: 'variable', name: 'wert', gleich: 'ja' };
-    case 'zufall':
-      return { art: 'zufall', prozent: 50 };
-    default:
-      return null;
-  }
-}
-
-/* ---------- Felder --------------------------------------------------------- */
-
-function Zahl({
-  label,
-  wert,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  wert: number;
-  min: number;
-  max: number;
-  onChange: (n: number) => void;
-}) {
-  return (
-    <label className="bot-feld bot-feld-zahl">
-      <span>{label}</span>
-      <input
-        className="input"
-        type="number"
-        inputMode="numeric"
-        min={min}
-        max={max}
-        value={wert}
-        onChange={(e) => onChange(Math.max(min, Math.min(max, Number(e.target.value) || min)))}
-      />
-    </label>
-  );
-}
-
-function Uhrzeit({
-  wert,
-  onChange,
-  label = 'um',
-}: {
-  wert: string;
-  onChange: (s: string) => void;
-  label?: string;
-}) {
-  return (
-    <label className="bot-feld bot-feld-zahl">
-      <span>{label}</span>
-      <input
-        className="input"
-        type="time"
-        value={wert}
-        onChange={(e) => onChange(e.target.value || '00:00')}
-      />
-    </label>
-  );
-}
-
-function Tage({ tage, onChange }: { tage: number[]; onChange: (t: number[]) => void }) {
-  return (
-    <div className="bot-tage" role="group" aria-label="Wochentage">
-      {TAGE_KURZ.map((t, i) => {
-        const nr = i + 1;
-        const an = tage.includes(nr);
-        return (
-          <button
-            key={t}
-            type="button"
-            className="bot-tag"
-            aria-pressed={an}
-            onClick={() => onChange(an ? tage.filter((x) => x !== nr) : [...tage, nr].sort())}
-          >
-            {t}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Textfeld mit Platzhalter-Auswahl darunter. */
-function TextMitPlatzhaltern({
-  label,
-  wert,
-  onChange,
-  zeilen = 3,
-}: {
-  label: string;
-  wert: string;
-  onChange: (s: string) => void;
-  zeilen?: number;
-}) {
-  return (
-    <div className="stack bot-feld">
-      <label className="stack">
-        <span>{label}</span>
-        <textarea
-          className="textarea"
-          rows={zeilen}
-          maxLength={BOT_GRENZEN.text}
-          value={wert}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      </label>
-      <select
-        className="select bot-platzhalter"
-        aria-label={`Platzhalter in „${label}“ einfügen`}
-        value=""
-        onChange={(e) => {
-          if (e.target.value)
-            onChange(`${wert}${wert && !wert.endsWith(' ') ? ' ' : ''}${e.target.value}`);
-        }}
-      >
-        <option value="">Platzhalter einfügen …</option>
-        {PLATZHALTER.map((p) => (
-          <option key={p.name} value={p.name}>
-            {p.name} – {p.erklaerung}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
-function AusloeserFelder({
-  ausloeser: a,
-  onChange,
-}: {
-  ausloeser: Ausloeser;
-  onChange: (a: Ausloeser) => void;
-}) {
-  return (
-    <div className="stack">
-      <select
-        className="select"
-        aria-label="Auslöser"
-        value={a.art}
-        onChange={(e) => {
-          const wahl = AUSLOESER_AUSWAHL.find((x) => x.art === e.target.value);
-          if (wahl) onChange(wahl.neu());
-        }}
-      >
-        {AUSLOESER_AUSWAHL.map((x) => (
-          <option key={x.art} value={x.art}>
-            {x.label}
-          </option>
-        ))}
-      </select>
-      {a.art === 'befehl' && (
-        <label className="bot-feld">
-          <span>Befehl</span>
-          <span className="row bot-befehl">
-            <span aria-hidden="true">/</span>
-            <input
-              className="input"
-              value={a.befehl.replace(/^\//, '')}
-              maxLength={32}
-              onChange={(e) => onChange({ ...a, befehl: e.target.value.replace(/\s/g, '') })}
-            />
-          </span>
-        </label>
-      )}
-      {a.art === 'nachricht' && (
-        <>
-          <label className="bot-feld">
-            <span>Wort oder Ausdruck (* und ? als Platzhalter)</span>
-            <input
-              className="input"
-              value={a.muster}
-              maxLength={BOT_GRENZEN.muster}
-              onChange={(e) => onChange({ ...a, muster: e.target.value })}
-            />
-          </label>
-          <select
-            className="select"
-            aria-label="Vergleich"
-            value={a.modus ?? 'enthaelt'}
-            onChange={(e) => onChange({ ...a, modus: e.target.value as typeof a.modus })}
-          >
-            <option value="wort">als ganzes Wort</option>
-            <option value="enthaelt">irgendwo enthalten</option>
-            <option value="beginnt">am Anfang</option>
-            <option value="genau">genau die ganze Nachricht</option>
-          </select>
-          <label className="row bot-haken">
-            <input
-              type="checkbox"
-              checked={a.grossKlein ?? false}
-              onChange={(e) => onChange({ ...a, grossKlein: e.target.checked })}
-            />
-            Groß-/Kleinschreibung beachten
-          </label>
-        </>
-      )}
-      {a.art === 'zeitplan' && (
-        <>
-          <select
-            className="select"
-            aria-label="Wie oft"
-            value={a.rhythmus}
-            onChange={(e) => onChange({ ...a, rhythmus: e.target.value as typeof a.rhythmus })}
-          >
-            <option value="taeglich">täglich</option>
-            <option value="woechentlich">wöchentlich</option>
-            <option value="monatlich">monatlich</option>
-            <option value="einmalig">einmalig</option>
-          </select>
-          {a.rhythmus === 'woechentlich' && (
-            <Tage tage={a.wochentage ?? []} onChange={(t) => onChange({ ...a, wochentage: t })} />
-          )}
-          {a.rhythmus === 'monatlich' && (
-            <Zahl
-              label="am Tag"
-              wert={a.tagImMonat ?? 1}
-              min={1}
-              max={31}
-              onChange={(n) => onChange({ ...a, tagImMonat: n })}
-            />
-          )}
-          {a.rhythmus === 'einmalig' && (
-            <label className="bot-feld bot-feld-zahl">
-              <span>am</span>
-              <input
-                className="input"
-                type="date"
-                value={a.datum ?? ''}
-                onChange={(e) => onChange({ ...a, datum: e.target.value })}
-              />
-            </label>
-          )}
-          <Uhrzeit wert={a.uhrzeit} onChange={(u) => onChange({ ...a, uhrzeit: u })} />
-        </>
-      )}
-      {(a.art === 'monatsende' || a.art === 'geburtstag') && (
-        <Uhrzeit wert={a.uhrzeit} onChange={(u) => onChange({ ...a, uhrzeit: u })} />
-      )}
-      {a.art === 'geburtstag' && (
-        <p className="muted bot-hinweis">Nur wer seinen Geburtstag im Profil eingetragen hat.</p>
-      )}
-      {a.art === 'termin_naht' && (
-        <Zahl
-          label="Minuten vorher"
-          wert={a.minuten ?? 60}
-          min={5}
-          max={10080}
-          onChange={(n) => onChange({ ...a, minuten: n })}
-        />
-      )}
-      {a.art === 'spam' && (
-        <div className="row bot-zeile">
-          <Zahl
-            label="Nachrichten"
-            wert={a.anzahl}
-            min={2}
-            max={100}
-            onChange={(n) => onChange({ ...a, anzahl: n })}
-          />
-          <Zahl
-            label="in Sekunden"
-            wert={a.sekunden}
-            min={5}
-            max={600}
-            onChange={(n) => onChange({ ...a, sekunden: n })}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
-
-function BedingungFelder({
-  bedingung: b,
-  onChange,
-}: {
-  bedingung: Bedingung;
-  onChange: (b: Bedingung) => void;
-}) {
-  switch (b.art) {
-    case 'absender_admin':
-      return (
-        <select
-          className="select"
-          aria-label="Admin"
-          value={b.ist === false ? 'nein' : 'ja'}
-          onChange={(e) => onChange({ ...b, ist: e.target.value === 'ja' })}
-        >
-          <option value="ja">die Person ist Admin</option>
-          <option value="nein">die Person ist kein Admin</option>
-        </select>
-      );
-    case 'uhrzeit':
-      return (
-        <div className="row bot-zeile">
-          <Uhrzeit label="von" wert={b.von} onChange={(v) => onChange({ ...b, von: v })} />
-          <Uhrzeit label="bis" wert={b.bis} onChange={(v) => onChange({ ...b, bis: v })} />
-        </div>
-      );
-    case 'wochentag':
-      return <Tage tage={b.tage} onChange={(t) => onChange({ ...b, tage: t })} />;
-    case 'variable':
-      return (
-        <div className="row bot-zeile">
-          <input
-            className="input"
-            aria-label="Variable"
-            value={b.name}
-            onChange={(e) => onChange({ ...b, name: e.target.value })}
-          />
-          <span>=</span>
-          <input
-            className="input"
-            aria-label="Wert"
-            value={b.gleich}
-            onChange={(e) => onChange({ ...b, gleich: e.target.value })}
-          />
-        </div>
-      );
-    case 'zufall':
-      return (
-        <Zahl
-          label="Wahrscheinlichkeit %"
-          wert={b.prozent}
-          min={0}
-          max={100}
-          onChange={(n) => onChange({ ...b, prozent: n })}
-        />
-      );
-  }
-}
-
-function AktionFelder({ aktion: a, onChange }: { aktion: Aktion; onChange: (a: Aktion) => void }) {
-  const setze = (teil: Partial<AktionArt>) => onChange({ ...a, ...teil } as Aktion);
-  switch (a.art) {
-    case 'senden':
-    case 'antworten':
-    case 'erinnern':
-      return (
-        <div className="stack">
-          <TextMitPlatzhaltern label="Text" wert={a.text} onChange={(t) => setze({ text: t })} />
-          {a.art === 'erinnern' && (
-            <Zahl
-              label="nach Minuten"
-              wert={a.inMinuten}
-              min={1}
-              max={525600}
-              onChange={(n) => setze({ inMinuten: n })}
-            />
-          )}
-        </div>
-      );
-    case 'reagieren':
-      return (
-        <label className="bot-feld bot-feld-zahl">
-          <span>Emoji</span>
-          <input
-            className="input"
-            value={a.emoji}
-            maxLength={16}
-            onChange={(e) => setze({ emoji: e.target.value })}
-          />
-        </label>
-      );
-    case 'umfrage':
-      return (
-        <div className="stack">
-          <TextMitPlatzhaltern
-            label="Frage"
-            wert={a.frage}
-            zeilen={2}
-            onChange={(t) => setze({ frage: t })}
-          />
-          <label className="stack bot-feld">
-            <span>Antworten (eine je Zeile)</span>
-            <textarea
-              className="textarea"
-              rows={3}
-              value={a.optionen.join('\n')}
-              onChange={(e) =>
-                setze({ optionen: e.target.value.split('\n').slice(0, BOT_GRENZEN.optionen) })
-              }
-            />
-          </label>
-          <label className="row bot-haken">
-            <input
-              type="checkbox"
-              checked={a.mehrfach ?? false}
-              onChange={(e) => setze({ mehrfach: e.target.checked })}
-            />
-            Mehrere Antworten erlaubt
-          </label>
-          <Zahl
-            label="endet nach Stunden"
-            wert={a.endetNachStunden ?? 24}
-            min={1}
-            max={720}
-            onChange={(n) => setze({ endetNachStunden: n })}
-          />
-        </div>
-      );
-    case 'termin':
-      return (
-        <div className="stack">
-          <label className="bot-feld">
-            <span>Titel</span>
-            <input
-              className="input"
-              value={a.titel}
-              maxLength={200}
-              onChange={(e) => setze({ titel: e.target.value })}
-            />
-          </label>
-          <div className="row bot-zeile">
-            <Zahl
-              label="in Tagen"
-              wert={a.inTagen ?? 0}
-              min={0}
-              max={365}
-              onChange={(n) => setze({ inTagen: n })}
-            />
-            <Uhrzeit wert={a.uhrzeit} onChange={(u) => setze({ uhrzeit: u })} />
-          </div>
-        </div>
-      );
-    case 'markieren':
-      return (
-        <label className="bot-feld">
-          <span>Grund (optional)</span>
-          <input
-            className="input"
-            value={a.grund ?? ''}
-            maxLength={200}
-            onChange={(e) => setze({ grund: e.target.value || null })}
-          />
-        </label>
-      );
-    case 'langsamer_modus':
-      return (
-        <div className="row bot-zeile">
-          <Zahl
-            label="Sekunden Abstand"
-            wert={a.sekunden}
-            min={5}
-            max={3600}
-            onChange={(n) => setze({ sekunden: n })}
-          />
-          <Zahl
-            label="für Minuten"
-            wert={a.minuten}
-            min={1}
-            max={1440}
-            onChange={(n) => setze({ minuten: n })}
-          />
-        </div>
-      );
-    case 'warten':
-      return (
-        <div className="stack">
-          <TextMitPlatzhaltern
-            label="Frage"
-            wert={a.frage}
-            zeilen={2}
-            onChange={(t) => setze({ frage: t })}
-          />
-          <div className="row bot-zeile">
-            <label className="bot-feld">
-              <span>Antwort merken als</span>
-              <input
-                className="input"
-                value={a.variable}
-                maxLength={40}
-                onChange={(e) => setze({ variable: e.target.value })}
-              />
-            </label>
-            <Zahl
-              label="Sekunden Zeit"
-              wert={a.sekunden ?? 600}
-              min={10}
-              max={86400}
-              onChange={(n) => setze({ sekunden: n })}
-            />
-          </div>
-          <p className="muted bot-hinweis">
-            Später als {`{wert:${a.variable || 'name'}}`} verwendbar.
-          </p>
-        </div>
-      );
-    case 'merken':
-    case 'zaehlen':
-      return (
-        <div className="row bot-zeile">
-          <label className="bot-feld">
-            <span>Variable</span>
-            <input
-              className="input"
-              value={a.name}
-              maxLength={40}
-              onChange={(e) => setze({ name: e.target.value })}
-            />
-          </label>
-          {a.art === 'merken' ? (
-            <label className="bot-feld">
-              <span>Wert</span>
-              <input
-                className="input"
-                value={a.wert}
-                maxLength={500}
-                onChange={(e) => setze({ wert: e.target.value })}
-              />
-            </label>
-          ) : (
-            <Zahl
-              label="um"
-              wert={a.um ?? 1}
-              min={-1000}
-              max={1000}
-              onChange={(n) => setze({ um: n })}
-            />
-          )}
-          <select
-            className="select"
-            aria-label="Für wen"
-            value={a.bereich ?? 'chat'}
-            onChange={(e) => setze({ bereich: e.target.value as 'chat' | 'person' })}
-          >
-            <option value="chat">für den Chat</option>
-            <option value="person">je Person</option>
-          </select>
-        </div>
-      );
-    case 'liste':
-      return (
-        <div className="row bot-zeile">
-          <label className="bot-feld">
-            <span>Liste</span>
-            <input
-              className="input"
-              value={a.name}
-              maxLength={40}
-              onChange={(e) => setze({ name: e.target.value })}
-            />
-          </label>
-          <select
-            className="select"
-            aria-label="Was tun"
-            value={a.tun}
-            onChange={(e) => setze({ tun: e.target.value as typeof a.tun })}
-          >
-            <option value="eintragen">Person eintragen</option>
-            <option value="austragen">Person austragen</option>
-            <option value="zeigen">Liste zeigen</option>
-            <option value="leeren">Liste leeren</option>
-          </select>
-        </div>
-      );
-    case 'wuerfeln':
-    case 'zufall':
-    case 'ausgaben':
-      return (
-        <div className="stack">
-          {a.art === 'wuerfeln' && (
-            <Zahl
-              label="Seiten"
-              wert={a.seiten ?? 6}
-              min={2}
-              max={1000}
-              onChange={(n) => setze({ seiten: n })}
-            />
-          )}
-          {a.art === 'zufall' && (
-            <label className="stack bot-feld">
-              <span>Möglichkeiten (eine je Zeile; leer = ein Mitglied)</span>
-              <textarea
-                className="textarea"
-                rows={3}
-                value={(a.optionen ?? []).join('\n')}
-                onChange={(e) =>
-                  setze({
-                    optionen: e.target.value
-                      .split('\n')
-                      .filter((x, i, l) => x.trim() || i < l.length - 1),
-                  })
-                }
-              />
-            </label>
-          )}
-          <TextMitPlatzhaltern
-            label={a.art === 'ausgaben' ? 'Text (leer = Standard)' : 'Text mit {ergebnis}'}
-            wert={a.text ?? ''}
-            zeilen={2}
-            onChange={(t) => setze({ text: t || null })}
-          />
-        </div>
-      );
-    case 'http':
-      return (
-        <div className="stack">
-          <label className="bot-feld">
-            <span>Adresse (nur vom Betreiber freigegebene Ziele)</span>
-            <input
-              className="input"
-              type="url"
-              value={a.url}
-              maxLength={500}
-              onChange={(e) => setze({ url: e.target.value })}
-            />
-          </label>
-          <TextMitPlatzhaltern
-            label="Text"
-            wert={a.text ?? ''}
-            zeilen={2}
-            onChange={(t) => setze({ text: t || null })}
-          />
-        </div>
-      );
-    case 'ausblenden':
-    case 'verzweigen':
-      return null;
-  }
 }
 
 /* ---------- Wortfilter ----------------------------------------------------- */

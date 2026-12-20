@@ -137,6 +137,9 @@ pub enum Vorab {
 pub struct Ergebnis {
     pub ausgefuehrt: bool,
     pub schritte: Vec<String>,
+    /// Kennungen der durchlaufenen Knoten (für die Hervorhebung im
+    /// Knoten-Editor nach dem Probelauf).
+    pub pfad: Vec<String>,
     pub nachrichten: Vec<String>,
     pub fehler: Option<String>,
 }
@@ -447,7 +450,10 @@ async fn nach_nachricht_innen(state: &AppState, message: &MessageDto) -> AppResu
         ereignis
             .daten
             .insert(format!("antwort:{variable}"), body.clone());
-        let start = (!knoten.is_empty()).then_some(knoten);
+        // WARUM immer `Some`: War das Warten der letzte Knoten, ist `knoten`
+        // leer – dann ist nach dem Merken der Antwort Schluss. `None` hiesse
+        // „von vorn“ und stellte dieselbe Frage erneut.
+        let start = Some(knoten);
         starten(
             state,
             &bot,
@@ -551,6 +557,7 @@ struct Lauf<'a> {
     neu_ausspielen: Vec<Uuid>,
     geloescht: Vec<Uuid>,
     schritte: Vec<String>,
+    pfad: Vec<String>,
     nachrichten: Vec<String>,
     gesendet: usize,
     /// Fester Schlüssel des Laufs (für die Wiederholbarkeit von Terminen).
@@ -774,6 +781,7 @@ async fn lauf_innen(
         neu_ausspielen: Vec::new(),
         geloescht: Vec::new(),
         schritte: Vec::new(),
+        pfad: Vec::new(),
         nachrichten: Vec::new(),
         gesendet: 0,
         schluessel,
@@ -829,6 +837,7 @@ async fn lauf_innen(
         return Ok(Ergebnis {
             ausgefuehrt: true,
             schritte: lauf.schritte,
+            pfad: lauf.pfad,
             nachrichten: lauf.nachrichten,
             fehler: None,
         });
@@ -857,6 +866,7 @@ async fn lauf_innen(
         neu_ausspielen,
         geloescht,
         schritte,
+        pfad,
         nachrichten,
         ..
     } = lauf;
@@ -880,6 +890,7 @@ async fn lauf_innen(
     Ok(Ergebnis {
         ausgefuehrt: true,
         schritte,
+        pfad,
         nachrichten,
         fehler: None,
     })
@@ -1234,15 +1245,22 @@ async fn bedingung_gilt(
             wert.map(wert_als_text).unwrap_or_default() == *gleich
         }
         Bedingung::Zufall { prozent } => rand::rng().random_range(0..100u8) < *prozent,
+        Bedingung::Nachricht {
+            muster,
+            modus,
+            gross_klein,
+        } => lauf
+            .ereignis
+            .text
+            .as_deref()
+            .is_some_and(|t| text::nachricht_passt(muster, *modus, *gross_klein, t)),
     })
 }
 
-/// Der Knoten nach `i`: `weiter` oder der nächste der Liste.
+/// Der Knoten nach `i`: `weiter` oder der nächste der Liste (nicht nach
+/// `ende`). Für `verzweigen` entscheidet `aktion_ausfuehren`.
 fn naechster(aktionen: &[Aktion], i: usize) -> Option<usize> {
-    match &aktionen[i].weiter {
-        Some(id) => aktionen.iter().position(|a| &a.id == id),
-        None => (i + 1 < aktionen.len()).then_some(i + 1),
-    }
+    aktionen[i].nachfolger(aktionen, i).first().copied()
 }
 
 async fn aktionen(
@@ -1262,6 +1280,7 @@ async fn aktionen(
             return Err(format!("Mehr als {SCHRITTE_MAX} Schritte – Schleife?"));
         }
         let aktion = &liste[index];
+        lauf.pfad.push(aktion.id.clone());
         let weiter = aktion_ausfuehren(lauf, tx, liste, index).await?;
         i = match weiter {
             Weiter::Normal => naechster(liste, index),

@@ -6,7 +6,17 @@
 //! nächsten, `verzweigen` hat `dann` und `sonst`. Fehlt `weiter`, geht es mit
 //! dem nächsten Eintrag der Liste weiter – genau das erzeugt der Assistent
 //! („Wenn … / Und … / Dann …“). Der Knoten-Editor (Stufe 2) braucht damit
-//! keine neue Datenform, nur eine andere Oberfläche auf dieselbe.
+//! keine neue Datenform, nur eine andere Oberfläche auf dieselbe – dazu
+//! kommen nur `ende` (ein Knoten ohne Nachfolger, der nicht der letzte der
+//! Liste ist) und die Lage der Kästchen auf der Fläche (`lage`, `lagen`), die
+//! der Server nur begrenzt und sonst nicht beachtet.
+//!
+//! # Warum Kreise ein „Warten“ brauchen
+//!
+//! Ein Kreis im Graphen ist erlaubt, wenn er an einem „Auf Antwort warten“
+//! anhält – das ist ein Fragebogen, der nachfragt. Ein Kreis ohne Warten
+//! liefe bei jedem Auslösen bis [`super::SCHRITTE_MAX`] durch und schickte
+//! dabei Nachrichten; `pruefen` lehnt ihn deshalb schon beim Speichern ab.
 //!
 //! # Warum keine regulären Ausdrücke
 //!
@@ -32,6 +42,25 @@ pub const NAME_MAX: usize = 60;
 pub const ID_MAX: usize = 40;
 pub const OPTIONEN_MAX: usize = 10;
 pub const BOTS_JE_CHAT_MAX: i64 = 10;
+/// Grösste Koordinate eines Kästchens im Knoten-Editor (in Bildpunkten).
+pub const LAGE_MAX: i32 = 20_000;
+
+/// Wo ein Kästchen im Knoten-Editor steht. Nur für die Oberfläche.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Lage {
+    pub x: i32,
+    pub y: i32,
+}
+
+/// Lage von Auslöser und Bedingungen (die keine Knoten-Kennung haben).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RegelLagen {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ausloeser: Option<Lage>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bedingungen: Vec<Lage>,
+}
 
 fn wahr() -> bool {
     true
@@ -79,6 +108,8 @@ pub struct Regel {
     pub bedingungen: Vec<Bedingung>,
     #[serde(default)]
     pub aktionen: Vec<Aktion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lagen: Option<RegelLagen>,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -232,6 +263,15 @@ pub enum Bedingung {
     Zufall {
         prozent: u8,
     },
+    /// Der Text der auslösenden Nachricht (bzw. der Antwort nach einem
+    /// „Warten“) passt auf das Muster – dieselbe Prüfung wie der Auslöser.
+    Nachricht {
+        muster: String,
+        #[serde(default)]
+        modus: Mustermodus,
+        #[serde(default)]
+        gross_klein: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -252,6 +292,70 @@ pub struct Aktion {
     /// Der nächste Knoten. Fehlt er, folgt der nächste Eintrag der Liste.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weiter: Option<String>,
+    /// Nach diesem Knoten ist Schluss, auch wenn die Liste weitergeht.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ende: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lage: Option<Lage>,
+}
+
+impl Aktion {
+    /// Die Nachfolger als Listenplätze – wie der Lauf sie geht: `verzweigen`
+    /// über `dann`/`sonst`, sonst `weiter`, ohne beides der nächste Eintrag.
+    pub fn nachfolger(&self, liste: &[Aktion], i: usize) -> Vec<usize> {
+        let finde = |id: &String| liste.iter().position(|a| &a.id == id);
+        match &self.art {
+            AktionArt::Verzweigen { dann, sonst, .. } => {
+                dann.iter().chain(sonst.iter()).filter_map(finde).collect()
+            }
+            _ if self.ende => Vec::new(),
+            _ => match &self.weiter {
+                Some(id) => finde(id).into_iter().collect(),
+                None => (i + 1 < liste.len()).then_some(i + 1).into_iter().collect(),
+            },
+        }
+    }
+}
+
+/// Gibt es einen Kreis, der an keinem „Warten“ anhält? (Kahn: Warten-Knoten
+/// fallen heraus, bleibt danach etwas mit Eingang übrig, ist es ein Kreis.)
+pub fn hat_endlosschleife(liste: &[Aktion]) -> bool {
+    let n = liste.len();
+    let haelt = |i: usize| matches!(liste[i].art, AktionArt::Warten { .. });
+    let mut eingang = vec![0usize; n];
+    let mut kanten: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for (i, a) in liste.iter().enumerate() {
+        if haelt(i) {
+            continue;
+        }
+        for z in a.nachfolger(liste, i) {
+            if !haelt(z) {
+                kanten[i].push(z);
+                eingang[z] += 1;
+            }
+        }
+    }
+    let mut offen: Vec<usize> = (0..n).filter(|&i| eingang[i] == 0).collect();
+    let mut erledigt = 0;
+    while let Some(i) = offen.pop() {
+        erledigt += 1;
+        for &z in &kanten[i] {
+            eingang[z] -= 1;
+            if eingang[z] == 0 {
+                offen.push(z);
+            }
+        }
+    }
+    erledigt < n
+}
+
+fn lage_pruefen(l: &Lage) -> Result<(), String> {
+    if l.x.abs() > LAGE_MAX || l.y.abs() > LAGE_MAX {
+        return Err(format!(
+            "Lage eines Kästchens: höchstens ±{LAGE_MAX} Bildpunkte"
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -507,6 +611,7 @@ fn bedingung_pruefen(b: &Bedingung) -> Result<(), String> {
             }
             Ok(())
         }
+        Bedingung::Nachricht { muster, .. } => laenge("Muster", muster, 1, MUSTER_MAX),
     }
 }
 
@@ -754,6 +859,23 @@ pub fn pruefen(r: &BotRegeln) -> Result<(), String> {
             if ziele.iter().any(|z| !ids.contains(z.as_str())) {
                 return Err("Eine Aktion verweist auf einen unbekannten Schritt".into());
             }
+            if let Some(l) = &a.lage {
+                lage_pruefen(l)?;
+            }
+        }
+        if hat_endlosschleife(&regel.aktionen) {
+            return Err(
+                "Endlosschleife: Ein Kreis von Schritten muss an einem „Auf Antwort warten“ anhalten"
+                    .into(),
+            );
+        }
+        if let Some(lagen) = &regel.lagen {
+            if lagen.bedingungen.len() > BEDINGUNGEN_MAX {
+                return Err(format!("Höchstens {BEDINGUNGEN_MAX} Bedingungen je Regel"));
+            }
+            for l in lagen.ausloeser.iter().chain(lagen.bedingungen.iter()) {
+                lage_pruefen(l)?;
+            }
         }
     }
     Ok(())
@@ -882,6 +1004,85 @@ mod tests {
         wert["regeln"][0]["ausloeser"]["wochentage"] = json!([8]);
         let r: BotRegeln = serde_json::from_value(wert).unwrap();
         assert!(pruefen(&r).is_err());
+    }
+
+    fn kette(aktionen: serde_json::Value) -> serde_json::Value {
+        json!({ "version": 1, "regeln": [{
+            "id": "r1",
+            "ausloeser": { "art": "befehl", "befehl": "x" },
+            "aktionen": aktionen
+        }]})
+    }
+
+    fn pruefe(wert: serde_json::Value) -> Result<(), String> {
+        let r: BotRegeln = serde_json::from_value(wert).map_err(|e| e.to_string())?;
+        pruefen(&r)
+    }
+
+    #[test]
+    fn verzweigter_graph_mit_lage_und_ende() {
+        let wert = kette(json!([
+            { "id": "v", "art": "verzweigen", "lage": { "x": 0, "y": 140 },
+              "bedingung": { "art": "nachricht", "muster": "pizza" },
+              "dann": "a", "sonst": "b" },
+            { "id": "a", "art": "senden", "text": "A", "ende": true, "lage": { "x": -120, "y": 280 } },
+            { "id": "b", "art": "senden", "text": "B", "lage": { "x": 120, "y": 280 } }
+        ]));
+        let r: BotRegeln = serde_json::from_value(wert).unwrap();
+        pruefen(&r).unwrap();
+        let liste = &r.regeln[0].aktionen;
+        assert_eq!(liste[0].nachfolger(liste, 0), vec![1, 2]);
+        assert!(liste[1].nachfolger(liste, 1).is_empty(), "ende hält an");
+        let zurueck = serde_json::to_value(&r).unwrap();
+        assert_eq!(zurueck["regeln"][0]["aktionen"][1]["ende"], json!(true));
+        assert!(zurueck["regeln"][0]["aktionen"][2].get("ende").is_none());
+    }
+
+    #[test]
+    fn kreis_ohne_warten_ist_endlosschleife() {
+        let schleife = kette(json!([
+            { "id": "a", "art": "senden", "text": "A" },
+            { "id": "b", "art": "senden", "text": "B", "weiter": "a" }
+        ]));
+        let fehler = pruefe(schleife).unwrap_err();
+        assert!(fehler.contains("Endlosschleife"), "{fehler}");
+
+        // Verzweigung zurück auf sich selbst über „sonst“.
+        let selbst = kette(json!([
+            { "id": "v", "art": "verzweigen", "bedingung": { "art": "zufall", "prozent": 50 },
+              "sonst": "v" }
+        ]));
+        assert!(pruefe(selbst).is_err());
+
+        // Mit „Warten“ im Kreis: ein Fragebogen, der nachfragt – erlaubt.
+        let fragebogen = kette(json!([
+            { "id": "w", "art": "warten", "frage": "Ja oder nein?", "variable": "x" },
+            { "id": "v", "art": "verzweigen",
+              "bedingung": { "art": "nachricht", "muster": "ja", "modus": "wort" },
+              "dann": "ok", "sonst": "w" },
+            { "id": "ok", "art": "senden", "text": "Danke" }
+        ]));
+        pruefe(fragebogen).unwrap();
+    }
+
+    #[test]
+    fn lage_hat_grenzen() {
+        let zu_weit = kette(json!([
+            { "id": "a", "art": "senden", "text": "A", "lage": { "x": LAGE_MAX + 1, "y": 0 } }
+        ]));
+        assert!(pruefe(zu_weit).unwrap_err().contains("Lage"));
+        let mut lagen = kette(json!([{ "id": "a", "art": "senden", "text": "A" }]));
+        lagen["regeln"][0]["lagen"] = json!({ "ausloeser": { "x": 0, "y": -LAGE_MAX - 1 } });
+        assert!(pruefe(lagen).is_err());
+        let mut gut = kette(json!([{ "id": "a", "art": "senden", "text": "A" }]));
+        gut["regeln"][0]["lagen"] = json!({ "ausloeser": { "x": 0, "y": 0 },
+                                            "bedingungen": [{ "x": 0, "y": 100 }] });
+        pruefe(gut).unwrap();
+        // Kommazahlen sind keine Lage (die Oberfläche rastet auf ganze Punkte).
+        let komma = kette(json!([
+            { "id": "a", "art": "senden", "text": "A", "lage": { "x": 1.5, "y": 0 } }
+        ]));
+        assert!(pruefe(komma).is_err());
     }
 
     #[test]

@@ -1,0 +1,812 @@
+/**
+ * Bots, Stufe 2: der Knoten-Editor für Fortgeschrittene – dieselben
+ * Bausteine wie im Assistenten als verbindbare Kästchen auf einer Fläche.
+ *
+ * Ohne Fremdbibliothek: Kästchen sind absolut gesetzte Elemente, Linien ein
+ * SVG darunter, alles in einer Ebene mit `translate`/`scale`. Ziehen,
+ * Verbinden, Verschieben und Pinch laufen über Zeiger-Ereignisse – dieselbe
+ * Logik für Maus, Stift und Finger. Die Logik (Umwandeln, Prüfen, Anordnen,
+ * Rückgängig) liegt in `@initiative/shared` (`botsGraph.ts`) und ist dort
+ * getestet; hier steht nur die Oberfläche.
+ *
+ * WARUM zusätzlich eine Liste: Ein Graph allein per Maus schliesst alle aus,
+ * die mit Tastatur oder Vorlesehilfe arbeiten. Die Liste darunter kann
+ * alles, was die Fläche kann – Kästchen bearbeiten, entfernen und über
+ * Auswahlfelder verbinden.
+ */
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  AKTION_AUSWAHL,
+  AUSGANG_TEXT,
+  BOT_GRENZEN,
+  KNOTEN_BREITE,
+  KNOTEN_HOEHE,
+  START,
+  aktionText,
+  ausgaenge,
+  ausloeserText,
+  automatischAnordnen,
+  bedingungText,
+  graphPruefen,
+  graphZuRegel,
+  graphZusammenfassung,
+  kantenSchluessel,
+  knotenEntfernen,
+  knotenErsetzen,
+  knotenFinden,
+  knotenHinzufuegen,
+  knotenVerschieben,
+  pfadHervorheben,
+  regelZuGraph,
+  rueckgaengig,
+  trennen,
+  verbinden,
+  verbindungPruefen,
+  verlaufNeu,
+  verlaufSetzen,
+  wiederholen,
+  zielVon,
+  type Aktion,
+  type AktionArt,
+  type Ausgang,
+  type BotGraph,
+  type GraphKante,
+  type GraphKnoten,
+  type Lage,
+  type Regel,
+  type Verlauf,
+} from '@initiative/shared';
+import { toast } from '../../state/ui.js';
+import {
+  AktionFelder,
+  AusloeserFelder,
+  BEDINGUNG_AUSWAHL,
+  BedingungWahl,
+  neueBedingung,
+} from './Felder.js';
+
+interface Props {
+  regel: Regel;
+  /** Durchlaufene Knoten des letzten Probelaufs. */
+  pfad?: string[] | null;
+  onChange: (regel: Regel, fehler: string | null) => void;
+}
+
+const ZOOM_MIN = 0.3;
+const ZOOM_MAX = 2;
+
+/** Wo eine Linie am Kästchen ansetzt (Weltkoordinaten). */
+function anschluss(k: GraphKnoten, ausgang: Ausgang | 'eingang'): Lage {
+  const { x, y } = k.lage;
+  if (ausgang === 'eingang') return { x: x + KNOTEN_BREITE / 2, y };
+  const anteil = ausgang === 'dann' ? 0.25 : ausgang === 'sonst' ? 0.75 : 0.5;
+  return { x: x + KNOTEN_BREITE * anteil, y: y + KNOTEN_HOEHE };
+}
+
+function linie(a: Lage, b: Lage): string {
+  const dy = Math.max(40, Math.abs(b.y - a.y) / 2);
+  return `M ${a.x} ${a.y} C ${a.x} ${a.y + dy}, ${b.x} ${b.y - dy}, ${b.x} ${b.y}`;
+}
+
+const satz = (t: string) => {
+  const m = /^(.+?) der Bot(.*)$/.exec(t);
+  return m ? `Der Bot ${m[1]}${m[2]}` : t;
+};
+
+/** Beschriftung eines Kästchens. */
+export function knotenTitel(k: GraphKnoten): string {
+  if (k.typ === 'ausloeser') return ausloeserText(k.ausloeser);
+  if (k.typ === 'bedingung') return `Nur wenn ${bedingungText(k.bedingung)}`;
+  return satz(aktionText(k.aktion));
+}
+
+const SYMBOL: Record<GraphKnoten['typ'], string> = {
+  ausloeser: '⚡',
+  bedingung: '🔎',
+  aktion: '▶',
+};
+
+type Ziehen =
+  | { art: 'knoten'; id: string; start: Lage; maus: Lage; bewegt: boolean }
+  | { art: 'linie'; von: string; ausgang: Ausgang; punkt: Lage }
+  | { art: 'flaeche'; maus: Lage; pan: { x: number; y: number; zoom: number } };
+
+export function KnotenEditor({ regel, pfad, onChange }: Props) {
+  const [verlauf, setVerlauf] = useState<Verlauf<BotGraph>>(() => verlaufNeu(regelZuGraph(regel)));
+  const graph = verlauf.jetzt;
+  const [auswahl, setAuswahl] = useState<string | null>(null);
+  const [kanteGewaehlt, setKanteGewaehlt] = useState<string | null>(null);
+  const [ansicht, setAnsicht] = useState({ x: 40, y: 40, zoom: 1 });
+  const [ziehen, setZiehen] = useState<Ziehen | null>(null);
+  const [gross, setGross] = useState(false);
+  const flaeche = useRef<HTMLDivElement>(null);
+  const zeiger = useRef(new Map<number, Lage>());
+  const pinch = useRef<{ abstand: number; zoom: number } | null>(null);
+  const letzteAenderung = useRef<{ schluessel: string; zeit: number } | null>(null);
+  const basis = useRef({ id: regel.id, name: regel.name, aktiv: regel.aktiv });
+  basis.current = { id: regel.id, name: regel.name, aktiv: regel.aktiv };
+
+  const pruefung = useMemo(() => graphPruefen(graph), [graph]);
+  const ausGraph = useMemo(() => graphZuRegel(graph, basis.current), [graph]);
+  const zusammenfassung = useMemo(() => graphZusammenfassung(ausGraph), [ausGraph]);
+  const hervor = useMemo(() => (pfad ? pfadHervorheben(graph, pfad) : null), [graph, pfad]);
+
+  // Nach oben melden – mit der ersten Meldung, damit „Speichern“ sperrt.
+  const melden = useRef(onChange);
+  melden.current = onChange;
+  useEffect(() => {
+    const erste =
+      pruefung.allgemein[0] ??
+      Object.entries(pruefung.knoten).map(([id, f]) => {
+        const k = knotenFinden(graph, id);
+        return `${k ? `„${knotenTitel(k).slice(0, 40)}“: ` : ''}${f[0]}`;
+      })[0] ??
+      null;
+    melden.current({ ...ausGraph, name: basis.current.name, aktiv: basis.current.aktiv }, erste);
+  }, [ausGraph, pruefung, graph]);
+
+  /** Neuer Stand. Mit `schluessel` werden schnelle Tippschritte zu einem. */
+  const aendern = useCallback((neu: BotGraph, schluessel?: string) => {
+    const jetzt = Date.now();
+    const zusammen =
+      schluessel &&
+      letzteAenderung.current?.schluessel === schluessel &&
+      jetzt - letzteAenderung.current.zeit < 1500;
+    letzteAenderung.current = schluessel ? { schluessel, zeit: jetzt } : null;
+    setVerlauf((v) => (zusammen ? { ...v, jetzt: neu, nachher: [] } : verlaufSetzen(v, neu)));
+  }, []);
+
+  /* ---------- Ansicht ---------- */
+
+  const einpassen = useCallback(
+    (g: BotGraph = graph) => {
+      const el = flaeche.current;
+      if (!el || g.knoten.length === 0) return;
+      const xs = g.knoten.map((k) => k.lage.x);
+      const ys = g.knoten.map((k) => k.lage.y);
+      const minX = Math.min(...xs) - 30;
+      const minY = Math.min(...ys) - 30;
+      const breite = Math.max(...xs) + KNOTEN_BREITE + 30 - minX;
+      const hoehe = Math.max(...ys) + KNOTEN_HOEHE + 50 - minY;
+      const w = el.clientWidth || 340;
+      const h = el.clientHeight || 400;
+      const zoom = Math.max(ZOOM_MIN, Math.min(1, w / breite, h / hoehe));
+      setAnsicht({
+        zoom,
+        x: (w - breite * zoom) / 2 - minX * zoom,
+        y: Math.max(0, (h - hoehe * zoom) / 2) - minY * zoom,
+      });
+    },
+    [graph],
+  );
+
+  useLayoutEffect(() => {
+    einpassen();
+    // Nur beim ersten Zeigen und beim Umschalten der Grösse.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gross]);
+
+  function zoomUm(faktor: number, um?: Lage) {
+    const el = flaeche.current;
+    const mitte = um ?? { x: (el?.clientWidth ?? 300) / 2, y: (el?.clientHeight ?? 300) / 2 };
+    setAnsicht((a) => {
+      const zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, a.zoom * faktor));
+      const f = zoom / a.zoom;
+      return { zoom, x: mitte.x - (mitte.x - a.x) * f, y: mitte.y - (mitte.y - a.y) * f };
+    });
+  }
+
+  // Mausrad: zoomen um den Zeiger. Nicht-passiv, sonst scrollt das Blatt mit.
+  useEffect(() => {
+    const el = flaeche.current;
+    if (!el) return;
+    const rad = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      zoomUm(Math.exp(-e.deltaY * 0.0015), { x: e.clientX - r.left, y: e.clientY - r.top });
+    };
+    el.addEventListener('wheel', rad, { passive: false });
+    return () => el.removeEventListener('wheel', rad);
+  }, []);
+
+  function welt(e: { clientX: number; clientY: number }): Lage {
+    const r = flaeche.current!.getBoundingClientRect();
+    return {
+      x: (e.clientX - r.left - ansicht.x) / ansicht.zoom,
+      y: (e.clientY - r.top - ansicht.y) / ansicht.zoom,
+    };
+  }
+
+  /* ---------- Zeiger ---------- */
+
+  function zeigerRunter(e: React.PointerEvent<HTMLDivElement>) {
+    zeiger.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    flaeche.current?.setPointerCapture?.(e.pointerId);
+    if (zeiger.current.size === 2) {
+      // Zweiter Finger: Pinch statt Ziehen.
+      const [a, b] = [...zeiger.current.values()];
+      pinch.current = { abstand: Math.hypot(a!.x - b!.x, a!.y - b!.y), zoom: ansicht.zoom };
+      setZiehen(null);
+      return;
+    }
+    const ziel = e.target as HTMLElement;
+    const port = ziel.closest<HTMLElement>('[data-ausgang]');
+    const kaestchen = ziel.closest<HTMLElement>('[data-knoten]');
+    if (port && kaestchen) {
+      e.preventDefault();
+      setZiehen({
+        art: 'linie',
+        von: kaestchen.dataset.knoten!,
+        ausgang: port.dataset.ausgang as Ausgang,
+        punkt: welt(e),
+      });
+    } else if (kaestchen && !ziel.closest('button')) {
+      const k = knotenFinden(graph, kaestchen.dataset.knoten!);
+      if (k) setZiehen({ art: 'knoten', id: k.id, start: k.lage, maus: welt(e), bewegt: false });
+    } else if (!kaestchen && !ziel.closest('.kn-kante')) {
+      setKanteGewaehlt(null);
+      setZiehen({ art: 'flaeche', maus: { x: e.clientX, y: e.clientY }, pan: ansicht });
+    }
+  }
+
+  function zeigerBewegt(e: React.PointerEvent<HTMLDivElement>) {
+    if (!zeiger.current.has(e.pointerId)) return;
+    zeiger.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current && zeiger.current.size >= 2) {
+      const [a, b] = [...zeiger.current.values()];
+      const abstand = Math.hypot(a!.x - b!.x, a!.y - b!.y);
+      const r = flaeche.current!.getBoundingClientRect();
+      const mitte = { x: (a!.x + b!.x) / 2 - r.left, y: (a!.y + b!.y) / 2 - r.top };
+      const ziel = (pinch.current.zoom * abstand) / Math.max(1, pinch.current.abstand);
+      zoomUm(ziel / ansicht.zoom, mitte);
+      return;
+    }
+    if (!ziehen) return;
+    if (ziehen.art === 'flaeche') {
+      setAnsicht({
+        ...ziehen.pan,
+        x: ziehen.pan.x + e.clientX - ziehen.maus.x,
+        y: ziehen.pan.y + e.clientY - ziehen.maus.y,
+      });
+    } else if (ziehen.art === 'linie') {
+      setZiehen({ ...ziehen, punkt: welt(e) });
+    } else {
+      const p = welt(e);
+      const dx = p.x - ziehen.maus.x;
+      const dy = p.y - ziehen.maus.y;
+      if (!ziehen.bewegt && Math.hypot(dx, dy) < 4) return;
+      setZiehen({ ...ziehen, bewegt: true });
+      setVerlauf((v) => ({
+        ...v,
+        jetzt: knotenVerschieben(v.jetzt, ziehen.id, {
+          x: ziehen.start.x + dx,
+          y: ziehen.start.y + dy,
+        }),
+      }));
+    }
+  }
+
+  function zeigerHoch(e: React.PointerEvent<HTMLDivElement>) {
+    zeiger.current.delete(e.pointerId);
+    if (zeiger.current.size < 2) pinch.current = null;
+    const z = ziehen;
+    setZiehen(null);
+    if (!z) return;
+    if (z.art === 'linie') {
+      const unter = document
+        .elementFromPoint(e.clientX, e.clientY)
+        ?.closest<HTMLElement>('[data-knoten]');
+      const nach = unter?.dataset.knoten;
+      if (!nach) return;
+      const fehler = verbindungPruefen(graph, z.von, z.ausgang, nach);
+      if (fehler) toast(fehler, 'error');
+      else aendern(verbinden(graph, z.von, z.ausgang, nach));
+    } else if (z.art === 'knoten') {
+      if (z.bewegt) {
+        // Das Verschieben war vorläufig (ohne Verlauf) – jetzt ein Schritt.
+        setVerlauf((v) => {
+          const vorher = knotenVerschieben(v.jetzt, z.id, z.start);
+          return { vorher: [...v.vorher, vorher].slice(-100), jetzt: v.jetzt, nachher: [] };
+        });
+      } else {
+        setAuswahl(z.id);
+      }
+    }
+  }
+
+  /* ---------- Bearbeiten ---------- */
+
+  function hinzufuegen(wert: string) {
+    if (!wert) return;
+    const [typ, art] = wert.split(':');
+    const neu =
+      typ === 'bedingung'
+        ? (() => {
+            const b = neueBedingung(art!);
+            return b ? ({ typ: 'bedingung', bedingung: b } as const) : null;
+          })()
+        : (() => {
+            if (art === 'verzweigen') {
+              const aktion: AktionArt = {
+                art: 'verzweigen',
+                bedingung: neueBedingung('nachricht')!,
+              };
+              return { typ: 'aktion', aktion } as const;
+            }
+            const w = AKTION_AUSWAHL.find((x) => x.art === art);
+            return w ? ({ typ: 'aktion', aktion: w.neu() } as const) : null;
+          })();
+    if (!neu) return;
+    // Neben das gewählte Kästchen – oder unter das unterste.
+    const bei = auswahl ? knotenFinden(graph, auswahl) : undefined;
+    const lage = bei ? { x: bei.lage.x + 40, y: bei.lage.y + 130 } : undefined;
+    const { graph: g, id } = knotenHinzufuegen(graph, neu, lage);
+    aendern(g);
+    setAuswahl(id);
+  }
+
+  function entfernen(id: string) {
+    if (id === START) return;
+    aendern(knotenEntfernen(graph, id));
+    if (auswahl === id) setAuswahl(null);
+  }
+
+  function verbindungSetzen(von: string, ausgang: Ausgang, nach: string) {
+    if (!nach) {
+      aendern(trennen(graph, von, ausgang));
+      return;
+    }
+    const fehler = verbindungPruefen(graph, von, ausgang, nach);
+    if (fehler) toast(fehler, 'error');
+    else aendern(verbinden(graph, von, ausgang, nach));
+  }
+
+  function kanteLoeschen() {
+    const k = graph.kanten.find((x) => kantenSchluessel(x) === kanteGewaehlt);
+    if (k) aendern(trennen(graph, k.von, k.ausgang));
+    setKanteGewaehlt(null);
+  }
+
+  function tasten(e: React.KeyboardEvent) {
+    const strg = e.ctrlKey || e.metaKey;
+    const imFeld = (e.target as HTMLElement).closest('input, textarea, select');
+    if (strg && e.key.toLowerCase() === 'z' && !imFeld) {
+      e.preventDefault();
+      setVerlauf((v) => (e.shiftKey ? wiederholen(v) : rueckgaengig(v)));
+    } else if (strg && e.key.toLowerCase() === 'y' && !imFeld) {
+      e.preventDefault();
+      setVerlauf(wiederholen);
+    }
+  }
+
+  const gewaehlt = auswahl ? knotenFinden(graph, auswahl) : undefined;
+  const nummer = new Map(ausGraph.aktionen.map((a, i) => [a.id, i + 1]));
+  const aktionenZahl = graph.knoten.filter((k) => k.typ === 'aktion').length;
+  const bedingungenZahl = graph.knoten.filter((k) => k.typ === 'bedingung').length;
+
+  /* ---------- Darstellung ---------- */
+
+  const kanten = graph.kanten
+    .map((k) => {
+      const a = knotenFinden(graph, k.von);
+      const b = knotenFinden(graph, k.nach);
+      return a && b ? { k, von: anschluss(a, k.ausgang), nach: anschluss(b, 'eingang') } : null;
+    })
+    .filter((x): x is { k: GraphKante; von: Lage; nach: Lage } => x !== null);
+
+  const vorschau =
+    ziehen?.art === 'linie'
+      ? (() => {
+          const k = knotenFinden(graph, ziehen.von);
+          return k ? linie(anschluss(k, ziehen.ausgang), ziehen.punkt) : null;
+        })()
+      : null;
+
+  return (
+    <div
+      className={`stack kn-editor${gross ? ' kn-gross' : ''}`}
+      onKeyDown={tasten}
+      aria-label="Knoten-Editor"
+      role="group"
+    >
+      <p className="muted bot-hinweis kn-handy-hinweis">
+        Tipp: Auf einem grossen Bildschirm ist der Knoten-Editor bequemer. Darunter steht alles auch
+        als Liste.
+      </p>
+      <div className="row kn-werkzeuge" role="toolbar" aria-label="Werkzeuge">
+        <select
+          className="select kn-palette"
+          aria-label="Kästchen hinzufügen"
+          value=""
+          onChange={(e) => hinzufuegen(e.target.value)}
+        >
+          <option value="">＋ Kästchen …</option>
+          <optgroup label="Bedingung (gilt vor allen Schritten)">
+            {BEDINGUNG_AUSWAHL.map((b) => (
+              <option
+                key={b.art}
+                value={`bedingung:${b.art}`}
+                disabled={bedingungenZahl >= BOT_GRENZEN.bedingungen}
+              >
+                {b.label}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Schritt">
+            {AKTION_AUSWAHL.map((a) => (
+              <option
+                key={a.art}
+                value={`aktion:${a.art}`}
+                disabled={aktionenZahl >= BOT_GRENZEN.aktionen}
+              >
+                {a.label}
+              </option>
+            ))}
+            <option value="aktion:verzweigen" disabled={aktionenZahl >= BOT_GRENZEN.aktionen}>
+              Verzweigen (wenn … dann … sonst)
+            </option>
+          </optgroup>
+        </select>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Rückgängig"
+          data-tipp="Rückgängig (Strg+Z)"
+          disabled={verlauf.vorher.length === 0}
+          onClick={() => setVerlauf(rueckgaengig)}
+        >
+          ↶
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Wiederholen"
+          data-tipp="Wiederholen (Strg+Y)"
+          disabled={verlauf.nachher.length === 0}
+          onClick={() => setVerlauf(wiederholen)}
+        >
+          ↷
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          data-tipp="Ordnet alle Kästchen von oben nach unten"
+          onClick={() => {
+            const g = automatischAnordnen(graph);
+            aendern(g);
+            einpassen(g);
+          }}
+        >
+          Anordnen
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Verkleinern"
+          onClick={() => zoomUm(1 / 1.2)}
+        >
+          −
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Vergrössern"
+          onClick={() => zoomUm(1.2)}
+        >
+          ＋
+        </button>
+        <button type="button" className="btn btn-sm" onClick={() => einpassen()}>
+          Einpassen
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          aria-pressed={gross}
+          onClick={() => setGross((g) => !g)}
+        >
+          {gross ? 'Verkleinern' : 'Vollbild'}
+        </button>
+        {kanteGewaehlt && (
+          <button type="button" className="btn btn-sm btn-danger" onClick={kanteLoeschen}>
+            Verbindung löschen
+          </button>
+        )}
+      </div>
+
+      <div className="kn-arbeit">
+        <div
+          ref={flaeche}
+          className="kn-flaeche"
+          data-testid="kn-flaeche"
+          style={{
+            backgroundSize: `${20 * ansicht.zoom}px ${20 * ansicht.zoom}px`,
+            backgroundPosition: `${ansicht.x}px ${ansicht.y}px`,
+          }}
+          onPointerDown={zeigerRunter}
+          onPointerMove={zeigerBewegt}
+          onPointerUp={zeigerHoch}
+          onPointerCancel={zeigerHoch}
+        >
+          <div
+            className="kn-ebene"
+            style={{
+              transform: `translate(${ansicht.x}px, ${ansicht.y}px) scale(${ansicht.zoom})`,
+            }}
+          >
+            <svg className="kn-linien" width="1" height="1" aria-hidden="true">
+              <defs>
+                <marker
+                  id="kn-pfeil"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
+                </marker>
+              </defs>
+              {kanten.map(({ k, von, nach }) => {
+                const s = kantenSchluessel(k);
+                const klasse = [
+                  'kn-kante',
+                  `kn-kante-${k.ausgang}`,
+                  hervor?.kanten.has(s) ? 'kn-pfad' : '',
+                  kanteGewaehlt === s ? 'kn-gewaehlt' : '',
+                ].join(' ');
+                const d = linie(von, nach);
+                return (
+                  <g key={s} className={klasse} onClick={() => setKanteGewaehlt(s)}>
+                    <path d={d} className="kn-kante-treffer" />
+                    <path d={d} className="kn-kante-linie" markerEnd="url(#kn-pfeil)" />
+                    {k.ausgang !== 'weiter' && (
+                      <text x={von.x} y={von.y + 16} textAnchor="middle" className="kn-kante-text">
+                        {k.ausgang === 'dann' ? 'ja' : 'nein'}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+              {vorschau && <path d={vorschau} className="kn-kante-linie kn-vorschau" />}
+            </svg>
+            {graph.knoten.map((k) => {
+              const fehler = pruefung.knoten[k.id];
+              const klasse = [
+                'kn-knoten',
+                `kn-${k.typ}`,
+                auswahl === k.id ? 'kn-gewaehlt' : '',
+                fehler ? 'kn-hat-fehler' : '',
+                hervor?.knoten.has(k.id) ? 'kn-pfad' : '',
+                k.typ === 'aktion' && k.aktion.art === 'verzweigen' ? 'kn-verzweigen' : '',
+              ].join(' ');
+              const titel = knotenTitel(k);
+              return (
+                <div
+                  key={k.id}
+                  className={klasse}
+                  data-knoten={k.id}
+                  style={{ left: k.lage.x, top: k.lage.y }}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`${titel}${fehler ? ` – Fehler: ${fehler.join(', ')}` : ''}`}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setAuswahl(k.id);
+                    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                      e.preventDefault();
+                      entfernen(k.id);
+                    }
+                  }}
+                >
+                  {k.typ !== 'ausloeser' && <span className="kn-eingang" aria-hidden="true" />}
+                  <span className="kn-kopf">
+                    <span aria-hidden="true">{SYMBOL[k.typ]}</span>
+                    {k.typ === 'aktion' && nummer.has(k.id) && (
+                      <span className="kn-nummer">{nummer.get(k.id)}</span>
+                    )}
+                    {fehler && (
+                      <span className="kn-warnung" aria-hidden="true">
+                        ⚠
+                      </span>
+                    )}
+                  </span>
+                  <span className="kn-titel">{titel}</span>
+                  {ausgaenge(k).map((a) => (
+                    <span
+                      key={a}
+                      className={`kn-ausgang kn-ausgang-${a}`}
+                      data-ausgang={a}
+                      data-tipp={`Ziehen zum Verbinden (${AUSGANG_TEXT[a]})`}
+                      aria-hidden="true"
+                    />
+                  ))}
+                  {fehler && (
+                    <span className="kn-fehler" role="note">
+                      {fehler[0]}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {gewaehlt && (
+          <KnotenBlatt
+            knoten={gewaehlt}
+            fehler={pruefung.knoten[gewaehlt.id] ?? []}
+            onChange={(neu) => aendern(knotenErsetzen(graph, neu), `feld:${neu.id}`)}
+            onEntfernen={() => entfernen(gewaehlt.id)}
+            onSchliessen={() => setAuswahl(null)}
+          />
+        )}
+      </div>
+
+      {pruefung.allgemein.map((f) => (
+        <p key={f} className="bot-fehler" role="alert">
+          {f}
+        </p>
+      ))}
+
+      <section className="kn-zusammenfassung" aria-label="Zusammenfassung in Klartext">
+        <span className="bot-label">So läuft die Regel</span>
+        {zusammenfassung.map((z, i) => (
+          <p key={i} className={i === 0 ? 'bot-satz' : 'kn-schritt'}>
+            {z}
+          </p>
+        ))}
+      </section>
+
+      <details className="kn-liste-rahmen">
+        <summary className="bot-label">Kästchen als Liste (Tastatur)</summary>
+        <ol className="kn-liste" aria-label="Kästchen">
+          {graph.knoten.map((k) => (
+            <li key={k.id} className="kn-liste-eintrag" data-liste-knoten={k.id}>
+              <div className="row row-between">
+                <span>
+                  {SYMBOL[k.typ]} {knotenTitel(k)}
+                </span>
+                <span className="row">
+                  <button type="button" className="btn btn-sm" onClick={() => setAuswahl(k.id)}>
+                    Bearbeiten
+                  </button>
+                  {k.id !== START && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      aria-label={`„${knotenTitel(k).slice(0, 40)}“ entfernen`}
+                      onClick={() => entfernen(k.id)}
+                    >
+                      Entfernen
+                    </button>
+                  )}
+                </span>
+              </div>
+              {pruefung.knoten[k.id]?.map((f) => (
+                <p key={f} className="bot-fehler">
+                  {f}
+                </p>
+              ))}
+              {ausgaenge(k).map((a) => (
+                <label key={a} className="bot-feld">
+                  <span>{AUSGANG_TEXT[a]} →</span>
+                  <select
+                    className="select"
+                    aria-label={`${AUSGANG_TEXT[a]}: Ziel von „${knotenTitel(k).slice(0, 40)}“`}
+                    value={zielVon(graph, k.id, a) ?? ''}
+                    onChange={(e) => verbindungSetzen(k.id, a, e.target.value)}
+                  >
+                    <option value="">— Schluss —</option>
+                    {graph.knoten
+                      .filter((z) => verbindungPruefen(graph, k.id, a, z.id) === null)
+                      .map((z) => (
+                        <option key={z.id} value={z.id}>
+                          {knotenTitel(z).slice(0, 60)}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              ))}
+            </li>
+          ))}
+        </ol>
+      </details>
+    </div>
+  );
+}
+
+/** Das Seitenblatt eines Kästchens: dieselben Felder wie im Assistenten. */
+function KnotenBlatt({
+  knoten: k,
+  fehler,
+  onChange,
+  onEntfernen,
+  onSchliessen,
+}: {
+  knoten: GraphKnoten;
+  fehler: string[];
+  onChange: (k: GraphKnoten) => void;
+  onEntfernen: () => void;
+  onSchliessen: () => void;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('select, input, textarea')?.focus();
+  }, [k.id]);
+  return (
+    <aside
+      ref={ref}
+      className="card stack kn-blatt"
+      aria-label="Kästchen bearbeiten"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onSchliessen();
+      }}
+    >
+      <div className="row row-between">
+        <span className="bot-label">
+          {k.typ === 'ausloeser' ? 'Wenn …' : k.typ === 'bedingung' ? 'Nur wenn …' : 'Schritt'}
+        </span>
+        <button type="button" className="icon-btn" aria-label="Schliessen" onClick={onSchliessen}>
+          ✕
+        </button>
+      </div>
+      {k.typ === 'ausloeser' && (
+        <AusloeserFelder
+          ausloeser={k.ausloeser}
+          onChange={(a) => onChange({ ...k, ausloeser: a })}
+        />
+      )}
+      {k.typ === 'bedingung' && (
+        <BedingungWahl bedingung={k.bedingung} onChange={(b) => onChange({ ...k, bedingung: b })} />
+      )}
+      {k.typ === 'aktion' && (
+        <>
+          <select
+            className="select"
+            aria-label="Art des Schritts"
+            value={k.aktion.art}
+            onChange={(e) => {
+              const art = e.target.value;
+              const neu: AktionArt | undefined =
+                art === 'verzweigen'
+                  ? { art: 'verzweigen', bedingung: neueBedingung('nachricht')! }
+                  : AKTION_AUSWAHL.find((x) => x.art === art)?.neu();
+              if (neu) onChange({ ...k, aktion: neu });
+            }}
+          >
+            {AKTION_AUSWAHL.map((a) => (
+              <option key={a.art} value={a.art}>
+                {a.label}
+              </option>
+            ))}
+            <option value="verzweigen">Verzweigen (wenn … dann … sonst)</option>
+          </select>
+          <AktionFelder
+            aktion={{ ...k.aktion, id: k.id } as Aktion}
+            onChange={(a) => {
+              const { id: _id, ...inhalt } = a;
+              onChange({ ...k, aktion: inhalt as AktionArt });
+            }}
+          />
+        </>
+      )}
+      {fehler.map((f) => (
+        <p key={f} className="bot-fehler" role="alert">
+          {f}
+        </p>
+      ))}
+      <div className="row bot-knoepfe">
+        {k.id !== START && (
+          <button type="button" className="btn btn-sm btn-danger" onClick={onEntfernen}>
+            Kästchen entfernen
+          </button>
+        )}
+        <button type="button" className="btn btn-sm btn-primary" onClick={onSchliessen}>
+          Fertig
+        </button>
+      </div>
+    </aside>
+  );
+}
