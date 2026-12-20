@@ -1201,6 +1201,11 @@ async fn prioritaet_setzen(
         .await?;
         geaendert += 1;
     }
+    // „Niedrig" heisst „darf sofort auf die Box" – nicht erst beim nächsten
+    // Viertelstunden-Takt.
+    if geaendert > 0 && input.prioritaet == "niedrig" {
+        crate::services::auslagern::wecken();
+    }
 
     Ok(Json(json!({
         "geaendert": geaendert,
