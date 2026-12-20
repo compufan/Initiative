@@ -382,6 +382,11 @@ pub struct Config {
     pub geo_url: String,
     /// Länder, deren Treffer bei der Ortssuche vorn stehen (`GEO_BEVORZUGT`, ISO-Codes).
     pub geo_bevorzugt: Vec<String>,
+    /// Ein selbst betriebenes LibreTranslate (`UEBERSETZEN_URL`), siehe
+    /// `modules/uebersetzen.rs`. Leer: Übersetzen ist aus. Bewusst ohne
+    /// Vorgabe auf einen öffentlichen Dienst – Nachrichtentexte gehen nicht
+    /// an Dritte.
+    pub uebersetzen_url: String,
 }
 
 fn var(key: &str) -> Option<String> {
@@ -742,6 +747,7 @@ impl Config {
                 .map(|value| value.chars().take(7).collect())
                 .unwrap_or_else(|| "unbekannt".to_string()),
             geo_url: var_or("GEO_URL", "https://photon.komoot.io/api/"),
+            uebersetzen_url: trim_slash(var_or("UEBERSETZEN_URL", "").trim().to_string()),
             geo_bevorzugt: {
                 let eintraege = list("GEO_BEVORZUGT");
                 if eintraege.is_empty() {

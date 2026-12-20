@@ -83,6 +83,16 @@ impl AppError {
         Self::api(StatusCode::BAD_GATEWAY, "upstream_unavailable", message)
     }
 
+    /// 503 – eine Funktion ist auf diesem Server nicht eingerichtet oder ihr
+    /// Dienst gerade nicht erreichbar; ein späterer Versuch kann gelingen.
+    pub fn nicht_verfuegbar(message: impl Into<String>) -> Self {
+        Self::api(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "service_unavailable",
+            message,
+        )
+    }
+
     pub fn too_large(message: impl Into<String>) -> Self {
         Self::api(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large", message)
     }

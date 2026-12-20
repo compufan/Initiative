@@ -29,6 +29,7 @@ pub mod sperren;
 pub mod stickers;
 pub mod storage_check;
 pub mod stuecke;
+pub mod uebersetzen;
 pub mod users;
 
 use axum::Router;
@@ -50,6 +51,7 @@ pub fn router() -> Router<AppState> {
         .merge(sitzungen::router())
         .merge(messages::router())
         .merge(orte::router())
+        .merge(uebersetzen::router())
         .merge(media::router())
         .merge(stuecke::router())
         .merge(stickers::router())
