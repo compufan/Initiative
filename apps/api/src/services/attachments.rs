@@ -222,6 +222,11 @@ pub async fn darf_anhang_verwalten(
     .bind(wurzel)
     .fetch_all(pool)
     .await?;
+    // Verwalten setzt Sehen voraus – ein nicht freigegebener Sammlungseintrag
+    // gibt Bearbeitern der Sammlung sonst Rechte an einem Bild, das sie nicht sehen.
+    if !eintraege.is_empty() && !darf_anhang_sehen(pool, attachment_id, user_id).await? {
+        return Ok(false);
+    }
     for (item_id,) in eintraege {
         let stufe = crate::services::permissions::item_level(pool, item_id, user_id).await?;
         if stufe.allows(crate::services::permissions::Level::Edit) {

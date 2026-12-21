@@ -26,7 +26,7 @@ import { AnrufKnoepfe } from '../anruf/AnrufKnoepfe.js';
 import { Composer } from './Composer.js';
 import { MessageActionsSheet } from './MessageActionsSheet.js';
 import { MessageBubble } from './MessageBubble.js';
-import { albenBilden } from '../media/album.js';
+import { albenBilden, albumReaktionen } from '../media/album.js';
 import { VerlaufsAntraege, VerlaufsGrenze, useVerlaufsantraege } from './VerlaufBand.js';
 import { praesenzVon } from './praesenz.js';
 import { WeiterleitenSheet } from './WeiterleitenSheet.js';
@@ -269,12 +269,15 @@ export function ChatScreen() {
     for (const original of messages) {
       if (imAlbum.has(original.id)) continue;
       const glieder = alben.get(original.id);
+      const reaktionen = glieder ? albumReaktionen(glieder, myId) : null;
       const message: ChatMessage = glieder
         ? {
             ...original,
             type: 'image',
             attachments: glieder.flatMap((g) => g.attachments),
+            reactions: reaktionen!.reactions,
             metadata: {
+              albumMeine: reaktionen!.meine,
               ...original.metadata,
               albumIds: glieder.map((g) => g.id),
               albumNachrichten: Object.fromEntries(

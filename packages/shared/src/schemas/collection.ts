@@ -65,6 +65,15 @@ export interface CollectionItemDto {
   sortKey: number;
   myLevel: AccessLevel;
   attachment: AttachmentDto;
+  /**
+   * Gilt der Eintrag für alle in der Sammlung? Nein bei einem Eintrag, den
+   * jemand anderes als der Besitzer abgelegt hat (Einstellung „ohne
+   * Erweitern“): Dann sehen ihn nur, wer das Bild schon vorher sehen durfte,
+   * bis der Besitzer ihn freigibt.
+   */
+  freigegeben?: boolean;
+  /** Wem das Bild gehört – nur diese Person kann den Eintrag freigeben. */
+  besitzerId?: string | null;
   createdAt: string;
   updatedAt: string;
 }

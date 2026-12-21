@@ -32,6 +32,7 @@ import { FernsehSheet } from '../fernseher/FernsehSheet.js';
 import { CastKnopf } from '../fernseher/CastKnopf.js';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
 import { miniaturSrc } from '../media/helpers.js';
+import { FreigabeFehltKachel } from '../media/FreigabeFehlt.js';
 import { useLongPress } from '../messenger/useLongPress.js';
 import { pfadZu, useFiles } from './state.js';
 import { MAX_KANTE } from '../bild/kennwerte.js';
@@ -195,9 +196,12 @@ export function DateienScreen() {
   // gerade gezeigt wird. Kaeme er aus `items` und die Kacheln aus der
   // gefilterten Liste, oeffnete ein Tipp die falsche Datei.
   const sichtbar = filter.gefiltert;
-  const anhaenge: AttachmentDto[] = sichtbar.map((item) => item.attachment);
+  // Einträge ohne Freigabe bleiben aus dem Betrachter draussen: Es gibt
+  // nichts zu zeigen, und beim Blättern stünde dort ein leeres Bild.
+  const oeffenbar = sichtbar.filter((item) => !item.attachment.freigabeFehlt);
+  const anhaenge: AttachmentDto[] = oeffenbar.map((item) => item.attachment);
   const betrachterIndex = betrachterId
-    ? sichtbar.findIndex((item) => item.id === betrachterId)
+    ? oeffenbar.findIndex((item) => item.id === betrachterId)
     : -1;
   const darfAendern = aktuell ? allowsLevel(aktuell.myLevel, 'edit') : true;
   const darfBesitzen = aktuell ? allowsLevel(aktuell.myLevel, 'own') : false;
@@ -747,6 +751,11 @@ function DateiKachel({
   const [frage, setFrage] = useState(false);
   const darfAendern = allowsLevel(item.myLevel, 'edit');
   const name = item.title ?? item.attachment.fileName ?? 'Datei';
+  const meineId = useMyId();
+  const fehlt = item.attachment.freigabeFehlt === true;
+  // Ein Eintrag, den jemand anderes abgelegt hat, gilt nur für die, die das
+  // Bild schon vorher sehen durften – bis der Besitzer ihn freigibt.
+  const freigebbar = item.freigegeben === false && item.besitzerId === meineId;
   /*
    * Langes Drücken UND der Klick danach – das ist ein Ereignis zu viel.
    *
@@ -775,6 +784,19 @@ function DateiKachel({
       roh.onPointerDown(event);
     },
   };
+
+  async function freigeben() {
+    setBusy(true);
+    try {
+      await api.collections.freigeben(collectionId, item.id);
+      await useFiles.getState().loadItems(collectionId, true);
+      toast('Für alle in dieser Sammlung freigegeben.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Freigeben fehlgeschlagen');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function entfernen() {
     setBusy(true);
@@ -813,11 +835,17 @@ function DateiKachel({
             return;
           }
           if (auswahlAktiv) onWaehlen();
+          else if (fehlt)
+            toast('Die Person, der das Bild gehört, hat es für dich nicht freigegeben.');
           else onOpen();
         }}
         {...langdruck}
       >
-        <Kachelbild attachment={item.attachment} />
+        {fehlt ? (
+          <FreigabeFehltKachel anhang={item.attachment} />
+        ) : (
+          <Kachelbild attachment={item.attachment} />
+        )}
         <span className="fil-tile-name truncate">{name}</span>
         <span className="fil-meta">
           {formatBytes(item.attachment.size)}
@@ -848,6 +876,17 @@ function DateiKachel({
           Rückgängig. Überall sonst in dieser App steht vor dem Entfernen ein
           zweiter Schritt.
       */}
+      {freigebbar && !auswahlAktiv && (
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={busy}
+          data-tipp="Jemand anderes hat dein Bild hier abgelegt. Wer die Sammlung erst danach bekommen hat, sieht es noch nicht."
+          onClick={() => void freigeben()}
+        >
+          Für alle in dieser Sammlung freigeben
+        </button>
+      )}
       {darfAendern && !auswahlAktiv && (
         <button
           type="button"

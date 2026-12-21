@@ -1,4 +1,4 @@
-import type { MessageDto } from '@initiative/shared';
+import type { MessageDto, ReactionDto } from '@initiative/shared';
 
 /**
  * Alben wie bei WhatsApp: Mehrere Fotos und Videos, die jemand kurz
@@ -78,5 +78,33 @@ export function rasterKacheln<T>(items: T[]): { kacheln: T[]; mehr: number } {
   return {
     kacheln: items.slice(0, RASTER_KACHELN),
     mehr: items.length - (RASTER_KACHELN - 1),
+  };
+}
+
+/**
+ * Die Reaktionen eines Albums: die aller seiner Nachrichten zusammen. Auf dem
+ * Server hängen sie an der einzelnen Nachricht – ohne das hier sah man nur die
+ * der ersten. Je Emoji zählt jede Person einmal.
+ *
+ * `meine` sagt, an welchen Nachrichten die eigene Reaktion hängt: Zurücknehmen
+ * muss sie dort entfernen, nicht an der ersten.
+ */
+export function albumReaktionen(
+  glieder: Pick<MessageDto, 'id' | 'reactions'>[],
+  ich: string,
+): { reactions: ReactionDto[]; meine: Record<string, string[]> } {
+  const personen = new Map<string, Set<string>>();
+  const meine: Record<string, string[]> = {};
+  for (const glied of glieder) {
+    for (const reaktion of glied.reactions ?? []) {
+      const menge = personen.get(reaktion.emoji) ?? new Set<string>();
+      for (const id of reaktion.userIds) menge.add(id);
+      personen.set(reaktion.emoji, menge);
+      if (reaktion.userIds.includes(ich)) (meine[reaktion.emoji] ??= []).push(glied.id);
+    }
+  }
+  return {
+    reactions: [...personen].map(([emoji, menge]) => ({ emoji, userIds: [...menge] })),
+    meine,
   };
 }

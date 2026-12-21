@@ -159,3 +159,71 @@ test('Album, Zur Sammlung, Aus Sammlung und Freigabe fehlt', async ({ browser, b
     timeout: 15_000,
   });
 });
+
+test('Album zeigt Reaktionen aller Bilder; Klick nach langem Drücken hebt die Auswahl nicht auf', async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  const wurzel = baseURL ?? 'http://localhost:5173';
+  const http = await request.newContext();
+  const anna = await registrieren(http, 'rea');
+  const bodo = await registrieren(http, 'reb');
+  const chat = await (
+    await http.post(`${API}/conversations`, {
+      headers: kopf(anna),
+      data: { type: 'group', title: 'Reaktionsrunde', memberIds: [bodo.user.id] },
+    })
+  ).json();
+  const ids: string[] = [];
+  for (let i = 1; i <= 4; i += 1) {
+    const id = await hochladen(http, anna, `r${i}.png`);
+    const r = await http.post(`${API}/conversations/${chat.id}/messages`, {
+      headers: kopf(anna),
+      data: { type: 'image', attachmentIds: [id] },
+    });
+    ids.push((await r.json()).id);
+  }
+  // Bodo reagiert auf das ZWEITE und das DRITTE Bild, nicht auf das erste.
+  for (const [nr, emoji] of [
+    [1, '❤️'],
+    [2, '👍'],
+  ] as const) {
+    const r = await http.put(`${API}/messages/${ids[nr]}/reactions`, {
+      headers: kopf(bodo),
+      data: { emoji },
+    });
+    expect(r.ok()).toBeTruthy();
+  }
+  const text = await http.post(`${API}/conversations/${chat.id}/messages`, {
+    headers: kopf(bodo),
+    data: { type: 'text', body: 'Lang drücken hier' },
+  });
+  const textId = (await text.json()).id as string;
+
+  const seite = await seiteFuer(browser, anna, wurzel);
+  await seite.goto(`${wurzel}/chats/${chat.id}`);
+  await expect(seite.locator('[data-album="4"]')).toBeVisible({ timeout: 15_000 });
+  const albumZeile = seite.locator(`[data-message-id="${ids[0]}"]`);
+  await expect(albumZeile.getByRole('button', { name: 'Mit ❤️ reagieren (1)' })).toBeVisible();
+  await expect(albumZeile.getByRole('button', { name: 'Mit 👍 reagieren (1)' })).toBeVisible();
+
+  // Langes Drücken mit dem Finger: Zeiger runter, warten, hoch – und dann der
+  // Klick, den der Browser beim Loslassen nachschiebt.
+  await seite.getByText('Lang drücken hier').evaluate(async (el) => {
+    const opts = { bubbles: true, pointerType: 'touch', isPrimary: true, button: 0, pointerId: 7 };
+    const r = el.getBoundingClientRect();
+    const lage = { clientX: r.left + 5, clientY: r.top + 5 };
+    el.dispatchEvent(new PointerEvent('pointerdown', { ...opts, ...lage }));
+    await new Promise((fertig) => setTimeout(fertig, 700));
+    el.dispatchEvent(new PointerEvent('pointerup', { ...opts, ...lage }));
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, ...lage }));
+  });
+  await expect(seite.getByText('1 ausgewählt')).toBeVisible({ timeout: 5_000 });
+  await seite.waitForTimeout(300);
+  await expect(seite.getByText('1 ausgewählt')).toBeVisible();
+  await expect(seite.locator(`[data-message-id="${textId}"] .msg-auswahl`)).toBeChecked();
+  // Ein echter Tipp danach wählt wieder ab.
+  await seite.locator(`[data-message-id="${textId}"] .msg-auswahl`).click();
+  await expect(seite.getByText('1 ausgewählt')).toHaveCount(0);
+});

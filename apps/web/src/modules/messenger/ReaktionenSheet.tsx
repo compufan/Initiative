@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ConversationDto } from '@initiative/shared';
 import { Sheet } from '../../components/Sheet.js';
 import { useChat, type ChatMessage } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { senderName } from './helpers.js';
+import { albumReaktionen } from '../media/album.js';
 
 /**
  * „Wer hat reagiert“ – mit Filter je Emoji. Die eigene Reaktion lässt sich
@@ -38,11 +39,19 @@ function Liste({
   const myId = useMyId();
   // Die Reaktionen live aus dem Speicher, nicht vom Öffnen: Entfernt man die
   // eigene, verschwindet sie hier sofort.
-  const reaktionen = useChat(
-    (state) =>
-      state.messages[message.conversationId]?.find((item) => item.id === message.id)?.reactions ??
-      message.reactions,
-  );
+  // Ein Album fasst mehrere Nachrichten zusammen – die Reaktionen aller zählen.
+  const liste = useChat((state) => state.messages[message.conversationId]);
+  const albumIds = message.metadata?.albumIds;
+  const { reaktionen, meine } = useMemo(() => {
+    const ids = albumIds ?? [message.id];
+    const glieder = ids.map(
+      (id) =>
+        liste?.find((item) => item.id === id) ??
+        (id === message.id ? message : { id, reactions: [] }),
+    );
+    const zusammen = albumReaktionen(glieder, myId);
+    return { reaktionen: zusammen.reactions, meine: zusammen.meine };
+  }, [liste, albumIds, message, myId]);
   const [filter, setFilter] = useState<string | null>(null);
   const gesamt = reaktionen.reduce((summe, r) => summe + r.userIds.length, 0);
   const zeilen = reaktionen
@@ -51,7 +60,9 @@ function Liste({
 
   async function entfernen(emoji: string) {
     try {
-      await useChat.getState().toggleReaction(message, emoji, true);
+      for (const id of meine[emoji] ?? [message.id]) {
+        await useChat.getState().toggleReaction({ ...message, id }, emoji, true);
+      }
       if (reaktionen.reduce((s, r) => s + r.userIds.length, 0) <= 1) onClose();
     } catch {
       toast('Reaktion konnte nicht entfernt werden', 'error');

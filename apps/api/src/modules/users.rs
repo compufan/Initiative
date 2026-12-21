@@ -682,6 +682,9 @@ fn privatsphaere_pruefen(privat: &Value) -> AppResult<()> {
                 .as_str()
                 .is_some_and(|w| ["alle", "kontakte", "niemand"].contains(&w)),
             "readReceipts" | "typing" => wert.is_boolean(),
+            "bilderInSammlungen" => wert
+                .as_str()
+                .is_some_and(|w| ["nurIch", "ohneErweitern", "frei"].contains(&w)),
             _ => false,
         };
         if !gueltig {

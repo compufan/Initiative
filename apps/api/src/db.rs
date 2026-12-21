@@ -398,6 +398,9 @@ pub struct CollectionItemRow {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub deleted_at: Option<DateTime<Utc>>,
+    /// Gilt für alle in der Sammlung (Migration 0068), sonst nur für die beim
+    /// Ablegen festgehaltenen Personen.
+    pub freigegeben: bool,
 }
 
 /// Ein ausdrücklich vergebenes Recht an einer Sammlung oder einer Datei.

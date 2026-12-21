@@ -999,6 +999,16 @@ async fn full_api_scenario() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(bobs_sicht["myLevel"], "edit");
 
+    // Fremde Bilder legt Bob nur ab, wenn Alice es erlaubt (Vorgabe „Nur ich“).
+    let (status, _) = app
+        .call(
+            "PATCH",
+            "/api/v1/users/me",
+            Some(&alice_token),
+            Some(json!({ "settings": { "privacy": { "bilderInSammlungen": "ohneErweitern" } } })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
     let (status, eintrag) = app
         .call(
             "POST",

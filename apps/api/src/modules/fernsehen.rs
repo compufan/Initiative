@@ -1065,6 +1065,14 @@ async fn stuecke_sammeln(
             if !zeigbar(anhang) {
                 continue;
             }
+            // Nicht freigegebene Einträge gelten nicht für jeden in der Sammlung.
+            if !zeile.freigegeben
+                && anhang.besitzer_id != Some(user_id)
+                && !crate::services::attachments::darf_anhang_sehen(&state.pool, anhang.id, user_id)
+                    .await?
+            {
+                continue;
+            }
             raus.push(Stueck::aus(anhang));
             if raus.len() >= STUECKE_MAX {
                 break;

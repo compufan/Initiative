@@ -1,6 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import {
+  BILDER_IN_SAMMLUNGEN,
   DEFAULT_PRIVACY,
+  type BilderInSammlungen,
   SICHTBARKEITEN,
   type PrivacySettings,
   type Sichtbarkeit,
@@ -18,6 +20,24 @@ const SICHT_TEXT: Record<Sichtbarkeit, string> = {
   alle: 'Alle',
   kontakte: 'Kontakte',
   niemand: 'Niemand',
+};
+
+const SAMMEL_TEXT: Record<BilderInSammlungen, { titel: string; hinweis: string }> = {
+  nurIch: {
+    titel: 'Nur ich',
+    hinweis:
+      'Nur du legst deine Bilder und Videos in Sammlungen. Wer eine solche Sammlung sieht – auch wenn sie später weiteren Personen oder Chats geöffnet wird –, sieht sie. Was andere schon abgelegt haben, bleibt für die, die es dort bereits sehen konnten.',
+  },
+  ohneErweitern: {
+    titel: 'Andere, ohne den Kreis zu erweitern',
+    hinweis:
+      'Andere dürfen deine Bilder ablegen, wenn jede Person in der Sammlung sie ohnehin schon sehen darf. Wer die Sammlung später bekommt, sieht diese Einträge erst, wenn du sie freigibst („Für alle in dieser Sammlung freigeben“).',
+  },
+  frei: {
+    titel: 'Frei für alle',
+    hinweis:
+      'Wer deine Bilder sehen darf, darf sie in jede Sammlung legen – und jeder mit Zugriff auf die Sammlung sieht sie dann, auch später Hinzugekommene. Gilt auch für Einträge, die andere früher abgelegt haben.',
+  },
 };
 
 /** Die Privatsphäre mit Voreinstellungen für Konten, die nie etwas gewählt haben. */
@@ -175,6 +195,11 @@ export function PrivatsphaereCard() {
         busy={busy}
         onChange={(an) => void speichern({ readReceipts: an })}
       />
+      <SammelWahl
+        wert={p.bilderInSammlungen ?? 'nurIch'}
+        busy={busy}
+        onChange={(wert) => void speichern({ bilderInSammlungen: wert })}
+      />
       <Toggle
         label="Link-Vorschauen erzeugen"
         description="Aus: Für deine Links holt niemand Titel oder Bild. An: Unser Server (nicht dein Gerät) ruft die Seite ab, sobald du einen Link schreibst – die Seite sieht nur den Server, die Empfänger laden nichts von ihr."
@@ -233,5 +258,41 @@ export function PrivatsphaereCard() {
         </ul>
       )}
     </section>
+  );
+}
+
+/** „Meine Bilder in Sammlungen“: wer meine Bilder ablegen darf (Server: `zugriff::SammelModus`). */
+function SammelWahl({
+  wert,
+  busy,
+  onChange,
+}: {
+  wert: BilderInSammlungen;
+  busy: boolean;
+  onChange: (wert: BilderInSammlungen) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="stack" style={{ gap: 'var(--space-2)' }}>
+      <span id={id} className="prf-toggle-label">
+        Meine Bilder in Sammlungen
+      </span>
+      <div className="msg-chip-row" role="radiogroup" aria-labelledby={id}>
+        {BILDER_IN_SAMMLUNGEN.map((stufe) => (
+          <button
+            key={stufe}
+            type="button"
+            role="radio"
+            aria-checked={wert === stufe}
+            className={`btn btn-sm ${wert === stufe ? 'btn-primary' : ''}`}
+            disabled={busy}
+            onClick={() => onChange(stufe)}
+          >
+            {SAMMEL_TEXT[stufe].titel}
+          </button>
+        ))}
+      </div>
+      <span className="prf-toggle-desc">{SAMMEL_TEXT[wert].hinweis}</span>
+    </div>
   );
 }

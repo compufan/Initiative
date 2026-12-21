@@ -618,6 +618,11 @@ pub struct CollectionItemDto {
     pub sort_key: i32,
     pub my_level: String,
     pub attachment: AttachmentDto,
+    /// Gilt der Eintrag für alle in der Sammlung? Sonst kann der Besitzer des
+    /// Bildes ihn freigeben.
+    pub freigegeben: bool,
+    /// Wem das Bild gehört – nur er kann einen Eintrag freigeben.
+    pub besitzer_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

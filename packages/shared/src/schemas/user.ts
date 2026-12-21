@@ -154,7 +154,16 @@ export interface PrivacySettings {
   spitzname?: Sichtbarkeit;
   /** Wer den Geburtstag sieht (Standard: Kontakte). Das Jahr wird nie gespeichert. */
   geburtstag?: Sichtbarkeit;
+  /**
+   * Wer meine Bilder/Videos in Sammlungen legen darf (Standard: nur ich).
+   * `ohneErweitern`: andere, solange niemand Neues Zugriff bekommt;
+   * `frei`: jeder mit Zugriff, und die Sammlung erweitert den Kreis.
+   */
+  bilderInSammlungen?: BilderInSammlungen;
 }
+
+export const BILDER_IN_SAMMLUNGEN = ['nurIch', 'ohneErweitern', 'frei'] as const;
+export type BilderInSammlungen = (typeof BILDER_IN_SAMMLUNGEN)[number];
 
 export const DEFAULT_PRIVACY: PrivacySettings = {
   lastSeen: 'alle',
@@ -164,6 +173,7 @@ export const DEFAULT_PRIVACY: PrivacySettings = {
   bio: 'alle',
   spitzname: 'alle',
   geburtstag: 'kontakte',
+  bilderInSammlungen: 'nurIch',
 };
 
 export const privacySettingsSchema = z
@@ -175,6 +185,7 @@ export const privacySettingsSchema = z
     bio: z.enum(SICHTBARKEITEN),
     spitzname: z.enum(SICHTBARKEITEN),
     geburtstag: z.enum(SICHTBARKEITEN),
+    bilderInSammlungen: z.enum(BILDER_IN_SAMMLUNGEN),
   })
   .partial();
 

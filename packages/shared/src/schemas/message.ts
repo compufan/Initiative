@@ -23,6 +23,8 @@ export interface MessageMetadata {
    */
   albumIds?: string[];
   albumNachrichten?: Record<string, string>;
+  /** Nur in der Anzeige: an welchen Album-Nachrichten die eigene Reaktion je Emoji hängt. */
+  albumMeine?: Record<string, string[]>;
   stickerId?: string;
   pollId?: string;
   eventId?: string;
@@ -213,11 +215,15 @@ export function giphyMedienUrl(url: string): boolean {
   if (adresse.protocol !== 'https:' || adresse.username || adresse.password || adresse.port) {
     return false;
   }
-  if (/^media\d?\.giphy\.com$/.test(adresse.hostname)) return adresse.pathname.startsWith('/media/');
+  if (/^media\d?\.giphy\.com$/.test(adresse.hostname))
+    return adresse.pathname.startsWith('/media/');
   return adresse.hostname === 'i.giphy.com' && adresse.pathname.length > 1;
 }
 
-const giphyUrl = z.string().max(1024).refine(giphyMedienUrl, 'GIF-Adressen müssen auf GIPHY liegen');
+const giphyUrl = z
+  .string()
+  .max(1024)
+  .refine(giphyMedienUrl, 'GIF-Adressen müssen auf GIPHY liegen');
 
 export const gifAngabenSchema: z.ZodType<GifAngaben> = z
   .object({
@@ -240,7 +246,12 @@ export const messageMetadataSchema: z.ZodType<MessageMetadata> = z.object({
     .object({
       nummer: z.number().int().min(1).max(100),
       art: z.literal('vorab').optional(),
-      minuten: z.number().int().min(1).max(60 * 24 * 14).optional(),
+      minuten: z
+        .number()
+        .int()
+        .min(1)
+        .max(60 * 24 * 14)
+        .optional(),
     })
     .optional(),
   gameSessionId: z.string().uuid().optional(),
@@ -269,7 +280,14 @@ export const messageMetadataSchema: z.ZodType<MessageMetadata> = z.object({
  */
 export type ClientMessageMetadata = Pick<
   MessageMetadata,
-  'stickerId' | 'forwardedFrom' | 'module' | 'mentions' | 'mentionsAlle' | 'einmalAnsehen' | 'kontakt' | 'gif'
+  | 'stickerId'
+  | 'forwardedFrom'
+  | 'module'
+  | 'mentions'
+  | 'mentionsAlle'
+  | 'einmalAnsehen'
+  | 'kontakt'
+  | 'gif'
 > & {
   linkVorschau?: Omit<LinkVorschau, 'bildUrl'>;
   standort?: Standort;

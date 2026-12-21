@@ -1,4 +1,10 @@
-import { memo, useState, type ComponentType, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  memo,
+  useRef,
+  useState,
+  type ComponentType,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import {
   hakenText,
   messagePreview,
@@ -84,7 +90,20 @@ function MessageBubbleInnen({
    * erreichbar – auch mit der Tastatur. Lokale (noch nicht gesendete)
    * Nachrichten lassen sich nicht auswählen; für sie gibt es das Menü.
    */
+  /*
+   * Der Klick nach dem langen Drücken.
+   *
+   * Auf dem Finger feuert der Browser beim Loslassen noch ein `click`. Hatte
+   * das lange Drücken eben die Auswahl begonnen, traf dieser Klick die Zeile
+   * schon im Auswahlmodus und wählte die Nachricht sofort wieder ab. Gesperrt
+   * wird nur, wenn ein Zeiger unten war (nicht für die Kontextmenü-Taste), und
+   * die Sperre wird vom nächsten Klick VERBRAUCHT oder beim nächsten Druck
+   * zurückgesetzt – sie kann keinen späteren echten Tipp fressen.
+   */
+  const zeigerUnten = useRef(false);
+  const klickSperre = useRef(false);
   const longPress = useLongPress(() => {
+    if (zeigerUnten.current) klickSperre.current = true;
     if (onAuswahl && !istLokal) onAuswahl(message);
     else onOpenActions(message);
   });
@@ -124,6 +143,14 @@ function MessageBubbleInnen({
 
   async function toggleReaction(emoji: string, mine: boolean) {
     try {
+      // Album: Die eigene Reaktion kann an einer späteren Nachricht hängen.
+      const quellen = mine ? message.metadata?.albumMeine?.[emoji] : undefined;
+      if (quellen?.length) {
+        for (const id of quellen) {
+          await useChat.getState().toggleReaction({ ...message, id }, emoji, true);
+        }
+        return;
+      }
       await useChat.getState().toggleReaction(message, emoji, mine);
     } catch {
       toast('Reaktion konnte nicht gespeichert werden', 'error');
@@ -137,6 +164,8 @@ function MessageBubbleInnen({
   const gesten = {
     ...longPress,
     onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+      zeigerUnten.current = true;
+      klickSperre.current = false;
       longPress.onPointerDown(event);
       wischen.onPointerDown(event);
     },
@@ -145,10 +174,12 @@ function MessageBubbleInnen({
       wischen.onPointerMove(event);
     },
     onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+      zeigerUnten.current = false;
       longPress.onPointerUp();
       wischen.onPointerUp(event);
     },
     onPointerCancel(event: ReactPointerEvent<HTMLDivElement>) {
+      zeigerUnten.current = false;
       longPress.onPointerCancel();
       wischen.onPointerCancel(event);
     },
@@ -159,15 +190,19 @@ function MessageBubbleInnen({
       className={`msg-row ${isMine ? 'msg-row-mine' : 'msg-row-theirs'}${showAvatar ? ' msg-row-start' : ''}${auswahl ? ' msg-row-ausgewaehlt' : ''}`}
       data-message-id={message.id}
       // In der Auswahl schaltet ein Tipp irgendwo auf die Zeile um.
-      onClickCapture={
-        imAuswahlModus && onAuswahl && !istLokal
-          ? (event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              onAuswahl(message);
-            }
-          : undefined
-      }
+      onClickCapture={(event) => {
+        if (klickSperre.current) {
+          klickSperre.current = false;
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        if (imAuswahlModus && onAuswahl && !istLokal) {
+          event.preventDefault();
+          event.stopPropagation();
+          onAuswahl(message);
+        }
+      }}
     >
       {imAuswahlModus && !istLokal && (
         <input

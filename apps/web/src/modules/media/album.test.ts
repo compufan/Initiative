@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { albenBilden, rasterKacheln } from './album.js';
+import { albenBilden, albumReaktionen, rasterKacheln } from './album.js';
 
 const bild = (id: string) => ({ id, kind: 'image' as const });
 function n(id: string, sekunde: number, extra: Record<string, unknown> = {}) {
@@ -53,5 +53,29 @@ describe('rasterKacheln', () => {
   it('zeigt vier Kacheln und „+N“', () => {
     expect(rasterKacheln([1, 2, 3, 4, 5, 6, 7])).toEqual({ kacheln: [1, 2, 3, 4], mehr: 4 });
     expect(rasterKacheln([1, 2, 3])).toEqual({ kacheln: [1, 2, 3], mehr: 0 });
+  });
+});
+
+describe('albumReaktionen', () => {
+  it('zählt die Reaktionen aller Nachrichten, jede Person je Emoji einmal', () => {
+    const { reactions, meine } = albumReaktionen(
+      [
+        { id: 'm1', reactions: [] },
+        { id: 'm2', reactions: [{ emoji: '❤️', userIds: ['bodo', 'ich'] }] },
+        {
+          id: 'm3',
+          reactions: [
+            { emoji: '❤️', userIds: ['bodo'] },
+            { emoji: '👍', userIds: ['cleo'] },
+          ],
+        },
+      ],
+      'ich',
+    );
+    expect(reactions).toEqual([
+      { emoji: '❤️', userIds: ['bodo', 'ich'] },
+      { emoji: '👍', userIds: ['cleo'] },
+    ]);
+    expect(meine).toEqual({ '❤️': ['m2'] });
   });
 });

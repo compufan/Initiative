@@ -208,6 +208,79 @@ pub async fn sammlung_erweitert(
     .await?)
 }
 
+/**
+ * Wer darf meine Bilder in Sammlungen legen? `settings.privacy.bilderInSammlungen`
+ * des BESITZERS (Migration 0068 erklärt die Folgen für den Zugriff).
+ */
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SammelModus {
+    /// Nur der Besitzer selbst (Vorgabe).
+    NurIch,
+    /// Andere, solange die Sammlung den Kreis nicht erweitert; später
+    /// Hinzugekommene sehen solche Einträge erst nach Freigabe.
+    OhneErweitern,
+    /// Jeder mit Zugriff, und die Sammlung erweitert den Kreis.
+    Frei,
+}
+
+pub async fn sammel_modus(pool: &PgPool, besitzer: Option<Uuid>) -> AppResult<SammelModus> {
+    let Some(besitzer) = besitzer else {
+        // Konto gelöscht: niemand kann mehr erweitern, ablegen ohne zu
+        // erweitern bleibt möglich – wie vor der Einstellung.
+        return Ok(SammelModus::OhneErweitern);
+    };
+    let wert: Option<String> = sqlx::query_scalar(
+        "select settings -> 'privacy' ->> 'bilderInSammlungen' from users where id = $1",
+    )
+    .bind(besitzer)
+    .fetch_optional(pool)
+    .await?
+    .flatten();
+    Ok(match wert.as_deref() {
+        Some("frei") => SammelModus::Frei,
+        Some("ohneErweitern") => SammelModus::OhneErweitern,
+        _ => SammelModus::NurIch,
+    })
+}
+
+/**
+ * Wer sieht die Sammlung und darf das Bild heute schon sehen? Das ist der
+ * Kreis, für den ein nicht freigegebener Eintrag gilt (`collection_item_zugang`).
+ * VOR dem Ändern des Eintrags rechnen: beim Verschieben zählt der alte Stand.
+ */
+pub async fn heutiger_kreis(
+    pool: &PgPool,
+    attachment_id: Uuid,
+    collection_id: Uuid,
+) -> AppResult<Vec<Uuid>> {
+    Ok(
+        sqlx::query_scalar("select p from wer_sieht_sammlung($2) p where darf_anhang_sehen($1, p)")
+            .bind(attachment_id)
+            .bind(collection_id)
+            .fetch_all(pool)
+            .await?,
+    )
+}
+
+/// Hält den Kreis eines nicht freigegebenen Eintrags fest (ersetzt den alten).
+pub async fn kreis_festhalten(pool: &PgPool, item_id: Uuid, personen: &[Uuid]) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("delete from collection_item_zugang where item_id = $1")
+        .bind(item_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "insert into collection_item_zugang (item_id, user_id)
+         select $1, unnest($2::uuid[]) on conflict do nothing",
+    )
+    .bind(item_id)
+    .bind(personen)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Eine Person im Kreis derer, die etwas sehen dürfen.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -299,7 +372,7 @@ select person, art, bezug from (
   select p, 'sammlung', i.collection_id, 7
     from familie f join collection_items i on i.attachment_id = f.id,
          lateral wer_sieht_sammlung(i.collection_id) as p
-   where i.deleted_at is null
+   where i.deleted_at is null and sammlungseintrag_offen(i.id, p)
   union all
   select g.user_id, 'einzelrecht', null::uuid, 8
     from familie f join collection_items i on i.attachment_id = f.id

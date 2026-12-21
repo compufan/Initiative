@@ -68,7 +68,9 @@ pub fn merge_settings(stored: &Value) -> Value {
             "typing": true,
             "bio": "alle",
             "spitzname": "alle",
-            "geburtstag": "kontakte"
+            "geburtstag": "kontakte",
+            // Wer meine Bilder in Sammlungen legen darf (services::zugriff::SammelModus).
+            "bilderInSammlungen": "nurIch"
         }
     });
     let mut merged = defaults;

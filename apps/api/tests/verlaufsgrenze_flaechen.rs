@@ -661,6 +661,16 @@ async fn eine_datei_aus_einer_alten_nachricht_bleibt_draussen() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 
     // Bodo, der dabei war, legt sie sehr wohl ab.
+    // (sofern Anna anderen das Ablegen erlaubt – Vorgabe ist „Nur ich“)
+    let (status, _) = probe
+        .call(
+            "PATCH",
+            "/api/v1/users/me",
+            Some(&anna),
+            Some(json!({ "settings": { "privacy": { "bilderInSammlungen": "ohneErweitern" } } })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
     let (status, seine) = probe
         .call(
             "POST",

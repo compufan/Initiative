@@ -42,6 +42,10 @@ pub fn router() -> Router<AppState> {
             "/collections/{id}/items/{item_id}",
             axum::routing::patch(update_item).delete(remove_item),
         )
+        .route(
+            "/collections/{id}/items/{item_id}/freigeben",
+            axum::routing::post(freigeben),
+        )
         .route("/collections/{id}/grants", get(grants).post(grant))
         .route("/collections/{id}/grants/{grant_id}", delete(revoke))
         .route("/collections/items/{item_id}/grants", post(grant_item))
@@ -430,6 +434,10 @@ async fn items(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<ListResult<CollectionItemDto>>> {
     let level = require_collection(&state.pool, id, user.id(), Level::View).await?;
+    let name: String = sqlx::query_scalar("select name from collections where id = $1")
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
 
     let rows = sqlx::query_as::<_, CollectionItemRow>(
         "select * from collection_items
@@ -462,6 +470,19 @@ async fn items(
         } else {
             level
         };
+        let mut dto = to_attachment_dto(attachment, &state.config);
+        // Ein nicht freigegebener Eintrag gilt nicht für jeden in der Sammlung.
+        if !item.freigegeben
+            && attachment.besitzer_id != Some(user.id())
+            && !crate::services::attachments::darf_anhang_sehen(
+                &state.pool,
+                attachment.id,
+                user.id(),
+            )
+            .await?
+        {
+            crate::services::attachments::schwaerzen(&mut dto, Some(name.clone()));
+        }
         items.push(CollectionItemDto {
             id: item.id,
             collection_id: item.collection_id,
@@ -471,7 +492,9 @@ async fn items(
             message_id: item.message_id,
             sort_key: item.sort_key,
             my_level: my_level.as_str().to_string(),
-            attachment: to_attachment_dto(attachment, &state.config),
+            attachment: dto,
+            freigegeben: item.freigegeben,
+            besitzer_id: attachment.besitzer_id,
             created_at: item.created_at,
             updated_at: item.updated_at,
         });
@@ -533,7 +556,13 @@ async fn add_item(
         Some(wurzel) => wurzel,
         None => attachment,
     };
-    nur_besitzer_erweitert(&state, attachment.id, id, user.id()).await?;
+    let freigegeben = ablage_pruefen(&state, attachment.id, id, user.id()).await?;
+    // Nicht freigegeben: gilt nur für die, die das Bild heute schon sehen.
+    let kreis = if freigegeben {
+        Vec::new()
+    } else {
+        crate::services::zugriff::heutiger_kreis(&state.pool, attachment.id, id).await?
+    };
 
     let next_sort: i32 = sqlx::query_scalar(
         "select coalesce(max(sort_key), 0) + 1 from collection_items where collection_id = $1",
@@ -547,10 +576,12 @@ async fn add_item(
     // die vorhandene Zeile wird wiederbelebt statt eine zweite anzulegen.
     let item = sqlx::query_as::<_, CollectionItemRow>(
         "insert into collection_items
-           (id, collection_id, attachment_id, added_by, title, note, message_id, sort_key)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)
+           (id, collection_id, attachment_id, added_by, title, note, message_id, sort_key,
+            freigegeben)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          on conflict (collection_id, attachment_id) where deleted_at is null
          do update set deleted_at = null,
+                       freigegeben = collection_items.freigegeben or excluded.freigegeben,
                        title      = coalesce(excluded.title, collection_items.title),
                        note       = coalesce(excluded.note, collection_items.note),
                        updated_at = now()
@@ -564,8 +595,20 @@ async fn add_item(
     .bind(clean(input.note))
     .bind(input.message_id)
     .bind(next_sort)
+    .bind(freigegeben)
     .fetch_one(&state.pool)
     .await?;
+    if !item.freigegeben {
+        // Ergänzen, nicht ersetzen: Ein schon liegender Eintrag behält seinen Kreis.
+        sqlx::query(
+            "insert into collection_item_zugang (item_id, user_id)
+             select $1, unnest($2::uuid[]) on conflict do nothing",
+        )
+        .bind(item.id)
+        .bind(&kreis)
+        .execute(&state.pool)
+        .await?;
+    }
 
     Ok((
         StatusCode::CREATED,
@@ -580,6 +623,8 @@ async fn add_item(
             // Wer sie hinzugefuegt hat, darf sie auch wieder entfernen.
             my_level: Level::Own.as_str().to_string(),
             attachment: to_attachment_dto(&attachment, &state.config),
+            freigegeben: item.freigegeben,
+            besitzer_id: attachment.besitzer_id,
             created_at: item.created_at,
             updated_at: item.updated_at,
         }),
@@ -590,28 +635,77 @@ async fn add_item(
 pub const NUR_BESITZER_ERWEITERT: &str =
     "Nur die Person, die das Bild hochgeladen hat, kann den Zugriff erweitern.";
 
+/// Satz, wenn der Besitzer das Ablegen seiner Bilder sich selbst vorbehält.
+pub const NUR_BESITZER_LEGT_AB: &str =
+    "Nur die Person, die das Bild hochgeladen hat, kann es in Sammlungen legen.";
+
 /**
- * Ablegen in `collection_id` – erweitert das den Kreis?
+ * Darf `user_id` das Bild in `collection_id` legen – und gilt der Eintrag dann
+ * für alle in der Sammlung (`true`) oder nur für die, die es heute schon sehen?
  *
- * Wer eine Sammlung sieht, sieht ALLE Bilder darin. Ein fremdes Bild darf
- * deshalb nur hinein, wenn jede Person mit Zugriff auf die Sammlung es schon
- * heute sehen darf. Der Besitzer darf immer – dann wächst der Kreis eben.
+ * Es entscheidet die Einstellung des BESITZERS („Meine Bilder in Sammlungen“):
+ * Der Besitzer selbst darf immer, und sein Eintrag erweitert den Kreis.
+ * - `NurIch`: sonst niemand.
+ * - `OhneErweitern`: nur wenn jede Person mit Zugriff auf die Sammlung das Bild
+ *   schon heute sehen darf; wer später dazukommt, sieht es erst nach Freigabe.
+ * - `Frei`: jeder, und die Sammlung erweitert den Kreis.
  */
-async fn nur_besitzer_erweitert(
+async fn ablage_pruefen(
     state: &AppState,
     attachment_id: Uuid,
     collection_id: Uuid,
     user_id: Uuid,
-) -> AppResult<()> {
-    if crate::services::zugriff::besitzer(&state.pool, attachment_id).await? == Some(user_id) {
-        return Ok(());
+) -> AppResult<bool> {
+    use crate::services::zugriff::{self, SammelModus};
+    let besitzer = zugriff::besitzer(&state.pool, attachment_id).await?;
+    if besitzer == Some(user_id) {
+        return Ok(true);
     }
-    if crate::services::zugriff::sammlung_erweitert(&state.pool, attachment_id, collection_id)
-        .await?
-    {
+    match zugriff::sammel_modus(&state.pool, besitzer).await? {
+        SammelModus::NurIch => Err(AppError::forbidden(NUR_BESITZER_LEGT_AB)),
+        SammelModus::Frei => Ok(true),
+        SammelModus::OhneErweitern => {
+            if zugriff::sammlung_erweitert(&state.pool, attachment_id, collection_id).await? {
+                return Err(AppError::forbidden(NUR_BESITZER_ERWEITERT));
+            }
+            Ok(false)
+        }
+    }
+}
+
+/**
+ * „Für alle in dieser Sammlung freigeben“: Nur der Besitzer des Bildes.
+ */
+async fn freigeben(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((id, item_id)): Path<(Uuid, Uuid)>,
+) -> AppResult<Json<serde_json::Value>> {
+    // Keine Sammlungsprüfung: Es ist das eigene Bild, und Freigeben erweitert
+    // nur dessen Kreis – auch in einer Sammlung, die der Besitzer nicht sieht.
+    let besitzer: Option<Option<Uuid>> = sqlx::query_scalar(
+        "select a.besitzer_id from collection_items i join attachments a on a.id = i.attachment_id
+          where i.id = $1 and i.collection_id = $2 and i.deleted_at is null",
+    )
+    .bind(item_id)
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some(besitzer) = besitzer else {
+        return Err(AppError::not_found("Eintrag nicht gefunden"));
+    };
+    if besitzer != Some(user.id()) {
         return Err(AppError::forbidden(NUR_BESITZER_ERWEITERT));
     }
-    Ok(())
+    sqlx::query("update collection_items set freigegeben = true, updated_at = now() where id = $1")
+        .bind(item_id)
+        .execute(&state.pool)
+        .await?;
+    sqlx::query("delete from collection_item_zugang where item_id = $1")
+        .bind(item_id)
+        .execute(&state.pool)
+        .await?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 /**
@@ -768,7 +862,20 @@ async fn update_item(
                     .bind(item_id)
                     .fetch_one(&state.pool)
                     .await?;
-            nur_besitzer_erweitert(&state, anhang, ziel, user.id()).await?;
+            let freigegeben = ablage_pruefen(&state, anhang, ziel, user.id()).await?;
+            // Freigabe gilt je Sammlung: am neuen Ort neu bestimmt, der Kreis
+            // aus dem alten Stand (vor dem Verschieben) gerechnet.
+            let kreis = if freigegeben {
+                Vec::new()
+            } else {
+                crate::services::zugriff::heutiger_kreis(&state.pool, anhang, ziel).await?
+            };
+            sqlx::query("update collection_items set freigegeben = $2 where id = $1")
+                .bind(item_id)
+                .bind(freigegeben)
+                .execute(&state.pool)
+                .await?;
+            crate::services::zugriff::kreis_festhalten(&state.pool, item_id, &kreis).await?;
         }
     }
 

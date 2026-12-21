@@ -462,7 +462,9 @@ async fn zugriff_je_bild_besitzer_verweis_sammlung() {
         .to_string()
         .contains("Nur die Person, die das Bild hochgeladen hat"));
     assert!(!probe.sieht(&dora, &b2).await);
-    // Ohne Erweiterung (nur Bodo selbst) geht es.
+    // Ohne Erweiterung (nur Bodo selbst) geht es – sobald Anna anderen das
+    // Ablegen erlaubt (Vorgabe „Nur ich“).
+    probe.modus(&anna, "ohneErweitern").await;
     let bodos_privat = probe.sammlung(&bodo, "Bodo privat").await;
     assert_eq!(
         probe.ablegen(&bodo, &bodos_privat, &b2).await.0,
@@ -525,6 +527,159 @@ async fn zugriff_je_bild_besitzer_verweis_sammlung() {
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(probe.sieht(&cleo, &b3).await);
+}
+
+impl Probe {
+    async fn modus(&self, token: &str, modus: &str) {
+        let (status, antwort) = self
+            .call(
+                "PATCH",
+                "/api/v1/users/me",
+                Some(token),
+                Some(json!({ "settings": { "privacy": { "bilderInSammlungen": modus } } })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{antwort}");
+    }
+
+    /// Sieht `token` Datei UND Vorschau?
+    async fn sieht_ganz(&self, token: &str, anhang: &str) -> bool {
+        self.sieht(token, anhang).await
+            && self
+                .status(&format!("/api/v1/media/{anhang}/miniatur"), token, vec![])
+                .await
+                .is_success()
+    }
+
+    async fn eintraege(&self, token: &str, sammlung: &str) -> Vec<Value> {
+        let (status, liste) = self
+            .call(
+                "GET",
+                &format!("/api/v1/collections/{sammlung}/items"),
+                Some(token),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{liste}");
+        liste["items"].as_array().unwrap().clone()
+    }
+}
+
+/// „Meine Bilder in Sammlungen“: Nur ich / ohne Erweitern / frei.
+#[tokio::test(flavor = "multi_thread")]
+async fn sammel_modus_des_besitzers() {
+    let Some(probe) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL fehlt – übersprungen");
+        return;
+    };
+    let n = kurz();
+    let (anna, _, _) = probe.konto(&format!("manna{n}")).await;
+    let (bodo, bodo_id, _) = probe.konto(&format!("mbodo{n}")).await;
+    let (cleo, cleo_id, _) = probe.konto(&format!("mcleo{n}")).await;
+    let (dora, dora_id, _) = probe.konto(&format!("mdora{n}")).await;
+
+    // Anna zeigt Bodo und Cleo ihr Bild über einen Chat.
+    let chat = probe.chat(&anna, "Drei", &[&bodo_id, &cleo_id]).await;
+    let bild = probe.hochladen(&anna).await;
+    let (_, im_chat) = probe.teilen(&anna, &chat, &bild).await;
+    assert!(probe.sieht(&bodo, &im_chat).await);
+
+    // ---- A (Vorgabe): Nur Anna legt ab --------------------------------------
+    let bodos = probe.sammlung(&bodo, "Bodos").await;
+    probe.freigeben(&bodo, &bodos, &cleo_id).await;
+    let (status, antwort) = probe.ablegen(&bodo, &bodos, &im_chat).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{antwort}");
+    assert!(antwort.to_string().contains("in Sammlungen legen"));
+
+    // ---- B: ablegen ohne Erweitern, später Hinzugekommene sehen nichts ----
+    probe.modus(&anna, "ohneErweitern").await;
+    let (status, eintrag) = probe.ablegen(&bodo, &bodos, &im_chat).await;
+    assert_eq!(status, StatusCode::CREATED, "{eintrag}");
+    assert_eq!(eintrag["freigegeben"], false);
+    let eintrag_id = eintrag["id"].as_str().unwrap().to_string();
+    assert!(probe.sieht_ganz(&cleo, &bild).await);
+    probe.freigeben(&bodo, &bodos, &dora_id).await;
+    assert!(
+        !probe.sieht_ganz(&dora, &bild).await,
+        "später Hinzugekommene sieht den Eintrag eines anderen nicht"
+    );
+    assert!(!probe.sieht(&dora, &im_chat).await);
+    let liste = probe.eintraege(&dora, &bodos).await;
+    assert_eq!(liste[0]["attachment"]["freigabeFehlt"], true, "Platzhalter");
+    assert_eq!(liste[0]["attachment"]["sammlungName"], "Bodos");
+    // Erweitern geht in B weiterhin nicht.
+    let (status, _) = probe.ablegen(&bodo, &bodos, &bild).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "Dora sähe es dadurch");
+    let neue = probe.sammlung(&bodo, "Neu").await;
+    probe.freigeben(&bodo, &neue, &dora_id).await;
+    assert_eq!(
+        probe.ablegen(&bodo, &neue, &im_chat).await.0,
+        StatusCode::FORBIDDEN
+    );
+    // Nur Anna gibt frei.
+    let freigabe = format!("/api/v1/collections/{bodos}/items/{eintrag_id}/freigeben");
+    assert_eq!(
+        probe.call("POST", &freigabe, Some(&bodo), None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    // Anna muss Bodos Sammlung dafür nicht sehen: Es ist ihr Bild.
+    assert_eq!(
+        probe.call("POST", &freigabe, Some(&anna), None).await.0,
+        StatusCode::OK
+    );
+    assert!(probe.sieht_ganz(&dora, &bild).await, "nach Freigabe");
+    assert_eq!(probe.eintraege(&dora, &bodos).await[0]["freigegeben"], true);
+
+    // ---- C: frei – ablegen erweitert, auch spätere Freigaben -------------
+    let bild2 = probe.hochladen(&anna).await;
+    let (_, im_chat2) = probe.teilen(&anna, &chat, &bild2).await;
+    probe.modus(&anna, "frei").await;
+    let (emil, emil_id, _) = probe.konto(&format!("memil{n}")).await;
+    let (fritz, fritz_id, _) = probe.konto(&format!("mfritz{n}")).await;
+    let offen = probe.sammlung(&bodo, "Offen").await;
+    probe.freigeben(&bodo, &offen, &emil_id).await;
+    assert_eq!(
+        probe.ablegen(&bodo, &offen, &im_chat2).await.0,
+        StatusCode::CREATED
+    );
+    assert!(probe.sieht_ganz(&emil, &bild2).await, "C erweitert");
+    probe.freigeben(&bodo, &offen, &fritz_id).await;
+    assert!(probe.sieht_ganz(&fritz, &bild2).await, "auch später");
+
+    // Umschalten auf C gibt auch frühere B-Einträge frei (Dora sah bild schon;
+    // prüfen mit einer frischen Sammlung unter B).
+    probe.modus(&anna, "ohneErweitern").await;
+    let bild3 = probe.hochladen(&anna).await;
+    let (_, im_chat3) = probe.teilen(&anna, &chat, &bild3).await;
+    let spaet = probe.sammlung(&bodo, "Spät").await;
+    assert_eq!(
+        probe.ablegen(&bodo, &spaet, &im_chat3).await.0,
+        StatusCode::CREATED
+    );
+    probe.freigeben(&bodo, &spaet, &emil_id).await;
+    assert!(!probe.sieht(&emil, &bild3).await);
+    probe.modus(&anna, "frei").await;
+    assert!(probe.sieht(&emil, &bild3).await, "C gibt frei");
+    // Zurück auf A: kein neues Ablegen anderer.
+    probe.modus(&anna, "nurIch").await;
+    assert_eq!(
+        probe.ablegen(&bodo, &neue, &im_chat).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    // ---- Besitzerin legt in jedem Modus ab und erweitert --------------------
+    for (i, modus) in ["nurIch", "ohneErweitern", "frei"].iter().enumerate() {
+        probe.modus(&anna, modus).await;
+        let eigenes = probe.hochladen(&anna).await;
+        let annas = probe.sammlung(&anna, &format!("Annas {i}")).await;
+        assert_eq!(
+            probe.ablegen(&anna, &annas, &eigenes).await.0,
+            StatusCode::CREATED
+        );
+        probe.freigeben(&anna, &annas, &dora_id).await;
+        assert!(probe.sieht_ganz(&dora, &eigenes).await, "{modus}");
+    }
+    let _ = (emil, fritz, cleo);
 }
 
 fn png_pixel() -> Vec<u8> {
