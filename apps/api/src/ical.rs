@@ -251,6 +251,47 @@ fn jahresregel(reihe: &[&Umstellung]) -> Option<(u32, String)> {
     None
 }
 
+/// Ein `STANDARD`- oder `DAYLIGHT`-Block für `reihe`: mit Jahresregel, wenn
+/// es eine gibt (`regel`: Monat, Tag und das Ende des Bereichs), sonst mit
+/// den übrigen Daten als `RDATE`.
+fn observanz(
+    aus: &mut Vec<String>,
+    sommer: bool,
+    von: i32,
+    nach: i32,
+    reihe: &[&Umstellung],
+    regel: Option<((u32, String), i32)>,
+) {
+    let art = if sommer { "DAYLIGHT" } else { "STANDARD" };
+    aus.push(format!("BEGIN:{art}"));
+    aus.push(format!("DTSTART:{}", local_stamp(reihe[0].lokal)));
+    aus.push(format!("TZOFFSETFROM:{}", versatz_text(von)));
+    aus.push(format!("TZOFFSETTO:{}", versatz_text(nach)));
+    if let Some(name) = reihe[0].name.as_deref().filter(|n| !n.is_empty()) {
+        aus.push(format!("TZNAME:{}", escape(name)));
+    }
+    match regel {
+        Some(((monat, tag), bis_jahr)) => {
+            let letzte = reihe[reihe.len() - 1];
+            // Reicht die Reihe bis ans Ende des Bereichs, läuft sie weiter.
+            let bis = if letzte.lokal.year() >= bis_jahr {
+                String::new()
+            } else {
+                format!(";UNTIL={}", utc_stamp(letzte.utc))
+            };
+            aus.push(format!(
+                "RRULE:FREQ=YEARLY;BYMONTH={monat};BYDAY={tag}{bis}"
+            ));
+        }
+        None if reihe.len() > 1 => {
+            let daten: Vec<String> = reihe[1..].iter().map(|u| local_stamp(u.lokal)).collect();
+            aus.push(format!("RDATE:{}", daten.join(",")));
+        }
+        None => {}
+    }
+    aus.push(format!("END:{art}"));
+}
+
 /// `VTIMEZONE` für `tz`, gültig für Termine von `von_jahr` bis `bis_jahr`.
 fn vtimezone(tz: &Tz, von_jahr: i32, bis_jahr: i32) -> Vec<String> {
     let mut aus = vec!["BEGIN:VTIMEZONE".to_string(), format!("TZID:{}", tz.name())];
@@ -281,35 +322,31 @@ fn vtimezone(tz: &Tz, von_jahr: i32, bis_jahr: i32) -> Vec<String> {
             }
         }
         for ((sommer, von, nach), reihe) in gruppen {
-            let art = if sommer { "DAYLIGHT" } else { "STANDARD" };
-            aus.push(format!("BEGIN:{art}"));
-            aus.push(format!("DTSTART:{}", local_stamp(reihe[0].lokal)));
-            aus.push(format!("TZOFFSETFROM:{}", versatz_text(von)));
-            aus.push(format!("TZOFFSETTO:{}", versatz_text(nach)));
-            if let Some(name) = reihe[0].name.as_deref().filter(|n| !n.is_empty()) {
-                aus.push(format!("TZNAME:{}", escape(name)));
+            /*
+             * Die längste regelmässige Strecke am Ende bekommt die
+             * Jahresregel, was davor liegt, steht als Einzeldaten in einem
+             * eigenen Block. Sonst verdarb ein einziges abweichendes Jahr die
+             * ganze Reihe (Berlin: Sommerzeit 1980 im April, Ende bis 1995 im
+             * September) – es blieben nur Einzeldaten bis zum Ende des
+             * Bereichs, und danach rechneten Kalender-Apps ohne Sommerzeit.
+             */
+            let ab = (0..reihe.len())
+                .find(|&k| jahresregel(&reihe[k..]).is_some())
+                .unwrap_or(reihe.len());
+            if ab > 0 {
+                observanz(&mut aus, sommer, von, nach, &reihe[..ab], None);
             }
-            match jahresregel(&reihe) {
-                Some((monat, tag)) => {
-                    let letzte = reihe[reihe.len() - 1];
-                    // Reicht die Reihe bis ans Ende des Bereichs, läuft sie weiter.
-                    let bis = if letzte.lokal.year() >= bis_jahr {
-                        String::new()
-                    } else {
-                        format!(";UNTIL={}", utc_stamp(letzte.utc))
-                    };
-                    aus.push(format!(
-                        "RRULE:FREQ=YEARLY;BYMONTH={monat};BYDAY={tag}{bis}"
-                    ));
-                }
-                None if reihe.len() > 1 => {
-                    let daten: Vec<String> =
-                        reihe[1..].iter().map(|u| local_stamp(u.lokal)).collect();
-                    aus.push(format!("RDATE:{}", daten.join(",")));
-                }
-                None => {}
+            if ab < reihe.len() {
+                let regel = jahresregel(&reihe[ab..]);
+                observanz(
+                    &mut aus,
+                    sommer,
+                    von,
+                    nach,
+                    &reihe[ab..],
+                    regel.map(|r| (r, bis_jahr)),
+                );
             }
-            aus.push(format!("END:{art}"));
         }
     }
     aus.push("END:VTIMEZONE".to_string());
@@ -660,6 +697,30 @@ mod tests {
         // Die erste Sommerzeit 1916 liegt vor dem Fenster.
         assert!(!vtz.contains("1916"), "{vtz}");
         assert!(vtz.contains("TZOFFSETTO:+0200"), "{vtz}");
+    }
+
+    #[test]
+    fn alte_serien_behalten_die_heutige_jahresregel() {
+        // Beginn 1990: Bis 1995 endete die Sommerzeit im September, 1980 begann
+        // sie im April. Die heutige Regel muss trotzdem als RRULE dastehen.
+        let mut alt = sample();
+        alt.zeitzone = "Europe/Berlin".to_string();
+        alt.starts_at = Utc.with_ymd_and_hms(1990, 3, 6, 18, 0, 0).unwrap();
+        alt.ends_at = alt.starts_at + Duration::hours(1);
+        let ics = build_calendar(&[alt], &kalender()).replace("\r\n ", "");
+        let vtz = &ics[ics.find("BEGIN:VTIMEZONE").unwrap()..ics.find("END:VTIMEZONE").unwrap()];
+        assert!(
+            vtz.contains(
+                "TZOFFSETTO:+0200\r\nTZNAME:CEST\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\n"
+            ),
+            "{vtz}"
+        );
+        assert!(
+            vtz.contains("DTSTART:19961027T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nTZNAME:CET\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\n"),
+            "{vtz}"
+        );
+        // Die September-Enden davor stehen als Einzeldaten.
+        assert!(vtz.contains("19950924T030000"), "{vtz}");
     }
 
     #[test]
