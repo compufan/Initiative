@@ -103,6 +103,9 @@ export function ChatListScreen() {
 
   useEffect(() => {
     if (term.length < 2) {
+      // Eine noch laufende Suche zum vorigen Begriff darf die geleerte Liste
+      // nicht nachträglich wieder füllen.
+      requestId.current += 1;
       setHits([]);
       setSearching(false);
       return undefined;

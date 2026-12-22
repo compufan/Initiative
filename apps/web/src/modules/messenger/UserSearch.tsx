@@ -40,6 +40,8 @@ export function UserSearch({
   useEffect(() => {
     const term = query.trim();
     if (term.length === 0) {
+      // Eine noch laufende Suche darf das geleerte Feld nicht wieder füllen.
+      requestId.current += 1;
       setResults([]);
       setLoading(false);
       setTouched(false);

@@ -48,6 +48,9 @@ export function ChatSuche({
     suchbegriffSetzen(conversationId, sauber.length >= 2 ? sauber : null);
     if (sauber.length < 2 && !art && !absender) {
       setTreffer([]);
+      // Eine abgebrochene Anfrage setzt `laeuft` nicht mehr zurück – sonst
+      // stünde „Suche …“ ohne Ende da.
+      setLaeuft(false);
       return undefined;
     }
     let aktiv = true;
@@ -136,7 +139,12 @@ export function ChatSuche({
         >
           ↓
         </button>
-        <button type="button" className="icon-btn" aria-label="Suche schliessen" onClick={onSchliessen}>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Suche schliessen"
+          onClick={onSchliessen}
+        >
           ✕
         </button>
       </div>

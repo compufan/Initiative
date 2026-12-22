@@ -169,17 +169,24 @@ export function StickerLibraryScreen() {
     if (tab !== 'discover') return undefined;
     const term = query.trim();
     setDiscovering(true);
+    // Eine ältere, langsamere Antwort darf die zum neuen Begriff nicht überschreiben.
+    let aktiv = true;
     const timer = window.setTimeout(async () => {
       try {
         const { items } = await api.stickers.discover(term.length > 0 ? term : undefined);
-        setDiscovered(items);
+        if (aktiv) setDiscovered(items);
       } catch (error) {
-        toast(errorMessage(error, 'Öffentliche Pakete konnten nicht geladen werden'), 'error');
+        if (aktiv) {
+          toast(errorMessage(error, 'Öffentliche Pakete konnten nicht geladen werden'), 'error');
+        }
       } finally {
-        setDiscovering(false);
+        if (aktiv) setDiscovering(false);
       }
     }, 300);
-    return () => window.clearTimeout(timer);
+    return () => {
+      aktiv = false;
+      window.clearTimeout(timer);
+    };
   }, [tab, query]);
 
   function replacePack(pack: StickerPackDto) {
