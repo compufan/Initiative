@@ -972,6 +972,18 @@ async fn verbunden(socket: WebSocket, state: AppState, id: Uuid, user: Uuid, zug
     {
         schreiber.abort();
     }
+    // Schliessender Handschlag: Hat der Server zugemacht (etwa „zu schnell“),
+    // liegen beim Gegenüber oft noch ungelesene Pakete. Ein sofortiges
+    // Fallenlassen der Leitung schickt dann ein RST, und das Gerät verliert
+    // den Schluss mitsamt Code. Kurz weiterlesen, bis es selbst zumacht.
+    let _ = tokio::time::timeout(Duration::from_secs(2), async {
+        while let Some(Ok(paket)) = empfang.next().await {
+            if matches!(paket, Message::Close(_)) {
+                break;
+            }
+        }
+    })
+    .await;
 }
 
 /// `[bis u64][Textlänge u32][Text][Stand]`.
