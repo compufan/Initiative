@@ -5,6 +5,7 @@ import {
   type EventStatus,
   type RsvpStatus,
 } from '@initiative/shared';
+import { Link } from 'react-router-dom';
 import { Screen } from '../../components/Screen.js';
 import { Spinner } from '../../components/Feedback.js';
 import { useListenfilter, type Facette } from '../../components/Listenfilter.js';
@@ -155,9 +156,14 @@ export function KalenderScreen() {
     <Screen
       title="Kalender"
       actions={
-        <button type="button" className="btn btn-sm" onClick={goToday}>
-          Heute
-        </button>
+        <>
+          <Link to="/aufgaben" className="btn btn-sm">
+            ☑️ Meine Aufgaben
+          </Link>
+          <button type="button" className="btn btn-sm" onClick={goToday}>
+            Heute
+          </button>
+        </>
       }
     >
       <div className="cal-segment cal-segment-view" role="tablist" aria-label="Ansicht">

@@ -99,6 +99,9 @@ export type Ausloeser =
   | { art: 'umfrage_beendet' }
   | { art: 'ausgabe_angelegt' }
   | { art: 'spiel_beendet' }
+  | { art: 'aufgabe_erstellt' }
+  | { art: 'aufgabe_erledigt' }
+  | { art: 'aufgabe_ueberfaellig' }
   | { art: 'monatsende'; uhrzeit: string; zeitzone?: string }
   | { art: 'geburtstag'; uhrzeit: string; zeitzone?: string }
   | { art: 'webhook' }
@@ -561,6 +564,9 @@ export const ausloeserSchema = z
     z.object({ art: z.literal('umfrage_beendet') }),
     z.object({ art: z.literal('ausgabe_angelegt') }),
     z.object({ art: z.literal('spiel_beendet') }),
+    z.object({ art: z.literal('aufgabe_erstellt') }),
+    z.object({ art: z.literal('aufgabe_erledigt') }),
+    z.object({ art: z.literal('aufgabe_ueberfaellig') }),
     z.object({ art: z.literal('monatsende'), uhrzeit, zeitzone: zeitzone.optional() }),
     z.object({ art: z.literal('geburtstag'), uhrzeit, zeitzone: zeitzone.optional() }),
     z.object({ art: z.literal('webhook') }),
@@ -1206,6 +1212,10 @@ export const PLATZHALTER: { name: string; erklaerung: string }[] = [
   { name: '{ausgabe.betrag}', erklaerung: 'Betrag der Ausgabe' },
   { name: '{ausgabe.von}', erklaerung: 'wer bezahlt hat' },
   { name: '{spiel.gewinner}', erklaerung: 'Gewinner der Partie' },
+  { name: '{aufgabe.titel}', erklaerung: 'Titel der Aufgabe' },
+  { name: '{aufgabe.frist}', erklaerung: 'Frist der Aufgabe' },
+  { name: '{aufgabe.zustaendig}', erklaerung: 'wer zuständig ist' },
+  { name: '{aufgabe.erledigt_von}', erklaerung: 'wer sie abgehakt hat' },
   { name: '{geburtstagskinder}', erklaerung: 'wer heute Geburtstag hat' },
   { name: '{summe}', erklaerung: 'Summe der Ausgaben im Monat' },
   { name: '{knopf}', erklaerung: 'Beschriftung des gedrückten Knopfs' },
@@ -1277,6 +1287,10 @@ export function beispielWerte(name: string): Record<string, string> {
     'ausgabe.betrag': '24,50 €',
     'ausgabe.von': name,
     'spiel.gewinner': name,
+    'aufgabe.titel': 'Getränke kaufen',
+    'aufgabe.frist': '24.12.2026 18:00',
+    'aufgabe.zustaendig': name,
+    'aufgabe.erledigt_von': name,
     geburtstagskinder: name,
   };
 }
@@ -1348,6 +1362,12 @@ export function ausloeserText(a: Ausloeser): string {
       return 'Wenn eine Ausgabe eingetragen wird';
     case 'spiel_beendet':
       return 'Wenn eine Partie endet';
+    case 'aufgabe_erstellt':
+      return 'Wenn eine Aufgabe angelegt wird';
+    case 'aufgabe_erledigt':
+      return 'Wenn eine Aufgabe erledigt wird';
+    case 'aufgabe_ueberfaellig':
+      return 'Wenn eine Aufgabe überfällig wird';
     case 'monatsende':
       return `Am letzten Tag jedes Monats um ${a.uhrzeit}`;
     case 'geburtstag':
@@ -1664,6 +1684,21 @@ export const AUSLOESER_AUSWAHL: { art: AusloeserArt; label: string; neu: () => A
     neu: () => ({ art: 'ausgabe_angelegt' }),
   },
   { art: 'spiel_beendet', label: 'Spiel beendet', neu: () => ({ art: 'spiel_beendet' }) },
+  {
+    art: 'aufgabe_erstellt',
+    label: 'Aufgabe angelegt',
+    neu: () => ({ art: 'aufgabe_erstellt' }),
+  },
+  {
+    art: 'aufgabe_erledigt',
+    label: 'Aufgabe erledigt',
+    neu: () => ({ art: 'aufgabe_erledigt' }),
+  },
+  {
+    art: 'aufgabe_ueberfaellig',
+    label: 'Aufgabe überfällig',
+    neu: () => ({ art: 'aufgabe_ueberfaellig' }),
+  },
   {
     art: 'monatsende',
     label: 'Monatsende',

@@ -1,0 +1,170 @@
+/* Aufgaben: Karte im Chat, Listen, Formular. Farben aus global.css. */
+
+.aufgabe-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(82vw, 360px);
+  max-width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  border-left: 4px solid var(--accent);
+  background: var(--bubble-theirs);
+  color: var(--bubble-theirs-text);
+  box-shadow: var(--shadow-sm);
+}
+
+.aufgabe-bubble.is-mine {
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--bubble-theirs));
+}
+
+.aufgabe-art {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.aufgabe-karte {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.aufgabe-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.aufgabe-liste > li {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.aufgabe-kopf {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+/* Mindestens 44 px Trefferfläche – abhaken geht mit dem Daumen. */
+.aufgabe-haken {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -6px 0 -6px -6px;
+  display: grid;
+  place-items: center;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--success);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  position: relative;
+}
+
+.aufgabe-haken::before {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border: 2px solid var(--text-muted);
+  border-radius: 6px;
+}
+
+.aufgabe-karte.is-erledigt .aufgabe-haken::before {
+  border-color: var(--success);
+}
+
+.aufgabe-haken:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.aufgabe-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.aufgabe-titel {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.aufgabe-karte.is-erledigt .aufgabe-titel {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.aufgabe-meta {
+  margin: 2px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.aufgabe-beschreibung {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Überfällig: Farbe UND Text („überfällig“) – nicht nur Farbe. */
+.aufgabe-ueberfaellig {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.aufgabe-karte.is-ueberfaellig {
+  box-shadow: inset 3px 0 0 var(--danger);
+  padding-left: 6px;
+}
+
+.aufgabe-prio {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.aufgabe-aktionen,
+.aufgabe-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.aufgabe-knoepfe {
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.aufgabe-wer {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.aufgabe-wer legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.aufgabe-personen {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.aufgabe-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+}

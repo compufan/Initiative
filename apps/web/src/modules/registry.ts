@@ -14,6 +14,7 @@ import profile from './profile/module.js';
 import player from './player/module.js';
 import anruf from './anruf/module.js';
 import sitzung from './sitzung/module.js';
+import aufgaben from './aufgaben/module.js';
 import type {
   AppModuleDefinition,
   ComposerAction,
@@ -43,6 +44,7 @@ export const appModules: AppModuleDefinition[] = [
   player,
   anruf,
   sitzung,
+  aufgaben,
 ];
 
 export function moduleRoutes(): RouteObject[] {

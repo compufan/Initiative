@@ -29,6 +29,8 @@ export interface MessageMetadata {
   albumMeine?: Record<string, string[]>;
   stickerId?: string;
   pollId?: string;
+  /** Karte einer Aufgabe (`type: 'aufgabe'`), angelegt vom Server. */
+  aufgabeId?: string;
   eventId?: string;
   /**
    * Eine Termin-Karte, die der Erinnerungsdienst gesendet hat; `nummer` zählt je Person.
@@ -261,6 +263,7 @@ export const gifAngabenSchema: z.ZodType<GifAngaben> = z
 export const messageMetadataSchema: z.ZodType<MessageMetadata> = z.object({
   stickerId: z.string().uuid().optional(),
   pollId: z.string().uuid().optional(),
+  aufgabeId: z.string().uuid().optional(),
   eventId: z.string().uuid().optional(),
   erinnerung: z
     .object({

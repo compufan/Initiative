@@ -15,6 +15,8 @@ import { EventSitzungen } from '../sitzung/EventSitzungen.js';
 import { EventEditor } from './EventEditor.js';
 import { EventNotes } from './EventNotes.js';
 import { EventPollCard } from './EventPollCard.js';
+import { EventAufgaben } from '../aufgaben/EventAufgaben.js';
+import { EventFahrten } from './EventFahrten.js';
 import { EventExpenses } from './EventExpenses.js';
 import { EventCollection } from './EventCollection.js';
 import { EinladungsWahl } from './EinladungsWahl.js';
@@ -501,6 +503,13 @@ export function EventDetailScreen() {
       <EventSitzungen event={event} />
 
       <EventExpenses eventId={event.id} conversationId={event.conversationId} />
+
+      <EventAufgaben event={event} />
+
+      <EventFahrten
+        event={event}
+        name={(id) => (id === myId ? 'Du' : (users[id]?.displayName ?? 'Unbekannt'))}
+      />
 
       <EventCollection event={event} canManage={isCreator} onChanged={setEvent} />
 

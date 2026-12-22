@@ -4,6 +4,7 @@ import type { ExpenseDto } from '../schemas/expense.js';
 import type { PollDto } from '../schemas/poll.js';
 import type { CalendarEventDto } from '../schemas/calendar.js';
 import type { GameSessionDto } from '../schemas/game.js';
+import type { AufgabeDto } from '../schemas/aufgabe.js';
 import type { UserDto } from '../schemas/user.js';
 import type { EntwurfDto, TippArt } from '../schemas/message.js';
 import type { AnrufClientEreignis, AnrufServerEreignis } from '../schemas/anruf.js';
@@ -83,6 +84,11 @@ export type ServerEvent =
       };
     }
   | { type: 'game.updated'; payload: { session: GameSessionDto } }
+  /** Aufgaben: neuer Stand an alle Mitglieder des Chats. */
+  | { type: 'aufgabe.updated'; payload: { aufgabe: AufgabeDto } }
+  | { type: 'aufgabe.deleted'; payload: { aufgabeId: string; conversationId: string } }
+  /** Mitfahrgelegenheiten eines Termins geändert – neu laden. */
+  | { type: 'fahrten.updated'; payload: { eventId: string } }
   /**
    * Eine Ausgabe hat sich geändert.
    *

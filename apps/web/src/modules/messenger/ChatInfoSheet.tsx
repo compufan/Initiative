@@ -35,6 +35,7 @@ import { AbwesendHinweis } from './AbwesendHinweis.js';
 
 import { FernsehSheet } from '../fernseher/FernsehSheet.js';
 import { BotsSheet } from '../bots/BotsSheet.js';
+import { AufgabenSheet } from '../aufgaben/AufgabenSheet.js';
 import { ChatExport, MedienUebersicht } from '../media/MedienUebersicht.js';
 
 /** Was addMembersSchema erlaubt (packages/shared/src/schemas/conversation.ts). */
@@ -60,6 +61,7 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
   const conversations = useChat((state) => (open ? state.conversations : KEINE_CHATS));
   const [aufFernseher, setAufFernseher] = useState(false);
   const [botsOffen, setBotsOffen] = useState(false);
+  const [aufgabenOffen, setAufgabenOffen] = useState(false);
   const [medienOffen, setMedienOffen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
@@ -350,6 +352,18 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
         </button>
       </section>
       <BotsSheet open={botsOffen} conversation={conversation} onClose={() => setBotsOffen(false)} />
+
+      {/* Aufgaben: wer macht was bis wann (offen/erledigt, nur meine). */}
+      <section className="stack">
+        <button type="button" className="btn btn-block" onClick={() => setAufgabenOffen(true)}>
+          ☑️ Aufgaben
+        </button>
+      </section>
+      <AufgabenSheet
+        open={aufgabenOffen}
+        conversationId={conversation.id}
+        onClose={() => setAufgabenOffen(false)}
+      />
 
       <section className="stack">
         <button type="button" className="btn btn-block" onClick={() => setAufFernseher(true)}>
