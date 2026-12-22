@@ -35,6 +35,20 @@ interface LeuteState {
 let wartend = new Set<string>();
 let unterwegs = new Set<string>();
 let geplant: number | null = null;
+/**
+ * Wann eine Kennung frühestens wieder gefragt wird, wenn sie zuletzt ohne
+ * Antwort blieb – gelöschtes Konto (der Server liefert sie nicht) oder kein
+ * Netz. Ohne diese Sperre ging für eine Nachricht eines gelöschten Kontos bei
+ * JEDEM Zeichnen eine neue Anfrage hinaus.
+ */
+const gesperrtBis = new Map<string, number>();
+const SPERRE_UNBEKANNT_MS = 5 * 60_000;
+const SPERRE_FEHLER_MS = 30_000;
+
+function sperren(ids: string[], ms: number): void {
+  const bis = Date.now() + ms;
+  for (const id of ids) gesperrtBis.set(id, bis);
+}
 
 export const useLeute = create<LeuteState>((set, get) => ({
   byId: {},
@@ -44,6 +58,7 @@ export const useLeute = create<LeuteState>((set, get) => ({
     let neues = false;
     for (const id of ids) {
       if (!id || byId[id] || unterwegs.has(id) || wartend.has(id)) continue;
+      if ((gesperrtBis.get(id) ?? 0) > Date.now()) continue;
       wartend.add(id);
       neues = true;
     }
@@ -61,6 +76,11 @@ export const useLeute = create<LeuteState>((set, get) => ({
       void api.users
         .batch(stapel)
         .then(({ items }) => {
+          const geliefert = new Set(items.map((person) => person.id));
+          sperren(
+            stapel.filter((id) => !geliefert.has(id)),
+            SPERRE_UNBEKANNT_MS,
+          );
           set((vorher) => {
             const naechster = { ...vorher.byId };
             for (const person of items) naechster[person.id] = person;
@@ -68,7 +88,8 @@ export const useLeute = create<LeuteState>((set, get) => ({
           });
         })
         .catch(() => {
-          // Beim naechsten Anlauf darf es erneut versucht werden.
+          sperren(stapel, SPERRE_FEHLER_MS);
+          // Nach einer halben Minute darf es erneut versucht werden.
         })
         .finally(() => {
           stapel.forEach((id) => unterwegs.delete(id));
