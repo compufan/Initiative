@@ -97,7 +97,9 @@ pub(crate) fn konflikt(code: &'static str, text: &str) -> AppError {
     }
 }
 
-/// Der verschlüsselte Teil einer Nachricht: `{ "e": Epoche, "c": Geheimtext }`.
+/// Der verschlüsselte Teil einer Nachricht: `{ "e": Epoche, "c": Geheimtext }`,
+/// seit Stufe 6 dazu `"i"` (Kennung der Nachricht) und `"s"` (Unterschrift des
+/// Absenders, siehe [`absender_text`]).
 ///
 /// Er wird vor der allgemeinen Prüfung der Zusatzangaben herausgenommen –
 /// deren Größengrenze gilt dem Klartext daneben, nicht dem Geheimtext.
@@ -109,23 +111,82 @@ pub fn e2e_herausnehmen(metadata: &mut Value) -> AppResult<Option<Value>> {
     Ok(Some(e2e))
 }
 
+/// Länge einer P-256-Unterschrift (r ‖ s, 64 Bytes) in base64url.
+pub const SIGNATUR_LAENGE: usize = 86;
+/// Höchstlänge der Nachrichtenkennung `i` (eine UUID passt bequem).
+pub const KENNUNG_MAX: usize = 64;
+
+fn base64url(text: &str) -> bool {
+    text.bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Format des `e2e`-Felds, wie es ein Gerät schickt. `b` (Bot) setzt nur der
+/// Server selbst – ein Gerät darf sich nicht als Bot ausgeben.
 pub fn e2e_pruefen(e2e: &Value) -> AppResult<()> {
     let falsch = || AppError::bad_request("ungültiger verschlüsselter Inhalt");
     let felder = e2e.as_object().ok_or_else(falsch)?;
-    if felder.keys().any(|k| k != "e" && k != "c") {
+    if felder
+        .keys()
+        .any(|k| !matches!(k.as_str(), "e" | "c" | "i" | "s"))
+    {
         return Err(falsch());
     }
     let epoche = felder.get("e").and_then(Value::as_i64).ok_or_else(falsch)?;
     let c = felder.get("c").and_then(Value::as_str).ok_or_else(falsch)?;
-    if epoche < 1
-        || c.is_empty()
-        || c.len() > GEHEIMTEXT_MAX
-        || !c
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    {
+    if epoche < 1 || c.is_empty() || c.len() > GEHEIMTEXT_MAX || !base64url(c) {
         return Err(falsch());
     }
+    match (felder.get("i"), felder.get("s")) {
+        (None, None) => {}
+        (Some(i), Some(s)) => {
+            let i = i.as_str().ok_or_else(falsch)?;
+            let s = s.as_str().ok_or_else(falsch)?;
+            if i.is_empty() || i.len() > KENNUNG_MAX || !base64url(i) {
+                return Err(falsch());
+            }
+            if s.len() != SIGNATUR_LAENGE || !base64url(s) {
+                return Err(falsch());
+            }
+        }
+        _ => return Err(falsch()),
+    }
+    Ok(())
+}
+
+/// Der Text, den der Absender einer verschlüsselten Nachricht unterschreibt
+/// – gleich wie `absenderText()` in `apps/web/src/lib/e2e/krypto.ts`.
+///
+/// Chat, Epoche, Absender, Bot und Nachrichtenkennung stehen darin: Eine
+/// Unterschrift lässt sich weder in einen anderen Chat noch an eine andere
+/// Nachricht oder einen anderen Absender hängen. `sender`/`bot` leer, wenn
+/// es keinen gibt (Bot-Nachricht bzw. Mensch).
+pub fn absender_text(
+    chat: Uuid,
+    epoche: i64,
+    sender: Option<Uuid>,
+    bot: Option<Uuid>,
+    i: &str,
+    c: &str,
+) -> String {
+    let sender = sender.map(|s| s.to_string()).unwrap_or_default();
+    let bot = bot.map(|b| b.to_string()).unwrap_or_default();
+    format!("initiative-e2e/absender|1|{chat}|{epoche}|{sender}|{bot}|{i}|{c}")
+}
+
+/// Ein Gerät dieses Kontos unterschreibt jetzt: ab hier warnen die anderen,
+/// wenn eine Nachricht ohne Unterschrift kommt.
+pub async fn signiert_vermerken(pool: &PgPool, user: Uuid, e2e: &Value) -> AppResult<()> {
+    if e2e.get("s").is_none() {
+        return Ok(());
+    }
+    sqlx::query(
+        "update e2e_konten set signiert_seit = now()
+          where user_id = $1 and signiert_seit is null",
+    )
+    .bind(user)
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
@@ -143,6 +204,7 @@ pub fn e2e_pruefen(e2e: &Value) -> AppResult<()> {
 pub async fn senden_pruefen(
     pool: &PgPool,
     chat: Uuid,
+    absender: Uuid,
     body: Option<&str>,
     anhaenge: &[Uuid],
     metadata: &mut Value,
@@ -181,6 +243,7 @@ pub async fn senden_pruefen(
                     "Der Chat braucht einen neuen Schlüssel",
                 ));
             }
+            signiert_vermerken(pool, absender, &e2e).await?;
             metadata["e2e"] = e2e;
         }
         (Some(_), None) => {
@@ -205,12 +268,23 @@ pub async fn senden_pruefen(
 /// Text der Mitteilung für eine verschlüsselte Nachricht: der Geheimtext
 /// selbst, den der Service Worker mit dem Chat-Schlüssel des Geräts öffnet.
 /// Zu lang für eine Mitteilung (gut 3 KB) → nur „Neue Nachricht“.
+///
+/// `e2e1:<Epoche>:<Absender>:<Geheimtext>`, mit Unterschrift (Stufe 6)
+/// angehängt `:<Kennung>:<Unterschrift>:<Bot>` – ältere Service Worker lesen
+/// nur die ersten vier Teile und zeigen weiter den Text.
 pub fn push_vorschau(metadata: &Value, sender: Option<Uuid>) -> Option<String> {
     let e2e = metadata.get("e2e")?;
     let epoche = e2e.get("e")?.as_i64()?;
     let c = e2e.get("c")?.as_str()?;
     let sender = sender.map(|s| s.to_string()).unwrap_or_default();
-    let text = format!("e2e1:{epoche}:{sender}:{c}");
+    let mut text = format!("e2e1:{epoche}:{sender}:{c}");
+    if let (Some(i), Some(s)) = (
+        e2e.get("i").and_then(Value::as_str),
+        e2e.get("s").and_then(Value::as_str),
+    ) {
+        let bot = e2e.get("b").and_then(Value::as_str).unwrap_or("");
+        text.push_str(&format!(":{i}:{s}:{bot}"));
+    }
     Some(if text.len() <= 3000 {
         text
     } else {

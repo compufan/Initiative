@@ -21,6 +21,7 @@ use crate::services::verschluesselung as dienst;
 use crate::state::AppState;
 use crate::validate::Validator;
 
+mod absender;
 mod abwesenheit;
 mod chats;
 mod dateien;
@@ -54,6 +55,7 @@ pub fn router() -> Router<AppState> {
         .merge(sammlungen::router())
         .merge(dateien::router())
         .merge(abwesenheit::router())
+        .merge(absender::router())
         .route(
             "/e2e/geraete/anfragen/{id}/antwort",
             post(anfrage_beantworten),
@@ -121,11 +123,12 @@ async fn konto_setzen(
         blob_pruefen("sicherung", s)?;
     }
     let mut tx = state.pool.begin().await?;
-    let vorher: Option<String> =
-        sqlx::query_scalar("select fingerabdruck from e2e_konten where user_id = $1 for update")
-            .bind(user.id())
-            .fetch_optional(&mut *tx)
-            .await?;
+    let vorher: Option<(String, String)> = sqlx::query_as(
+        "select fingerabdruck, ecdsa_public from e2e_konten where user_id = $1 for update",
+    )
+    .bind(user.id())
+    .fetch_optional(&mut *tx)
+    .await?;
     let konto = sqlx::query_as::<_, KontoDto>(
         "insert into e2e_konten (user_id, ecdh_public, ecdsa_public, fingerabdruck, sicherung)
          values ($1, $2, $3, $4, $5)
@@ -145,7 +148,18 @@ async fn konto_setzen(
     .bind(eingabe.sicherung.as_deref())
     .fetch_one(&mut *tx)
     .await?;
-    if vorher.is_some_and(|v| v != fingerabdruck) {
+    if let Some((alt_fp, alt_ecdsa)) = vorher.filter(|(v, _)| *v != fingerabdruck) {
+        // Den alten Signaturschlüssel aufheben: Nachrichten von damals
+        // bleiben prüfbar (Stufe 6).
+        sqlx::query(
+            "insert into e2e_konten_frueher (user_id, ecdsa_public, fingerabdruck)
+             values ($1, $2, $3) on conflict (user_id, fingerabdruck) do update set bis = now()",
+        )
+        .bind(user.id())
+        .bind(&alt_ecdsa)
+        .bind(&alt_fp)
+        .execute(&mut *tx)
+        .await?;
         dienst::schluessel_gewechselt(&mut tx, user.id()).await?;
     }
     tx.commit().await?;
@@ -193,8 +207,8 @@ async fn sicherung_setzen(
 }
 
 #[derive(Debug, Deserialize)]
-struct IdsQuery {
-    ids: String,
+pub(crate) struct IdsQuery {
+    pub(crate) ids: String,
 }
 
 /// Öffentliche Schlüssel – nur von sich selbst und von Menschen, mit denen

@@ -1409,6 +1409,7 @@ async fn in_chat_teilen(
     crate::services::verschluesselung::senden_pruefen(
         &state.pool,
         input.conversation_id,
+        user.id(),
         body.as_deref(),
         &input.ids,
         &mut metadata,

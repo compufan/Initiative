@@ -388,6 +388,7 @@ async fn send_message(
     crate::services::verschluesselung::senden_pruefen(
         &state.pool,
         id,
+        user.id(),
         input
             .body
             .as_deref()

@@ -115,6 +115,7 @@ async fn senden(
     dienst::senden_pruefen(
         &state.pool,
         chat,
+        user.id(),
         None,
         &[],
         &mut metadata,

@@ -22,6 +22,11 @@
 //! * Epochenschlüssel → HKDF (ohne Salz) `initiative-e2e/nachricht` bzw. `/suche`.
 //! * Nachricht: AES-GCM über JSON `{body, meta}`, Zusatzdaten
 //!   `initiative-e2e/nachricht|<chat>|<epoche>|<absender>` (Bot: leer).
+//! * Unterschrift (Stufe 6): Der Bot unterschreibt seine Nachrichten (und
+//!   was sein Wortfilter umschreibt) mit einem eigenen ECDSA-Schlüssel, den
+//!   der Server ebenso verschlüsselt ablegt; im `e2e`-Feld steht dann `b`
+//!   (Kennung des Bots). Die Geräte zeigen solche Nachrichten als „vom Bot“ –
+//!   nie als von einem Menschen bestätigt.
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
@@ -29,6 +34,8 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
+use p256::ecdsa::signature::Signer;
+use p256::ecdsa::{Signature, SigningKey};
 use p256::elliptic_curve::sec1::ToEncodedPoint;
 use p256::pkcs8::{DecodePublicKey, EncodePublicKey};
 use p256::{PublicKey, SecretKey};
@@ -199,6 +206,98 @@ async fn bot_geheim(conn: &mut PgConnection, bot: Uuid) -> Option<SecretKey> {
     SecretKey::from_slice(&roh).ok()
 }
 
+/// Öffentlicher Signaturschlüssel des Bots (SPKI, base64url) – legt ihn an,
+/// wenn es noch keinen gibt (Bots aus der Zeit vor Stufe 6 bekommen ihn hier).
+pub async fn bot_signatur_oeffentlich(conn: &mut PgConnection, bot: Uuid) -> AppResult<String> {
+    bot_oeffentlich(conn, bot).await?;
+    if let Some(p) = sqlx::query_scalar::<_, Option<String>>(
+        "select ecdsa_public from e2e_bot_konten where bot_id = $1",
+    )
+    .bind(bot)
+    .fetch_one(&mut *conn)
+    .await?
+    {
+        return Ok(p);
+    }
+    let geheim = neuer_geheimer_schluessel();
+    let oeffentlich = URL_SAFE_NO_PAD.encode(
+        geheim
+            .public_key()
+            .to_public_key_der()
+            .map_err(|_| AppError::Internal("Bot-Schlüssel".into()))?
+            .as_bytes(),
+    );
+    let privat = aes_zu(
+        &ablageschluessel()?,
+        geheim.to_bytes().as_slice(),
+        &format!("bot-signatur|{bot}"),
+    );
+    // Zwei gleichzeitig: Der erste gewinnt, beide lesen danach dasselbe.
+    sqlx::query(
+        "update e2e_bot_konten set ecdsa_public = $2, ecdsa_privat = $3
+          where bot_id = $1 and ecdsa_public is null",
+    )
+    .bind(bot)
+    .bind(&oeffentlich)
+    .bind(privat)
+    .execute(&mut *conn)
+    .await?;
+    Ok(
+        sqlx::query_scalar("select ecdsa_public from e2e_bot_konten where bot_id = $1")
+            .bind(bot)
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
+async fn bot_signaturschluessel(conn: &mut PgConnection, bot: Uuid) -> Option<SigningKey> {
+    bot_signatur_oeffentlich(conn, bot).await.ok()?;
+    let privat: Vec<u8> =
+        sqlx::query_scalar("select ecdsa_privat from e2e_bot_konten where bot_id = $1")
+            .bind(bot)
+            .fetch_optional(&mut *conn)
+            .await
+            .ok()??;
+    let roh = aes_auf(
+        &ablageschluessel().ok()?,
+        &privat,
+        &format!("bot-signatur|{bot}"),
+    )?;
+    SigningKey::from_slice(&roh).ok()
+}
+
+/// Unterschrift über [`super::absender_text`] (r ‖ s, base64url) – so, wie
+/// `crypto.subtle.verify({name: 'ECDSA', hash: 'SHA-256'}, …)` sie prüft.
+pub fn unterschreiben(schluessel: &SigningKey, text: &str) -> String {
+    let sig: Signature = schluessel.sign(text.as_bytes());
+    URL_SAFE_NO_PAD.encode(sig.to_bytes())
+}
+
+/// `e2e`-Feld einer Nachricht, die ein Bot verschlüsselt hat: Kennung und
+/// Unterschrift des Bots dazu. Ohne Signaturschlüssel bleibt sie ohne – die
+/// Geräte zeigen sie dann als „Absender nicht bestätigt“.
+async fn bot_feld(
+    conn: &mut PgConnection,
+    bot: Uuid,
+    chat: Uuid,
+    epoche: i32,
+    sender: Option<Uuid>,
+    i: Option<&str>,
+    c: String,
+) -> Value {
+    let i = i
+        .map(str::to_string)
+        .unwrap_or_else(|| Uuid::now_v7().to_string());
+    let Some(schluessel) = bot_signaturschluessel(conn, bot).await else {
+        return json!({ "e": epoche, "c": c });
+    };
+    let s = unterschreiben(
+        &schluessel,
+        &super::absender_text(chat, i64::from(epoche), sender, Some(bot), &i, &c),
+    );
+    json!({ "e": epoche, "c": c, "i": i, "s": s, "b": bot })
+}
+
 /// Der Epochenschlüssel über einen aktiven Bot des Chats (`None`: kein Bot
 /// hat ihn).
 async fn epochenschluessel(conn: &mut PgConnection, chat: Uuid, epoche: i32) -> Option<[u8; 32]> {
@@ -275,6 +374,7 @@ pub async fn entschluesseln(
 pub async fn verschluesseln(
     conn: &mut PgConnection,
     chat: Uuid,
+    bot: Uuid,
     sender: Option<Uuid>,
     inhalt: &Value,
 ) -> AppResult<Option<(Value, Vec<String>)>> {
@@ -290,7 +390,8 @@ pub async fn verschluesseln(
     let c = nachricht_zu(&k, chat, stand.epoche, sender, inhalt);
     let text = inhalt.get("body").and_then(Value::as_str).unwrap_or("");
     let index = blinde_token(&k, text);
-    Ok(Some((json!({ "e": stand.epoche, "c": c }), index)))
+    let feld = bot_feld(conn, bot, chat, stand.epoche, sender, None, c).await;
+    Ok(Some((feld, index)))
 }
 
 /// Wie `suchindexFuer` im Browser: Such-Token → HMAC (16 Bytes, hex).
@@ -346,6 +447,7 @@ pub async fn suchindex_ablegen(
 pub async fn bot_nachricht(
     conn: &mut PgConnection,
     chat: Uuid,
+    bot: Uuid,
     body: String,
     metadata: &mut Value,
 ) -> Result<(Option<String>, Option<Vec<String>>), String> {
@@ -357,7 +459,7 @@ pub async fn bot_nachricht(
         return Ok((Some(body), None));
     }
     let inhalt = json!({ "body": body, "meta": {} });
-    match verschluesseln(conn, chat, None, &inhalt).await {
+    match verschluesseln(conn, chat, bot, None, &inhalt).await {
         Ok(Some((e2e, index))) => {
             metadata["e2e"] = e2e;
             Ok((None, Some(index)))
@@ -427,7 +529,17 @@ pub async fn wortfilter_verschluesselt(
     let mut inhalt = inhalt;
     inhalt["body"] = Value::String(neu.clone());
     let c = nachricht_zu(&k, chat, epoche, sender, &inhalt);
-    metadata["e2e"] = json!({ "e": epoche, "c": c });
+    // Der Text ist jetzt der des Bots: Er unterschreibt (die Unterschrift des
+    // Menschen passt nicht mehr) – die Kennung der Nachricht bleibt.
+    let filter_bot = art
+        .get("id")
+        .and_then(Value::as_str)
+        .and_then(|b| Uuid::parse_str(b).ok());
+    let i = e2e.get("i").and_then(Value::as_str);
+    metadata["e2e"] = match filter_bot {
+        Some(bot) => bot_feld(conn, bot, chat, epoche, sender, i, c).await,
+        None => json!({ "e": epoche, "c": c }),
+    };
     metadata["botFilter"] = art;
     Ok(Some(blinde_token(&k, &neu)))
 }

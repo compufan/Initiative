@@ -93,6 +93,20 @@ async fn bearbeiten(
         }
         metadata["mentions"] = json!(erwaehnt);
     }
+    // Die Kennung `i` gehört zur Nachricht: Eine Bearbeitung darf sie nicht
+    // austauschen (sonst ließe sich die Unterschrift einer anderen Nachricht
+    // unterschieben). Ältere Nachrichten ohne Kennung bekommen eine.
+    if let (Some(alt), Some(neu)) = (
+        row.metadata["e2e"].get("i").and_then(Value::as_str),
+        eingabe.e2e.get("i").and_then(Value::as_str),
+    ) {
+        if alt != neu {
+            return Err(AppError::bad_request(
+                "Die Kennung einer Nachricht lässt sich nicht ändern",
+            ));
+        }
+    }
+    dienst::signiert_vermerken(&state.pool, user.id(), &eingabe.e2e).await?;
     let vorher = metadata["e2e"].clone();
     if vorher == eingabe.e2e {
         return Ok(Json(

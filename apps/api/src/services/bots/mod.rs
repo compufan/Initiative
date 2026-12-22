@@ -1801,6 +1801,7 @@ async fn bot_senden_mit(
     let (body, suchindex) = crate::services::verschluesselung::bots::bot_nachricht(
         tx,
         lauf.bot.conversation_id,
+        lauf.bot.id,
         body,
         &mut metadata,
     )
