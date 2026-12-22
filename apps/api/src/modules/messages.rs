@@ -519,8 +519,8 @@ const CLIENT_METADATEN: &[&str] = &[
 /// Prüft die Zusatzangaben, die ein Client einer Nachricht mitgibt.
 ///
 /// `verschluesselt`: Die Nachricht trägt einen Geheimtext (`e2e`). Dann
-/// stehen Kontaktkarte und Standort-Punkt darin – `kontakt` fehlt, vom
-/// `standort` bleibt höchstens `live` (siehe
+/// stehen Kontaktkarte, GIF und Standort-Punkt darin – `kontakt` und `gif`
+/// fehlen, vom `standort` bleibt höchstens `live` (siehe
 /// `services::verschluesselung::klartext_angaben`).
 pub(crate) fn client_metadaten_pruefen(
     typ: &str,
@@ -627,7 +627,7 @@ pub(crate) fn client_metadaten_pruefen(
             "Ein Standort ist eine Nachricht der Art „location“ mit `standort`",
         ));
     }
-    if (typ == "gif") != felder.contains_key("gif") {
+    if (typ == "gif") != felder.contains_key("gif") && !(verschluesselt && typ == "gif") {
         return Err(AppError::bad_request(
             "Ein GIF ist eine Nachricht der Art „gif“ mit `gif`",
         ));

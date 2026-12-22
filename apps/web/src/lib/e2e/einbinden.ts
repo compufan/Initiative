@@ -56,8 +56,9 @@ export const GESPERRT_TEXT = '🔒 Verschlüsselte Nachricht – auf diesem Ger�
 /**
  * Zusatzangaben, die in einem verschlüsselten Chat nicht beim Server liegen:
  * Link-Vorschau, Dateien, Kontaktkarte (samt Profil, wie der Absender es
- * sieht), Sticker. Vom Standort nur der Punkt – ob er live ist und wie lange,
- * bleibt beim Server (er setzt das Ende, siehe `standortTeilen`).
+ * sieht), Sticker, GIF (welches – laden muss es jedes Gerät trotzdem bei
+ * GIPHY). Vom Standort nur der Punkt – ob er live ist und wie lange, bleibt
+ * beim Server (er setzt das Ende, siehe `standortTeilen`).
  */
 const GEHEIME_META = [
   'linkVorschau',
@@ -66,6 +67,7 @@ const GEHEIME_META = [
   'kontaktProfil',
   'stickerId',
   'sticker',
+  'gif',
 ] as const;
 
 /** Den Standort teilen: Punkt in den Geheimtext, `live` bleibt beim Server. */
@@ -317,7 +319,7 @@ async function einpacken(
   standortTeilen(metadata, meta);
   const text = typeof body.body === 'string' && body.body.trim() ? body.body : null;
   if (text == null && Object.keys(meta).length === 0) {
-    // Nichts Geheimes (Sticker, GIF …): wie gehabt.
+    // Nichts Geheimes (etwa eine Umfrage – die sieht der Server): wie gehabt.
     return { ...body, metadata };
   }
   const inhalt: Geheiminhalt = { body: text, meta };

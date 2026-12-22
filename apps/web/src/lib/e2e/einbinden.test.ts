@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * Senden in verschlüsselten Chats (`senden` in `einbinden.ts`):
  *  * Schaltet jemand die Verschlüsselung aus, während eine Nachricht
  *    unterwegs ist (`409 e2e_aus`), geht sie NICHT still im Klartext hinaus.
- *  * Standort, Kontaktkarte und Sticker stehen im Geheimtext; vom Standort
+ *  * Standort, Kontaktkarte, Sticker und GIF stehen im Geheimtext; vom Standort
  *    bleibt beim Server nur `live`.
  */
 
@@ -107,7 +107,7 @@ describe('senden', () => {
     expect(inhalt.meta.standort).toEqual({ lat: 48.1, lon: 11.5, adresse: 'Marienplatz' });
   });
 
-  it('Kontaktkarte und Sticker: nur im Geheimtext', async () => {
+  it('Kontaktkarte, Sticker und GIF: nur im Geheimtext', async () => {
     const weiter = vi.fn(async (b: Record<string, unknown>) => b);
     await senden(
       'c1',
@@ -118,10 +118,13 @@ describe('senden', () => {
       weiter,
     );
     await senden('c1', { type: 'sticker', metadata: { stickerId: 's1' } }, weiter);
+    const gif = { id: 'abc', breite: 200, hoehe: 150, quelle: 'giphy', mp4: 'https://x' };
+    await senden('c1', { type: 'gif', metadata: { gif } }, weiter);
     for (const [body] of weiter.mock.calls) {
       const m = body.metadata as Record<string, unknown>;
       expect(Object.keys(m)).toEqual(['e2e']);
     }
+    expect(verschluesselt.mock.calls.at(-1)![3]).toEqual({ body: null, meta: { gif } });
   });
 });
 

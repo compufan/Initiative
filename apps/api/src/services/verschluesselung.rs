@@ -269,12 +269,13 @@ pub async fn senden_pruefen(
 }
 
 /// Angaben, die in einem verschlüsselten Chat nur im Geheimtext stehen
-/// dürfen: Kontaktkarte, Sticker und der Punkt eines Standorts (Breite,
+/// dürfen: Kontaktkarte, Sticker, GIF und der Punkt eines Standorts (Breite,
 /// Länge, Genauigkeit, Adresse). Beim Server bleibt vom Standort nur, ob er
 /// live ist und wie lange (`standort.live`) – das Ende setzt der Server.
 pub fn klartext_angaben(metadata: &Value) -> bool {
     metadata.get("kontakt").is_some()
         || metadata.get("stickerId").is_some()
+        || metadata.get("gif").is_some()
         || metadata
             .get("standort")
             .and_then(Value::as_object)
@@ -387,18 +388,19 @@ pub async fn suchindex_nach_senden(
 
 /// Verschlüsseltes lässt sich nicht vom Server weiterleiten – er kann es
 /// weder lesen noch für den Ziel-Chat neu verschlüsseln. Das Gerät schickt
-/// stattdessen eine neue Nachricht. Ebenso in einen verschlüsselten Chat.
+/// stattdessen eine neue Nachricht. Ebenso in einen verschlüsselten Chat,
+/// was auch immer die Nachricht trägt (Text, Sticker, GIF, Anhänge): Eine
+/// Kopie vom Server läge dort im Klartext – das Gerät verschlüsselt sie neu.
 pub async fn weiterleiten_pruefen(
     pool: &PgPool,
     original: &crate::db::MessageRow,
     ziele: &[Uuid],
 ) -> AppResult<()> {
-    let inhalt = original.body.is_some() || original.metadata.get("e2e").is_some();
     let mut ziel_verschluesselt = false;
     for ziel in ziele {
         ziel_verschluesselt |= chat_verschluesselt(pool, *ziel).await?;
     }
-    if original.metadata.get("e2e").is_some() || (ziel_verschluesselt && inhalt) {
+    if original.metadata.get("e2e").is_some() || ziel_verschluesselt {
         return Err(konflikt(
             "e2e_weiterleiten",
             "Verschlüsseltes leitet dein Gerät selbst weiter",

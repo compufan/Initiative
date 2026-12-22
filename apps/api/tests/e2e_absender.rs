@@ -579,6 +579,59 @@ async fn standort_kontakt_sticker_nur_verschluesselt() {
     assert_eq!(neu["metadata"]["e2e"]["c"], "TkVV", "{neu}");
     assert!(neu["metadata"]["standort"].get("lat").is_none(), "{neu}");
 
+    // GIF: welches, sieht der Server nur im Klartext-Chat.
+    let gif = json!({
+        "id": "xT9IgG50Fb7Mi0prBC", "titel": "Winken", "breite": 200, "hoehe": 150,
+        "quelle": "giphy",
+        "mp4": "https://media1.giphy.com/media/xT9IgG50Fb7Mi0prBC/200w.mp4?cid=abc&ct=g",
+    });
+    let (status, body) = schicken(json!({"type": "gif", "metadata": {"gif": gif}})).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "e2e_an", "{body}");
+    let (status, body) =
+        schicken(json!({"type": "gif", "metadata": {"gif": gif, "e2e": e2e("R0lG")}})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = schicken(json!({"type": "gif", "metadata": {"e2e": e2e("R0lG")}})).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert!(body["metadata"].get("gif").is_none(), "{body}");
+
+    // Weiterleiten in den verschlüsselten Chat: keine Klartext-Kopie vom
+    // Server, auch ohne Text (GIF, Sticker, Anhänge) – das Gerät
+    // verschlüsselt neu. In einen Klartext-Chat geht es wie gehabt.
+    let klar = p.chat(&a, &[&b]).await;
+    let klar2 = p.chat(&a, &[&b]).await;
+    let (status, quelle) = p
+        .call(
+            "POST",
+            &format!("/conversations/{klar}/messages"),
+            &a.token,
+            Some(json!({"type": "gif", "metadata": {"gif": gif}})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{quelle}");
+    let quelle = quelle["id"].as_str().unwrap();
+    for ziele in [json!([chat]), json!([klar2, chat])] {
+        let (status, body) = p
+            .call(
+                "POST",
+                &format!("/messages/{quelle}/weiterleiten"),
+                &a.token,
+                Some(json!({"conversationIds": ziele})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["error"]["code"], "e2e_weiterleiten", "{body}");
+    }
+    let (status, body) = p
+        .call(
+            "POST",
+            &format!("/messages/{quelle}/weiterleiten"),
+            &a.token,
+            Some(json!({"conversationIds": [klar2]})),
+        )
+        .await;
+    assert!(status.is_success(), "{status} {body}");
+
     // Absender: der aktuelle Schlüssel mit ECDH-Teil.
     let (status, abs) = p
         .call(

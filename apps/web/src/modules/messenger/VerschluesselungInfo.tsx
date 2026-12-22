@@ -221,11 +221,11 @@ export function VerschluesselungInfo({ chat }: { chat: ConversationDto }) {
           </p>
           <p className="muted" style={{ fontSize: '0.82rem' }}>
             In verschlüsselten Chats sind Nachrichten, Medien, Dateien, Standorte (auch live),
-            Kontaktkarten und Sticker Ende-zu-Ende verschlüsselt. GIFs, Umfragen, Termine, Ausgaben,
-            Kasse, Aufgaben, Dienstpläne, Sitzungen und Spiele sieht der Server wie bisher;
-            Link-Vorschauen gibt es nur auf Wunsch (die Adresse geht dann an den Server); gemeinsame
-            Dokumente, geplantes Senden, Import und das Zeigen auf dem Fernseher gibt es hier (noch)
-            nicht.
+            Kontaktkarten, Sticker und GIFs Ende-zu-Ende verschlüsselt – welches GIF es war, erfährt
+            aber GIPHY, sobald es geladen wird. Umfragen, Termine, Ausgaben, Kasse, Aufgaben,
+            Dienstpläne, Sitzungen und Spiele sieht der Server wie bisher; Link-Vorschauen gibt es
+            nur auf Wunsch (die Adresse geht dann an den Server); gemeinsame Dokumente, geplantes
+            Senden, Import und das Zeigen auf dem Fernseher gibt es hier (noch) nicht.
           </p>
           {stand.bots.length > 0 ? (
             <p className="e2e-warnung">
