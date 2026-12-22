@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { ConversationDto, UserDto } from '@initiative/shared';
+import type { ClientMessageMetadata, ConversationDto, UserDto } from '@initiative/shared';
 import { Avatar } from '../../components/Avatar.js';
 import { Sheet } from '../../components/Sheet.js';
 import { api } from '../../lib/api.js';
 import { useChat } from '../../state/chat.js';
+import { standImSpeicher } from '../../lib/e2e/chats.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import type { ComposerActionProps, MessageRendererProps } from '../types.js';
@@ -19,7 +20,8 @@ export function kontakteAus(conversations: ConversationDto[], ich: string): User
   const nachId = new Map<string, UserDto>();
   for (const chat of conversations) {
     for (const member of chat.members) {
-      if (member.userId !== ich && !nachId.has(member.userId)) nachId.set(member.userId, member.user);
+      if (member.userId !== ich && !nachId.has(member.userId))
+        nachId.set(member.userId, member.user);
     }
   }
   return [...nachId.values()].sort((a, b) => a.displayName.localeCompare(b.displayName, 'de'));
@@ -43,9 +45,23 @@ export function KontaktTeilenAktion({ conversationId, onClose }: ComposerActionP
   async function teilen(person: UserDto) {
     onClose();
     try {
+      // Verschlüsselt kann der Server die Karte nicht füllen: Name und
+      // Benutzername stehen dann im Geheimtext, so, wie ich sie sehe.
+      const verschluesselt = standImSpeicher(conversationId)?.an === true;
       await useChat.getState().sendMessage(conversationId, {
         type: 'contact',
-        metadata: { kontakt: { userId: person.id } },
+        metadata: {
+          kontakt: { userId: person.id },
+          ...(verschluesselt
+            ? {
+                kontaktProfil: {
+                  displayName: person.displayName,
+                  username: person.username,
+                  accent: person.accent,
+                },
+              }
+            : {}),
+        } as ClientMessageMetadata,
       });
     } catch {
       toast('Kontakt konnte nicht geteilt werden', 'error');
@@ -118,7 +134,10 @@ export function KontaktBubble({ message, isMine }: MessageRendererProps) {
     );
   }
   const gruppen = conversations.filter(
-    (c) => c.type === 'group' && darfModerieren(c, ich) && !c.members.some((m) => m.userId === profil.id),
+    (c) =>
+      c.type === 'group' &&
+      darfModerieren(c, ich) &&
+      !c.members.some((m) => m.userId === profil.id),
   );
 
   async function schreiben() {
@@ -128,7 +147,10 @@ export function KontaktBubble({ message, isMine }: MessageRendererProps) {
       useChat.getState().upsertConversation(chat);
       navigate(`/chats/${chat.id}`);
     } catch (fehler) {
-      toast(fehler instanceof Error ? fehler.message : 'Chat konnte nicht gestartet werden', 'error');
+      toast(
+        fehler instanceof Error ? fehler.message : 'Chat konnte nicht gestartet werden',
+        'error',
+      );
     }
   }
 
@@ -168,7 +190,12 @@ export function KontaktBubble({ message, isMine }: MessageRendererProps) {
       <Sheet open={gruppenWahl} onClose={() => setGruppenWahl(false)} title="Zu Gruppe hinzufügen">
         <div className="list">
           {gruppen.map((gruppe) => (
-            <button key={gruppe.id} type="button" className="list-row" onClick={() => void hinzufuegen(gruppe)}>
+            <button
+              key={gruppe.id}
+              type="button"
+              className="list-row"
+              onClick={() => void hinzufuegen(gruppe)}
+            >
               <span aria-hidden="true">👥</span>
               <span>{conversationTitle(gruppe, ich)}</span>
             </button>

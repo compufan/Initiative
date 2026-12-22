@@ -56,7 +56,9 @@ import { einreihen, ueberlagern, type Aktion, type AktionsEintrag } from './akti
 import { zustellungVormerken } from './zustellung.js';
 import { sternSetzenLokal, sterneLaden } from './sterne.js';
 import { zuordnungAnwenden } from '../modules/messenger/whatsapp/zuordnung.js';
-import { anhaengeVorbereiten, e2eDateienFuer } from '../lib/e2e/dateien.js';
+import { anhaengeVorbereiten, alsKlartext, e2eDateienFuer } from '../lib/e2e/dateien.js';
+import { standImSpeicher, standLaden } from '../lib/e2e/chats.js';
+import { E2eAusFehler } from '../lib/e2eHaken.js';
 import {
   entwurfErledigt,
   entwurfVomServer,
@@ -83,6 +85,8 @@ export type ChatMessage = MessageDto & {
    * Blase bittet darum, sie noch einmal auszuwählen.
    */
   dateiFehlt?: { index: number; name: string; groesse: number };
+  /** Nicht gesendet: Die Verschlüsselung des Chats wurde ausgeschaltet (siehe `OutboxEntry.e2eAus`). */
+  e2eAus?: boolean;
 };
 
 export interface Draft {
@@ -144,6 +148,8 @@ interface ChatState {
   loadOlder: (conversationId: string) => Promise<void>;
   sendMessage: (conversationId: string, draft: Draft) => Promise<void>;
   retryFailed: (conversationId: string, clientId: string) => Promise<void>;
+  /** Für einen nicht mehr verschlüsselten Chat: ausdrücklich im Klartext senden. */
+  unverschluesseltSenden: (conversationId: string, clientId: string) => Promise<void>;
   discardFailed: (conversationId: string, clientId: string) => Promise<void>;
   /** Bricht einen laufenden Upload ab und verwirft die Nachricht. */
   uploadAbbrechen: (conversationId: string, clientId: string) => Promise<void>;
@@ -405,6 +411,7 @@ export const useChat = create<ChatState>((set, get) => ({
       attempts: 0,
       lastError: null,
       ...(draft.silent ? { silent: true } : {}),
+      ...(standImSpeicher(conversationId)?.an ? { e2eGeschrieben: true } : {}),
     };
 
     set((state) => ({
@@ -454,6 +461,28 @@ export const useChat = create<ChatState>((set, get) => ({
     const entries = await readOutbox(conversationId);
     const entry = entries.find((item) => item.clientId === clientId);
     if (!entry) return;
+    entry.attempts = 0;
+    entry.lastError = null;
+    // Weiter nur verschlüsselt (`e2eGeschrieben` bleibt) – ist der Chat es
+    // nicht, steht sie gleich wieder da.
+    entry.e2eAus = false;
+    await updateOutbox(entry);
+    markPending(set, conversationId, clientId);
+    await get().flushOutbox();
+  },
+
+  /**
+   * „Unverschlüsselt senden“: Die Nachricht war für einen verschlüsselten
+   * Chat geschrieben, der es nicht mehr ist. Erst nach dieser ausdrücklichen
+   * Entscheidung geht sie im Klartext hinaus (schon verschlüsselte Anhänge
+   * werden dafür wieder entschlüsselt).
+   */
+  async unverschluesseltSenden(conversationId, clientId) {
+    const entry = (await readOutbox(conversationId)).find((item) => item.clientId === clientId);
+    if (!entry) return;
+    await alsKlartext(entry);
+    entry.e2eGeschrieben = false;
+    entry.e2eAus = false;
     entry.attempts = 0;
     entry.lastError = null;
     await updateOutbox(entry);
@@ -727,6 +756,8 @@ let flushNochmal = false;
 async function outboxDurchgang(): Promise<boolean> {
   const entries = await readOutbox();
   for (const entry of entries) {
+    // Wartet auf „Unverschlüsselt senden“ oder „Verwerfen“ – kein Neuversuch.
+    if (entry.e2eAus) continue;
     /*
      * Grosse Anhänge laufen nebenher.
      *
@@ -797,6 +828,11 @@ async function eintragSenden(
   const abbruch = new AbortController();
   if (gross) hochladeAbbruch.set(entry.clientId, abbruch);
   try {
+    // Für einen verschlüsselten Chat geschrieben, der es nicht mehr ist: nichts
+    // hochladen und nichts senden – erst der Mensch entscheidet.
+    if (entry.e2eGeschrieben && !(await nochVerschluesselt(entry.conversationId))) {
+      throw new E2eAusFehler();
+    }
     // Verschlüsselter Chat: Dateien vor dem Hochladen verschlüsseln.
     const e2eChat = await anhaengeVorbereiten(entry);
     if (e2eChat) await updateOutbox(entry);
@@ -828,7 +864,7 @@ async function eintragSenden(
       if (!abbruch.signal.aborted) await updateOutbox(entry);
     }
     if (abbruch.signal.aborted) return 'abgebrochen';
-    const message = await api.messages.send(entry.conversationId, {
+    const auftrag = {
       type: entry.type,
       body: entry.body,
       replyToId: entry.replyToId,
@@ -836,7 +872,11 @@ async function eintragSenden(
       attachmentIds,
       clientId: entry.clientId,
       ...(entry.silent ? { silent: true } : {}),
-    });
+    };
+    // Für einen verschlüsselten Chat geschrieben: nie still im Klartext (siehe `E2eAusFehler`).
+    const message = entry.e2eGeschrieben
+      ? await api.messages.send(entry.conversationId, auftrag, { nurVerschluesselt: true })
+      : await api.messages.send(entry.conversationId, auftrag);
     // Outbox und Verlauf in einem Zug (siehe `outboxErledigt`).
     await outboxErledigt(entry.clientId, message);
     useChat.getState().applyMessage(message);
@@ -844,6 +884,13 @@ async function eintragSenden(
   } catch (error) {
     if (abbruch.signal.aborted) return 'abgebrochen';
     if (error instanceof Error && error.name === 'DateiFehltError') return 'fehler';
+    if (error instanceof E2eAusFehler) {
+      entry.e2eAus = true;
+      entry.lastError = error.message;
+      await updateOutbox(entry);
+      markFailed(useChat.setState, entry, true);
+      return 'fehler';
+    }
     // Der Server nimmt einen gemerkten Anhang nicht (mehr) an – etwa weil er
     // inzwischen weggeräumt wurde. Dann beim nächsten Versuch neu hochladen,
     // statt dreimal an derselben Kennung zu scheitern. Grosse bleiben: Ihr
@@ -869,6 +916,15 @@ async function eintragSenden(
       useHochladen.getState().entfernen(entry.clientId);
     }
   }
+}
+
+/**
+ * Ist der Chat noch verschlüsselt? Sagt der Speicher „nein“, einmal beim
+ * Server nachfragen – ein veralteter Stand soll keine Nachricht anhalten.
+ */
+async function nochVerschluesselt(conversationId: string): Promise<boolean> {
+  if (standImSpeicher(conversationId)?.an) return true;
+  return (await standLaden(conversationId)).an;
 }
 
 function dateiFehltZeigen(entry: OutboxEntry, fehlt: NonNullable<ChatMessage['dateiFehlt']>): void {
@@ -947,8 +1003,9 @@ function outboxToMessage(entry: OutboxEntry): ChatMessage {
     editedAt: null,
     deletedAt: null,
     pending: true,
-    failed: entry.attempts >= 3,
+    failed: entry.attempts >= 3 || entry.e2eAus === true,
     dateiFehlt: dateiFehltVon(entry),
+    ...(entry.e2eAus ? { e2eAus: true, pending: false } : {}),
   };
 }
 
@@ -962,13 +1019,14 @@ function dateiFehltVon(entry: OutboxEntry): ChatMessage['dateiFehlt'] {
 function markFailed(
   set: (updater: (state: ChatState) => Partial<ChatState>) => void,
   entry: OutboxEntry,
+  e2eAus = false,
 ): void {
   set((state) => ({
     messages: {
       ...state.messages,
       [entry.conversationId]: (state.messages[entry.conversationId] ?? []).map((message) =>
         message.clientId === entry.clientId
-          ? { ...message, failed: true, pending: false }
+          ? { ...message, failed: true, pending: false, ...(e2eAus ? { e2eAus: true } : {}) }
           : message,
       ),
     },
@@ -984,7 +1042,9 @@ function markPending(
     messages: {
       ...state.messages,
       [conversationId]: (state.messages[conversationId] ?? []).map((message) =>
-        message.clientId === clientId ? { ...message, failed: false, pending: true } : message,
+        message.clientId === clientId
+          ? { ...message, failed: false, pending: true, e2eAus: undefined }
+          : message,
       ),
     },
   }));

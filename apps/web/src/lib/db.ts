@@ -121,6 +121,13 @@ export interface OutboxEntry {
   lastError: string | null;
   /** „Ohne Ton senden“ – reist bis zum Server mit. */
   silent?: boolean;
+  /** Geschrieben, als der Chat verschlüsselt war: nie still im Klartext senden. */
+  e2eGeschrieben?: boolean;
+  /**
+   * Die Verschlüsselung wurde inzwischen ausgeschaltet – die Nachricht wartet
+   * auf „Unverschlüsselt senden“ oder „Verwerfen“; kein Durchgang sendet sie.
+   */
+  e2eAus?: boolean;
 }
 
 /**

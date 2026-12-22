@@ -15,7 +15,7 @@
  */
 import type { AttachmentDto } from '@initiative/shared';
 import { ApiError, request } from '../api.js';
-import { e2eHaken } from '../e2eHaken.js';
+import { E2eAusFehler, e2eHaken, type SendeOptionen } from '../e2eHaken.js';
 import { useSession } from '../../state/session.js';
 import {
   entschluesselnInhalt,
@@ -53,12 +53,44 @@ import { klarSucheErlaubt } from './sucheEinstellung.js';
 /** Was ein Gerät ohne Schlüssel statt des Textes zeigt. */
 export const GESPERRT_TEXT = '🔒 Verschlüsselte Nachricht – auf diesem Gerät fehlt der Schlüssel';
 
-/** Zusatzangaben, die in einem verschlüsselten Chat nicht beim Server liegen. */
-const GEHEIME_META = ['linkVorschau', 'e2eDateien'] as const;
+/**
+ * Zusatzangaben, die in einem verschlüsselten Chat nicht beim Server liegen:
+ * Link-Vorschau, Dateien, Kontaktkarte (samt Profil, wie der Absender es
+ * sieht), Sticker. Vom Standort nur der Punkt – ob er live ist und wie lange,
+ * bleibt beim Server (er setzt das Ende, siehe `standortTeilen`).
+ */
+const GEHEIME_META = [
+  'linkVorschau',
+  'e2eDateien',
+  'kontakt',
+  'kontaktProfil',
+  'stickerId',
+  'sticker',
+] as const;
+
+/** Den Standort teilen: Punkt in den Geheimtext, `live` bleibt beim Server. */
+function standortTeilen(metadata: Record<string, unknown>, meta: Record<string, unknown>): void {
+  const standort = metadata.standort;
+  if (!standort || typeof standort !== 'object') return;
+  const { live, ...punkt } = standort as Record<string, unknown>;
+  meta.standort = punkt;
+  if (live) metadata.standort = { live };
+  else delete metadata.standort;
+}
+
+/** Nach dem Entschlüsseln: Punkt aus dem Geheimtext, `live` vom Server. */
+function standortZusammen(server: unknown, geheim: unknown): Record<string, unknown> | undefined {
+  if (!geheim || typeof geheim !== 'object') return undefined;
+  const { live: _nichtVomAbsender, ...punkt } = geheim as Record<string, unknown>;
+  const live = (server as { live?: unknown } | undefined)?.live;
+  return { ...punkt, ...(live ? { live } : {}) };
+}
 
 interface NachrichtLike {
   id: string;
   conversationId: string;
+  type?: string;
+  sticker?: unknown;
   senderId: string | null;
   clientId?: string | null;
   createdAt?: string;
@@ -139,9 +171,13 @@ async function eineEntschluesseln(n: NachrichtLike): Promise<void> {
     return;
   }
   n.body = inhalt.body ?? null;
+  const standort = standortZusammen(n.metadata.standort, inhalt.meta?.standort);
+  const profil = kontaktProfil(inhalt.meta);
   n.metadata = {
     ...n.metadata,
     ...(inhalt.meta ?? {}),
+    ...(standort ? { standort } : {}),
+    ...(profil !== undefined ? { kontaktProfil: profil } : {}),
     e2eStatus: 'ok',
     e2eAbsender: ab.status,
     ...(ab.bot ? { e2eAbsenderBot: ab.bot } : {}),
@@ -156,7 +192,36 @@ async function eineEntschluesseln(n: NachrichtLike): Promise<void> {
     const datei = dateien.find((d) => d.id === anhang.id);
     if (datei) await anhangOeffnen(anhang, datei);
   }
+  // Sticker: Das Bild reist als verschlüsselte Datei mit, die Angaben dazu
+  // (Paket, Emoji) im Geheimtext – der Server weiß nicht, welcher es war.
+  const sticker = inhalt.meta?.sticker as Record<string, unknown> | undefined;
+  const bild = (n.attachments ?? []).find(
+    (a) => (a as AttachmentDto & { e2eVerschluesselt?: boolean }).e2eVerschluesselt,
+  );
+  if (n.type === 'sticker' && sticker && typeof sticker === 'object' && bild) {
+    n.sticker = { ...sticker, url: bild.url, tonUrl: null, tonDauerMs: null };
+  }
   klartexte.set(n.id, n.body);
+}
+
+/**
+ * Die Kontaktkarte aus dem Geheimtext: so, wie der Absender die Person sah,
+ * aber immer mit der Kennung der Karte (eine andere Kennung unter einem
+ * fremden Namen ginge sonst durch). Ohne Profilbild – das bekäme der
+ * Empfänger am Server vorbei.
+ */
+function kontaktProfil(meta: Record<string, unknown> | undefined): unknown {
+  const kontakt = meta?.kontakt as { userId?: unknown } | undefined;
+  if (!kontakt || typeof kontakt.userId !== 'string') return undefined;
+  const p = (meta?.kontaktProfil ?? {}) as Record<string, unknown>;
+  if (typeof p.displayName !== 'string') return null;
+  return {
+    id: kontakt.userId,
+    displayName: p.displayName,
+    username: typeof p.username === 'string' ? p.username : '',
+    avatarUrl: null,
+    accent: typeof p.accent === 'string' ? p.accent : null,
+  };
 }
 
 /** Durchsucht eine Antwort und entschlüsselt alles darin – an Ort und Stelle. */
@@ -221,6 +286,17 @@ function code(fehler: unknown): string | null {
   return fehler instanceof ApiError && fehler.status === 409 ? fehler.code : null;
 }
 
+/** Trägt der Sendeauftrag etwas, das in einem verschlüsselten Chat geheim bliebe? */
+function hatGeheimes(body: Record<string, unknown>): boolean {
+  const metadata = (body.metadata as Record<string, unknown> | undefined) ?? {};
+  return (
+    (typeof body.body === 'string' && body.body.trim() !== '') ||
+    (Array.isArray(body.attachmentIds) && body.attachmentIds.length > 0) ||
+    'standort' in metadata ||
+    GEHEIME_META.some((feld) => feld in metadata)
+  );
+}
+
 /** Den Klartext eines Sendeauftrags in Geheimtext verwandeln. */
 async function einpacken(
   conversationId: string,
@@ -238,6 +314,7 @@ async function einpacken(
       delete metadata[feld];
     }
   }
+  standortTeilen(metadata, meta);
   const text = typeof body.body === 'string' && body.body.trim() ? body.body : null;
   if (text == null && Object.keys(meta).length === 0) {
     // Nichts Geheimes (Sticker, GIF …): wie gehabt.
@@ -255,14 +332,29 @@ async function einpacken(
   return { ...body, body: null, metadata, suchindex };
 }
 
-async function senden<T>(
+/**
+ * Senden, verschlüsselt, wenn der Chat es ist.
+ *
+ * Nie still im Klartext: War die Nachricht für einen verschlüsselten Chat
+ * geschrieben (`nurVerschluesselt`) oder schon einmal verschlüsselt
+ * unterwegs, und der Chat ist inzwischen nicht mehr verschlüsselt (`409
+ * e2e_aus`), kommt [`E2eAusFehler`] – vorher ging sie hier ohne Rückfrage
+ * im Klartext hinaus.
+ */
+export async function senden<T>(
   conversationId: string,
   body: Record<string, unknown>,
   weiter: (body: Record<string, unknown>) => Promise<T>,
+  optionen?: SendeOptionen,
 ): Promise<T> {
   let frisch = false;
+  const geheim = hatGeheimes(body);
+  let fuerVerschluesselt = optionen?.nurVerschluesselt === true && geheim;
   for (let versuch = 0; versuch < 3; versuch += 1) {
     const verpackt = await einpacken(conversationId, body, frisch);
+    if (!verpackt && fuerVerschluesselt) throw new E2eAusFehler();
+    // Einmal verschlüsselt unterwegs: ab jetzt nur noch verschlüsselt.
+    if (verpackt && geheim) fuerVerschluesselt = true;
     try {
       const antwort = await weiter(verpackt ?? body);
       return antwort;
@@ -315,6 +407,51 @@ async function bearbeiten<T>(
 }
 
 /**
+ * Live-Standort in einem verschlüsselten Chat nachführen: Der neue Punkt
+ * kommt als neuer Geheimtext der ganzen Nachricht (gleiche Kennung, wie beim
+ * Bearbeiten). Ist der Chat nicht mehr verschlüsselt, endet die Freigabe –
+ * der Punkt geht nie im Klartext hinaus.
+ */
+async function standortNachfuehren<T>(
+  messageId: string,
+  punkt: { lat: number; lon: number; genauigkeit?: number },
+  weiter: () => Promise<T>,
+): Promise<T> {
+  const conversationId = verschluesselteNachrichten.get(messageId);
+  if (!conversationId) return weiter();
+  let frisch = false;
+  for (let versuch = 0; versuch < 3; versuch += 1) {
+    const bereit = await fuerSenden(conversationId, frisch);
+    if (!bereit) throw new E2eAusFehler();
+    const altes = [...ergebnisse.entries()].find(([k]) => k.startsWith(`${messageId}|`));
+    const alteMeta = (altes ? await altes[1] : null)?.meta ?? {};
+    // Die Adresse gehörte zum ersten Punkt (wie beim Server ohne Verschlüsselung).
+    const standort = {
+      lat: punkt.lat,
+      lon: punkt.lon,
+      ...(punkt.genauigkeit != null ? { genauigkeit: punkt.genauigkeit } : {}),
+    };
+    const e2e = await verschluesseln(
+      conversationId,
+      meineId(),
+      bereit,
+      { body: null, meta: { ...alteMeta, standort } },
+      kennungen.get(messageId) ?? messageId,
+    );
+    try {
+      return await request<T>('PUT', `/messages/${messageId}/standort`, { body: { e2e } });
+    } catch (fehler) {
+      const c = code(fehler);
+      if (c === 'e2e_aus') throw new E2eAusFehler();
+      if (c !== 'e2e_epoche') throw fehler;
+      await standLaden(conversationId);
+      frisch = true;
+    }
+  }
+  throw new Error('Standort nicht aktualisiert – der Chat-Schlüssel hat sich mehrmals geändert');
+}
+
+/**
  * Dateien in einen verschlüsselten Chat weitergeben (aus Sammlungen, „Meine
  * Uploads“ …): jede Datei zuerst verschlüsseln (Objekt tauschen, falls noch
  * Klartext), dann Text und Dateischlüssel in den Geheimtext. `null`: Der
@@ -360,11 +497,41 @@ async function teilen(
   throw new Error('Weitergeben fehlgeschlagen – der Chat-Schlüssel hat sich mehrmals geändert');
 }
 
+/** Wem schon gesagt wurde, dass seine Dateischlüssel warten (je Sitzung einmal). */
+const gewarnt = new Set<string>();
+
+/**
+ * Dateischlüssel zurückgehalten, weil sich der Schlüssel eines Kontakts
+ * geändert hat: dieselbe Warnung wie im Chat („Neuer Schlüssel“), einmal.
+ */
+async function schluesselWechselMelden(ids: string[]): Promise<void> {
+  const neu = ids.filter((id) => !gewarnt.has(id));
+  if (neu.length === 0) return;
+  for (const id of neu) gewarnt.add(id);
+  const [{ useChat }, { toast }] = await Promise.all([
+    import('../../state/chat.js'),
+    import('../../state/ui.js'),
+  ]);
+  const namen = neu.map((id) => {
+    for (const c of useChat.getState().conversations) {
+      const m = c.members.find((x) => x.userId === id);
+      if (m) return m.nickname || m.user.displayName;
+    }
+    return 'jemandem';
+  });
+  toast(
+    `⚠️ Neuer Schlüssel bei ${namen.join(', ')} – Dateischlüssel gehen erst nach dem Prüfen der Sicherheitsnummer hinaus (Chat-Info → Verschlüsselung)`,
+    'error',
+  );
+}
+
 /** Was ein Gerät im Hintergrund für andere erledigt (Dateien, Päckchen, Abwesenheit). */
 function hintergrund(): void {
   const ich = useSession.getState().user?.id;
   if (!ich || (typeof document !== 'undefined' && document.hidden)) return;
-  void hintergrundDurchgang().catch(() => undefined);
+  void hintergrundDurchgang()
+    .then((zurueck) => schluesselWechselMelden(zurueck))
+    .catch(() => undefined);
   void offeneAntwortenSchicken(ich).catch(() => undefined);
 }
 
@@ -377,6 +544,7 @@ function hintergrund(): void {
 export function speicherVergessen(): void {
   ergebnisse.clear();
   absender.clear();
+  gewarnt.clear();
   kennungen.clear();
   klartexte.clear();
   verschluesselteNachrichten.clear();
@@ -395,6 +563,7 @@ export function einbinden(): void {
   e2eHaken.ereignis = nachbearbeiten;
   e2eHaken.senden = senden;
   e2eHaken.bearbeiten = bearbeiten;
+  e2eHaken.standort = standortNachfuehren;
   e2eHaken.suche = (q, conversationId) =>
     blindeAnfrageFuer(q, useSession.getState().user?.id ?? null, conversationId).catch(() => null);
   e2eHaken.klarSucheErlaubt = klarSucheErlaubt;

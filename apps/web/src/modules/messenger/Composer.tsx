@@ -28,6 +28,7 @@ import { erwaehnbare, erwaehnteIn } from './erwaehnungshilfe.js';
 import { LinkVorschauKarte, ersterLink } from './LinkVorschauKarte.js';
 import { PlanenSheet } from './GeplantSheet.js';
 import { api } from '../../lib/api.js';
+import { useChatE2e } from './VerschluesselungInfo.js';
 
 const TYPING_THROTTLE_MS = 2500;
 const TYPING_IDLE_MS = 3000;
@@ -89,6 +90,13 @@ export function Composer({
   /** Link-Vorschau des ersten Links (nur mit eingeschalteter Einstellung). */
   const [vorschau, setVorschau] = useState<LinkVorschau | null>(null);
   const verworfeneVorschau = useRef<string | null>(null);
+  /*
+   * Verschlüsselter Chat: Die Vorschau holt der Server – er sähe dafür die
+   * Adresse, die sonst nur im Geheimtext steht. Darum dort nur auf Wunsch,
+   * für diese eine Nachricht (`vorschauErlaubt` = der erlaubte Link).
+   */
+  const verschluesselt = useChatE2e(conversationId)?.an === true;
+  const [vorschauErlaubt, setVorschauErlaubt] = useState<string | null>(null);
   const [planen, setPlanen] = useState<{
     body: string;
     replyToId: string | null;
@@ -166,6 +174,7 @@ export function Composer({
     setAuswahl(null);
     setAnfrage(null);
     setVorschau(null);
+    setVorschauErlaubt(null);
     gewaehlt.current = [];
     vorBearbeiten.current = null;
     window.requestAnimationFrame(resize);
@@ -235,7 +244,10 @@ export function Composer({
    * die App nach kurzer Pause den eigenen Server. Nur der Absender löst das
    * aus; wer sie verworfen hat (✕), bekommt für denselben Link keine neue.
    */
-  const link = linkVorschauenAn && !bearbeiten ? ersterLink(text) : null;
+  const kandidat = linkVorschauenAn && !bearbeiten ? ersterLink(text) : null;
+  const link = kandidat && (!verschluesselt || vorschauErlaubt === kandidat) ? kandidat : null;
+  const vorschauAnbieten =
+    kandidat != null && link == null && verworfeneVorschau.current !== kandidat;
   useEffect(() => {
     if (!link) {
       setVorschau(null);
@@ -353,6 +365,7 @@ export function Composer({
     setAuswahl(null);
     setAnfrage(null);
     setVorschau(null);
+    setVorschauErlaubt(null);
     gewaehlt.current = [];
     stopTyping();
     onCancelReply();
@@ -529,6 +542,19 @@ export function Composer({
         aktiv={aktivIndex}
         onWaehlen={erwaehnen}
       />
+
+      {vorschauAnbieten && (
+        <div className="msg-action-hint" data-testid="e2e-vorschau-anbieten">
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            onClick={() => setVorschauErlaubt(kandidat)}
+          >
+            🔗 Link-Vorschau laden
+          </button>{' '}
+          Die Adresse geht dafür an den Server – sonst bleibt sie verschlüsselt.
+        </div>
+      )}
 
       {vorschau && !bearbeiten && (
         <LinkVorschauKarte

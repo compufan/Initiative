@@ -145,6 +145,15 @@ function MessageBubbleInnen({
     }
   }
 
+  async function unverschluesseltSenden() {
+    if (!message.clientId) return;
+    try {
+      await useChat.getState().unverschluesseltSenden(message.conversationId, message.clientId);
+    } catch {
+      toast('Senden fehlgeschlagen', 'error');
+    }
+  }
+
   async function discard() {
     if (!message.clientId) return;
     try {
@@ -390,14 +399,34 @@ function MessageBubbleInnen({
           {isMine && message.pending && <span aria-label="wird gesendet">⏳</span>}
           {isMine && message.failed && (
             <>
-              <button
-                type="button"
-                className="msg-retry"
-                data-tipp="Schickt die Nachricht noch einmal – der Text bleibt erhalten"
-                onClick={() => void retry()}
-              >
-                ⚠️ Erneut senden
-              </button>
+              {message.e2eAus ? (
+                /*
+                  Geschrieben für einen verschlüsselten Chat, der es nicht mehr
+                  ist: Im Klartext geht sie nur auf ausdrücklichen Wunsch.
+                */
+                <>
+                  <span className="msg-retry" role="status" data-testid="e2e-aus-hinweis">
+                    🔓 Nicht gesendet – Verschlüsselung wurde ausgeschaltet
+                  </span>
+                  <button
+                    type="button"
+                    className="msg-retry"
+                    data-tipp="Schickt die Nachricht ohne Ende-zu-Ende-Verschlüsselung – der Server kann sie dann lesen"
+                    onClick={() => void unverschluesseltSenden()}
+                  >
+                    Unverschlüsselt senden
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="msg-retry"
+                  data-tipp="Schickt die Nachricht noch einmal – der Text bleibt erhalten"
+                  onClick={() => void retry()}
+                >
+                  ⚠️ Erneut senden
+                </button>
+              )}
               {/*
                   Verwerfen fragt nach.
 

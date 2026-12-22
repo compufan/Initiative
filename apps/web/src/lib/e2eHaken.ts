@@ -16,6 +16,13 @@ export interface E2eHaken {
     conversationId: string,
     body: Record<string, unknown>,
     weiter: (body: Record<string, unknown>) => Promise<T>,
+    optionen?: SendeOptionen,
+  ) => Promise<T>;
+  /** Live-Standort nachführen – verschlüsselt, wenn die Nachricht es ist. */
+  standort?: <T>(
+    messageId: string,
+    punkt: { lat: number; lon: number; genauigkeit?: number },
+    weiter: () => Promise<T>,
   ) => Promise<T>;
   /**
    * Die blinde Anfrage für die Suche in verschlüsselten Chats und Sammlungen
@@ -39,6 +46,26 @@ export interface E2eHaken {
     mentions: string[] | undefined,
     weiter: () => Promise<T>,
   ) => Promise<T>;
+}
+
+export interface SendeOptionen {
+  /**
+   * Geschrieben für einen verschlüsselten Chat: Ist er inzwischen nicht mehr
+   * verschlüsselt, geht die Nachricht NICHT im Klartext hinaus, sondern
+   * [`E2eAusFehler`] – erst der Mensch entscheidet („Unverschlüsselt senden“).
+   */
+  nurVerschluesselt?: boolean;
+}
+
+/**
+ * Die Verschlüsselung des Chats wurde ausgeschaltet, während eine Nachricht
+ * für ihn unterwegs war. Sie bleibt ungesendet in der Outbox.
+ */
+export class E2eAusFehler extends Error {
+  constructor() {
+    super('Nicht gesendet – die Verschlüsselung wurde ausgeschaltet');
+    this.name = 'E2eAusFehler';
+  }
 }
 
 export const e2eHaken: E2eHaken = {};

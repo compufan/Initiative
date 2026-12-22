@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { StickerDto, StickerPackDto } from '@initiative/shared';
+import type { ClientMessageMetadata, StickerDto, StickerPackDto } from '@initiative/shared';
 import { Sheet } from '../../components/Sheet.js';
 import { EmptyState, Spinner } from '../../components/Feedback.js';
 import { api } from '../../lib/api.js';
-import { useChat } from '../../state/chat.js';
+import { useChat, type Draft } from '../../state/chat.js';
+import { standImSpeicher } from '../../lib/e2e/chats.js';
 import { toast } from '../../state/ui.js';
 import type { ComposerActionProps } from '../types.js';
 import { errorMessage, readRecentStickers, rememberSticker, stickerSrc } from './helpers.js';
@@ -14,6 +15,36 @@ import { StickerStudio } from '../werkstaetten.js';
 const RECENT_TAB = 'recent';
 
 /** Sticker keyboard: recents first, then every installed pack. */
+/**
+ * Was ein Sticker beim Senden ist. In einem verschlüsselten Chat soll der
+ * Server nicht erfahren, welcher es war: Das Bild reist als (verschlüsselte)
+ * Datei mit, Paket und Emoji im Geheimtext (`metadata.sticker`). Der Ton
+ * bleibt dort weg – er läge sonst beim Server offen.
+ */
+async function stickerEntwurf(conversationId: string, sticker: StickerDto): Promise<Draft> {
+  if (!standImSpeicher(conversationId)?.an) {
+    return { type: 'sticker', metadata: { stickerId: sticker.id } };
+  }
+  const antwort = await fetch(stickerSrc(sticker.url), { credentials: 'include' });
+  if (!antwort.ok) throw new Error('Sticker konnte nicht geladen werden');
+  const blob = await antwort.blob();
+  const { url: _url, tonUrl: _ton, tonDauerMs: _dauer, ...angaben } = sticker;
+  return {
+    type: 'sticker',
+    metadata: { sticker: angaben } as unknown as ClientMessageMetadata,
+    attachments: [
+      {
+        kind: 'image',
+        mime: blob.type || 'image/webp',
+        fileName: 'sticker',
+        blob,
+        width: sticker.width,
+        height: sticker.height,
+      },
+    ],
+  };
+}
+
 export function StickerPickerSheet({ conversationId, onClose }: ComposerActionProps) {
   const navigate = useNavigate();
   const [packs, setPacks] = useState<StickerPackDto[]>([]);
@@ -96,10 +127,9 @@ export function StickerPickerSheet({ conversationId, onClose }: ComposerActionPr
     sendet.current = true;
     setLaeuft(sticker.id);
     try {
-      await useChat.getState().sendMessage(conversationId, {
-        type: 'sticker',
-        metadata: { stickerId: sticker.id },
-      });
+      await useChat
+        .getState()
+        .sendMessage(conversationId, await stickerEntwurf(conversationId, sticker));
       setRecent(rememberSticker(sticker.id));
       setSent(sticker.id);
       // Kurz die Bestaetigung zeigen, dann zumachen.

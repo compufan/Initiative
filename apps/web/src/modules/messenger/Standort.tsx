@@ -15,7 +15,9 @@ function koordinaten(lat: number, lon: number): string {
 }
 
 function uhrzeit(iso?: string): string {
-  return iso ? new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+  return iso
+    ? new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+    : '';
 }
 
 /**
@@ -36,7 +38,9 @@ function Punktkarte({ standort }: { standort: Standort }) {
       <div className="msg-standort-angaben">
         {standort.adresse && <strong>{standort.adresse}</strong>}
         <span>{koordinaten(standort.lat, standort.lon)}</span>
-        {standort.genauigkeit != null && <small>Genauigkeit ± {Math.round(standort.genauigkeit)} m</small>}
+        {standort.genauigkeit != null && (
+          <small>Genauigkeit ± {Math.round(standort.genauigkeit)} m</small>
+        )}
       </div>
       <button ref={knopf} type="button" className="btn btn-sm" onClick={() => setOffen(true)}>
         In Karten-App öffnen
@@ -64,7 +68,8 @@ export function StandortBubble({ message, isMine }: MessageRendererProps) {
     return () => window.clearInterval(id);
   }, [laeuft]);
   const tone = isMine ? 'msg-bubble-mine' : 'msg-bubble-theirs';
-  if (message.deletedAt || !standort) {
+  // Verschlüsselt ohne Schlüssel auf diesem Gerät: Beim Server liegt nur „live“, kein Punkt.
+  if (message.deletedAt || !standort || typeof standort.lat !== 'number') {
     return (
       <div className={`msg-bubble ${tone} msg-bubble-deleted`}>
         <em>{message.deletedAt ? 'Diese Nachricht wurde gelöscht' : 'Standort nicht verfügbar'}</em>
@@ -216,16 +221,27 @@ export function StandortTeilenAktion({ conversationId, onClose }: ComposerAction
             <fieldset className="msg-live-wahl">
               <legend>Live-Standort – nur solange die App offen ist</legend>
               <div className="row" style={{ gap: 'var(--space-2)' }}>
-                <button type="button" className="btn" disabled={busy} onClick={() => void senden(15)}>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => void senden(15)}
+                >
                   Live 15 min
                 </button>
-                <button type="button" className="btn" disabled={busy} onClick={() => void senden(60)}>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => void senden(60)}
+                >
                   Live 60 min
                 </button>
               </div>
               <small className="msg-action-hint">
                 Die Freigabe endet, sobald du die App schliesst oder sie in den Hintergrund geht –
-                spätestens nach der gewählten Zeit. Die anderen sehen deine letzte Position mit Uhrzeit.
+                spätestens nach der gewählten Zeit. Die anderen sehen deine letzte Position mit
+                Uhrzeit.
               </small>
             </fieldset>
           </>

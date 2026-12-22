@@ -56,7 +56,7 @@ import type {
 import type { OrtTreffer } from './ortSuche.js';
 import type { StueckStand } from './stueckUpload.js';
 import type { Katalog } from './uebersetzen/pakete.js';
-import { e2eHaken } from './e2eHaken.js';
+import { e2eHaken, type SendeOptionen } from './e2eHaken.js';
 import { getrenntSuchen, type SuchSeite } from './e2e/sucheGetrennt.js';
 import {
   API_PREFIX,
@@ -725,10 +725,13 @@ export const api = {
       conversationId: string,
       query: { before?: string; after?: string; limit?: number } = {},
     ) => get<ListResult<MessageDto>>(`/conversations/${conversationId}/messages`, { query }),
-    send: (conversationId: string, body: Record<string, unknown>) =>
+    send: (conversationId: string, body: Record<string, unknown>, optionen?: SendeOptionen) =>
       e2eHaken.senden
-        ? e2eHaken.senden(conversationId, body, (b) =>
-            post<MessageDto>(`/conversations/${conversationId}/messages`, b),
+        ? e2eHaken.senden(
+            conversationId,
+            body,
+            (b) => post<MessageDto>(`/conversations/${conversationId}/messages`, b),
+            optionen,
           )
         : post<MessageDto>(`/conversations/${conversationId}/messages`, body),
     byId: (id: string) => get<MessageDto>(`/messages/${id}`),
@@ -753,8 +756,13 @@ export const api = {
       request<Blob>('GET', `/messages/${id}/einmal/${anhang}`, { raw: true }),
     linkVorschau: (url: string) =>
       post<LinkVorschau & { bildUrl: string | null }>('/link-vorschau', { url }),
-    standortNachfuehren: (id: string, punkt: { lat: number; lon: number; genauigkeit?: number }) =>
-      put<MessageDto>(`/messages/${id}/standort`, punkt),
+    standortNachfuehren: (
+      id: string,
+      punkt: { lat: number; lon: number; genauigkeit?: number },
+    ) => {
+      const weiter = () => put<MessageDto>(`/messages/${id}/standort`, punkt);
+      return e2eHaken.standort ? e2eHaken.standort(id, punkt, weiter) : weiter();
+    },
     standortBeenden: (id: string) => post<MessageDto>(`/messages/${id}/standort/beenden`),
     geplant: (conversationId: string) =>
       get<ListResult<GeplantDto>>(`/conversations/${conversationId}/geplant`),

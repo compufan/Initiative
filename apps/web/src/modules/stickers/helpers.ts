@@ -10,6 +10,8 @@ import { timestampName } from '../media/helpers.js';
 /** Sticker URLs are relative to the API, which may live on another host. */
 export function stickerSrc(url: string): string {
   if (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('//')) return url;
+  // Verschlüsselter Sticker: der Service Worker der App entschlüsselt ihn.
+  if (url.startsWith('/e2e-medien/')) return url;
   return `${API_BASE}${url}`;
 }
 

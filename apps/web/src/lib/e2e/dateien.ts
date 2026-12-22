@@ -101,6 +101,44 @@ export async function anhaengeVorbereiten(entry: OutboxEntry): Promise<boolean> 
   return true;
 }
 
+/**
+ * „Unverschlüsselt senden“, nachdem die Verschlüsselung ausgeschaltet wurde:
+ * schon verschlüsselte Anhänge wieder in ihre ursprüngliche Form (und noch
+ * einmal hochladen – was oben liegt, kann ohne Schlüssel niemand lesen),
+ * Angaben, die es nur verschlüsselt gibt, in ihre Klartext-Form.
+ */
+export async function alsKlartext(entry: OutboxEntry): Promise<void> {
+  const metadata = { ...(entry.metadata as Record<string, unknown>) };
+  const sticker = metadata.sticker as { id?: unknown } | undefined;
+  if (sticker && typeof sticker.id === 'string') {
+    // Ein Sticker reist sonst als Kennung, das Bild hat der Server schon.
+    metadata.stickerId = sticker.id;
+    entry.pendingAttachments = [];
+  }
+  delete metadata.sticker;
+  delete metadata.kontaktProfil;
+  entry.metadata = metadata as OutboxEntry['metadata'];
+  for (const roh of entry.pendingAttachments) {
+    const a = roh as MitE2e;
+    if (!a.e2e) continue;
+    const verschluesselt = a.mime === 'application/octet-stream' && a.fileName === E2E_DATEINAME;
+    if (verschluesselt && !a.blobFehlt) {
+      a.blob = await dateiEntschluesseln(await dateischluessel(unb64(a.e2e.k)), a.blob, a.e2e.mime);
+    }
+    a.kind = a.e2e.kind as OutboxAttachment['kind'];
+    a.mime = a.e2e.mime;
+    a.fileName = a.e2e.name ?? 'Datei';
+    a.width = a.e2e.width ?? undefined;
+    a.height = a.e2e.height ?? undefined;
+    a.durationMs = a.e2e.durationMs ?? undefined;
+    a.waveform = a.e2e.waveform ?? undefined;
+    a.previewDataUrl = a.e2e.previewDataUrl ?? undefined;
+    a.hochgeladenId = undefined;
+    a.stueckSitzung = undefined;
+    delete a.e2e;
+  }
+}
+
 /** Nach dem Hochladen: die Angaben für den Geheimtext der Nachricht. */
 export function e2eDateienFuer(entry: OutboxEntry): E2eDatei[] {
   const liste: E2eDatei[] = [];
