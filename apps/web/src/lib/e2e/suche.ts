@@ -14,6 +14,8 @@
  * wie den Klartext und liefert EINE gemeinsame Trefferliste.
  */
 import { suchAnfrage, suchToken, SUCHE_MAX_PRAEFIX } from '@initiative/shared';
+import { e2eApi, type EigenerChatSchluessel } from './api.js';
+import { schluesselAusPaeckchen } from './chats.js';
 import { blindToken, blindTokens, type Epochenschluessel } from './krypto.js';
 
 /** Höchstens so viele Token je Nachricht (sehr lange Texte: der Anfang). */
@@ -55,4 +57,31 @@ export async function blindeAnfrage(
     }
   }
   return { saetze, begriffe: anfrage.length };
+}
+
+let liste: { am: number; daten: Promise<EigenerChatSchluessel[]> } | null = null;
+
+/** Die eigenen Chat-Schlüssel (eine Minute zwischengespeichert). */
+function eigeneSchluessel(): Promise<EigenerChatSchluessel[]> {
+  if (!liste || Date.now() - liste.am > 60_000) {
+    const daten = e2eApi.alleChatSchluessel().catch(() => [] as EigenerChatSchluessel[]);
+    liste = { am: Date.now(), daten };
+  }
+  return liste.daten;
+}
+
+/**
+ * Die blinden Sätze für eine Suche – über alle verschlüsselten Chats (oder
+ * nur den einen), deren Schlüssel dieses Gerät öffnen kann. Leer: keine.
+ */
+export async function blindeSaetze(q: string, conversationId?: string): Promise<BlinderSatz[]> {
+  if (suchAnfrage(q).length === 0) return [];
+  const paeckchen = (await eigeneSchluessel()).filter(
+    (p) => !conversationId || p.conversationId === conversationId,
+  );
+  if (paeckchen.length === 0) return [];
+  const offen = (await Promise.all(paeckchen.map((p) => schluesselAusPaeckchen(p)))).filter(
+    (s): s is Epochenschluessel => s != null,
+  );
+  return (await blindeAnfrage(q, offen)).saetze;
 }

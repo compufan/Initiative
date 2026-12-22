@@ -56,7 +56,10 @@ pub fn router() -> Router<AppState> {
             "/messages/{id}/reactions",
             put(add_reaction).delete(remove_reaction),
         )
-        .route("/search/messages", get(suche::search))
+        .route(
+            "/search/messages",
+            get(suche::search).post(suche::search_blind),
+        )
 }
 
 #[derive(Debug, Deserialize)]
@@ -321,6 +324,9 @@ struct SendInput {
     /// „Ohne Ton senden“: Mitteilung leise, Chat trotzdem ungelesen.
     #[serde(default)]
     silent: bool,
+    /// Verschlüsselter Chat: der blinde Suchindex (HMAC der Such-Token).
+    #[serde(default)]
+    suchindex: Option<Vec<String>>,
 }
 
 fn default_message_type() -> String {
@@ -350,6 +356,9 @@ async fn send_message(
     // Den Geheimtext einer verschlüsselten Nachricht vorher heraus – die
     // Prüfung der Zusatzangaben gilt dem Klartext daneben.
     let e2e = crate::services::verschluesselung::e2e_herausnehmen(&mut metadata)?;
+    if let Some(index) = input.suchindex.as_deref() {
+        crate::services::verschluesselung::suchindex_pruefen(index)?;
+    }
     client_metadaten_pruefen(&input.r#type, &metadata)?;
     let mut attachment_ids = input.attachment_ids;
     if let Some(client_id) = input.client_id.as_deref() {
@@ -462,6 +471,10 @@ async fn send_message(
     tx.commit().await?;
     let neu = angelegt.ist_neu();
     let message = ausliefern(&state, angelegt.ohne_ton(input.silent)).await?;
+    if let Some(index) = input.suchindex.as_deref() {
+        crate::services::verschluesselung::suchindex_nach_senden(&state.pool, &message, index)
+            .await?;
+    }
     // Der Entwurf dieses Chats ist mit dem Senden erledigt – auch auf den
     // anderen Geräten. Nicht bei einer Wiederholung: Da ist inzwischen
     // womöglich schon ein neuer Entwurf getippt.

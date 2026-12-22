@@ -17,6 +17,8 @@ export interface E2eHaken {
     body: Record<string, unknown>,
     weiter: (body: Record<string, unknown>) => Promise<T>,
   ) => Promise<T>;
+  /** Blinde Sätze für die Suche in verschlüsselten Chats (leer: keine). */
+  suche?: (q: string, conversationId?: string) => Promise<unknown[]>;
   bearbeiten?: <T>(
     messageId: string,
     body: string,

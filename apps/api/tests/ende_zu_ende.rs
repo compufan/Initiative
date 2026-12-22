@@ -597,3 +597,213 @@ async fn bearbeiten_und_mitteilung() {
     .unwrap();
     assert_eq!(vorschau, format!("e2e1:1:{}:QUJD", a.id));
 }
+
+/// HMAC wie auf dem Gerät (`blindToken`): SHA-256, die ersten 16 Bytes hex.
+fn blind(schluessel: &[u8], token: &str) -> String {
+    use hmac::{Hmac, Mac};
+    let mut mac = Hmac::<sha2::Sha256>::new_from_slice(schluessel).unwrap();
+    mac.update(token.as_bytes());
+    hex::encode(&mac.finalize().into_bytes()[..16])
+}
+
+fn index(schluessel: &[u8], text: &str) -> Vec<String> {
+    initiative_api::suche_token::token(text)
+        .iter()
+        .map(|t| blind(schluessel, t))
+        .collect()
+}
+
+fn saetze(schluessel: &[&[u8]], q: &str) -> Value {
+    let mut liste = Vec::new();
+    for s in schluessel {
+        for (b, begriff) in initiative_api::suche_token::anfrage(q).iter().enumerate() {
+            let anfang: String = begriff.wort.chars().take(24).collect();
+            liste.push(json!({
+                "b": b,
+                "w": blind(s, &format!("w:{}", begriff.wort)),
+                "p": blind(s, &format!("p:{anfang}")),
+                "f": begriff.pflicht.iter().map(|t| blind(s, t)).collect::<Vec<_>>(),
+            }));
+        }
+    }
+    json!(liste)
+}
+
+impl Probe {
+    async fn geheim_mit_index(
+        &self,
+        k: &Konto,
+        chat: &str,
+        epoche: i64,
+        idx: Vec<String>,
+    ) -> String {
+        let (status, body) = self
+            .call(
+                "POST",
+                &format!("/conversations/{chat}/messages"),
+                &k.token,
+                Some(json!({
+                    "type": "text",
+                    "metadata": {"e2e": {"e": epoche, "c": "R2VoZWlt"}},
+                    "suchindex": idx,
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        body["id"].as_str().unwrap().to_string()
+    }
+
+    async fn suche(&self, k: &Konto, q: &str, blind: Value, extra: Value) -> Vec<String> {
+        let mut body = json!({"q": q, "blind": blind});
+        for (k2, v) in extra.as_object().unwrap() {
+            body[k2] = v.clone();
+        }
+        let (status, antwort) = self
+            .call("POST", "/search/messages", &k.token, Some(body))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{antwort}");
+        antwort["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["id"].as_str().unwrap().to_string())
+            .collect()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn blinde_suche_wortteile_rang_und_zugriff() {
+    let Some(p) = aufbauen().await else { return };
+    let n = kurz();
+    let a = p.konto(&format!("sa{n}")).await;
+    let b = p.konto(&format!("sb{n}")).await;
+    let fremd = p.konto(&format!("sf{n}")).await;
+    p.schluessel(&a, 41).await;
+    p.schluessel(&b, 42).await;
+    p.schluessel(&fremd, 43).await;
+    let geheim = p.chat(&a, &[&b]).await;
+    let offen = p.chat(&a, &[&b]).await;
+    let (status, _) = p
+        .call(
+            "PUT",
+            &format!("/conversations/{geheim}/e2e"),
+            &a.token,
+            Some(json!({"an": true, "epoche": {"epoche": 1, "schluessel": paeckchen(&[&a, &b])}})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let k1: &[u8] = b"suchschluessel-epoche-1-aaaaaaaa";
+    let gehen = p
+        .geheim_mit_index(&a, &geheim, 1, index(k1, "Wir gehen morgen"))
+        .await;
+    let geheimnis = p
+        .geheim_mit_index(&b, &geheim, 1, index(k1, "Das bleibt geheim"))
+        .await;
+    let ausgehen = p
+        .geheim_mit_index(&a, &geheim, 1, index(k1, "Ausgehen?"))
+        .await;
+    let _anders = p
+        .geheim_mit_index(&a, &geheim, 1, index(k1, "Fahrrad"))
+        .await;
+    // Klartext im offenen Chat – kommt in dieselbe Liste.
+    let (_, klar) = p
+        .call(
+            "POST",
+            &format!("/conversations/{offen}/messages"),
+            &a.token,
+            Some(json!({"type": "text", "body": "geh schon mal vor"})),
+        )
+        .await;
+    let klar = klar["id"].as_str().unwrap().to_string();
+
+    // Gespeichert ist kein Klartext, nur HMAC.
+    let roh: Vec<String> =
+        sqlx::query_scalar("select token from e2e_suchindex where message_id = $1")
+            .bind(Uuid::parse_str(&gehen).unwrap())
+            .fetch_all(&p.state.pool)
+            .await
+            .unwrap();
+    assert!(!roh.is_empty() && roh.iter().all(|t| t.len() == 32 && !t.contains("geh")));
+
+    // „geh“: ganzes Wort (3) vor Wortanfang (2: gehen, geheim) vor Wortteil (1: ausgehen).
+    let treffer = p.suche(&a, "geh", saetze(&[k1], "geh"), json!({})).await;
+    assert_eq!(treffer[0], klar, "{treffer:?}");
+    assert_eq!(treffer.len(), 4, "{treffer:?}");
+    assert!(treffer[1..3].contains(&gehen) && treffer[1..3].contains(&geheimnis));
+    assert_eq!(treffer[3], ausgehen);
+    // Filter wie beim Klartext: Absender, Chat.
+    let von_b = p
+        .suche(&a, "geh", saetze(&[k1], "geh"), json!({"senderId": b.id}))
+        .await;
+    assert_eq!(von_b, vec![geheimnis.clone()]);
+    let nur_chat = p
+        .suche(
+            &a,
+            "geh",
+            saetze(&[k1], "geh"),
+            json!({"conversationId": geheim, "sortierung": "alt"}),
+        )
+        .await;
+    assert_eq!(
+        nur_chat,
+        vec![gehen.clone(), geheimnis.clone(), ausgehen.clone()]
+    );
+    // Zwei Begriffe: beide müssen treffen.
+    let beide = p
+        .suche(&a, "geh morg", saetze(&[k1], "geh morg"), json!({}))
+        .await;
+    assert_eq!(beide, vec![gehen.clone()]);
+    // Falscher Schlüssel: nichts.
+    let falsch = p
+        .suche(
+            &a,
+            "geh",
+            saetze(&[b"anderer-schluessel".as_slice()], "geh"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(falsch, vec![klar.clone()]);
+    // Wer nicht Mitglied ist, findet auch mit dem richtigen Schlüssel nichts.
+    let draussen = p
+        .suche(&fremd, "geh", saetze(&[k1], "geh"), json!({}))
+        .await;
+    assert!(draussen.is_empty(), "{draussen:?}");
+    // Für sich gelöscht → nicht mehr gefunden.
+    let (status, _) = p
+        .call(
+            "DELETE",
+            &format!("/messages/{ausgehen}?scope=me"),
+            &a.token,
+            None,
+        )
+        .await;
+    assert!(status.is_success());
+    let danach = p.suche(&a, "geh", saetze(&[k1], "geh"), json!({})).await;
+    assert!(!danach.contains(&ausgehen));
+    // Kaputte Sätze lehnt der Server ab.
+    let (status, _) = p
+        .call(
+            "POST",
+            "/search/messages",
+            &a.token,
+            Some(json!({"q": "geh", "blind": [{"b": 5, "w": "x", "p": "y", "f": []}]})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Messen: viele Chats und Epochen – wie teuer wird die Anfrage?
+    let mut viele: Vec<Vec<u8>> = Vec::new();
+    for i in 0..300u32 {
+        viele.push(format!("schluessel-{i}-xxxxxxxxxxxxxxxxxxxxxxx").into_bytes());
+    }
+    let mut alle: Vec<&[u8]> = viele.iter().map(|v| v.as_slice()).collect();
+    alle.push(k1);
+    let start = std::time::Instant::now();
+    let gross = p
+        .suche(&a, "geh morg", saetze(&alle, "geh morg"), json!({}))
+        .await;
+    let dauer = start.elapsed();
+    eprintln!("blinde Suche mit {} Schlüsseln: {:?}", alle.len(), dauer);
+    assert_eq!(gross, vec![gehen.clone()]);
+    assert!(dauer < std::time::Duration::from_secs(5));
+}

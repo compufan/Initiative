@@ -20,6 +20,7 @@ import {
   entschluesselnInhalt,
   fuerSenden,
   KeineSchluessel,
+  kennungQuelle,
   standLaden,
   standVergessen,
   verschluesseln,
@@ -27,7 +28,7 @@ import {
   type Geheiminhalt,
 } from './chats.js';
 import { kontoschluessel } from './konto.js';
-import { suchindexFuer } from './suche.js';
+import { blindeSaetze, suchindexFuer } from './suche.js';
 
 /** Was ein Gerät ohne Schlüssel statt des Textes zeigt. */
 export const GESPERRT_TEXT = '🔒 Verschlüsselte Nachricht – auf diesem Gerät fehlt der Schlüssel';
@@ -232,6 +233,8 @@ export function einbinden(): void {
   e2eHaken.ereignis = nachbearbeiten;
   e2eHaken.senden = senden;
   e2eHaken.bearbeiten = bearbeiten;
+  e2eHaken.suche = (q, conversationId) => blindeSaetze(q, conversationId).catch(() => []);
+  kennungQuelle(() => useSession.getState().user?.id ?? null);
 }
 
 einbinden();

@@ -52,7 +52,17 @@ export interface NeueEpoche {
   schluessel: { userId: string; verpackt: string; signatur: string }[];
 }
 
+export interface EigenerChatSchluessel {
+  conversationId: string;
+  epoche: number;
+  verpackt: string;
+  vonUserId: string;
+  signatur: string;
+  vonEcdsaPublic: string | null;
+}
+
 export const e2eApi = {
+  alleChatSchluessel: () => request<EigenerChatSchluessel[]>('GET', '/e2e/chat-schluessel'),
   konto: () => request<EigenesKontoDto | null>('GET', '/e2e/konto'),
   kontoSetzen: (body: { ecdhPublic: string; ecdsaPublic: string; sicherung?: string | null }) =>
     request<KontoDto>('PUT', '/e2e/konto', { body }),

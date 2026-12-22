@@ -120,6 +120,50 @@ async function auspackenEins(
   }
 }
 
+/** Ein Päckchen aus der Gesamtliste (`/e2e/chat-schluessel`) öffnen – für die Suche. */
+export async function schluesselAusPaeckchen(p: {
+  conversationId: string;
+  epoche: number;
+  verpackt: string;
+  vonUserId: string;
+  signatur: string;
+  vonEcdsaPublic: string | null;
+}): Promise<Epochenschluessel | null> {
+  const k = `${p.conversationId}:${p.epoche}`;
+  const da = schluessel.get(k);
+  if (da) return da;
+  const arbeit = (async () => {
+    const lokal = await geheimLesen(ablage(p.conversationId, p.epoche)).catch(() => undefined);
+    if (lokal) return epochenschluessel(lokal);
+    const konto = await kontoschluessel();
+    if (!konto || !p.vonEcdsaPublic) return null;
+    const echt = await pruefen(
+      p.vonEcdsaPublic,
+      verteilText(p.conversationId, p.epoche, (await meineKennung()) ?? '', p.verpackt),
+      p.signatur,
+    );
+    if (!echt) return null;
+    try {
+      const roh = await auspacken(konto.ecdh.privateKey, p.verpackt, 'chat');
+      await geheimAblegen(ablage(p.conversationId, p.epoche), roh);
+      return epochenschluessel(roh);
+    } catch {
+      return null;
+    }
+  })();
+  schluessel.set(k, arbeit);
+  return arbeit;
+}
+
+let kennungHolen: (() => string | null) | null = null;
+/** Wer bin ich? (Von `einbinden.ts` gesetzt – vermeidet einen Ring über den Sitzungszustand.) */
+export function kennungQuelle(f: () => string | null): void {
+  kennungHolen = f;
+}
+async function meineKennung(): Promise<string | null> {
+  return kennungHolen?.() ?? null;
+}
+
 /** Der Schlüssel einer Epoche – aus dem Speicher, der Ablage oder vom Server. */
 export async function schluesselFuer(
   conversationId: string,

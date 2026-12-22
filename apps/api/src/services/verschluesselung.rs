@@ -209,7 +209,51 @@ pub async fn suchindex_setzen(
     message_id: Uuid,
     token: &[String],
 ) -> AppResult<()> {
-    let _ = (tx, message_id, token);
+    suchindex_pruefen(token)?;
+    sqlx::query("delete from e2e_suchindex where message_id = $1")
+        .bind(message_id)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query(
+        "insert into e2e_suchindex (message_id, token)
+         select $1, t from unnest($2::text[]) as t
+         on conflict do nothing",
+    )
+    .bind(message_id)
+    .bind(token)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Höchstens so viele Token je Nachricht (der Anfang eines sehr langen Textes).
+pub const SUCHINDEX_MAX: usize = 5000;
+
+pub fn ist_blind_token(t: &str) -> bool {
+    t.len() == 32 && t.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+pub fn suchindex_pruefen(token: &[String]) -> AppResult<()> {
+    if token.len() > SUCHINDEX_MAX || !token.iter().all(|t| ist_blind_token(t)) {
+        return Err(AppError::bad_request("ungültiger Suchindex"));
+    }
+    Ok(())
+}
+
+/// Nach dem Senden: den Index einer verschlüsselten Nachricht ablegen.
+/// Nur für eigene, verschlüsselte Nachrichten – Klartext indexiert der
+/// Server selbst.
+pub async fn suchindex_nach_senden(
+    pool: &PgPool,
+    message: &crate::dto::MessageDto,
+    token: &[String],
+) -> AppResult<()> {
+    if message.metadata.get("e2e").is_none() || token.is_empty() {
+        return Ok(());
+    }
+    let mut tx = pool.begin().await?;
+    suchindex_setzen(&mut tx, message.id, token).await?;
+    tx.commit().await?;
     Ok(())
 }
 

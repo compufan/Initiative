@@ -32,6 +32,7 @@ pub fn router() -> Router<AppState> {
         .route("/conversations/{id}/e2e", get(lesen).put(schalten))
         .route("/conversations/{id}/e2e/epochen", post(epoche_anlegen))
         .route("/conversations/{id}/e2e/schluessel", post(nachreichen))
+        .route("/e2e/chat-schluessel", get(alle_eigenen))
 }
 
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow, Clone)]
@@ -440,4 +441,40 @@ async fn nachreichen(
     }
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct EigenerSchluessel {
+    conversation_id: Uuid,
+    epoche: i32,
+    verpackt: String,
+    von_user_id: Uuid,
+    signatur: String,
+    /// Signaturschlüssel des Verteilers – zum Prüfen auf dem Gerät.
+    von_ecdsa_public: Option<String>,
+}
+
+/// Alle eigenen Chat-Schlüssel aus Chats, in denen man (noch) Mitglied ist –
+/// für die Suche über alle verschlüsselten Chats.
+async fn alle_eigenen(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> AppResult<Json<Vec<EigenerSchluessel>>> {
+    Ok(Json(
+        sqlx::query_as::<_, EigenerSchluessel>(
+            "select s.conversation_id, s.epoche, s.verpackt, s.von_user_id, s.signatur,
+                    k.ecdsa_public as von_ecdsa_public
+               from e2e_chat_schluessel s
+               join conversation_members cm
+                 on cm.conversation_id = s.conversation_id and cm.user_id = s.user_id
+               left join e2e_konten k on k.user_id = s.von_user_id
+              where s.user_id = $1
+              order by s.conversation_id, s.epoche
+              limit 5000",
+        )
+        .bind(user.id())
+        .fetch_all(&state.pool)
+        .await?,
+    ))
 }

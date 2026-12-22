@@ -788,9 +788,20 @@ export const api = {
         bis?: string;
       } = {},
     ) =>
-      get<ListResult<MessageDto>>('/search/messages', {
-        query: { q, conversationId, ...filter },
-      }),
+      (async () => {
+        // Verschlüsselte Chats: die Begriffe zusätzlich blind (lib/e2e/suche.ts).
+        const blind = e2eHaken.suche ? await e2eHaken.suche(q, conversationId) : [];
+        return blind.length > 0
+          ? post<ListResult<MessageDto>>('/search/messages', {
+              q,
+              conversationId,
+              ...filter,
+              blind,
+            })
+          : get<ListResult<MessageDto>>('/search/messages', {
+              query: { q, conversationId, ...filter },
+            });
+      })(),
     /** Springen zum Datum: die ersten Nachrichten ab diesem Zeitpunkt. */
     ab: (conversationId: string, ab: string, limit = 1) =>
       get<ListResult<MessageDto>>(`/conversations/${conversationId}/messages`, {
