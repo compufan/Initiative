@@ -74,7 +74,7 @@ export function useLiveGameSession(
     try {
       const loaded = await api.games.byId(sessionId);
       predictedFrom.current = null;
-      setSession(loaded);
+      setSession((current) => neuereFassung(current, loaded));
       setFailed(false);
       setOffline(false);
       return true;
@@ -101,12 +101,15 @@ export function useLiveGameSession(
     let cancelled = false;
     setLoading(true);
     setFailed(false);
+    // Eine andere Partie in derselben Ansicht (Revanche ersetzt die Route):
+    // nicht das alte Brett zeigen, bis die neue da ist.
+    setSession((current) => (current && current.id !== sessionId ? null : current));
     api.games
       .byId(sessionId)
       .then((loaded) => {
         if (cancelled) return;
         predictedFrom.current = null;
-        setSession(loaded);
+        setSession((current) => neuereFassung(current, loaded));
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -129,6 +132,14 @@ export function useLiveGameSession(
   }, [sessionId, apply]);
 
   return { session, loading, failed, offline, apply, predict, rollback, reload };
+}
+
+/**
+ * Die Antwort eines Abrufs – ausser ein Rundruf hat während der Anfrage schon
+ * eine neuere Fassung derselben Partie gebracht: Die bleibt stehen.
+ */
+function neuereFassung(current: GameSessionDto | null, loaded: GameSessionDto): GameSessionDto {
+  return current && current.id === loaded.id && current.version > loaded.version ? current : loaded;
 }
 
 function newer(a: GameSessionDto, b: GameSessionDto): GameSessionDto {
@@ -168,8 +179,16 @@ export function useGameSessions(): { sessions: GameSessionDto[]; refreshing: boo
   // state of their last expansion. The API knows all of them – ask it once and
   // merge, so the list is complete right after a cold start.
   const ids = Object.keys(fromChat).sort().join(',');
+  // Einzeln abgerufen wird jede Partie nur einmal: Danach hält der Rundruf sie
+  // aktuell. Sonst löste jede neue Spielkarte in irgendeinem Chat wieder bis
+  // zu zwanzig Abrufe aus.
+  const einzelnGeholt = useRef(new Set<string>());
   useEffect(() => {
-    const list = ids.split(',').filter((id) => id.length > 0);
+    const list = ids
+      .split(',')
+      .filter((id) => id.length > 0 && !einzelnGeholt.current.has(id))
+      .slice(0, 20);
+    for (const id of list) einzelnGeholt.current.add(id);
     let cancelled = false;
     setRefreshing(true);
     void Promise.all([
@@ -177,11 +196,12 @@ export function useGameSessions(): { sessions: GameSessionDto[]; refreshing: boo
         .sessions()
         .then((result) => result.items)
         .catch(() => [] as GameSessionDto[]),
-      ...list.slice(0, 20).map((id) => api.games.byId(id).catch(() => null)),
+      ...list.map((id) => api.games.byId(id).catch(() => null)),
     ])
       .then((parts) => parts.flat())
       .then((loaded) => {
-        if (cancelled) return;
+        // Auch nach dem Aufräumen übernehmen: Die Einzelabrufe sind schon als
+        // erledigt vermerkt, und `newer` lässt keine ältere Fassung durch.
         const found = loaded.filter((item): item is GameSessionDto => item != null);
         if (found.length > 0) {
           setOverlay((current) => {

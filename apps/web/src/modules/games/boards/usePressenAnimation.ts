@@ -240,7 +240,13 @@ class Treiber {
       const kreis = el.tropfen[i]!;
       const r = sim.tropfenR[i]!;
       this.w(kreis, 'r', r);
-      if (r <= 0) continue;
+      if (r <= 0) {
+        // Die Plätze für cx/cy trotzdem belegen: Sonst rutschten alle
+        // folgenden Werte je nach Zahl unsichtbarer Tropfen in fremde Plätze
+        // des Zwischenspeichers und würden gegen falsche Werte verglichen.
+        this.slot += 2;
+        continue;
+      }
       this.w(kreis, 'cx', sim.tropfenX[i]!);
       this.w(kreis, 'cy', sim.tropfenY[i]!);
       const art = sim.tropfenArt[i]!;
