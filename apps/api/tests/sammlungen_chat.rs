@@ -775,3 +775,79 @@ async fn eine_grosse_chat_sammlung_kostet_wenige_abfragen() {
         "{abfragen} Abfragen – wächst mit der Zahl der Dateien?"
     );
 }
+
+/// Ein WhatsApp-Import legt Nachrichten und Anhänge direkt an, nicht über
+/// den gewöhnlichen Sendeweg. Weil die Sammlungen ableiten statt verbuchen,
+/// stehen importierte Medien trotzdem in der Chat-Sammlung (so weit, wie der
+/// Verlauf sie zeigt) und in „Meine Uploads“ der Person, die importiert hat.
+#[tokio::test(flavor = "multi_thread")]
+async fn importierte_medien_landen_in_chat_sammlung_und_meinen_uploads() {
+    let Some(probe) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL fehlt – übersprungen");
+        return;
+    };
+    let n = kurz();
+    let (anna, anna_id) = probe.konto(&format!("wanna{n}")).await;
+    let (bodo, bodo_id) = probe.konto(&format!("wbodo{n}")).await;
+    let g = probe.chat(&anna, "Altverein", &[&bodo_id]).await;
+    let s = probe.chat_sammlung(&anna, &g).await.1;
+    let bild = probe.hochladen(&anna).await;
+    let (status, antwort) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/conversations/{g}/whatsapp-import"),
+            Some(&anna),
+            Some(json!({
+                "importId": Uuid::now_v7(),
+                "nachrichten": [{
+                    "index": 0,
+                    "zeit": "2024-05-01T10:00:00Z",
+                    "userId": anna_id,
+                    "name": "Anna",
+                    "text": "Sommerfest",
+                    "anhangId": bild,
+                }],
+            })),
+        )
+        .await;
+    assert!(status.is_success(), "{status}: {antwort}");
+
+    let (_, bei_anna) = probe.inhalt(&anna, &s).await;
+    let e = eintrag_zu(&probe, &bei_anna, &bild)
+        .await
+        .expect("importiertes Bild in der Chat-Sammlung");
+    assert_eq!(e["herkunft"], "chat");
+
+    let (_, liste) = probe
+        .call("GET", "/api/v1/collections", Some(&anna), None)
+        .await;
+    let eigene = liste["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["art"] == "eigene")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (_, uploads) = probe.inhalt(&anna, &eigene).await;
+    assert!(eintrag_zu(&probe, &uploads, &bild).await.is_some());
+
+    // Bodo: die Chat-Sammlung zeigt genau, was ihm die Medienübersicht des
+    // Chats zeigt – dieselbe Regel, kein Sonderweg für Importe.
+    let (_, medien) = probe
+        .call(
+            "GET",
+            &format!("/api/v1/conversations/{g}/anhaenge?art=medien"),
+            Some(&bodo),
+            None,
+        )
+        .await;
+    let (_, bei_bodo) = probe.inhalt(&bodo, &s).await;
+    assert_eq!(
+        bei_bodo.len(),
+        medien["items"].as_array().map(Vec::len).unwrap_or(0),
+        "{bei_bodo:?} / {medien}"
+    );
+    assert_eq!(probe.sieht(&bodo, &bild).await, !bei_bodo.is_empty());
+}
