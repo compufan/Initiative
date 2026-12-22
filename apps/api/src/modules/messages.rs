@@ -359,7 +359,7 @@ async fn send_message(
     if let Some(index) = input.suchindex.as_deref() {
         crate::services::verschluesselung::suchindex_pruefen(index)?;
     }
-    client_metadaten_pruefen(&input.r#type, &metadata)?;
+    client_metadaten_pruefen(&input.r#type, &metadata, e2e.is_some())?;
     let mut attachment_ids = input.attachment_ids;
     if let Some(client_id) = input.client_id.as_deref() {
         // Der Doppelpunkt gehört den Schlüsseln, die der Server selbst
@@ -516,7 +516,17 @@ const CLIENT_METADATEN: &[&str] = &[
     "gif",
 ];
 
-pub(crate) fn client_metadaten_pruefen(typ: &str, metadata: &Value) -> AppResult<()> {
+/// Prüft die Zusatzangaben, die ein Client einer Nachricht mitgibt.
+///
+/// `verschluesselt`: Die Nachricht trägt einen Geheimtext (`e2e`). Dann
+/// stehen Kontaktkarte und Standort-Punkt darin – `kontakt` fehlt, vom
+/// `standort` bleibt höchstens `live` (siehe
+/// `services::verschluesselung::klartext_angaben`).
+pub(crate) fn client_metadaten_pruefen(
+    typ: &str,
+    metadata: &Value,
+    verschluesselt: bool,
+) -> AppResult<()> {
     let Some(felder) = metadata.as_object() else {
         return Err(AppError::bad_request(
             "Zusatzangaben müssen ein Objekt sein",
@@ -600,7 +610,9 @@ pub(crate) fn client_metadaten_pruefen(typ: &str, metadata: &Value) -> AppResult
     }
     // Kontaktkarte und Standort sind eigene Nachrichtenarten – ihr Feld nur
     // dort, und dort immer.
-    if (typ == "contact") != felder.contains_key("kontakt") {
+    let im_geheimtext = verschluesselt && matches!(typ, "contact" | "location");
+    if (typ == "contact") != felder.contains_key("kontakt") && !(im_geheimtext && typ == "contact")
+    {
         return Err(AppError::bad_request(
             "Eine Kontaktkarte ist eine Nachricht der Art „contact“ mit `kontakt`",
         ));
@@ -608,7 +620,9 @@ pub(crate) fn client_metadaten_pruefen(typ: &str, metadata: &Value) -> AppResult
     if let Some(kontakt) = felder.get("kontakt") {
         regeln::kontakt_lesen(kontakt).map_err(AppError::bad_request)?;
     }
-    if (typ == "location") != felder.contains_key("standort") {
+    if (typ == "location") != felder.contains_key("standort")
+        && !(im_geheimtext && typ == "location")
+    {
         return Err(AppError::bad_request(
             "Ein Standort ist eine Nachricht der Art „location“ mit `standort`",
         ));
@@ -740,8 +754,13 @@ pub(crate) async fn metadaten_im_chat(
     }
 
     if let Some(standort) = metadata.get("standort") {
-        let angenommen = regeln::standort_annehmen(standort, chrono::Utc::now())
-            .map_err(AppError::bad_request)?;
+        // Verschlüsselt: Der Punkt steht im Geheimtext, hier nur „live“.
+        let angenommen = if metadata.get("e2e").is_some() {
+            regeln::standort_verschluesselt_annehmen(standort, chrono::Utc::now())
+        } else {
+            regeln::standort_annehmen(standort, chrono::Utc::now())
+        }
+        .map_err(AppError::bad_request)?;
         metadata["standort"] = angenommen;
     }
 

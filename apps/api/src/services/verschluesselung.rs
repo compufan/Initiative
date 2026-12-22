@@ -196,8 +196,10 @@ pub async fn signiert_vermerken(pool: &PgPool, user: Uuid, e2e: &Value) -> AppRe
  *  * Verschlüsselter Chat: Text und Bildunterschrift nur verschlüsselt, und
  *    nur in der aktuellen Epoche – ist eine neue nötig (jemand kam oder
  *    ging), muss das sendende Gerät sie zuerst anlegen (`409 e2e_epoche`).
+ *    Kontaktkarte, Sticker und Standort-Punkt ebenso nur im Geheimtext
+ *    ([`klartext_angaben`]).
  *  * Unverschlüsselter Chat: kein Geheimtext (`409 e2e_aus`) – das Gerät
- *    schickt die Nachricht dann im Klartext neu.
+ *    fragt dann nach, bevor es sie im Klartext schickt.
  *
  * Gibt die Zusatzangaben samt `e2e` zurück.
  */
@@ -230,9 +232,10 @@ pub async fn senden_pruefen(
             ));
         }
     }
+    let klartext_angaben = stand.is_some() && klartext_angaben(metadata);
     match (stand, e2e) {
         (Some(stand), Some(e2e)) => {
-            if body.is_some() {
+            if body.is_some() || klartext_angaben {
                 return Err(AppError::bad_request(
                     "Verschlüsselte Nachrichten tragen keinen Klartext",
                 ));
@@ -247,7 +250,7 @@ pub async fn senden_pruefen(
             metadata["e2e"] = e2e;
         }
         (Some(_), None) => {
-            if body.is_some() {
+            if body.is_some() || klartext_angaben {
                 return Err(konflikt(
                     "e2e_an",
                     "Dieser Chat ist Ende-zu-Ende-verschlüsselt",
@@ -263,6 +266,20 @@ pub async fn senden_pruefen(
         (None, None) => {}
     }
     Ok(())
+}
+
+/// Angaben, die in einem verschlüsselten Chat nur im Geheimtext stehen
+/// dürfen: Kontaktkarte, Sticker und der Punkt eines Standorts (Breite,
+/// Länge, Genauigkeit, Adresse). Beim Server bleibt vom Standort nur, ob er
+/// live ist und wie lange (`standort.live`) – das Ende setzt der Server.
+pub fn klartext_angaben(metadata: &Value) -> bool {
+    metadata.get("kontakt").is_some()
+        || metadata.get("stickerId").is_some()
+        || metadata
+            .get("standort")
+            .and_then(Value::as_object)
+            .is_some_and(|s| s.keys().any(|k| k != "live"))
+        || metadata.get("standort").is_some_and(|s| !s.is_object())
 }
 
 /// Text der Mitteilung für eine verschlüsselte Nachricht: der Geheimtext

@@ -136,22 +136,40 @@ pub fn standort_annehmen(wert: &Value, jetzt: DateTime<Utc>) -> Result<Value, &'
     match felder.get("live") {
         None | Some(Value::Null) => {}
         Some(live) => {
-            let minuten = live
-                .get("minuten")
-                .and_then(Value::as_i64)
-                .filter(|m| LIVE_MINUTEN.contains(m))
-                .ok_or("Live-Standort geht 15 oder 60 Minuten")?;
-            aus.insert(
-                "live".into(),
-                json!({
-                    "minuten": minuten,
-                    "bis": jetzt + Duration::minutes(minuten),
-                    "aktualisiert": jetzt,
-                }),
-            );
+            aus.insert("live".into(), live_annehmen(live, jetzt)?);
         }
     }
     Ok(Value::Object(aus))
+}
+
+fn live_annehmen(live: &Value, jetzt: DateTime<Utc>) -> Result<Value, &'static str> {
+    let minuten = live
+        .get("minuten")
+        .and_then(Value::as_i64)
+        .filter(|m| LIVE_MINUTEN.contains(m))
+        .ok_or("Live-Standort geht 15 oder 60 Minuten")?;
+    Ok(json!({
+        "minuten": minuten,
+        "bis": jetzt + Duration::minutes(minuten),
+        "aktualisiert": jetzt,
+    }))
+}
+
+/// Ein Standort in einem verschlüsselten Chat: Der Punkt (Breite, Länge,
+/// Genauigkeit, Adresse) steht im Geheimtext. Beim Server liegt nur, ob er
+/// live ist – `{ live: { minuten } }`, das Ende setzt wie sonst der Server.
+pub fn standort_verschluesselt_annehmen(
+    wert: &Value,
+    jetzt: DateTime<Utc>,
+) -> Result<Value, &'static str> {
+    let Some(felder) = wert.as_object() else {
+        return Err("Standort muss ein Objekt sein");
+    };
+    if felder.keys().any(|k| k != "live") {
+        return Err("Der Standort gehört in den verschlüsselten Inhalt");
+    }
+    let live = felder.get("live").ok_or("Standort ohne Angaben")?;
+    Ok(json!({ "live": live_annehmen(live, jetzt)? }))
 }
 
 /// Läuft eine Live-Freigabe noch?
@@ -278,6 +296,25 @@ mod tests {
         assert!(erwaehnungen_lesen(&json!({ "mentions": ["kein"] })).is_err());
         let viele: Vec<String> = (0..51).map(|i| Uuid::from_u128(i).to_string()).collect();
         assert!(erwaehnungen_lesen(&json!({ "mentions": viele })).is_err());
+    }
+
+    #[test]
+    fn verschluesselter_standort_traegt_nur_live() {
+        let jetzt = Utc::now();
+        let s =
+            standort_verschluesselt_annehmen(&json!({ "live": { "minuten": 15 } }), jetzt).unwrap();
+        assert_eq!(s["live"]["minuten"], 15);
+        assert!(s.get("lat").is_none());
+        assert!(standort_verschluesselt_annehmen(
+            &json!({ "lat": 1.0, "lon": 2.0, "live": { "minuten": 15 } }),
+            jetzt
+        )
+        .is_err());
+        assert!(standort_verschluesselt_annehmen(&json!({}), jetzt).is_err());
+        assert!(
+            standort_verschluesselt_annehmen(&json!({ "live": { "minuten": 999 } }), jetzt)
+                .is_err()
+        );
     }
 
     #[test]

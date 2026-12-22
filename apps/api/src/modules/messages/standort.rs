@@ -52,19 +52,26 @@ async fn schreiben(
     state: &AppState,
     id: Uuid,
     standort: Value,
+    e2e: Option<Value>,
     person: Uuid,
 ) -> AppResult<MessageDto> {
     // Nur, solange die Freigabe nicht beendet ist: Ein Punkt, der vor dem
     // Beenden gelesen und danach geschrieben würde, überschriebe sonst
     // `beendet` und `bis` mit dem alten Stand – die Freigabe liefe wieder.
+    // Verschlüsselt kommt der neue Punkt als neuer Geheimtext (`e2e`).
     let zeile = sqlx::query_as::<_, MessageRow>(
-        "update messages set metadata = jsonb_set(metadata, '{standort}', $2)
+        "update messages
+            set metadata = case when $3::jsonb is null
+                                then jsonb_set(metadata, '{standort}', $2)
+                                else jsonb_set(jsonb_set(metadata, '{standort}', $2), '{e2e}', $3)
+                           end
           where id = $1 and deleted_at is null
             and metadata #> '{standort,live,beendet}' is null
           returning *",
     )
     .bind(id)
     .bind(&standort)
+    .bind(&e2e)
     .fetch_optional(&state.pool)
     .await?
     .ok_or_else(|| AppError::gone("Die Live-Freigabe ist beendet"))?;
@@ -95,6 +102,13 @@ async fn nachfuehren(
     {
         return Err(AppError::too_many("Zu viele Standort-Meldungen"));
     }
+    if row.metadata.get("e2e").is_some() {
+        let e2e = verschluesselt_nachfuehren(&state, &row, &eingabe, user.id()).await?;
+        standort["live"]["aktualisiert"] = json!(jetzt);
+        return Ok(Json(
+            schreiben(&state, id, standort, Some(e2e), user.id()).await?,
+        ));
+    }
     let punkt = regeln::punkt_lesen(&eingabe).map_err(AppError::bad_request)?;
     standort["lat"] = json!(punkt.breite);
     standort["lon"] = json!(punkt.laenge);
@@ -111,7 +125,52 @@ async fn nachfuehren(
         f.remove("adresse");
     }
     standort["live"]["aktualisiert"] = json!(jetzt);
-    Ok(Json(schreiben(&state, id, standort, user.id()).await?))
+    Ok(Json(
+        schreiben(&state, id, standort, None, user.id()).await?,
+    ))
+}
+
+/// Ein Live-Standort in einem verschlüsselten Chat: Der neue Punkt kommt als
+/// neuer Geheimtext der ganzen Nachricht (`{ e2e }`, wie beim Bearbeiten) –
+/// Breite und Länge sieht der Server nie. Dieselbe Kennung `i`, die aktuelle
+/// Epoche; ein Punkt im Klartext wird abgelehnt.
+async fn verschluesselt_nachfuehren(
+    state: &AppState,
+    row: &MessageRow,
+    eingabe: &Value,
+    person: Uuid,
+) -> AppResult<Value> {
+    use crate::services::verschluesselung as dienst;
+    let felder = eingabe.as_object();
+    if felder.is_none_or(|f| f.keys().any(|k| k != "e2e")) {
+        return Err(AppError::bad_request(
+            "Der Standort gehört in den verschlüsselten Inhalt",
+        ));
+    }
+    let e2e = eingabe["e2e"].clone();
+    dienst::e2e_pruefen(&e2e)?;
+    let stand = dienst::chat_stand(&state.pool, row.conversation_id)
+        .await?
+        .filter(|s| s.an)
+        .ok_or_else(|| dienst::konflikt("e2e_aus", "Dieser Chat ist nicht (mehr) verschlüsselt"))?;
+    if e2e["e"].as_i64() != Some(i64::from(stand.epoche)) || stand.neu_noetig {
+        return Err(dienst::konflikt(
+            "e2e_epoche",
+            "Der Chat braucht einen neuen Schlüssel",
+        ));
+    }
+    if let (Some(alt), neu) = (
+        row.metadata["e2e"].get("i").and_then(Value::as_str),
+        e2e.get("i").and_then(Value::as_str),
+    ) {
+        if Some(alt) != neu {
+            return Err(AppError::bad_request(
+                "Die Kennung einer Nachricht lässt sich nicht ändern",
+            ));
+        }
+    }
+    dienst::signiert_vermerken(&state.pool, person, &e2e).await?;
+    Ok(e2e)
 }
 
 async fn beenden(
@@ -134,5 +193,7 @@ async fn beenden(
     }
     standort["live"]["beendet"] = json!(jetzt);
     standort["live"]["bis"] = json!(jetzt);
-    Ok(Json(schreiben(&state, id, standort, user.id()).await?))
+    Ok(Json(
+        schreiben(&state, id, standort, None, user.id()).await?,
+    ))
 }

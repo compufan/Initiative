@@ -33,6 +33,10 @@ pub fn router() -> Router<AppState> {
 pub struct PersonSchluessel {
     user_id: Uuid,
     ecdsa_public: String,
+    /// Nur am aktuellen Schlüssel: Damit rechnet das Gerät den Fingerabdruck
+    /// selbst und bindet den Signaturschlüssel an die Sicherheitsnummer –
+    /// ein untergeschobener fiele als „Schlüssel geändert“ auf.
+    ecdh_public: Option<String>,
     fingerabdruck: String,
     /// Bis wann der Schlüssel galt (`None`: der aktuelle).
     bis: Option<DateTime<Utc>>,
@@ -77,13 +81,13 @@ async fn lesen(
                or exists (select 1 from messages m
                            where m.conversation_id = $1 and m.sender_id = u)
          )
-         select k.user_id, k.ecdsa_public, k.fingerabdruck,
+         select k.user_id, k.ecdsa_public, k.ecdh_public, k.fingerabdruck,
                 null::timestamptz as bis, k.signiert_seit
            from e2e_konten k join wer on wer.u = k.user_id
          union all
-         select f.user_id, f.ecdsa_public, f.fingerabdruck, f.bis, null
+         select f.user_id, f.ecdsa_public, null, f.fingerabdruck, f.bis, null
            from e2e_konten_frueher f join wer on wer.u = f.user_id
-          order by 1, 4 desc nulls first",
+          order by 1, 5 desc nulls first",
     )
     .bind(chat)
     .bind(&ids)

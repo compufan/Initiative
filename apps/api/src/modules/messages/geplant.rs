@@ -118,7 +118,7 @@ async fn planen(
         None | Some(Value::Null) => json!({}),
         Some(m) => m,
     };
-    super::client_metadaten_pruefen(&eingabe.r#type, &metadata)?;
+    super::client_metadaten_pruefen(&eingabe.r#type, &metadata, false)?;
     if crate::services::messages::ist_einmal(&metadata) {
         return Err(AppError::bad_request(
             "Einmal ansehbare Medien lassen sich nicht planen",

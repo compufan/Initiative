@@ -458,3 +458,141 @@ async fn unterschriften_schluessel_und_bots() {
     let push = dienst::push_vorschau(&meta, None).unwrap();
     assert!(push.ends_with(&format!(":{bot_id}")), "{push}");
 }
+
+/// Standort, Live-Standort, Kontaktkarte und Sticker gehen in einem
+/// verschlüsselten Chat nur im Geheimtext; der aktuelle Signaturschlüssel kommt
+/// mit dem ECDH-Schlüssel, damit das Gerät den Fingerabdruck selbst rechnet.
+#[tokio::test(flavor = "multi_thread")]
+async fn standort_kontakt_sticker_nur_verschluesselt() {
+    let Some(p) = aufbauen().await else { return };
+    let n = kurz();
+    let a = p.konto(&format!("ka{n}")).await;
+    let b = p.konto(&format!("kb{n}")).await;
+    let sig_a = signierer(21);
+    p.mit_signatur(&a, 41, &sig_a).await;
+    p.mit_signatur(&b, 42, &signierer(22)).await;
+    let chat = p.chat(&a, &[&b]).await;
+    let (status, body) = p
+        .call(
+            "PUT",
+            &format!("/conversations/{chat}/e2e"),
+            &a.token,
+            Some(json!({"an": true, "epoche": {"epoche": 1, "schluessel": paeckchen(&[&a, &b]), "bots": []}})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let schicken = |body: Value| {
+        let p = &p;
+        let a = &a;
+        let chat = chat.clone();
+        async move {
+            p.call(
+                "POST",
+                &format!("/conversations/{chat}/messages"),
+                &a.token,
+                Some(body),
+            )
+            .await
+        }
+    };
+    let e2e = |c: &str| json!({"e": 1, "c": c});
+
+    // Klartext wird abgelehnt – ohne Geheimtext mit `e2e_an` (das Gerät
+    // verschlüsselt dann), daneben als Fehler.
+    for klar in [
+        json!({"type": "location", "metadata": {"standort": {"lat": 48.1, "lon": 11.5}}}),
+        json!({"type": "contact", "metadata": {"kontakt": {"userId": b.id}}}),
+    ] {
+        let (status, body) = schicken(klar.clone()).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{klar} → {body}");
+        assert_eq!(body["error"]["code"], "e2e_an", "{body}");
+    }
+    let (status, body) = schicken(json!({"type": "location", "metadata": {
+        "standort": {"lat": 48.1, "lon": 11.5}, "e2e": e2e("QUJD")}}))
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = schicken(json!({"type": "contact", "metadata": {
+        "kontakt": {"userId": b.id}, "e2e": e2e("QUJD")}}))
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    // Verschlüsselt: angenommen, beim Server nur Geheimtext (und „live“).
+    let (status, ort) =
+        schicken(json!({"type": "location", "metadata": {"e2e": e2e("T1JU")}})).await;
+    assert_eq!(status, StatusCode::CREATED, "{ort}");
+    assert!(ort["metadata"].get("standort").is_none(), "{ort}");
+    let (status, karte) =
+        schicken(json!({"type": "contact", "metadata": {"e2e": e2e("S0FSVEU")}})).await;
+    assert_eq!(status, StatusCode::CREATED, "{karte}");
+    assert!(karte["metadata"].get("kontakt").is_none(), "{karte}");
+    let (status, st) =
+        schicken(json!({"type": "sticker", "metadata": {"e2e": e2e("U1RJQ0s")}})).await;
+    assert_eq!(status, StatusCode::CREATED, "{st}");
+
+    // Live: nur die Dauer im Klartext, das Ende setzt der Server.
+    let (status, body) = schicken(json!({"type": "location", "metadata": {
+        "standort": {"live": {"minuten": 15}, "lat": 1.0, "lon": 2.0}, "e2e": e2e("TElWRQ")}}))
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let i = Uuid::now_v7().to_string();
+    let (status, live) = schicken(json!({"type": "location", "clientId": i, "metadata": {
+        "standort": {"live": {"minuten": 15}}, "e2e": {"e": 1, "c": "TElWRQ"}}}))
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{live}");
+    assert!(
+        live["metadata"]["standort"]["live"]["bis"].is_string(),
+        "{live}"
+    );
+    assert!(live["metadata"]["standort"].get("lat").is_none(), "{live}");
+    let id = live["id"].as_str().unwrap();
+
+    // Nachführen: ein Punkt im Klartext geht nicht, ein neuer Geheimtext schon.
+    let (status, body) = p
+        .call(
+            "PUT",
+            &format!("/messages/{id}/standort"),
+            &a.token,
+            Some(json!({"lat": 48.2, "lon": 11.6})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = p
+        .call(
+            "PUT",
+            &format!("/messages/{id}/standort"),
+            &a.token,
+            Some(json!({"e2e": {"e": 7, "c": "TkVV"}})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "e2e_epoche", "{body}");
+    let (status, neu) = p
+        .call(
+            "PUT",
+            &format!("/messages/{id}/standort"),
+            &a.token,
+            Some(json!({"e2e": {"e": 1, "c": "TkVV"}})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{neu}");
+    assert_eq!(neu["metadata"]["e2e"]["c"], "TkVV", "{neu}");
+    assert!(neu["metadata"]["standort"].get("lat").is_none(), "{neu}");
+
+    // Absender: der aktuelle Schlüssel mit ECDH-Teil.
+    let (status, abs) = p
+        .call(
+            "GET",
+            &format!("/conversations/{chat}/e2e/absender?ids={}", a.id),
+            &b.token,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{abs}");
+    assert_eq!(abs["personen"][0]["ecdhPublic"], spki(41), "{abs}");
+    assert_eq!(
+        abs["personen"][0]["ecdsaPublic"],
+        oeffentlich(&sig_a),
+        "{abs}"
+    );
+}
