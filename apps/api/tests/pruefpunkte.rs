@@ -392,6 +392,18 @@ async fn rundruf_gleichwertig() {
     assert!(fremd.is_empty());
 }
 
+/// Wartet, bis die vom Senden angestossene Hintergrundarbeit (Bot-Auslöser,
+/// Abwesenheitsantwort …) durch ist. Sie läuft auf demselben Faden und würde
+/// sonst in der ersten Messung mitgezählt.
+async fn ruhe_abwarten() {
+    for _ in 0..100 {
+        if abfragen_bei(tokio::time::sleep(std::time::Duration::from_millis(20))).await == 0 {
+            return;
+        }
+    }
+    panic!("die Hintergrundarbeit kommt nicht zur Ruhe");
+}
+
 /// Gruppe mit `anzahl` Mitgliedern plus Anna (Besitzerin); eine Nachricht.
 async fn grosse_gruppe(probe: &Probe, anna: &str, anzahl: usize) -> (Uuid, Vec<Uuid>) {
     let mitglieder = probe.stumme_konten(anzahl).await;
@@ -410,6 +422,7 @@ async fn rundruf_abfragen_unabhaengig_von_mitgliedern() {
     let (anna, _) = probe.konto(&format!("anna{n}")).await;
     let (klein, _) = grosse_gruppe(&probe, &anna, 4).await;
     let (gross, mitglieder) = grosse_gruppe(&probe, &anna, 40).await;
+    ruhe_abwarten().await;
 
     let bei_klein = abfragen_bei(broadcast_conversation(&probe.state, klein, None)).await;
     let bei_gross = abfragen_bei(broadcast_conversation(&probe.state, gross, None)).await;
