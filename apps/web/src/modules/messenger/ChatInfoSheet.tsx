@@ -9,7 +9,7 @@ import { useChat } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { verwaltung } from '../../lib/verwaltungApi.js';
-import { VerschluesselungInfo } from './VerschluesselungInfo.js';
+import { FernseherKnopf, VerschluesselungInfo } from './VerschluesselungInfo.js';
 import {
   canModerate,
   conversationAvatar,
@@ -373,9 +373,7 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
       <DienstplaeneEintrag conversationId={conversation.id} />
 
       <section className="stack">
-        <button type="button" className="btn btn-block" onClick={() => setAufFernseher(true)}>
-          📺 Diesen Chat auf den Fernseher
-        </button>
+        <FernseherKnopf chatId={conversation.id} onClick={() => setAufFernseher(true)} />
       </section>
       <FernsehSheet
         open={aufFernseher}

@@ -314,3 +314,24 @@ function SicherheitsnummerSheet({
     </Sheet>
   );
 }
+
+/**
+ * „Auf den Fernseher“: Der Fernseher bekäme die Nachrichten vom Server – in
+ * einem verschlüsselten Chat hätte er keine Schlüssel. Darum dort nur ein
+ * Hinweis (Koppeln als eigenes Gerät steht noch aus).
+ */
+export function FernseherKnopf({ chatId, onClick }: { chatId: string; onClick: () => void }) {
+  const stand = useChatE2e(chatId);
+  if (stand?.an) {
+    return (
+      <p className="muted" data-testid="e2e-fernseher" style={{ margin: 0 }}>
+        📺 Auf den Fernseher ist in verschlüsselten Chats nicht verfügbar.
+      </p>
+    );
+  }
+  return (
+    <button type="button" className="btn btn-block" onClick={onClick}>
+      📺 Diesen Chat auf den Fernseher
+    </button>
+  );
+}

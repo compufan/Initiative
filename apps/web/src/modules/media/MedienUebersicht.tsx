@@ -21,6 +21,7 @@ import { abspielen, namenFuer } from '../player/spieler.js';
 import { Lightbox } from './Lightbox.js';
 import { errorMessage, mediaDownloadSrc, mediaSrc } from './helpers.js';
 import { istHd } from './fotoQualitaet.js';
+import { exportAufGeraet, exportierenAufGeraet } from '../../lib/e2e/export.js';
 
 type Eintrag = AnhangEintragDto | LinkEintragDto;
 
@@ -404,6 +405,14 @@ export function ChatExport({ conversation }: { conversation: ConversationDto }) 
   async function exportieren() {
     setLaeuft(true);
     try {
+      // Verschlüsselter Chat: Der Server kennt den Text nicht – das Gerät
+      // schreibt chat.txt selbst (ohne Medien).
+      if (await exportAufGeraet(conversation.id)) {
+        await exportierenAufGeraet(conversation);
+        toast('Der Verlauf wurde auf diesem Gerät entschlüsselt und gespeichert', 'success');
+        setOffen(false);
+        return;
+      }
       const { url } = await anhaengeApi.export(conversation.id, mitMedien);
       // Ein Anker statt `fetch`: Der Browser lädt im Strom auf die Platte,
       // ein Export mit Medien muss nie ganz in den Arbeitsspeicher.

@@ -64,6 +64,9 @@ export function FernsehKnopf(eigenschaften: {
   anhang: AttachmentDto;
   className?: string;
 }) {
+  // Verschlüsselte Datei (lib/e2e/dateien.ts): Der Fernseher bekäme nur
+  // Geheimtext – kein Knopf. Koppeln als eigenes Gerät steht noch aus.
+  if (eigenschaften.anhang.url.startsWith('/e2e-medien/')) return null;
   return <FernsehKnopfFuerDatei key={eigenschaften.anhang.id} {...eigenschaften} />;
 }
 
