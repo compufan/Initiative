@@ -1322,6 +1322,142 @@ async fn zurueckziehen_haelt_gegen_erneutes_weiterleiten() {
     assert_eq!(probe.status(&cleo, &bild).await, StatusCode::OK);
 }
 
+/// Wer einen Termin angelegt hat und die Datei nicht weitergeben darf, lädt
+/// niemanden neu zu ihr ein: Neue Gäste sehen das Termin-Dokument der
+/// Besitzerin nicht – ob die Sperre vor oder nach dem Anhängen kam. Wer es
+/// schon sah, behält es; erlaubt die Besitzerin das Weitergeben wieder, gilt
+/// es für alle Gäste.
+#[tokio::test(flavor = "multi_thread")]
+async fn weitergabe_sperre_haelt_ueber_termin() {
+    let Some(probe) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL fehlt – übersprungen");
+        return;
+    };
+    let n = kurz();
+    let (anna, anna_id) = probe.konto(&format!("tanna{n}")).await;
+    let (bodo, bodo_id) = probe.konto(&format!("tbodo{n}")).await;
+    let (cleo, cleo_id) = probe.konto(&format!("tcleo{n}")).await;
+    let (dora, dora_id) = probe.konto(&format!("tdora{n}")).await;
+    let (emil, emil_id) = probe.konto(&format!("temil{n}")).await;
+    probe
+        .chat(&bodo, "Alle", &[&anna_id, &cleo_id, &dora_id, &emil_id])
+        .await;
+    let beginn = chrono::Utc::now() + chrono::Duration::days(3);
+    let (status, termin) = probe
+        .call(
+            "POST",
+            "/api/v1/calendar/events",
+            Some(&bodo),
+            Some(json!({
+                "title": "Treffen",
+                "startsAt": beginn,
+                "endsAt": beginn + chrono::Duration::hours(2),
+                "attendeeIds": [anna_id, cleo_id],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{termin}");
+    let termin = termin["id"].as_str().unwrap().to_string();
+    let anhaengen = |datei: String| {
+        let termin = termin.clone();
+        let anna = anna.clone();
+        let probe = &probe;
+        async move {
+            let (status, antwort) = probe
+                .call(
+                    "POST",
+                    &format!("/api/v1/calendar/events/{termin}/documents"),
+                    Some(&anna),
+                    Some(json!({ "attachmentId": datei })),
+                )
+                .await;
+            assert_eq!(status, StatusCode::CREATED, "{antwort}");
+        }
+    };
+    let sperren = |datei: String, verboten: bool| {
+        let anna = anna.clone();
+        let bodo_id = bodo_id.clone();
+        let probe = &probe;
+        async move {
+            let modus = if verboten { "liste" } else { "alle" };
+            for (uri, body) in [
+                (
+                    format!("/api/v1/media/{datei}/schutz"),
+                    json!({ "weitergabe": modus }),
+                ),
+                (
+                    format!("/api/v1/media/{datei}/schutz/personen/{bodo_id}"),
+                    json!({ "weitergabeVerboten": verboten }),
+                ),
+            ] {
+                let (status, _) = probe.call("PUT", &uri, Some(&anna), Some(body)).await;
+                assert_eq!(status, StatusCode::NO_CONTENT);
+            }
+        }
+    };
+    let gaeste = |liste: Vec<String>| {
+        let termin = termin.clone();
+        let bodo = bodo.clone();
+        let probe = &probe;
+        async move {
+            let (status, antwort) = probe
+                .call(
+                    "PATCH",
+                    &format!("/api/v1/calendar/events/{termin}"),
+                    Some(&bodo),
+                    Some(json!({ "attendeeIds": liste })),
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{antwort}");
+        }
+    };
+
+    // Sperre NACH dem Anhängen.
+    let vorher = probe.hochladen(&anna, &format!("t{n}a.png")).await;
+    anhaengen(vorher.clone()).await;
+    sperren(vorher.clone(), true).await;
+    // Sperre VOR dem Anhängen.
+    let danach = probe.hochladen(&anna, &format!("t{n}b.png")).await;
+    sperren(danach.clone(), true).await;
+    anhaengen(danach.clone()).await;
+
+    for datei in [&vorher, &danach] {
+        let bild = format!("/api/v1/media/{datei}");
+        assert_eq!(probe.status(&bodo, &bild).await, StatusCode::OK);
+        assert_eq!(probe.status(&cleo, &bild).await, StatusCode::OK);
+    }
+    // Bodo lädt Dora ein.
+    gaeste(vec![anna_id.clone(), cleo_id.clone(), dora_id.clone()]).await;
+    for datei in [&vorher, &danach] {
+        let bild = format!("/api/v1/media/{datei}");
+        assert_eq!(
+            probe.status(&dora, &bild).await,
+            StatusCode::NOT_FOUND,
+            "neue Gäste des Erstellers sehen das Dokument nicht"
+        );
+        assert_eq!(probe.status(&cleo, &bild).await, StatusCode::OK);
+    }
+
+    // Anna erlaubt Bodo das Weitergeben wieder: Dora und neue Gäste sehen es.
+    sperren(vorher.clone(), false).await;
+    gaeste(vec![
+        anna_id.clone(),
+        cleo_id.clone(),
+        dora_id.clone(),
+        emil_id.clone(),
+    ])
+    .await;
+    let bild = format!("/api/v1/media/{vorher}");
+    assert_eq!(probe.status(&dora, &bild).await, StatusCode::OK);
+    assert_eq!(probe.status(&emil, &bild).await, StatusCode::OK);
+    assert_eq!(
+        probe
+            .status(&emil, &format!("/api/v1/media/{danach}"))
+            .await,
+        StatusCode::NOT_FOUND
+    );
+}
+
 async fn recht(probe: &Probe, token: &str, sammlung: &str, person: &str, stufe: &str) {
     let (status, antwort) = probe
         .call(

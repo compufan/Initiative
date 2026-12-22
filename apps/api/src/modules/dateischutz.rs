@@ -729,15 +729,23 @@ async fn aufraeumen(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, wurzel: Uuid
         .bind(wurzel)
         .execute(&mut **tx)
         .await?;
+        sqlx::query(
+            "delete from datei_termin_kreis k
+              using event_attachments ea, attachments f
+              where k.eintrag_id = ea.id and ea.attachment_id = f.id and f.wurzel_id = $1",
+        )
+        .bind(wurzel)
+        .execute(&mut **tx)
+        .await?;
     }
     Ok(())
 }
 
 /**
- * Wer die Datei JETZT über eine Sammlung sieht, wird je Eintrag festgehalten –
- * bevor eine Weitergabe-Beschränkung greift. So verliert niemand etwas, das er
- * schon hatte; wer die Sammlung später bekommt, sieht den Eintrag nicht, falls
- * er eingefroren ist. Ergänzt nur (`on conflict do nothing`).
+ * Wer die Datei JETZT über eine Sammlung oder einen Termin sieht, wird je
+ * Eintrag festgehalten – bevor eine Weitergabe-Beschränkung greift. So
+ * verliert niemand etwas, das er schon hatte; wer die Sammlung (den Termin)
+ * später bekommt, sieht den Eintrag nicht, falls er eingefroren ist. Ergänzt nur (`on conflict do nothing`).
  */
 async fn kreise_festhalten(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -752,6 +760,25 @@ async fn kreise_festhalten(
           where f.wurzel_id = $1 and p is not null
             and exists (select 1 from anhang_wege(f.id, p) w
                          where w.art = 'sammlung' and w.bezug = i.collection_id)
+         on conflict do nothing",
+    )
+    .bind(wurzel)
+    .execute(&mut **tx)
+    .await?;
+    // Dasselbe je Termin-Dokument: Ersteller und Gäste, die es heute sehen
+    // (Migration 0101).
+    sqlx::query(
+        "insert into datei_termin_kreis (eintrag_id, user_id)
+         select ea.id, x.p
+           from attachments f
+           join event_attachments ea on ea.attachment_id = f.id
+           join calendar_events e on e.id = ea.event_id,
+                lateral (select e.created_by as p
+                         union
+                         select t.user_id from event_attendees t where t.event_id = e.id) x
+          where f.wurzel_id = $1 and x.p is not null
+            and exists (select 1 from anhang_wege(f.id, x.p) w
+                         where w.art = 'termin' and w.bezug = e.id)
          on conflict do nothing",
     )
     .bind(wurzel)
