@@ -285,21 +285,41 @@ export async function trimMessageCache(conversationId: string): Promise<void> {
   }, undefined);
 }
 
+/**
+ * Outbox-Einträge, die die Datenbank nicht nehmen wollte – nur im Speicher
+ * dieses Tabs.
+ *
+ * Scheiterte das Ablegen (Speicher voll, privater Modus ohne IndexedDB), wurde
+ * der Fehler geschluckt, und `readOutbox` kannte die Nachricht nie: Sie stand
+ * für immer auf „wird gesendet“, ohne je gesendet zu werden. Jetzt geht sie
+ * wenigstens raus, solange der Tab offen ist.
+ */
+const nurImSpeicher = new Map<string, OutboxEntry>();
+
 export async function enqueueOutbox(entry: OutboxEntry): Promise<void> {
-  await safe(async () => {
+  const abgelegt = await safe(async () => {
     const db = await getDb();
     await db.put('outbox', zumSpeichern(entry));
-  }, undefined);
+    return true;
+  }, false);
+  if (abgelegt) nurImSpeicher.delete(entry.clientId);
+  else nurImSpeicher.set(entry.clientId, entry);
 }
 
 export async function readOutbox(conversationId?: string): Promise<OutboxEntry[]> {
-  return safe(async () => {
+  const ausDb = await safe(async () => {
     const db = await getDb();
     const items = conversationId
       ? await db.getAllFromIndex('outbox', 'by-conversation', conversationId)
       : await db.getAll('outbox');
-    return items.map(ausDemSpeicher).sort((a, b) => a.createdAt - b.createdAt);
-  }, []);
+    return items.map(ausDemSpeicher);
+  }, [] as OutboxEntry[]);
+  if (nurImSpeicher.size === 0) return ausDb.sort((a, b) => a.createdAt - b.createdAt);
+  const alle = new Map(ausDb.map((item) => [item.clientId, item]));
+  for (const item of nurImSpeicher.values()) {
+    if (!conversationId || item.conversationId === conversationId) alle.set(item.clientId, item);
+  }
+  return [...alle.values()].sort((a, b) => a.createdAt - b.createdAt);
 }
 
 export async function updateOutbox(entry: OutboxEntry): Promise<void> {
@@ -323,6 +343,7 @@ export async function updateOutbox(entry: OutboxEntry): Promise<void> {
  */
 export async function outboxErledigt(clientId: string, message: MessageDto): Promise<void> {
   fluechtigVergessen(clientId);
+  nurImSpeicher.delete(clientId);
   await safe(async () => {
     const db = await getDb();
     const tx = db.transaction(['outbox', 'messages'], 'readwrite');
@@ -336,6 +357,7 @@ export async function outboxErledigt(clientId: string, message: MessageDto): Pro
 
 export async function removeOutbox(clientId: string): Promise<void> {
   fluechtigVergessen(clientId);
+  nurImSpeicher.delete(clientId);
   await safe(async () => {
     const db = await getDb();
     await db.delete('outbox', clientId);
@@ -358,6 +380,8 @@ export async function writeMeta(key: string, value: unknown): Promise<void> {
 
 /** Called on logout so no chat data survives for the next account. */
 export async function clearOfflineData(): Promise<void> {
+  nurImSpeicher.clear();
+  fluechtig.clear();
   await safe(async () => {
     const db = await getDb();
     // Eine Transaktion über alle Speicher: Scheitert eines, bleibt nicht die

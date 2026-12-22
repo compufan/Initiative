@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   OUTBOX_BLOB_MAX,
+  enqueueOutbox,
+  readOutbox,
+  removeOutbox,
   ausDemSpeicher,
   dateiHinterlegen,
   zumSpeichern,
@@ -64,5 +67,18 @@ describe('Outbox mit grossen Dateien', () => {
     // Ein zweites Speichern behält den Verweis, statt den leeren Blob zu merken.
     const wieder = zumSpeichern(ausDemSpeicher(fremd));
     expect(wieder.pendingAttachments[0].grosseDatei?.groesse).toBe(OUTBOX_BLOB_MAX + 1);
+  });
+});
+
+describe('Outbox ohne Datenbank', () => {
+  // In dieser Umgebung gibt es kein IndexedDB – wie im privaten Modus oder
+  // bei vollem Speicher: Das Ablegen scheitert.
+  it('kennt einen Eintrag trotzdem, bis er erledigt ist', async () => {
+    const e = eintrag(new Blob(['abc']));
+    await enqueueOutbox(e);
+    expect((await readOutbox()).map((x) => x.clientId)).toEqual([e.clientId]);
+    expect(await readOutbox('anderer-chat')).toEqual([]);
+    await removeOutbox(e.clientId);
+    expect(await readOutbox()).toEqual([]);
   });
 });
