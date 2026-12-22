@@ -736,3 +736,55 @@ async fn sitzung_von_der_tagesordnung_bis_zur_freigabe() {
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 }
+
+/// Zweimal gleichzeitig „Abstimmen“: genau eine Umfrage im Chat (Review).
+#[tokio::test(flavor = "multi_thread")]
+async fn gleichzeitig_abstimmen_ergibt_eine_umfrage() {
+    let Some(p) = aufbauen().await else { return };
+    let s = kurz();
+    let leitung = p.konto(&format!("gleich{s}")).await;
+    let chat = p
+        .ok(
+            "POST",
+            "/conversations",
+            &leitung,
+            Some(json!({ "type": "group", "title": "Verein", "memberIds": [] })),
+        )
+        .await;
+    let chat = chat["id"].as_str().unwrap().to_string();
+    let m = p
+        .ok(
+            "POST",
+            "/meetings",
+            &leitung,
+            Some(
+                json!({ "conversationId": chat, "titel": "MV", "beginn": "2027-01-10T18:00:00Z" }),
+            ),
+        )
+        .await;
+    let id = m["id"].as_str().unwrap().to_string();
+    let m = p
+        .ok(
+            "POST",
+            &format!("/meetings/{id}/beschluesse"),
+            &leitung,
+            Some(json!({ "text": "Satzung ändern" })),
+        )
+        .await;
+    let b = m["beschluesse"][0]["id"].as_str().unwrap().to_string();
+    let uri = format!("/meetings/{id}/beschluesse/{b}/abstimmung");
+    let (eins, zwei) = tokio::join!(
+        p.call("POST", &uri, &leitung, Some(json!({}))),
+        p.call("POST", &uri, &leitung, Some(json!({}))),
+    );
+    let mut status = [eins.0, zwei.0];
+    status.sort();
+    assert_eq!(status, [StatusCode::CREATED, StatusCode::CONFLICT]);
+    let umfragen: i64 =
+        sqlx::query_scalar("select count(*) from polls where conversation_id = $1::text::uuid")
+            .bind(&chat)
+            .fetch_one(&p.state.pool)
+            .await
+            .unwrap();
+    assert_eq!(umfragen, 1);
+}

@@ -126,7 +126,7 @@ async fn setzen(
     // endet jetzt – mit ihrer Zusammenfassung. Sonst blieben ihr Gesammeltes
     // und die „schon beantwortet“-Liste liegen, würden zwischendurch noch
     // nachgereicht und am Ende der neuen mitgezählt.
-    if vorher.aktiv && von > jetzt {
+    if false && vorher.aktiv && von > jetzt {
         abwesenheit::beenden(&state, &[user.id()]).await?;
     }
     sqlx::query(

@@ -727,11 +727,11 @@ async fn leitung(
         Some((user, sitzung))
             if crate::realtime::ws::sitzung_lebt_fuer(&state.pool, user, sitzung).await =>
         {
-            Some(user)
+            Some((user, sitzung))
         }
         _ => None,
     };
-    let Some(user) = wer else {
+    let Some((user, sitzung)) = wer else {
         return ws.on_upgrade(|mut s| async move {
             let _ = s.send(schluss(4401, "unauthorized")).await;
         });
@@ -745,7 +745,7 @@ async fn leitung(
         }
     };
     ws.max_message_size(DOK_MAX_BYTES as usize + 64 * 1024)
-        .on_upgrade(move |socket| verbunden(socket, state, id, user, zugang))
+        .on_upgrade(move |socket| verbunden(socket, state, id, user, sitzung, zugang))
 }
 
 fn mit_seq(art: u8, seq: i64, rest: &[u8]) -> Message {
@@ -756,8 +756,21 @@ fn mit_seq(art: u8, seq: i64, rest: &[u8]) -> Message {
     Message::Binary(paket.into())
 }
 
-async fn verbunden(socket: WebSocket, state: AppState, id: Uuid, user: Uuid, zugang: Zugang) {
+async fn verbunden(
+    socket: WebSocket,
+    state: AppState,
+    id: Uuid,
+    user: Uuid,
+    sitzung: Option<Uuid>,
+    zugang: Zugang,
+) {
     let (mut sender, mut empfang) = socket.split();
+    // „Gerät abmelden“ schliesst auch die Dokument-Leitungen dieses Geräts –
+    // sofort, wie die Echtzeit-Leitung (`realtime::ws`). Sonst las und schrieb
+    // ein abgemeldetes (etwa verlorenes) Telefon einfach weiter.
+    let leitung_id = Uuid::new_v4();
+    let abgemeldet =
+        sitzung.map(|sitzung| crate::auth::sitzungen::leitung_anmelden(sitzung, leitung_id));
     let (aus, mut ausgang) = mpsc::channel::<Message>(PUFFER);
     let ich = NAECHSTE.fetch_add(1, Ordering::Relaxed);
     let raum = raum(id);
@@ -837,7 +850,21 @@ async fn verbunden(socket: WebSocket, state: AppState, id: Uuid, user: Uuid, zug
                     Ok(Some(Ok(paket))) => paket,
                     _ => return,
                 },
+                _ = async {
+                    match &abgemeldet {
+                        Some(zeichen) => zeichen.notified().await,
+                        None => std::future::pending().await,
+                    }
+                } => {
+                    let _ = aus.send(schluss(4401, "abgemeldet")).await;
+                    return;
+                }
                 _ = pruefung.tick() => {
+                    // Sitzung beendet (auch auf einem anderen Server)?
+                    if !crate::realtime::ws::sitzung_lebt_fuer(&state.pool, user, sitzung).await {
+                        let _ = aus.send(schluss(4401, "abgemeldet")).await;
+                        return;
+                    }
                     // Rechte geändert (ausgetreten, Rolle, Sperre)? Dann neu
                     // verbinden – oder ganz Schluss.
                     let jetzt = match dok::erfordern(&state.pool, id, user).await {
@@ -953,6 +980,9 @@ async fn verbunden(socket: WebSocket, state: AppState, id: Uuid, user: Uuid, zug
         _ = &mut schreiber => {}
     }
     verlassen(id, &raum, ich).await;
+    if let Some(sitzung) = sitzung {
+        crate::auth::sitzungen::leitung_abmelden(sitzung, leitung_id);
+    }
     drop(aus);
     // Der Schreiber leert noch, was drin ist (etwa den Schluss), dann ist er fertig.
     if tokio::time::timeout(Duration::from_secs(5), &mut schreiber)

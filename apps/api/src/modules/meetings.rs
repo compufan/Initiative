@@ -1491,12 +1491,27 @@ async fn abstimmung_starten(
     let z = zugang(&state.pool, id, ich).await?;
     darf_protokollieren(&z)?;
     let alt = beschluss_laden(&state.pool, id, b).await?;
-    if alt.poll_id.is_some() {
-        return Err(AppError::conflict(
-            "Zu diesem Beschluss läuft schon eine Abstimmung.",
-        ));
-    }
     senden_erlaubt(&state.pool, z.m.conversation_id, ich, None).await?;
+    // Den Beschluss sperren, bis die Umfrage an ihm hängt: Zwei, die
+    // gleichzeitig „Abstimmen“ tippen, legten sonst zwei Umfragen in den
+    // Chat – und nur die zweite zählte.
+    let mut tx = state.pool.begin().await?;
+    let laeuft: Option<Option<Uuid>> = sqlx::query_scalar(
+        "select poll_id from meeting_beschluesse where id = $1 and meeting_id = $2 for update",
+    )
+    .bind(b)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    match laeuft {
+        None => return Err(AppError::not_found("Beschluss nicht gefunden")),
+        Some(Some(_)) => {
+            return Err(AppError::conflict(
+                "Zu diesem Beschluss läuft schon eine Abstimmung.",
+            ))
+        }
+        Some(None) => {}
+    }
     let frage: String = format!("Beschluss: {}", alt.text)
         .chars()
         .take(200)
@@ -1545,8 +1560,9 @@ async fn abstimmung_starten(
         .bind(b)
         .bind(umfrage.id)
         .bind(e.geheim)
-        .execute(&state.pool)
+        .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
     let Json(d) = neu_und_melden(&state, id, ich).await?;
     Ok((StatusCode::CREATED, Json(d)))
 }

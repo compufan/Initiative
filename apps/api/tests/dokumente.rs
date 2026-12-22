@@ -831,3 +831,37 @@ async fn dokumente_in_sammlungen_folgen_deren_rechten() {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn abgemeldetes_geraet_fliegt_sofort_aus_der_leitung() {
+    let probe = probe!();
+    let anna = probe.konto("anna").await;
+    let ben = probe.konto("ben").await;
+    let chat = probe.gruppe(&anna, &[&ben]).await;
+    let id = probe.dokument(&anna, &chat).await;
+
+    let mut ws = Ws::verbinden(probe.adresse, &pfad(&id, &ben.token)).await;
+    let (start, _) = ws.start().await;
+    assert_eq!(start["darfSchreiben"], true);
+
+    // „Gerät abmelden“ (hier das eigene): Die Dokument-Leitung schliesst
+    // sofort mit 4401, nicht erst beim nächsten Neuverbinden.
+    let (_, liste) = probe.call("GET", "/auth/sitzungen", &ben.token, None).await;
+    let sitzung = liste["items"][0]["id"]
+        .as_str()
+        .expect("Sitzung")
+        .to_string();
+    let (status, _) = probe
+        .call(
+            "DELETE",
+            &format!("/auth/sitzungen/{sitzung}"),
+            &ben.token,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let code = tokio::time::timeout(std::time::Duration::from_secs(5), ws.schlusscode())
+        .await
+        .expect("Leitung bleibt offen");
+    assert_eq!(code, 4401);
+}

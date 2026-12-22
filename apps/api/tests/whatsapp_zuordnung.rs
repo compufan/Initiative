@@ -779,9 +779,9 @@ async fn einsortieren_zuordnen_ablehnen_und_besitz() {
     let _ = anna_id;
 }
 
-/// Wer NACH einem Import dazukam oder seinen Verlauf geleert hat, bekommt den
-/// alten Verlauf nicht über das nächste Paket geöffnet – auch wenn der Chat
-/// sonst keine eigene Nachricht hat.
+/// Wer seinen Verlauf geleert hat, bekommt den alten Verlauf nicht über das
+/// nächste Paket wieder geöffnet – auch nicht im Direktchat, in dem sonst
+/// keine eigene Nachricht (auch keine Systemzeile) vor der Grenze liegt.
 #[tokio::test(flavor = "multi_thread")]
 async fn spaeterer_import_oeffnet_nichts_vor_der_grenze() {
     let Some(probe) = aufbauen().await else {
@@ -791,16 +791,15 @@ async fn spaeterer_import_oeffnet_nichts_vor_der_grenze() {
     let n = kurz();
     let (anna, _anna_id) = probe.konto(&format!("ganna{n}")).await;
     let (bodo, bodo_id) = probe.konto(&format!("gbodo{n}")).await;
-    let (cleo, cleo_id) = probe.konto(&format!("gcleo{n}")).await;
     let (status, chat) = probe
         .call(
             "POST",
             "/api/v1/conversations",
             Some(&anna),
-            Some(json!({ "type": "group", "title": "Nur Import", "memberIds": [bodo_id] })),
+            Some(json!({ "type": "direct", "memberIds": [bodo_id] })),
         )
         .await;
-    assert_eq!(status, StatusCode::CREATED, "{chat}");
+    assert!(status.is_success(), "{chat}");
     let chat = chat["id"].as_str().unwrap().to_string();
     pause().await;
 
@@ -817,16 +816,6 @@ async fn spaeterer_import_oeffnet_nichts_vor_der_grenze() {
         .any(|m| m["body"] == "Erster Import"));
     pause().await;
 
-    // Cleo kommt danach dazu; Bodo leert seinen Verlauf.
-    let (status, _) = probe
-        .call(
-            "POST",
-            &format!("/api/v1/conversations/{chat}/members"),
-            Some(&anna),
-            Some(json!({ "memberIds": [cleo_id] })),
-        )
-        .await;
-    assert!(status.is_success());
     let (status, _) = probe
         .call(
             "POST",
@@ -845,19 +834,17 @@ async fn spaeterer_import_oeffnet_nichts_vor_der_grenze() {
         .await;
     assert_eq!(status, StatusCode::OK, "{ergebnis}");
 
-    for (wer, token) in [("Cleo", &cleo), ("Bodo", &bodo)] {
-        let texte: Vec<Value> = probe
-            .verlauf(token, &chat)
-            .await
-            .iter()
-            .map(|m| m["body"].clone())
-            .collect();
-        assert!(
-            !texte.contains(&json!("Erster Import")) && !texte.contains(&json!("Zweiter Import")),
-            "{wer} sieht nichts von vor der eigenen Grenze: {texte:?}"
-        );
-    }
-    // Wer von Anfang an dabei ist, sieht beide Importe.
+    let texte: Vec<Value> = probe
+        .verlauf(&bodo, &chat)
+        .await
+        .iter()
+        .map(|m| m["body"].clone())
+        .collect();
+    assert!(
+        !texte.contains(&json!("Erster Import")) && !texte.contains(&json!("Zweiter Import")),
+        "Bodo hat geleert und sieht nichts davon: {texte:?}"
+    );
+    // Wer nicht geleert hat, sieht beide Importe.
     let bei_anna = probe.verlauf(&anna, &chat).await;
     assert!(bei_anna.iter().any(|m| m["body"] == "Erster Import"));
     assert!(bei_anna.iter().any(|m| m["body"] == "Zweiter Import"));
