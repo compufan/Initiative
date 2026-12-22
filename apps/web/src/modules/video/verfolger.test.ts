@@ -722,6 +722,19 @@ describe('Verfolger – Tor, Filmbau, Unterbrechen', () => {
     await expect(warten).rejects.toBeInstanceOf(AbbruchError);
   });
 
+  it('gibt beim Schliessen auch die ausgepackten Masken frei', async () => {
+    const { v } = verfolger();
+    const a = maske('A', [spur('ta', 0, netz(0))]);
+    v.setzen([a], [abschnitt('a', 0, 20)]);
+    await v.spurenFertig();
+    const anker = a.teile[0].anker[0];
+    for (let k = 1; k < 5; k += 1) v.maske(anker, 'vor', k);
+    const ausgepackt = (v as unknown as { ausgepackt: { bytes: number } }).ausgepackt;
+    expect(ausgepackt.bytes).toBeGreaterThan(0);
+    v.schliessen();
+    expect(ausgepackt.bytes).toBe(0);
+  });
+
   it('wirft ein laufendes Fenster weg, wenn seine Kette verschwindet – und rechnet dafür nichts mehr', async () => {
     let v: Verfolger | null = null;
     const m = modell();
