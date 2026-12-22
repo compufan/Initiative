@@ -1683,3 +1683,11 @@ a.mu-titel {
   font-size: 1.8rem;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
 }
+
+/* Unter dem eigenen Bild, dessen Freigabe im Chat zurückgezogen ist. */
+.media-zurueckgezogen {
+  display: block;
+  padding: 4px 8px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}

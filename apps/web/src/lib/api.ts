@@ -38,6 +38,9 @@ import type {
   PollDto,
   SelfUserDto,
   Prioritaet,
+  DateiOrtArt,
+  DateiUebersichtDto,
+  Weitergabe,
   StickerPackDto,
   TerminAntwort,
   UpdateCollectionInput,
@@ -954,6 +957,22 @@ export const api = {
      */
     prioritaet: (ids: string[], prioritaet: Prioritaet) =>
       patch<{ geaendert: number; abgelehnt: string[] }>('/media/prioritaet', { ids, prioritaet }),
+    /** „Wo ist diese Datei?“ – nur für die Besitzerin (sonst 404). */
+    uebersicht: (id: string) => get<DateiUebersichtDto>(`/media/${id}/uebersicht`),
+    /** Überall sperren/entsperren und regeln, wer weitergeben darf. */
+    schutz: (id: string, body: { gesperrt?: boolean; weitergabe?: Weitergabe }) =>
+      put<void>(`/media/${id}/schutz`, body),
+    /** Eine Person ausschliessen bzw. ihr das Weitergeben verbieten. */
+    schutzPerson: (
+      id: string,
+      person: string,
+      body: { sehenVerwehrt?: boolean; weitergabeVerboten?: boolean },
+    ) => put<void>(`/media/${id}/schutz/personen/${person}`, body),
+    /** Einen Weg zurücknehmen (Chat, Sammlung, Einzelrecht, Termin …). */
+    entziehen: (id: string, body: { art: DateiOrtArt; bezug: string | null; wieder?: boolean }) =>
+      post<{ geaendert: number }>(`/media/${id}/entziehen`, body),
+    /** Überall löschen – alle Fassungen, alle Orte. */
+    ueberallLoeschen: (id: string) => del<void>(`/media/${id}/ueberall`),
     /**
      * Dateien in einen Chat weitergeben.
      *
@@ -1084,7 +1103,12 @@ export const api = {
       patch<CollectionDto>(`/collections/${id}`, body),
     remove: (id: string) => del<void>(`/collections/${id}`),
 
-    items: (id: string) => get<ListResult<CollectionItemDto>>(`/collections/${id}/items`),
+    /**
+     * Inhalt einer Sammlung. Chat-Sammlung und „Meine Uploads“ kommen
+     * seitenweise: `nextCursor` als `nach` holt die nächste Seite.
+     */
+    items: (id: string, seite: { nach?: string; anzahl?: number } = {}) =>
+      get<ListResult<CollectionItemDto>>(`/collections/${id}/items`, { query: seite }),
     addItem: (id: string, body: AddCollectionItemInput) =>
       post<CollectionItemDto>(`/collections/${id}/items`, body),
     updateItem: (id: string, itemId: string, body: UpdateCollectionItemInput) =>

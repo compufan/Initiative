@@ -37,6 +37,7 @@ import { miniaturSrc } from '../media/helpers.js';
 import { FreigabeFehltKachel } from '../media/FreigabeFehlt.js';
 import { useLongPress } from '../messenger/useLongPress.js';
 import { pfadZu, useFiles } from './state.js';
+import { WeiterLaden } from './WeiterLaden.js';
 import { MAX_KANTE } from '../bild/kennwerte.js';
 import { DokumenteListe } from '../dokumente/DokumenteListe.js';
 
@@ -572,6 +573,7 @@ export function DateienScreen() {
               ))}
             </ul>
           )}
+          {collectionId && <WeiterLaden collectionId={collectionId} />}
 
           {items.length > 0 && sichtbar.length === 0 && (
             <p className="fil-hint">

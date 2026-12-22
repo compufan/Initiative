@@ -232,6 +232,12 @@ export function ImageBubble({ message, isMine, conversation }: MessageRendererPr
           }}
         />
       )}
+      {/* Nur die Besitzerin bekommt das Bild trotzdem – mit diesem Hinweis. */}
+      {images.some((anhang) => anhang.zurueckgezogen && !anhang.freigabeFehlt) && (
+        <span className="media-zurueckgezogen" role="note">
+          🔒 Freigabe zurückgezogen – nur du siehst es hier
+        </span>
+      )}
     </div>
   );
 }

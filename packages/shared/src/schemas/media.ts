@@ -40,10 +40,21 @@ export interface AttachmentDto {
   freigabeFehlt?: boolean;
   /** In welcher Sammlung das Bild liegt (für „nur für Mitglieder der Sammlung …“). */
   sammlungName?: string;
+  /**
+   * Die Besitzerin hat die Freigabe zurückgenommen (in diesem Chat, durch
+   * Sperre oder nur für mich). Bei ihr selbst steht das an der Fassung, die
+   * sie zurückgezogen hat – das Bild sieht sie weiter.
+   */
+  zurueckgezogen?: boolean;
+  /** Wem die Datei gehört. Fehlt, wo die Freigabe fehlt. */
+  besitzerId?: string;
 }
 
 /** Der Hinweis an Stelle eines Bildes, dessen Freigabe fehlt. */
-export function freigabeHinweis(anhang: Pick<AttachmentDto, 'sammlungName'>): string {
+export function freigabeHinweis(
+  anhang: Pick<AttachmentDto, 'sammlungName' | 'zurueckgezogen'>,
+): string {
+  if (anhang.zurueckgezogen) return '🔒 Freigabe zurückgezogen';
   return anhang.sammlungName
     ? `🔒 Freigabe fehlt – nur für Mitglieder der Sammlung „${anhang.sammlungName}“`
     : '🔒 Freigabe fehlt';
@@ -109,3 +120,74 @@ export const completeUploadSchema = z.object({
   previewDataUrl: z.string().startsWith('data:').max(64_000).optional(),
 });
 export type CompleteUploadInput = z.infer<typeof completeUploadSchema>;
+
+/* ---------- „Wo ist diese Datei?“ (nur für die Besitzerin) ---------- */
+
+/** `alle` – wie die eigene Sammel-Einstellung; `niemand` – nur ich; `liste` – bestimmte nicht. */
+export type Weitergabe = 'alle' | 'niemand' | 'liste';
+
+export type DateiOrtArt =
+  | 'chat'
+  | 'sammlung'
+  | 'einzelrecht'
+  | 'termin'
+  | 'kasse'
+  | 'profilbild'
+  | 'gruppenbild'
+  | 'sticker';
+
+export interface DateiOrt {
+  art: DateiOrtArt;
+  bezug: string | null;
+  name: string;
+  von: string | null;
+  vonName: string | null;
+  /** Ich habe sie dort hingelegt (sonst: ein Verweis von jemand anderem). */
+  eigen: boolean;
+  zurueckgezogen: boolean;
+  seit: string | null;
+  entziehbar: boolean;
+  anzahl: number;
+}
+
+export interface DateiWeg {
+  /** `gespraech`, `sammlung`, `einzelrecht`, `termin`, `kasse`, `profilbild`, … */
+  art: string;
+  bezug: string | null;
+  name: string | null;
+  satz: string;
+}
+
+export interface DateiPerson {
+  id: string;
+  name: string;
+  wege: DateiWeg[];
+  verwehrt: boolean;
+  weitergabeVerboten: boolean;
+  sieht: boolean;
+}
+
+export interface DateiUebersichtDto {
+  datei: AttachmentDto;
+  wurzelId: string;
+  gesperrt: boolean;
+  weitergabe: Weitergabe;
+  sammelModus: 'nurIch' | 'ohneErweitern' | 'frei';
+  alleAngemeldeten: boolean;
+  /** Ende-zu-Ende verschlüsselt: `ausstehend` | `verschluesselt`. */
+  e2e: string | null;
+  orte: DateiOrt[];
+  personen: DateiPerson[];
+}
+
+/** Was „zurücknehmen“ an einem Ort heisst – für Knopf und Rückfrage. */
+export const ORT_ZURUECK: Record<DateiOrtArt, string> = {
+  chat: 'Freigabe in diesem Chat zurückziehen',
+  sammlung: 'Aus dieser Sammlung nehmen',
+  einzelrecht: 'Einzelfreigabe entziehen',
+  termin: 'Vom Termin nehmen',
+  kasse: 'Als Beleg entfernen',
+  profilbild: 'Nicht mehr als Profilbild',
+  gruppenbild: 'Nicht mehr als Gruppenbild',
+  sticker: 'Im Sticker-Studio entfernen',
+};

@@ -16,6 +16,7 @@ import { conversationTitle } from '../messenger/helpers.js';
 import { FernsehSheet } from '../fernseher/FernsehSheet.js';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
 import { DateiVerschluesseln } from '../files/DateiVerschluesseln.js';
+import { DateiUebersicht } from '../files/DateiUebersicht.js';
 
 interface DateiAktionenProps {
   open: boolean;
@@ -75,6 +76,8 @@ export function DateiAktionen({
    * geht.
    */
   const [fernseher, setFernseher] = useState(false);
+  /** „Wo ist diese Datei?“ – nur für die Besitzerin einer einzelnen Datei. */
+  const [uebersicht, setUebersicht] = useState(false);
   /** Welcher Bereich offen ist – sonst wäre das Blatt eine Wand aus Knöpfen. */
   const [bereich, setBereich] = useState<'keiner' | 'prioritaet' | 'chat'>('keiner');
 
@@ -96,6 +99,8 @@ export function DateiAktionen({
   }, [anhaenge]);
 
   const ausgelagert = anhaenge.filter((anhang) => anhang.ablage === 'fern').length;
+  const eigeneDatei =
+    anzahl === 1 && anhaenge[0]?.besitzerId && anhaenge[0].besitzerId === myId ? anhaenge[0] : null;
   /*
    * Was sich überhaupt auf einem Fernseher zeigen lässt.
    *
@@ -208,6 +213,19 @@ export function DateiAktionen({
             )}
           </p>
 
+          {/* --- Wo ist diese Datei? (nur die Besitzerin) --- */}
+          {eigeneDatei && (
+            <button
+              type="button"
+              className="btn btn-block"
+              data-testid="datei-wo"
+              onClick={() => setUebersicht(true)}
+              data-tipp="Wo die Datei liegt, wer sie sieht – und Freigaben zurücknehmen"
+            >
+              🔎 Wo ist diese Datei? Zugriff & Freigaben
+            </button>
+          )}
+
           {/* --- Auf den Fernseher --- */}
           {zeigbar.length > 0 && (
             <button
@@ -311,6 +329,18 @@ export function DateiAktionen({
           )}
         </div>
       </Sheet>
+
+      {eigeneDatei && uebersicht && (
+        <DateiUebersicht
+          open
+          onClose={() => setUebersicht(false)}
+          attachmentId={eigeneDatei.id}
+          onGeloescht={() => {
+            onGeaendert?.();
+            onClose();
+          }}
+        />
+      )}
 
       {fernseher && (
         <FernsehSheet

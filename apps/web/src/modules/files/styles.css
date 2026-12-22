@@ -528,3 +528,23 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+
+/* Weiterblättern in Chat-Sammlung und „Meine Uploads“ (ohne feste Grenze). */
+.fil-weiter {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0 24px;
+}
+
+/* „Wo ist diese Datei?“: Orte und Personen mit Knopf rechts. */
+.fil-ort {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fil-ort-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
