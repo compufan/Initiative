@@ -975,9 +975,26 @@ pub async fn load_conversation_fuer_mitglieder(
             .collect()
     };
     let letzte_von: HashMap<Uuid, Uuid> = letzte.into_iter().collect();
+    // Ein Verweis auf ein fremdes Bild (`gewaehrt = false`) wird je Betrachter
+    // geschwärzt (`attachments::load_by_message_ids`) – eine gemeinsame
+    // Fassung trüge sonst Vorschau und Dateiname des ersten Betrachters zu
+    // allen anderen, auch zu denen ohne Freigabe.
+    let mit_verweis: HashSet<Uuid> = if nachricht_ids.is_empty() {
+        HashSet::new()
+    } else {
+        sqlx::query_scalar::<_, Uuid>(
+            "select distinct message_id from attachments
+              where message_id = any($1) and not gewaehrt",
+        )
+        .bind(&nachricht_ids)
+        .fetch_all(&state.pool)
+        .await?
+        .into_iter()
+        .collect()
+    };
     let mut gemeinsam: Vec<MessageRow> = Vec::new();
     for zeile in zeilen.values() {
-        if !super::expanders::betrachterabhaengig(zeile) {
+        if !super::expanders::betrachterabhaengig(zeile) && !mit_verweis.contains(&zeile.id) {
             gemeinsam.push(zeile.clone());
         }
     }

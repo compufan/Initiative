@@ -14,6 +14,7 @@ use initiative_api::{app, MIGRATOR};
 
 struct Probe {
     router: Router,
+    state: AppState,
 }
 
 impl Probe {
@@ -170,7 +171,8 @@ async fn aufbauen() -> Option<Probe> {
         .expect("state");
     MIGRATOR.run(&state.pool).await.expect("migrations");
     Some(Probe {
-        router: app::build(state),
+        router: app::build(state.clone()),
+        state,
     })
 }
 
@@ -338,6 +340,31 @@ async fn zugriff_je_bild_besitzer_verweis_sammlung() {
     let a2_bodo = probe.anhang_im_verlauf(&bodo, &g2, &n2).await;
     assert!(a2_bodo.get("freigabeFehlt").is_none(), "{a2_bodo}");
     assert_eq!(a2_bodo["fileName"], "bild.png");
+    // Der Chat-Rundruf (letzte Nachricht = der Verweis) schwärzt je
+    // Betrachter – in beiden Reihenfolgen. Vorher bekam jeder die Fassung des
+    // ersten Lesers: Dora Bodos Dateinamen, oder Bodo die geschwärzte.
+    for leser in [[&bodo_id, &dora_id], [&dora_id, &bodo_id]] {
+        let ids: Vec<Uuid> = leser.iter().map(|id| id.parse().unwrap()).collect();
+        let fassungen = initiative_api::services::conversations::load_conversation_fuer_mitglieder(
+            &probe.state,
+            g2.parse().unwrap(),
+            &ids,
+        )
+        .await
+        .unwrap();
+        let anhang = |wer: &str| {
+            let v = serde_json::to_value(&fassungen[&wer.parse::<Uuid>().unwrap()]).unwrap();
+            v["lastMessage"]["attachments"][0].clone()
+        };
+        let fuer_dora = anhang(&dora_id);
+        assert_eq!(fuer_dora["freigabeFehlt"], true, "{fuer_dora}");
+        assert!(
+            fuer_dora.get("fileName").is_none_or(Value::is_null),
+            "{fuer_dora}"
+        );
+        let fuer_bodo = anhang(&bodo_id);
+        assert_eq!(fuer_bodo["fileName"], "bild.png", "{fuer_bodo}");
+    }
     for weg in ["", "/download", "/bytes", "/miniatur"] {
         assert_eq!(
             probe
