@@ -237,6 +237,21 @@ export const ANLEITUNG: AnleitungsAbschnitt[] = [
             'Ein Zeitraum ist so viele Tage über der Fälligkeit, wie die Kasse zum Erinnern eingestellt hat (sonst einen Tag), und jemand hat noch nicht bezahlt. `{offene_beitraege}` nennt Namen nur, wenn die Gruppe zeigt, wer bezahlt hat – sonst nur Anzahl und Summe.',
             '–',
           ],
+          [
+            'Aufgabe angelegt',
+            'Jemand legt im Chat eine Aufgabe an. Werte: `{aufgabe.titel}`, `{aufgabe.frist}`, `{aufgabe.zustaendig}`.',
+            '–',
+          ],
+          [
+            'Aufgabe erledigt',
+            'Eine Aufgabe wird abgehakt. Zusätzlich `{aufgabe.erledigt_von}`.',
+            '–',
+          ],
+          [
+            'Aufgabe überfällig',
+            'Die Frist einer offenen Aufgabe ist verstrichen (einmal je Frist).',
+            '–',
+          ],
           ['Monatsende', 'Am letzten Tag jedes Monats.', 'Uhrzeit, Zeitzone.'],
           [
             'Geburtstag',

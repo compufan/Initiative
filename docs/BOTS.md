@@ -141,6 +141,9 @@ Jede Regel hat einen Auslöser; im Knoten-Editor kannst du bis zu 5 Auslöser an
 | Spiel beendet | Eine Partie eines Mini-Spiels endet. | – |
 | Beitrag fällig | Ein Mitgliedsbeitrag der Kasse wird fällig (einmal je Zeitraum). Werte: `{beitrag.name}`, `{beitrag.zeitraum}`, `{beitrag.betrag}`, `{beitrag.faellig}`. | – |
 | Beitrag überfällig | Ein Zeitraum ist so viele Tage über der Fälligkeit, wie die Kasse zum Erinnern eingestellt hat (sonst einen Tag), und jemand hat noch nicht bezahlt. `{offene_beitraege}` nennt Namen nur, wenn die Gruppe zeigt, wer bezahlt hat – sonst nur Anzahl und Summe. | – |
+| Aufgabe angelegt | Jemand legt im Chat eine Aufgabe an. Werte: `{aufgabe.titel}`, `{aufgabe.frist}`, `{aufgabe.zustaendig}`. | – |
+| Aufgabe erledigt | Eine Aufgabe wird abgehakt. Zusätzlich `{aufgabe.erledigt_von}`. | – |
+| Aufgabe überfällig | Die Frist einer offenen Aufgabe ist verstrichen (einmal je Frist). | – |
 | Monatsende | Am letzten Tag jedes Monats. | Uhrzeit, Zeitzone. |
 | Geburtstag | An Tagen, an denen ein Mitglied Geburtstag hat (nur wer ihn im Profil eingetragen hat). | Uhrzeit, Zeitzone. |
 | Webhook (von außen) | Ein anderer Dienst ruft die geheime Webhook-Adresse des Bots auf (siehe Abschnitt „Webhook“). | – |
