@@ -36,7 +36,7 @@ const SAMMEL_TEXT: Record<BilderInSammlungen, { titel: string; hinweis: string }
   frei: {
     titel: 'Frei für alle',
     hinweis:
-      'Wer deine Bilder sehen darf, darf sie in jede Sammlung legen – und jeder mit Zugriff auf die Sammlung sieht sie dann, auch später Hinzugekommene. Gilt auch für Einträge, die andere früher abgelegt haben.',
+      'Wer deine Bilder sehen darf, darf sie in jede Sammlung legen – und jeder mit Zugriff auf die Sammlung sieht sie dann, auch später Hinzugekommene. Gilt auch für Einträge, die andere früher abgelegt haben. Postet jemand dein Bild in einen Chat, sehen es alle in diesem Chat.',
   },
 };
 

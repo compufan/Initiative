@@ -338,7 +338,11 @@ pub async fn wer_sieht_anhang(pool: &PgPool, attachment_id: Uuid) -> AppResult<K
     let zeilen = sqlx::query_as::<_, (Uuid, String, Option<Uuid>)>(
         r#"
 with familie as (
-  select f.id, f.message_id, f.gewaehrt from attachments f
+  select f.id, f.message_id,
+         (f.gewaehrt or exists (select 1 from users u
+                                 where u.id = f.besitzer_id
+                                   and u.settings -> 'privacy' ->> 'bilderInSammlungen' = 'frei')) as gewaehrt
+    from attachments f
    where f.wurzel_id = (select wurzel_id from attachments where id = $1)
 )
 select person, art, bezug from (

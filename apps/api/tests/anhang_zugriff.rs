@@ -679,6 +679,27 @@ async fn sammel_modus_des_besitzers() {
         probe.freigeben(&anna, &annas, &dora_id).await;
         assert!(probe.sieht_ganz(&dora, &eigenes).await, "{modus}");
     }
+
+    // ---- C gilt auch im Chat: Bodo postet Annas Bild für Gerd ---------------
+    let (gerd, gerd_id, _) = probe.konto(&format!("mgerd{n}")).await;
+    probe.modus(&anna, "ohneErweitern").await;
+    let bild4 = probe.hochladen(&anna).await;
+    let (_, im_chat4) = probe.teilen(&anna, &chat, &bild4).await;
+    let bodo_gerd = probe.chat(&bodo, "Bodo+Gerd", &[&gerd_id]).await;
+    let (n4, k4) = probe.teilen(&bodo, &bodo_gerd, &im_chat4).await;
+    assert!(!probe.sieht(&gerd, &k4).await, "B: nur ein Verweis");
+    let a4 = probe.anhang_im_verlauf(&gerd, &bodo_gerd, &n4).await;
+    assert_eq!(a4["freigabeFehlt"], true, "{a4}");
+    probe.modus(&anna, "frei").await;
+    assert!(
+        probe.sieht_ganz(&gerd, &k4).await,
+        "C: jeder im Chat sieht es"
+    );
+    let a4 = probe.anhang_im_verlauf(&gerd, &bodo_gerd, &n4).await;
+    assert!(a4.get("freigabeFehlt").is_none(), "{a4}");
+    probe.modus(&anna, "nurIch").await;
+    assert!(!probe.sieht(&gerd, &k4).await, "zurück: wieder zu");
+
     let _ = (emil, fritz, cleo);
 }
 
