@@ -425,7 +425,9 @@ def handler_fuer(uebersetzer: Uebersetzer):
                 return self._json(404, {"error": "Not found"})
             try:
                 laenge = int(self.headers.get("Content-Length", "0"))
-                if laenge > 64 * 1024:
+                # Negativ hiesse für `read`: bis die Verbindung zugeht – der
+                # Faden hinge, solange der Absender sie offen hält.
+                if laenge < 0 or laenge > 64 * 1024:
                     return self._json(413, {"error": "Zu gross"})
                 anfrage = json.loads(self.rfile.read(laenge) or b"{}")
                 text = str(anfrage.get("q", ""))

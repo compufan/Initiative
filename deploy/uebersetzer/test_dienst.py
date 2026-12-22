@@ -236,5 +236,23 @@ class IndexTest(unittest.TestCase):
         self.assertTrue(all(l.startswith("https://") for e in quelle.eintraege.values() for l in e.links))
 
 
+class HttpTest(unittest.TestCase):
+    def test_negative_laenge_wird_abgewiesen_statt_zu_haengen(self):
+        import socket
+        from http.server import ThreadingHTTPServer
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), dienst.handler_fuer(None))
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with socket.create_connection(server.server_address, timeout=5) as s:
+                s.sendall(b"POST /translate HTTP/1.1\r\nHost: x\r\nContent-Length: -1\r\n\r\n")
+                antwort = s.recv(200)
+            self.assertIn(b" 413 ", antwort)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()
