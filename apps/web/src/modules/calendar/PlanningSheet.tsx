@@ -112,6 +112,7 @@ export function PlanningSheet({ open, onClose, initialDate, onSaved }: PlanningS
       return;
     }
 
+    const spiegel = alsoIn.filter((id) => id !== conversationId);
     setBusy(true);
     try {
       const event = await api.calendar.plan({
@@ -123,7 +124,9 @@ export function PlanningSheet({ open, onClose, initialDate, onSaved }: PlanningS
           startsAt: new Date(slot.startsAt).toISOString(),
           endsAt: slot.endsAt ? new Date(slot.endsAt).toISOString() : undefined,
         })),
-        alsoIn: alsoIn.length > 0 ? alsoIn : undefined,
+        // Wurde der Ursprungschat erst nach dem Ankreuzen gewechselt, steht er
+        // sonst zugleich als Spiegel in der Liste.
+        alsoIn: spiegel.length > 0 ? spiegel : undefined,
       });
       onSaved?.(event);
       onClose();

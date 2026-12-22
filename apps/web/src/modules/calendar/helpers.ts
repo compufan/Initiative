@@ -534,14 +534,15 @@ export function useUserLookup(userIds: string[]): Record<string, UserDto> {
   const wanted = userIds.join(',');
 
   useEffect(() => {
-    let cancelled = false;
     const missing = wanted
       .split(',')
       .filter((id) => id.length > 0 && !known[id] && !requested.current.has(id));
     if (missing.length === 0) return undefined;
     for (const id of missing) requested.current.add(id);
+    // Kein Abbrechen beim Aufräumen: Die Ids stehen schon in `requested` und
+    // würden nie wieder geholt. `conversations` ändert sich mit jeder
+    // Nachricht – ein verworfenes Ergebnis hiesse dauerhaft „Jemand“.
     void Promise.all(missing.map((id) => api.users.byId(id).catch(() => null))).then((users) => {
-      if (cancelled) return;
       const found = users.filter((user): user is UserDto => user != null);
       if (found.length === 0) return;
       setFetched((current) => {
@@ -550,9 +551,7 @@ export function useUserLookup(userIds: string[]): Record<string, UserDto> {
         return next;
       });
     });
-    return () => {
-      cancelled = true;
-    };
+    return undefined;
   }, [wanted, known]);
 
   return useMemo(() => ({ ...known, ...fetched }), [known, fetched]);

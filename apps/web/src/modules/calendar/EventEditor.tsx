@@ -211,6 +211,10 @@ export function EventEditor(props: EventEditorProps) {
     setAuswahl(startAuswahl(event, props, myId));
     setSenden(true);
     setEinzelchats(true);
+    // Sonst stünde nach „Abbrechen“ beim nächsten Öffnen die verworfene
+    // Erinnerungswahl da – und ginge beim Speichern mit.
+    setErinnern(event?.erinnern ?? null);
+    setErinnernFehler(null);
     setClientId(uuidv7());
     setBestehendeGruppen(null);
     setGruppenFehler(false);

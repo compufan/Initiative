@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useChat } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
@@ -52,6 +53,9 @@ export function EventBubble({ message, isMine }: MessageRendererProps) {
     state.conversations.find((eintrag) => eintrag.id === message.conversationId),
   );
   const erinnerung = message.metadata.erinnerung;
+  // Die Serie wird über zwei Jahre ausgefaltet – nicht bei jedem Rendern des
+  // Chats, sondern nur, wenn sich der Termin ändert.
+  const naechster = useMemo(() => (event ? nextOccurrence(event) : null), [event]);
 
   if (message.deletedAt) {
     return (
@@ -71,7 +75,7 @@ export function EventBubble({ message, isMine }: MessageRendererProps) {
     );
   }
 
-  if (!event) {
+  if (!event || !naechster) {
     return (
       <div className={`cal-bubble ${tone}`}>
         <p className="cal-bubble-note">
@@ -81,7 +85,7 @@ export function EventBubble({ message, isMine }: MessageRendererProps) {
     );
   }
 
-  const occurrence = nextOccurrence(event);
+  const occurrence = naechster;
   const repeat = recurrenceHint(event.rrule);
   const counts = rsvpCounts(event);
   const abgesagt = event.status === 'cancelled';

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CalendarEventDto } from '@initiative/shared';
 import { ApiError, api } from '../../lib/api.js';
 import {
@@ -48,10 +48,16 @@ export function useCalendarEvents(from: Date, to: Date): CalendarEventsResult {
   const [offline, setOffline] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  // Beim schnellen Blättern darf die Antwort für einen alten Monat die für den
+  // neuen nicht überschreiben – es gilt nur die zuletzt gestellte Anfrage.
+  const anfrage = useRef(0);
+
   const reload = useCallback(async () => {
+    const nummer = ++anfrage.current;
     setLoading(true);
     try {
       const { items } = await api.calendar.events({ from: fromIso, to: toIso });
+      if (nummer !== anfrage.current) return;
       // Ein Rundruf, der während der Anfrage ankam, kann neuer sein als die Liste.
       setEvents((current) =>
         items.map((item) => {
@@ -62,10 +68,11 @@ export function useCalendarEvents(from: Date, to: Date): CalendarEventsResult {
       setFailed(false);
       setOffline(false);
     } catch (error) {
+      if (nummer !== anfrage.current) return;
       setFailed(true);
       setOffline(error instanceof ApiError && error.isOffline);
     } finally {
-      setLoading(false);
+      if (nummer === anfrage.current) setLoading(false);
     }
   }, [fromIso, toIso]);
 
@@ -154,6 +161,11 @@ export function useLiveEvent(
     let cancelled = false;
     setLoading(true);
     setFailed(false);
+    // Ein anderer Termin in derselben Ansicht (Wechsel der Route): Nicht den
+    // alten weiter zeigen oder als gelöscht melden, bis der neue da ist.
+    setEventRaw((current) => (current && current.id !== eventId ? null : current));
+    setDeleted(false);
+    setGrund(undefined);
     const angefordertAm = Date.now();
     api.calendar
       .byId(eventId)
