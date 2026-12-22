@@ -45,7 +45,9 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
   const [erklaerung, setErklaerung] = useState('');
 
   const filled = options.map((option) => option.trim()).filter((option) => option.length > 0);
-  const richtigeGefuellt = options.filter((option, index) => option.trim() && richtig[index]).length;
+  const richtigeGefuellt = options.filter(
+    (option, index) => option.trim() && richtig[index],
+  ).length;
 
   function richtigSetzen(index: number, wert: boolean): void {
     setRichtig((current) =>
@@ -280,7 +282,19 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
         <input
           type="checkbox"
           checked={multiple}
-          onChange={(event) => setMultiple(event.target.checked)}
+          onChange={(event) => {
+            const mehrere = event.target.checked;
+            setMultiple(mehrere);
+            // Zurück auf Einfachauswahl: höchstens eine richtige Antwort behalten.
+            // Sonst gingen mehrere „richtige“ an eine Frage mit nur einer Wahl –
+            // und die Knöpfe (jetzt Radios) zeigten nur eine davon an.
+            if (!mehrere) {
+              setRichtig((current) => {
+                const erste = current.indexOf(true);
+                return current.map((_, at) => at === erste);
+              });
+            }
+          }}
         />
       </label>
 
