@@ -236,7 +236,7 @@ test('Bewegen dreht das Bild, und die Formen umfassen Karte und Sprechblase', as
   await expect(drehregler).toBeVisible();
   await expect(drehregler).toHaveValue('0');
   // „Gerade" ist abgeblendet, solange nichts gedreht ist.
-  await expect(page.getByRole('button', { name: 'Gerade' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Gerade', exact: true })).toBeDisabled();
 
   await page.getByRole('button', { name: 'Eine Vierteldrehung nach rechts' }).click();
   await expect(drehregler).toHaveValue('90');
@@ -246,7 +246,7 @@ test('Bewegen dreht das Bild, und die Formen umfassen Karte und Sprechblase', as
   await page.getByRole('button', { name: 'Eine Vierteldrehung nach rechts' }).click();
   await expect(drehregler).toHaveValue('-90');
 
-  await page.getByRole('button', { name: 'Gerade' }).click();
+  await page.getByRole('button', { name: 'Gerade', exact: true }).click();
   await expect(drehregler).toHaveValue('0');
 
   await page.getByRole('tab', { name: 'Form' }).click();

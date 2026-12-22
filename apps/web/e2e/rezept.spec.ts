@@ -435,7 +435,11 @@ test('„Neu anfangen" lässt den Entwurf nicht wiederkommen', async ({ browser 
    * also geht es hier direkt über den Stift an der Kachel und nicht noch
    * einmal über „Mehr hinzufügen".
    */
-  await alicePage.getByRole('button', { name: 'Schließen' }).first().click();
+  // Das ✕ des Editors – nicht das eines Ersthinweises, das ebenso heisst.
+  await alicePage
+    .getByRole('dialog', { name: 'Bild bearbeiten' })
+    .getByRole('button', { name: 'Schließen', exact: true })
+    .click();
   await alicePage.locator('.media-tile-knopf').first().click();
   await expect(alicePage.locator('.bild-leinwand')).toBeVisible({ timeout: 30_000 });
   await alicePage.waitForTimeout(1000);

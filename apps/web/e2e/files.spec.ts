@@ -106,6 +106,13 @@ test('eine Datei aus dem Chat in eine Sammlung legen', async ({ browser, baseURL
     headers: alsAnna,
     data: { type: 'image', body: 'Vom Urlaub', attachmentIds: [upload.attachmentId] },
   });
+  // Fremde Bilder ablegen darf nur, wem der Besitzer es erlaubt – Vorgabe ist
+  // „Nur ich“ (Einstellungen → Privatsphäre → Meine Bilder in Sammlungen).
+  const erlaubt = await http.patch(`${API}/users/me`, {
+    headers: alsAnna,
+    data: { settings: { privacy: { bilderInSammlungen: 'ohneErweitern' } } },
+  });
+  expect(erlaubt.ok(), `Einstellung: ${erlaubt.status()}`).toBeTruthy();
 
   const wurzel = baseURL ?? 'http://localhost:5173';
   const annaPage = await seiteFuer(browser, anna, wurzel);

@@ -52,7 +52,7 @@ test('der Verlauf vor dem Beitritt wird beantragt und einstimmig freigegeben', a
   await annaPage.getByLabel('Gruppenname').fill('Altbestand');
   await annaPage.getByPlaceholder('Mitglieder suchen').fill(bodo.username);
   await annaPage.getByText(bodo.displayName).first().click();
-  await annaPage.getByRole('button', { name: /Gruppe erstellen|Erstellen/ }).click();
+  await annaPage.getByRole('button', { name: 'Gruppe erstellen', exact: true }).click();
   await expect(annaPage.getByPlaceholder('Nachricht schreiben')).toBeVisible();
 
   const geheim = `Nur fuer uns, ${Date.now()}`;
@@ -143,7 +143,7 @@ test('ein Nein schliesst den Verlauf – und hält', async ({ browser }) => {
   await annaPage.getByLabel('Gruppenname').fill('Verschlossen');
   await annaPage.getByPlaceholder('Mitglieder suchen').fill(bodo.username);
   await annaPage.getByText(bodo.displayName).first().click();
-  await annaPage.getByRole('button', { name: /Gruppe erstellen|Erstellen/ }).click();
+  await annaPage.getByRole('button', { name: 'Gruppe erstellen', exact: true }).click();
   await expect(annaPage.getByPlaceholder('Nachricht schreiben')).toBeVisible();
 
   const geheim = `Bleibt zu, ${Date.now()}`;

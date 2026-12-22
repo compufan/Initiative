@@ -280,8 +280,18 @@ test('kein `<video>` trägt noch ein Plakat aus der unscharfen Vorschau', async 
    * bei keinem Ablauftest auf, weil das Video „ein Bild hat“. Deshalb steht
    * hier die Regel selbst.
    */
+  /*
+   * Ausnahmen, je mit Grund. Gemeint ist das Plakat aus der eingebetteten,
+   * unscharfen Vorschau – nicht jedes Plakat.
+   *
+   * - GifBubble: Das Standbild ist GIPHYs eigenes Einzelbild in voller
+   *   Grösse. Bei „Bewegung reduzieren“ lädt das Video gar nicht
+   *   (`preload="none"`), ohne Plakat bliebe die Blase leer.
+   */
+  const ausnahmen = new Set(['modules/gifs/GifBubble.tsx']);
   const treffer: string[] = [];
   for (const pfad of dateienUnter(join(HIER, '..', 'src'))) {
+    if (ausnahmen.has(pfad.split('/src/')[1] ?? '')) continue;
     const text = readFileSync(pfad, 'utf8');
     for (const block of text.matchAll(/<video[\s\S]*?\/?>/g)) {
       if (block[0].includes('poster')) treffer.push(pfad.split('/src/')[1]);

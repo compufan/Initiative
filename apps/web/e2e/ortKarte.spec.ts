@@ -862,7 +862,8 @@ test('Schmaler Bildschirm: Berührungsflächen, kein waagerechtes Scrollen', asy
     expect(anzahl, `${name}: gefunden`).toBeGreaterThan(0);
     for (let i = 0; i < anzahl; i += 1) {
       const kasten = await locator.nth(i).boundingBox();
-      expect(kasten?.height ?? 0, `${name} ${i}`).toBeGreaterThanOrEqual(44);
+      // Derselbe Bruchteil Spielraum wie oben: 43,99998 ist 44.
+      expect(kasten?.height ?? 0, `${name} ${i}`).toBeGreaterThanOrEqual(43.9);
     }
   };
   await mindestens44(dialog.locator('.karten-app'), 'App-Zeile');

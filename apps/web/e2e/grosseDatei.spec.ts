@@ -10,6 +10,7 @@ import {
   type APIRequestContext,
   type Browser,
   type Page,
+  type Request,
 } from '@playwright/test';
 
 /**
@@ -129,11 +130,25 @@ test('300 MB in Stücken: Abriss, Neuladen, Fortsetzen – und beim Empfänger d
         }
       }
       if (anfrage.method() !== 'PUT' || !anfrage.url().includes('/media/stuecke/')) return;
+      unterwegs.delete(anfrage);
       if (antwort.status() !== 200) return;
       const bereich = anfrage.headers()['content-range'] ?? '?';
       angenommen.set(bereich, (angenommen.get(bereich) ?? 0) + 1);
     });
   zaehlen(page);
+  /*
+   * Was beim Neuladen unterwegs war: Der Server kann es noch ganz bekommen
+   * und angenommen haben, nur die Antwort erreicht die Seite nicht mehr.
+   * Danach fragt das Gerät den Server und schickt es zu Recht NICHT noch
+   * einmal – gesehen hat die Zählung es dann nie.
+   */
+  const unterwegs = new Set<Request>();
+  page.on('request', (anfrage) => {
+    if (anfrage.method() === 'PUT' && anfrage.url().includes('/media/stuecke/')) {
+      unterwegs.add(anfrage);
+    }
+  });
+  page.on('requestfailed', (anfrage) => unterwegs.delete(anfrage));
 
   // Nach dem achten Stück reisst das Netz für ein paar Sekunden ab.
   let netzWeg = false;
@@ -168,6 +183,7 @@ test('300 MB in Stücken: Abriss, Neuladen, Fortsetzen – und beim Empfänger d
   await expect
     .poll(() => angenommen.size, { timeout: 240_000 })
     .toBeGreaterThanOrEqual(Math.floor(anzahl / 2));
+  const beimNeuladen = new Set([...unterwegs].map((a) => a.headers()['content-range'] ?? '?'));
   await page.reload();
 
   // Die Datei lag nur im Speicher des Tabs – die Blase bittet um sie.
@@ -188,7 +204,12 @@ test('300 MB in Stücken: Abriss, Neuladen, Fortsetzen – und beim Empfänger d
     timeout: 300_000,
   });
   expect(vorDemNeuwaehlen).toBeLessThan(anzahl);
-  expect(angenommen.size, 'jedes Stück genau einmal angekommen').toBe(anzahl);
+  // Jedes Stück angenommen – gesehen oder beim Neuladen unterwegs gewesen.
+  expect(beimNeuladen.size).toBeLessThanOrEqual(3);
+  expect(
+    new Set([...angenommen.keys(), ...beimNeuladen]).size,
+    'jedes Stück genau einmal angekommen',
+  ).toBe(anzahl);
   // Doppelt angenommen höchstens, was beim Neuladen gerade unterwegs war.
   const doppelt = [...angenommen.values()].reduce((s, n) => s + (n - 1), 0);
   expect(doppelt).toBeLessThanOrEqual(3);

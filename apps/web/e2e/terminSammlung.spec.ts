@@ -513,7 +513,11 @@ test.describe('Sammlung zum Termin: Fehlerfälle', () => {
       blatt.getByText('Keine Verbindung zum Server – es wurde nichts angelegt.'),
     ).toBeVisible({ timeout: 15_000 });
     await expect(blatt.getByLabel('Name', { exact: true })).toHaveValue(`${titel} (geändert)`);
-    expect(await meineSammlungen(http, anna)).toHaveLength(0);
+    // Die Chats und „Meine Uploads“ sind ebenfalls Sammlungen – gezählt wird
+    // nur die zum Termin.
+    expect(
+      (await meineSammlungen(http, anna)).filter((e) => e.name.startsWith(titel)),
+    ).toHaveLength(0);
 
     await annaPage.unroute(anlegen);
     await anlegenKnopf(blatt).click();

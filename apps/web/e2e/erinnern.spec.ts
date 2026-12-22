@@ -110,6 +110,12 @@ test.describe('Erinnern an ausstehende Antworten', () => {
     await expect(seiteA.getByRole('region', { name: 'Erinnerungen' })).toContainText(
       'noch keine gesendet',
     );
+
+    // Aufräumen: Die Durchgänge der folgenden Tests zählen über die ganze
+    // Datenbank. Je nach Uhrzeit beginnt dieser Termin (Vorgabe des Blatts)
+    // später als in 25 Stunden – dann wäre er dort mit fällig.
+    const weg = await welt.http.delete(`${API}/calendar/events/${id}`, { headers: als(welt.a) });
+    expect(weg.ok(), `Termin löschen: ${weg.status()}`).toBeTruthy();
   });
 
   test('der Dienst erinnert nur Ausstehende, nur im Einzelchat, und hört mit der Antwort auf', async ({

@@ -97,7 +97,12 @@ test('Netz reisst nach dem Festschreiben: genau eine Nachricht', async ({ browse
   // Neu laden, sobald das Netz wieder da ist – die Outbox sendet erneut.
   await alicePage.context().setOffline(false);
   await alicePage.reload();
-  await alicePage.getByText(bob.displayName).first().click();
+  // Nicht die unsichtbare Überschrift für Bildschirmleser – die liegt zuerst.
+  await alicePage
+    .getByText(bob.displayName)
+    .and(alicePage.locator(':not(.visually-hidden)'))
+    .first()
+    .click();
   await expect(alicePage.locator('.media-image').first()).toBeVisible({ timeout: 30_000 });
   await expect(alicePage.getByText(/wird gesendet/i)).toHaveCount(0, { timeout: 30_000 });
   await alicePage.waitForTimeout(1_500);
@@ -153,7 +158,12 @@ test('Netz reisst beim Hochladen: die Nachricht kommt nach dem Neuladen genau ei
 
   await alicePage.context().setOffline(false);
   await alicePage.reload();
-  await alicePage.getByText(bob.displayName).first().click();
+  // Nicht die unsichtbare Überschrift für Bildschirmleser – die liegt zuerst.
+  await alicePage
+    .getByText(bob.displayName)
+    .and(alicePage.locator(':not(.visually-hidden)'))
+    .first()
+    .click();
   await expect(alicePage.locator('.media-image').first()).toBeVisible({ timeout: 30_000 });
   await expect(alicePage.getByText(/wird gesendet/i)).toHaveCount(0, { timeout: 30_000 });
 
