@@ -41,6 +41,7 @@ pub mod stuecke;
 pub mod uebersetzen;
 pub mod uebersicht;
 pub mod users;
+pub mod verschluesselung;
 pub mod whatsapp_import;
 pub mod zweiter_faktor;
 
@@ -58,6 +59,7 @@ pub fn router() -> Router<AppState> {
         .merge(passkeys::router())
         .merge(passwort_code::router())
         .merge(zweiter_faktor::router())
+        .merge(verschluesselung::router())
         .merge(email::router())
         .merge(users::router())
         .merge(conversations::router())

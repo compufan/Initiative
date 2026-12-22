@@ -4,6 +4,7 @@ import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { errorMessage } from './helpers.js';
+import { useAbmeldeWarnung } from '../../lib/e2e/abmeldeWarnung.js';
 
 const MIN_PASSWORD = 8;
 
@@ -18,6 +19,7 @@ export function AccountCard() {
   const [changed, setChanged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const e2eWarnung = useAbmeldeWarnung();
 
   function reset() {
     setCurrentPassword('');
@@ -166,7 +168,7 @@ export function AccountCard() {
       <ConfirmDialog
         open={confirmLogout}
         title="Abmelden?"
-        description="Die auf diesem Gerät gespeicherten Chats werden gelöscht. Deine Nachrichten bleiben auf dem Server."
+        description={`Die auf diesem Gerät gespeicherten Chats werden gelöscht. Deine Nachrichten bleiben auf dem Server.${e2eWarnung}`}
         confirmLabel="Abmelden"
         danger
         busy={busy}

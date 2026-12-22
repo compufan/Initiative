@@ -382,6 +382,8 @@ export async function writeMeta(key: string, value: unknown): Promise<void> {
 export async function clearOfflineData(): Promise<void> {
   nurImSpeicher.clear();
   fluechtig.clear();
+  // Die Schlüssel der Ende-zu-Ende-Verschlüsselung liegen ebenfalls für sich.
+  void import('./e2e/konto.js').then((m) => m.schluesselVergessen());
   // Gemeinsame Dokumente liegen in einer eigenen kleinen Datenbank.
   void import('../modules/dokumente/ablage.js').then((m) => m.alleLokalVergessen());
   await safe(async () => {

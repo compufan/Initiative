@@ -13,6 +13,7 @@ import { ProfilFreigabeCard } from './ProfilFreigabeCard.js';
 import { GeburtstagCard } from './GeburtstagCard.js';
 import { AbwesenheitCard } from './AbwesenheitCard.js';
 import { BildEditor } from '../werkstaetten.js';
+import { useAbmeldeWarnung } from '../../lib/e2e/abmeldeWarnung.js';
 
 type EditField = 'displayName' | 'bio' | null;
 
@@ -28,6 +29,7 @@ export function ProfileScreen() {
   /** Das noch unbearbeitete Foto, solange der Zuschnitt offen ist. */
   const [avatarRoh, setAvatarRoh] = useState<File | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const e2eWarnung = useAbmeldeWarnung();
   // Für den „Erneut versuchen"-Knopf im Leerzustand weiter unten.
   const [holt, setHolt] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -467,7 +469,7 @@ export function ProfileScreen() {
       <ConfirmDialog
         open={confirmLogout}
         title="Abmelden?"
-        description="Die auf diesem Gerät gespeicherten Chats werden dabei gelöscht. Deine Nachrichten bleiben auf dem Server."
+        description={`Die auf diesem Gerät gespeicherten Chats werden dabei gelöscht. Deine Nachrichten bleiben auf dem Server.${e2eWarnung}`}
         confirmLabel="Abmelden"
         danger
         busy={busy}

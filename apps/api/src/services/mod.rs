@@ -34,6 +34,7 @@ pub mod termin_mail;
 pub mod uebersicht;
 pub mod users;
 pub mod verlauf;
+pub mod verschluesselung;
 pub mod vorab;
 pub mod zip_strom;
 pub mod zugriff;

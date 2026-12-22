@@ -1,0 +1,61 @@
+/* Ende-zu-Ende-Verschlüsselung: Einstellungen, Chat-Hinweise. */
+.e2e-schluessel {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+  white-space: pre-wrap;
+  word-break: break-all;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--surface-2, rgba(127, 127, 127, 0.12));
+  user-select: all;
+}
+.e2e-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.4rem;
+  letter-spacing: 0.2em;
+  font-weight: 700;
+}
+.e2e-warnung {
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--danger, #b3261e);
+}
+.e2e-anfrage {
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.35));
+}
+.e2e-hinweis {
+  display: flex;
+  gap: 0.4rem;
+  align-items: flex-start;
+  font-size: 0.85rem;
+  padding: 0.4rem 0.75rem;
+  margin: 0.25rem auto;
+  max-width: 36rem;
+  border-radius: 0.5rem;
+  background: var(--surface-2, rgba(127, 127, 127, 0.12));
+}
+.e2e-gesperrt {
+  font-style: italic;
+  opacity: 0.8;
+}
+.e2e-nummer {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 0.3rem 0.8rem;
+  justify-content: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.1rem;
+}
+.e2e-emojis {
+  font-size: 1.8rem;
+  text-align: center;
+  letter-spacing: 0.15em;
+}
+@media print {
+  .e2e-schluessel {
+    font-size: 1.4rem;
+  }
+}
