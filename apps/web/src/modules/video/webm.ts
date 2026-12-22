@@ -245,17 +245,23 @@ export function webmSchreiben(bilder: readonly WebmBild[], auftrag: WebmAuftrag)
     do {
       const bild = bilder[at];
       const versatz = bild.zeitMs - beginn;
-      const block = new Bytepuffer();
-      block.bytes(...vint(1)); // Spurnummer
-      block.bytes((versatz >> 8) & 0xff, versatz & 0xff);
-      // 0x80 heisst „steht für sich allein“. Alles andere bleibt aus: kein
-      // Verschränken, kein Verwerfen.
-      block.byte(bild.schluessel ? 0x80 : 0x00);
-      block.feld(bild.daten);
-      const fertig = block.fertig();
+      /*
+       * Kopf und Bytes gehen direkt in den Puffer – nicht über ein
+       * `number[]`: Ein Haufen sind bei 720p bis zu einigen Megabyte, und
+       * als JavaScript-Feld je acht Byte pro Byte, mehrfach umkopiert.
+       */
+      const kopfBlock = [
+        ...vint(1), // Spurnummer
+        (versatz >> 8) & 0xff,
+        versatz & 0xff,
+        // 0x80 heisst „steht für sich allein“. Alles andere bleibt aus: kein
+        // Verschränken, kein Verwerfen.
+        bild.schluessel ? 0x80 : 0x00,
+      ];
       bloecke.feld(Uint8Array.from(kennung(SIMPLE_BLOCK)));
-      bloecke.feld(Uint8Array.from(vint(fertig.length)));
-      bloecke.feld(fertig);
+      bloecke.feld(Uint8Array.from(vint(kopfBlock.length + bild.daten.length)));
+      bloecke.feld(Uint8Array.from(kopfBlock));
+      bloecke.feld(bild.daten);
       at += 1;
     } while (
       at < bilder.length &&
@@ -264,8 +270,11 @@ export function webmSchreiben(bilder: readonly WebmBild[], auftrag: WebmAuftrag)
     );
 
     marken.push({ zeitMs: beginn, versatz: haufenBytes.groesse });
-    const haufen = [...zahlKnoten(TIMECODE, beginn), ...bloecke.fertig()];
-    haufenBytes.feld(Uint8Array.from(knoten(CLUSTER, haufen)));
+    const zeit = zahlKnoten(TIMECODE, beginn);
+    haufenBytes.feld(Uint8Array.from(kennung(CLUSTER)));
+    haufenBytes.feld(Uint8Array.from(vint(zeit.length + bloecke.groesse)));
+    haufenBytes.feld(Uint8Array.from(zeit));
+    haufenBytes.feld(bloecke.fertig());
   }
 
   /* ---------- Der Suchindex ---------- */

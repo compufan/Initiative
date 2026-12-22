@@ -708,6 +708,10 @@ export class Verfolger implements SpurQuelle {
       void sitzung.then((offen) => offen.schliessen()).catch(() => undefined);
     }
     this.vorrat.leeren();
+    // Ausgepackte und gezogene Masken gehören zum Vorrat – sie gehen mit ihm.
+    this.ausgepackt.leeren();
+    this.gezogen.leeren();
+    this.tiefenMarken.clear();
     this.wecken();
   }
 

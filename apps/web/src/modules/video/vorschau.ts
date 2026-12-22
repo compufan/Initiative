@@ -720,6 +720,12 @@ export function useBearbeiteteVorschau(auftrag: VorschauAuftrag): VorschauStand 
     let weg = false;
     let rvfcNummer: number | null = null;
     let rahmen = 0;
+    /**
+     * Der Rahmen für das Zeichnen nach einem Sprung – getrennt von `rahmen`:
+     * Ohne Bildrückruf läuft dort der Takt, und ein Sprung, der ihn
+     * abbestellte, hielte das Zeichnen beim Abspielen für immer an.
+     */
+    let sprungRahmen = 0;
     /** Wartet nach `seeked` noch auf die Meldung des angezeigten Bildes? */
     let wartend = false;
 
@@ -741,9 +747,9 @@ export function useBearbeiteteVorschau(auftrag: VorschauAuftrag): VorschauStand 
      */
     const nachSprung = () => {
       wartend = true;
-      cancelAnimationFrame(rahmen);
-      rahmen = requestAnimationFrame(() => {
-        rahmen = requestAnimationFrame(() => {
+      cancelAnimationFrame(sprungRahmen);
+      sprungRahmen = requestAnimationFrame(() => {
+        sprungRahmen = requestAnimationFrame(() => {
           if (wartend) {
             wartend = false;
             zeichnen(element.currentTime * 1000);
@@ -773,6 +779,7 @@ export function useBearbeiteteVorschau(auftrag: VorschauAuftrag): VorschauStand 
     return () => {
       weg = true;
       cancelAnimationFrame(rahmen);
+      cancelAnimationFrame(sprungRahmen);
       if (rvfcNummer !== null) element.cancelVideoFrameCallback?.(rvfcNummer);
       element.removeEventListener('seeked', nachSprung);
       element.removeEventListener('loadeddata', nachSprung);

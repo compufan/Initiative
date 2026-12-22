@@ -379,7 +379,10 @@ export function Zeitleiste({
           else if (kopfZieht.current) onSpielkopf(filmAus(ereignis.clientX), false);
         }}
         onPointerUp={(ereignis) => loslassen(ereignis.clientX)}
-        onPointerCancel={(ereignis) => loslassen(ereignis.clientX)}
+        // Ein abgebrochener Zug endet wie ein verlorener: an der Stelle, die
+        // zuletzt zu sehen war. Die Lage eines `pointercancel` taugt nicht –
+        // Browser melden dort teils 0, und der Griff spränge an den Anfang.
+        onPointerCancel={verloren}
         onLostPointerCapture={verloren}
         onKeyDown={(ereignis) => {
           // Bildgenau mit den Pfeiltasten, mit Umschalt zehn Bilder weit.

@@ -401,7 +401,12 @@ export function VideoGifSheet({
       } catch (ausfall) {
         if (ausfall instanceof BauAbbruch) {
           // Die Arbeit ist nicht weg – sie steht nur nicht mehr in der Zukunft.
-          setNachAbbruch(ausfall.fertigeBilder >= 2 ? ausfall.fertigeBilder : null);
+          // Aber nur, wenn wirklich etwas zu KÜRZEN ist: Beim Schreiben sind
+          // alle Bilder fertig, und „Ja, aus N Bildern" rechnete denselben
+          // Auftrag noch einmal von vorn – samt Freistellen.
+          const fertigeBilder = ausfall.fertigeBilder;
+          const geplant = bisJetzt ?? anzahl;
+          setNachAbbruch(fertigeBilder >= 2 && fertigeBilder < geplant ? fertigeBilder : null);
         } else if (!(ausfall instanceof AbbruchError)) {
           toast(errorMessage(ausfall, 'Das GIF ging nicht'), 'error');
         }
@@ -412,6 +417,7 @@ export function VideoGifSheet({
       }
     },
     [
+      anzahl,
       bildrate,
       bisMs,
       freistellen,
@@ -425,6 +431,15 @@ export function VideoGifSheet({
       wachePruefen,
     ],
   );
+
+  /*
+   * Das Angebot nach einem Abbruch gilt für DIESEN Ausschnitt. Wer danach
+   * Anfang, Ende oder Bildrate ändert, hat ein anderes GIF, und die Zahl
+   * stimmt nicht mehr.
+   */
+  useEffect(() => {
+    setNachAbbruch(null);
+  }, [vonMs, bisMs, bildrate]);
 
   useEffect(
     () => () => {
