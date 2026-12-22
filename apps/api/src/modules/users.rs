@@ -724,6 +724,7 @@ async fn mail_einstellungen_pruefen(state: &AppState, mail: &Value) -> AppResult
             | "zusammenfassung"
             | "zusammenfassungNurAnzahl"
             | "ausgaben"
+            | "beitraege"
             | "verwaltung"
             | "bots" => {
                 if !wert.is_boolean() {

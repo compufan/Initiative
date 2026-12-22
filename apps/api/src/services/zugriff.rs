@@ -57,6 +57,8 @@ pub enum Grund {
     Einzelrecht,
     /// Dokument an einem Termin, den die Person sehen darf.
     Termin { termin: Uuid },
+    /// Beleg im Kassenbuch eines Chats, in dem die Person ist.
+    Kasse { gespraech: Uuid },
     /// Kein Recht.
     Keins,
 }
@@ -75,6 +77,7 @@ impl Grund {
             Grund::Sammlung { .. } => "liegt in einer Sammlung mit Zugriff".into(),
             Grund::Einzelrecht => "ausdrücklich für genau diese Datei freigegeben".into(),
             Grund::Termin { .. } => "Dokument an einem Termin mit Zugriff".into(),
+            Grund::Kasse { .. } => "Beleg im Kassenbuch eines gemeinsamen Chats".into(),
             Grund::Keins => "kein Zugriff".into(),
         }
     }
@@ -111,6 +114,7 @@ fn zu_grund(zeile: GrundZeile) -> Grund {
         ("sammlung", Some(id)) => Grund::Sammlung { sammlung: id },
         ("einzelrecht", _) => Grund::Einzelrecht,
         ("termin", Some(id)) => Grund::Termin { termin: id },
+        ("kasse", Some(id)) => Grund::Kasse { gespraech: id },
         _ => Grund::Keins,
     }
 }
@@ -397,6 +401,16 @@ select person, art, bezug from (
     from event_attachments ea join calendar_events e on e.id = ea.event_id
     join event_attendees t on t.event_id = e.id
    where ea.attachment_id = $1
+  union all
+  select cm.user_id, 'kasse', b.conversation_id, 10
+    from kasse_buchungen b
+    join conversation_members cm on cm.conversation_id = b.conversation_id
+   where b.beleg_id = $1
+     and (cm.role <> 'member'
+          or exists (select 1 from kasse_kassenwarte k
+                      where k.conversation_id = b.conversation_id and k.user_id = cm.user_id)
+          or coalesce((select e.kassenbuch_fuer_mitglieder from kasse_einstellungen e
+                        where e.conversation_id = b.conversation_id), true))
 ) as kreis
 order by person, rang
 "#,

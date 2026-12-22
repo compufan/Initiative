@@ -1162,6 +1162,13 @@ async fn vorbereiten(lauf: &mut Lauf<'_>, conn: &mut PgConnection) -> AppResult<
             .fetch_optional(&mut *conn)
             .await?;
     w.insert("chat".into(), titel.unwrap_or_default());
+    // Mitgliedsbeiträge: nur, wenn der Chat eine Kasse mit Regel hat (sonst
+    // eine einzige kleine Abfrage).
+    if let Some(offen) =
+        crate::services::kasse::offene_beitraege_text(&mut *conn, lauf.bot.conversation_id).await?
+    {
+        lauf.werte.insert("offene_beitraege".into(), offen);
+    }
     if let Some(person) = lauf.ereignis.person {
         let name: Option<String> = sqlx::query_scalar(
             "select coalesce(nullif(cm.nickname, ''), u.display_name) from users u

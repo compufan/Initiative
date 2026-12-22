@@ -102,6 +102,8 @@ export type Ausloeser =
   | { art: 'aufgabe_erstellt' }
   | { art: 'aufgabe_erledigt' }
   | { art: 'aufgabe_ueberfaellig' }
+  | { art: 'beitrag_faellig' }
+  | { art: 'beitrag_ueberfaellig' }
   | { art: 'monatsende'; uhrzeit: string; zeitzone?: string }
   | { art: 'geburtstag'; uhrzeit: string; zeitzone?: string }
   | { art: 'webhook' }
@@ -567,6 +569,8 @@ export const ausloeserSchema = z
     z.object({ art: z.literal('aufgabe_erstellt') }),
     z.object({ art: z.literal('aufgabe_erledigt') }),
     z.object({ art: z.literal('aufgabe_ueberfaellig') }),
+    z.object({ art: z.literal('beitrag_faellig') }),
+    z.object({ art: z.literal('beitrag_ueberfaellig') }),
     z.object({ art: z.literal('monatsende'), uhrzeit, zeitzone: zeitzone.optional() }),
     z.object({ art: z.literal('geburtstag'), uhrzeit, zeitzone: zeitzone.optional() }),
     z.object({ art: z.literal('webhook') }),
@@ -1216,6 +1220,14 @@ export const PLATZHALTER: { name: string; erklaerung: string }[] = [
   { name: '{aufgabe.frist}', erklaerung: 'Frist der Aufgabe' },
   { name: '{aufgabe.zustaendig}', erklaerung: 'wer zuständig ist' },
   { name: '{aufgabe.erledigt_von}', erklaerung: 'wer sie abgehakt hat' },
+  { name: '{beitrag.name}', erklaerung: 'Name des Mitgliedsbeitrags' },
+  { name: '{beitrag.zeitraum}', erklaerung: 'Zeitraum des Beitrags, z. B. „Jan–Mär 2027“' },
+  { name: '{beitrag.betrag}', erklaerung: 'Betrag je Zeitraum' },
+  { name: '{beitrag.faellig}', erklaerung: 'Fälligkeitsdatum' },
+  {
+    name: '{offene_beitraege}',
+    erklaerung: 'wer noch offene Beiträge hat (Namen nur, wenn der Chat das zeigt)',
+  },
   { name: '{geburtstagskinder}', erklaerung: 'wer heute Geburtstag hat' },
   { name: '{summe}', erklaerung: 'Summe der Ausgaben im Monat' },
   { name: '{knopf}', erklaerung: 'Beschriftung des gedrückten Knopfs' },
@@ -1291,6 +1303,11 @@ export function beispielWerte(name: string): Record<string, string> {
     'aufgabe.frist': '24.12.2026 18:00',
     'aufgabe.zustaendig': name,
     'aufgabe.erledigt_von': name,
+    'beitrag.name': 'Mitgliedsbeitrag',
+    'beitrag.zeitraum': 'Jan 2027',
+    'beitrag.betrag': '10,00 €',
+    'beitrag.faellig': '01.01.2027',
+    offene_beitraege: `• ${name}: 10,00 €`,
     geburtstagskinder: name,
   };
 }
@@ -1368,6 +1385,10 @@ export function ausloeserText(a: Ausloeser): string {
       return 'Wenn eine Aufgabe erledigt wird';
     case 'aufgabe_ueberfaellig':
       return 'Wenn eine Aufgabe überfällig wird';
+    case 'beitrag_faellig':
+      return 'Wenn ein Mitgliedsbeitrag fällig wird';
+    case 'beitrag_ueberfaellig':
+      return 'Wenn ein Mitgliedsbeitrag überfällig ist';
     case 'monatsende':
       return `Am letzten Tag jedes Monats um ${a.uhrzeit}`;
     case 'geburtstag':
@@ -1698,6 +1719,16 @@ export const AUSLOESER_AUSWAHL: { art: AusloeserArt; label: string; neu: () => A
     art: 'aufgabe_ueberfaellig',
     label: 'Aufgabe überfällig',
     neu: () => ({ art: 'aufgabe_ueberfaellig' }),
+  },
+  {
+    art: 'beitrag_faellig',
+    label: 'Beitrag fällig',
+    neu: () => ({ art: 'beitrag_faellig' }),
+  },
+  {
+    art: 'beitrag_ueberfaellig',
+    label: 'Beitrag überfällig',
+    neu: () => ({ art: 'beitrag_ueberfaellig' }),
   },
   {
     art: 'monatsende',

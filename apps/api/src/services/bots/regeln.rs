@@ -376,6 +376,8 @@ pub enum Ausloeser {
     AufgabeErstellt,
     AufgabeErledigt,
     AufgabeUeberfaellig,
+    BeitragFaellig,
+    BeitragUeberfaellig,
     Monatsende {
         uhrzeit: String,
         #[serde(default = "berlin")]
@@ -417,6 +419,8 @@ impl Ausloeser {
             Self::AufgabeErstellt => "aufgabe_erstellt",
             Self::AufgabeErledigt => "aufgabe_erledigt",
             Self::AufgabeUeberfaellig => "aufgabe_ueberfaellig",
+            Self::BeitragFaellig => "beitrag_faellig",
+            Self::BeitragUeberfaellig => "beitrag_ueberfaellig",
             Self::Monatsende { .. } => "monatsende",
             Self::Geburtstag { .. } => "geburtstag",
             Self::Webhook => "webhook",

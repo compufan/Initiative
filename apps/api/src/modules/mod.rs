@@ -24,6 +24,7 @@ pub mod fahrten;
 pub mod fernsehen;
 pub mod games;
 pub mod gifs;
+pub mod kasse;
 pub mod media;
 pub mod meetings;
 pub mod messages;
@@ -82,6 +83,7 @@ pub fn router() -> Router<AppState> {
         .merge(aufgaben::router())
         .merge(fahrten::router())
         .merge(expenses::router())
+        .merge(kasse::router())
         .merge(polls::router())
         .merge(meetings::router())
         .merge(games::router())

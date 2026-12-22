@@ -54,6 +54,8 @@ pub fn merge_settings(stored: &Value) -> Value {
             "zusammenfassungStunde": 18,
             "zusammenfassungNurAnzahl": false,
             "ausgaben": false,
+            // Mitgliedsbeiträge (Kasse): nur, wenn der Chat Mails eingeschaltet hat.
+            "beitraege": true,
             "verwaltung": true,
             // Bot-Aktion „E-Mail senden“: an, weil der Chat sie bewusst
             // eingerichtet hat; abschaltbar in Einstellungen → E-Mails.

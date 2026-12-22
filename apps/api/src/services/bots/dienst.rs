@@ -131,6 +131,8 @@ async fn nachsehen(state: &AppState) -> AppResult<usize> {
             "aufgabe_erstellt",
             "aufgabe_erledigt",
             "aufgabe_ueberfaellig",
+            "beitrag_faellig",
+            "beitrag_ueberfaellig",
         ],
     )
     .await?;
@@ -371,6 +373,18 @@ async fn funde(state: &AppState, bot: &BotRow, ausloeser: &Ausloeser) -> AppResu
         | Ausloeser::AufgabeErledigt
         | Ausloeser::AufgabeUeberfaellig => {
             aus.extend(aufgaben_funde(state, bot, ausloeser).await?);
+        }
+        Ausloeser::BeitragFaellig | Ausloeser::BeitragUeberfaellig => {
+            aus.extend(
+                crate::services::kasse::bot_funde(
+                    &state.pool,
+                    chat,
+                    bot.id,
+                    seit,
+                    matches!(ausloeser, Ausloeser::BeitragUeberfaellig),
+                )
+                .await?,
+            );
         }
         _ => {}
     }

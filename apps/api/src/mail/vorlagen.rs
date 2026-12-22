@@ -85,6 +85,8 @@ pub const ALLE: &[&str] = &[
     "termin_erinnerung",
     "zusammenfassung",
     "ausgaben_monat",
+    "beitrag_offen",
+    "kasse_wochenbericht",
     "verwaltung_meldung",
     "verwaltung_beitritt",
     "betrieb_platte",
@@ -283,6 +285,26 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             ],
             Some("Ausgaben ansehen"),
             "Beglichen wird in der App – dort findest du auch die Einzelposten.",
+            Abschaltbar,
+        )),
+        "beitrag_offen" => mit_liste(v(
+            "Kasse „{{chat}}“: Dein Beitrag ist offen",
+            &[
+                "Hallo {{name}},",
+                "in der Kasse von „{{chat}}“ ist bei dir noch {{summe}} offen:",
+            ],
+            Some("Kasse ansehen"),
+            "Schon bezahlt? Dann tippe in der App auf „Ich habe bezahlt“ – der Kassenwart bestätigt es.",
+            Abschaltbar,
+        )),
+        "kasse_wochenbericht" => mit_liste(v(
+            "Kasse „{{chat}}“: Wochenbericht",
+            &[
+                "Hallo {{name}},",
+                "in der Kasse von „{{chat}}“ haben {{anzahl}} Mitglieder offene Beiträge ({{summe}}). Gemeldete Zahlungen, die auf deine Bestätigung warten: {{meldungen}}.",
+            ],
+            Some("Kasse öffnen"),
+            "Den Wochenbericht schaltest du in der Kasse unter „Einstellungen“ ab.",
             Abschaltbar,
         )),
         "verwaltung_meldung" => v(
