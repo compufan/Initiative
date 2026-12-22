@@ -992,20 +992,37 @@ pub async fn load_conversation_fuer_mitglieder(
         .into_iter()
         .collect()
     };
+    // Auch Nachrichten mit Verweis werden nur EINMAL aufbereitet; was jeder
+    // Betrachter davon nicht sehen darf, kommt in einer Abfrage für alle
+    // (`verweise_je_betrachter`) und wird je Person geschwärzt – statt die
+    // Nachricht für jedes Mitglied neu zu laden.
     let mut gemeinsam: Vec<MessageRow> = Vec::new();
     for zeile in zeilen.values() {
-        if !super::expanders::betrachterabhaengig(zeile) && !mit_verweis.contains(&zeile.id) {
+        if !super::expanders::betrachterabhaengig(zeile) {
             gemeinsam.push(zeile.clone());
         }
     }
     let mut fertig_gemeinsam: HashMap<Uuid, crate::dto::MessageDto> = HashMap::new();
+    let mut verweise: HashMap<Uuid, super::messages::Verweise> = HashMap::new();
     if !gemeinsam.is_empty() {
         // Der Betrachter spielt hier keine Rolle (siehe oben); irgendeiner
-        // genügt.
+        // genügt – die Verweise werden gleich darunter je Person entschieden.
         for nachricht in super::messages::hydrate_messages(state, gemeinsam, leser[0]).await? {
+            if mit_verweis.contains(&nachricht.id) {
+                let betrachter: Vec<Uuid> = letzte_von
+                    .iter()
+                    .filter(|(_, letzte)| **letzte == nachricht.id)
+                    .map(|(person, _)| *person)
+                    .collect();
+                verweise.insert(
+                    nachricht.id,
+                    super::messages::verweise_je_betrachter(state, &nachricht, &betrachter).await?,
+                );
+            }
             fertig_gemeinsam.insert(nachricht.id, nachricht);
         }
     }
+    let kein_verschluss = std::collections::BTreeSet::new();
 
     for person in leser {
         let eigene = mitglied[&person];
@@ -1028,7 +1045,18 @@ pub async fn load_conversation_fuer_mitglieder(
         let last_message = match letzte_von.get(&person) {
             None => None,
             Some(id) => match fertig_gemeinsam.get(id) {
-                Some(nachricht) => Some(nachricht.clone()),
+                Some(nachricht) => match verweise.get(id) {
+                    Some(v) => {
+                        let mut eigene = v.voll.clone();
+                        super::messages::schwaerzen_wie(
+                            &mut eigene,
+                            v.verschlossen.get(&person).unwrap_or(&kein_verschluss),
+                            &v.sammlungen,
+                        );
+                        Some(eigene)
+                    }
+                    None => Some(nachricht.clone()),
+                },
                 None => match zeilen.get(id) {
                     Some(zeile) => {
                         super::messages::hydrate_messages(state, vec![zeile.clone()], person)

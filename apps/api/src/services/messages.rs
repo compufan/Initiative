@@ -7,7 +7,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::db::{AttachmentRow, MessageRow, ReactionRow};
-use crate::dto::{MessageDto, MessageSnippet, ReactionDto};
+use crate::dto::{AttachmentDto, MessageDto, MessageSnippet, ReactionDto};
 use crate::error::{AppError, AppResult};
 use crate::realtime::Event;
 use crate::state::AppState;
@@ -176,8 +176,8 @@ pub async fn hydrate_messages(
                 }
                 // Eine Termin-Karte, zu der der Betrachter keinen Termin
                 // sehen darf (nicht eingeladen, gelöscht, fremde Kennung),
-                // verrät auch die Kennung nicht: Mit ihr liefert `event.ics`
-                // den ganzen Termin, und zwar ohne Anmeldung. Die Blase zeigt
+                // verrät auch die Kennung nicht: Sie wäre ein Ansatzpunkt für
+                // `event.ics` und die Terminrouten. Die Blase zeigt
                 // dann „Termin nicht verfügbar“. Das gilt auch, wenn der
                 // Expander scheitert – im Zweifel zu.
                 if row.r#type == "event" && dto.event.is_none() {
@@ -834,6 +834,96 @@ async fn schon_gesendet(
     .await?)
 }
 
+/// Was [`verweise_je_betrachter`] herausfindet.
+pub struct Verweise {
+    /// Die Nachricht mit UNgeschwärzten Verweisen.
+    pub voll: MessageDto,
+    /// Je Betrachter die Verweise, die er nicht sehen darf. Fehlt jemand,
+    /// darf er alle sehen.
+    pub verschlossen: HashMap<Uuid, std::collections::BTreeSet<Uuid>>,
+    /// Für die Schwärzung: der Name einer Sammlung, in der das Bild liegt.
+    pub sammlungen: HashMap<Uuid, String>,
+}
+
+/**
+ * Ein Verweis auf ein fremdes Bild: Wer keinen Zugriff hat, bekommt die
+ * geschwärzte Fassung. Früher hiess das „je Empfänger neu hydrieren“ – gut
+ * zehn Abfragen mal Gruppengrösse. Jetzt: die Anhänge einmal ungeschwärzt
+ * laden, in EINER Abfrage fragen, wer welchen Verweis nicht sehen darf, und
+ * mit [`schwaerzen_wie`] je Betrachter kürzen. Höchstens drei Abfragen, gleich
+ * wie viele Betrachter.
+ *
+ * `nachricht` darf die Fassung irgendeines Betrachters sein (also selbst schon
+ * geschwärzt); Reihenfolge und Auswahl der Anhänge (etwa ohne Vorschaubild der
+ * Link-Vorschau) bleiben, wie sie sind.
+ */
+pub async fn verweise_je_betrachter(
+    state: &AppState,
+    nachricht: &MessageDto,
+    betrachter: &[Uuid],
+) -> AppResult<Verweise> {
+    let mut ergebnis = Verweise {
+        voll: nachricht.clone(),
+        verschlossen: HashMap::new(),
+        sammlungen: HashMap::new(),
+    };
+    let verweise: Vec<Uuid> = nachricht
+        .attachments
+        .iter()
+        .filter(|anhang| anhang.verweis)
+        .map(|anhang| anhang.id)
+        .collect();
+    if nachricht.deleted_at.is_some() || verweise.is_empty() || betrachter.is_empty() {
+        return Ok(ergebnis);
+    }
+    let roh: HashMap<Uuid, AttachmentDto> =
+        sqlx::query_as::<_, AttachmentRow>("select * from attachments where id = any($1)")
+            .bind(&verweise)
+            .fetch_all(&state.pool)
+            .await?
+            .iter()
+            .map(|zeile| {
+                (
+                    zeile.id,
+                    super::attachments::to_attachment_dto(zeile, &state.config),
+                )
+            })
+            .collect();
+    for anhang in &mut ergebnis.voll.attachments {
+        if let Some(ungeschwaerzt) = roh.get(&anhang.id) {
+            *anhang = ungeschwaerzt.clone();
+        }
+    }
+    let paare =
+        super::attachments::verschlossene_verweise(&state.pool, &verweise, betrachter).await?;
+    let betroffen: Vec<Uuid> = paare.iter().map(|(anhang, _)| *anhang).collect();
+    for (anhang, person) in paare {
+        ergebnis
+            .verschlossen
+            .entry(person)
+            .or_default()
+            .insert(anhang);
+    }
+    if !betroffen.is_empty() {
+        ergebnis.sammlungen =
+            super::attachments::sammlungen_der_bilder(&state.pool, &betroffen).await?;
+    }
+    Ok(ergebnis)
+}
+
+/// Schwärzt in `nachricht` die Anhänge aus `zu` (siehe [`Verweise`]).
+pub fn schwaerzen_wie(
+    nachricht: &mut MessageDto,
+    zu: &std::collections::BTreeSet<Uuid>,
+    sammlungen: &HashMap<Uuid, String>,
+) {
+    for anhang in &mut nachricht.attachments {
+        if zu.contains(&anhang.id) {
+            super::attachments::schwaerzen(anhang, sammlungen.get(&anhang.id).cloned());
+        }
+    }
+}
+
 /// Eine Nachricht ausspielen – an die, die sie sehen dürfen, und jedem in der
 /// Fassung, die ihm zusteht.
 ///
@@ -938,11 +1028,7 @@ async fn ausspielen(
      * um je Empfänger frisch aufzubereiten – einfacher und sicher richtig.
      */
     if message.deleted_at.is_none()
-        && (message.r#type == "contact"
-            || ist_einmal(&message.metadata)
-            // Ein Verweis auf ein fremdes Bild: Wer keinen Zugriff hat, bekommt
-            // die geschwärzte Fassung – also je Empfänger aufbereiten.
-            || message.attachments.iter().any(|anhang| anhang.verweis))
+        && (message.r#type == "contact" || ist_einmal(&message.metadata))
     {
         let zeile = require_message(&state.pool, message.id).await?;
         for id in &empfaenger {
@@ -960,17 +1046,30 @@ async fn ausspielen(
         return Ok(empfaenger);
     }
 
-    // Zwei Merkmale, höchstens vier Fassungen: einmal laden, dann kürzen –
-    // nicht je Empfänger neu hydrieren.
-    let mut gruppen: std::collections::HashMap<(bool, bool), Vec<Uuid>> =
-        std::collections::HashMap::new();
+    // Verweise auf fremde Bilder: wer welchen nicht sehen darf, in einer
+    // Abfrage für alle Empfänger (siehe `verweise_je_betrachter`).
+    let Verweise {
+        voll,
+        verschlossen,
+        sammlungen,
+    } = verweise_je_betrachter(state, message, &empfaenger).await?;
+    let kein_verschluss = std::collections::BTreeSet::new();
+
+    // Zwei Merkmale und das Verschlossene: wenige Fassungen. Einmal laden,
+    // dann kürzen – nicht je Empfänger neu hydrieren.
+    let mut gruppen: std::collections::HashMap<
+        (bool, bool, &std::collections::BTreeSet<Uuid>),
+        Vec<Uuid>,
+    > = std::collections::HashMap::new();
     for id in &empfaenger {
         let zitat = darf_zitat.as_ref().is_none_or(|kreis| kreis.contains(id));
         let termin = darf_termin.as_ref().is_none_or(|kreis| kreis.contains(id));
-        gruppen.entry((zitat, termin)).or_default().push(*id);
+        let zu = verschlossen.get(id).unwrap_or(&kein_verschluss);
+        gruppen.entry((zitat, termin, zu)).or_default().push(*id);
     }
-    for ((zitat, termin), ids) in gruppen {
-        let mut gekuerzt = message.clone();
+    for ((zitat, termin, zu), ids) in gruppen {
+        let mut gekuerzt = voll.clone();
+        schwaerzen_wie(&mut gekuerzt, zu, &sammlungen);
         if !zitat {
             gekuerzt.reply_to = None;
         }

@@ -136,6 +136,64 @@ pub async fn collection_level(
     Ok(Level::from_rank(rank))
 }
 
+/// [`collection_level`] für viele Sammlungen in EINER Abfrage.
+///
+/// Dieselben Quellen wie `STUFEN`, nur dass jede Kette ihre Ausgangssammlung
+/// (`wurzel`) mitführt. Sammlungen ohne jedes Recht fehlen in der Antwort.
+pub async fn collection_levels(
+    pool: &PgPool,
+    collection_ids: &[Uuid],
+    user_id: Uuid,
+) -> AppResult<std::collections::HashMap<Uuid, Level>> {
+    if collection_ids.is_empty() {
+        return Ok(Default::default());
+    }
+    let sql = format!(
+        "
+with recursive kette as (
+  select id as wurzel, id, parent_id, conversation_id, member_level, created_by
+    from collections
+   where id = any($1) and deleted_at is null
+  union all
+  select k.wurzel, c.id, c.parent_id, c.conversation_id, c.member_level, c.created_by
+    from collections c
+    join kette k on c.id = k.parent_id
+   where c.deleted_at is null
+),
+stufen as (
+  select k.wurzel, g.level
+    from collection_grants g
+    join kette k on g.collection_id = k.id
+   where g.user_id = $2
+  union all
+  select k.wurzel, g.level
+    from collection_grants g
+    join kette k on g.collection_id = k.id
+    join conversation_members m
+      on m.conversation_id = g.conversation_id and m.user_id = $2
+   where g.conversation_id is not null
+  union all
+  select k.wurzel, k.member_level
+    from kette k
+    join conversation_members m
+      on m.conversation_id = k.conversation_id and m.user_id = $2
+   where k.member_level <> 'none'
+  union all
+  select k.wurzel, 'own' from kette k where k.created_by = $2
+)
+select wurzel, {RANG}::int from stufen group by wurzel"
+    );
+    let zeilen: Vec<(Uuid, i32)> = sqlx::query_as(&sql)
+        .bind(collection_ids)
+        .bind(user_id)
+        .fetch_all(pool)
+        .await?;
+    Ok(zeilen
+        .into_iter()
+        .map(|(id, rang)| (id, Level::from_rank(rang)))
+        .collect())
+}
+
 /// Welche Stufe hat diese Person an dieser einzelnen Datei?
 ///
 /// Geerbt von der Sammlung, erweiterbar durch ein Recht an der Datei selbst.
@@ -183,6 +241,54 @@ select {RANG}::int from eigen"
     };
 
     Ok(Level::from_rank(eigener.max(geerbt.rank())))
+}
+
+/// Die EIGENEN Rechte einer Person an vielen Dateien – in einer Abfrage.
+///
+/// Das ist der erste Teil von [`item_level`] (Recht an der Datei selbst, über
+/// Chat, oder weil man sie hinzugefügt hat), ohne das Geerbte: Wer eine Liste
+/// einer Sammlung lädt, kennt die Stufe an der Sammlung schon und nimmt das
+/// Maximum. Dateien ohne eigenes Recht fehlen in der Antwort.
+pub async fn eigene_item_levels(
+    pool: &PgPool,
+    item_ids: &[Uuid],
+    user_id: Uuid,
+) -> AppResult<std::collections::HashMap<Uuid, Level>> {
+    if item_ids.is_empty() {
+        return Ok(Default::default());
+    }
+    let sql = format!(
+        "
+with ziel as (
+  select id, added_by from collection_items
+   where id = any($1) and deleted_at is null
+),
+eigen as (
+  select z.id as item_id, g.level
+    from collection_grants g
+    join ziel z on g.item_id = z.id
+   where g.user_id = $2
+  union all
+  select z.id, g.level
+    from collection_grants g
+    join ziel z on g.item_id = z.id
+    join conversation_members m
+      on m.conversation_id = g.conversation_id and m.user_id = $2
+   where g.conversation_id is not null
+  union all
+  select z.id, 'own' from ziel z where z.added_by = $2
+)
+select item_id, {RANG}::int from eigen group by item_id"
+    );
+    let zeilen: Vec<(Uuid, i32)> = sqlx::query_as(&sql)
+        .bind(item_ids)
+        .bind(user_id)
+        .fetch_all(pool)
+        .await?;
+    Ok(zeilen
+        .into_iter()
+        .map(|(id, rang)| (id, Level::from_rank(rang)))
+        .collect())
 }
 
 /// Wie [`collection_level`], aber wirft, wenn es nicht reicht.

@@ -28,7 +28,8 @@ use crate::modules::double_option;
 use crate::services::attachments::to_attachment_dto;
 use crate::services::conversations::assert_membership;
 use crate::services::permissions::{
-    collection_level, item_level, require_collection, require_item, visible_collection_ids, Level,
+    collection_levels, eigene_item_levels, require_collection, require_item,
+    visible_collection_ids, Level,
 };
 use crate::state::AppState;
 use crate::validate::{clean, Validator};
@@ -127,14 +128,14 @@ async fn list(
     .fetch_all(&state.pool)
     .await?;
 
+    // Auch die Stufen in einer Abfrage statt einer je Ordner.
+    let levels = collection_levels(&state.pool, &ids, user.id()).await?;
+    let counts: std::collections::HashMap<Uuid, i64> = counts.into_iter().collect();
+
     let mut items = Vec::with_capacity(rows.len());
     for row in rows {
-        let level = collection_level(&state.pool, row.id, user.id()).await?;
-        let count = counts
-            .iter()
-            .find(|(id, _)| *id == row.id)
-            .map(|(_, n)| *n)
-            .unwrap_or(0);
+        let level = levels.get(&row.id).copied().unwrap_or(Level::None);
+        let count = counts.get(&row.id).copied().unwrap_or(0);
         items.push(to_collection_dto(row, level, count));
     }
     Ok(Json(ListResult::new(items)))
@@ -457,43 +458,50 @@ async fn items(
 
     // Die Anhaenge in einer zweiten Abfrage statt einer je Datei.
     let attachment_ids: Vec<Uuid> = rows.iter().map(|row| row.attachment_id).collect();
-    let attachments =
+    let attachments: std::collections::HashMap<Uuid, AttachmentRow> =
         sqlx::query_as::<_, AttachmentRow>("select * from attachments where id = any($1)")
             .bind(&attachment_ids)
             .fetch_all(&state.pool)
-            .await?;
+            .await?
+            .into_iter()
+            .map(|a| (a.id, a))
+            .collect();
+
+    // Eine einzelne Datei kann mehr erlauben als der Ordner – etwa weil sie
+    // jemandem gehört, der ihn selbst nur ansehen darf. Wer den Ordner
+    // besitzt, hat schon die höchste Stufe – dann braucht es die Abfrage
+    // nicht. Sonst EINE Abfrage für alle Dateien, nicht drei je Datei.
+    let eigene = if level.allows(Level::Own) {
+        std::collections::HashMap::new()
+    } else {
+        let item_ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+        eigene_item_levels(&state.pool, &item_ids, user.id()).await?
+    };
+    // Ein nicht freigegebener Eintrag gilt nicht für jeden in der Sammlung –
+    // wer ihn nicht sehen darf, bekommt ihn geschwärzt. Auch das in einer
+    // Abfrage für alle Kandidaten.
+    let kandidaten: Vec<Uuid> = rows
+        .iter()
+        .filter(|item| !item.freigegeben)
+        .filter_map(|item| attachments.get(&item.attachment_id))
+        .filter(|a| a.besitzer_id != Some(user.id()))
+        .map(|a| a.id)
+        .collect();
+    let unsichtbar =
+        crate::services::attachments::unsichtbare(&state.pool, &kandidaten, user.id()).await?;
 
     let mut items = Vec::with_capacity(rows.len());
     for item in rows {
-        let Some(attachment) = attachments.iter().find(|a| a.id == item.attachment_id) else {
+        let Some(attachment) = attachments.get(&item.attachment_id) else {
             // Der Anhang wurde geloescht, die Zeile haengt in der Luft.
             continue;
         };
-        // Eine einzelne Datei kann mehr erlauben als der Ordner – etwa weil
-        // sie jemandem gehört, der ihn selbst nur ansehen darf.
-        // Wer den Ordner besitzt, hat schon die höchste Stufe – dann braucht
-        // es die Abfrage je Datei nicht.
-        let eigen = if level.allows(Level::Own) {
-            level
-        } else {
-            item_level(&state.pool, item.id, user.id()).await?
-        };
-        let my_level = if eigen.rank() > level.rank() {
-            eigen
-        } else {
-            level
+        let my_level = match eigene.get(&item.id) {
+            Some(eigen) if eigen.rank() > level.rank() => *eigen,
+            _ => level,
         };
         let mut dto = to_attachment_dto(attachment, &state.config);
-        // Ein nicht freigegebener Eintrag gilt nicht für jeden in der Sammlung.
-        if !item.freigegeben
-            && attachment.besitzer_id != Some(user.id())
-            && !crate::services::attachments::darf_anhang_sehen(
-                &state.pool,
-                attachment.id,
-                user.id(),
-            )
-            .await?
-        {
+        if !item.freigegeben && unsichtbar.contains(&attachment.id) {
             crate::services::attachments::schwaerzen(&mut dto, Some(name.clone()));
         }
         items.push(CollectionItemDto {

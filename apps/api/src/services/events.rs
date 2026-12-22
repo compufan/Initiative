@@ -73,24 +73,10 @@ pub async fn may_edit_note(
     if note.author_id == Some(user_id) {
         return Ok(true);
     }
-    match note.edit_scope.as_str() {
-        "members" => is_attendee(pool, event, user_id).await,
-        "listed" => {
-            let genannt: bool = sqlx::query_scalar(
-                "select exists (
-                   select 1 from event_note_editors where note_id = $1 and user_id = $2
-                 )",
-            )
-            .bind(note.id)
-            .bind(user_id)
-            .fetch_one(pool)
-            .await?;
-            Ok(genannt)
-        }
-        // "author" – und alles Unbekannte, das wäre ein Datenfehler und darf
-        // nicht versehentlich Rechte geben.
-        _ => Ok(false),
-    }
+    // Nur wer für „ändern“ benannt ist – nicht, wer bloss abhaken oder
+    // hinzufügen darf. Früher zählte hier jede Rolle: Wer an einer Liste nur
+    // abhaken sollte, konnte ihren Text umschreiben.
+    erlaubt(pool, event, note, user_id, &note.edit_scope, "edit").await
 }
 
 /// Die namentlich Benannten für ein Recht: `edit`, `add` oder `check`.
@@ -190,10 +176,29 @@ pub async fn note_items(
     viewer: Uuid,
     eingeladene: i64,
 ) -> AppResult<Vec<crate::dto::EventNoteItemDto>> {
+    Ok(note_items_many(pool, &[note_id], viewer, eingeladene)
+        .await?
+        .remove(&note_id)
+        .unwrap_or_default())
+}
+
+/// [`note_items`] für viele Notizen auf einmal – drei Abfragen, gleich wie
+/// viele Notizen und Punkte.
+pub async fn note_items_many(
+    pool: &PgPool,
+    note_ids: &[Uuid],
+    viewer: Uuid,
+    eingeladene: i64,
+) -> AppResult<std::collections::HashMap<Uuid, Vec<crate::dto::EventNoteItemDto>>> {
+    let mut je_notiz: std::collections::HashMap<Uuid, Vec<crate::dto::EventNoteItemDto>> =
+        std::collections::HashMap::new();
+    if note_ids.is_empty() {
+        return Ok(je_notiz);
+    }
     let rows = sqlx::query_as::<_, crate::db::EventNoteItemRow>(
-        "select * from event_note_items where note_id = $1 order by position, created_at",
+        "select * from event_note_items where note_id = any($1) order by position, created_at",
     )
-    .bind(note_id)
+    .bind(note_ids)
     .fetch_all(pool)
     .await?;
 
@@ -225,7 +230,6 @@ pub async fn note_items(
         }
     }
 
-    let mut punkte = Vec::with_capacity(rows.len());
     for row in rows {
         let checked_by: Vec<Uuid> = abgehakt.remove(&row.id).unwrap_or_default();
         let assignee_ids: Vec<Uuid> = zustaendig.remove(&row.id).unwrap_or_default();
@@ -250,20 +254,23 @@ pub async fn note_items(
             (needed, needed > 0 && checked_by.len() as i32 >= needed)
         };
 
-        punkte.push(crate::dto::EventNoteItemDto {
-            id: row.id,
-            text: row.text,
-            position: row.position,
-            required_checks: row.required_checks,
-            required_all: row.required_all,
-            assignee_ids,
-            checked_by_me: checked_by.contains(&viewer),
-            done,
-            checked_by,
-            needed,
-        });
+        je_notiz
+            .entry(row.note_id)
+            .or_default()
+            .push(crate::dto::EventNoteItemDto {
+                id: row.id,
+                text: row.text,
+                position: row.position,
+                required_checks: row.required_checks,
+                required_all: row.required_all,
+                assignee_ids,
+                checked_by_me: checked_by.contains(&viewer),
+                done,
+                checked_by,
+                needed,
+            });
     }
-    Ok(punkte)
+    Ok(je_notiz)
 }
 
 pub async fn to_note_dto(
@@ -314,6 +321,92 @@ pub async fn to_note_dto(
         created_at: note.created_at,
         updated_at: note.updated_at,
     })
+}
+
+/**
+ * [`to_note_dto`] für alle Notizen eines Termins – mit einer festen Zahl an
+ * Abfragen statt gut zehn je Notiz.
+ *
+ * Die Rechte werden aus denselben Zutaten berechnet wie in [`erlaubt`]:
+ * Verfasser, Eingeladen (einmal gefragt), und die Benannten je Rolle (eine
+ * Abfrage für alle Notizen).
+ */
+pub async fn to_note_dtos(
+    pool: &PgPool,
+    event: &CalendarEventRow,
+    notes: Vec<EventNoteRow>,
+    viewer: Uuid,
+) -> AppResult<Vec<EventNoteDto>> {
+    if notes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids: Vec<Uuid> = notes.iter().map(|n| n.id).collect();
+    let eingeladen = is_attendee(pool, event, viewer).await?;
+    let benannt: Vec<(Uuid, String, Uuid)> = sqlx::query_as(
+        "select note_id, role, user_id from event_note_editors where note_id = any($1)",
+    )
+    .bind(&ids)
+    .fetch_all(pool)
+    .await?;
+    let eingeladene = attendee_count(pool, event).await?;
+    let mut punkte = note_items_many(pool, &ids, viewer, eingeladene).await?;
+
+    let namen = |note: Uuid, rolle: &str| -> Vec<Uuid> {
+        benannt
+            .iter()
+            .filter(|(n, r, _)| *n == note && r == rolle)
+            .map(|(_, _, person)| *person)
+            .collect()
+    };
+    let darf = |note: &EventNoteRow, scope: &str, rolle: &str| -> bool {
+        if note.author_id == Some(viewer) {
+            return true;
+        }
+        match scope {
+            "members" => eingeladen,
+            "listed" => benannt
+                .iter()
+                .any(|(n, r, person)| *n == note.id && r == rolle && *person == viewer),
+            _ => false,
+        }
+    };
+
+    Ok(notes
+        .into_iter()
+        .map(|note| {
+            let can_edit = darf(&note, &note.edit_scope, "edit");
+            let can_add = darf(&note, &note.add_scope, "add");
+            let can_check = note.check_scope != "nobody" && darf(&note, &note.check_scope, "check");
+            let liste = |scope: &str, rolle: &str| {
+                if scope == "listed" {
+                    namen(note.id, rolle)
+                } else {
+                    Vec::new()
+                }
+            };
+            EventNoteDto {
+                id: note.id,
+                event_id: note.event_id,
+                author_id: note.author_id,
+                editor_ids: liste(&note.edit_scope, "edit"),
+                adder_ids: liste(&note.add_scope, "add"),
+                checker_ids: liste(&note.check_scope, "check"),
+                can_edit,
+                can_add,
+                can_check,
+                items: punkte.remove(&note.id).unwrap_or_default(),
+                title: note.title,
+                body: note.body,
+                kind: note.kind,
+                edit_scope: note.edit_scope,
+                add_scope: note.add_scope,
+                check_scope: note.check_scope,
+                position: note.position,
+                created_at: note.created_at,
+                updated_at: note.updated_at,
+            }
+        })
+        .collect())
 }
 
 pub async fn require_note(pool: &PgPool, event_id: Uuid, note_id: Uuid) -> AppResult<EventNoteRow> {

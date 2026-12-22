@@ -230,25 +230,21 @@ async fn create(
     .execute(&mut *tx)
     .await?;
 
-    for member_id in &members {
-        sqlx::query(
-            // `sieht_ab` auch bei der Gründung: Die Regel lautet „du siehst ab
-            // deinem Beitritt", und für die Gründenden ist das die Geburt des
-            // Gesprächs – es gibt nichts davor. Eine Ausnahme hier wäre eine
-            // zweite Regel ohne Not.
-            "insert into conversation_members (conversation_id, user_id, role, sieht_ab)
-             values ($1, $2, $3, now())",
-        )
-        .bind(conversation_id)
-        .bind(member_id)
-        .bind(if *member_id == user.id() {
-            "owner"
-        } else {
-            "member"
-        })
-        .execute(&mut *tx)
-        .await?;
-    }
+    // Alle Mitglieder in EINER Anweisung statt einer je Person.
+    sqlx::query(
+        // `sieht_ab` auch bei der Gründung: Die Regel lautet „du siehst ab
+        // deinem Beitritt", und für die Gründenden ist das die Geburt des
+        // Gesprächs – es gibt nichts davor. Eine Ausnahme hier wäre eine
+        // zweite Regel ohne Not.
+        "insert into conversation_members (conversation_id, user_id, role, sieht_ab)
+         select $1, m.id, case when m.id = $3 then 'owner' else 'member' end, now()
+           from unnest($2::uuid[]) as m(id)",
+    )
+    .bind(conversation_id)
+    .bind(&members)
+    .bind(user.id())
+    .execute(&mut *tx)
+    .await?;
     // Die Systemzeile gehört zur Gründung: Vorher kam sie nach dem Commit, und
     // ein Abbruch dazwischen liess eine Gruppe ohne „… hat die Gruppe
     // erstellt“ zurück (und ohne `last_message_at`, also unten in der Liste).
@@ -695,7 +691,8 @@ async fn add_members(
     // und ein Abbruch mittendrin liess die Hälfte der Gewählten drin – ohne
     // Systemzeile, also ohne dass die Gruppe davon erfuhr.
     let mut tx = state.pool.begin().await?;
-    for member_id in &ids {
+    // Alle in EINER Anweisung statt einer je Person.
+    {
         sqlx::query(
             /*
              * Wer jetzt dazukommt, sieht ab jetzt.
@@ -711,10 +708,11 @@ async fn add_members(
              * Austritt gelöscht.
              */
             "insert into conversation_members (conversation_id, user_id, sieht_ab)
-             values ($1, $2, now()) on conflict (conversation_id, user_id) do nothing",
+             select $1, m.id, now() from unnest($2::uuid[]) as m(id)
+             on conflict (conversation_id, user_id) do nothing",
         )
         .bind(id)
-        .bind(member_id)
+        .bind(&ids)
         .execute(&mut *tx)
         .await?;
     }

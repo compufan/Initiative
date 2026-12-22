@@ -52,18 +52,86 @@ pub fn schwaerzen(dto: &mut AttachmentDto, sammlung: Option<String>) {
 
 /// Name einer (nicht gelöschten) Sammlung, in der eine Fassung dieses Bildes liegt.
 pub async fn sammlung_des_bildes(pool: &PgPool, attachment_id: Uuid) -> AppResult<Option<String>> {
-    Ok(sqlx::query_scalar(
-        "select c.name from attachments a
+    Ok(sammlungen_der_bilder(pool, &[attachment_id])
+        .await?
+        .remove(&attachment_id))
+}
+
+/// [`sammlung_des_bildes`] für viele Bilder in EINER Abfrage: je Bild der Name
+/// der ältesten Ablage. Bilder ohne Sammlung fehlen in der Antwort.
+pub async fn sammlungen_der_bilder(
+    pool: &PgPool,
+    attachment_ids: &[Uuid],
+) -> AppResult<HashMap<Uuid, String>> {
+    if attachment_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let zeilen: Vec<(Uuid, String)> = sqlx::query_as(
+        "select distinct on (a.id) a.id, c.name from attachments a
            join attachments f on f.wurzel_id = a.wurzel_id
            join collection_items i on i.attachment_id = f.id and i.deleted_at is null
            join collections c on c.id = i.collection_id and c.deleted_at is null
-          where a.id = $1
-          order by i.created_at asc
-          limit 1",
+          where a.id = any($1)
+          order by a.id, i.created_at asc",
     )
-    .bind(attachment_id)
-    .fetch_optional(pool)
+    .bind(attachment_ids)
+    .fetch_all(pool)
+    .await?;
+    Ok(zeilen.into_iter().collect())
+}
+
+/**
+ * Welche Verweise sind welchen Betrachtern verschlossen? – in EINER Abfrage.
+ *
+ * Dieselbe Regel wie in [`load_by_message_ids`]: Nur ein Verweis
+ * (`gewaehrt = false`) kann verschlossen sein, und sein Besitzer sieht ihn
+ * immer; für alle anderen entscheidet `darf_anhang_sehen`. Früher stand das
+ * als Schleife mit einer Abfrage je Anhang und Betrachter – in einer Gruppe
+ * mit zweihundert Leuten zweihundert Runden zur Datenbank für ein Foto.
+ *
+ * Zurück kommen die Paare `(anhang, betrachter)`, die NICHT sehen dürfen.
+ */
+pub async fn verschlossene_verweise(
+    pool: &PgPool,
+    attachment_ids: &[Uuid],
+    betrachter: &[Uuid],
+) -> AppResult<Vec<(Uuid, Uuid)>> {
+    if attachment_ids.is_empty() || betrachter.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(sqlx::query_as(
+        "select a.id, p.id
+           from attachments a
+          cross join unnest($2::uuid[]) as p(id)
+          where a.id = any($1)
+            and not a.gewaehrt
+            and a.besitzer_id is distinct from p.id
+            and not darf_anhang_sehen(a.id, p.id)",
+    )
+    .bind(attachment_ids)
+    .bind(betrachter)
+    .fetch_all(pool)
     .await?)
+}
+
+/// Welche dieser Anhänge darf `viewer_id` NICHT sehen? Eine Abfrage für alle,
+/// statt [`darf_anhang_sehen`] je Anhang.
+pub async fn unsichtbare(
+    pool: &PgPool,
+    attachment_ids: &[Uuid],
+    viewer_id: Uuid,
+) -> AppResult<std::collections::HashSet<Uuid>> {
+    if attachment_ids.is_empty() {
+        return Ok(Default::default());
+    }
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "select x.id from unnest($1::uuid[]) as x(id) where not darf_anhang_sehen(x.id, $2)",
+    )
+    .bind(attachment_ids)
+    .bind(viewer_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(ids.into_iter().collect())
 }
 
 pub async fn load_by_message_ids(
@@ -83,17 +151,31 @@ pub async fn load_by_message_ids(
     .fetch_all(pool)
     .await?;
 
+    // Nur ein Verweis kann jemandem im Chat verschlossen sein: Eine Fassung
+    // des Besitzers öffnet den Chat (`anhang_gruende`). Gefragt wird für alle
+    // Kandidaten auf einmal, nicht je Zeile.
+    let kandidaten: Vec<Uuid> = rows
+        .iter()
+        .filter(|row| !row.gewaehrt && row.besitzer_id != Some(viewer_id))
+        .map(|row| row.id)
+        .collect();
+    let verschlossen: std::collections::HashSet<Uuid> =
+        verschlossene_verweise(pool, &kandidaten, &[viewer_id])
+            .await?
+            .into_iter()
+            .map(|(anhang, _)| anhang)
+            .collect();
+    let namen = if verschlossen.is_empty() {
+        HashMap::new()
+    } else {
+        sammlungen_der_bilder(pool, &verschlossen.iter().copied().collect::<Vec<_>>()).await?
+    };
+
     for row in rows {
         if let Some(message_id) = row.message_id {
             let mut dto = to_attachment_dto(&row, config);
-            // Nur ein Verweis kann jemandem im Chat verschlossen sein: Eine
-            // Fassung des Besitzers öffnet den Chat (`anhang_gruende`).
-            if !row.gewaehrt
-                && row.besitzer_id != Some(viewer_id)
-                && !darf_anhang_sehen(pool, row.id, viewer_id).await?
-            {
-                let name = sammlung_des_bildes(pool, row.id).await?;
-                schwaerzen(&mut dto, name);
+            if verschlossen.contains(&row.id) {
+                schwaerzen(&mut dto, namen.get(&row.id).cloned());
             }
             grouped.entry(message_id).or_default().push(dto);
         }

@@ -823,3 +823,80 @@ async fn notiz_und_liste_sind_unterscheidbar() {
     let frisch = notiz_laden(&probe, &event_id, &spaeter_id, &token).await;
     assert_eq!(frisch["kind"], json!("list"), "auch nach dem Neuladen");
 }
+
+/// „Nur die Genannten“ gilt je Recht: Wer nur zum Abhaken benannt ist, darf
+/// den Text der Notiz nicht ändern. Früher zählte für „ändern“ jede Rolle.
+#[tokio::test(flavor = "multi_thread")]
+async fn wer_nur_abhaken_darf_aendert_nicht() {
+    let Some(probe) = aufbauen().await else {
+        return;
+    };
+    let simple = Uuid::now_v7().simple().to_string();
+    let suffix = simple[simple.len() - 8..].to_string();
+
+    let (a_token, a_id) = probe.anmelden(&suffix, "uwe").await;
+    let (b_token, b_id) = probe.anmelden(&suffix, "vera").await;
+    let (_, chat) = probe
+        .call(
+            "POST",
+            "/api/v1/conversations",
+            Some(&a_token),
+            Some(json!({ "type": "group", "title": "Test", "memberIds": [b_id] })),
+        )
+        .await;
+    let beginn = chrono::Utc::now() + chrono::Duration::days(3);
+    let (_, termin) = probe
+        .call(
+            "POST",
+            "/api/v1/calendar/events",
+            Some(&a_token),
+            Some(json!({
+                "conversationId": chat["id"],
+                "title": "Packen",
+                "startsAt": beginn.to_rfc3339(),
+                "endsAt": (beginn + chrono::Duration::hours(2)).to_rfc3339(),
+                "attendeeIds": [a_id, b_id],
+            })),
+        )
+        .await;
+    let event_id = termin["id"].as_str().unwrap().to_string();
+
+    let (status, notiz) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/calendar/events/{event_id}/notes"),
+            Some(&a_token),
+            Some(json!({
+                "title": "Packliste",
+                "body": "",
+                "editScope": "listed",
+                "checkScope": "listed",
+                "checkerIds": [b_id],
+                "items": [{ "text": "Zelt", "requiredChecks": 1 }],
+            })),
+        )
+        .await;
+    assert!(status.is_success(), "{notiz}");
+    let note_id = notiz["id"].as_str().unwrap().to_string();
+
+    let fuer_b = notiz_laden(&probe, &event_id, &note_id, &b_token).await;
+    assert_eq!(fuer_b["canCheck"], json!(true), "{fuer_b}");
+    assert_eq!(fuer_b["canEdit"], json!(false), "{fuer_b}");
+    assert_eq!(fuer_b["checkerIds"], json!([b_id]), "{fuer_b}");
+    assert_eq!(fuer_b["editorIds"], json!([]), "{fuer_b}");
+
+    let (status, _) = probe
+        .call(
+            "PATCH",
+            &format!("/api/v1/calendar/events/{event_id}/notes/{note_id}"),
+            Some(&b_token),
+            Some(json!({ "title": "Umgeschrieben" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Die Verfasserin darf weiterhin alles.
+    let fuer_a = notiz_laden(&probe, &event_id, &note_id, &a_token).await;
+    assert_eq!(fuer_a["canEdit"], json!(true));
+    assert_eq!(fuer_a["canAdd"], json!(true));
+}
