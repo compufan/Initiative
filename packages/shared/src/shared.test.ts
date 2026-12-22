@@ -92,6 +92,61 @@ describe('Umfragen-Auswertung', () => {
 });
 
 describe('Serientermine', () => {
+  it('zeigt alte Serien auch nach vielen Schritten noch (wie der Server)', () => {
+    const start = '2020-01-01T10:00:00.000Z';
+    const ende = '2020-01-01T11:00:00.000Z';
+    const von = new Date('2026-12-01T00:00:00.000Z');
+    const bis = new Date('2026-12-08T00:00:00.000Z');
+    const taeglich = expandOccurrences(
+      { startsAt: start, endsAt: ende, rrule: 'FREQ=DAILY' },
+      von,
+      bis,
+    );
+    expect(taeglich).toHaveLength(7);
+    expect(taeglich[0]!.startsAt.toISOString()).toBe('2026-12-01T10:00:00.000Z');
+    const tage = Math.round((Date.parse('2026-12-01T10:00:00Z') - Date.parse(start)) / 86_400_000);
+    expect(taeglich[0]!.index).toBe(tage);
+
+    const gezaehlt = expandOccurrences(
+      { startsAt: start, endsAt: ende, rrule: 'FREQ=DAILY;COUNT=2530' },
+      von,
+      bis,
+    );
+    expect(gezaehlt).toHaveLength(2530 - tage);
+
+    const wochen = 'FREQ=WEEKLY;BYDAY=MO,WE';
+    const weit = expandOccurrences({ startsAt: start, endsAt: ende, rrule: wochen }, von, bis);
+    expect(weit).toHaveLength(2);
+
+    const monat = expandOccurrences(
+      {
+        startsAt: '2010-03-31T08:00:00.000Z',
+        endsAt: '2010-03-31T09:00:00.000Z',
+        rrule: 'FREQ=MONTHLY',
+      },
+      new Date('2026-11-01T00:00:00.000Z'),
+      new Date('2027-01-01T00:00:00.000Z'),
+    );
+    expect(monat.map((v) => v.startsAt.toISOString())).toEqual([
+      '2026-11-30T08:00:00.000Z',
+      '2026-12-31T08:00:00.000Z',
+    ]);
+  });
+
+  it('BYDAY: der Montag einer Woche fehlt nicht, wenn ihr Schritt hinter dem Fenster liegt', () => {
+    // Start Mittwoch; Fenster endet am Montag der Folgewoche.
+    const occurrences = expandOccurrences(
+      {
+        startsAt: '2026-08-26T09:00:00.000Z',
+        endsAt: '2026-08-26T10:00:00.000Z',
+        rrule: 'FREQ=WEEKLY;BYDAY=MO,WE',
+      },
+      new Date('2026-08-31T00:00:00.000Z'),
+      new Date('2026-08-31T23:00:00.000Z'),
+    );
+    expect(occurrences.map((v) => v.startsAt.toISOString())).toEqual(['2026-08-31T09:00:00.000Z']);
+  });
+
   const base = { startsAt: '2026-08-24T10:00:00.000Z', endsAt: '2026-08-24T11:00:00.000Z' };
   const window = (from: string, to: string) => [new Date(from), new Date(to)] as const;
 
@@ -329,9 +384,10 @@ describe('Aufzählungen, die auf beiden Seiten stehen', () => {
      */
     const körper = rost.slice(rost.indexOf('pub fn message_preview'));
     const rostVorschau = new Map(
-      Array.from(körper.slice(0, körper.indexOf('\n}')).matchAll(
-        /"([a-z]+)" => "([^"]*)"\.to_string\(\)/g,
-      ), (m) => [m[1], m[2]] as const),
+      Array.from(
+        körper.slice(0, körper.indexOf('\n}')).matchAll(/"([a-z]+)" => "([^"]*)"\.to_string\(\)/g),
+        (m) => [m[1], m[2]] as const,
+      ),
     );
     expect(rostVorschau.size).toBeGreaterThan(5);
     for (const art of MESSAGE_TYPES) {

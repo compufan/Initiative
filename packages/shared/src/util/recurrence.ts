@@ -68,23 +68,31 @@ function parseIcsDate(value: string): Date | null {
   );
 }
 
+/** Monate addieren wie `chrono::checked_add_months`: der 31. wird zum Monatsletzten, nicht zum 3. des Folgemonats. */
+function addMonths(date: Date, months: number): Date {
+  const next = new Date(date.getTime());
+  const tag = next.getUTCDate();
+  next.setUTCDate(1);
+  next.setUTCMonth(next.getUTCMonth() + months);
+  const letzter = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
+  next.setUTCDate(Math.min(tag, letzter));
+  return next;
+}
+
 function addUnits(date: Date, rule: ParsedRule, steps: number): Date {
   const next = new Date(date.getTime());
   switch (rule.freq) {
     case 'DAILY':
       next.setUTCDate(next.getUTCDate() + rule.interval * steps);
-      break;
+      return next;
     case 'WEEKLY':
       next.setUTCDate(next.getUTCDate() + 7 * rule.interval * steps);
-      break;
+      return next;
     case 'MONTHLY':
-      next.setUTCMonth(next.getUTCMonth() + rule.interval * steps);
-      break;
+      return addMonths(date, rule.interval * steps);
     case 'YEARLY':
-      next.setUTCFullYear(next.getUTCFullYear() + rule.interval * steps);
-      break;
+      return addMonths(date, 12 * rule.interval * steps);
   }
-  return next;
 }
 
 export interface ExpansionInput {
@@ -100,8 +108,46 @@ export interface ExpandedOccurrence {
 }
 
 const MAX_OCCURRENCES = 500;
+const TAG_MS = 86_400_000;
 
-/** Materialise every occurrence overlapping [windowStart, windowEnd]. */
+/**
+ * Wie viele Schritte ganz vor `windowStart` liegen – mit einem Schritt
+ * Abstand (wie `skip_steps` in `apps/api/src/recurrence.rs`).
+ */
+function skipSteps(
+  start: Date,
+  durationMs: number,
+  rule: ParsedRule,
+  byDay: boolean,
+  windowStart: Date,
+): number {
+  const target = windowStart.getTime() - durationMs - (byDay ? 7 * TAG_MS : 0);
+  if (target <= start.getTime()) return 0;
+  const interval = Math.max(1, rule.interval);
+  const tage = Math.floor((target - start.getTime()) / TAG_MS);
+  let steps: number;
+  if (rule.freq === 'DAILY') steps = Math.floor(tage / interval);
+  else if (rule.freq === 'WEEKLY') steps = Math.floor(tage / (7 * interval));
+  else {
+    const ziel = new Date(target);
+    const monate =
+      (ziel.getUTCFullYear() - start.getUTCFullYear()) * 12 +
+      ziel.getUTCMonth() -
+      start.getUTCMonth();
+    steps = Math.floor(monate / (rule.freq === 'YEARLY' ? 12 * interval : interval));
+  }
+  return Math.max(0, steps - 1);
+}
+
+/**
+ * Alle Vorkommen, die `[windowStart, windowEnd]` berühren – genau wie der
+ * Server (`expand_occurrences`).
+ *
+ * Bisher zählte die Schleife immer ab dem ersten Vorkommen, und nach 500
+ * Schritten war Schluss: Ein täglicher Termin, der vor mehr als 500 Tagen
+ * begann, verschwand aus dem Kalender. Ausserdem fehlte bei BYDAY der Montag
+ * einer Woche, deren Schritt (etwa ein Mittwoch) schon hinter dem Fenster lag.
+ */
 export function expandOccurrences(
   input: ExpansionInput,
   windowStart: Date,
@@ -118,36 +164,41 @@ export function expandOccurrences(
       : [];
   }
 
-  const result: ExpandedOccurrence[] = [];
-  const weeklyDays = rule.freq === 'WEEKLY' && rule.byDay?.length ? rule.byDay : null;
-  let emitted = 0;
+  const weeklyDays =
+    rule.freq === 'WEEKLY' && rule.byDay?.length ? [...rule.byDay].sort((a, b) => a - b) : null;
 
-  for (let step = 0; step < MAX_OCCURRENCES; step += 1) {
-    const base = addUnits(start, rule, step);
-    if (base.getTime() > windowEnd.getTime() && emitted > 0) break;
-    if (rule.until && base.getTime() > rule.until.getTime()) break;
+  const wochenAnfang = (base: Date): Date => {
+    const anfang = new Date(base.getTime());
+    anfang.setUTCDate(anfang.getUTCDate() - anfang.getUTCDay());
+    return anfang;
+  };
 
-    const candidates: Date[] = [];
-    if (weeklyDays) {
-      // Anchor to the Sunday of the occurrence week, then pick the BYDAY offsets.
-      const weekStart = new Date(base.getTime());
-      weekStart.setUTCDate(weekStart.getUTCDate() - weekStart.getUTCDay());
-      for (const day of [...weeklyDays].sort((a, b) => a - b)) {
-        const candidate = new Date(weekStart.getTime());
-        candidate.setUTCDate(candidate.getUTCDate() + day);
-        candidate.setUTCHours(
-          start.getUTCHours(),
-          start.getUTCMinutes(),
-          start.getUTCSeconds(),
-          start.getUTCMilliseconds(),
-        );
-        if (candidate.getTime() >= start.getTime()) candidates.push(candidate);
-      }
-    } else {
-      candidates.push(base);
+  const kandidaten = (base: Date): Date[] => {
+    if (!weeklyDays) return [base];
+    const anfang = wochenAnfang(base);
+    const aus: Date[] = [];
+    for (const day of weeklyDays) {
+      const candidate = new Date(anfang.getTime());
+      candidate.setUTCDate(candidate.getUTCDate() + day);
+      candidate.setUTCHours(start.getUTCHours(), start.getUTCMinutes(), start.getUTCSeconds(), 0);
+      if (candidate.getTime() >= start.getTime()) aus.push(candidate);
     }
+    return aus;
+  };
 
-    for (const candidate of candidates) {
+  const skip = skipSteps(start, durationMs, rule, weeklyDays !== null, windowStart);
+  let emitted =
+    skip === 0 ? 0 : weeklyDays ? kandidaten(start).length + (skip - 1) * weeklyDays.length : skip;
+
+  const result: ExpandedOccurrence[] = [];
+  for (let step = skip; step < skip + MAX_OCCURRENCES; step += 1) {
+    const base = addUnits(start, rule, step);
+    if (Number.isNaN(base.getTime())) break;
+    const earliest = weeklyDays ? wochenAnfang(base) : base;
+    if (earliest.getTime() > windowEnd.getTime() && emitted > 0) break;
+    if (rule.until && earliest.getTime() > rule.until.getTime()) break;
+
+    for (const candidate of kandidaten(base)) {
       if (rule.count != null && emitted >= rule.count) return result;
       if (rule.until && candidate.getTime() > rule.until.getTime()) return result;
       emitted += 1;
@@ -161,7 +212,7 @@ export function expandOccurrences(
     }
 
     if (rule.count != null && emitted >= rule.count) break;
-    if (base.getTime() > windowEnd.getTime()) break;
+    if (earliest.getTime() > windowEnd.getTime()) break;
   }
 
   return result;
