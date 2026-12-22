@@ -582,11 +582,15 @@ async fn schutz_setzen(
                 "Unbekannte Einstellung zur Weitergabe",
             ));
         }
-        // Wer die Datei heute über eine Sammlung sieht, behält sie – erst
-        // festhalten, dann beschränken (siehe `datei_eintrag_eingefroren`).
-        kreise_festhalten(&state, wurzel).await?;
     }
     let mut tx = state.pool.begin().await?;
+    if input.weitergabe.is_some() {
+        // Wer die Datei heute über eine Sammlung sieht, behält sie – erst
+        // festhalten, dann beschränken (siehe `datei_eintrag_eingefroren`).
+        // In derselben Transaktion: Scheitert das Beschränken, bleibt auch
+        // kein Kreis zurück, und beides wird zugleich sichtbar.
+        kreise_festhalten(&mut tx, wurzel).await?;
+    }
     sqlx::query(
         "insert into datei_schutz (wurzel_id, besitzer_id, gesperrt, weitergabe)
          values ($1, $2, coalesce($3, false), coalesce($4, 'alle'))
@@ -643,10 +647,10 @@ async fn person_setzen(
         return Err(AppError::not_found("Person nicht gefunden"));
     }
     let wurzel = familie(&state, datei.id).await?;
-    if input.weitergabe_verboten == Some(true) {
-        kreise_festhalten(&state, wurzel).await?;
-    }
     let mut tx = state.pool.begin().await?;
+    if input.weitergabe_verboten == Some(true) {
+        kreise_festhalten(&mut tx, wurzel).await?;
+    }
     sqlx::query(
         "insert into datei_schutz (wurzel_id, besitzer_id) values ($1, $2)
          on conflict (wurzel_id) do nothing",
@@ -735,7 +739,10 @@ async fn aufraeumen(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, wurzel: Uuid
  * schon hatte; wer die Sammlung später bekommt, sieht den Eintrag nicht, falls
  * er eingefroren ist. Ergänzt nur (`on conflict do nothing`).
  */
-async fn kreise_festhalten(state: &AppState, wurzel: Uuid) -> AppResult<()> {
+async fn kreise_festhalten(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    wurzel: Uuid,
+) -> AppResult<()> {
     sqlx::query(
         "insert into datei_weitergabe_kreis (item_id, user_id)
          select i.id, p
@@ -748,7 +755,7 @@ async fn kreise_festhalten(state: &AppState, wurzel: Uuid) -> AppResult<()> {
          on conflict do nothing",
     )
     .bind(wurzel)
-    .execute(&state.pool)
+    .execute(&mut **tx)
     .await?;
     Ok(())
 }
