@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PRIVACY, type SelfUserDto } from '@initiative/shared';
-import { connectionInfo, errorMessage, memberSince, notificationSettings } from './helpers.js';
+import {
+  connectionInfo,
+  errorMessage,
+  memberSince,
+  notificationSettings,
+  stand,
+} from './helpers.js';
 
 function user(overrides: Partial<SelfUserDto> = {}): SelfUserDto {
   return {
@@ -81,5 +87,16 @@ describe('errorMessage', () => {
   it('uses the fallback for anything else', () => {
     expect(errorMessage({ nope: true }, 'Ersatz')).toBe('Ersatz');
     expect(errorMessage(new Error(''), 'Ersatz')).toBe('Ersatz');
+  });
+});
+
+describe('stand', () => {
+  it('nimmt nur eine Git-Kennung aus stand.txt', () => {
+    expect(stand('abc1234\n')).toBe('abc1234');
+    expect(stand('0123456789abcdef0123')).toBe('0123456789ab');
+    expect(stand('dev\n')).toBe('dev');
+    // Die SPA-Weiche liefert index.html, wenn stand.txt fehlt.
+    expect(stand('<!doctype html><html lang="de">')).toBe('dev');
+    expect(stand('')).toBe('dev');
   });
 });

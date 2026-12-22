@@ -24,10 +24,18 @@ export const APP_VERSION: string = import.meta.env.VITE_APP_VERSION ?? '0.1.0';
  * Precache (siehe globPatterns) und kommt ohne Cache vom Server.
  */
 let appStand: Promise<string> | null = null;
+/** Inhalt von `stand.txt` → kurze Kennung, oder `dev`, wenn es keine ist. */
+export function stand(text: string): string {
+  const kennung = text.trim();
+  return /^[0-9a-f]{7,40}$/i.test(kennung) ? kennung.slice(0, 12) : 'dev';
+}
 export function ladeAppStand(): Promise<string> {
   appStand ??= fetch('/stand.txt', { cache: 'no-store' })
     .then((r) => (r.ok ? r.text() : 'dev'))
-    .then((t) => t.trim().slice(0, 12) || 'dev')
+    // Fehlt die Datei (Entwicklung, alter Bau), liefert die SPA-Weiche
+    // index.html mit 200 – dann stünde „<!doctype ht“ als Stand da. Nur eine
+    // Git-Kennung zählt.
+    .then(stand)
     .catch(() => 'dev');
   return appStand;
 }
