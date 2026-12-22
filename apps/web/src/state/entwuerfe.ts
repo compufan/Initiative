@@ -197,5 +197,7 @@ export async function entwuerfeAbgleichen(): Promise<void> {
 export function entwuerfeVergessen(): void {
   for (const laufend of wecker.values()) clearTimeout(laufend);
   wecker.clear();
+  if (speichernWecker != null) clearTimeout(speichernWecker);
+  speichernWecker = null;
   useEntwuerfe.setState({ entwuerfe: {} });
 }

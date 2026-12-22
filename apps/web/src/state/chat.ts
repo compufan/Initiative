@@ -1409,6 +1409,17 @@ async function aktionSenden(aktion: Aktion): Promise<void> {
   }
 }
 
+/**
+ * Beim Abmelden: was dieses Modul neben dem Store über das Konto weiss.
+ * Siehe `sitzungsZustandLeeren`.
+ */
+export function chatModulVergessen(): void {
+  ausstehendeAktionen = [];
+  aktionsFehler.clear();
+  gemeldet.clear();
+  leereKarteGeladen.clear();
+}
+
 /** Nur für Tests: die Warteschlange leeren. */
 export function aktionenZuruecksetzen(): void {
   ausstehendeAktionen = [];

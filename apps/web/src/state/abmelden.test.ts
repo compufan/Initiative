@@ -39,4 +39,27 @@ describe('sitzungsZustandLeeren', () => {
     expect(useFiles.getState().collections).toEqual([]);
     expect(typeof useChat.getState().hydrate).toBe('function');
   });
+
+  it('vergisst Entwürfe, Sterne und laufende Uploads des alten Kontos', async () => {
+    const { sitzungsZustandLeeren } = await import('./abmelden.js');
+    const { useEntwuerfe } = await import('./entwuerfe.js');
+    const { useSterne } = await import('./sterne.js');
+    const { hochladeAbbruch, useHochladen } = await import('./hochladen.js');
+
+    useEntwuerfe.setState({
+      entwuerfe: { c1: { text: 'geheim', replyToId: null, stand: 1, synchron: false } },
+    });
+    useSterne.setState({ ids: { m1: true } });
+    const abbruch = new AbortController();
+    hochladeAbbruch.set('x', abbruch);
+    useHochladen.getState().setzen('x', { geladen: 1, gesamt: 2, restSek: null });
+
+    sitzungsZustandLeeren();
+
+    expect(useEntwuerfe.getState().entwuerfe).toEqual({});
+    expect(useSterne.getState().ids).toEqual({});
+    expect(abbruch.signal.aborted).toBe(true);
+    expect(hochladeAbbruch.size).toBe(0);
+    expect(useHochladen.getState().stand).toEqual({});
+  });
 });
