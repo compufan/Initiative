@@ -162,6 +162,7 @@ export function ImageBubble({ message, isMine }: MessageRendererProps) {
               );
               setOpenIndex(null);
             }
+            return gesendet;
           }}
           ablegen={async (blob, name) => {
             // Als neue Nachricht, nicht als Ersatz: Das Original bleibt im
@@ -210,6 +211,7 @@ export function ImageBubble({ message, isMine }: MessageRendererProps) {
               );
               setOpenIndex(null);
             }
+            return gesendet;
           }}
         />
       )}

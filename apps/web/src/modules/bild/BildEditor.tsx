@@ -326,7 +326,13 @@ interface BildEditorProps {
    * ein Editor ohne Ziel wäre eine Sackgasse, deshalb sagt der Knopf dann auch
    * genau das.
    */
-  onFertig?: (blob: Blob, name: string) => Promise<void> | void;
+  /*
+   * `false` heisst: Es ging nicht hinaus (die Meldung dazu hat der Aufrufer
+   * schon gezeigt). Dann bleibt der Editor mit der Bearbeitung offen, und
+   * der Entwurf bleibt liegen – sonst wäre die Arbeit an einem Sendefehler
+   * verloren.
+   */
+  onFertig?: (blob: Blob, name: string) => Promise<void | boolean> | void | boolean;
   zielName?: string;
   /**
    * Ein Seitenverhältnis, auf das der Zuschnitt sofort einrastet.
@@ -352,7 +358,11 @@ interface BildEditorProps {
    * gerechnetes Ergebnis, sondern zwei Dateien. Fehlt es, gibt es den Knopf
    * nicht; er verspräche sonst etwas, das niemand entgegennimmt.
    */
-  onRezept?: (original: Blob, rezept: Blob, name: string) => Promise<void> | void;
+  onRezept?: (
+    original: Blob,
+    rezept: Blob,
+    name: string,
+  ) => Promise<void | boolean> | void | boolean;
   /**
    * Wieviele WEITERE Bilder danebenliegen – für „auf alle übertragen“.
    *
@@ -3029,7 +3039,8 @@ export function BildEditor({
     setSpeichert(true);
     try {
       const rezept = await rezeptSchreiben(doc, bild.naturalWidth, bild.naturalHeight);
-      await onRezept(quelle, rezept, name ?? 'bild');
+      // Nicht hinausgegangen: offen bleiben, Entwurf behalten (siehe `onFertig`).
+      if ((await onRezept(quelle, rezept, name ?? 'bild')) === false) return;
       // Draussen ist draussen: Ein Entwurf zu etwas, das schon verschickt ist,
       // fragte beim nächsten Aufmachen nach einer Arbeit, die längst getan ist.
       if (kennung) await entwurfLoeschen(kennung);
@@ -3080,7 +3091,7 @@ export function BildEditor({
     try {
       const fertig = await ergebnis();
       if (!fertig) return;
-      await onFertig(fertig.blob, fertig.name);
+      if ((await onFertig(fertig.blob, fertig.name)) === false) return;
       if (kennung) await entwurfLoeschen(kennung);
       onClose();
     } catch (error) {

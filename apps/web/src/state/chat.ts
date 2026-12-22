@@ -60,6 +60,7 @@ import {
   entwurfVomServer,
   entwuerfeAbgleichen,
   entwuerfeLaden,
+  useEntwuerfe,
 } from './entwuerfe.js';
 
 /**
@@ -383,9 +384,12 @@ export const useChat = create<ChatState>((set, get) => ({
 
   async sendMessage(conversationId, draft) {
     const clientId = uuidv7();
-    // Gesendet ist der Entwurf erledigt – hier sofort, auf den anderen
-    // Geräten über den Server (er leert ihn beim Senden).
-    if (draft.type == null || draft.type === 'text') entwurfErledigt(conversationId);
+    const text = draft.type == null || draft.type === 'text';
+    // Welcher Entwurf hier abgeschickt wird – `null`: keiner. Was danach
+    // getippt wird, ist ein neuer und bleibt (siehe unten).
+    const entwurfStand = text
+      ? (useEntwuerfe.getState().entwuerfe[conversationId]?.stand ?? null)
+      : undefined;
     const entry: OutboxEntry = {
       clientId,
       conversationId,
@@ -410,8 +414,38 @@ export const useChat = create<ChatState>((set, get) => ({
         ]),
       },
     }));
-    await enqueueOutbox(entry);
-    await get().flushOutbox();
+    try {
+      await enqueueOutbox(entry);
+    } catch (error) {
+      // Nicht in der Outbox, also geht sie auch nie hinaus: Die Blase muss
+      // weg, sonst stünde sie für immer auf „wird gesendet“ – und neben der
+      // zweiten, die nach dem Fehler abgeschickt wird.
+      set((state) => ({
+        messages: {
+          ...state.messages,
+          [conversationId]: (state.messages[conversationId] ?? []).filter(
+            (message) => message.clientId !== clientId,
+          ),
+        },
+      }));
+      throw error;
+    }
+    /*
+     * Erst JETZT ist der Entwurf erledigt – hier sofort, auf den anderen
+     * Geräten über den Server (er leert ihn beim Senden).
+     *
+     * Vorher stand das vor dem Ablegen: Scheiterte es, kam der Text zwar
+     * zurück in die Zeile (`Composer`), der gespeicherte Entwurf war aber
+     * schon fort – nach einem Neuladen war die Nachricht verloren.
+     */
+    if (text) entwurfErledigt(conversationId, entwurfStand);
+    try {
+      await get().flushOutbox();
+    } catch {
+      // Sie liegt in der Outbox; der nächste Anlass sendet sie. Ein Fehler
+      // hier hiesse für den Aufrufer „nicht gesendet“ – und brächte den Text
+      // zurück in die Zeile, aus der er ein zweites Mal hinausginge.
+    }
   },
 
   async retryFailed(conversationId, clientId) {

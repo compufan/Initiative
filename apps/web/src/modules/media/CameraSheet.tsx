@@ -582,9 +582,10 @@ export function CameraSheet({ conversationId, onClose }: ComposerActionProps) {
                       draft,
                       caption,
                     );
-                    if (!aliveRef.current) return;
+                    if (!aliveRef.current) return ok;
                     setSending(false);
                     if (ok) onClose();
+                    return ok;
                   }}
                 />
               )}

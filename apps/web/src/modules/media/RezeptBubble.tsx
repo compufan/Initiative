@@ -304,6 +304,7 @@ export function RezeptBubble({ message, isMine }: MessageRendererProps) {
                 }),
               ]);
               if (gesendet) toast('Liegt im Chat.', 'success');
+              return gesendet;
             } finally {
               setSendet(false);
             }
@@ -311,7 +312,7 @@ export function RezeptBubble({ message, isMine }: MessageRendererProps) {
           onRezept={async (original, rezept, dateiname) => {
             setSendet(true);
             try {
-              await rezeptSenden(message.conversationId, original, rezept, dateiname, foto);
+              return await rezeptSenden(message.conversationId, original, rezept, dateiname, foto);
             } finally {
               setSendet(false);
             }

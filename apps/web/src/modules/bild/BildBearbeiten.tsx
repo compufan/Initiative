@@ -9,7 +9,8 @@ interface BildBearbeitenProps {
   blob: Blob;
   name?: string | null;
   /** Bekommt die bearbeitete Fassung. Das Original bleibt unangetastet. */
-  onFertig: (blob: Blob, name: string) => Promise<void> | void;
+  /** `false`: nicht gesendet – der Editor bleibt offen (siehe `BildEditor`). */
+  onFertig: (blob: Blob, name: string) => Promise<void | boolean> | void | boolean;
   /**
    * Bekommt statt dessen das unberührte Bild UND die Bearbeitung als Rezept.
    *
@@ -18,7 +19,11 @@ interface BildBearbeitenProps {
    * zu einem Bild, und eine Nachricht mit drei Bildern und einer Anweisung
    * liesse offen, zu welchem.
    */
-  alsRezept?: (original: Blob, rezept: Blob, name: string) => Promise<void> | void;
+  alsRezept?: (
+    original: Blob,
+    rezept: Blob,
+    name: string,
+  ) => Promise<void | boolean> | void | boolean;
   /** Beschriftung des Knopfes. Nur ein Symbol, wenn leer. */
   label?: string;
   /** Was auf dem Speichern-Knopf im Editor steht. */
@@ -106,13 +111,13 @@ export function BildBearbeiten({
           name={name}
           onClose={() => setzen(false)}
           onFertig={async (fertig, fertigName) => {
-            await onFertig(fertig, fertigName);
+            if ((await onFertig(fertig, fertigName)) === false) return false;
             setzen(false);
           }}
           onRezept={
             alsRezept
               ? async (original, rezept, rezeptName) => {
-                  await alsRezept(original, rezept, rezeptName);
+                  if ((await alsRezept(original, rezept, rezeptName)) === false) return false;
                   setzen(false);
                 }
               : undefined

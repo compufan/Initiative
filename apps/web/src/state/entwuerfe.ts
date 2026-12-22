@@ -102,10 +102,17 @@ export function entwurfSetzen(
   planen(conversationId, SYNC_MS);
 }
 
-/** Nach dem Senden: der Entwurf ist erledigt (der Server leert ihn auch). */
-export function entwurfErledigt(conversationId: string): void {
+/**
+ * Nach dem Senden: der Entwurf ist erledigt (der Server leert ihn auch).
+ *
+ * `stand`: der Stand des Entwurfs, der abgeschickt wurde (`null`: es gab
+ * keinen). Ist der Entwurf inzwischen ein anderer – weitergetippt, während
+ * die Nachricht abgelegt wurde –, bleibt er.
+ */
+export function entwurfErledigt(conversationId: string, stand?: number | null): void {
   const bisher = useEntwuerfe.getState().entwuerfe[conversationId];
   if (!bisher) return;
+  if (stand !== undefined && bisher.stand !== stand) return;
   entwurfSetzen(conversationId, '', null);
 }
 

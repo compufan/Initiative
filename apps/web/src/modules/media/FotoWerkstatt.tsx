@@ -12,14 +12,14 @@ interface FotoWerkstattProps {
    * Telefon – der Editor sagt das dann auch, statt einen Knopf anzubieten, der
    * nichts tut.
    */
-  ablegen?: (blob: Blob, name: string) => Promise<void>;
+  ablegen?: (blob: Blob, name: string) => Promise<void | boolean>;
   /**
    * Wohin ein REZEPT geht – das unberührte Bild und die Bearbeitung daneben.
    *
    * Getrennt von `ablegen`, weil es etwas anderes abgibt: zwei Dateien statt
    * einer. Fehlt es, gibt es den Knopf im Editor nicht.
    */
-  alsRezept?: (original: Blob, rezept: Blob, name: string) => Promise<void>;
+  alsRezept?: (original: Blob, rezept: Blob, name: string) => Promise<void | boolean>;
   /** Was auf dem Speichern-Knopf steht, z. B. „In den Chat“. */
   zielName?: string;
   /** Wird gerufen, sobald eine Werkstatt aufgeht – damit der Betrachter Platz macht. */
