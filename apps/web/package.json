@@ -23,6 +23,7 @@
     "@mediapipe/tasks-vision": "^1.0.1",
     "idb": "^8.0.1",
     "lib0": "^0.2.121",
+    "livekit-client": "^2.26.3",
     "onnxruntime-web": "^1.29.0",
     "prosemirror-commands": "^1.7.3",
     "prosemirror-inputrules": "^1.7.0",
