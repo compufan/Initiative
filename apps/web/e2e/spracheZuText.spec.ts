@@ -84,6 +84,17 @@ test('Sprachnachricht auf dem Gerät als Text', async ({ page, baseURL }) => {
     if (!u.startsWith(wurzel) && !u.startsWith(API_URL) && !/^(data|blob):/.test(u)) fremd.push(u);
     if (anfrage.method() !== 'GET') geschrieben.push(anfrage.postData() ?? '');
   });
+  if (process.env.WHISPER_E2E_LOG) {
+    page.on('console', (m) => console.log('[konsole]', m.type(), m.text().slice(0, 300)));
+    page.on('pageerror', (e) => console.log('[seitenfehler]', e.message));
+    page.on('crash', () => console.log('[absturz]'));
+    page.on('requestfailed', (a) => console.log('[fehlgeschlagen]', a.url().slice(0, 120)));
+    page.on('framenavigated', (f) => f === page.mainFrame() && console.log('[navigiert]', f.url()));
+    page.on(
+      'response',
+      (a) => a.status() >= 400 && console.log('[status]', a.status(), a.url().slice(0, 120)),
+    );
+  }
   let modellAnfragen = 0;
   page.on('request', (a) => {
     if (a.url().includes('/sprache-zu-text/datei/')) modellAnfragen++;

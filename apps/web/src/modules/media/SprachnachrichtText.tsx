@@ -16,13 +16,25 @@ import {
 } from '../../lib/spracheZuText.js';
 import { sttFaehigkeit } from '../../lib/spracheZuText/geraet.js';
 import { SttSprachWahl, sttSprachName } from './SttSprachWahl.js';
-import { mediaBytes } from './helpers.js';
+import { mediaSrc } from './helpers.js';
+import { validAccessToken } from '../../lib/api.js';
 import { surfaceClass } from './MediaFrame.js';
 import './spracheZuText.css';
 
+/**
+ * Die Bytes der Sprachnachricht – mit Medien-Keks UND Zugangstoken. Der Keks
+ * fehlt, wo App und API auf verschiedenen Stellen liegen; der Token gilt
+ * immer (die Medienroute nimmt beides).
+ */
 async function tonHolen(attachment: AttachmentDto): Promise<ArrayBuffer> {
   try {
-    return await (await mediaBytes(attachment)).arrayBuffer();
+    const token = await validAccessToken();
+    const antwort = await fetch(`${mediaSrc(attachment)}/bytes`, {
+      credentials: 'include',
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    });
+    if (!antwort.ok) throw new Error(String(antwort.status));
+    return await antwort.arrayBuffer();
   } catch {
     throw new Error('Die Sprachnachricht ließ sich nicht laden.');
   }
