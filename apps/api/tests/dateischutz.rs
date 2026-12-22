@@ -1458,6 +1458,127 @@ async fn weitergabe_sperre_haelt_ueber_termin() {
     );
 }
 
+/// Auch wer über eine Terminfindung hinzukommt, sieht das beschränkte
+/// Termin-Dokument nur, wenn ihn jemand mit Weitergaberecht aufgenommen hat:
+/// Bestätigt ein Gruppen-Admin, dem die Besitzerin das Weitergeben verboten
+/// hat, öffnet das nichts. Wen der (berechtigte) Ersteller einlädt, sieht es.
+#[tokio::test(flavor = "multi_thread")]
+async fn weitergabe_sperre_haelt_ueber_terminfindung() {
+    let Some(probe) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL fehlt – übersprungen");
+        return;
+    };
+    let n = kurz();
+    let (anna, anna_id) = probe.konto(&format!("fanna{n}")).await;
+    let (bodo, bodo_id) = probe.konto(&format!("fbodo{n}")).await;
+    let (cleo, cleo_id) = probe.konto(&format!("fcleo{n}")).await;
+    let (dora, dora_id) = probe.konto(&format!("fdora{n}")).await;
+    let (emil, emil_id) = probe.konto(&format!("femil{n}")).await;
+    // Bodo legt die Gruppe an (Admin), Cleo plant darin einen Termin.
+    let g = probe.chat(&bodo, "Gruppe", &[&anna_id, &cleo_id]).await;
+    probe.chat(&cleo, "Nebenchat", &[&dora_id, &emil_id]).await;
+    let start = chrono::Utc::now() + chrono::Duration::days(2);
+    let (status, geplant) = probe
+        .call(
+            "POST",
+            "/api/v1/calendar/planning",
+            Some(&cleo),
+            Some(json!({
+                "conversationId": g,
+                "title": "Wann?",
+                "slots": [
+                    { "startsAt": start },
+                    { "startsAt": start + chrono::Duration::days(1) }
+                ]
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{geplant}");
+    let termin = geplant["id"].as_str().unwrap().to_string();
+    let umfrage = Uuid::parse_str(geplant["pollId"].as_str().unwrap()).unwrap();
+
+    let doku = probe.hochladen(&anna, &format!("f{n}.png")).await;
+    let (status, antwort) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/calendar/events/{termin}/documents"),
+            Some(&anna),
+            Some(json!({ "attachmentId": doku })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{antwort}");
+    for (uri, body) in [
+        (
+            format!("/api/v1/media/{doku}/schutz"),
+            json!({ "weitergabe": "liste" }),
+        ),
+        (
+            format!("/api/v1/media/{doku}/schutz/personen/{bodo_id}"),
+            json!({ "weitergabeVerboten": true }),
+        ),
+    ] {
+        let (status, _) = probe.call("PUT", &uri, Some(&anna), Some(body)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+
+    // Dora hat (ausserhalb der Gruppe) für den ersten Vorschlag gestimmt.
+    let zeit: Uuid = sqlx::query_scalar(
+        "select id from poll_options where poll_id = $1 order by position asc limit 1",
+    )
+    .bind(umfrage)
+    .fetch_one(&probe.state.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into poll_votes (poll_id, option_id, user_id, value) values ($1, $2, $3, 'yes')",
+    )
+    .bind(umfrage)
+    .bind(zeit)
+    .bind(Uuid::parse_str(&dora_id).unwrap())
+    .execute(&probe.state.pool)
+    .await
+    .unwrap();
+
+    // Bodo (Admin, darf nicht weitergeben) bestätigt: Dora wird Gast.
+    let (status, bestaetigt) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/calendar/events/{termin}/confirm"),
+            Some(&bodo),
+            Some(json!({ "optionId": zeit })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{bestaetigt}");
+    let bild = format!("/api/v1/media/{doku}");
+    assert_eq!(probe.status(&cleo, &bild).await, StatusCode::OK);
+    assert_eq!(
+        probe.status(&dora, &bild).await,
+        StatusCode::NOT_FOUND,
+        "Bestätigen durch einen gesperrten Admin öffnet das Dokument nicht"
+    );
+
+    // Cleo (Ersteller, darf weitergeben) lädt Emil ein: Er sieht es.
+    let gaeste: Vec<String> = bestaetigt["attendees"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["userId"].as_str().unwrap().to_string())
+        .filter(|id| *id != cleo_id)
+        .chain([emil_id.clone()])
+        .collect();
+    let (status, antwort) = probe
+        .call(
+            "PATCH",
+            &format!("/api/v1/calendar/events/{termin}"),
+            Some(&cleo),
+            Some(json!({ "attendeeIds": gaeste })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{antwort}");
+    assert_eq!(probe.status(&emil, &bild).await, StatusCode::OK);
+    assert_eq!(probe.status(&dora, &bild).await, StatusCode::NOT_FOUND);
+}
+
 async fn recht(probe: &Probe, token: &str, sammlung: &str, person: &str, stufe: &str) {
     let (status, antwort) = probe
         .call(

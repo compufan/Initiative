@@ -2458,14 +2458,17 @@ async fn confirm_event(
             continue;
         }
         sqlx::query(
-            "insert into event_attendees (event_id, user_id, status, responded_at)
-             values ($1, $2, $3, now())
+            // Wer bestätigt, nimmt auf: Für Dateien mit Weitergabe-Sperre
+            // zählt, ob er weitergeben darf (Migration 0105).
+            "insert into event_attendees (event_id, user_id, status, responded_at, eingeladen_von)
+             values ($1, $2, $3, now(), $4)
              on conflict (event_id, user_id)
              do update set status = excluded.status, responded_at = now()",
         )
         .bind(id)
         .bind(vote.user_id)
         .bind(&vote.value)
+        .bind(user.id())
         .execute(&mut *tx)
         .await?;
     }
