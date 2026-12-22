@@ -36,6 +36,7 @@ import { AbwesendHinweis } from './AbwesendHinweis.js';
 import { FernsehSheet } from '../fernseher/FernsehSheet.js';
 import { BotsSheet } from '../bots/BotsSheet.js';
 import { AufgabenSheet } from '../aufgaben/AufgabenSheet.js';
+import { DienstplaeneEintrag } from '../dienste/DienstplaeneEintrag.js';
 import { ChatExport, MedienUebersicht } from '../media/MedienUebersicht.js';
 
 /** Was addMembersSchema erlaubt (packages/shared/src/schemas/conversation.ts). */
@@ -364,6 +365,9 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
         conversationId={conversation.id}
         onClose={() => setAufgabenOffen(false)}
       />
+
+      {/* Dienstpläne im Wechsel: wer als Nächstes dran ist, Tauschen. */}
+      <DienstplaeneEintrag conversationId={conversation.id} />
 
       <section className="stack">
         <button type="button" className="btn btn-block" onClick={() => setAufFernseher(true)}>

@@ -89,6 +89,9 @@ export type ServerEvent =
   | { type: 'aufgabe.deleted'; payload: { aufgabeId: string; conversationId: string } }
   /** Mitfahrgelegenheiten eines Termins geändert – neu laden. */
   | { type: 'fahrten.updated'; payload: { eventId: string } }
+  /** Dienstplan geändert (Dienste, Tausch, Pause) – die Apps laden nach. */
+  | { type: 'dienstplan.updated'; payload: { dienstplanId: string; conversationId: string } }
+  | { type: 'dienstplan.deleted'; payload: { dienstplanId: string; conversationId: string } }
   /**
    * Eine Ausgabe hat sich geändert.
    *

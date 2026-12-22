@@ -16,6 +16,7 @@ import anruf from './anruf/module.js';
 import dokumente from './dokumente/module.js';
 import sitzung from './sitzung/module.js';
 import aufgaben from './aufgaben/module.js';
+import dienste from './dienste/module.js';
 import type {
   AppModuleDefinition,
   ComposerAction,
@@ -47,6 +48,7 @@ export const appModules: AppModuleDefinition[] = [
   dokumente,
   sitzung,
   aufgaben,
+  dienste,
 ];
 
 export function moduleRoutes(): RouteObject[] {

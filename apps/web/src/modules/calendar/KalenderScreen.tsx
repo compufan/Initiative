@@ -160,6 +160,9 @@ export function KalenderScreen() {
           <Link to="/aufgaben" className="btn btn-sm">
             ☑️ Meine Aufgaben
           </Link>
+          <Link to="/dienste" className="btn btn-sm">
+            🔁 Meine Dienste
+          </Link>
           <button type="button" className="btn btn-sm" onClick={goToday}>
             Heute
           </button>

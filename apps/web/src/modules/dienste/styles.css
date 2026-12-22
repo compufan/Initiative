@@ -1,0 +1,96 @@
+/* Dienstpläne – schlicht, mit den gemeinsamen Bausteinen (cal-chip, btn, list). */
+.dienst-label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: var(--space-2, 0.5rem);
+}
+.dienst-hinweis {
+  font-size: 0.9em;
+}
+.dienst-personen {
+  list-style: none;
+  margin: 0 0 var(--space-2, 0.5rem);
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.dienst-person {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.dienst-person-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dienst-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-bottom: var(--space-2, 0.5rem);
+}
+.dienst-zeile {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.dienst-zeile > * {
+  flex: 1 1 8rem;
+}
+.dienst-schalter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+}
+.dienst-titel {
+  font-size: 1rem;
+  margin: 1rem 0 0.5rem;
+}
+.dienst-liste {
+  list-style: none;
+  padding: 0;
+}
+.dienst-zeile-eintrag {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.2));
+}
+.dienst-zeile-eintrag.is-mine {
+  font-weight: 600;
+}
+.dienst-wer {
+  text-align: end;
+}
+.dienst-aktionen {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.375rem;
+}
+.dienst-tausch {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.dienst-karte p {
+  margin: 0 0 0.25rem;
+}
+.dienst-eintrag {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: start;
+  gap: 0.125rem;
+}
+.dienst-eintrag-name {
+  font-weight: 600;
+}
+.dienst-fuss {
+  margin-top: 1rem;
+}
+.dienst-verlauf {
+  margin-top: 1rem;
+}
