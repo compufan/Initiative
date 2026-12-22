@@ -8,6 +8,8 @@ import {
   ablehnen,
   annehmen,
   auflegen,
+  bildschirmBeenden,
+  bildschirmTeilen,
   kameraSchalten,
   kameraWechseln,
   lautsprecherUmschalten,
@@ -17,6 +19,7 @@ import {
   useAnruf,
 } from './anruf.js';
 import { endeText } from './klingelZustand.js';
+import { ansicht, browserUmgebung, teilenMoeglich } from './bildschirm.js';
 
 /**
  * Ein Medienstrom an einem `<video>`/`<audio>` – React kennt `srcObject` nicht.
@@ -58,15 +61,24 @@ export function AnrufOberflaeche() {
   const mitglied = chat?.members.find((m) => m.userId === anruf.gegenueber) ?? null;
   const name = mitglied ? memberName(mitglied) : 'Unbekannt';
   const [jetzt, setJetzt] = useState(Date.now());
+  const [tippOffen, setTippOffen] = useState(false);
   const annehmenRef = useRef<HTMLButtonElement | null>(null);
   const auflegenRef = useRef<HTMLButtonElement | null>(null);
+  const imGespraech = anruf.phase === 'verbunden' || anruf.phase === 'verbindet';
+  const teile = anruf.bildschirm !== null;
+  const bild = ansicht({ video: anruf.video, teile, fernTeilt: anruf.fernTeilt, imGespraech });
+  // Im Sprachanruf bleibt der Ton im <audio> – auch wenn drüben ein
+  // Bildschirm dazukommt, läuft das Video stumm daneben (kein Aussetzer).
   const [entferntVideo, entferntVideoSetzen] = useStrom<HTMLVideoElement>(
-    anruf.video ? anruf.entfernt : null,
+    bild.gross ? anruf.entfernt : null,
   );
   const [entferntTon, entferntTonSetzen] = useStrom<HTMLAudioElement>(
     anruf.video ? null : anruf.entfernt,
   );
-  const [, lokalVideoSetzen] = useStrom<HTMLVideoElement>(anruf.video ? anruf.lokal : null);
+  const [, lokalVideoSetzen] = useStrom<HTMLVideoElement>(
+    bild.klein === 'bildschirm' ? anruf.bildschirm : bild.klein === 'kamera' ? anruf.lokal : null,
+  );
+  const [teilen] = useState(() => teilenMoeglich(browserUmgebung()));
 
   // Aus einer Mitteilung geöffnet: `/chats/…?anruf=<id>`.
   useEffect(() => {
@@ -123,8 +135,7 @@ export function AnrufOberflaeche() {
     anruf.phase === 'verbunden' && anruf.verbundenSeit
       ? anrufDauer((jetzt - anruf.verbundenSeit) / 1000)
       : null;
-  const imGespraech = anruf.phase === 'verbunden' || anruf.phase === 'verbindet';
-  const zeigeVideo = anruf.video && imGespraech;
+  const zeigeVideo = bild.zeigeVideo;
 
   return (
     <div
@@ -137,29 +148,40 @@ export function AnrufOberflaeche() {
         if (ereignis.key === 'Escape' && anruf.phase === 'klingelt_ein') ablehnen();
       }}
     >
-      {zeigeVideo && (
-        <>
-          <video
-            ref={entferntVideoSetzen}
-            className="anruf-fern"
-            autoPlay
-            playsInline
-            aria-label={`Video von ${name}`}
-          />
-          <video
-            ref={lokalVideoSetzen}
-            className={`anruf-eigen${anruf.frontKamera ? ' anruf-spiegel' : ''}`}
-            autoPlay
-            playsInline
-            muted
-            aria-label="Eigenes Kamerabild"
-          />
-        </>
+      {zeigeVideo && bild.gross && (
+        <video
+          ref={entferntVideoSetzen}
+          className={`anruf-fern${bild.gross === 'bildschirm' ? ' anruf-fern-bildschirm' : ''}`}
+          autoPlay
+          playsInline
+          muted={!anruf.video}
+          aria-label={bild.gross === 'bildschirm' ? `Bildschirm von ${name}` : `Video von ${name}`}
+        />
+      )}
+      {zeigeVideo && bild.klein && (
+        <video
+          ref={lokalVideoSetzen}
+          className={`anruf-eigen${
+            bild.klein === 'bildschirm'
+              ? ' anruf-eigen-bildschirm'
+              : anruf.frontKamera
+                ? ' anruf-spiegel'
+                : ''
+          }`}
+          autoPlay
+          playsInline
+          muted
+          aria-label={
+            bild.klein === 'bildschirm'
+              ? 'Vorschau: dein geteilter Bildschirm'
+              : 'Eigenes Kamerabild'
+          }
+        />
       )}
       {!anruf.video && <audio ref={entferntTonSetzen} autoPlay />}
 
       <div className="anruf-kopf">
-        {!zeigeVideo && (
+        {!bild.gross && (
           <Avatar
             name={name}
             id={anruf.gegenueber ?? 'anruf'}
@@ -181,6 +203,16 @@ export function AnrufOberflaeche() {
             </>
           )}
         </p>
+        {imGespraech && (teile || anruf.fernTeilt) && (
+          <p className="anruf-teilt" data-testid="anruf-teilt">
+            {teile ? 'Du teilst deinen Bildschirm' : `${name} teilt den Bildschirm`}
+          </p>
+        )}
+        {imGespraech && anruf.teilenHinweis && (
+          <p className="anruf-teilt" role="status">
+            {anruf.teilenHinweis}
+          </p>
+        )}
         {anruf.phase === 'verbunden' && anruf.qualitaet && (
           <p className={`anruf-qualitaet anruf-qualitaet-${anruf.qualitaet}`}>
             <span aria-hidden="true">●</span> {QUALITAET_TEXT[anruf.qualitaet]}
@@ -249,6 +281,33 @@ export function AnrufOberflaeche() {
               <span className="anruf-beschriftung">Wechseln</span>
             </button>
           )}
+          {anruf.phase === 'verbunden' &&
+            (teilen.moeglich ? (
+              <button
+                type="button"
+                className={`anruf-rund${teile ? ' anruf-an' : ''}`}
+                onClick={() => void (teile ? bildschirmBeenden() : bildschirmTeilen())}
+                aria-pressed={teile}
+                aria-label={teile ? 'Teilen beenden' : 'Bildschirm teilen'}
+                title={teile ? 'Teilen beenden' : 'Bildschirm teilen'}
+              >
+                <span aria-hidden="true">🖥️</span>
+                <span className="anruf-beschriftung">{teile ? 'Beenden' : 'Teilen'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="anruf-rund anruf-aus"
+                aria-disabled="true"
+                aria-label={`Bildschirm teilen – ${teilen.grund}`}
+                title={teilen.grund}
+                data-tipp={teilen.grund}
+                onClick={() => setTippOffen((offen) => !offen)}
+              >
+                <span aria-hidden="true">🖥️</span>
+                <span className="anruf-beschriftung">Teilen</span>
+              </button>
+            ))}
           {imGespraech && lautsprecherWaehlbar() && (
             <button
               type="button"
@@ -260,6 +319,11 @@ export function AnrufOberflaeche() {
               <span aria-hidden="true">🔊</span>
               <span className="anruf-beschriftung">Lautsprecher</span>
             </button>
+          )}
+          {tippOffen && !teilen.moeglich && (
+            <p className="anruf-teilt anruf-tipp" role="status">
+              {teilen.grund}
+            </p>
           )}
           <button
             ref={auflegenRef}

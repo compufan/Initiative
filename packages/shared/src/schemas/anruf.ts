@@ -43,7 +43,9 @@ export type AnrufClientEreignis =
   | { type: 'anruf.antwort'; payload: { anrufId: string; sdp: string } }
   | { type: 'anruf.ice'; payload: { anrufId: string; candidate: RTCIceCandidateInitLike } }
   | { type: 'anruf.ende'; payload: { anrufId: string } }
-  | { type: 'anruf.abgelehnt'; payload: { anrufId: string } };
+  | { type: 'anruf.abgelehnt'; payload: { anrufId: string } }
+  /** Bildschirm teilen an/aus – das Bild selbst läuft über WebRTC. */
+  | { type: 'anruf.bildschirm'; payload: { anrufId: string; an: boolean } };
 
 /** Server → Gerät. */
 export type AnrufServerEreignis =
@@ -71,6 +73,8 @@ export type AnrufServerEreignis =
     }
   | { type: 'anruf.abgelehnt'; payload: { anrufId: string } }
   | { type: 'anruf.besetzt'; payload: { anrufId: string } }
+  /** Das Gegenüber teilt seinen Bildschirm (an) oder hört damit auf (aus). */
+  | { type: 'anruf.bildschirm'; payload: { anrufId: string; an: boolean } }
   | {
       type: 'anruf.fehler';
       payload: { anrufId: string | null; grund: string; text: string };

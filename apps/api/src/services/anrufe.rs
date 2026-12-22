@@ -151,6 +151,7 @@ pub async fn ereignis(
         "anruf.angebot" => angebot(state, ich, verbindung, payload).await,
         "anruf.antwort" => antwort(state, ich, verbindung, payload).await,
         "anruf.ice" => ice(state, ich, payload).await,
+        "anruf.bildschirm" => bildschirm(state, ich, payload).await,
         "anruf.ende" | "anruf.abgelehnt" => {
             let Some(anruf_id) = uuid_feld(payload, "anrufId") else {
                 return Ok(());
@@ -451,6 +452,34 @@ async fn ice(state: &AppState, ich: Uuid, payload: &Value) -> AppResult<()> {
                 "anruf.ice",
                 json!({ "anrufId": anruf_id, "candidate": kandidat }),
             ),
+        )
+        .await;
+    Ok(())
+}
+
+/// Bildschirm teilen an/aus: nur ein Hinweis an das Gegenüber, damit es den
+/// Bildschirm groß und unbeschnitten zeigt. Das Bild selbst läuft direkt über
+/// WebRTC (die Video-Leitung wird ersetzt, nicht neu ausgehandelt).
+async fn bildschirm(state: &AppState, ich: Uuid, payload: &Value) -> AppResult<()> {
+    let Some(anruf_id) = uuid_feld(payload, "anrufId") else {
+        return Ok(());
+    };
+    let an = payload.get("an").and_then(Value::as_bool).unwrap_or(false);
+    let zeile = match fuer(state, anruf_id, ich).await {
+        Ok(zeile) => zeile,
+        Err(_) => return Ok(()),
+    };
+    if zeile.status != "verbunden" {
+        return Ok(());
+    }
+    let Some(ziel) = zeile.gegenueber(ich) else {
+        return Ok(());
+    };
+    state
+        .hub
+        .publish(
+            vec![ziel],
+            Event::new("anruf.bildschirm", json!({ "anrufId": anruf_id, "an": an })),
         )
         .await;
     Ok(())

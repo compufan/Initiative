@@ -173,3 +173,33 @@
     gap: var(--space-2);
   }
 }
+
+/* Bildschirm teilen: drüben ganz zeigen (nicht beschneiden), hier nicht spiegeln. */
+.anruf-fern-bildschirm {
+  object-fit: contain;
+}
+
+.anruf-eigen-bildschirm {
+  aspect-ratio: 16 / 10;
+  object-fit: contain;
+}
+
+.anruf-teilt {
+  margin: 0;
+  font-size: 0.85rem;
+  padding: 2px var(--space-2);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+
+.anruf-tipp {
+  flex-basis: 100%;
+  text-align: center;
+  border-radius: var(--radius-md, 12px);
+}
+
+.anruf-rund.anruf-aus {
+  opacity: 0.45;
+  cursor: help;
+}

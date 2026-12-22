@@ -35,6 +35,12 @@ export interface AnrufStore extends AnrufZustand {
   qualitaet: 'gut' | 'mittel' | 'schlecht' | null;
   /** Die ICE-Verbindung wackelt („getrennt“, sucht neu). */
   wackelt: boolean;
+  /** Mein geteilter Bildschirm (siehe `bildschirm.ts`), sonst `null`. */
+  bildschirm: MediaStream | null;
+  /** Das Gegenüber teilt gerade seinen Bildschirm (`anruf.bildschirm`). */
+  fernTeilt: boolean;
+  /** Warum das Teilen gerade nicht ging (kurz unter dem Status). */
+  teilenHinweis: string | null;
 }
 
 export const useAnruf = create<AnrufStore>(() => ({
@@ -47,6 +53,9 @@ export const useAnruf = create<AnrufStore>(() => ({
   lautsprecher: false,
   qualitaet: null,
   wackelt: false,
+  bildschirm: null,
+  fernTeilt: false,
+  teilenHinweis: null,
 }));
 
 const api = {
@@ -105,7 +114,13 @@ function abbauen(): void {
   zustand()
     .lokal?.getTracks()
     .forEach((spur) => spur.stop());
+  zustand()
+    .bildschirm?.getTracks()
+    .forEach((spur) => spur.stop());
   useAnruf.setState({
+    bildschirm: null,
+    fernTeilt: false,
+    teilenHinweis: null,
     lokal: null,
     entfernt: null,
     stumm: false,
@@ -170,8 +185,12 @@ async function verbindungBauen(anrufId: string): Promise<RTCPeerConnection> {
     senden({ type: 'anruf.ice', payload: { anrufId, candidate: ereignis.candidate.toJSON() } });
   };
   pc.ontrack = (ereignis) => {
-    const strom = ereignis.streams[0] ?? new MediaStream([ereignis.track]);
-    useAnruf.setState({ entfernt: strom });
+    // Alle Spuren von drüben in EINEM Strom sammeln: Die (anfangs leere)
+    // Video-Leitung des Sprachanrufs gehört zu keinem Strom und würde den Ton
+    // sonst verdrängen.
+    const bisher = zustand().entfernt?.getTracks() ?? [];
+    const spuren = [...bisher.filter((s) => s.id !== ereignis.track.id), ereignis.track];
+    useAnruf.setState({ entfernt: new MediaStream(spuren) });
   };
   pc.onconnectionstatechange = () => {
     const lage = pc.connectionState;
@@ -258,6 +277,9 @@ export async function anrufen(
     useAnruf.setState({ lokal });
     const pc = await verbindungBauen(anrufId);
     lokal.getTracks().forEach((spur) => pc.addTrack(spur, lokal));
+    // Auch im Sprachanruf eine (leere) Video-Leitung: Darüber geht später der
+    // geteilte Bildschirm, ohne neu auszuhandeln.
+    if (!video) pc.addTransceiver?.('video', { direction: 'sendrecv', streams: [lokal] });
     const angebot = await pc.createOffer();
     await pc.setLocalDescription(angebot);
     // Inzwischen aufgelegt: das Angebot NICHT mehr schicken – drüben würde es
@@ -331,6 +353,13 @@ export async function annehmen(): Promise<void> {
     const pc = await verbindungBauen(anrufId);
     await pc.setRemoteDescription({ type: 'offer', sdp: daten.angebotSdp });
     lokal.getTracks().forEach((spur) => pc.addTrack(spur, lokal));
+    // Die leere Video-Leitung des Sprachanrufs in beide Richtungen öffnen,
+    // damit auch von hier ein Bildschirm geteilt werden kann.
+    for (const leitung of pc.getTransceivers?.() ?? []) {
+      if (leitung.receiver.track?.kind !== 'video' || leitung.sender.track) continue;
+      leitung.direction = 'sendrecv';
+      leitung.sender.setStreams?.(lokal);
+    }
     const antwort = await pc.createAnswer();
     await pc.setLocalDescription(antwort);
     await gepuffertAnwenden();
@@ -400,7 +429,9 @@ export async function kameraWechseln(): Promise<void> {
     const spur = neu.getVideoTracks()[0];
     if (!spur) return;
     const sender = pc.getSenders().find((s) => s.track?.kind === 'video');
-    await sender?.replaceTrack(spur);
+    // Während geteilt wird, läuft über die Leitung der Bildschirm – die neue
+    // Kamera kommt erst beim Beenden wieder hinein.
+    if (!zustand().bildschirm) await sender?.replaceTrack(spur);
     lokal.getVideoTracks().forEach((alt) => {
       alt.stop();
       lokal.removeTrack(alt);
@@ -411,6 +442,76 @@ export async function kameraWechseln(): Promise<void> {
   } catch {
     /* Eine zweite Kamera gibt es nicht überall. */
   }
+}
+
+/** Die Video-Leitung der Verbindung (im Sprachanruf anfangs ohne Spur). */
+function videoSender(pc: RTCPeerConnection): RTCRtpSender | null {
+  const leitung = (pc.getTransceivers?.() ?? []).find(
+    (t) =>
+      (t.sender.track?.kind === 'video' || t.receiver.track?.kind === 'video') &&
+      (t.direction === 'sendrecv' || t.direction === 'sendonly'),
+  );
+  return leitung?.sender ?? pc.getSenders().find((s) => s.track?.kind === 'video') ?? null;
+}
+
+/**
+ * Den eigenen Bildschirm teilen: `getDisplayMedia` (der Browser fragt, was
+ * geteilt wird) und die Spur in die Video-Leitung setzen. Endet von selbst,
+ * wenn man im Browser auf „Freigabe beenden“ drückt.
+ */
+export async function bildschirmTeilen(): Promise<void> {
+  const { anrufId, phase, bildschirm } = zustand();
+  const pc = verbindung;
+  if (!anrufId || phase !== 'verbunden' || !pc || bildschirm) return;
+  const sender = videoSender(pc);
+  if (!sender) {
+    useAnruf.setState({
+      teilenHinweis: 'Das Gegenüber nutzt eine ältere Version – Teilen geht hier nicht.',
+    });
+    return;
+  }
+  let strom: MediaStream;
+  try {
+    strom = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+  } catch {
+    return; // abgebrochen oder nicht erlaubt – der Anruf läuft weiter
+  }
+  const spur = strom.getVideoTracks()[0];
+  if (!spur || !nochAktuell(anrufId) || verbindung !== pc || zustand().bildschirm) {
+    strom.getTracks().forEach((s) => s.stop());
+    return;
+  }
+  spur.contentHint = 'detail';
+  try {
+    await sender.replaceTrack(spur);
+  } catch {
+    strom.getTracks().forEach((s) => s.stop());
+    return;
+  }
+  spur.addEventListener('ended', () => {
+    if (zustand().bildschirm === strom) void bildschirmBeenden();
+  });
+  useAnruf.setState({ bildschirm: strom, teilenHinweis: null });
+  senden({ type: 'anruf.bildschirm', payload: { anrufId, an: true } });
+}
+
+/** Teilen beenden: wieder die Kamera (Videoanruf) bzw. nichts (Sprachanruf). */
+export async function bildschirmBeenden(): Promise<void> {
+  const { anrufId, bildschirm, lokal } = zustand();
+  if (!bildschirm) return;
+  useAnruf.setState({ bildschirm: null });
+  const pc = verbindung;
+  if (pc) {
+    const sender = videoSender(pc);
+    try {
+      await sender?.replaceTrack(lokal?.getVideoTracks()[0] ?? null);
+    } catch {
+      /* Verbindung schon zu */
+    }
+  }
+  bildschirm.getTracks().forEach((s) => s.stop());
+  if (anrufId && istBelegt(zustand()))
+    senden({ type: 'anruf.bildschirm', payload: { anrufId, an: false } });
 }
 
 /** Kann dieser Browser das Ausgabegerät wählen? */
@@ -488,6 +589,10 @@ export function verdrahten(): () => void {
       } catch {
         /* siehe gepuffertAnwenden */
       }
+    }),
+    realtime.on('anruf.bildschirm', (p) => {
+      if (zustand().anrufId !== p.anrufId || !istBelegt(zustand())) return;
+      useAnruf.setState({ fernTeilt: p.an });
     }),
     realtime.on('anruf.ende', (p) => {
       melden({ typ: 'ende', anrufId: p.anrufId, grund: p.grund });
