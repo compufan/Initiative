@@ -75,7 +75,10 @@
 		header Service-Worker-Allowed "/"
 		header X-Content-Type-Options "nosniff"
 		header Referrer-Policy "strict-origin-when-cross-origin"
-		header Permissions-Policy "camera=(self), microphone=(self), geolocation=(), interest-cohort=()"
+		# Standort teilen (auch live) braucht `geolocation` für die eigene
+		# Herkunft. Mit `geolocation=()` scheiterte jede Abfrage sofort mit
+		# „verweigert“, ohne dass der Browser je gefragt hätte.
+		header Permissions-Policy "camera=(self), microphone=(self), geolocation=(self), interest-cohort=()"
 		header X-Frame-Options "DENY"
 		header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 
