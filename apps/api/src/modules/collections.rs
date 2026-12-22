@@ -382,6 +382,12 @@ async fn update(
            color        = case when $5 then $6 else color end,
            parent_id    = case when $7 then $8 else parent_id end,
            member_level = coalesce($9, member_level),
+           -- Wer umhängt oder für den Chat öffnet, eröffnet einen Zugang –
+           -- für Dateien mit Weitergabe-Sperre zählt, wer das war
+           -- (`datei_sammlungsweg_erlaubt`, Migration 0098).
+           umgehaengt_von = case when $7 then $10 else umgehaengt_von end,
+           chatrecht_von  = case when member_level = 'none' and coalesce($9, 'none') <> 'none'
+                                 then $10 else chatrecht_von end,
            updated_at   = now()
          where id = $1 and deleted_at is null
          returning *",
@@ -395,6 +401,7 @@ async fn update(
     .bind(input.parent_id.is_some())
     .bind(input.parent_id.flatten())
     .bind(input.member_level)
+    .bind(user.id())
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| AppError::not_found("Sammlung nicht gefunden"))?;

@@ -1110,3 +1110,238 @@ async fn im_chat_zurueckziehen_laesst_die_sammlung_stehen() {
     assert_ne!(eintraege[0]["attachment"]["freigabeFehlt"], true);
     assert_eq!(probe.zahl(&dora, &s).await, 1);
 }
+
+/// Ein Mitbesitzer (Stufe „own“), dem die Besitzerin das Weitergeben
+/// verboten hat, öffnet die Datei für niemanden neu – weder durch Freigeben
+/// der Sammlung noch über einen Strohmann mit „own“, noch durch Umhängen
+/// unter einen weit geteilten Ordner, noch durch Öffnen für den Chat. Was
+/// die Besitzerin selbst freigibt, gilt.
+#[tokio::test(flavor = "multi_thread")]
+async fn weitergabe_sperre_haelt_ueber_mitbesitz() {
+    let Some(probe) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL fehlt – übersprungen");
+        return;
+    };
+    let n = kurz();
+    let (anna, _anna_id) = probe.konto(&format!("manna{n}")).await;
+    let (bodo, bodo_id) = probe.konto(&format!("mbodo{n}")).await;
+    let (cleo, cleo_id) = probe.konto(&format!("mcleo{n}")).await;
+    let (dora, dora_id) = probe.konto(&format!("mdora{n}")).await;
+    let (emil, emil_id) = probe.konto(&format!("memil{n}")).await;
+    let (fritz, fritz_id) = probe.konto(&format!("mfritz{n}")).await;
+    let (gerd, _gerd_id) = probe.konto(&format!("mgerd{n}")).await;
+    let (hans, hans_id) = probe.konto(&format!("mhans{n}")).await;
+    let (ida, ida_id) = probe.konto(&format!("mida{n}")).await;
+    let foto = probe.hochladen(&anna, &format!("m{n}.png")).await;
+    let s = probe.sammlung(&anna, "Annas Ordner").await;
+    assert_eq!(probe.ablegen(&anna, &s, &foto).await.0, StatusCode::CREATED);
+    recht(&probe, &anna, &s, &bodo_id, "own").await;
+
+    // Bodo darf nicht weitergeben.
+    for (uri, body) in [
+        (
+            format!("/api/v1/media/{foto}/schutz"),
+            json!({ "weitergabe": "liste" }),
+        ),
+        (
+            format!("/api/v1/media/{foto}/schutz/personen/{bodo_id}"),
+            json!({ "weitergabeVerboten": true }),
+        ),
+    ] {
+        let (status, _) = probe.call("PUT", &uri, Some(&anna), Some(body)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    let bild = format!("/api/v1/media/{foto}");
+    assert_eq!(probe.status(&bodo, &bild).await, StatusCode::OK);
+
+    // 1. Bodo teilt Annas Sammlung mit Cleo.
+    recht(&probe, &bodo, &s, &cleo_id, "view").await;
+    assert_eq!(
+        probe.status(&cleo, &bild).await,
+        StatusCode::NOT_FOUND,
+        "Freigabe durch den Mitbesitzer öffnet die Datei nicht"
+    );
+    assert!(probe
+        .alle_eintraege(&cleo, &s, 50)
+        .await
+        .iter()
+        .all(|e| e["attachment"]["freigabeFehlt"] == true));
+
+    // 2. Über einen Strohmann: Bodo gibt Dora „own“, Dora teilt mit Emil.
+    recht(&probe, &bodo, &s, &dora_id, "own").await;
+    recht(&probe, &dora, &s, &emil_id, "view").await;
+    assert_eq!(probe.status(&dora, &bild).await, StatusCode::NOT_FOUND);
+    assert_eq!(probe.status(&emil, &bild).await, StatusCode::NOT_FOUND);
+
+    // 3. Anna selbst gibt frei: gilt.
+    recht(&probe, &anna, &s, &fritz_id, "view").await;
+    assert_eq!(probe.status(&fritz, &bild).await, StatusCode::OK);
+
+    // 4. Umhängen: Gerd teilt seinen Ordner mit Hans und lässt Bodo darin
+    //    ändern; Bodo hängt Annas Sammlung darunter.
+    let p = probe.sammlung(&gerd, "Gerds Ordner").await;
+    recht(&probe, &gerd, &p, &hans_id, "view").await;
+    recht(&probe, &gerd, &p, &bodo_id, "edit").await;
+    let (status, antwort) = probe
+        .call(
+            "PATCH",
+            &format!("/api/v1/collections/{s}"),
+            Some(&bodo),
+            Some(json!({ "parentId": p })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{antwort}");
+    assert_eq!(
+        probe.status(&hans, &bild).await,
+        StatusCode::NOT_FOUND,
+        "Umhängen durch den Mitbesitzer öffnet die Datei nicht"
+    );
+    assert_eq!(probe.status(&fritz, &bild).await, StatusCode::OK);
+
+    // 5. Für den Chat öffnen: Annas Sammlung zum Chat mit Bodo und Ida, für
+    //    den Chat zu; Bodo (own) öffnet sie.
+    let k = probe
+        .chat(&anna, "Anna, Bodo, Ida", &[&bodo_id, &ida_id])
+        .await;
+    let (status, t) = probe
+        .call(
+            "POST",
+            "/api/v1/collections",
+            Some(&anna),
+            Some(json!({ "name": "Chatordner", "conversationId": k, "memberLevel": "none" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{t}");
+    let t = t["id"].as_str().unwrap().to_string();
+    assert_eq!(probe.ablegen(&anna, &t, &foto).await.0, StatusCode::CREATED);
+    recht(&probe, &anna, &t, &bodo_id, "own").await;
+    oeffnen(&probe, &bodo, &t, "view").await;
+    assert_eq!(
+        probe.status(&ida, &bild).await,
+        StatusCode::NOT_FOUND,
+        "Öffnen für den Chat durch den Mitbesitzer öffnet die Datei nicht"
+    );
+    oeffnen(&probe, &anna, &t, "none").await;
+    oeffnen(&probe, &anna, &t, "view").await;
+    assert_eq!(probe.status(&ida, &bild).await, StatusCode::OK);
+
+    // Aufheben: Bodos Freigaben gelten wieder.
+    for (uri, body) in [
+        (
+            format!("/api/v1/media/{foto}/schutz"),
+            json!({ "weitergabe": "alle" }),
+        ),
+        (
+            format!("/api/v1/media/{foto}/schutz/personen/{bodo_id}"),
+            json!({ "weitergabeVerboten": false }),
+        ),
+    ] {
+        probe.call("PUT", &uri, Some(&anna), Some(body)).await;
+    }
+    assert_eq!(probe.status(&cleo, &bild).await, StatusCode::OK);
+    assert_eq!(probe.status(&hans, &bild).await, StatusCode::OK);
+}
+
+/// Hat die Besitzerin die Freigabe in einem Chat zurückgezogen, öffnet ein
+/// erneutes Teilen oder Weiterleiten durch jemand anderen sie dort nicht
+/// wieder – auch nicht unter „frei“. Stellt die Besitzerin selbst neu ein,
+/// gilt das.
+#[tokio::test(flavor = "multi_thread")]
+async fn zurueckziehen_haelt_gegen_erneutes_weiterleiten() {
+    let Some(probe) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL fehlt – übersprungen");
+        return;
+    };
+    let n = kurz();
+    let (anna, _anna_id) = probe.konto(&format!("ranna{n}")).await;
+    let (bodo, bodo_id) = probe.konto(&format!("rbodo{n}")).await;
+    let (cleo, cleo_id) = probe.konto(&format!("rcleo{n}")).await;
+    probe.modus(&anna, "frei").await;
+
+    let g = probe
+        .chat(&anna, "Anna, Bodo, Cleo", &[&bodo_id, &cleo_id])
+        .await;
+    let h = probe.chat(&anna, "Anna und Bodo", &[&bodo_id]).await;
+    let foto = probe.hochladen(&anna, &format!("r{n}.png")).await;
+    probe.senden(&anna, &g, &foto).await;
+    let (status, _) = probe.teilen(&anna, &h, &foto).await;
+    assert_eq!(status, StatusCode::OK);
+    let bild = format!("/api/v1/media/{foto}");
+    assert_eq!(probe.status(&cleo, &bild).await, StatusCode::OK);
+
+    let (status, _) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/media/{foto}/entziehen"),
+            Some(&anna),
+            Some(json!({ "art": "chat", "bezug": g })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(probe.status(&cleo, &bild).await, StatusCode::NOT_FOUND);
+
+    // Bodo sieht es über den Chat mit Anna und stellt es erneut in den Chat,
+    // in dem Anna zurückgezogen hat – geteilt und weitergeleitet.
+    assert_eq!(probe.status(&bodo, &bild).await, StatusCode::OK);
+    let (status, antwort) = probe.teilen(&bodo, &g, &foto).await;
+    assert_eq!(status, StatusCode::OK, "{antwort}");
+    assert_eq!(
+        probe.status(&cleo, &bild).await,
+        StatusCode::NOT_FOUND,
+        "erneutes Teilen hebt den Rückzug nicht auf"
+    );
+    let h_nachricht: Uuid = sqlx::query_scalar(
+        "select a.message_id from attachments a join messages m on m.id = a.message_id
+          where a.wurzel_id = $1 and m.conversation_id = $2",
+    )
+    .bind(probe.wurzel(&foto).await)
+    .bind(Uuid::parse_str(&h).unwrap())
+    .fetch_one(&probe.state.pool)
+    .await
+    .unwrap();
+    let (status, antwort) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/messages/{h_nachricht}/weiterleiten"),
+            Some(&bodo),
+            Some(json!({ "conversationIds": [g] })),
+        )
+        .await;
+    assert!(status.is_success(), "{status} {antwort}");
+    assert_eq!(
+        probe.status(&cleo, &bild).await,
+        StatusCode::NOT_FOUND,
+        "erneutes Weiterleiten hebt den Rückzug nicht auf"
+    );
+    // Im Chat Anna/Bodo bleibt Bodos Weg offen.
+    assert_eq!(probe.status(&bodo, &bild).await, StatusCode::OK);
+
+    // Anna stellt es selbst neu ein: ihr neuer Entschluss gilt.
+    let (status, _) = probe.teilen(&anna, &g, &foto).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(probe.status(&cleo, &bild).await, StatusCode::OK);
+}
+
+async fn recht(probe: &Probe, token: &str, sammlung: &str, person: &str, stufe: &str) {
+    let (status, antwort) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/collections/{sammlung}/grants"),
+            Some(token),
+            Some(json!({ "userId": person, "level": stufe })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{antwort}");
+}
+
+async fn oeffnen(probe: &Probe, token: &str, sammlung: &str, stufe: &str) {
+    let (status, antwort) = probe
+        .call(
+            "PATCH",
+            &format!("/api/v1/collections/{sammlung}"),
+            Some(token),
+            Some(json!({ "memberLevel": stufe })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{antwort}");
+}
