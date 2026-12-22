@@ -1,0 +1,241 @@
+/* Sitzungen: Karte im Chat, Sitzungsseite, Beschlusssammlung. */
+
+.sitzung-karte {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(82vw, 340px);
+  max-width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  border-left: 4px solid var(--accent);
+  background: var(--bubble-theirs);
+  color: var(--bubble-theirs-text);
+  box-shadow: var(--shadow-sm);
+}
+.sitzung-karte-kopf {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.sitzung-karte-stand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  font-size: 0.9em;
+}
+.sitzung-karte-knopf {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+.sitzung-status {
+  font-weight: 600;
+}
+.sitzung-status-laufend {
+  color: var(--accent, #2563eb);
+}
+.sitzung-status-freigegeben {
+  color: var(--success, #15803d);
+}
+
+.sitzung-hinweis {
+  margin: 0 0 12px;
+}
+.sitzung-kopf {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sitzung-daten {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0;
+}
+.sitzung-daten dt {
+  color: var(--text-muted);
+}
+.sitzung-daten dd {
+  margin: 0;
+}
+.sitzung-knoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.sitzung-bereich {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sitzung-bereich h2,
+.sitzung-live h2 {
+  font-size: 1.1rem;
+  margin: 0;
+}
+.sitzung-bereich h3,
+.sitzung-live h3 {
+  font-size: 1rem;
+  margin: 8px 0 0;
+}
+.sitzung-tops {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sitzung-top {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sitzung-top.is-aktuell {
+  outline: 2px solid var(--accent, #2563eb);
+}
+.sitzung-top.is-vorschlag {
+  border-style: dashed;
+}
+.sitzung-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sitzung-notizen {
+  white-space: pre-wrap;
+  padding-left: 10px;
+  border-left: 3px solid var(--border, rgba(0, 0, 0, 0.12));
+}
+.sitzung-anhaenge {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sitzung-zusammen {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.sitzung-zusammen .input {
+  max-width: 220px;
+}
+.sitzung-abgelehnt ul {
+  margin: 6px 0 0;
+}
+.sitzung-formular {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+.sitzung-art {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.sitzung-art legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.sitzung-stimmen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+.sitzung-stimmen label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 92px;
+}
+.sitzung-ergebnis {
+  font-weight: 600;
+}
+.sitzung-ergebnis.is-angenommen {
+  color: var(--success, #15803d);
+}
+.sitzung-ergebnis.is-abgelehnt {
+  color: var(--danger, #b91c1c);
+}
+.sitzung-beschluss {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+}
+.sitzung-beschluss + .sitzung-beschluss {
+  border-top: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+}
+.sitzung-live {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 2px solid var(--accent, #2563eb);
+}
+.sitzung-jetzt {
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+.sitzung-anwesenheit,
+.sitzung-gaeste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sitzung-anwesenheit .input {
+  width: auto;
+  min-width: 140px;
+}
+.sitzung-protokolltext {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9rem;
+}
+.sitzung-protokollansicht {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sitzung-protokoll-ueberschrift {
+  display: block;
+  margin-top: 8px;
+}
+.sitzung-reiter {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.sitzung-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  margin-bottom: 12px;
+}
+.sitzung-filter label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+}
+.sitzung-eintrag {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}

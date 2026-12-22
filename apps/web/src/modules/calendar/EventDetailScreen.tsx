@@ -11,6 +11,7 @@ import { useChat } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { EventDocuments } from './EventDocuments.js';
+import { EventSitzungen } from '../sitzung/EventSitzungen.js';
 import { EventEditor } from './EventEditor.js';
 import { EventNotes } from './EventNotes.js';
 import { EventPollCard } from './EventPollCard.js';
@@ -496,6 +497,8 @@ export function EventDetailScreen() {
       />
 
       <EventDocuments eventId={event.id} canManage={isCreator} />
+
+      <EventSitzungen event={event} />
 
       <EventExpenses eventId={event.id} conversationId={event.conversationId} />
 

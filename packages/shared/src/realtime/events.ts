@@ -119,6 +119,9 @@ export type ServerEvent =
   | { type: 'geplant.updated'; payload: { conversationId: string } }
   /** Die Bots eines Chats haben sich geändert (angelegt, pausiert, abgeschaltet) – neu holen. */
   | { type: 'bots.updated'; payload: { conversationId: string } }
+  /** Eine Sitzung (Tagesordnung, Beschlüsse, Protokoll) hat sich geändert – neu holen. */
+  | { type: 'meeting.updated'; payload: { meetingId: string; conversationId: string } }
+  | { type: 'meeting.deleted'; payload: { meetingId: string; conversationId: string } }
   | { type: 'user.updated'; payload: { user: UserDto } }
   /** Payload too large for the broadcast bus – clients should refetch. */
   | {

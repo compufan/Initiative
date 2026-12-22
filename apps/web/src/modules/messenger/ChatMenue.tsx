@@ -179,6 +179,10 @@ export function ChatMenue({
               <span>WhatsApp-Chat importieren</span>
             </button>
           )}
+          <Link className="list-row" to={`/chats/${conversationId}/sitzungen`} onClick={schliessen}>
+            <span aria-hidden="true">📋</span>
+            <span>Sitzungen und Beschlüsse</span>
+          </Link>
           <Link className="list-row" to="/gespeichert" onClick={schliessen}>
             <span aria-hidden="true">⭐</span>
             <span>Gespeicherte Nachrichten</span>

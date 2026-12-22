@@ -13,6 +13,7 @@ import games from './games/module.js';
 import profile from './profile/module.js';
 import player from './player/module.js';
 import anruf from './anruf/module.js';
+import sitzung from './sitzung/module.js';
 import type {
   AppModuleDefinition,
   ComposerAction,
@@ -41,6 +42,7 @@ export const appModules: AppModuleDefinition[] = [
   profile,
   player,
   anruf,
+  sitzung,
 ];
 
 export function moduleRoutes(): RouteObject[] {
