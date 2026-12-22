@@ -101,9 +101,12 @@ export function SavePackSheet({
 
   const trimmedName = name.trim();
   const canSave = useMemo(() => {
-    if (saving) return false;
+    // Erst wenn die Pakete da sind: Sonst legte ein früher Tipp ein neues
+    // Paket an, und die gleich danach eintreffende Liste wählte ein anderes
+    // aus und warf das neue aus der Anzeige.
+    if (saving || loading) return false;
     return target === 'new' ? trimmedName.length > 0 : true;
-  }, [saving, target, trimmedName]);
+  }, [saving, loading, target, trimmedName]);
 
   async function aufsGeraet() {
     setLaedtHerunter(true);

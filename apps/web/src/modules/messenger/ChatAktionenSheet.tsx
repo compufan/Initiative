@@ -26,7 +26,7 @@ function fehlertext(fehler: unknown, ersatz: string): string {
 /** Der Chat gilt als gelesen: Lesezeichen auf die letzte Nachricht, Markierung weg. */
 export async function alsGelesen(chat: ConversationDto): Promise<void> {
   const letzte = chat.lastMessage;
-  if (letzte && !letzte.id.startsWith('local-')) {
+  if (letzte && !letzte.id.startsWith('local:')) {
     await api.conversations.markRead(chat.id, letzte.id);
   }
   const neu = await verwaltung.gruppe.aendern(chat.id, { markedUnread: false });

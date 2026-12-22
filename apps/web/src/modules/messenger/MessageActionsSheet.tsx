@@ -142,7 +142,9 @@ function Actions({
   const moderiert = !isLocal && canModerate(conversation, myId) && conversation?.type === 'group';
   // Für alle löschen: eigene binnen 48 Stunden, Admins einer Gruppe ohne Frist.
   const canDelete =
-    isLocal || moderiert || (isMine && fuerAlleLoeschenMoeglich(message.createdAt, false));
+    isLocal ||
+    (!message.deletedAt &&
+      (moderiert || (isMine && fuerAlleLoeschenMoeglich(message.createdAt, false))));
   const canCopy = Boolean(message.body?.trim());
   /*
    * Übersetzen nur, wenn es einen Weg gibt – Sprachpakete auf dem Gerät oder
