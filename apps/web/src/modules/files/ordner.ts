@@ -1,6 +1,7 @@
 import {
   allowsLevel,
   buildCollectionTree,
+  istFesteSammlung,
   LIMITS,
   type CollectionDto,
   type CollectionNode,
@@ -100,7 +101,9 @@ export function ordnerZeilen(
     ];
   }
 
-  return buildCollectionTree(collections).flatMap(baue);
+  // Chat-Sammlungen und „Meine Uploads“ sind keine Ordner, unter die etwas
+  // gelegt werden kann (der Server lehnt es ab).
+  return buildCollectionTree(collections.filter((c) => !istFesteSammlung(c))).flatMap(baue);
 }
 
 /**

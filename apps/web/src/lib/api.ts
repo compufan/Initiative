@@ -1003,6 +1003,9 @@ export const api = {
      */
     list: () => get<ListResult<CollectionDto>>('/collections'),
     byId: (id: string) => get<CollectionDto>(`/collections/${id}`),
+    /** Die Sammlung eines Chats (jeder Chat hat genau eine). */
+    vonChat: (conversationId: string) =>
+      get<{ id: string }>(`/conversations/${conversationId}/sammlung`),
     create: (body: CreateCollectionInput) => post<CollectionDto>('/collections', body),
     update: (id: string, body: UpdateCollectionInput) =>
       patch<CollectionDto>(`/collections/${id}`, body),

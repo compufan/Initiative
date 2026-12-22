@@ -298,6 +298,28 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
         <button type="button" className="btn btn-block" onClick={() => setMedienOffen(true)}>
           🖼️ Medien, Links und Dokumente
         </button>
+        {/* Dieselben Dateien als Sammlung des Chats – zum Ablegen in andere
+            Sammlungen, für den Fernseher, neben den eigenen Ordnern. */}
+        <button
+          type="button"
+          className="btn btn-block"
+          onClick={() => {
+            api.collections
+              .vonChat(conversation.id)
+              .then(({ id }) => {
+                onClose();
+                navigate(`/dateien/${id}`);
+              })
+              .catch((fehler: unknown) =>
+                toast(
+                  fehler instanceof Error ? fehler.message : 'Sammlung nicht erreichbar',
+                  'error',
+                ),
+              );
+          }}
+        >
+          📁 Als Sammlung in „Dateien“
+        </button>
         <ChatExport conversation={conversation} />
       </section>
       <MedienUebersicht

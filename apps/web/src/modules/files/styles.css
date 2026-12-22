@@ -518,3 +518,13 @@
   color: var(--text-muted);
   font-size: 0.8rem;
 }
+
+/* Überschrift über den Chat-Sammlungen auf der obersten Ebene von „Dateien“. */
+.fil-abschnitt {
+  margin: var(--space-3) 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}

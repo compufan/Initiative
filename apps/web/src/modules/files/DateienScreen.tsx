@@ -10,6 +10,7 @@ import {
   ATTACHMENT_KINDS,
   allowsLevel,
   formatBytes,
+  istFesteSammlung,
   type AttachmentDto,
   type AttachmentKind,
   type CollectionDto,
@@ -24,6 +25,7 @@ import { useNamen } from '../../state/leute.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { CollectionSheet } from './CollectionSheet.js';
+import { SammlungAblegenSheet } from './AddToCollectionSheet.js';
 import { UploadToCollectionSheet } from './UploadToCollectionSheet.js';
 import { FileViewer } from './FileViewer.js';
 import { DateiAktionen } from '../media/DateiAktionen.js';
@@ -92,6 +94,8 @@ export function DateienScreen() {
    */
   const [auswahl, setAuswahl] = useState<string[]>([]);
   const [auswahlAktionen, setAuswahlAktionen] = useState(false);
+  /** „Zu Sammlung hinzufügen“ für die Auswahl – ohne neue Bytes. */
+  const [ablegen, setAblegen] = useState(false);
 
   const aktuell = collectionId ? collections.find((entry) => entry.id === collectionId) : undefined;
   // Nicht als Selektor: `childrenOf` baut jedes Mal ein neues Feld, und zustand
@@ -104,6 +108,23 @@ export function DateienScreen() {
     [collections, collectionId],
   );
   const items = collectionId ? (alleItems[collectionId] ?? []) : [];
+  /*
+   * Chat-Sammlung und „Meine Uploads“ entstehen von selbst: kein Umbenennen,
+   * Löschen, Teilen, keine Unterordner. Ganz oben stehen sie getrennt –
+   * „Meine Uploads“ zuerst, die Chats für sich (nur die mit Dateien), damit
+   * die eigenen Ordner nicht zwischen hundert Chats verschwinden.
+   */
+  const fest = aktuell ? istFesteSammlung(aktuell) : false;
+  const istChat = aktuell?.art === 'chat';
+  const oben = collectionId
+    ? { eigene: [], normale: ordner, chats: [] }
+    : {
+        eigene: ordner.filter((c) => c.art === 'eigene'),
+        normale: ordner.filter((c) => !istFesteSammlung(c)),
+        chats: ordner.filter((c) => c.art === 'chat' && c.itemCount > 0),
+      };
+  /** Nur abgelegte Einträge lassen sich herausnehmen; Chat und Uploads folgen ihrer Quelle. */
+  const herausnehmbar = (item: CollectionItemDto) => (item.herkunft ?? 'eintrag') === 'eintrag';
   /*
    * Wie viel sich davon überhaupt auf einem Fernseher zeigen lässt.
    *
@@ -257,6 +278,12 @@ export function DateienScreen() {
     if (!collectionId) return;
     const eintrag = items.find((wert) => wert.attachment.id === anhangId);
     if (!eintrag) return;
+    if (!herausnehmbar(eintrag)) {
+      toast(
+        'Diese Datei liegt hier, weil du sie hochgeladen hast – entfernen geht dort, wo sie geteilt wurde.',
+      );
+      return;
+    }
     await api.collections.removeItem(collectionId, eintrag.id);
     await useFiles.getState().loadItems(collectionId, true);
   }
@@ -301,7 +328,7 @@ export function DateienScreen() {
           <>
             {/* Der Weg, der bisher ganz fehlte: eine Datei direkt hierher
                 legen, ohne sie vorher durch einen Chat zu schicken. */}
-            {collectionId && (
+            {collectionId && !istChat && (
               <button
                 type="button"
                 className="icon-btn"
@@ -313,15 +340,17 @@ export function DateienScreen() {
                 ⬆️
               </button>
             )}
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Neue Sammlung"
-              data-tipp="Neue Sammlung"
-              onClick={() => setNeu(true)}
-            >
-              ＋
-            </button>
+            {!fest && (
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Neue Sammlung"
+                data-tipp="Neue Sammlung"
+                onClick={() => setNeu(true)}
+              >
+                ＋
+              </button>
+            )}
           </>
         )
       }
@@ -396,7 +425,14 @@ export function DateienScreen() {
               </button>
             </>
           )}
-          {darfBesitzen && (
+          {fest && (
+            <span className="fil-hint" role="note">
+              {istChat
+                ? 'Alle im Chat haben Zugang. Du siehst die Dateien ab dem Zeitpunkt, ab dem du den Chat siehst; Bilder anderer ohne Freigabe stehen als 🔒.'
+                : 'Nur du siehst diese Sammlung. Alles, was du hochlädst, landet hier von selbst.'}
+            </span>
+          )}
+          {darfBesitzen && !fest && (
             <>
               <button type="button" className="btn btn-sm" onClick={() => setTeilen(true)}>
                 Teilen
@@ -414,7 +450,7 @@ export function DateienScreen() {
               </button>
             </>
           )}
-          {!darfBesitzen && aktuell.myLevel !== 'none' && (
+          {!darfBesitzen && !fest && aktuell.myLevel !== 'none' && (
             <button type="button" className="btn btn-sm" onClick={() => setTeilen(true)}>
               Wer hat Zugriff?
             </button>
@@ -441,12 +477,14 @@ export function DateienScreen() {
           emoji="📁"
           title={collectionId ? 'Noch nichts drin' : 'Noch keine Sammlung'}
           description={
-            collectionId
-              ? 'Lade Dateien direkt hoch – oder öffne im Chat bei einer Nachricht „⋯“ und wähle „Zur Sammlung hinzufügen“.'
-              : 'Leg eine Sammlung an. Dateien kommen dann direkt hinein oder aus einem Chat dazu.'
+            istChat
+              ? 'Sobald im Chat ein Foto, Video oder Dokument geschickt wird, liegt es auch hier.'
+              : collectionId
+                ? 'Lade Dateien direkt hoch – oder öffne im Chat bei einer Nachricht „⋯“ und wähle „Zur Sammlung hinzufügen“.'
+                : 'Leg eine Sammlung an. Dateien kommen dann direkt hinein oder aus einem Chat dazu.'
           }
           action={
-            collectionId && darfAendern ? (
+            collectionId && darfAendern && !istChat ? (
               <button type="button" className="btn btn-primary" onClick={() => setHochladen(true)}>
                 Dateien hinzufügen
               </button>
@@ -455,24 +493,22 @@ export function DateienScreen() {
         />
       ) : (
         <div className="stack">
-          {ordner.length > 0 && (
-            <ul className="list">
-              {ordner.map((eintrag) => (
-                <li key={eintrag.id}>
-                  <button
-                    type="button"
-                    className="list-row"
-                    onClick={() => navigate(`/dateien/${eintrag.id}`)}
-                  >
-                    <span aria-hidden="true">📁</span>
-                    <span className="truncate">{eintrag.name}</span>
-                    <span className="fil-meta">
-                      {eintrag.itemCount === 1 ? '1 Datei' : `${eintrag.itemCount} Dateien`}
-                    </span>
-                  </button>
-                </li>
+          {[...oben.eigene, ...oben.normale].length > 0 && (
+            <ul className="list" aria-label="Sammlungen">
+              {[...oben.eigene, ...oben.normale].map((eintrag) => (
+                <OrdnerZeile key={eintrag.id} eintrag={eintrag} />
               ))}
             </ul>
+          )}
+          {oben.chats.length > 0 && (
+            <section className="stack" aria-label="Chats">
+              <h2 className="fil-abschnitt">Chats</h2>
+              <ul className="list">
+                {oben.chats.map((eintrag) => (
+                  <OrdnerZeile key={eintrag.id} eintrag={eintrag} />
+                ))}
+              </ul>
+            </section>
           )}
 
           {collectionId && !inhaltGeladen && !fehler && <Spinner label="Inhalt wird geladen …" />}
@@ -502,6 +538,9 @@ export function DateienScreen() {
               </button>
               <button type="button" className="btn btn-sm" onClick={() => setAuswahl([])}>
                 Aufheben
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setAblegen(true)}>
+                Zu Sammlung
               </button>
               <button
                 type="button"
@@ -588,12 +627,27 @@ export function DateienScreen() {
           onConfirm={() => void loeschen()}
         />
       )}
+      {ablegen && (
+        <SammlungAblegenSheet
+          eintraege={gewaehlt
+            .filter((item) => !item.attachment.freigabeFehlt)
+            .map((item) => ({
+              anhang: item.attachment,
+              ...(item.messageId ? { messageId: item.messageId } : {}),
+            }))}
+          conversationId={aktuell?.conversationId ?? null}
+          onClose={() => {
+            setAblegen(false);
+            setAuswahl([]);
+          }}
+        />
+      )}
       {collectionId && (
         <DateiAktionen
           open={auswahlAktionen}
           onClose={() => setAuswahlAktionen(false)}
           anhaenge={gewaehlt.map((item) => item.attachment)}
-          loeschen={darfAendern ? gewaehlteEntfernen : undefined}
+          loeschen={darfAendern && gewaehlt.every(herausnehmbar) ? gewaehlteEntfernen : undefined}
           loeschText={
             gewaehlt.every((item) => item.messageId)
               ? 'Die Dateien bleiben in den Chats, aus denen sie kommen – sie sind nur nicht mehr in dieser Sammlung.'
@@ -612,7 +666,8 @@ export function DateienScreen() {
           aktionen={
             collectionId
               ? {
-                  loeschen: darfAendern ? (datei) => eintragEntfernen(datei.id) : undefined,
+                  loeschen:
+                    darfAendern && !istChat ? (datei) => eintragEntfernen(datei.id) : undefined,
                   loeschText: (datei) =>
                     items.find((item) => item.attachment.id === datei.id)?.messageId
                       ? 'Die Datei bleibt im Chat, aus dem sie kommt – sie ist nur nicht mehr in dieser Sammlung.'
@@ -652,6 +707,23 @@ export function DateienScreen() {
         />
       )}
     </Screen>
+  );
+}
+
+/** Eine Zeile in der Ordnerliste – mit dem Symbol ihrer Art. */
+function OrdnerZeile({ eintrag }: { eintrag: CollectionDto }) {
+  const navigate = useNavigate();
+  const symbol = eintrag.art === 'chat' ? '💬' : eintrag.art === 'eigene' ? '⬆️' : '📁';
+  return (
+    <li>
+      <button type="button" className="list-row" onClick={() => navigate(`/dateien/${eintrag.id}`)}>
+        <span aria-hidden="true">{symbol}</span>
+        <span className="truncate">{eintrag.name}</span>
+        <span className="fil-meta">
+          {eintrag.itemCount === 1 ? '1 Datei' : `${eintrag.itemCount} Dateien`}
+        </span>
+      </button>
+    </li>
   );
 }
 

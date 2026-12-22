@@ -179,3 +179,12 @@ describe('Gleichnamige Sammlung', () => {
     expect(gleichnamigUnter(alle, null, '   ')).toBeUndefined();
   });
 });
+
+describe('Feste Sammlungen', () => {
+  it('Chat-Sammlung und „Meine Uploads“ stehen nicht zur Wahl als Ordner', () => {
+    const chat = { ...sammlung('chat', null, 'Verein'), art: 'chat' as const };
+    const eigene = { ...sammlung('eig', null, 'Meine Uploads', 'own'), art: 'eigene' as const };
+    const zeilen = ordnerZeilen([chat, eigene, sammlung('urlaub', null, 'Urlaub')]);
+    expect(zeilen.map((z) => z.collection.id)).toEqual(['urlaub']);
+  });
+});

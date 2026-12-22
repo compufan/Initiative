@@ -50,8 +50,22 @@ export interface CollectionDto {
   myLevel: AccessLevel;
   /** Dateien direkt darin, ohne Unterordner. */
   itemCount: number;
+  /**
+   * `chat`: die Sammlung eines Chats – ihr Inhalt sind die Dateien des Chats,
+   * Zugang haben alle im Chat. `eigene`: „Meine Uploads“, nur für mich.
+   * Beide entstehen von selbst und lassen sich weder umbenennen noch löschen
+   * noch teilen. Fehlt das Feld: `normal`.
+   */
+  art?: CollectionArt;
   createdAt: string;
   updatedAt: string;
+}
+
+export type CollectionArt = 'normal' | 'chat' | 'eigene';
+
+/** Eine Sammlung, die von selbst entsteht (Chat-Sammlung, „Meine Uploads“)? */
+export function istFesteSammlung(collection: Pick<CollectionDto, 'art'>): boolean {
+  return collection.art === 'chat' || collection.art === 'eigene';
 }
 
 export interface CollectionItemDto {
@@ -74,6 +88,12 @@ export interface CollectionItemDto {
   freigegeben?: boolean;
   /** Wem das Bild gehört – nur diese Person kann den Eintrag freigeben. */
   besitzerId?: string | null;
+  /**
+   * `eintrag`: abgelegt (lässt sich herausnehmen). `chat`: im Chat geschickt –
+   * kommt und geht mit der Nachricht. `eigene`: selbst hochgeladen. Bei den
+   * beiden letzten ist `id` die Kennung des Anhangs.
+   */
+  herkunft?: 'eintrag' | 'chat' | 'eigene';
   createdAt: string;
   updatedAt: string;
 }

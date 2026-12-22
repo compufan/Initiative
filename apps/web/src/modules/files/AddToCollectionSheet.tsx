@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { allowsLevel, type AttachmentDto } from '@initiative/shared';
+import { allowsLevel, istFesteSammlung, type AttachmentDto } from '@initiative/shared';
 import { Sheet } from '../../components/Sheet.js';
 import { Spinner } from '../../components/Feedback.js';
 import { api } from '../../lib/api.js';
@@ -66,6 +66,8 @@ export function SammlungAblegenSheet({
   const moeglich = useMemo(
     () =>
       collections
+        // Chat-Sammlungen füllt der Chat, „Meine Uploads“ das Hochladen.
+        .filter((collection) => !istFesteSammlung(collection))
         .filter((collection) => allowsLevel(collection.myLevel, 'edit'))
         .sort((a, b) => {
           // Sammlungen aus genau diesem Chat zuerst – das ist fast immer die
