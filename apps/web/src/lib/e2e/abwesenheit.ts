@@ -21,9 +21,17 @@ export async function offeneAntwortenSchicken(ich: string): Promise<number> {
       continue;
     }
     for (let versuch = 0; versuch < 2; versuch += 1) {
-      const bereit = await fuerSenden(o.conversationId, versuch > 0).catch(() => null);
+      // Ein Fehler (kein Netz, auf diesem Gerät noch keine Schlüssel) heißt
+      // nicht „keine Antwort“: Dann bleibt sie offen – für den nächsten
+      // Durchgang oder ein anderes Gerät mit Schlüsseln.
+      let bereit: Awaited<ReturnType<typeof fuerSenden>>;
+      try {
+        bereit = await fuerSenden(o.conversationId, versuch > 0);
+      } catch {
+        break;
+      }
       if (!bereit) {
-        // Nicht (mehr) verschlüsselt oder kein Schlüssel: dann keine Antwort.
+        // Nicht (mehr) verschlüsselt: dann keine Antwort.
         await e2eApi.abwesenheitVerwerfen(o.id).catch(() => undefined);
         break;
       }

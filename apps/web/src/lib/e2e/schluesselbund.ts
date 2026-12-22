@@ -77,22 +77,52 @@ export async function allesLoeschen(): Promise<void> {
     /* nie geöffnet */
   }
   offen = null;
+  geraetLaeuft = null;
   await new Promise<void>((resolve) => {
     const r = indexedDB.deleteDatabase(NAME);
     r.onsuccess = r.onerror = r.onblocked = () => resolve();
   });
 }
 
-/** Der Geräteschlüssel – beim ersten Mal erzeugt, nie exportierbar. */
-async function geraet(): Promise<CryptoKey> {
-  const da = await lesen<CryptoKey>('geraet');
-  if (da) return da;
-  const neu = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
-    'encrypt',
-    'decrypt',
-  ]);
-  await schreiben('geraet', neu);
-  return neu;
+let geraetLaeuft: Promise<CryptoKey> | null = null;
+
+/**
+ * Der Geräteschlüssel – beim ersten Mal erzeugt, nie exportierbar.
+ *
+ * Gleichzeitige erste Aufrufe teilen sich EINE Erzeugung: Sonst schrieben
+ * zwei je einen eigenen Schlüssel, der zweite überschriebe den ersten, und
+ * was mit dem ersten abgelegt wurde, ließe sich nie wieder öffnen. `add`
+ * statt `put`: Hat ein anderer Tab (oder der Service Worker) schon einen
+ * angelegt, gilt seiner.
+ */
+function geraet(): Promise<CryptoKey> {
+  if (!geraetLaeuft) {
+    geraetLaeuft = (async () => {
+      const da = await lesen<CryptoKey>('geraet');
+      if (da) return da;
+      const neu = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+        'encrypt',
+        'decrypt',
+      ]);
+      try {
+        await schritt('readwrite', (s) => s.add(neu, 'geraet'));
+        return neu;
+      } catch {
+        const anderer = await lesen<CryptoKey>('geraet');
+        if (anderer) return anderer;
+        throw new Error('Geräteschlüssel ließ sich nicht ablegen');
+      }
+    })();
+    // Nur gleichzeitige Aufrufe teilen sich das Ergebnis; danach wird wieder
+    // gelesen (ein anderer Tab kann sich abgemeldet und alles gelöscht haben).
+    const laeuft = geraetLaeuft;
+    void laeuft
+      .catch(() => undefined)
+      .finally(() => {
+        if (geraetLaeuft === laeuft) geraetLaeuft = null;
+      });
+  }
+  return geraetLaeuft;
 }
 
 /** Etwas verschlüsselt mit dem Geräteschlüssel ablegen. */

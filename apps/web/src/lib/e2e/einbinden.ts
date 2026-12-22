@@ -31,6 +31,7 @@ import {
 import {
   anhangAusAblage,
   anhangOeffnen,
+  blobAdressenFreigeben,
   istVerschluesselterAnhang,
   type E2eDatei,
 } from './dateien.js';
@@ -45,6 +46,7 @@ import {
 } from './dateiTausch.js';
 import { kontoschluessel } from './konto.js';
 import { gueltigeKennung } from './krypto.js';
+import { vergessen as sammlungenVergessen } from './sammlungen.js';
 import { blindeAnfrageFuer, suchindexFuer } from './suche.js';
 import { klarSucheErlaubt } from './sucheEinstellung.js';
 
@@ -366,6 +368,23 @@ function hintergrund(): void {
   void offeneAntwortenSchicken(ich).catch(() => undefined);
 }
 
+/**
+ * Anderes Konto (oder abgemeldet, ohne dass die Seite neu lädt): Alles, was
+ * dieses Modul im Speicher hält, gehört dem vorigen – entschlüsselte Texte,
+ * Epochen- und Sammlungsschlüssel, Blob-Adressen. Die Datenbank des
+ * Schlüsselbunds leert schon das Abmelden (`clearOfflineData`).
+ */
+export function speicherVergessen(): void {
+  ergebnisse.clear();
+  absender.clear();
+  kennungen.clear();
+  klartexte.clear();
+  verschluesselteNachrichten.clear();
+  standVergessen();
+  sammlungenVergessen();
+  blobAdressenFreigeben();
+}
+
 let eingebunden = false;
 
 export function einbinden(): void {
@@ -380,6 +399,9 @@ export function einbinden(): void {
     blindeAnfrageFuer(q, useSession.getState().user?.id ?? null, conversationId).catch(() => null);
   e2eHaken.klarSucheErlaubt = klarSucheErlaubt;
   e2eHaken.teilen = teilen;
+  useSession.subscribe((jetzt, vorher) => {
+    if ((jetzt.user?.id ?? null) !== (vorher.user?.id ?? null)) speicherVergessen();
+  });
   kennungQuelle(() => useSession.getState().user?.id ?? null);
   kennungSetzen(() => useSession.getState().user?.id ?? null);
   if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test') {
