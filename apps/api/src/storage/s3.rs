@@ -68,8 +68,16 @@ impl S3Storage {
             },
             signed_url_ttl: config.signed_url_ttl,
             public_base_url: settings.public_base_url.clone(),
+            /*
+             * Keine Gesamtfrist am Client: Sie gälte auch für den Rumpf, und
+             * `read` reicht Videos von Hunderten Megabyte durch (Tresor,
+             * `/media/{id}/bytes`) – nach dreissig Sekunden riss jeder solche
+             * Strom mitten drin ab. Stattdessen Fristen für den Aufbau und je
+             * Lesevorgang; Schreibende Anfragen setzen ihre eigene Gesamtfrist.
+             */
             http: reqwest::Client::builder()
-                .timeout(Duration::from_secs(30))
+                .connect_timeout(Duration::from_secs(10))
+                .read_timeout(Duration::from_secs(30))
                 .build()
                 .map_err(|error| AppError::config(format!("HTTP-Client: {error}")))?,
         })
@@ -127,6 +135,7 @@ impl Storage for S3Storage {
         let response = self
             .http
             .put(url)
+            .timeout(Duration::from_secs(300))
             .header("content-type", mime)
             .body(body)
             .send()
@@ -172,6 +181,7 @@ impl Storage for S3Storage {
         let antwort = self
             .http
             .post(anlegen.sign(Duration::from_secs(300)))
+            .timeout(Duration::from_secs(60))
             .header("content-type", mime)
             .send()
             .await
@@ -352,7 +362,28 @@ impl Storage for S3Storage {
             .bucket
             .delete_object(Some(&self.credentials), key)
             .sign(Duration::from_secs(300));
-        let _ = self.http.delete(url).send().await;
-        Ok(())
+        /*
+         * Ein Fehler wird gemeldet, nicht verschluckt: Der Aufräumdienst trägt
+         * die Müllzeile nur bei Erfolg aus. Mit `let _ =` galt eine
+         * Zeitüberschreitung als erledigt, und das Objekt blieb für immer im
+         * Eimer (und auf der Rechnung). „Gibt es nicht" ist Erfolg.
+         */
+        let antwort = self
+            .http
+            .delete(url)
+            .timeout(Duration::from_secs(60))
+            .send()
+            .await
+            .map_err(|error| {
+                AppError::internal(format!("Löschen in S3 fehlgeschlagen: {error}"))
+            })?;
+        if antwort.status().is_success() || antwort.status() == reqwest::StatusCode::NOT_FOUND {
+            Ok(())
+        } else {
+            Err(AppError::internal(format!(
+                "Löschen in S3 fehlgeschlagen: HTTP {}",
+                antwort.status()
+            )))
+        }
     }
 }
