@@ -47,7 +47,9 @@ export default defineWebModule({
       order: 35,
       applies: (message) =>
         !message.deletedAt &&
-        message.attachments.some((anhang) => anhang.kind === 'image' || anhang.kind === 'video'),
+        message.attachments.some(
+          (anhang) => (anhang.kind === 'image' || anhang.kind === 'video') && !anhang.freigabeFehlt,
+        ),
       render: AufDenFernseher,
     },
   ],

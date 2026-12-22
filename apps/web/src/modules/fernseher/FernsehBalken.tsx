@@ -64,24 +64,46 @@ export function FernsehBalken() {
    * der Balken unten am Rand, wo sonst die Leiste wäre.
    */
   useEffect(() => {
+    const beobachter = new ResizeObserver(() => setzen());
+    let beobachtet: Element | null = null;
+    let geplant: number | null = null;
     const setzen = () => {
       const leiste = document.querySelector('.app-nav');
+      // Eine neu eingehängte Leiste ist ein neues Element – das alte zu
+      // beobachten hiesse, ihre Grössenänderungen nie mehr zu hören.
+      if (leiste !== beobachtet) {
+        if (beobachtet) beobachter.unobserve(beobachtet);
+        if (leiste) beobachter.observe(leiste);
+        beobachtet = leiste;
+      }
       const hoehe = leiste ? leiste.getBoundingClientRect().height : 0;
       document.documentElement.style.setProperty('--tv-balken-unten', `${Math.round(hoehe)}px`);
     };
+    /*
+     * Gebündelt auf einen Bildtakt.
+     *
+     * Der Körperbeobachter meldet JEDE Änderung irgendwo in der App – jede
+     * eingehende Nachricht, jede Tippanzeige. Unmittelbar gemessen hiess das
+     * je Änderung eine erzwungene Layoutberechnung mitten im Chat.
+     */
+    const spaeter = () => {
+      if (geplant !== null) return;
+      geplant = window.requestAnimationFrame(() => {
+        geplant = null;
+        setzen();
+      });
+    };
     setzen();
-    const beobachter = new ResizeObserver(setzen);
-    const leiste = document.querySelector('.app-nav');
-    if (leiste) beobachter.observe(leiste);
     // Die Leiste kann auch ganz kommen und gehen – dann greift kein
     // ResizeObserver, weil es das Element vorher nicht gab.
-    const koerper = new MutationObserver(setzen);
+    const koerper = new MutationObserver(spaeter);
     koerper.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener('resize', setzen);
+    window.addEventListener('resize', spaeter);
     return () => {
+      if (geplant !== null) window.cancelAnimationFrame(geplant);
       beobachter.disconnect();
       koerper.disconnect();
-      window.removeEventListener('resize', setzen);
+      window.removeEventListener('resize', spaeter);
       document.documentElement.style.removeProperty('--tv-balken-unten');
     };
   }, []);

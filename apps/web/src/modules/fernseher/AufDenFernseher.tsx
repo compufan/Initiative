@@ -17,7 +17,9 @@ import { FernsehSheet } from './FernsehSheet.js';
  */
 export function AufDenFernseher({ message, onClose }: MessageActionProps) {
   const anhaenge = message.attachments.filter(
-    (anhang) => anhang.kind === 'image' || anhang.kind === 'video',
+    // Ohne Freigabe nicht: Der Server wiese das Stück ab, und in der
+    // Spiegelansicht bliebe es ein leeres Bild.
+    (anhang) => (anhang.kind === 'image' || anhang.kind === 'video') && !anhang.freigabeFehlt,
   );
   const zeigbare = anhaenge.map((anhang) => anhang.id);
 

@@ -1,5 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { abspielen, castFehlerAus, castFehlertext, castMime } from './cast.js';
+
+const kartenWarten: Array<() => void> = [];
+vi.mock('../../lib/api.js', () => ({
+  api: {
+    media: {
+      fernsehticket: (id: string) =>
+        new Promise((fertig) => {
+          kartenWarten.push(() =>
+            fertig({ art: 'image', mime: 'image/jpeg', name: id, basis: '/b', karte: id }),
+          );
+        }),
+    },
+  },
+}));
+
+const { Diashow, abspielen, castFehlerAus, castFehlertext, castMime } = await import('./cast.js');
 
 describe('castFehlerAus', () => {
   /*
@@ -90,5 +105,56 @@ describe('abspielen', () => {
     await expect(
       abspielen(sitzung, { url: 'u', mime: 'video/mp4', titel: 't', bild: false }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('Diashow', () => {
+  const welt = globalThis as typeof globalThis & { chrome?: unknown; window?: unknown };
+  afterEach(() => {
+    delete welt.chrome;
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('schickt nach schnellem „Weiter" nur das neueste Bild und stellt nur eine Uhr', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', globalThis);
+    welt.chrome = {
+      cast: {
+        media: {
+          MediaInfo: class {
+            constructor(public contentId: string) {}
+          },
+          LoadRequest: class {
+            constructor(public info: { contentId: string }) {}
+          },
+          StreamType: { BUFFERED: 'BUFFERED' },
+          GenericMediaMetadata: class {},
+          PhotoMediaMetadata: class {},
+        },
+      },
+    };
+    const gezeigt: string[] = [];
+    const sitzung = {
+      loadMedia: vi.fn((anfrage: { info: { contentId: string } }) => {
+        gezeigt.push(anfrage.info.contentId);
+        return Promise.resolve(undefined);
+      }),
+      endSession: vi.fn(),
+    };
+    const schau = new Diashow(sitzung, ['a', 'b', 'c'], 5);
+    void schau.starten();
+    schau.weiter(1);
+    expect(kartenWarten).toHaveLength(2);
+    // Die ältere Karte kommt zuletzt an.
+    kartenWarten[1]!();
+    await vi.advanceTimersByTimeAsync(0);
+    kartenWarten[0]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(gezeigt).toHaveLength(1);
+    expect(gezeigt[0]).toContain('=b');
+    expect(vi.getTimerCount()).toBe(1);
+    schau.anhalten();
+    kartenWarten.length = 0;
   });
 });

@@ -626,6 +626,15 @@ export class Diashow {
   private uhr: number | null = null;
   private laufend = false;
   private stelle = 0;
+  /**
+   * Welcher Anlauf von `zeigen` gerade gilt.
+   *
+   * `zeigen` wartet zweimal aufs Netz. Tippt jemand in der Zeit „Weiter",
+   * laufen zwei Anläufe nebeneinander: Der ältere schickte sein Bild danach
+   * noch auf den Fernseher – über das neuere – und stellte eine zweite Uhr,
+   * die die Schau fortan doppelt so schnell weiterschaltete.
+   */
+  private runde = 0;
 
   constructor(
     private readonly sitzung: CastSession,
@@ -649,6 +658,7 @@ export class Diashow {
 
   anhalten(): void {
     this.laufend = false;
+    this.runde += 1;
     if (this.uhr !== null) {
       clearTimeout(this.uhr);
       this.uhr = null;
@@ -662,9 +672,12 @@ export class Diashow {
     }
     const id = this.folge[this.stelle];
     if (!id) return;
+    const runde = ++this.runde;
     try {
       const stueck = await stueckFuer(id);
+      if (runde !== this.runde) return;
       await abspielen(this.sitzung, stueck);
+      if (runde !== this.runde) return;
       this.melden?.(this.stelle, this.folge.length);
       /*
        * Ein VIDEO in der Diashow bekommt keine Uhr: Es läuft, so lange es
@@ -674,6 +687,7 @@ export class Diashow {
       if (!stueck.bild || !this.laufend) return;
       this.uhr = window.setTimeout(() => this.weiter(1), this.sekunden * 1000);
     } catch (fehler) {
+      if (runde !== this.runde) return;
       this.melden?.(this.stelle, this.folge.length, castFehlerAus(fehler));
       // Ein Bild, das nicht lädt, hält die Schau nicht an – sonst reicht eine
       // gelöschte Datei, und der Abend ist vorbei.
