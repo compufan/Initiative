@@ -770,7 +770,7 @@ async fn wer_nicht_eingeladen_ist_sieht_nichts() {
     );
     // Der Inhalt des Abos, nicht nur sein Statuscode: Ein Abo, das den Termin
     // einem Nicht-Eingeladenen zeigte, würde genau die Kennung preisgeben, mit
-    // der `event.ics` ohne Anmeldung abrufbar ist.
+    // der früher `event.ics` ohne Anmeldung abrufbar war.
     let abo_dora = probe.abo(&d).await;
     assert!(
         !abo_dora.contains(id),
@@ -2703,7 +2703,7 @@ async fn abgesagte_termine_stehen_im_abo_als_abgesagt() {
 
     let abo = probe.abo(&b).await;
     assert!(abo.contains(id) && !abo.contains("STATUS:CANCELLED"));
-    let (_, ics) = probe.text(&einzeln, None).await;
+    let (_, ics) = probe.text(&einzeln, Some(&b.token)).await;
     assert!(!ics.contains("STATUS:CANCELLED"));
 
     let (status, _) = probe
@@ -2716,7 +2716,7 @@ async fn abgesagte_termine_stehen_im_abo_als_abgesagt() {
         abo.contains(id) && abo.contains("STATUS:CANCELLED"),
         "{abo}"
     );
-    let (_, ics) = probe.text(&einzeln, None).await;
+    let (_, ics) = probe.text(&einzeln, Some(&b.token)).await;
     assert!(ics.contains("STATUS:CANCELLED"), "{ics}");
 
     // Wiederaufgenommen gilt er wieder.
@@ -3227,4 +3227,78 @@ async fn ohne_karte_im_einzelchat_gibt_es_nur_ueber_eine_gruppenkarte_eine_mitte
     assert_eq!(probe.karten(&b, &g, id).await.len(), 1);
     assert_eq!(probe.push_an(&b).len(), 1);
     assert!(probe.push_an(&c).is_empty());
+}
+
+/// `event.ics` ist kein Schlüssel mehr für jeden, der die Kennung kennt:
+/// Anmeldung oder eine unterschriebene, ablaufende Karte – und in beiden
+/// Fällen nur für Eingeladene.
+#[tokio::test(flavor = "multi_thread")]
+async fn termin_ics_nur_fuer_eingeladene() {
+    let Some(probe) = aufbauen().await else {
+        return;
+    };
+    let n = kurz();
+    let a = probe.konto(&format!("anna{n}")).await;
+    let b = probe.konto(&format!("bodo{n}")).await;
+    let d = probe.konto(&format!("dora{n}")).await;
+    probe.bekannte(&a, &[&b]).await;
+    let termin = probe
+        .termin_mit(&a, json!({ "attendeeIds": ids(&[&b]), "zustellung": {} }))
+        .await;
+    let id = termin["id"].as_str().unwrap();
+    let einzeln = format!("/api/v1/calendar/events/{id}/event.ics");
+
+    // Ohne Anmeldung: 401 – die Kennung allein reicht nicht mehr.
+    let (status, text) = probe.text(&einzeln, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{text}");
+    assert!(!text.contains("BEGIN:VCALENDAR"));
+    // Angemeldet, aber nicht eingeladen: 404.
+    let (status, _) = probe.text(&einzeln, Some(&d.token)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // Eingeladen: die Datei.
+    let (status, ics) = probe.text(&einzeln, Some(&b.token)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(ics.contains("BEGIN:VCALENDAR") && ics.contains(id), "{ics}");
+
+    // Eine Karte gibt es nur für Eingeladene.
+    let link = format!("/api/v1/calendar/events/{id}/ics-link");
+    let (status, _) = probe.call("POST", &link, Some(&d.token), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = probe.call("POST", &link, None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, karte) = probe.call("POST", &link, Some(&b.token), None).await;
+    assert_eq!(status, StatusCode::OK, "{karte}");
+    let karte = karte["token"].as_str().unwrap().to_string();
+
+    // Mit gültiger Karte ohne Anmeldung: 200.
+    let (status, ics) = probe.text(&format!("{einzeln}?k={karte}"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(ics.contains(id));
+
+    // Gefälscht: 403.
+    let mut gefaelscht = karte.clone();
+    let letztes = gefaelscht.pop().unwrap();
+    gefaelscht.push(if letztes == 'A' { 'B' } else { 'A' });
+    let (status, _) = probe.text(&format!("{einzeln}?k={gefaelscht}"), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    // Abgelaufen: 403.
+    let geheim = &probe.state.config.jwt_secret;
+    let alt = initiative_api::auth::jwt::encode(
+        &format!("{}:{id}", b.id),
+        initiative_api::auth::terminlink::TYP,
+        geheim,
+        -60,
+    );
+    let (status, _) = probe.text(&format!("{einzeln}?k={alt}"), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    // Eine Karte für einen anderen Termin schliesst diesen nicht auf.
+    let fremd = initiative_api::auth::terminlink::ausstellen(b.uuid(), Uuid::now_v7(), geheim);
+    let (status, _) = probe.text(&format!("{einzeln}?k={fremd}"), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Ausgeladen: Die alte Karte bringt nichts mehr (404 wie überall).
+    let (status, antwort) = probe.aendern(&a, id, json!({ "attendeeIds": [] })).await;
+    assert_eq!(status, StatusCode::OK, "{antwort}");
+    let (status, _) = probe.text(&format!("{einzeln}?k={karte}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

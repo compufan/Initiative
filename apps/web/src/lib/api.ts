@@ -1087,7 +1087,15 @@ export const api = {
     byId: (id: string) => get<CalendarEventDto>(`/calendar/events/${id}`),
     icsUrl: (calendarToken: string) =>
       `${API_BASE}${API_PREFIX}/calendar/${calendarToken}/feed.ics`,
-    eventIcsUrl: (id: string) => `${API_BASE}${API_PREFIX}/calendar/events/${id}/event.ics`,
+    /**
+     * Die `.ics`-Datei eines Termins. Ohne `token` nur mit Anmeldekopf; mit der
+     * Karte aus `eventIcsLink` (sieben Tage gültig) auch ohne.
+     */
+    eventIcsUrl: (id: string, token?: string) =>
+      `${API_BASE}${API_PREFIX}/calendar/events/${id}/event.ics` +
+      (token ? `?k=${encodeURIComponent(token)}` : ''),
+    eventIcsLink: (id: string) =>
+      post<{ token: string; expiresAt: string }>(`/calendar/events/${id}/ics-link`),
 
     /** Ein Termin, dessen Zeitpunkt noch abgestimmt wird. */
     plan: (body: CreatePlanningInput) => post<CalendarEventDto>('/calendar/planning', body),

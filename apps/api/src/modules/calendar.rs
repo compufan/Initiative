@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::auth::AuthUser;
+use crate::auth::{terminlink, AuthUser};
 use crate::constants::{
     EVENT_CLIENT_ID_MAX, EVENT_DESCRIPTION_MAX, EVENT_LOCATION_MAX, EVENT_TITLE_MAX,
     POLL_OPTIONS_MAX, RSVP_STATUSES,
@@ -35,7 +35,8 @@ use crate::services::conversations::{assert_membership, neue_chats_melden};
 use crate::services::einladen::{self, Einladungswunsch, Geaendert, Wunsch};
 use crate::services::erinnern::{self, Erinnern};
 use crate::services::events::{
-    assert_attendee, may_edit_note, require_note, to_note_dto, CHECK_SCOPES, NOTE_SCOPES,
+    assert_attendee, may_edit_note, require_note, to_note_dto, to_note_dtos, CHECK_SCOPES,
+    NOTE_SCOPES,
 };
 use crate::services::notify::{
     benachrichtige_einladung, benachrichtige_termin, Aenderung, TerminAnlass,
@@ -74,6 +75,7 @@ pub fn router() -> Router<AppState> {
         )
         .route("/calendar/events/{id}/occurrences", get(occurrences))
         .route("/calendar/events/{id}/event.ics", get(event_ics))
+        .route("/calendar/events/{id}/ics-link", post(ics_link))
         .route("/calendar/{token}/feed.ics", get(feed_ics))
         // Termin, dessen Zeitpunkt noch abgestimmt wird.
         .route("/calendar/planning", post(create_planning))
@@ -1228,9 +1230,40 @@ fn ics_response(body: String, filename: &str, inline: bool) -> Response {
         .into_response()
 }
 
-/// Single event download ("zum Kalender hinzufügen"). The event id acts as a
-/// capability, because calendar apps cannot send an Authorization header.
-async fn event_ics(State(state): State<AppState>, Path(id): Path<Uuid>) -> AppResult<Response> {
+#[derive(Debug, Deserialize)]
+struct IcsQuery {
+    /// Die unterschriebene Karte aus [`ics_link`], siehe `auth::terminlink`.
+    k: Option<String>,
+}
+
+/// Single event download ("zum Kalender hinzufügen").
+///
+/// Die Termin-Kennung allein ist KEIN Schlüssel mehr: Es braucht entweder eine
+/// Anmeldung oder eine unterschriebene, ablaufende Karte (`?k=`) aus
+/// [`ics_link`] – für Geräte und Programme, die keinen `Authorization`-Kopf
+/// mitschicken. In beiden Fällen wird nach der HEUTIGEN Lage gefragt, ob die
+/// Person den Termin sehen darf (404 sonst, wie überall).
+///
+/// * ohne Anmeldung und ohne Karte → 401
+/// * Karte gefälscht, abgelaufen oder für einen anderen Termin → 403
+async fn event_ics(
+    State(state): State<AppState>,
+    angemeldet: Result<AuthUser, AppError>,
+    Path(id): Path<Uuid>,
+    Query(query): Query<IcsQuery>,
+) -> AppResult<Response> {
+    let user_id = match query.k.as_deref().filter(|k| !k.is_empty()) {
+        Some(karte) => {
+            terminlink::inhaber(karte, id, &state.config.jwt_secret).ok_or_else(|| {
+                AppError::forbidden(
+                    "Der Link ist abgelaufen oder ungültig. Öffne den Termin in der App.",
+                )
+            })?
+        }
+        None => angemeldet?.id(),
+    };
+    let row = require_event(&state, id).await?;
+    assert_visible(&state, &row, user_id).await?;
     let event = load_event_dto(&state, id).await?;
     let domain = domain_of(&state.config.public_app_url);
     let body = build_calendar(
@@ -1243,6 +1276,24 @@ async fn event_ics(State(state): State<AppState>, Path(id): Path<Uuid>) -> AppRe
         },
     );
     Ok(ics_response(body, "termin.ics", false))
+}
+
+/// Stellt eine unterschriebene Adresse für [`event_ics`] aus (sieben Tage).
+///
+/// Die App holt sie beim Tippen auf „ICS-Datei laden“ und öffnet sie dann –
+/// so kann auch Safari die Datei ohne Anmeldekopf an den Kalender weitergeben.
+async fn ics_link(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<serde_json::Value>> {
+    let row = require_event(&state, id).await?;
+    assert_visible(&state, &row, user.id()).await?;
+    let karte = terminlink::ausstellen(user.id(), id, &state.config.jwt_secret);
+    Ok(Json(json!({
+        "token": karte,
+        "expiresAt": Utc::now() + Duration::seconds(terminlink::DAUER_S),
+    })))
 }
 
 /// Personal calendar feed, authenticated by an unguessable token.
@@ -1455,10 +1506,8 @@ async fn notes(
     .fetch_all(&state.pool)
     .await?;
 
-    let mut items = Vec::with_capacity(rows.len());
-    for row in rows {
-        items.push(to_note_dto(&state.pool, &event, row, user.id()).await?);
-    }
+    // Alle Notizen mit einer festen Zahl an Abfragen, nicht gut zehn je Notiz.
+    let items = to_note_dtos(&state.pool, &event, rows, user.id()).await?;
     Ok(Json(ListResult::new(items)))
 }
 

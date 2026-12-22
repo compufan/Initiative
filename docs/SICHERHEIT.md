@@ -172,17 +172,20 @@ ist, darf sich selbst austragen; andere ausladen darf nur der Ersteller.
 Die Karte im Chat zeigt jedem Betrachter seinen **eigenen** Zustand. Wer nicht
 eingeladen ist (später beigetreten, nicht ausgewählt, ausgeladen), sieht nur
 „Termin nicht verfügbar“ – in der Nachrichtenliste wie im Rundruf fehlen `event`
-**und** `metadata.eventId`. Die Kennung ist mehr als ein Verweis: Mit ihr
-liefert `event.ics` den ganzen Termin, und zwar ohne Anmeldung. Darum legt der
+**und** `metadata.eventId`. Die Kennung ist trotzdem kein Schlüssel mehr (siehe
+unten), aber auch nichts, was Nicht-Eingeladene brauchen. Darum legt der
 Server Termin-Karten selbst an; über `POST /conversations/{id}/messages` lassen
 sie sich nicht mehr erzeugen, und der Expander prüft den Betrachter.
 
 Was offen bleibt, und warum:
 
-- `event.ics` ist weiterhin „Kennung als Berechtigung“ (Kalender-Apps können
-  keinen `Authorization`-Kopf senden). Die Kennung gelangt jetzt nur noch an
-  Eingeladene; wer sie einmal kannte, liest den Termin weiter. Ein signierter,
-  ablaufender Link wäre die Härtung – ein eigenes Vorhaben.
+- `event.ics` verlangt eine Anmeldung oder eine unterschriebene Karte
+  (`?k=`, `auth::terminlink`, sieben Tage, gebunden an Person und Termin). Die
+  App holt die Karte über `POST /calendar/events/{id}/ics-link`. Auch mit
+  Karte wird beim Abholen geprüft, ob die Person HEUTE noch eingeladen ist –
+  wer ausgeladen ist, bekommt `404`. Das Kalender-Abo behält sein eigenes
+  Token. Das Caddy-Protokoll schwärzt Abfragen (`?k=`, `?tv=`, `?token=`) und
+  Token-Pfade (Abo, Einladungslinks), siehe `deploy/vps/Caddyfile`.
 - Die Teilnehmerliste mit allen Antworten sehen alle Eingeladenen. Wer über
   Einzelchats Fremde einlädt, macht ihnen gegenseitig Namen und Antworten
   sichtbar; der Editor sagt das vor dem Senden.

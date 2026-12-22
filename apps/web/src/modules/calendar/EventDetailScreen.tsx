@@ -83,6 +83,7 @@ export function EventDetailScreen() {
 
   const [einladenAuswahl, setEinladenAuswahl] = useState<Auswahl>(LEERE_AUSWAHL);
   const [laedtEin, setLaedtEin] = useState(false);
+  const [icsLaedt, setIcsLaedt] = useState(false);
   /**
    * Was der Server zuletzt über die Zustellung gesagt hat (Einladen, Ausladen).
    * Das Hinweisfeld „Einladungen nicht zugestellt“ richtet sich danach, statt bis
@@ -271,7 +272,24 @@ export function EventDetailScreen() {
   const repeat = recurrenceHint(event.rrule);
   const isCreator = event.createdBy === myId;
   const chatLabel = conversationLabel(conversation, myId);
-  const icsUrl = absoluteUrl(api.calendar.eventIcsUrl(event.id));
+  /*
+   * Die `.ics`-Datei braucht eine Anmeldung. Ein einfacher Link schickt aber
+   * keinen Anmeldekopf mit – also holt die App zuerst eine unterschriebene,
+   * ablaufende Adresse und öffnet dann diese. So kann Safari die Datei auch
+   * direkt an den Kalender weiterreichen.
+   */
+  const icsLaden = async () => {
+    if (icsLaedt) return;
+    setIcsLaedt(true);
+    try {
+      const { token } = await api.calendar.eventIcsLink(event.id);
+      window.location.assign(absoluteUrl(api.calendar.eventIcsUrl(event.id, token)));
+    } catch {
+      toast('Die Kalenderdatei konnte nicht geladen werden.', 'error');
+    } finally {
+      setIcsLaedt(false);
+    }
+  };
   const googleUrl = googleCalendarUrl({
     id: event.id,
     title: event.title,
@@ -485,9 +503,14 @@ export function EventDetailScreen() {
 
       <section className="card cal-block" aria-label="Zum Kalender hinzufügen">
         <h2 className="cal-block-title">Zum Kalender hinzufügen</h2>
-        <a className="btn btn-block" href={icsUrl} download="termin.ics">
+        <button
+          type="button"
+          className="btn btn-block"
+          disabled={icsLaedt}
+          onClick={() => void icsLaden()}
+        >
           📥 ICS-Datei laden (iPhone, Outlook)
-        </a>
+        </button>
         <a className="btn btn-block" href={googleUrl} target="_blank" rel="noreferrer noopener">
           🗓️ In Google Kalender öffnen
         </a>

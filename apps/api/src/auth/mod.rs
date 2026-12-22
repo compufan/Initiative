@@ -3,6 +3,7 @@ pub mod fernsehticket;
 pub mod jwt;
 pub mod medienkeks;
 pub mod password;
+pub mod terminlink;
 
 use axum::extract::{FromRef, FromRequestParts, OptionalFromRequestParts};
 use axum::http::request::Parts;
