@@ -22,6 +22,7 @@ pub mod fernsehen;
 pub mod games;
 pub mod gifs;
 pub mod media;
+pub mod meetings;
 pub mod messages;
 pub mod orte;
 pub mod passkeys;
@@ -76,6 +77,7 @@ pub fn router() -> Router<AppState> {
         .merge(calendar::router())
         .merge(expenses::router())
         .merge(polls::router())
+        .merge(meetings::router())
         .merge(games::router())
         .merge(push::router())
         // Das Einmal-Ticket für die Echtzeit-Leitung; die Leitung selbst
