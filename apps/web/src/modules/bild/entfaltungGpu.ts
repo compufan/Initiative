@@ -449,7 +449,43 @@ export class EntfaltungFehler extends Error {
  * das stünde die Oberfläche für Sekunden – und ein Fortschrittsbalken, der
  * sich nicht bewegen kann, ist schlimmer als keiner.
  */
-export async function entfaltenAufGpu(
+/** Der gerade laufende Auftrag – oder `null`. */
+let laufend: Promise<unknown> | null = null;
+
+/*
+ * Immer nur EIN Auftrag zugleich.
+ *
+ * Alle Aufträge teilen sich einen Kontext, und einer wartet zwischen den
+ * Durchgängen auf den nächsten Bildwechsel. In dieser Lücke lief sonst ein
+ * zweiter – die Vorschau im Entfaltungsfeld, deren Regler beim Anwenden nicht
+ * gesperrt sind: Er setzte die Grösse der Zeichenfläche um, bog den
+ * Eckpunkt-Puffer auf seinen eigenen und löschte ihn am Ende. Der erste
+ * zeichnete danach mit einem gelöschten Puffer ins Leere und las aus einer
+ * Fläche der falschen Grösse – heraus kam ein schwarzes Bild.
+ *
+ * Ohne Wartenden beginnt der Auftrag sofort, im selben Aufruf: Der Kontext
+ * wird also genau dann geprüft, wenn gerufen wird.
+ */
+export function entfaltenAufGpu(
+  auftrag: EntfaltungAuftrag,
+  melden?: (anteil: number) => void,
+): Promise<ImageData> {
+  const vorher = laufend;
+  const lauf = vorher
+    ? vorher.then(() => entfaltenJetzt(auftrag, melden))
+    : entfaltenJetzt(auftrag, melden);
+  const ende = lauf.then(
+    () => undefined,
+    () => undefined,
+  );
+  laufend = ende;
+  void ende.then(() => {
+    if (laufend === ende) laufend = null;
+  });
+  return lauf;
+}
+
+async function entfaltenJetzt(
   auftrag: EntfaltungAuftrag,
   melden?: (anteil: number) => void,
 ): Promise<ImageData> {

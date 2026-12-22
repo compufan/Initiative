@@ -133,6 +133,33 @@ describe('entfaltenAufGpu – Programme und Aufräumen', () => {
     expect(lebend.puffer.size).toBe(0);
   });
 
+  it('lässt zwei Aufträge nicht ineinanderlaufen – der zweite wartet auf den ersten', async () => {
+    const { lebend } = attrappe();
+    let hoechstens = 0;
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => {
+      hoechstens = Math.max(hoechstens, lebend.puffer.size);
+      f();
+    });
+    const [a, b] = await Promise.all([entfaltenAufGpu(auftrag()), entfaltenAufGpu(auftrag())]);
+    expect(a.width).toBe(4);
+    expect(b.width).toBe(4);
+    // Vorher lagen zwei Eckpunkt-Puffer zugleich im Kontext, und der erste
+    // Lauf zeichnete nach dem Ende des zweiten mit einem gelöschten.
+    expect(hoechstens).toBe(1);
+    expect(lebend.puffer.size).toBe(0);
+  });
+
+  it('läuft nach einem gescheiterten Auftrag weiter', async () => {
+    attrappe();
+    const kaputt = entfaltenAufGpu({
+      ...auftrag(),
+      kern: { ...kern, breite: 999, werte: new Float32Array(999).fill(0.001) },
+    });
+    const gut = entfaltenAufGpu(auftrag());
+    await expect(kaputt).rejects.toBeInstanceOf(EntfaltungFehler);
+    await expect(gut).resolves.toBeDefined();
+  });
+
   it('meldet einen verlorenen Kontext, statt schwarz zu liefern, und baut danach neu', async () => {
     const { gebaut, zustand } = attrappe();
     vi.stubGlobal('requestAnimationFrame', (f: () => void) => {
