@@ -23,6 +23,7 @@ pub mod dokumente;
 pub mod email;
 pub mod expenses;
 pub mod fahrten;
+pub mod fehlermeldungen;
 pub mod fernsehen;
 pub mod games;
 pub mod gifs;
@@ -69,6 +70,7 @@ pub fn router() -> Router<AppState> {
         .merge(abwesenheit::router())
         .merge(bots::router())
         .merge(sperren::router())
+        .merge(fehlermeldungen::router())
         .merge(sitzungen::router())
         .merge(messages::router())
         .merge(whatsapp_import::router())

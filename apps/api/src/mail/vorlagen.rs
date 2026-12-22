@@ -88,6 +88,7 @@ pub const ALLE: &[&str] = &[
     "beitrag_offen",
     "kasse_wochenbericht",
     "verwaltung_meldung",
+    "verwaltung_fehlermeldung",
     "verwaltung_beitritt",
     "betrieb_platte",
     "betrieb_sicherung",
@@ -315,6 +316,16 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             ],
             Some("Zur Verwaltung"),
             "Den Inhalt der Meldung schicken wir bewusst nicht per Mail.",
+            Abschaltbar,
+        ),
+        "verwaltung_fehlermeldung" => v(
+            "Neue Fehlermeldung in Initiative",
+            &[
+                "Hallo {{name}},",
+                "jemand hat über „Fehler melden“ in der App ein Problem gemeldet. Beschreibung, Gerätedaten und ein mögliches Bildschirmfoto findest du in der Verwaltung unter „Fehlermeldungen“.",
+            ],
+            Some("Zur Verwaltung"),
+            "Den Inhalt der Meldung schicken wir bewusst nicht per Mail. Kommen viele Meldungen auf einmal, schreiben wir seltener – die Meldungen selbst stehen alle in der Verwaltung.",
             Abschaltbar,
         ),
         "verwaltung_beitritt" => v(
