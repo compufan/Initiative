@@ -23,6 +23,7 @@ pub mod polls;
 pub mod pressen_statistik;
 pub mod privatsphaere;
 pub mod rueckholen;
+pub mod sammlungsinhalt;
 pub mod stickers;
 pub mod termin_mail;
 pub mod uebersicht;
