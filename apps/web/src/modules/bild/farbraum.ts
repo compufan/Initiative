@@ -88,7 +88,11 @@ export function arbeitsraum(): Farbraum {
     const gl = document.createElement('canvas').getContext('webgl2');
     // Ohne Grafikeinheit ist die Frage nach ihrem Puffer gegenstandslos –
     // dann entscheidet die Leinwand allein.
-    if (gl && !('drawingBufferColorSpace' in gl && 'unpackColorSpace' in gl)) return gemerkt;
+    const kannRaum = !gl || ('drawingBufferColorSpace' in gl && 'unpackColorSpace' in gl);
+    // Den Probekontext sofort zurückgeben: Ein Browser hält nur eine Handvoll
+    // WebGL-Kontexte und verdrängt bei Bedarf einen davon.
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    if (!kannRaum) return gemerkt;
 
     gemerkt = 'display-p3';
   } catch {
