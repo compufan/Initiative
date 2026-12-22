@@ -725,6 +725,7 @@ async fn aendern(
         ),
         _ => None,
     };
+    let mut tx = state.pool.begin().await?;
     sqlx::query(
         "update meetings set
             titel = coalesce($2, titel),
@@ -757,8 +758,29 @@ async fn aendern(
     .bind(aktueller.is_some())
     .bind(aktueller.flatten())
     .bind(&gaeste)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
+    // Eine andere Mehrheit gilt auch für schon gezählte Beschlüsse – sonst
+    // stünde „angenommen“ neben Zahlen, die nach der neuen Regel nicht reichen.
+    // Beschlüsse ohne Zahlen („einstimmig per Zuruf“) bleiben, wie sie sind.
+    if let Some(mehrheit) = e.mehrheit.as_deref().filter(|mh| *mh != m.mehrheit) {
+        let gezaehlt: Vec<(Uuid, i32, i32, i32)> = sqlx::query_as(
+            "select id, coalesce(ja, 0), coalesce(nein, 0), coalesce(enthaltung, 0)
+               from meeting_beschluesse
+              where meeting_id = $1 and (ja is not null or nein is not null or enthaltung is not null)",
+        )
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await?;
+        for (b, ja, nein, enthaltung) in gezaehlt {
+            sqlx::query("update meeting_beschluesse set ergebnis = $2 where id = $1")
+                .bind(b)
+                .bind(ergebnis(mehrheit, ja, nein, enthaltung))
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
+    tx.commit().await?;
     neu_und_melden(&state, id, ich).await
 }
 
@@ -1650,8 +1672,7 @@ async fn protokoll_speichern(
         .length("text", e.text.trim(), 1, PROTOKOLL_MAX)
         .finish()?;
     sqlx::query(
-        "update meetings set protokoll_text = $2, protokoll_fassung = protokoll_fassung + 1,
-                status = 'beendet'
+        "update meetings set protokoll_text = $2, protokoll_fassung = protokoll_fassung + 1
           where id = $1 and status <> 'freigegeben'",
     )
     .bind(id)

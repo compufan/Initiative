@@ -465,14 +465,22 @@ async fn sitzung_von_der_tagesordnung_bis_zur_freigabe() {
         .await;
     assert_eq!(beschluss(&m2, "Per Zuruf")["ja"], Value::Null);
     assert_eq!(beschluss(&m2, "Per Zuruf")["ergebnis"], "angenommen");
-    // Absolute Mehrheit: Enthaltungen zählen mit – Zahlen ändern rechnet neu.
-    p.ok(
-        "PATCH",
-        &format!("/meetings/{id}"),
-        &leitung,
-        Some(json!({ "mehrheit": "absolut" })),
-    )
-    .await;
+    // Absolute Mehrheit: Enthaltungen zählen mit – auch schon gezählte
+    // Beschlüsse werden neu bewertet, die ohne Zahlen bleiben.
+    let neu = p
+        .ok(
+            "PATCH",
+            &format!("/meetings/{id}"),
+            &leitung,
+            Some(json!({ "mehrheit": "absolut" })),
+        )
+        .await;
+    assert_eq!(
+        beschluss(&neu, "Viele Enthaltungen")["ergebnis"],
+        "abgelehnt"
+    );
+    assert_eq!(beschluss(&neu, "Gleichstand")["ergebnis"], "abgelehnt");
+    assert_eq!(beschluss(&neu, "Per Zuruf")["ergebnis"], "angenommen");
     let enth = beschluss(&m, "Viele Enthaltungen")["id"]
         .as_str()
         .unwrap()
@@ -617,8 +625,19 @@ async fn sitzung_von_der_tagesordnung_bis_zur_freigabe() {
             Some(json!({ "text": "# Protokoll\n## TOP 1: Begrüßung\nAlle da." })),
         )
         .await;
-    assert_eq!(m["status"], "beendet");
+    // Speichern beendet die Sitzung nicht – das tut nur „Sitzung beenden“.
+    assert_eq!(m["status"], "laufend");
+    assert_eq!(m["rechte"]["vorschlagen"], true);
     assert_eq!(m["protokollFassung"], 1);
+    let m = p
+        .ok(
+            "PATCH",
+            &format!("/meetings/{id}"),
+            &leitung,
+            Some(json!({ "status": "beendet" })),
+        )
+        .await;
+    assert_eq!(m["status"], "beendet");
     let (status, _) = p
         .call(
             "POST",
