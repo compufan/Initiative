@@ -337,7 +337,7 @@ async fn liste(
         Some("alt") => treffer.sort_by_key(|(_, d)| d.updated_at),
         Some("titel") => treffer.sort_by_key(|(_, d)| d.titel.to_lowercase()),
         Some("neu") => {}
-        _ if !begriffe.is_empty() => treffer.sort_by(|a, b| b.0.cmp(&a.0)),
+        _ if !begriffe.is_empty() => treffer.sort_by_key(|t| std::cmp::Reverse(t.0)),
         _ => {}
     }
     Ok(Json(ListResult::new(

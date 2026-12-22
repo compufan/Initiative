@@ -382,6 +382,8 @@ export async function writeMeta(key: string, value: unknown): Promise<void> {
 export async function clearOfflineData(): Promise<void> {
   nurImSpeicher.clear();
   fluechtig.clear();
+  // Gemeinsame Dokumente liegen in einer eigenen kleinen Datenbank.
+  void import('../modules/dokumente/ablage.js').then((m) => m.alleLokalVergessen());
   await safe(async () => {
     const db = await getDb();
     // Eine Transaktion über alle Speicher: Scheitert eines, bleibt nicht die

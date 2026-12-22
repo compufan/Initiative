@@ -38,6 +38,7 @@ import { FreigabeFehltKachel } from '../media/FreigabeFehlt.js';
 import { useLongPress } from '../messenger/useLongPress.js';
 import { pfadZu, useFiles } from './state.js';
 import { MAX_KANTE } from '../bild/kennwerte.js';
+import { DokumenteListe } from '../dokumente/DokumenteListe.js';
 
 const ART_TEXT: Record<AttachmentKind, string> = {
   image: 'Bilder',
@@ -464,6 +465,10 @@ export function DateienScreen() {
         `error`, nicht `status`. Sichtbar war das als Ladeanzeige, die sich
         endlos dreht und nie sagt, was los ist.
       */}
+      {/* Gemeinsam bearbeitete Dokumente dieser Sammlung (bzw. dieses Chats). */}
+      {aktuell && aktuell.myLevel !== 'none' && (
+        <DokumenteListe collectionId={aktuell.id} darfAnlegen={istChat || darfAendern} />
+      )}
       {fehler && (
         <p className="fil-hint fil-hint-warn" role="status">
           {fehler}

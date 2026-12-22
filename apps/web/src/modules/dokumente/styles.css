@@ -1,0 +1,254 @@
+/* Gemeinsam bearbeitete Dokumente */
+
+.dok-karte {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: min(320px, 78vw);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.dok-karte.is-mine {
+  background: var(--accent-soft);
+}
+.dok-karte.is-weg {
+  cursor: default;
+}
+.dok-karte:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dok-karte-symbol {
+  font-size: 1.6rem;
+}
+.dok-karte-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.dok-karte-text .muted {
+  font-size: 0.8rem;
+}
+.dok-karte-pfeil {
+  font-size: 1.4rem;
+  color: var(--text-muted);
+}
+
+.dok-status {
+  font-size: 0.78rem;
+}
+.dok-status-offline,
+.dok-status-ende {
+  color: var(--danger);
+}
+
+.dok-anwesend {
+  display: flex;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dok-anwesend li {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  margin-left: -6px;
+  border: 2px solid var(--bg);
+}
+.dok-anwesend .dok-anwesend-mehr {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.dok-seite {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.dok-werkzeuge {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  padding: var(--space-2);
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border);
+}
+.dok-werkzeug {
+  min-width: 40px;
+  min-height: 40px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dok-werkzeug.is-aktiv {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.dok-werkzeug:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.dok-editor {
+  flex: 1;
+  padding: var(--space-3);
+  max-width: 50rem;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+.dok-inhalt {
+  min-height: 60vh;
+  background: var(--surface);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  line-height: 1.55;
+  font-size: 1rem;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+.dok-inhalt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dok-inhalt blockquote {
+  border-left: 3px solid var(--border-strong);
+  margin-left: 0;
+  padding-left: var(--space-3);
+  color: var(--text-muted);
+}
+.dok-inhalt a {
+  color: var(--accent);
+}
+.dok-inhalt ul[data-checkliste],
+.dok-inhalt .dok-checkliste {
+  list-style: none;
+  padding-left: var(--space-2);
+}
+.dok-checkpunkt {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+.dok-checkpunkt > input {
+  margin-top: 0.3em;
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+}
+.dok-checkpunkt > div {
+  flex: 1;
+  min-width: 0;
+}
+.dok-checkpunkt[data-erledigt='ja'] > div {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+.dok-inhalt p {
+  margin: 0 0 0.6em;
+}
+
+/* Fremde Cursor (y-prosemirror) */
+.ProseMirror-yjs-cursor {
+  position: relative;
+  margin-left: -1px;
+  margin-right: -1px;
+  border-left: 1px solid;
+  border-right: 1px solid;
+  word-break: normal;
+  pointer-events: none;
+}
+.ProseMirror-yjs-cursor > div {
+  position: absolute;
+  top: -1.2em;
+  left: -1px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: normal;
+  white-space: nowrap;
+  color: #fff;
+  padding: 0 4px;
+  border-radius: 4px 4px 4px 0;
+  user-select: none;
+}
+.ProseMirror-yjs-selection {
+  opacity: 0.35;
+}
+
+.dok-versionen {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.dok-versionen li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+.dok-versionen li > div:first-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dok-vorschau {
+  white-space: pre-wrap;
+  font: inherit;
+  max-height: 50vh;
+  overflow: auto;
+  background: var(--surface-2);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+}
+
+.dok-liste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+.dok-liste-eintraege {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dok-liste-eintrag {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+}
+.dok-liste-eintrag:hover,
+.dok-liste-eintrag:focus-visible {
+  background: var(--surface-2);
+}
