@@ -65,9 +65,23 @@ jobs:
             echo "VPS_HOST/VPS_SSH_KEY sind nicht hinterlegt – Deploy wird übersprungen." >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      # Über die Umgebung statt `${{ }}` im Skript (sonst wäre die Eingabe
+      # Shell-Code), und nur eine Git-Kennung: `nur-deploy.sh` auf dem Server
+      # nimmt ohnehin nichts anderes an – besser hier scheitern als nach dem
+      # Bauen.
       - name: Kennung festlegen
         id: tag
-        run: echo "tag=${{ inputs.sha || github.sha }}" >> "$GITHUB_OUTPUT"
+        env:
+          KENNUNG: ${{ inputs.sha || github.sha }}
+        run: |
+          case "$KENNUNG" in
+            *[!0-9a-f]* | "") echo "::error::Ungültige Kennung: $KENNUNG"; exit 1 ;;
+          esac
+          if [ "${#KENNUNG}" -lt 7 ] || [ "${#KENNUNG}" -gt 40 ]; then
+            echo "::error::Kennung muss 7 bis 40 Hex-Zeichen haben."
+            exit 1
+          fi
+          echo "tag=$KENNUNG" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
         if: steps.guard.outputs.ready == 'true'

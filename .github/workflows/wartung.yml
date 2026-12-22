@@ -88,18 +88,27 @@ jobs:
 
       - name: Secret setzen
         if: inputs.aufgabe == 'secret-setzen'
+        # Name und Wert kommen aus der Ereignisdatei, nicht über `${{ }}`: So
+        # eingesetzt stünde der Wert im Klartext im Skript, das GitHub über
+        # jedem Schritt ins Protokoll schreibt – und ein `"` darin wäre
+        # Shell-Code. Eingaben werden, anders als Secrets, nicht maskiert.
         run: |
           set -euo pipefail
-          if [ -z "${{ inputs.secret_name }}" ] || [ -z "${{ inputs.secret_wert }}" ]; then
+          name=$(jq -r '.inputs.secret_name // ""' "$GITHUB_EVENT_PATH")
+          wert=$(jq -r '.inputs.secret_wert // ""' "$GITHUB_EVENT_PATH")
+          [ -n "$wert" ] && echo "::add-mask::$wert"
+          if [ -z "$name" ] || [ -z "$wert" ]; then
             echo "::error::Name und Wert werden beide gebraucht."
             exit 1
           fi
+          case "$name" in
+            *[!A-Za-z0-9_]*) echo "::error::Ungültiger Name."; exit 1 ;;
+          esac
           # `--stage` setzt es, ohne sofort neu zu starten. Der Neustart kommt
           # gleich darunter kontrolliert – sonst laufen zwei Vorgaenge gegen-
           # einander und die Maschine bleibt womoeglich wieder stehen.
-          flyctl secrets set --app "$FLY_APP" --stage \
-            "${{ inputs.secret_name }}=${{ inputs.secret_wert }}"
-          echo "Gesetzt: ${{ inputs.secret_name }} (Wert wird nicht angezeigt)" >> "$GITHUB_STEP_SUMMARY"
+          flyctl secrets set --app "$FLY_APP" --stage "$name=$wert"
+          echo "Gesetzt: $name (Wert wird nicht angezeigt)" >> "$GITHUB_STEP_SUMMARY"
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
