@@ -1,0 +1,167 @@
+/**
+ * „Erste Schritte“ – was ein neues Mitglied einmal einrichten sollte.
+ *
+ * Die Prüfung ist rein (keine Browser-Abfrage hier drin): Wer aufruft, sammelt
+ * die Fakten ein ({@link FaktenEingabe}) – installiert?, Erlaubnis?, Abo?,
+ * Profil? –, und diese Datei sagt, welcher Schritt erledigt ist. So lässt sich
+ * jede Kombination ohne Browser prüfen.
+ */
+import type { SelfUserDto } from '@initiative/shared';
+
+export type SchrittKey =
+  'installieren' | 'mitteilungen' | 'profilbild' | 'spitzname' | 'email' | 'sicherheit';
+
+export type Geraet = 'iphone' | 'android' | 'desktop';
+
+export interface FaktenEingabe {
+  geraet: Geraet;
+  /** Läuft vom Home-Bildschirm / als installierte App. */
+  installiert: boolean;
+  /** `Notification.permission`, oder `unsupported`. */
+  erlaubnis: NotificationPermission | 'unsupported';
+  /** Dieses Gerät hat ein Push-Abo beim Server. */
+  hatAbo: boolean;
+  user: Pick<SelfUserDto, 'avatarUrl' | 'spitzname' | 'email' | 'emailBestaetigt'> | null;
+  /** `null`: noch nicht bekannt (wird geladen). */
+  passkeys: number | null;
+  zweiterFaktor: boolean | null;
+}
+
+export interface Schritt {
+  key: SchrittKey;
+  titel: string;
+  erledigt: boolean;
+  /** Freiwillig – zählt nicht für „fertig“. */
+  freiwillig: boolean;
+  /** Kurz, warum es da ist oder was gerade fehlt. */
+  hinweis: string;
+}
+
+export function geraetErkennen(userAgent: string, maxTouchPoints = 0, platform = ''): Geraet {
+  if (/iPad|iPhone|iPod/.test(userAgent) || (platform === 'MacIntel' && maxTouchPoints > 1)) {
+    return 'iphone';
+  }
+  if (/Android/i.test(userAgent)) return 'android';
+  return 'desktop';
+}
+
+function mitteilungenHinweis(f: FaktenEingabe): string {
+  if (f.geraet === 'iphone' && !f.installiert) {
+    return 'Auf dem iPhone kommen Mitteilungen nur an, wenn du die App vom Home-Bildschirm öffnest – erst Schritt 1.';
+  }
+  if (f.erlaubnis === 'unsupported') return 'Dieser Browser kann keine Mitteilungen empfangen.';
+  if (f.erlaubnis === 'denied') {
+    return 'Mitteilungen sind im Browser blockiert. Erlaube sie in den Website-Einstellungen.';
+  }
+  if (f.erlaubnis === 'granted' && !f.hatAbo) {
+    return 'Erlaubt, aber dieses Gerät ist noch nicht angemeldet – einmal einschalten.';
+  }
+  if (f.erlaubnis === 'granted') return 'Eingeschaltet – schick dir zur Probe eine Testmitteilung.';
+  return 'Damit du neue Nachrichten auch bei geschlossener App mitbekommst.';
+}
+
+/** Die Schritte in der Reihenfolge, in der man sie am besten erledigt. */
+export function schritteBewerten(f: FaktenEingabe): Schritt[] {
+  const user = f.user;
+  const emailDa = Boolean(user?.email);
+  return [
+    {
+      key: 'installieren',
+      titel: 'App auf dem Startbildschirm',
+      erledigt: f.installiert,
+      freiwillig: false,
+      hinweis: f.installiert
+        ? 'Du nutzt die installierte App.'
+        : f.geraet === 'iphone'
+          ? 'Auf dem iPhone ist das die Voraussetzung für Mitteilungen.'
+          : 'Vollbild, eigenes Symbol, schneller Start.',
+    },
+    {
+      key: 'mitteilungen',
+      titel: 'Mitteilungen erlauben',
+      erledigt: f.erlaubnis === 'granted' && f.hatAbo,
+      freiwillig: false,
+      hinweis: mitteilungenHinweis(f),
+    },
+    {
+      key: 'profilbild',
+      titel: 'Profilbild',
+      erledigt: Boolean(user?.avatarUrl),
+      freiwillig: false,
+      hinweis: 'Damit dich die anderen in Listen und Chats gleich erkennen.',
+    },
+    {
+      key: 'spitzname',
+      titel: 'Spitzname',
+      erledigt: Boolean(user?.spitzname?.trim()),
+      freiwillig: true,
+      hinweis: 'Wie dich die Gruppe ruft – erscheint in deinem Profil.',
+    },
+    {
+      key: 'email',
+      titel: 'E-Mail-Adresse bestätigen',
+      erledigt: emailDa && user?.emailBestaetigt === true,
+      freiwillig: false,
+      hinweis: !emailDa
+        ? 'Nur mit bestätigter Adresse kannst du ein vergessenes Passwort selbst zurücksetzen.'
+        : user?.emailBestaetigt
+          ? 'Bestätigt.'
+          : 'Wir haben dir eine Mail geschickt – tipp dort auf „Adresse bestätigen“.',
+    },
+    {
+      key: 'sicherheit',
+      titel: 'Passkey oder zweiter Faktor',
+      erledigt: (f.passkeys ?? 0) > 0 || f.zweiterFaktor === true,
+      freiwillig: true,
+      hinweis: 'Anmelden per Fingerabdruck oder Gesicht – oder ein Code als zweite Sicherung.',
+    },
+  ];
+}
+
+export function fortschritt(schritte: readonly Schritt[]): {
+  erledigt: number;
+  gesamt: number;
+  fertig: boolean;
+} {
+  const pflicht = schritte.filter((s) => !s.freiwillig);
+  const erledigt = pflicht.filter((s) => s.erledigt).length;
+  return { erledigt, gesamt: pflicht.length, fertig: erledigt === pflicht.length };
+}
+
+/** So lange gilt ein Konto als neu und bekommt das Blatt von allein. */
+export const NEU_TAGE = 14;
+
+export interface StartEingabe {
+  createdAt: string | null | undefined;
+  /** Weggeklickt oder fertig – auf diesem Gerät. */
+  erledigtGemerkt: boolean;
+  /** Ein anderes Blatt fragt gerade (fehlende E-Mail-Adresse). */
+  andererDialog: boolean;
+  jetzt?: number;
+}
+
+/** Soll das Blatt beim Start von allein aufgehen? */
+export function vonAlleinZeigen(e: StartEingabe): boolean {
+  if (e.erledigtGemerkt || e.andererDialog || !e.createdAt) return false;
+  const erstellt = Date.parse(e.createdAt);
+  if (!Number.isFinite(erstellt)) return false;
+  return (e.jetzt ?? Date.now()) - erstellt < NEU_TAGE * 24 * 60 * 60 * 1000;
+}
+
+const MERK_KEY = 'initiative.ersteSchritte';
+
+export function gemerkt(userId: string): boolean {
+  try {
+    return localStorage.getItem(`${MERK_KEY}.${userId}`) != null;
+  } catch {
+    return true;
+  }
+}
+
+export function merken(userId: string): void {
+  try {
+    localStorage.setItem(`${MERK_KEY}.${userId}`, new Date().toISOString());
+  } catch {
+    /* privater Modus – dann eben nächstes Mal wieder */
+  }
+}

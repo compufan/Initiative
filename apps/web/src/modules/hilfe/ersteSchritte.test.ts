@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import {
+  fortschritt,
+  geraetErkennen,
+  schritteBewerten,
+  vonAlleinZeigen,
+  type FaktenEingabe,
+} from './ersteSchritte.js';
+
+const LEER: FaktenEingabe = {
+  geraet: 'android',
+  installiert: false,
+  erlaubnis: 'default',
+  hatAbo: false,
+  user: { avatarUrl: null, spitzname: undefined, email: null, emailBestaetigt: false },
+  passkeys: 0,
+  zweiterFaktor: false,
+};
+
+function erledigt(f: FaktenEingabe): Record<string, boolean> {
+  return Object.fromEntries(schritteBewerten(f).map((s) => [s.key, s.erledigt]));
+}
+
+describe('Erste Schritte', () => {
+  it('erkennt das Gerät', () => {
+    expect(geraetErkennen('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)')).toBe('iphone');
+    // iPadOS meldet sich als Mac – mit Touch.
+    expect(geraetErkennen('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5, 'MacIntel')).toBe(
+      'iphone',
+    );
+    expect(geraetErkennen('Mozilla/5.0 (Linux; Android 14; Pixel 8)')).toBe('android');
+    expect(geraetErkennen('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('desktop');
+  });
+
+  it('ein neues Konto hat alles offen', () => {
+    const stand = erledigt(LEER);
+    expect(Object.values(stand).every((wert) => !wert)).toBe(true);
+    expect(fortschritt(schritteBewerten(LEER))).toEqual({ erledigt: 0, gesamt: 4, fertig: false });
+  });
+
+  it('hakt ab, was sich erkennen lässt', () => {
+    const f: FaktenEingabe = {
+      ...LEER,
+      installiert: true,
+      erlaubnis: 'granted',
+      hatAbo: true,
+      user: {
+        avatarUrl: '/api/v1/media/x',
+        spitzname: 'Tom',
+        email: 'a@b.de',
+        emailBestaetigt: true,
+      },
+      passkeys: 1,
+    };
+    expect(erledigt(f)).toEqual({
+      installieren: true,
+      mitteilungen: true,
+      profilbild: true,
+      spitzname: true,
+      email: true,
+      sicherheit: true,
+    });
+    expect(fortschritt(schritteBewerten(f)).fertig).toBe(true);
+  });
+
+  it('Erlaubnis ohne Abo ist nicht genug, unbestätigte Adresse auch nicht', () => {
+    const f: FaktenEingabe = {
+      ...LEER,
+      erlaubnis: 'granted',
+      hatAbo: false,
+      user: { avatarUrl: null, spitzname: '  ', email: 'a@b.de', emailBestaetigt: false },
+    };
+    const stand = erledigt(f);
+    expect(stand.mitteilungen).toBe(false);
+    expect(stand.email).toBe(false);
+    expect(stand.spitzname).toBe(false);
+  });
+
+  it('freiwillige Schritte zählen nicht für „fertig“', () => {
+    const f: FaktenEingabe = {
+      ...LEER,
+      installiert: true,
+      erlaubnis: 'granted',
+      hatAbo: true,
+      user: { avatarUrl: '/x', email: 'a@b.de', emailBestaetigt: true },
+      passkeys: 0,
+      zweiterFaktor: false,
+    };
+    expect(fortschritt(schritteBewerten(f))).toEqual({ erledigt: 4, gesamt: 4, fertig: true });
+    // Ein zweiter Faktor allein reicht für den Sicherheits-Schritt.
+    expect(erledigt({ ...f, zweiterFaktor: true }).sicherheit).toBe(true);
+  });
+
+  it('sagt dem iPhone im Tab, dass Mitteilungen die Installation brauchen', () => {
+    const schritte = schritteBewerten({ ...LEER, geraet: 'iphone' });
+    const mitteilungen = schritte.find((s) => s.key === 'mitteilungen');
+    expect(mitteilungen?.hinweis).toMatch(/Home-Bildschirm/);
+    const blockiert = schritteBewerten({ ...LEER, erlaubnis: 'denied' });
+    expect(blockiert.find((s) => s.key === 'mitteilungen')?.hinweis).toMatch(/blockiert/);
+  });
+
+  it('geht nur für neue Konten von allein auf – und nur einmal', () => {
+    const jetzt = Date.parse('2026-12-22T12:00:00Z');
+    const basis = {
+      createdAt: '2026-12-20T12:00:00Z',
+      erledigtGemerkt: false,
+      andererDialog: false,
+      jetzt,
+    };
+    expect(vonAlleinZeigen(basis)).toBe(true);
+    expect(vonAlleinZeigen({ ...basis, erledigtGemerkt: true })).toBe(false);
+    expect(vonAlleinZeigen({ ...basis, andererDialog: true })).toBe(false);
+    expect(vonAlleinZeigen({ ...basis, createdAt: '2026-10-01T12:00:00Z' })).toBe(false);
+    expect(vonAlleinZeigen({ ...basis, createdAt: null })).toBe(false);
+  });
+});

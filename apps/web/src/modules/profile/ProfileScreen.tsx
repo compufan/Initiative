@@ -10,6 +10,7 @@ import { toast } from '../../state/ui.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { connectionInfo, errorMessage, memberSince, patchMe } from './helpers.js';
 import { ProfilFreigabeCard } from './ProfilFreigabeCard.js';
+import { hilfeOeffnen } from '../hilfe/hilfeStore.js';
 import { GeburtstagCard } from './GeburtstagCard.js';
 import { AbwesenheitCard } from './AbwesenheitCard.js';
 import { BildEditor } from '../werkstaetten.js';
@@ -417,6 +418,23 @@ export function ProfileScreen() {
           <span className="prf-menu-text">
             <strong>Hilfe: Bots</strong>
             <span className="prf-hint">Anleitung: Bots einrichten, Bausteine, Rezepte</span>
+          </span>
+          <span className="prf-chevron" aria-hidden="true">
+            ›
+          </span>
+        </button>
+        <button
+          type="button"
+          className="list-row prf-menu-row"
+          data-tipp="Etwas klappt nicht? Beschreibung, Bildschirmfoto und Gerätedaten gehen an die Admins"
+          onClick={() => hilfeOeffnen('fehler')}
+        >
+          <span className="prf-menu-icon" aria-hidden="true">
+            🐞
+          </span>
+          <span className="prf-menu-text">
+            <strong>Fehler melden</strong>
+            <span className="prf-hint">Etwas klappt nicht? Sag den Admins Bescheid</span>
           </span>
           <span className="prf-chevron" aria-hidden="true">
             ›

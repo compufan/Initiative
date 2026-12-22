@@ -7,6 +7,7 @@ import { AuthScreen } from './screens/AuthScreen.js';
 import { EmailLinkScreen, emailLinkErkennen, type EmailLink } from './screens/EmailLinkScreen.js';
 import { EmailHinweis } from './modules/profile/EmailHinweis.js';
 import { ZweiterFaktorHinweis } from './modules/profile/ZweiterFaktorHinweis.js';
+import { HilfeHost } from './modules/hilfe/HilfeHost.js';
 import { SplashScreen } from './screens/SplashScreen.js';
 import { UpdateBanner } from './screens/UpdateBanner.js';
 import { initModules, moduleNavItems, moduleRoutes } from './modules/registry.js';
@@ -120,6 +121,7 @@ function AuthedApp() {
       <ProfilHost />
       <EmailHinweis />
       <ZweiterFaktorHinweis />
+      <HilfeHost />
       <ToastHost />
       <Tipp />
     </div>

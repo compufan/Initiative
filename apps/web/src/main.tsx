@@ -8,10 +8,14 @@ import {
   neueFassungAnwenden,
 } from './lib/aktualisieren.js';
 import { useUi } from './state/ui.js';
+import { fehlerProtokollStarten } from './modules/hilfe/fehlerProtokoll.js';
 // Ende-zu-Ende-Verschlüsselung in API und Echtzeit einhängen.
 import './lib/e2e/einbinden.js';
 import './styles/schriften.css';
 import './styles/global.css';
+
+// Die letzten Browserfehler für „Fehler melden“ – so früh wie möglich.
+fehlerProtokollStarten();
 
 const container = document.getElementById('root');
 if (!container) throw new Error('#root missing');

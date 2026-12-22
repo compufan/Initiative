@@ -11,6 +11,7 @@ import { Sheet } from '../../components/Sheet.js';
 import { KaltablageCheck } from './KaltablageCheck.js';
 import { AdminUebersicht } from './AdminUebersicht.js';
 import { MeldungenVerwaltung } from './MeldungenVerwaltung.js';
+import { FehlermeldungenVerwaltung } from '../hilfe/FehlermeldungenVerwaltung.js';
 import { ZweiterFaktorAdmin } from './ZweiterFaktorAdmin.js';
 import { errorMessage } from './helpers.js';
 
@@ -435,6 +436,7 @@ export function AdminScreen() {
       </section>
 
       <MeldungenVerwaltung />
+      <FehlermeldungenVerwaltung />
 
       <ZweiterFaktorAdmin />
 

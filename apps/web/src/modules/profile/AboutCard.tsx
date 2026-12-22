@@ -4,6 +4,7 @@ import { clearOfflineData } from '../../lib/db.js';
 import { nachUpdateSuchen, neueFassungAnwenden } from '../../lib/aktualisieren.js';
 import { toast, useUi } from '../../state/ui.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
+import { hilfeOeffnen } from '../hilfe/hilfeStore.js';
 import { api } from '../../lib/api.js';
 import { ladeAppStand, APP_NAME, APP_VERSION, REPO_URL, errorMessage } from './helpers.js';
 
@@ -141,6 +142,10 @@ export function AboutCard() {
           ? 'Eine neue Fassung liegt bereit. Die App lädt dabei einmal neu.'
           : 'Die App sieht von allein nach, aber nur alle halbe Stunde. Wer auf etwas Bestimmtes wartet, drückt hier.'}
       </p>
+
+      <button type="button" className="btn btn-block" onClick={() => hilfeOeffnen('neuigkeiten')}>
+        ✨ Was ist neu
+      </button>
 
       <a className="btn btn-block" href={REPO_URL} target="_blank" rel="noreferrer noopener">
         ⌨️ Quellcode auf GitHub
