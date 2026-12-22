@@ -137,6 +137,13 @@ async fn darf_importieren(state: &AppState, chat: Uuid, person: Uuid) -> AppResu
             "Nur Besitzer und Admins dürfen einen Verlauf importieren",
         ));
     }
+    // Der Server läse den Verlauf im Klartext ein – in einen verschlüsselten
+    // Chat gehört er so nicht.
+    if crate::services::verschluesselung::chat_verschluesselt(&state.pool, chat).await? {
+        return Err(AppError::bad_request(
+            "In verschlüsselte Chats lässt sich (noch) nichts importieren – erst importieren, dann verschlüsseln",
+        ));
+    }
     Ok(())
 }
 

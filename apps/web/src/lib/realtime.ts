@@ -9,6 +9,11 @@ import {
 } from '@initiative/shared';
 import { API_BASE, echtzeitZugang, forceRefresh, getTokens, onTokenChange } from './api.js';
 import { beiRueckkehr } from './wiederaufnahme.js';
+import { e2eHaken } from './e2eHaken.js';
+
+/** Ereignisse mit verschlüsselten Nachrichten warten aufs Entschlüsseln – in Reihenfolge. */
+let e2eKette: Promise<void> = Promise.resolve();
+let e2eWartend = 0;
 
 /** Der Server schließt mit diesem Code, wenn das Token abgelaufen ist. */
 const CLOSE_TOKEN_EXPIRED = 4401;
@@ -138,6 +143,16 @@ export class RealtimeClient {
       this.lastFrameAt = Date.now();
       const frame = parseEnvelope(typeof event.data === 'string' ? event.data : '');
       if (!frame) return;
+      const haken = e2eHaken.ereignis;
+      if (haken && (e2eWartend > 0 || e2eHaken.ereignisBraucht?.(frame.payload))) {
+        e2eWartend += 1;
+        e2eKette = e2eKette.then(async () => {
+          const payload = await haken(frame.payload).catch(() => frame.payload);
+          e2eWartend -= 1;
+          if (aktuell()) this.emit(frame.type, payload);
+        });
+        return;
+      }
       this.emit(frame.type, frame.payload);
     };
 

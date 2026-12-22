@@ -9,6 +9,7 @@ import {
 } from '@initiative/shared';
 import { api } from '../../lib/api.js';
 import { AngeheftetBanner } from './AngeheftetBanner.js';
+import { VerschluesselungBanner } from './VerschluesselungInfo.js';
 import { BearbeitungsverlaufSheet } from './BearbeitungsverlaufSheet.js';
 import { GeplantListeSheet } from './GeplantSheet.js';
 import { SelbstloeschenSheet } from './SelbstloeschenSheet.js';
@@ -799,6 +800,8 @@ export function ChatScreen() {
       )}
 
       <VerlaufsAntraege conversation={conversation} myId={myId} />
+
+      {conversation && <VerschluesselungBanner chat={conversation} />}
 
       <AngeheftetBanner
         conversationId={conversationId}

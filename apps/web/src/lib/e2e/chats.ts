@@ -1,0 +1,322 @@
+/**
+ * Verschlüsselte Chats auf dem Gerät: Epochenschlüssel holen und prüfen,
+ * neue Epochen anlegen, Nachrichten ver- und entschlüsseln.
+ *
+ * Ablauf beim Senden (`fuerSenden`):
+ *   1. Stand des Chats holen (Server: an/aus, aktuelle Epoche, neu nötig?).
+ *   2. Ist eine neue Epoche nötig (jemand kam oder ging), legt DIESES Gerät
+ *      sie an: 32 Zufallsbytes, für jedes Mitglied mit dessen öffentlichem
+ *      Schlüssel verpackt und unterschrieben. Ein anderes Gerät war
+ *      schneller (409) → neu laden, dessen Epoche übernehmen.
+ *   3. Mit dem Nachrichtenschlüssel der Epoche verschlüsseln; Chat, Epoche
+ *      und Absender stecken als Zusatzdaten drin.
+ *
+ * Beim Empfangen prüft das Gerät die Unterschrift des Verteilers: Nur ein
+ * Mitglied mit bekanntem Schlüssel kann einen Epochenschlüssel ausgeben –
+ * der Server kann keinen eigenen unterschieben.
+ */
+import { ApiError } from '../api.js';
+import { e2eApi, type ChatE2eDto, type KontoDto } from './api.js';
+import { kontaktPruefen, kontoschluessel } from './konto.js';
+import {
+  auspacken,
+  epochenschluessel,
+  nachrichtAad,
+  pruefen,
+  signieren,
+  textEntschluesseln,
+  textVerschluesseln,
+  verpacken,
+  verteilText,
+  zufall,
+  type Epochenschluessel,
+} from './krypto.js';
+import { geheimAblegen, geheimLesen } from './schluesselbund.js';
+
+/** Was in einer verschlüsselten Nachricht steckt. */
+export interface Geheiminhalt {
+  body?: string | null;
+  /** Zusatzangaben, die nicht beim Server liegen sollen (Link-Vorschau, Dateien …). */
+  meta?: Record<string, unknown>;
+}
+
+export interface E2eNutzlast {
+  e: number;
+  c: string;
+}
+
+const staende = new Map<string, ChatE2eDto>();
+const schluessel = new Map<string, Promise<Epochenschluessel | null>>();
+const hoerer = new Set<(conversationId: string) => void>();
+
+/** Benachrichtigt, wenn sich der Stand eines Chats geändert hat. */
+export function aufStandHoeren(f: (conversationId: string) => void): () => void {
+  hoerer.add(f);
+  return () => hoerer.delete(f);
+}
+
+export function standImSpeicher(conversationId: string): ChatE2eDto | undefined {
+  return staende.get(conversationId);
+}
+
+function merken(conversationId: string, stand: ChatE2eDto): ChatE2eDto {
+  staende.set(conversationId, stand);
+  for (const f of hoerer) f(conversationId);
+  return stand;
+}
+
+export async function standLaden(conversationId: string): Promise<ChatE2eDto> {
+  const stand = merken(conversationId, await e2eApi.chat(conversationId));
+  // Was der Server neu verpackt hat, gleich auspacken und ablegen.
+  void auspackenAlle(conversationId, stand).then(() => nachreichen(conversationId, stand));
+  return stand;
+}
+
+const ablage = (conversationId: string, epoche: number) => `epoche:${conversationId}:${epoche}`;
+
+async function verteilerSchluessel(stand: ChatE2eDto, userId: string): Promise<KontoDto | null> {
+  const bekannt = stand.mitglieder.find((m) => m.userId === userId);
+  if (bekannt) return bekannt;
+  // Hat den Chat inzwischen verlassen – dann eben direkt fragen.
+  const liste = await e2eApi.schluessel([userId]).catch(() => []);
+  return liste[0] ?? null;
+}
+
+async function auspackenAlle(conversationId: string, stand: ChatE2eDto): Promise<void> {
+  for (const s of stand.schluessel) {
+    const k = `${conversationId}:${s.epoche}`;
+    if (!schluessel.has(k)) schluessel.set(k, auspackenEins(conversationId, stand, s.epoche));
+    await schluessel.get(k);
+  }
+}
+
+async function auspackenEins(
+  conversationId: string,
+  stand: ChatE2eDto,
+  epoche: number,
+): Promise<Epochenschluessel | null> {
+  const lokal = await geheimLesen(ablage(conversationId, epoche)).catch(() => undefined);
+  if (lokal) return epochenschluessel(lokal);
+  const paeckchen = stand.schluessel.find((s) => s.epoche === epoche);
+  const konto = await kontoschluessel();
+  if (!paeckchen || !konto) return null;
+  const verteiler = await verteilerSchluessel(stand, paeckchen.vonUserId);
+  if (!verteiler) return null;
+  const echt = await pruefen(
+    verteiler.ecdsaPublic,
+    verteilText(conversationId, epoche, paeckchen.userId, paeckchen.verpackt),
+    paeckchen.signatur,
+  );
+  if (!echt) {
+    console.warn('E2E: Unterschrift eines Chat-Schlüssels passt nicht', conversationId, epoche);
+    return null;
+  }
+  try {
+    const roh = await auspacken(konto.ecdh.privateKey, paeckchen.verpackt, 'chat');
+    await geheimAblegen(ablage(conversationId, epoche), roh);
+    return epochenschluessel(roh);
+  } catch {
+    return null;
+  }
+}
+
+/** Der Schlüssel einer Epoche – aus dem Speicher, der Ablage oder vom Server. */
+export async function schluesselFuer(
+  conversationId: string,
+  epoche: number,
+): Promise<Epochenschluessel | null> {
+  const k = `${conversationId}:${epoche}`;
+  const da = schluessel.get(k);
+  if (da) {
+    const s = await da;
+    if (s) return s;
+  }
+  const lokal = await geheimLesen(ablage(conversationId, epoche)).catch(() => undefined);
+  if (lokal) {
+    const s = epochenschluessel(lokal);
+    schluessel.set(k, s);
+    return s;
+  }
+  // Vielleicht neu verteilt – einmal nachsehen (gleichzeitige Fragen teilen sich das).
+  let stand = staende.get(conversationId);
+  if (!stand || !stand.schluessel.some((s) => s.epoche === epoche)) {
+    stand = await standEinmal(conversationId);
+  }
+  if (!stand) return null;
+  const p = auspackenEins(conversationId, stand, epoche);
+  schluessel.set(k, p);
+  return p;
+}
+
+const laufend = new Map<string, Promise<ChatE2eDto | undefined>>();
+function standEinmal(conversationId: string): Promise<ChatE2eDto | undefined> {
+  let p = laufend.get(conversationId);
+  if (!p) {
+    p = standLaden(conversationId)
+      .catch(() => undefined)
+      .finally(() => setTimeout(() => laufend.delete(conversationId), 3000));
+    laufend.set(conversationId, p);
+  }
+  return p;
+}
+
+/** Eine neue Epoche: Schlüssel würfeln, für alle verpacken, unterschreiben. */
+async function epocheBauen(conversationId: string, stand: ChatE2eDto, nummer: number) {
+  const konto = await kontoschluessel();
+  if (!konto) throw new KeineSchluessel();
+  const roh = zufall(32);
+  const liste = [];
+  for (const m of stand.mitglieder) {
+    await kontaktPruefen(m);
+    const verpackt = await verpacken(m.ecdhPublic, roh, 'chat');
+    liste.push({
+      userId: m.userId,
+      verpackt,
+      signatur: await signieren(
+        konto.ecdsa.privateKey,
+        verteilText(conversationId, nummer, m.userId, verpackt),
+      ),
+    });
+  }
+  return { roh, epoche: { epoche: nummer, schluessel: liste } };
+}
+
+async function epocheMerken(conversationId: string, nummer: number, roh: Uint8Array) {
+  await geheimAblegen(ablage(conversationId, nummer), roh);
+  schluessel.set(`${conversationId}:${nummer}`, epochenschluessel(roh));
+}
+
+export class KeineSchluessel extends Error {
+  constructor() {
+    super('Richte zuerst die Verschlüsselung ein (Einstellungen → Verschlüsselung)');
+  }
+}
+
+/** Chat verschlüsseln (Admins in Gruppen, im Einzelchat beide). */
+export async function einschalten(conversationId: string): Promise<ChatE2eDto> {
+  let stand = await e2eApi.chat(conversationId);
+  for (let versuch = 0; versuch < 3; versuch += 1) {
+    const { roh, epoche } = await epocheBauen(conversationId, stand, stand.epoche + 1);
+    try {
+      const neu = await e2eApi.chatEinschalten(conversationId, epoche);
+      await epocheMerken(conversationId, epoche.epoche, roh);
+      return merken(conversationId, neu);
+    } catch (fehler) {
+      if (!(fehler instanceof ApiError) || fehler.status !== 409) throw fehler;
+      stand = await e2eApi.chat(conversationId);
+      if (stand.an) return merken(conversationId, stand);
+    }
+  }
+  throw new Error('Die Mitglieder haben sich gerade geändert – bitte noch einmal');
+}
+
+export async function ausschalten(conversationId: string): Promise<ChatE2eDto> {
+  return merken(conversationId, await e2eApi.chatAusschalten(conversationId));
+}
+
+/**
+ * Bereit zum Senden: aktuelle Epoche samt Schlüssel, notfalls eine neue
+ * angelegt. `null`: Der Chat ist nicht verschlüsselt.
+ */
+export async function fuerSenden(
+  conversationId: string,
+  frisch = false,
+): Promise<{ epoche: number; schluessel: Epochenschluessel } | null> {
+  let stand = !frisch && staende.get(conversationId);
+  if (!stand) stand = await standLaden(conversationId);
+  if (!stand.an) return null;
+  for (let versuch = 0; versuch < 4; versuch += 1) {
+    if (!stand.neuNoetig) {
+      const s = await schluesselFuer(conversationId, stand.epoche);
+      if (s) return { epoche: stand.epoche, schluessel: s };
+      // Den aktuellen Schlüssel haben wir nicht (noch nicht verteilt):
+      // Eine neue Epoche schafft ihn – und schließt dabei niemanden aus.
+    }
+    const nummer = stand.epoche + 1;
+    const { roh, epoche } = await epocheBauen(conversationId, stand, nummer);
+    try {
+      stand = merken(conversationId, await e2eApi.epocheAnlegen(conversationId, epoche));
+      await epocheMerken(conversationId, nummer, roh);
+    } catch (fehler) {
+      if (!(fehler instanceof ApiError) || fehler.status !== 409) throw fehler;
+      stand = await standLaden(conversationId);
+      if (!stand.an) return null;
+    }
+  }
+  throw new Error('Der Schlüssel dieses Chats ließ sich nicht erneuern');
+}
+
+/** Päckchen für Mitglieder nachreichen, denen Epochen fehlen. */
+async function nachreichen(conversationId: string, stand: ChatE2eDto): Promise<void> {
+  if (stand.fehlend.length === 0) return;
+  const konto = await kontoschluessel();
+  if (!konto) return;
+  const liste = [];
+  for (const f of stand.fehlend.slice(0, 100)) {
+    const empfaenger = stand.mitglieder.find((m) => m.userId === f.userId);
+    const lokal = await geheimLesen(ablage(conversationId, f.epoche)).catch(() => undefined);
+    if (!empfaenger || !lokal) continue;
+    const verpackt = await verpacken(empfaenger.ecdhPublic, lokal, 'chat');
+    liste.push({
+      userId: f.userId,
+      epoche: f.epoche,
+      verpackt,
+      signatur: await signieren(
+        konto.ecdsa.privateKey,
+        verteilText(conversationId, f.epoche, f.userId, verpackt),
+      ),
+    });
+  }
+  if (liste.length > 0) {
+    await e2eApi.schluesselNachreichen(conversationId, liste).catch(() => undefined);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Nachrichten
+// ---------------------------------------------------------------------------
+
+export async function verschluesseln(
+  conversationId: string,
+  senderId: string,
+  bereit: { epoche: number; schluessel: Epochenschluessel },
+  inhalt: Geheiminhalt,
+): Promise<E2eNutzlast> {
+  return {
+    e: bereit.epoche,
+    c: await textVerschluesseln(
+      bereit.schluessel.nachricht,
+      inhalt,
+      nachrichtAad(conversationId, bereit.epoche, senderId),
+    ),
+  };
+}
+
+export async function entschluesselnInhalt(
+  conversationId: string,
+  senderId: string,
+  nutzlast: E2eNutzlast,
+): Promise<Geheiminhalt | null> {
+  const s = await schluesselFuer(conversationId, nutzlast.e);
+  if (!s) return null;
+  try {
+    return await textEntschluesseln<Geheiminhalt>(
+      s.nachricht,
+      nutzlast.c,
+      nachrichtAad(conversationId, nutzlast.e, senderId),
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** Den Chat-Stand vergessen (Abmelden, oder nach einem Systemhinweis neu laden). */
+export function standVergessen(conversationId?: string): void {
+  if (conversationId) {
+    staende.delete(conversationId);
+    for (const f of hoerer) f(conversationId);
+  } else {
+    staende.clear();
+    schluessel.clear();
+  }
+}

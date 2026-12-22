@@ -10,6 +10,7 @@ import {
   type VorratEintrag,
 } from './lib/medienVorrat.js';
 import { anhangAusPfad, medienPruefer } from './lib/medienPruefung.js';
+import { pushText } from './lib/e2e/pushOeffnen.js';
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: { url: string; revision: string | null }[];
@@ -564,7 +565,8 @@ self.addEventListener('push', (event) => {
       const still = imChat || leise || anrufVorbei || (anruf && appOffen);
 
       await self.registration.showNotification(payload.title, {
-        body: payload.body,
+        // Verschlüsselte Chats: hier, auf dem Gerät, geöffnet.
+        body: await pushText(payload.body, payload.conversationId ?? undefined),
         icon: payload.icon ?? SYMBOL_ICON,
         badge: payload.badge ?? SYMBOL_BADGE,
         tag,

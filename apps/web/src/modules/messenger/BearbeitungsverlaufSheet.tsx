@@ -5,6 +5,7 @@ import { Spinner } from '../../components/Feedback.js';
 import { api } from '../../lib/api.js';
 import { useChatZusatz, verlaufZeigen } from '../../state/angeheftet.js';
 import { zeitLang } from './NachrichtenInfoSheet.js';
+import { verlaufOeffnen } from '../../lib/e2e/verlauf.js';
 
 /**
  * „Bearbeitungsverlauf“: was vorher dastand, mit Zeit – für alle im Chat.
@@ -22,6 +23,7 @@ export function BearbeitungsverlaufSheet() {
     let aktiv = true;
     api.messages
       .bearbeitungen(message.id)
+      .then((geladen) => verlaufOeffnen(message, geladen))
       .then((geladen) => aktiv && setVerlauf(geladen))
       .catch(() => aktiv && setFehler(true));
     return () => {

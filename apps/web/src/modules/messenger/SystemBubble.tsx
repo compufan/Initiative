@@ -32,6 +32,10 @@ export function describe(
   switch (kind) {
     case 'message.pinned':
       return `${actor} ${hat} eine Nachricht angeheftet`;
+    case 'e2e_an':
+      return `🔒 ${actor} ${hat} die Ende-zu-Ende-Verschlüsselung eingeschaltet`;
+    case 'e2e_aus':
+      return `🔓 ${actor} ${hat} die Ende-zu-Ende-Verschlüsselung abgeschaltet – neue Nachrichten sind nicht mehr verschlüsselt`;
     // `text` ist die Dauer in Worten („24 Stunden“) oder „aus“.
     case 'conversation.selbstloeschen':
       return text && text !== 'aus'

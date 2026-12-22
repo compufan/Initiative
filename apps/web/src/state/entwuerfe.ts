@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { EntwurfDto } from '@initiative/shared';
 import { ApiError, api } from '../lib/api.js';
 import { readMeta, writeMeta } from '../lib/db.js';
+import { standImSpeicher } from '../lib/e2e/chats.js';
 
 /**
  * Entwürfe je Chat – sofort lokal, gedrosselt auf dem Server.
@@ -131,6 +132,9 @@ function planen(conversationId: string, ms: number): void {
 async function hochladen(conversationId: string): Promise<void> {
   const entwurf = useEntwuerfe.getState().entwuerfe[conversationId];
   if (!entwurf || entwurf.synchron) return;
+  // Verschlüsselter Chat: Der Entwurf bleibt auf dem Gerät – beim Server
+  // läge er im Klartext.
+  if (standImSpeicher(conversationId)?.an) return;
   try {
     const { entwurf: jetzt } = await api.messages.entwurfSetzen(conversationId, {
       text: entwurf.text.trim() ? entwurf.text : null,

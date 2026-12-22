@@ -21,6 +21,9 @@ use crate::services::verschluesselung as dienst;
 use crate::state::AppState;
 use crate::validate::Validator;
 
+mod chats;
+mod nachrichten;
+
 /// Ein verpackter Schlüssel ist ein paar hundert Bytes; die Sicherung des
 /// Kontoschlüssels etwas mehr. Großzügig, aber begrenzt.
 pub(crate) const BLOB_MAX: usize = 4096;
@@ -43,6 +46,8 @@ pub fn router() -> Router<AppState> {
             "/e2e/geraete/anfragen/{id}",
             get(anfrage_lesen).delete(anfrage_loeschen),
         )
+        .merge(chats::router())
+        .merge(nachrichten::router())
         .route(
             "/e2e/geraete/anfragen/{id}/antwort",
             post(anfrage_beantworten),

@@ -4,11 +4,13 @@
 //! (gültige P-256-Schlüssel, Größen), wer welchen verpackten Schlüssel
 //! ablegen und abholen darf, und wann ein Chat einen neuen Schlüssel braucht.
 
+use axum::http::StatusCode;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use p256::pkcs8::DecodePublicKey;
+use serde_json::Value;
 use sha2::{Digest, Sha256};
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -38,6 +40,197 @@ pub async fn schluessel_gewechselt(
     tx: &mut Transaction<'_, Postgres>,
     user_id: Uuid,
 ) -> AppResult<()> {
-    let _ = (tx, user_id);
+    sqlx::query("delete from e2e_chat_schluessel where user_id = $1")
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// Stand der Verschlüsselung eines Chats.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ChatStand {
+    pub an: bool,
+    pub epoche: i32,
+    pub neu_noetig: bool,
+}
+
+pub async fn chat_stand<'e, E>(db: E, chat: Uuid) -> AppResult<Option<ChatStand>>
+where
+    E: sqlx::Executor<'e, Database = Postgres>,
+{
+    Ok(sqlx::query_as::<_, ChatStand>(
+        "select an, epoche, neu_noetig from e2e_chats where conversation_id = $1",
+    )
+    .bind(chat)
+    .fetch_optional(db)
+    .await?)
+}
+
+/// Ist dieser Chat gerade Ende-zu-Ende-verschlüsselt?
+pub async fn chat_verschluesselt(pool: &PgPool, chat: Uuid) -> AppResult<bool> {
+    Ok(chat_stand(pool, chat).await?.is_some_and(|s| s.an))
+}
+
+/// Höchstlänge des Geheimtextes einer Nachricht (base64url): Text bis 8000
+/// Zeichen, Link-Vorschau, Dateischlüssel und -angaben passen bequem hinein.
+pub const GEHEIMTEXT_MAX: usize = 96 * 1024;
+
+fn konflikt(code: &'static str, text: &str) -> AppError {
+    AppError::Api {
+        status: StatusCode::CONFLICT,
+        code,
+        message: text.to_string(),
+        details: None,
+    }
+}
+
+/// Der verschlüsselte Teil einer Nachricht: `{ "e": Epoche, "c": Geheimtext }`.
+///
+/// Er wird vor der allgemeinen Prüfung der Zusatzangaben herausgenommen –
+/// deren Größengrenze gilt dem Klartext daneben, nicht dem Geheimtext.
+pub fn e2e_herausnehmen(metadata: &mut Value) -> AppResult<Option<Value>> {
+    let Some(e2e) = metadata.as_object_mut().and_then(|m| m.remove("e2e")) else {
+        return Ok(None);
+    };
+    e2e_pruefen(&e2e)?;
+    Ok(Some(e2e))
+}
+
+pub fn e2e_pruefen(e2e: &Value) -> AppResult<()> {
+    let falsch = || AppError::bad_request("ungültiger verschlüsselter Inhalt");
+    let felder = e2e.as_object().ok_or_else(falsch)?;
+    if felder.keys().any(|k| k != "e" && k != "c") {
+        return Err(falsch());
+    }
+    let epoche = felder.get("e").and_then(Value::as_i64).ok_or_else(falsch)?;
+    let c = felder.get("c").and_then(Value::as_str).ok_or_else(falsch)?;
+    if epoche < 1
+        || c.is_empty()
+        || c.len() > GEHEIMTEXT_MAX
+        || !c
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err(falsch());
+    }
+    Ok(())
+}
+
+/**
+ * Passt eine neue Nachricht zum Stand des Chats?
+ *
+ *  * Verschlüsselter Chat: Text und Bildunterschrift nur verschlüsselt, und
+ *    nur in der aktuellen Epoche – ist eine neue nötig (jemand kam oder
+ *    ging), muss das sendende Gerät sie zuerst anlegen (`409 e2e_epoche`).
+ *  * Unverschlüsselter Chat: kein Geheimtext (`409 e2e_aus`) – das Gerät
+ *    schickt die Nachricht dann im Klartext neu.
+ *
+ * Gibt die Zusatzangaben samt `e2e` zurück.
+ */
+pub async fn senden_pruefen(
+    pool: &PgPool,
+    chat: Uuid,
+    body: Option<&str>,
+    metadata: &mut Value,
+    e2e: Option<Value>,
+) -> AppResult<()> {
+    let stand = chat_stand(pool, chat).await?.filter(|s| s.an);
+    match (stand, e2e) {
+        (Some(stand), Some(e2e)) => {
+            if body.is_some() {
+                return Err(AppError::bad_request(
+                    "Verschlüsselte Nachrichten tragen keinen Klartext",
+                ));
+            }
+            if e2e["e"].as_i64() != Some(i64::from(stand.epoche)) || stand.neu_noetig {
+                return Err(konflikt(
+                    "e2e_epoche",
+                    "Der Chat braucht einen neuen Schlüssel",
+                ));
+            }
+            metadata["e2e"] = e2e;
+        }
+        (Some(_), None) => {
+            if body.is_some() {
+                return Err(konflikt(
+                    "e2e_an",
+                    "Dieser Chat ist Ende-zu-Ende-verschlüsselt",
+                ));
+            }
+        }
+        (None, Some(_)) => {
+            return Err(konflikt(
+                "e2e_aus",
+                "Dieser Chat ist nicht (mehr) verschlüsselt",
+            ));
+        }
+        (None, None) => {}
+    }
+    Ok(())
+}
+
+/// Text der Mitteilung für eine verschlüsselte Nachricht: der Geheimtext
+/// selbst, den der Service Worker mit dem Chat-Schlüssel des Geräts öffnet.
+/// Zu lang für eine Mitteilung (gut 3 KB) → nur „Neue Nachricht“.
+pub fn push_vorschau(metadata: &Value, sender: Option<Uuid>) -> Option<String> {
+    let e2e = metadata.get("e2e")?;
+    let epoche = e2e.get("e")?.as_i64()?;
+    let c = e2e.get("c")?.as_str()?;
+    let sender = sender.map(|s| s.to_string()).unwrap_or_default();
+    let text = format!("e2e1:{epoche}:{sender}:{c}");
+    Some(if text.len() <= 3000 {
+        text
+    } else {
+        "🔒 Neue Nachricht".to_string()
+    })
+}
+
+/// Die aktiven Bots eines Chats: (Kennung, Name, Ersteller).
+pub async fn bots_im_chat(
+    pool: &PgPool,
+    chat: Uuid,
+) -> AppResult<Vec<(Uuid, String, Option<Uuid>)>> {
+    Ok(sqlx::query_as(
+        "select id, name, created_by from bots
+          where conversation_id = $1 and aktiv
+          order by created_at",
+    )
+    .bind(chat)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Blinder Suchindex einer verschlüsselten Nachricht (Stufe 4): je Such-Token
+/// ein HMAC (32 Hex-Zeichen), den nur Geräte mit dem Chat-Schlüssel rechnen
+/// können. Ersetzt den bisherigen Index der Nachricht.
+pub async fn suchindex_setzen(
+    tx: &mut Transaction<'_, Postgres>,
+    message_id: Uuid,
+    token: &[String],
+) -> AppResult<()> {
+    let _ = (tx, message_id, token);
+    Ok(())
+}
+
+/// Verschlüsseltes lässt sich nicht vom Server weiterleiten – er kann es
+/// weder lesen noch für den Ziel-Chat neu verschlüsseln. Das Gerät schickt
+/// stattdessen eine neue Nachricht. Ebenso in einen verschlüsselten Chat.
+pub async fn weiterleiten_pruefen(
+    pool: &PgPool,
+    original: &crate::db::MessageRow,
+    ziele: &[Uuid],
+) -> AppResult<()> {
+    let inhalt = original.body.is_some() || original.metadata.get("e2e").is_some();
+    let mut ziel_verschluesselt = false;
+    for ziel in ziele {
+        ziel_verschluesselt |= chat_verschluesselt(pool, *ziel).await?;
+    }
+    if original.metadata.get("e2e").is_some() || (ziel_verschluesselt && inhalt) {
+        return Err(konflikt(
+            "e2e_weiterleiten",
+            "Verschlüsseltes leitet dein Gerät selbst weiter",
+        ));
+    }
     Ok(())
 }

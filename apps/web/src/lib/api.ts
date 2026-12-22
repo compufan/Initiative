@@ -53,6 +53,7 @@ import type {
 import type { OrtTreffer } from './ortSuche.js';
 import type { StueckStand } from './stueckUpload.js';
 import type { Katalog } from './uebersetzen/pakete.js';
+import { e2eHaken } from './e2eHaken.js';
 import {
   API_PREFIX,
   pressenLaeufeSeiteSchema,
@@ -558,7 +559,9 @@ export async function request<T>(
 
   if (response.status === 204) return undefined as T;
   if (options.raw) return (await response.blob()) as T;
-  return (await response.json()) as T;
+  const daten = (await response.json()) as T;
+  // Verschlüsselte Nachrichten darin entschlüsseln (lib/e2e/einbinden.ts).
+  return (e2eHaken.antwort ? ((await e2eHaken.antwort(daten)) as T) : daten) as T;
 }
 
 const get = <T>(path: string, options?: RequestOptions) => request<T>('GET', path, options);
@@ -719,10 +722,17 @@ export const api = {
       query: { before?: string; after?: string; limit?: number } = {},
     ) => get<ListResult<MessageDto>>(`/conversations/${conversationId}/messages`, { query }),
     send: (conversationId: string, body: Record<string, unknown>) =>
-      post<MessageDto>(`/conversations/${conversationId}/messages`, body),
+      e2eHaken.senden
+        ? e2eHaken.senden(conversationId, body, (b) =>
+            post<MessageDto>(`/conversations/${conversationId}/messages`, b),
+          )
+        : post<MessageDto>(`/conversations/${conversationId}/messages`, body),
     byId: (id: string) => get<MessageDto>(`/messages/${id}`),
-    edit: (id: string, body: string, mentions?: string[]) =>
-      patch<MessageDto>(`/messages/${id}`, mentions ? { body, mentions } : { body }),
+    edit: (id: string, body: string, mentions?: string[]) => {
+      const weiter = () =>
+        patch<MessageDto>(`/messages/${id}`, mentions ? { body, mentions } : { body });
+      return e2eHaken.bearbeiten ? e2eHaken.bearbeiten(id, body, mentions, weiter) : weiter();
+    },
     /** Frühere Fassungen einer bearbeiteten Nachricht – für alle im Chat. */
     bearbeitungen: (id: string) => get<BearbeitungsverlaufDto>(`/messages/${id}/bearbeitungen`),
     /** Ungelesene Nachrichten, die mich erwähnen (älteste zuerst). */

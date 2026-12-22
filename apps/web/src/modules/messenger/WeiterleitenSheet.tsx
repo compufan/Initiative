@@ -7,6 +7,7 @@ import { useChat, type ChatMessage } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { conversationAvatar, conversationTitle } from './helpers.js';
+import { weiterleitenMitE2e } from '../../lib/e2e/weiterleiten.js';
 
 /**
  * Was sich weiterleiten lässt – dieselbe Liste wie im Server
@@ -82,7 +83,7 @@ function Auswahl({ nachrichten, onClose, onFertig }: WeiterleitenSheetProps) {
     try {
       // Der Reihe nach, damit die Reihenfolge im Ziel stimmt.
       for (const nachricht of moeglich) {
-        const { items } = await api.messages.weiterleiten(nachricht.id, {
+        const { items } = await weiterleitenMitE2e(nachricht, {
           conversationIds: gewaehlt,
           herkunft,
           clientId: uuidv7(),

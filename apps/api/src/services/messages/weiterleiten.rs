@@ -110,6 +110,7 @@ pub async fn weiterleiten(
             "Umfragen, Termine, Spiele und Systemhinweise lassen sich nicht weiterleiten",
         ));
     }
+    crate::services::verschluesselung::weiterleiten_pruefen(&state.pool, &original, &ziele).await?;
 
     // Dieselbe Prüfung wie beim gewöhnlichen Senden: Mitglied, und in einer
     // Gruppe, in der nur Verwalter schreiben (oder im langsamen Modus), gilt

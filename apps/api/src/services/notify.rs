@@ -190,14 +190,19 @@ pub async fn notify_new_message_mit(
         .body
         .as_deref()
         .map(crate::services::messages::formatierung::ohne_formatierung);
-    let preview = truncate(
-        &message_preview(
-            &message.r#type,
-            klartext.as_deref(),
-            message.deleted_at.is_some(),
-        ),
-        140,
-    );
+    // Verschlüsselt: der Geheimtext, den der Service Worker öffnet.
+    let preview =
+        crate::services::verschluesselung::push_vorschau(&message.metadata, message.sender_id)
+            .unwrap_or_else(|| {
+                truncate(
+                    &message_preview(
+                        &message.r#type,
+                        klartext.as_deref(),
+                        message.deleted_at.is_some(),
+                    ),
+                    140,
+                )
+            });
 
     // Gesendet wird im Hintergrund. Hier stand ein `await` auf jeden Versand:
     // `create_message` – und damit die Anfrage „Nachricht senden“ – wartete,

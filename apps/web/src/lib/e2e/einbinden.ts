@@ -1,0 +1,237 @@
+/**
+ * Hängt die Ende-zu-Ende-Verschlüsselung in API und Echtzeit ein
+ * (`lib/e2eHaken.ts`). Beim Start einmal geladen (`main.tsx`).
+ *
+ * Entschlüsseln: Jede Serverantwort und jedes Echtzeit-Ereignis wird nach
+ * Nachrichten mit `metadata.e2e` durchsucht (Listen, letzte Nachricht der
+ * Chatliste, Suche, Angeheftetes …). Deren `body` und die verborgenen
+ * Zusatzangaben werden eingesetzt; so muss keine Ansicht wissen, ob eine
+ * Nachricht verschlüsselt war. Ohne Schlüssel steht ein Hinweis da
+ * (`metadata.e2eStatus = 'gesperrt'`).
+ *
+ * Verschlüsseln: `api.messages.send` und `api.messages.edit` gehen durch
+ * [`senden`] und [`bearbeiten`]. In einem verschlüsselten Chat wandern Text
+ * und Link-Vorschau in den Geheimtext; der Server bekommt `body: null`.
+ */
+import { ApiError, request } from '../api.js';
+import { e2eHaken } from '../e2eHaken.js';
+import { useSession } from '../../state/session.js';
+import {
+  entschluesselnInhalt,
+  fuerSenden,
+  KeineSchluessel,
+  standLaden,
+  standVergessen,
+  verschluesseln,
+  type E2eNutzlast,
+  type Geheiminhalt,
+} from './chats.js';
+import { kontoschluessel } from './konto.js';
+import { suchindexFuer } from './suche.js';
+
+/** Was ein Gerät ohne Schlüssel statt des Textes zeigt. */
+export const GESPERRT_TEXT = '🔒 Verschlüsselte Nachricht – auf diesem Gerät fehlt der Schlüssel';
+
+/** Zusatzangaben, die in einem verschlüsselten Chat nicht beim Server liegen. */
+const GEHEIME_META = ['linkVorschau', 'e2eDateien'] as const;
+
+interface NachrichtLike {
+  id: string;
+  conversationId: string;
+  senderId: string | null;
+  body: string | null;
+  editedAt?: string | null;
+  deletedAt?: string | null;
+  metadata: Record<string, unknown> & { e2e?: E2eNutzlast };
+  replyTo?: { id: string; body: string | null } | null;
+}
+
+const ergebnisse = new Map<string, Promise<Geheiminhalt | null>>();
+/** Klartexte nach Kennung – für Antwort-Zitate, die nur die Kennung tragen. */
+const klartexte = new Map<string, string | null>();
+/** Verschlüsselte Nachrichten: Kennung → Chat (für das Bearbeiten). */
+export const verschluesselteNachrichten = new Map<string, string>();
+
+function istNachricht(x: unknown): x is NachrichtLike {
+  if (!x || typeof x !== 'object') return false;
+  const o = x as Record<string, unknown>;
+  return (
+    typeof o.id === 'string' &&
+    typeof o.conversationId === 'string' &&
+    !!o.metadata &&
+    typeof o.metadata === 'object'
+  );
+}
+
+function sammeln(x: unknown, tiefe: number, raus: NachrichtLike[]): void {
+  if (tiefe > 6 || !x || typeof x !== 'object') return;
+  if (Array.isArray(x)) {
+    for (const y of x) sammeln(y, tiefe + 1, raus);
+    return;
+  }
+  if (istNachricht(x)) raus.push(x);
+  for (const wert of Object.values(x as Record<string, unknown>)) {
+    if (wert && typeof wert === 'object') sammeln(wert, tiefe + 1, raus);
+  }
+}
+
+async function eineEntschluesseln(n: NachrichtLike): Promise<void> {
+  const e2e = n.metadata.e2e;
+  if (!e2e || typeof e2e !== 'object' || typeof e2e.c !== 'string') return;
+  verschluesselteNachrichten.set(n.id, n.conversationId);
+  const k = `${n.id}|${e2e.e}|${e2e.c.slice(-24)}`;
+  let p = ergebnisse.get(k);
+  if (!p) {
+    p = entschluesselnInhalt(n.conversationId, n.senderId ?? '', e2e);
+    ergebnisse.set(k, p);
+    // Ohne Schlüssel nicht für immer merken – vielleicht kommt er gleich.
+    void p.then((r) => {
+      if (!r) setTimeout(() => ergebnisse.delete(k), 5000);
+    });
+  }
+  const inhalt = await p;
+  if (!inhalt) {
+    n.body = n.deletedAt ? null : GESPERRT_TEXT;
+    n.metadata = { ...n.metadata, e2eStatus: 'gesperrt' };
+    return;
+  }
+  n.body = inhalt.body ?? null;
+  n.metadata = { ...n.metadata, ...(inhalt.meta ?? {}), e2eStatus: 'ok' };
+  klartexte.set(n.id, n.body);
+}
+
+/** Durchsucht eine Antwort und entschlüsselt alles darin – an Ort und Stelle. */
+export async function nachbearbeiten<T>(daten: T): Promise<T> {
+  const liste: NachrichtLike[] = [];
+  sammeln(daten, 0, liste);
+  if (liste.length === 0) return daten;
+  await Promise.all(liste.map((n) => eineEntschluesseln(n).catch(() => undefined)));
+  for (const n of liste) {
+    // Antwort-Zitat: Der Server kennt den Text nicht, das Gerät vielleicht.
+    if (n.replyTo && n.replyTo.body == null && klartexte.has(n.replyTo.id)) {
+      n.replyTo.body = klartexte.get(n.replyTo.id) ?? null;
+    }
+    const system = (n.metadata.system as { kind?: string } | undefined)?.kind;
+    if (system && (system.startsWith('e2e') || system.startsWith('member'))) {
+      standVergessen(n.conversationId);
+    }
+  }
+  return daten;
+}
+
+function braucht(daten: unknown): boolean {
+  // Schnell und grob: Nur wo „e2e“ vorkommt, lohnt das Warten.
+  try {
+    return JSON.stringify(daten).includes('"e2e');
+  } catch {
+    return false;
+  }
+}
+
+function meineId(): string {
+  const id = useSession.getState().user?.id;
+  if (!id) throw new Error('Nicht angemeldet');
+  return id;
+}
+
+function code(fehler: unknown): string | null {
+  return fehler instanceof ApiError && fehler.status === 409 ? fehler.code : null;
+}
+
+/** Den Klartext eines Sendeauftrags in Geheimtext verwandeln. */
+async function einpacken(
+  conversationId: string,
+  body: Record<string, unknown>,
+  frisch: boolean,
+): Promise<Record<string, unknown> | null> {
+  const bereit = await fuerSenden(conversationId, frisch);
+  if (!bereit) return null;
+  if (!(await kontoschluessel())) throw new KeineSchluessel();
+  const metadata = { ...((body.metadata as Record<string, unknown> | undefined) ?? {}) };
+  const meta: Record<string, unknown> = {};
+  for (const feld of GEHEIME_META) {
+    if (feld in metadata) {
+      meta[feld] = metadata[feld];
+      delete metadata[feld];
+    }
+  }
+  const text = typeof body.body === 'string' && body.body.trim() ? body.body : null;
+  if (text == null && Object.keys(meta).length === 0) {
+    // Nichts Geheimes (Sticker, GIF …): wie gehabt.
+    return { ...body, metadata };
+  }
+  const inhalt: Geheiminhalt = { body: text, meta };
+  metadata.e2e = await verschluesseln(conversationId, meineId(), bereit, inhalt);
+  const suchindex = text ? await suchindexFuer(bereit.schluessel, text) : [];
+  return { ...body, body: null, metadata, suchindex };
+}
+
+async function senden<T>(
+  conversationId: string,
+  body: Record<string, unknown>,
+  weiter: (body: Record<string, unknown>) => Promise<T>,
+): Promise<T> {
+  let frisch = false;
+  for (let versuch = 0; versuch < 3; versuch += 1) {
+    const verpackt = await einpacken(conversationId, body, frisch);
+    try {
+      const antwort = await weiter(verpackt ?? body);
+      return antwort;
+    } catch (fehler) {
+      const c = code(fehler);
+      if (c !== 'e2e_epoche' && c !== 'e2e_an' && c !== 'e2e_aus') throw fehler;
+      // Der Chat hat sich geändert (neues Mitglied, ein-/ausgeschaltet).
+      await standLaden(conversationId);
+      frisch = true;
+    }
+  }
+  throw new Error('Senden fehlgeschlagen – der Chat-Schlüssel hat sich mehrmals geändert');
+}
+
+async function bearbeiten<T>(
+  messageId: string,
+  body: string,
+  mentions: string[] | undefined,
+  weiter: () => Promise<T>,
+): Promise<T> {
+  const conversationId = verschluesselteNachrichten.get(messageId);
+  if (!conversationId) return weiter();
+  let frisch = false;
+  for (let versuch = 0; versuch < 3; versuch += 1) {
+    const bereit = await fuerSenden(conversationId, frisch);
+    if (!bereit) throw new Error('Der Chat ist nicht mehr verschlüsselt');
+    const altes = [...ergebnisse.entries()].find(([k]) => k.startsWith(`${messageId}|`));
+    const alteMeta = (altes ? await altes[1] : null)?.meta ?? {};
+    const e2e = await verschluesseln(conversationId, meineId(), bereit, {
+      body: body.trim() || null,
+      meta: alteMeta,
+    });
+    try {
+      return await request<T>('PUT', `/messages/${messageId}/e2e`, {
+        body: {
+          e2e,
+          ...(mentions ? { mentions } : {}),
+          suchindex: await suchindexFuer(bereit.schluessel, body),
+        },
+      });
+    } catch (fehler) {
+      if (code(fehler) !== 'e2e_epoche') throw fehler;
+      frisch = true;
+    }
+  }
+  throw new Error('Bearbeiten fehlgeschlagen');
+}
+
+let eingebunden = false;
+
+export function einbinden(): void {
+  if (eingebunden) return;
+  eingebunden = true;
+  e2eHaken.antwort = (daten) => (braucht(daten) ? nachbearbeiten(daten) : Promise.resolve(daten));
+  e2eHaken.ereignisBraucht = braucht;
+  e2eHaken.ereignis = nachbearbeiten;
+  e2eHaken.senden = senden;
+  e2eHaken.bearbeiten = bearbeiten;
+}
+
+einbinden();

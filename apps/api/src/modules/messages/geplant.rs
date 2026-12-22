@@ -101,6 +101,12 @@ async fn planen(
     Json(eingabe): Json<PlanEingabe>,
 ) -> AppResult<(StatusCode, Json<GeplantDto>)> {
     assert_membership(&state.pool, chat, user.id()).await?;
+    // Der Text läge bis zum Senden im Klartext beim Server.
+    if crate::services::verschluesselung::chat_verschluesselt(&state.pool, chat).await? {
+        return Err(AppError::bad_request(
+            "In verschlüsselten Chats gibt es kein geplantes Senden",
+        ));
+    }
     if !PLANBAR.contains(&eingabe.r#type.as_str()) {
         return Err(AppError::bad_request(
             "Planen lassen sich Text, Fotos, Videos, Sprachnachrichten und Dateien",

@@ -9,6 +9,7 @@ import { useChat } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { verwaltung } from '../../lib/verwaltungApi.js';
+import { VerschluesselungInfo } from './VerschluesselungInfo.js';
 import {
   canModerate,
   conversationAvatar,
@@ -296,6 +297,8 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
       {isGroup && <GruppenInfo chat={conversation} myId={myId} />}
 
       <ChatMitteilungen chat={conversation} />
+
+      <VerschluesselungInfo chat={conversation} />
 
       {/* Medien, Dokumente, Links, Sprachnachrichten – und der Export. */}
       <section className="stack" aria-label="Medien und Export">

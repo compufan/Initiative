@@ -8,6 +8,8 @@ import {
   neueFassungAnwenden,
 } from './lib/aktualisieren.js';
 import { useUi } from './state/ui.js';
+// Ende-zu-Ende-Verschlüsselung in API und Echtzeit einhängen.
+import './lib/e2e/einbinden.js';
 import './styles/schriften.css';
 import './styles/global.css';
 

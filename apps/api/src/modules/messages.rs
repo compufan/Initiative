@@ -347,6 +347,9 @@ async fn send_message(
         None | Some(Value::Null) => json!({}),
         Some(metadata) => metadata,
     };
+    // Den Geheimtext einer verschlüsselten Nachricht vorher heraus – die
+    // Prüfung der Zusatzangaben gilt dem Klartext daneben.
+    let e2e = crate::services::verschluesselung::e2e_herausnehmen(&mut metadata)?;
     client_metadaten_pruefen(&input.r#type, &metadata)?;
     let mut attachment_ids = input.attachment_ids;
     if let Some(client_id) = input.client_id.as_deref() {
@@ -373,7 +376,20 @@ async fn send_message(
             .map_err(|_| AppError::bad_request("Sticker nicht verfügbar"))?;
         sticker_pruefen(&state, sticker_id, id, user.id()).await?;
     }
+    crate::services::verschluesselung::senden_pruefen(
+        &state.pool,
+        id,
+        input
+            .body
+            .as_deref()
+            .map(str::trim)
+            .filter(|b| !b.is_empty()),
+        &mut metadata,
+        e2e,
+    )
+    .await?;
     let has_entity = [
+        "e2e",
         "stickerId",
         "pollId",
         "eventId",
