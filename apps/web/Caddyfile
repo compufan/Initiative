@@ -41,6 +41,14 @@
 		@sw path /sw.js /manifest.webmanifest /index.html
 		header @sw Cache-Control "no-cache"
 
+		# Ebenso die Schale unter jedem App-Pfad (/chats, /kalender, /tv …):
+		# `try_files` liefert dort index.html aus, aber `header` prüft den
+		# ursprünglichen Pfad – die Schale kam ohne Cache-Control, der Browser
+		# hielt sie nach Gutdünken vor und verwies nach einem Update auf
+		# Bündel, die es nicht mehr gibt.
+		@schale not file
+		header @schale Cache-Control "no-cache"
+
 		# Ohne den richtigen Typ verweigern manche Browser das Installieren.
 		@manifest path /manifest.webmanifest
 		header @manifest Content-Type "application/manifest+json; charset=utf-8"
