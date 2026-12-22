@@ -105,6 +105,11 @@ export class RealtimeClient {
       this.setState('idle');
       return;
     }
+    // Das Zugriffstoken, mit dem das Ticket geholt wurde. `token` selbst ist
+    // ein Einmal-Ticket und gleicht nie einem Zugriffstoken – der Vergleich
+    // nach 4401 muss deshalb hiergegen laufen, sonst gilt jede gescheiterte
+    // Erneuerung als „neues Token“ und es wird sofort wieder verbunden.
+    const zugriff = getTokens()?.accessToken ?? token;
 
     const socket = new WebSocket(this.url(token));
     this.socket = socket;
@@ -152,7 +157,7 @@ export class RealtimeClient {
           // Kein neues Token bekommen (Drossel, Server im Neustart, kein
           // Netz): Sofort wieder zu verbinden hiesse, sofort wieder mit 4401
           // abgewiesen zu werden – eine Schleife ohne Pause gegen den Server.
-          else if (next.accessToken === token) this.scheduleReconnect();
+          else if (next.accessToken === zugriff) this.scheduleReconnect();
           else this.connect();
         });
         return;

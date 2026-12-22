@@ -16,8 +16,10 @@ vi.mock('./api.js', () => ({
   getTokens: () => ({ accessToken: token }),
   onTokenChange: () => () => {},
   validAccessToken: vi.fn(async () => token),
-  echtzeitZugang: vi.fn(async () => token),
+  echtzeitZugang: vi.fn(async () => (ticketStatt ? `ticket-${token}` : token)),
 }));
+/** Liefert `echtzeitZugang` ein Ticket statt des Zugriffstokens (wie in echt)? */
+let ticketStatt = false;
 
 class FakeSocket {
   static CONNECTING = 0;
@@ -58,6 +60,7 @@ beforeEach(() => {
   vi.resetModules();
   FakeSocket.alle = [];
   token = 'a1';
+  ticketStatt = false;
   vi.stubGlobal('WebSocket', FakeSocket);
 });
 
@@ -131,6 +134,24 @@ describe('reconnect', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(FakeSocket.alle).toHaveLength(1);
     // Mit Pause dann doch.
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(FakeSocket.alle).toHaveLength(2);
+    client.disconnect();
+  });
+
+  it('verbindet nach 4401 ohne neues Token auch mit Ticket nicht sofort wieder', async () => {
+    ticketStatt = true;
+    const { RealtimeClient } = await import('./realtime.js');
+    const client = new RealtimeClient();
+    client.connect();
+    await warten();
+    FakeSocket.alle[0]!.oeffnen();
+    expect(FakeSocket.alle[0]!.url).toContain('token=ticket-a1');
+
+    vi.useFakeTimers();
+    FakeSocket.alle[0]!.geschlossenMelden(4401);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeSocket.alle).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(31_000);
     expect(FakeSocket.alle).toHaveLength(2);
     client.disconnect();
