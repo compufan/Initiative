@@ -133,3 +133,37 @@ describe('Wiederverbindung', () => {
     expect(tokenState.refreshed).toBe(0);
   });
 });
+
+describe('Verschlüsselte Ereignisse', () => {
+  it('ein hängendes Entschlüsseln hält die folgenden Ereignisse nicht auf', async () => {
+    const { e2eHaken } = await import('./e2eHaken.js');
+    const vorher = { ...e2eHaken };
+    // Das erste Ereignis hängt für immer, alle weiteren gehen sofort.
+    let erstes = true;
+    e2eHaken.ereignisBraucht = () => true;
+    e2eHaken.ereignis = (daten) => {
+      if (erstes) {
+        erstes = false;
+        return new Promise(() => {});
+      }
+      return Promise.resolve(daten);
+    };
+    try {
+      const client = new RealtimeClient();
+      const socket = await connected(client);
+      const angekommen: string[] = [];
+      client.on('message.created' as never, (() => angekommen.push('a')) as never);
+      client.on('message.updated' as never, (() => angekommen.push('b')) as never);
+      socket.receive('message.created');
+      socket.receive('message.updated');
+      await vi.advanceTimersByTimeAsync(100);
+      expect(angekommen).toEqual([]);
+      // Nach der Frist kommt das hängende so an, wie es empfangen wurde, und
+      // das nächste gleich dahinter – in Reihenfolge.
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(angekommen).toEqual(['a', 'b']);
+    } finally {
+      Object.assign(e2eHaken, vorher);
+    }
+  });
+});

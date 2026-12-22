@@ -14,6 +14,21 @@ import { e2eHaken } from './e2eHaken.js';
 /** Ereignisse mit verschlüsselten Nachrichten warten aufs Entschlüsseln – in Reihenfolge. */
 let e2eKette: Promise<void> = Promise.resolve();
 let e2eWartend = 0;
+/**
+ * So lange darf das Entschlüsseln eines Ereignisses die Reihe aufhalten.
+ * Hängt es (Schlüssel vom Server, der nicht antwortet), kommt das Ereignis
+ * wie empfangen an – die Ansicht entschlüsselt es beim nächsten Laden –,
+ * statt dass alle folgenden Ereignisse ewig warten.
+ */
+const E2E_FRIST_MS = 8000;
+
+function mitFrist<T>(arbeit: Promise<T>, ms: number): Promise<T> {
+  let uhr: ReturnType<typeof setTimeout> | undefined;
+  const frist = new Promise<never>((_, nein) => {
+    uhr = setTimeout(() => nein(new Error('Frist')), ms);
+  });
+  return Promise.race([arbeit, frist]).finally(() => clearTimeout(uhr));
+}
 
 /** Der Server schließt mit diesem Code, wenn das Token abgelaufen ist. */
 const CLOSE_TOKEN_EXPIRED = 4401;
@@ -146,11 +161,20 @@ export class RealtimeClient {
       const haken = e2eHaken.ereignis;
       if (haken && (e2eWartend > 0 || e2eHaken.ereignisBraucht?.(frame.payload))) {
         e2eWartend += 1;
-        e2eKette = e2eKette.then(async () => {
-          const payload = await haken(frame.payload).catch(() => frame.payload);
-          e2eWartend -= 1;
-          if (aktuell()) this.emit(frame.type, payload);
-        });
+        e2eKette = e2eKette
+          .then(async () => {
+            try {
+              const payload = await mitFrist(haken(frame.payload), E2E_FRIST_MS).catch(
+                () => frame.payload,
+              );
+              if (aktuell()) this.emit(frame.type, payload);
+            } finally {
+              e2eWartend -= 1;
+            }
+          })
+          // Wirft ein Zuhörer, bleibt die Kette trotzdem offen – sonst fielen
+          // alle folgenden verschlüsselten Ereignisse still weg.
+          .catch(() => undefined);
         return;
       }
       this.emit(frame.type, frame.payload);
