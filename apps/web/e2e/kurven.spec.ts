@@ -371,7 +371,11 @@ test('Licht und Farbe lassen sich auf die ganze Auswahl übertragen', async ({ b
   // „übertragen" und „übernehmen" sind zwei Entscheidungen. Hier wird
   // geschlossen, ohne das eine Bild zu sichern.
   await expect(page.getByText(/übertragen\./)).toBeVisible({ timeout: 60_000 });
-  await page.getByRole('button', { name: 'Schließen' }).first().click();
+  // Das ✕ des Editors – nicht das eines Ersthinweises, das ebenso heisst.
+  await page
+    .getByRole('dialog', { name: 'Bild bearbeiten' })
+    .getByRole('button', { name: 'Schließen', exact: true })
+    .click();
   await page.getByRole('button', { name: 'Verwerfen' }).click();
 
   await expect
