@@ -944,7 +944,10 @@ async fn einstellen(
             ));
         }
         assert_membership(&state.pool, gespraech, user.id()).await?;
-        sqlx::query(
+        // Die Bedingung auf den Besitzer auch im Schreiben: Zwei, die
+        // gleichzeitig eine noch freie Sitzung verbinden, sahen oben beide
+        // „frei“ – und der Spätere übernahm den Fernseher des Ersten.
+        let gesetzt = sqlx::query(
             "update fernsehsitzungen
                 set besitzer_id = $2,
                     art = 'chat',
@@ -954,14 +957,18 @@ async fn einstellen(
                     stelle = 0,
                     pausiert = false,
                     fassung = fassung + 1
-              where code = $1",
+              where code = $1 and (besitzer_id is null or besitzer_id = $2)",
         )
         .bind(&row.code)
         .bind(user.id())
         .bind(gespraech)
         .bind(i32::try_from(CHAT_MINUTEN).unwrap_or(30))
         .execute(&state.pool)
-        .await?;
+        .await?
+        .rows_affected();
+        if gesetzt == 0 {
+            return Err(AppError::not_found("Sitzung nicht gefunden"));
+        }
         return Ok(Json(json!({
             "code": code_lesbar(&row.code),
             "art": "chat",
@@ -989,7 +996,7 @@ async fn einstellen(
         password::random_bytes(4).try_into().expect("vier Bytes"),
     ));
 
-    sqlx::query(
+    let gesetzt = sqlx::query(
         // `art`, `gespraech_id` und `chat_bis` zurück auf Diashow: Auf
         // demselben Fernseher lief vielleicht eben noch ein Chat, und eine
         // Sitzung mit `art = 'chat'` und einer Bilderliste wäre ein Zustand,
@@ -1006,7 +1013,7 @@ async fn einstellen(
                 stelle = 0,
                 pausiert = false,
                 fassung = fassung + 1
-          where code = $1",
+          where code = $1 and (besitzer_id is null or besitzer_id = $2)",
     )
     .bind(&row.code)
     .bind(user.id())
@@ -1015,7 +1022,11 @@ async fn einstellen(
     .bind(sekunden)
     .bind(saat)
     .execute(&state.pool)
-    .await?;
+    .await?
+    .rows_affected();
+    if gesetzt == 0 {
+        return Err(AppError::not_found("Sitzung nicht gefunden"));
+    }
 
     Ok(Json(json!({
         "code": code_lesbar(&row.code),

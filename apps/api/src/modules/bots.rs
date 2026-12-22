@@ -558,6 +558,11 @@ async fn knopf(
     assert_membership(&state.pool, chat, user.id())
         .await
         .map_err(|_| AppError::not_found("Nachricht nicht gefunden"))?;
+    // Auch die Verlaufsgrenze: Eine Bot-Nachricht von vor dem eigenen
+    // Beitritt ist für mich nicht da.
+    if !crate::services::verlauf::darf_nachricht_sehen(&state.pool, id, user.id()).await? {
+        return Err(AppError::not_found("Nachricht nicht gefunden"));
+    }
     if !state
         .drossel
         .erlaubt(&format!("bot-knopf:{}", user.id()), KNOPF_RATE)
@@ -576,6 +581,11 @@ async fn knopf(
     ) else {
         return Err(AppError::bad_request("Diesen Knopf gibt es nicht"));
     };
+    // Erst den Bot: Ein pausierter Bot soll den einen Druck nicht verbrauchen.
+    let bot = bots::bot_laden(&state.pool, bot_id).await?;
+    if !bot.aktiv {
+        return Err(AppError::conflict("Der Bot ist pausiert."));
+    }
     if knoepfe["einmal"].as_bool() == Some(true) {
         let neu = sqlx::query(
             "insert into bot_knopf_klicks (message_id, user_id, knopf) values ($1, $2, $3)
@@ -590,10 +600,6 @@ async fn knopf(
         if neu == 0 {
             return Err(AppError::conflict("Du hast hier schon gewählt."));
         }
-    }
-    let bot = bots::bot_laden(&state.pool, bot_id).await?;
-    if !bot.aktiv {
-        return Err(AppError::conflict("Der Bot ist pausiert."));
     }
     let laeufe = bots::knopf_gedrueckt(&state, &bot, id, user.id(), &beschriftung).await?;
     Ok(Json(

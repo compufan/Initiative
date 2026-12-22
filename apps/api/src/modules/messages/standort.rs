@@ -54,14 +54,20 @@ async fn schreiben(
     standort: Value,
     person: Uuid,
 ) -> AppResult<MessageDto> {
+    // Nur, solange die Freigabe nicht beendet ist: Ein Punkt, der vor dem
+    // Beenden gelesen und danach geschrieben würde, überschriebe sonst
+    // `beendet` und `bis` mit dem alten Stand – die Freigabe liefe wieder.
     let zeile = sqlx::query_as::<_, MessageRow>(
         "update messages set metadata = jsonb_set(metadata, '{standort}', $2)
-          where id = $1 and deleted_at is null returning *",
+          where id = $1 and deleted_at is null
+            and metadata #> '{standort,live,beendet}' is null
+          returning *",
     )
     .bind(id)
     .bind(&standort)
-    .fetch_one(&state.pool)
-    .await?;
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| AppError::gone("Die Live-Freigabe ist beendet"))?;
     let nachricht = hydrate_messages(state, vec![zeile], person)
         .await?
         .into_iter()

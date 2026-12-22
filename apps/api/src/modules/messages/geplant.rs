@@ -157,7 +157,13 @@ async fn planen(
     if !anhaenge.is_empty() {
         let frei: i64 = sqlx::query_scalar(
             "select count(*) from attachments
-              where id = any($1) and uploader_id = $2 and status = 'ready' and message_id is null",
+              where id = any($1) and uploader_id = $2 and status = 'ready' and message_id is null
+                -- Nicht schon in einer anderen offenen Planung: Löschte man
+                -- die eine, nähme sie den Anhang der anderen mit.
+                and not exists (select 1 from scheduled_messages s
+                                 where s.sender_id = $2
+                                   and s.status in ('geplant', 'sendet', 'fehlgeschlagen')
+                                   and attachments.id = any(s.attachment_ids))",
         )
         .bind(&anhaenge)
         .bind(user.id())

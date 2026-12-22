@@ -167,9 +167,12 @@ struct CreateInviteInput {
 /// Erzeugt einen gut vorlesbaren Code – keine leicht verwechselbaren Zeichen.
 fn generate_code() -> String {
     const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let raw = crate::auth::password::random_token(32);
+    // Rohe Zufallsbytes: 256 ist ein Vielfaches von 32, jedes Zeichen ist
+    // gleich wahrscheinlich. Vorher kamen die Bytes aus einem base64-Text –
+    // dessen ASCII-Werte modulo 32 trafen nur 27 der 32 Zeichen, ungleich oft.
+    let raw = crate::auth::password::random_bytes(12);
     let mut code = String::with_capacity(14);
-    for (index, byte) in raw.as_bytes().iter().take(12).enumerate() {
+    for (index, byte) in raw.iter().enumerate() {
         if index > 0 && index % 4 == 0 {
             code.push('-');
         }
