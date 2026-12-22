@@ -865,13 +865,15 @@ async fn entziehen(
         .execute(pool)
         .await?
         .rows_affected(),
+        // Jedes Profilbild aus dieser Familie – auch eines, das jemand anderes
+        // aus einer Fassung gesetzt hatte (vor der Prüfung auf Besitz in
+        // `require_eigener_anhang`): Es ist eine Leihe wie jede andere, und
+        // ein Profilbild sehen alle Angemeldeten.
         "profilbild" => sqlx::query(
             "update users set avatar_attachment_id = null
-              where id = $2
-                and avatar_attachment_id in (select id from attachments where wurzel_id = $1)",
+              where avatar_attachment_id in (select id from attachments where wurzel_id = $1)",
         )
         .bind(wurzel)
-        .bind(user.id())
         .execute(pool)
         .await?
         .rows_affected(),
@@ -918,14 +920,14 @@ async fn ueberall_loeschen(
     .fetch_all(&state.pool)
     .await?;
     let ids: Vec<Uuid> = nachrichten.iter().map(|(m, _)| *m).collect();
-    // Wer was erfährt, hängt am Verlauf – vor dem Löschen bestimmen.
-    let mut empfaenger: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
-    for nachricht in &ids {
-        empfaenger.insert(
-            *nachricht,
-            crate::services::verlauf::empfaenger_fuer_nachricht(&state.pool, *nachricht).await?,
-        );
-    }
+    // Wer was erfährt, hängt am Verlauf – vor dem Löschen bestimmen. EINE
+    // Abfrage für alle Nachrichten (ein oft geteiltes Bild steht in vielen).
+    let mut empfaenger: HashMap<Uuid, Vec<Uuid>> =
+        crate::services::verlauf::empfaenger_fuer_nachrichten(&state.pool, &ids)
+            .await?
+            .into_iter()
+            .map(|(nachricht, _, an)| (nachricht, an))
+            .collect();
 
     let mut tx = state.pool.begin().await?;
     // Alle Fassungen: Chats, Sammlungen (Einträge, Einzelrechte), Termine,

@@ -1034,6 +1034,30 @@ async fn verweis_taugt_nicht_als_profil_oder_gruppenbild() {
         StatusCode::NOT_FOUND,
         "fremde Datei als Gruppenbild"
     );
+    // Steht es (aus der Zeit vor dieser Prüfung) doch als Profilbild da,
+    // nimmt Anna es zurück.
+    sqlx::query("update users set avatar_attachment_id = $1 where id = $2")
+        .bind(Uuid::parse_str(&verweis).unwrap())
+        .bind(Uuid::parse_str(&bodo_id).unwrap())
+        .execute(&probe.state.pool)
+        .await
+        .unwrap();
+    let (status, antwort) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/media/{foto}/entziehen"),
+            Some(&anna),
+            Some(json!({ "art": "profilbild" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{antwort}");
+    let avatar: Option<Uuid> =
+        sqlx::query_scalar("select avatar_attachment_id from users where id = $1")
+            .bind(Uuid::parse_str(&bodo_id).unwrap())
+            .fetch_one(&probe.state.pool)
+            .await
+            .unwrap();
+    assert_eq!(avatar, None, "Bodos Profilbild war Annas Datei");
     // Das eigene geht weiter.
     let eigenes = probe.hochladen(&bodo, &format!("b{n}.png")).await;
     let (status, antwort) = probe
