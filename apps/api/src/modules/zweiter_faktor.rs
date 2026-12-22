@@ -385,7 +385,7 @@ async fn ist_aktiv(pool: &sqlx::PgPool, user_id: Uuid) -> AppResult<bool> {
 async fn mail(state: &AppState, user_id: Uuid, vorlage: &'static str) -> AppResult<()> {
     let mut conn = state.pool.acquire().await?;
     crate::mail::arten::an_konto(
-        &mut *conn,
+        &mut conn,
         &state.config.mail,
         user_id,
         vorlage,
