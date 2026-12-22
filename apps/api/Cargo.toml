@@ -39,6 +39,9 @@ libc = "0.2"
 image = { version = "0.25.6", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 mime_guess = "2.0.5"
 p256 = { version = "0.13.2", features = ["ecdh", "ecdsa", "pkcs8"] }
+# QR-Code für die Einrichtung des zweiten Faktors, als SVG auf dem Server
+# gezeichnet – kein Fremddienst sieht das Geheimnis (MIT/Apache-2.0).
+qrcode = { version = "0.14.1", default-features = false, features = ["svg"] }
 rand = "0.9.5"
 reqwest = { version = "0.13.3", default-features = false, features = ["rustls", "json", "http2", "charset", "stream"] }
 russh = "0.63"
@@ -47,6 +50,8 @@ rusty-s3 = "0.8.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 sha2 = "0.10.9"
+# HMAC-SHA1 für TOTP (RFC 6238) – das, was jede Authenticator-App rechnet.
+sha1 = "0.10.6"
 sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "chrono", "json", "migrate", "macros"] }
 thiserror = "2.0.20"
 tokio = { version = "1.53.1", features = ["full"] }

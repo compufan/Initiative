@@ -1,0 +1,70 @@
+{
+ "quelle": "Hugging Face, onnx-community (Umwandlung von OpenAI Whisper)",
+ "lizenz": "MIT (OpenAI Whisper)",
+ "stand": "2026-12-22",
+ "basis": "https://huggingface.co/",
+ "pakete": [
+  {
+   "id": "whisper-tiny",
+   "name": "Whisper Tiny",
+   "hinweis": "schnell, für kurze Sprachnachrichten",
+   "schichten": 4,
+   "koepfe": 6,
+   "kopfgroesse": 64,
+   "dateien": [
+    {
+     "typ": "encoder",
+     "name": "encoder_model_quantized.onnx",
+     "groesse": 10124990,
+     "sha256": "2af4a414ca47aa30f61246017e5fe82b0a8d229281d1255ba666a2a7f6b84d19",
+     "pfad": "onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/encoder_model_quantized.onnx"
+    },
+    {
+     "typ": "decoder",
+     "name": "decoder_model_merged_quantized.onnx",
+     "groesse": 30719241,
+     "sha256": "25e807a962b6349356d0ea5d0dfe530b7e5bf0e2a484aeca0359d03143faddd3",
+     "pfad": "onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/decoder_model_merged_quantized.onnx"
+    },
+    {
+     "typ": "vocab",
+     "name": "vocab.json",
+     "groesse": 1036584,
+     "sha256": "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a",
+     "pfad": "onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/vocab.json"
+    }
+   ]
+  },
+  {
+   "id": "whisper-base",
+   "name": "Whisper Base",
+   "hinweis": "genauer, braucht etwa doppelt so lange",
+   "schichten": 6,
+   "koepfe": 8,
+   "kopfgroesse": 64,
+   "dateien": [
+    {
+     "typ": "encoder",
+     "name": "encoder_model_quantized.onnx",
+     "groesse": 23201314,
+     "sha256": "5862993336bf33acd23736071aae2b32261d3b1b2f37780194460d4ef974dd46",
+     "pfad": "onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/encoder_model_quantized.onnx"
+    },
+    {
+     "typ": "decoder",
+     "name": "decoder_model_merged_quantized.onnx",
+     "groesse": 53693315,
+     "sha256": "fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b",
+     "pfad": "onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/decoder_model_merged_quantized.onnx"
+    },
+    {
+     "typ": "vocab",
+     "name": "vocab.json",
+     "groesse": 1036584,
+     "sha256": "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a",
+     "pfad": "onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/vocab.json"
+    }
+   ]
+  }
+ ]
+}

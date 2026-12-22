@@ -8,6 +8,11 @@
 //! wer den Code erschlichen hat, fällt so auf. Das Mitglied löst ihn am Anmeldebildschirm mit
 //! Benutzername und neuem Passwort ein. Der Admin erfährt das neue Passwort
 //! nie; die Datenbank kennt nur den Hash des Codes (Migration 0049).
+//!
+//! Ein eingeschalteter zweiter Faktor (Authenticator-App) wird beim Einlösen
+//! mit abgeschaltet – das Mitglied richtet ihn danach neu ein. Der Link per
+//! E-Mail tut das bewusst NICHT: Wer nur das Postfach übernommen hat, soll am
+//! zweiten Faktor scheitern.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -299,13 +304,35 @@ async fn einloesen(
     .fetch_all(&mut *tx)
     .await?;
     protokollieren(&mut *tx, user_id, None, "eingeloest", None).await?;
+    // Der Notfallweg ersetzt auch den zweiten Faktor: Wer hier landet, hat
+    // meist mit dem Handy auch die Authenticator-App verloren. Die Mail weiter
+    // unten und das Protokoll machen das sichtbar.
+    let faktor_weg = crate::modules::zweiter_faktor::zuruecksetzen(&mut tx, user_id).await?;
     crate::modules::email::passwort_geaendert_einreihen(
         &mut tx,
         &state,
         user_id,
-        "mit einem Notfall-Code vom Admin",
+        if faktor_weg {
+            "mit einem Notfall-Code vom Admin; der zweite Faktor wurde dabei abgeschaltet"
+        } else {
+            "mit einem Notfall-Code vom Admin"
+        },
     )
     .await?;
+    if faktor_weg {
+        crate::mail::arten::an_konto(
+            &mut tx,
+            &state.config.mail,
+            user_id,
+            "zweiter_faktor_aus",
+            serde_json::json!({
+                "wie": "mit einem Notfall-Code vom Admin",
+                "pfad": "/profil/einstellungen#zweiter-faktor",
+            }),
+            None,
+        )
+        .await?;
+    }
     tx.commit().await?;
 
     for kette in ketten {

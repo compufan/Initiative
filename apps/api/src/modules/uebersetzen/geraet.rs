@@ -107,7 +107,7 @@ pub fn an() -> bool {
 /// Wohin geladene Modelle kommen. Vorgabe neben den Uploads, aber in einem
 /// eigenen Ordner mit Punkt – wie die Upload-Teile (`.teile`), damit keine
 /// Aufräumroutine der Medien ihn für verwaist hält.
-fn ablage() -> PathBuf {
+pub(super) fn ablage() -> PathBuf {
     if let Ok(ordner) = std::env::var("UEBERSETZEN_GERAET_DIR") {
         if !ordner.trim().is_empty() {
             return PathBuf::from(ordner.trim());
@@ -181,7 +181,7 @@ pub async fn katalog_abrufen(_user: AuthUser) -> Json<KatalogAntwort> {
 
 /// Je Datei ein Schloss: Fragen zwei Geräte gleichzeitig nach demselben
 /// Modell, lädt der Server es trotzdem nur einmal bei Mozilla.
-fn schloss(sha256: &str) -> Arc<tokio::sync::Mutex<()>> {
+pub(super) fn schloss(sha256: &str) -> Arc<tokio::sync::Mutex<()>> {
     static SCHLOESSER: OnceLock<DashMap<String, Arc<tokio::sync::Mutex<()>>>> = OnceLock::new();
     SCHLOESSER
         .get_or_init(DashMap::new)
@@ -219,7 +219,8 @@ pub async fn datei_abrufen(
         // Nach dem Warten noch einmal schauen: Meist hat das andere Gerät
         // die Datei inzwischen geholt.
         if !passt(&pfad, datei).await {
-            holen(&state, datei, &pfad).await?;
+            let adresse = format!("{}/{}", quelle().trim_end_matches('/'), datei.pfad);
+            holen(&state, datei, &adresse, &pfad).await?;
         }
     }
 
@@ -241,7 +242,7 @@ pub async fn datei_abrufen(
 
 /// Liegt die Datei schon vollständig da? Die Grösse genügt hier: Unter dem
 /// endgültigen Namen landet nur, was beim Holen die Prüfsumme bestanden hat.
-async fn passt(pfad: &std::path::Path, datei: &Datei) -> bool {
+pub(super) async fn passt(pfad: &std::path::Path, datei: &Datei) -> bool {
     tokio::fs::metadata(pfad)
         .await
         .map(|m| m.len() == datei.groesse)
@@ -250,7 +251,13 @@ async fn passt(pfad: &std::path::Path, datei: &Datei) -> bool {
 
 /// Lädt eine Datei in eine Zwischendatei, prüft Grösse und sha256 und
 /// benennt erst dann um – unter dem echten Namen liegt nie Ungeprüftes.
-async fn holen(state: &AppState, datei: &Datei, pfad: &std::path::Path) -> AppResult<()> {
+/// Auch für die Whisper-Modelle (`sprache_zu_text`), daher die Adresse von aussen.
+pub(super) async fn holen(
+    state: &AppState,
+    datei: &Datei,
+    adresse: &str,
+    pfad: &std::path::Path,
+) -> AppResult<()> {
     let nicht_erreichbar = || {
         AppError::nicht_verfuegbar(
             "Das Sprachpaket ist gerade nicht abrufbar. Versuch es später noch einmal.",
@@ -269,9 +276,8 @@ async fn holen(state: &AppState, datei: &Datei, pfad: &std::path::Path) -> AppRe
         ))
         .build()
         .map_err(|_| AppError::internal("Laden nicht bereit"))?;
-    let adresse = format!("{}/{}", quelle().trim_end_matches('/'), datei.pfad);
     let antwort = client
-        .get(&adresse)
+        .get(adresse)
         .send()
         .await
         .and_then(|a| a.error_for_status())

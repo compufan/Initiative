@@ -35,6 +35,7 @@ pub mod stuecke;
 pub mod uebersetzen;
 pub mod uebersicht;
 pub mod users;
+pub mod zweiter_faktor;
 
 use axum::Router;
 
@@ -49,6 +50,7 @@ pub fn router() -> Router<AppState> {
         .merge(uebersicht::router())
         .merge(passkeys::router())
         .merge(passwort_code::router())
+        .merge(zweiter_faktor::router())
         .merge(email::router())
         .merge(users::router())
         .merge(conversations::router())

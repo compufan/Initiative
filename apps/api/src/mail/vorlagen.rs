@@ -75,6 +75,10 @@ pub const ALLE: &[&str] = &[
     "email_geaendert",
     "passkey_hinzugefuegt",
     "passkey_entfernt",
+    "zweiter_faktor_an",
+    "zweiter_faktor_aus",
+    "zweiter_faktor_ersatzcode",
+    "zweiter_faktor_ersatzcodes_neu",
     "termin_einladung",
     "termin_aenderung",
     "termin_absage",
@@ -140,7 +144,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Ein Admin hat einen Notfall-Code für dein Konto erstellt",
             &[
                 "Hallo {{name}},",
-                "ein Admin hat für dein Konto bei Initiative einen Notfall-Code zum Zurücksetzen des Passworts erstellt. Das geschieht nur auf deine Bitte hin, nach einer persönlichen Prüfung.",
+                "ein Admin hat für dein Konto bei Initiative einen Notfall-Code zum Zurücksetzen des Passworts erstellt. Wer ihn einlöst, setzt ein neues Passwort und schaltet einen eingeschalteten zweiten Faktor (Authenticator-App) ab. Das geschieht nur auf deine Bitte hin, nach einer persönlichen Prüfung.",
             ],
             None,
             "Hast du nicht darum gebeten? Dann melde dich bitte sofort bei einem anderen Admin.",
@@ -185,6 +189,46 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             ],
             Some("Passkeys ansehen"),
             "Warst du das nicht? Dann ändere bitte dein Passwort und melde dich bei einem Admin.",
+            Sicherheit,
+        ),
+        "zweiter_faktor_an" => v(
+            "Zweiter Faktor eingeschaltet",
+            &[
+                "Hallo {{name}},",
+                "für dein Konto bei Initiative wurde am {{zeit}} der zweite Faktor (Authenticator-App) eingeschaltet. Bei der Anmeldung mit Passwort fragt die App ab jetzt zusätzlich nach dem Code.",
+            ],
+            Some("Sicherheit ansehen"),
+            "Warst du das nicht? Dann melde dich bitte sofort bei einem Admin.",
+            Sicherheit,
+        ),
+        "zweiter_faktor_aus" => v(
+            "Zweiter Faktor abgeschaltet",
+            &[
+                "Hallo {{name}},",
+                "für dein Konto bei Initiative wurde am {{zeit}} der zweite Faktor (Authenticator-App) abgeschaltet ({{wie}}). Zum Anmelden genügt jetzt wieder das Passwort.",
+            ],
+            Some("Wieder einschalten"),
+            "Warst du das nicht? Dann ändere bitte sofort dein Passwort und melde dich bei einem Admin.",
+            Sicherheit,
+        ),
+        "zweiter_faktor_ersatzcode" => v(
+            "Ein Ersatzcode wurde benutzt",
+            &[
+                "Hallo {{name}},",
+                "dein Konto bei Initiative wurde am {{zeit}} mit einem deiner Ersatzcodes für den zweiten Faktor angemeldet. Dieser Code gilt jetzt nicht mehr.",
+            ],
+            Some("Ersatzcodes ansehen"),
+            "Warst du das nicht? Dann ändere sofort dein Passwort, erzeuge neue Ersatzcodes und melde dich bei einem Admin.",
+            Sicherheit,
+        ),
+        "zweiter_faktor_ersatzcodes_neu" => v(
+            "Neue Ersatzcodes erzeugt",
+            &[
+                "Hallo {{name}},",
+                "für dein Konto bei Initiative wurden am {{zeit}} neue Ersatzcodes für den zweiten Faktor erzeugt. Die alten gelten nicht mehr.",
+            ],
+            Some("Sicherheit ansehen"),
+            "Warst du das nicht? Dann ändere bitte sofort dein Passwort und melde dich bei einem Admin.",
             Sicherheit,
         ),
         "termin_einladung" => mit_liste(v(

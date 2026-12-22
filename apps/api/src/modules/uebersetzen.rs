@@ -53,6 +53,7 @@ use crate::services::messages::formatierung::ohne_formatierung;
 use crate::state::AppState;
 
 pub mod geraet;
+pub mod sprache_zu_text;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -61,6 +62,14 @@ pub fn router() -> Router<AppState> {
         .route(
             "/uebersetzen/geraet/datei/{sha256}",
             get(geraet::datei_abrufen),
+        )
+        .route(
+            "/sprache-zu-text/katalog",
+            get(sprache_zu_text::katalog_abrufen),
+        )
+        .route(
+            "/sprache-zu-text/datei/{sha256}",
+            get(sprache_zu_text::datei_abrufen),
         )
         .route("/messages/{id}/uebersetzen", post(uebersetzen))
 }

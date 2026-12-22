@@ -570,6 +570,14 @@ async fn login(
         .execute(&state.pool)
         .await;
 
+    // Zweiter Faktor eingeschaltet: noch keine Sitzung, nur eine kurzlebige
+    // Anfrage, die erst der Code einlöst (`zweiter_faktor::anmelden`).
+    if let Some(anfrage) =
+        crate::modules::zweiter_faktor::anfrage_falls_noetig(&state, user.id).await?
+    {
+        return Ok(anfrage);
+    }
+
     let mut sitzung = issue_session(&state, &user, &kopf).await?;
     sitzung.passwort_hinweis =
         crate::modules::passwort_code::hinweis_abholen(&state.pool, user.id).await;

@@ -3,6 +3,7 @@ import { formatDuration } from '@initiative/shared';
 import type { MessageRendererProps } from '../types.js';
 import { MediaCaption, PendingMedia, surfaceClass } from './MediaFrame.js';
 import { fallbackPeaks } from './helpers.js';
+import { SprachnachrichtText } from './SprachnachrichtText.js';
 import { toast } from '../../state/ui.js';
 import {
   abspielen,
@@ -161,6 +162,7 @@ export function AudioBubble({ message, isMine }: MessageRendererProps) {
         </div>
 
       </div>
+      <SprachnachrichtText messageId={message.id} attachment={attachment} isMine={isMine} />
       <MediaCaption body={message.body} isMine={isMine} />
     </div>
   );

@@ -31,7 +31,10 @@ const STATE_TTL_SECONDS: i64 = 300;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/passkeys", get(list))
-        .route("/passkeys/{id}", axum::routing::delete(remove))
+        .route(
+            "/passkeys/{id}",
+            axum::routing::delete(remove).patch(umbenennen),
+        )
         .route("/passkeys/register/start", post(register_start))
         .route("/passkeys/register/finish", post(register_finish))
         .route("/passkeys/login/start", post(login_start))
@@ -68,6 +71,14 @@ fn webauthn(state: &AppState) -> AppResult<Webauthn> {
             if host != gewuenscht && !host.ends_with(&format!(".{gewuenscht}")) {
                 return Err(AppError::config(format!(
                     "WEBAUTHN_RP_ID=\"{gewuenscht}\" passt nicht zu PUBLIC_APP_URL (\"{host}\"). Erlaubt ist der Hostname selbst oder eine seiner übergeordneten Ebenen."
+                )));
+            }
+            // Eine nackte Endung („de“) passt formal zu jedem Hostnamen
+            // darunter, aber kein Browser nimmt eine öffentliche Endung als
+            // Relying Party an.
+            if !gewuenscht.contains('.') && gewuenscht != "localhost" {
+                return Err(AppError::config(format!(
+                    "WEBAUTHN_RP_ID=\"{gewuenscht}\" ist nur eine Endung. Bitte den Domainnamen eintragen, z. B. \"{host}\"."
                 )));
             }
             gewuenscht.to_string()
@@ -182,6 +193,32 @@ async fn remove(
     .await?;
     tx.commit().await?;
     Ok(Json(json!({ "removed": true })))
+}
+
+#[derive(Deserialize)]
+struct UmbenennenInput {
+    label: String,
+}
+
+/// Neue Bezeichnung – damit man „iPhone“ und „iPhone (alt)“ auseinanderhält.
+async fn umbenennen(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(input): Json<UmbenennenInput>,
+) -> AppResult<Json<PasskeyDto>> {
+    let label = bezeichnung(Some(input.label));
+    sqlx::query_as::<_, PasskeyDto>(
+        "update passkeys set label = $3 where id = $1 and user_id = $2
+         returning id, label, last_used_at, created_at",
+    )
+    .bind(id)
+    .bind(user.id())
+    .bind(label)
+    .fetch_optional(&state.pool)
+    .await?
+    .map(Json)
+    .ok_or_else(|| AppError::not_found("Nicht gefunden"))
 }
 
 #[derive(Serialize)]
@@ -346,11 +383,20 @@ async fn login_start(
     let webauthn = webauthn(&state)?;
     let username = input.username.trim().to_lowercase();
 
-    let rows: Vec<serde_json::Value> = sqlx::query_scalar(
+    // Benutzername ODER E-Mail, wie bei der Passwort-Anmeldung – das Feld
+    // heisst dort „Benutzername oder E-Mail“. Bisher wurde nur nach dem Namen
+    // gesucht: Wer seine Adresse eintrug, bekam die Schein-Kennung und eine
+    // Absage, obwohl ein Schlüssel hinterlegt war.
+    let spalte = if username.contains('@') {
+        "email"
+    } else {
+        "username"
+    };
+    let rows: Vec<serde_json::Value> = sqlx::query_scalar(&format!(
         "select p.passkey from passkeys p
            join users u on u.id = p.user_id
-          where u.username = $1",
-    )
+          where u.{spalte} = $1"
+    ))
     .bind(&username)
     .fetch_all(&state.pool)
     .await?;
@@ -482,6 +528,9 @@ async fn login_finish(
         .execute(&state.pool)
         .await;
 
+    // Kein zweiter Faktor hier, auch wenn er eingeschaltet ist: Ein Passkey
+    // ist schon Besitz (das Gerät) plus Wissen oder Körper (PIN, Finger) –
+    // die Authenticator-App gilt nur für die Anmeldung mit Passwort.
     tracing::info!(user_id = %user.id, "passkey login");
     // Dieselbe Auslieferung wie bei Passwort-Anmeldung: Medien-Keks und
     // Erneuerungs-Keks. Bisher kam hier nur der Rumpf – wer sich mit einem

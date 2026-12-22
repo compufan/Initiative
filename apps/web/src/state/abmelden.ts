@@ -8,6 +8,7 @@ import { zustellungVergessen } from './zustellung.js';
 import { useLeute } from './leute.js';
 import { useVerlauf } from './verlauf.js';
 import { useUebersetzen } from '../lib/uebersetzen.js';
+import { transkripteVergessen } from '../lib/spracheZuText.js';
 
 /**
  * Den Arbeitsspeicher des abgemeldeten Kontos leeren.
@@ -28,6 +29,8 @@ export function sitzungsZustandLeeren(): void {
   useLeute.setState(useLeute.getInitialState(), true);
   // Übersetzungen sind Nachrichtentexte des vorigen Kontos.
   useUebersetzen.setState(useUebersetzen.getInitialState(), true);
+  // Ebenso die auf dem Gerät erkannten Texte von Sprachnachrichten.
+  transkripteVergessen();
   /*
    * Und was ausserhalb dieser Stores lag. Besonders die Chat-Entwürfe: Sie
    * blieben stehen, und beim nächsten Konto lud `entwuerfeAbgleichen` die
