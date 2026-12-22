@@ -54,11 +54,18 @@ export class TonAufnahme {
         const mime = baseMime(this.rekorder.mimeType) || 'audio/webm';
         fertig({ blob: new Blob(this.stuecke, { type: mime }), mime, durationMs: dauer });
       };
-      this.rekorder.onerror = () => fehler(new Error('Die Aufnahme ist fehlgeschlagen'));
+      // Auch beim Scheitern das Mikrofon freigeben – sonst bliebe die
+      // Aufnahmeanzeige des Telefons an, bis die Seite neu lädt.
+      const mikrofonAus = () => this.strom.getTracks().forEach((spur) => spur.stop());
+      this.rekorder.onerror = () => {
+        mikrofonAus();
+        fehler(new Error('Die Aufnahme ist fehlgeschlagen'));
+      };
       try {
         if (this.rekorder.state !== 'inactive') this.rekorder.stop();
         else this.rekorder.onstop?.(new Event('stop'));
       } catch (grund) {
+        mikrofonAus();
         fehler(grund instanceof Error ? grund : new Error(String(grund)));
       }
     });

@@ -81,7 +81,18 @@ export function TonWerkstatt({
   const leiste = useRef<HTMLDivElement | null>(null);
   const hoeren = useRef<{ ctx: AudioContext; knoten: AudioBufferSourceNode } | null>(null);
   const lebt = useRef(true);
-  useEffect(() => () => void (lebt.current = false), []);
+  /*
+   * Im Effekt auf `true` setzen, nicht nur beim Anlegen des Refs: Der
+   * StrictMode baut jede Komponente einmal ab und wieder auf. Ohne das bliebe
+   * `lebt` danach für immer `false` – „Übernehmen" rechnete, gab das Ergebnis
+   * aber nie heraus.
+   */
+  useEffect(() => {
+    lebt.current = true;
+    return () => {
+      lebt.current = false;
+    };
+  }, []);
 
   /* ---------------------------------------------------------------- Laden */
 

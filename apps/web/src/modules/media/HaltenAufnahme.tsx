@@ -42,6 +42,8 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
   const klickSchlucken = useRef(false);
   const zustandRef = useRef<Zustand>('ruhe');
   const lebt = useRef(true);
+  /** Zählt Starts – nur der jüngste darf seine Aufnahme behalten. */
+  const startNummer = useRef(0);
   const knopf = useRef<HTMLButtonElement | null>(null);
   // Halten ist hier die Bedienung selbst – ein Tipp per Halten ginge nicht.
   // Darum erklärt es ein Kärtchen beim ersten Mal (je Gerät).
@@ -155,16 +157,25 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
     // Wer schon hält, hat die Geste gefunden.
     if (hinweisOffen) hinweisErledigt();
     setzen('startet');
+    const nummer = ++startNummer.current;
     try {
       const neu = await TonAufnahme.starten();
-      // Schon losgelassen, während das Mikrofon noch anlief: ein Tipp.
-      if (!lebt.current || (zustandRef.current as Zustand) !== 'startet') {
+      // Schon losgelassen, während das Mikrofon noch anlief: ein Tipp. Oder
+      // inzwischen ein zweiter Druck, der selbst ein Mikrofon anfordert – ohne
+      // den Vergleich der Nummer überschriebe dessen Aufnahme diese hier, und
+      // ihr Mikrofon liefe unbemerkt weiter.
+      if (
+        !lebt.current ||
+        nummer !== startNummer.current ||
+        (zustandRef.current as Zustand) !== 'startet'
+      ) {
         neu.verwerfen();
         return;
       }
       aufnahme.current = neu;
       setzen('haelt');
     } catch (fehler) {
+      if (nummer !== startNummer.current) return;
       setzen('ruhe');
       start.current = null;
       toast(deviceErrorMessage(fehler, 'Mikrofon'), 'error');

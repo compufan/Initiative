@@ -199,7 +199,14 @@ export function RezeptBubble({ message, isMine }: MessageRendererProps) {
     return () => {
       weg = true;
     };
-  }, [foto, anweisung]);
+    /*
+     * An Kennung und Adresse, nicht am Objekt: Jede neu geladene Fassung der
+     * Nachricht (Wiederverbinden, Reaktion, Lesebestätigung) bringt neue
+     * Anhang-Objekte mit denselben Werten – und jedes Mal wurden Bild und
+     * Rezept neu heruntergeladen und neu gerechnet.
+     */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [foto?.id, foto?.url, anweisung?.id, anweisung?.url]);
 
   if (!foto) {
     return (

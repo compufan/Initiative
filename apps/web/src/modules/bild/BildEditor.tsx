@@ -852,6 +852,10 @@ export function BildEditor({
   useEffect(
     () => () => {
       if (toleranzUhr.current !== null) window.clearTimeout(toleranzUhr.current);
+      // Dasselbe für ein noch geplantes Neuzeichnen: Es liefe sonst einmal
+      // nach dem Schliessen und rechnete die ganze Kette für nichts.
+      if (rahmen.current != null) cancelAnimationFrame(rahmen.current);
+      rahmen.current = null;
     },
     [],
   );
@@ -4127,9 +4131,9 @@ export function BildEditor({
                     <p className="bild-hinweis">
                       „Fokus“ ist die Entfernung, die scharf bleibt – 100 ist ganz vorne, 0 ganz
                       hinten. „Tiefenbereich“ sagt, wie schnell es davor und dahinter unscharf wird.
-                      Wie stark, stellst du unten ein: „Bokeh“ macht die Scheiben mit der
-                      Entfernung zum Fokus größer (bis zum Wert am Regler), „Weichzeichnen“
-                      verwischt gleichmäßig weich. Beide lassen sich mischen.
+                      Wie stark, stellst du unten ein: „Bokeh“ macht die Scheiben mit der Entfernung
+                      zum Fokus größer (bis zum Wert am Regler), „Weichzeichnen“ verwischt
+                      gleichmäßig weich. Beide lassen sich mischen.
                     </p>
                   </>
                 )}

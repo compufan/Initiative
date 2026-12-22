@@ -258,7 +258,9 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
     // Wie in `CameraSheet`: schon kodiert, also nicht noch einmal.
     const prepared = await prepareImage(
       new File([fertig], fertigName, { type: fertig.type || 'image/webp' }),
-      1920,
+      // Die Kante der gewählten Qualität – mit fester 1920 verlor ein HD-Foto
+      // beim Bearbeiten seine Auflösung.
+      hdZiel(hd).kante,
       true,
     );
     setItems((alt) =>
@@ -328,7 +330,11 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
       for (const [id, neu] of ergebnis) {
         vorschauen.set(
           id,
-          await prepareImage(new File([neu.blob], 'reihe', { type: neu.mime }), 1920, true),
+          await prepareImage(
+            new File([neu.blob], 'reihe', { type: neu.mime }),
+            hdZiel(hd).kante,
+            true,
+          ),
         );
       }
       setItems((alt) =>
@@ -591,8 +597,8 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
             📎 Als Datei senden (Original)
           </button>
           <p className="muted" style={{ margin: 0, fontSize: '0.78rem' }}>
-            Als Datei geht jedes Foto und Video unverändert hinaus – in voller Grösse und mit
-            allen Angaben, die die Kamera hineinschreibt (etwa der Ort).
+            Als Datei geht jedes Foto und Video unverändert hinaus – in voller Grösse und mit allen
+            Angaben, die die Kamera hineinschreibt (etwa der Ort).
           </p>
         </>
       )}

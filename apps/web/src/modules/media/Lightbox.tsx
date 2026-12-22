@@ -98,7 +98,17 @@ export function Lightbox({
    * naheliegendste Art, ein Vollbild zu verlassen.
    */
   useDialogAnmeldung(true, onClose);
-  const item = items[current];
+  /*
+   * Die Liste kann unter dem offenen Betrachter schrumpfen (eine Nachricht
+   * wird gelöscht, eine Freigabe entzogen). Dann zeigt er das letzte noch
+   * vorhandene Bild – und ist keines mehr da, schliesst er sich, statt
+   * unsichtbar offen zu bleiben und die Seite weiter zu sperren.
+   */
+  const leer = items.length === 0;
+  useEffect(() => {
+    if (leer) onClose();
+  }, [leer, onClose]);
+  const item = items[Math.min(current, items.length - 1)];
 
   const reset = useCallback(() => {
     setScale(1);
@@ -109,7 +119,9 @@ export function Lightbox({
   const go = useCallback(
     (delta: number) => {
       if (items.length < 2) return;
-      setCurrent((value) => (value + delta + items.length) % items.length);
+      setCurrent(
+        (value) => (Math.min(value, items.length - 1) + delta + items.length) % items.length,
+      );
       reset();
     },
     [items.length, reset],
@@ -256,7 +268,7 @@ export function Lightbox({
         </button>
         {items.length > 1 && (
           <span className="media-lightbox-count">
-            {current + 1} / {items.length}
+            {Math.min(current, items.length - 1) + 1} / {items.length}
           </span>
         )}
         <div className="media-lightbox-tools">
