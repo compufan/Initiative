@@ -38,6 +38,9 @@ struct Eimer {
     /// kontinuierlich füllt.
     rest: f64,
     zuletzt: Instant,
+    /// Ab wann der Eimer wieder voll wäre. Erst dann darf das Aufräumen ihn
+    /// vergessen – ein voller Eimer und ein fehlender sind dasselbe.
+    voll_ab: Instant,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -67,13 +70,21 @@ impl Regel {
 pub struct Drossel {
     /// Ob überhaupt gebremst wird – siehe `Config::rate_limit`.
     an: bool,
-    eimer: Mutex<HashMap<String, Eimer>>,
+    eimer: Mutex<Karte>,
     /// Ab wie vielen Einträgen aufgeräumt wird.
     ///
     /// Ohne Aufräumen wächst die Karte mit jeder je gesehenen Adresse – ein
     /// Speicherleck, das genau derjenige auslöst, gegen den die Drossel
     /// gerichtet ist.
     aufraeumen_ab: usize,
+}
+
+struct Karte {
+    eimer: HashMap<String, Eimer>,
+    /// Wann zuletzt aufgeräumt wurde. Höchstens einmal je Sekunde – sonst
+    /// liefe bei einem Ansturm vieler frischer Schlüssel (nichts davon ist
+    /// schon wieder voll) JEDE Anfrage einmal über die ganze Karte.
+    geraeumt: Option<Instant>,
 }
 
 impl Default for Drossel {
@@ -86,7 +97,10 @@ impl Drossel {
     pub fn neu(an: bool) -> Self {
         Self {
             an,
-            eimer: Mutex::new(HashMap::new()),
+            eimer: Mutex::new(Karte {
+                eimer: HashMap::new(),
+                geraeumt: None,
+            }),
             aufraeumen_ab: 10_000,
         }
     }
@@ -127,14 +141,27 @@ impl Drossel {
             Err(vergiftet) => vergiftet.into_inner(),
         };
 
-        if karte.len() >= self.aufraeumen_ab {
-            let grenze = regel.auffuellen_in.max(Duration::from_secs(60));
-            karte.retain(|_, eimer| jetzt.duration_since(eimer.zuletzt) < grenze);
+        let karte = &mut *karte;
+        if karte.eimer.len() >= self.aufraeumen_ab
+            && karte.geraeumt.is_none_or(|zuletzt| {
+                jetzt.saturating_duration_since(zuletzt) >= Duration::from_secs(1)
+            })
+        {
+            /*
+             * Vergessen wird nur, was wieder voll ist. Früher entschied die
+             * Auffüllzeit der Regel, die gerade aufgerufen wurde: Eine
+             * Suche (eine Minute) räumte dabei die Anmeldeeimer (fünf
+             * Minuten) nach einer Minute ab – und wer die Karte vollschrieb,
+             * hatte seine Passwortversuche fünfmal so schnell zurück.
+             */
+            karte.eimer.retain(|_, eimer| eimer.voll_ab > jetzt);
+            karte.geraeumt = Some(jetzt);
         }
 
-        let eintrag = karte.entry(schluessel.to_string()).or_insert(Eimer {
+        let eintrag = karte.eimer.entry(schluessel.to_string()).or_insert(Eimer {
             rest: f64::from(regel.vorrat),
             zuletzt: jetzt,
+            voll_ab: jetzt,
         });
 
         let vergangen = jetzt
@@ -145,11 +172,15 @@ impl Drossel {
         eintrag.zuletzt = jetzt;
 
         let verlangt = f64::from(menge);
-        if eintrag.rest < verlangt {
-            return false;
+        let erlaubt = eintrag.rest >= verlangt;
+        if erlaubt {
+            eintrag.rest -= verlangt;
         }
-        eintrag.rest -= verlangt;
-        true
+        let fehlt = (f64::from(regel.vorrat) - eintrag.rest).max(0.0);
+        eintrag.voll_ab = jetzt
+            + Duration::try_from_secs_f64(fehlt / regel.pro_sekunde())
+                .unwrap_or(Duration::from_secs(365 * 24 * 3600));
+        erlaubt
     }
 
     /// Einen Schlüssel wieder freigeben – nach einer geglückten Anmeldung.
@@ -158,13 +189,16 @@ impl Drossel {
     /// und dann richtig lagen.
     pub fn zuruecksetzen(&self, schluessel: &str) {
         if let Ok(mut karte) = self.eimer.lock() {
-            karte.remove(schluessel);
+            karte.eimer.remove(schluessel);
         }
     }
 
     #[cfg(test)]
     fn groesse(&self) -> usize {
-        self.eimer.lock().map(|karte| karte.len()).unwrap_or(0)
+        self.eimer
+            .lock()
+            .map(|karte| karte.eimer.len())
+            .unwrap_or(0)
     }
 }
 
@@ -538,5 +572,25 @@ mod tests {
             1,
             "nach dem Aufräumen bleibt nur der frische Eintrag"
         );
+    }
+
+    #[test]
+    fn aufraeumen_vergisst_keine_halb_leeren_eimer_einer_anderen_regel() {
+        // Anmeldung: 5 Versuche in 300 s. Die Karte läuft voll, und das
+        // Aufräumen kommt über eine Regel mit 60 s Auffüllzeit.
+        let mut drossel = Drossel::neu(true);
+        drossel.aufraeumen_ab = 10;
+        let jetzt = Instant::now();
+        for _ in 0..5 {
+            assert!(drossel.erlaubt_um("anmelden:opfer", regeln::ANMELDEN, jetzt));
+        }
+        assert!(!drossel.erlaubt_um("anmelden:opfer", regeln::ANMELDEN, jetzt));
+        let spaeter = jetzt + Duration::from_secs(90);
+        for i in 0..20 {
+            drossel.erlaubt_um(&format!("suche:{i}"), regeln::SUCHEN, spaeter);
+        }
+        // Nach 90 s ist gut ein Versuch nachgewachsen – nicht fünf.
+        assert!(drossel.erlaubt_um("anmelden:opfer", regeln::ANMELDEN, spaeter));
+        assert!(!drossel.erlaubt_um("anmelden:opfer", regeln::ANMELDEN, spaeter));
     }
 }
