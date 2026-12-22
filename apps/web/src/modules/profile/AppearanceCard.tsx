@@ -49,7 +49,9 @@ export function AppearanceCard() {
   /** Nur die eigene Anzeige: Was andere sehen, stellen sie selbst ein. */
   function botHinweisSetzen(an: boolean) {
     patchMe({ settings: { botHinweis: an } })
-      .then(() => toast(an ? 'Bot-Nachrichten werden gekennzeichnet' : 'Bot-Kennzeichnung aus', 'success'))
+      .then(() =>
+        toast(an ? 'Bot-Nachrichten werden gekennzeichnet' : 'Bot-Kennzeichnung aus', 'success'),
+      )
       .catch((error: unknown) => toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error'));
   }
 

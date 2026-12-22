@@ -577,26 +577,28 @@ export function Composer({
         )}
         {/* Aktionen, die sich einen eigenen Platz gewünscht haben. */}
         {!bearbeiten &&
-          pinned.map((action) => action.knopf ? (
-            // Eigener Knopf (Sprachnachricht: gedrückt halten), sonst der übliche.
-            <action.knopf
-              key={action.key}
-              conversationId={conversationId}
-              oeffnen={() => setActiveAction(action)}
-            />
-          ) : (
-            <button
-              key={action.key}
-              type="button"
-              className="icon-btn msg-composer-pinned"
-              aria-label={action.label}
-              data-tipp={action.label}
-              title={action.label}
-              onClick={() => setActiveAction(action)}
-            >
-              <span aria-hidden="true">{action.icon}</span>
-            </button>
-          ))}
+          pinned.map((action) =>
+            action.knopf ? (
+              // Eigener Knopf (Sprachnachricht: gedrückt halten), sonst der übliche.
+              <action.knopf
+                key={action.key}
+                conversationId={conversationId}
+                oeffnen={() => setActiveAction(action)}
+              />
+            ) : (
+              <button
+                key={action.key}
+                type="button"
+                className="icon-btn msg-composer-pinned"
+                aria-label={action.label}
+                data-tipp={action.label}
+                title={action.label}
+                onClick={() => setActiveAction(action)}
+              >
+                <span aria-hidden="true">{action.icon}</span>
+              </button>
+            ),
+          )}
         <textarea
           ref={textareaRef}
           className="msg-composer-input"

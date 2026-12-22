@@ -31,7 +31,11 @@ export function AudioBubble({ message, isMine }: MessageRendererProps) {
   const tempo = useSpieler((zustand) => zustand.tempo);
   const spielerDauer = useSpieler((zustand) => (aktiv ? zustand.dauer : 0));
   const duration =
-    spielerDauer > 0 ? spielerDauer : attachment?.durationMs != null ? attachment.durationMs / 1000 : 0;
+    spielerDauer > 0
+      ? spielerDauer
+      : attachment?.durationMs != null
+        ? attachment.durationMs / 1000
+        : 0;
 
   const peaks = useMemo(() => {
     if (attachment?.waveform && attachment.waveform.length > 0) return attachment.waveform;
@@ -160,7 +164,6 @@ export function AudioBubble({ message, isMine }: MessageRendererProps) {
             {tempo}x
           </button>
         </div>
-
       </div>
       <SprachnachrichtText messageId={message.id} attachment={attachment} isMine={isMine} />
       <MediaCaption body={message.body} isMine={isMine} />

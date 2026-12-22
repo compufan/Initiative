@@ -17,7 +17,15 @@ import { weiterleitenMitE2e } from '../../lib/e2e/weiterleiten.js';
  * etwas, das an IHREM Chat hängt (wer abstimmen, zusagen, mitspielen darf).
  * Eine Kopie wäre tot oder ein Loch – siehe dort.
  */
-export const WEITERLEITBAR = new Set(['text', 'image', 'video', 'audio', 'file', 'sticker', 'rezept']);
+export const WEITERLEITBAR = new Set([
+  'text',
+  'image',
+  'video',
+  'audio',
+  'file',
+  'sticker',
+  'rezept',
+]);
 
 export function weiterleitbar(message: ChatMessage): boolean {
   return (

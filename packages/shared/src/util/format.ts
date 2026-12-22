@@ -60,7 +60,9 @@ export function messagePreview(message: {
       // Ohne Markierungen: In der Chatliste und der Mitteilung stünden sonst
       // Sternchen und Unterstriche – und ein Spoiler verriete, was er
       // verbergen soll.
-      return message.body?.trim() ? ohneFormatierung(message.body.trim()).trim() || 'Nachricht' : 'Nachricht';
+      return message.body?.trim()
+        ? ohneFormatierung(message.body.trim()).trim() || 'Nachricht'
+        : 'Nachricht';
   }
 }
 

@@ -428,8 +428,16 @@
   background-image:
     linear-gradient(var(--border) 1px, transparent 1px),
     linear-gradient(90deg, var(--border) 1px, transparent 1px),
-    linear-gradient(35deg, transparent 46%, color-mix(in srgb, var(--accent) 25%, transparent) 46% 54%, transparent 54%);
-  background-size: 22px 22px, 22px 22px, 100% 100%;
+    linear-gradient(
+      35deg,
+      transparent 46%,
+      color-mix(in srgb, var(--accent) 25%, transparent) 46% 54%,
+      transparent 54%
+    );
+  background-size:
+    22px 22px,
+    22px 22px,
+    100% 100%;
   display: grid;
   place-items: center;
   overflow: hidden;

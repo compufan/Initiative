@@ -129,7 +129,9 @@ test('Gruppe verwalten, per Link beitreten ohne Einblick vorher, Admin machen', 
 
   // Cleo: Vorschau ohne Inhalt, dann beitreten.
   const seiteC = await seiteFuer(browser, cleo, `/join/${token}`);
-  await expect(seiteC.getByRole('heading', { name: 'Grillrunde' })).toBeVisible({ timeout: 15_000 });
+  await expect(seiteC.getByRole('heading', { name: 'Grillrunde' })).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(seiteC.getByText('2 Mitglieder')).toBeVisible();
   await expect(seiteC.getByText('Geheimplan vor dem Link')).toHaveCount(0);
   await seiteC.getByRole('button', { name: 'Gruppe beitreten' }).click();
@@ -140,7 +142,9 @@ test('Gruppe verwalten, per Link beitreten ohne Einblick vorher, Admin machen', 
   await expect(seiteC.getByText('Geheimplan vor dem Link')).toHaveCount(0);
 
   // Bodo zum Admin machen – im Mitglied-Blatt.
-  await seiteA.getByRole('button', { name: new RegExp(`${bodo.user.displayName}.*Mitglied`) }).click();
+  await seiteA
+    .getByRole('button', { name: new RegExp(`${bodo.user.displayName}.*Mitglied`) })
+    .click();
   await seiteA.getByRole('button', { name: /Zum Admin machen/ }).click();
   await expect(seiteB.getByText(/zum Admin gemacht/)).toBeVisible({ timeout: 15_000 });
 
@@ -212,7 +216,10 @@ test('Chatliste: anheften, ungelesen, Filter, Ordner, Archiv per Taste, Wischen'
   await seite.getByLabel('Name').fill('Arbeit');
   await seite.getByRole('checkbox', { name: cleo.user.displayName }).check();
   await seite.getByRole('button', { name: /Ordner anlegen/ }).click();
-  await expect(seite.getByRole('button', { name: /Arbeit/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(seite.getByRole('button', { name: /Arbeit/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(zeile(mitCleo)).toBeVisible();
   await expect(zeile(mitBodo)).toHaveCount(0);
   await seite.getByRole('button', { name: 'Alle', exact: true }).click();
@@ -255,7 +262,9 @@ test('Blockieren, zuletzt online verbergen, andere Geräte abmelden', async ({ b
   // Bodo blockiert Anna in der Chat-Info.
   await seiteB.goto(`/chats/${direkt}`);
   await infoOeffnen(seiteB);
-  await seiteB.getByRole('button', { name: new RegExp(`${anna.user.displayName} blockieren`) }).click();
+  await seiteB
+    .getByRole('button', { name: new RegExp(`${anna.user.displayName} blockieren`) })
+    .click();
   await expect(
     seiteB.getByRole('button', { name: new RegExp(`${anna.user.displayName} freigeben`) }),
   ).toBeVisible();
@@ -279,11 +288,18 @@ test('Blockieren, zuletzt online verbergen, andere Geräte abmelden', async ({ b
   const geraete = seiteA1.locator('#geraete');
   await expect(geraete.getByText('Dieses Gerät')).toBeVisible({ timeout: 15_000 });
   await geraete.getByRole('button', { name: 'Alle anderen Geräte abmelden' }).click();
-  await geraete.getByRole('button', { name: /abmelden/ }).last().click();
-  await expect(geraete.getByRole('button', { name: 'Alle anderen Geräte abmelden' })).toHaveCount(0);
+  await geraete
+    .getByRole('button', { name: /abmelden/ })
+    .last()
+    .click();
+  await expect(geraete.getByRole('button', { name: 'Alle anderen Geräte abmelden' })).toHaveCount(
+    0,
+  );
   // Das zweite Gerät ist draussen: Sein Zugang gilt sofort nicht mehr.
   await seiteA2.reload();
-  await expect(seiteA2.getByRole('button', { name: /Noch kein Konto|Anmelden/ }).first()).toBeVisible({
+  await expect(
+    seiteA2.getByRole('button', { name: /Noch kein Konto|Anmelden/ }).first(),
+  ).toBeVisible({
     timeout: 20_000,
   });
 
