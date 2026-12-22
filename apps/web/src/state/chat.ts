@@ -211,6 +211,23 @@ function ohneSchatten(list: ChatMessage[]): ChatMessage[] {
   );
 }
 
+/**
+ * Steht diese Nachricht schon beim Server? Ausstehende tragen `pending`, aber
+ * eine endgültig gescheiterte (`markFailed`) nicht mehr – sie hat trotzdem nur
+ * die lokale Kennung `local:…`. Die darf nie als Lesemarke oder Cursor zum
+ * Server: `local:` sortiert hinter jeder UUID, eine damit gesetzte Lesemarke
+ * hielt jede spätere Lesemeldung dieses Chats auf.
+ */
+function vomServer(message: ChatMessage): boolean {
+  return !message.pending && !message.id.startsWith('local:');
+}
+
+/** Die neueste Nachricht, die beim Server steht (ohne `findLast`: iOS < 15.4). */
+function neuesteVomServer(list: readonly ChatMessage[]): ChatMessage | undefined {
+  for (let i = list.length - 1; i >= 0; i -= 1) if (vomServer(list[i])) return list[i];
+  return undefined;
+}
+
 function mergeMessage(list: ChatMessage[], message: ChatMessage): ChatMessage[] {
   const byId = list.findIndex((item) => item.id === message.id);
   const byClientId = message.clientId
@@ -344,7 +361,7 @@ export const useChat = create<ChatState>((set, get) => ({
 
   async loadOlder(conversationId) {
     const list = get().messages[conversationId] ?? [];
-    const oldest = list.find((message) => !message.pending);
+    const oldest = list.find(vomServer);
     if (!oldest || get().loading[conversationId]) return;
     set((state) => ({ loading: { ...state.loading, [conversationId]: true } }));
     try {
@@ -545,7 +562,7 @@ export const useChat = create<ChatState>((set, get) => ({
   async ladenBis(conversationId, messageId) {
     const liste = () => get().messages[conversationId] ?? [];
     if (liste().some((item) => item.id === messageId)) return true;
-    const aelteste = liste().find((item) => !item.pending && !item.id.startsWith('local:'));
+    const aelteste = liste().find(vomServer);
     // Neuer als alles Geladene: Der Chat ist noch gar nicht geladen, oder die
     // Nachricht kam eben erst. Die erste Seite reicht dann.
     if (aelteste && messageId > aelteste.id) {
@@ -553,11 +570,7 @@ export const useChat = create<ChatState>((set, get) => ({
       return liste().some((item) => item.id === messageId);
     }
     try {
-      const { items, nextCursor } = await api.messages.bis(
-        conversationId,
-        messageId,
-        aelteste?.id,
-      );
+      const { items, nextCursor } = await api.messages.bis(conversationId, messageId, aelteste?.id);
       set((state) => ({
         messages: {
           ...state.messages,
@@ -579,7 +592,7 @@ export const useChat = create<ChatState>((set, get) => ({
     // hier wieder an, sobald sie vorn ist.
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const list = get().messages[conversationId] ?? [];
-    const last = [...list].reverse().find((message) => !message.pending);
+    const last = neuesteVomServer(list);
     if (!last) return;
     const conversation = get().conversations.find((item) => item.id === conversationId);
     const ungelesen = conversation?.unreadCount ?? 0;
@@ -594,7 +607,9 @@ export const useChat = create<ChatState>((set, get) => ({
     if (ungelesen > 0) {
       set((state) => ({
         conversations: state.conversations.map((item) =>
-          item.id === conversationId ? { ...item, unreadCount: 0, ungeleseneErwaehnungen: 0 } : item,
+          item.id === conversationId
+            ? { ...item, unreadCount: 0, ungeleseneErwaehnungen: 0 }
+            : item,
         ),
       }));
     }
@@ -650,8 +665,13 @@ export const useChat = create<ChatState>((set, get) => ({
           message,
         ),
       },
+      // Nur die neueste Nachricht ist die Vorschau. Eine bearbeitete oder
+      // sonst geänderte ältere (`message.updated`, eigenes Bearbeiten) setzte
+      // sich bisher an ihre Stelle – die Liste zeigte den alten Text, und der
+      // Chat rutschte nach unten.
       conversations: state.conversations.map((conversation) =>
-        conversation.id === message.conversationId
+        conversation.id === message.conversationId &&
+        (!conversation.lastMessage || conversation.lastMessage.id <= message.id)
           ? { ...conversation, lastMessage: message }
           : conversation,
       ),
@@ -825,12 +845,20 @@ function dateiFehltZeigen(entry: OutboxEntry, fehlt: NonNullable<ChatMessage['da
 
 function mergeList(existing: ChatMessage[] | undefined, incoming: MessageDto[]): ChatMessage[] {
   const map = new Map<string, ChatMessage>();
-  for (const message of existing ?? []) map.set(message.id, message);
+  // Ausstehende nach `clientId` – statt für jede eingehende Nachricht die
+  // ganze Liste zu durchsuchen (bei tausenden Nachrichten im Speicher und
+  // einem Sprung über hunderte spürbar).
+  const ausstehend = new Map<string, ChatMessage>();
+  for (const message of existing ?? []) {
+    map.set(message.id, message);
+    if (message.pending && message.clientId) ausstehend.set(message.clientId, message);
+  }
   for (const message of incoming) {
-    const previous = message.clientId
-      ? [...map.values()].find((item) => item.pending && item.clientId === message.clientId)
-      : undefined;
-    if (previous) map.delete(previous.id);
+    const previous = message.clientId ? ausstehend.get(message.clientId) : undefined;
+    if (previous) {
+      map.delete(previous.id);
+      ausstehend.delete(message.clientId!);
+    }
     map.set(message.id, { ...message, pending: false, failed: false });
   }
   return sortMessages(ohneSchatten([...map.values()]));
@@ -945,7 +973,7 @@ async function refreshMessages(
   get: () => ChatState,
 ): Promise<void> {
   const list = get().messages[conversationId] ?? [];
-  const newest = [...list].reverse().find((message) => !message.pending);
+  const newest = neuesteVomServer(list);
   try {
     const { items } = await api.messages.list(conversationId, newest ? { after: newest.id } : {});
     if (items.length === 0) return;
@@ -1213,7 +1241,8 @@ function ungelesenMitzaehlen(message: MessageDto): void {
 
 function staendeAus(items: StandDto[]): Staende {
   const aus: Staende = {};
-  for (const item of items) aus[item.userId] = { gelesen: item.gelesen, zugestellt: item.zugestellt };
+  for (const item of items)
+    aus[item.userId] = { gelesen: item.gelesen, zugestellt: item.zugestellt };
   return aus;
 }
 

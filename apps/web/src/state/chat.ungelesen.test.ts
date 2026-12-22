@@ -223,3 +223,36 @@ describe('Zweites Gerät', () => {
     expect(zaehler()).toBe(2);
   });
 });
+
+describe('Gescheiterte lokale Nachricht', () => {
+  it('meldet nie eine lokale Kennung als gelesen und blockiert spätere Meldungen nicht', () => {
+    chat.useChat.setState({
+      messages: {
+        c1: [
+          nachricht('0002', 'du') as never,
+          // Endgültig gescheitert: `pending` ist weg, die Kennung bleibt lokal.
+          { ...nachricht('local:abc', null), pending: false, failed: true } as never,
+        ],
+      },
+    });
+    chat.useChat.getState().markRead('c1');
+    expect(markReadMock).toHaveBeenCalledWith('c1', '0002');
+    handlers.get('message.new')!({ message: nachricht('0003', 'du') } as never);
+    chat.useChat.getState().markRead('c1');
+    expect(markReadMock).toHaveBeenLastCalledWith('c1', '0003');
+  });
+});
+
+describe('Vorschau der Chatliste', () => {
+  it('eine geänderte ältere Nachricht verdrängt die neueste nicht', () => {
+    chat.useChat.setState({ conversations: [chatEintrag(0, '0005')] });
+    handlers.get('message.updated')!({
+      message: nachricht('0002', 'du', { body: 'bearbeitet' }),
+    } as never);
+    expect(chat.useChat.getState().conversations[0]!.lastMessage!.id).toBe('0005');
+    handlers.get('message.updated')!({
+      message: nachricht('0005', 'du', { body: 'neu' }),
+    } as never);
+    expect(chat.useChat.getState().conversations[0]!.lastMessage!.body).toBe('neu');
+  });
+});
