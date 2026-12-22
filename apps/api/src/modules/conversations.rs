@@ -137,6 +137,29 @@ async fn create(
     if known.len() != members.len() {
         return Err(AppError::bad_request("Unbekannte Mitglieder"));
     }
+    // Wer mich gesperrt hat, hole ich auch nicht beim Gründen in eine Gruppe
+    // (dieselbe Regel wie `add_members`) und lege mit ihm keinen neuen
+    // Direktchat an – der erschiene sonst in seiner Liste. Ein schon
+    // bestehender Direktchat bleibt erreichbar: Senden sperrt dort
+    // `senden_erlaubt`.
+    let sperren =
+        crate::services::privatsphaere::sperren_von(&state.pool, user.id(), &input.member_ids)
+            .await?;
+    if !sperren.mich.is_empty() {
+        let besteht = input.r#type == "direct"
+            && crate::services::conversations::find_direct_conversation(
+                &state.pool,
+                user.id(),
+                input.member_ids[0],
+            )
+            .await?
+            .is_some();
+        if !besteht {
+            return Err(AppError::forbidden(
+                "Mindestens eine Person kann nicht hinzugefügt werden.",
+            ));
+        }
+    }
 
     if input.r#type == "direct" {
         let counterpart = input.member_ids[0];

@@ -943,6 +943,11 @@ async fn miniatur(
     headers: HeaderMap,
 ) -> AppResult<Response> {
     let attachment = load_attachment(&state.pool, id).await?;
+    // Einmal ansehbar: auch nicht als Miniaturbild – dieselbe Regel wie bei
+    // der Auslieferung (`serve`), sonst wäre die Kachel die Hintertür.
+    if crate::services::zugriff::einmal_gebunden(&state.pool, attachment.id).await? {
+        return Err(AppError::not_found("Datei nicht gefunden"));
+    }
 
     let wer = betrachter
         .map(|user| user.id())
@@ -1271,10 +1276,14 @@ async fn in_chat_teilen(
             "Nachricht ist zu lang",
         )
         .finish()?;
-    crate::services::conversations::assert_membership(
+    // `senden_erlaubt`, nicht nur die Mitgliedschaft: Weitergeben schreibt
+    // eine Nachricht wie jede andere. Mit der blossen Mitgliedschaft gingen
+    // Sperre, „Nur Admins senden“ und der langsame Modus hier vorbei.
+    crate::services::conversations::senden_erlaubt(
         &state.pool,
         input.conversation_id,
         user.id(),
+        None,
     )
     .await?;
 

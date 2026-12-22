@@ -387,6 +387,22 @@ async fn rematch(
         .map(|player| player.user_id)
         .filter(|player| *player != user.id())
         .collect();
+    // Dieselben Prüfungen wie beim Anlegen (`create`): Eine Revanche legt eine
+    // neue Spielkarte in den Chat. Ohne sie umging sie „Nur Admins senden“,
+    // Sperren und den langsamen Modus – und holte Mitspieler hinein, die den
+    // Chat inzwischen verlassen haben.
+    if let Some(conversation_id) = row.conversation_id {
+        crate::services::conversations::senden_erlaubt(
+            &state.pool,
+            conversation_id,
+            user.id(),
+            None,
+        )
+        .await?;
+        for opponent in &opponents {
+            assert_membership(&state.pool, conversation_id, *opponent).await?;
+        }
+    }
 
     let session = create_session(
         &state,
