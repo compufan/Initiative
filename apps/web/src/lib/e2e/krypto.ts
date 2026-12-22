@@ -174,13 +174,13 @@ async function aesSchluessel(roh: Uint8Array): Promise<CryptoKey> {
   return subtle().importKey('raw', frisch(roh), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
 
-/** AES-GCM: IV (12) | Geheimtext. */
+/** AES-GCM: IV (12) | Geheimtext. Ohne `iv` ein zufälliger. */
 export async function aesVerschluesseln(
   schluessel: CryptoKey,
   klartext: Uint8Array,
   aad = '',
+  iv: Uint8Array<ArrayBuffer> = zufall(12),
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const iv = zufall(12);
   const ct = await subtle().encrypt(
     { name: 'AES-GCM', iv, additionalData: enc.encode(aad) },
     schluessel,
@@ -556,6 +556,11 @@ export async function dateischluessel(roh: Uint8Array): Promise<CryptoKey> {
  * und „letztes“ als Zusatzdaten – kein Stück lässt sich vertauschen,
  * weglassen oder anhängen. Passt zum fortsetzbaren Upload: das Ergebnis ist
  * ein gewöhnlicher Blob.
+ *
+ * Der IV ist die Stücknummer (je Datei ein eigener Schlüssel, also nie
+ * doppelt). So ergibt ein zweites Verschlüsseln derselben Datei mit demselben
+ * Schlüssel genau dieselben Bytes – ein abgebrochener Upload lässt sich nach
+ * einem Neustart fortsetzen, ohne Schon-Gesendetes neu zu schicken.
  */
 export async function dateiVerschluesseln(schluessel: CryptoKey, datei: Blob): Promise<Blob> {
   const teile: BlobPart[] = [];
@@ -564,7 +569,10 @@ export async function dateiVerschluesseln(schluessel: CryptoKey, datei: Blob): P
     const stueck = new Uint8Array(
       await datei.slice(i * DATEI_STUECK, (i + 1) * DATEI_STUECK).arrayBuffer(),
     );
-    teile.push(await aesVerschluesseln(schluessel, stueck, `datei|${i}|${i === anzahl - 1}`));
+    const iv = new Uint8Array(12);
+    iv[0] = 1;
+    new DataView(iv.buffer).setUint32(8, i);
+    teile.push(await aesVerschluesseln(schluessel, stueck, `datei|${i}|${i === anzahl - 1}`, iv));
   }
   return new Blob(teile, { type: 'application/octet-stream' });
 }

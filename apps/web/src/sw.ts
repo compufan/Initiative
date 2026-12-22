@@ -10,7 +10,7 @@ import {
   type VorratEintrag,
 } from './lib/medienVorrat.js';
 import { anhangAusPfad, medienPruefer } from './lib/medienPruefung.js';
-import { pushText } from './lib/e2e/pushOeffnen.js';
+import { e2eMedienOeffnen, pushText } from './lib/e2e/pushOeffnen.js';
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: { url: string; revision: string | null }[];
@@ -120,6 +120,13 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (request.method !== 'GET') return;
+
+  // Dateien aus verschlüsselten Chats: Geheimtext über den Medienspeicher
+  // holen, hier auf dem Gerät entschlüsseln (lib/e2e/dateien.ts).
+  if (url.origin === self.location.origin && url.pathname.startsWith('/e2e-medien/')) {
+    event.respondWith(e2eMedienAusliefern(request, url));
+    return;
+  }
 
   // Media is immutable once uploaded – cache first, then network.
   if (isMediaRequest(url)) {
@@ -282,6 +289,27 @@ async function entzogeneEntfernen(ids: Set<string>): Promise<void> {
 
 function nichtGefunden(): Response {
   return new Response(null, { status: 404, statusText: 'Not Found' });
+}
+
+/** `/e2e-medien/<id>?q=<Medienadresse>&t=<Typ>` – entschlüsselt ausliefern. */
+async function e2eMedienAusliefern(request: Request, url: URL): Promise<Response> {
+  const id = url.pathname.split('/')[2] ?? '';
+  const quelle = new URL(url.searchParams.get('q') ?? '', self.location.origin);
+  const typ = url.searchParams.get('t') ?? 'application/octet-stream';
+  if (quelle.origin !== self.location.origin || !isMediaRequest(quelle)) {
+    return new Response('Nicht gefunden', { status: 404 });
+  }
+  const geheim = await medienAusliefern(
+    new Request(quelle.href, { credentials: 'include', signal: request.signal }),
+    quelle,
+    () => {},
+  );
+  if (!geheim.ok) return geheim;
+  const klar = await e2eMedienOeffnen(id, await geheim.blob(), typ).catch(() => null);
+  if (!klar) return new Response('Schlüssel fehlt', { status: 403 });
+  return new Response(klar, {
+    headers: { 'content-type': typ, 'content-length': String(klar.size) },
+  });
 }
 
 async function medienAusliefern(

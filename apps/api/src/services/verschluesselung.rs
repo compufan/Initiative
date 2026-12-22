@@ -132,10 +132,30 @@ pub async fn senden_pruefen(
     pool: &PgPool,
     chat: Uuid,
     body: Option<&str>,
+    anhaenge: &[Uuid],
     metadata: &mut Value,
     e2e: Option<Value>,
 ) -> AppResult<()> {
     let stand = chat_stand(pool, chat).await?.filter(|s| s.an);
+    if stand.is_some() && !anhaenge.is_empty() {
+        // Nur undurchsichtige Dateien: kein erkennbarer Typ, keine Vorschau.
+        // Was sie wirklich sind, steht im Geheimtext der Nachricht.
+        let klar: i64 = sqlx::query_scalar(
+            "select count(*) from attachments
+              where id = any($1)
+                and (mime <> 'application/octet-stream' or preview_data_url is not null
+                     or width is not null or duration_ms is not null)",
+        )
+        .bind(anhaenge)
+        .fetch_one(pool)
+        .await?;
+        if klar > 0 || e2e.is_none() {
+            return Err(konflikt(
+                "e2e_anhang",
+                "In verschlüsselten Chats gehen Dateien nur verschlüsselt",
+            ));
+        }
+    }
     match (stand, e2e) {
         (Some(stand), Some(e2e)) => {
             if body.is_some() {

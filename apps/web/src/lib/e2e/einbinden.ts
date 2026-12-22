@@ -13,6 +13,7 @@
  * [`senden`] und [`bearbeiten`]. In einem verschlüsselten Chat wandern Text
  * und Link-Vorschau in den Geheimtext; der Server bekommt `body: null`.
  */
+import type { AttachmentDto } from '@initiative/shared';
 import { ApiError, request } from '../api.js';
 import { e2eHaken } from '../e2eHaken.js';
 import { useSession } from '../../state/session.js';
@@ -27,6 +28,12 @@ import {
   type E2eNutzlast,
   type Geheiminhalt,
 } from './chats.js';
+import {
+  anhangAusAblage,
+  anhangOeffnen,
+  istVerschluesselterAnhang,
+  type E2eDatei,
+} from './dateien.js';
 import { kontoschluessel } from './konto.js';
 import { blindeSaetze, suchindexFuer } from './suche.js';
 
@@ -45,6 +52,7 @@ interface NachrichtLike {
   deletedAt?: string | null;
   metadata: Record<string, unknown> & { e2e?: E2eNutzlast };
   replyTo?: { id: string; body: string | null } | null;
+  attachments?: AttachmentDto[];
 }
 
 const ergebnisse = new Map<string, Promise<Geheiminhalt | null>>();
@@ -64,15 +72,21 @@ function istNachricht(x: unknown): x is NachrichtLike {
   );
 }
 
-function sammeln(x: unknown, tiefe: number, raus: NachrichtLike[]): void {
+function sammeln(
+  x: unknown,
+  tiefe: number,
+  raus: NachrichtLike[],
+  anhaenge: AttachmentDto[] = [],
+): void {
   if (tiefe > 6 || !x || typeof x !== 'object') return;
   if (Array.isArray(x)) {
-    for (const y of x) sammeln(y, tiefe + 1, raus);
+    for (const y of x) sammeln(y, tiefe + 1, raus, anhaenge);
     return;
   }
   if (istNachricht(x)) raus.push(x);
+  else if (istVerschluesselterAnhang(x)) anhaenge.push(x);
   for (const wert of Object.values(x as Record<string, unknown>)) {
-    if (wert && typeof wert === 'object') sammeln(wert, tiefe + 1, raus);
+    if (wert && typeof wert === 'object') sammeln(wert, tiefe + 1, raus, anhaenge);
   }
 }
 
@@ -98,15 +112,28 @@ async function eineEntschluesseln(n: NachrichtLike): Promise<void> {
   }
   n.body = inhalt.body ?? null;
   n.metadata = { ...n.metadata, ...(inhalt.meta ?? {}), e2eStatus: 'ok' };
+  // Dateien: echte Angaben zurück, Adresse über den Service Worker.
+  const dateien = (inhalt.meta?.e2eDateien ?? []) as E2eDatei[];
+  for (const anhang of n.attachments ?? []) {
+    const datei = dateien.find((d) => d.id === anhang.id);
+    if (datei) await anhangOeffnen(anhang, datei);
+  }
   klartexte.set(n.id, n.body);
 }
 
 /** Durchsucht eine Antwort und entschlüsselt alles darin – an Ort und Stelle. */
 export async function nachbearbeiten<T>(daten: T): Promise<T> {
   const liste: NachrichtLike[] = [];
-  sammeln(daten, 0, liste);
-  if (liste.length === 0) return daten;
+  const anhaenge: AttachmentDto[] = [];
+  sammeln(daten, 0, liste, anhaenge);
+  if (liste.length === 0 && anhaenge.length === 0) return daten;
   await Promise.all(liste.map((n) => eineEntschluesseln(n).catch(() => undefined)));
+  // Verschlüsselte Dateien außerhalb einer Nachricht (Sammlungen, Medien).
+  await Promise.all(
+    anhaenge
+      .filter((a) => istVerschluesselterAnhang(a))
+      .map((a) => anhangAusAblage(a).catch(() => false)),
+  );
   for (const n of liste) {
     // Antwort-Zitat: Der Server kennt den Text nicht, das Gerät vielleicht.
     if (n.replyTo && n.replyTo.body == null && klartexte.has(n.replyTo.id)) {
@@ -123,7 +150,8 @@ export async function nachbearbeiten<T>(daten: T): Promise<T> {
 function braucht(daten: unknown): boolean {
   // Schnell und grob: Nur wo „e2e“ vorkommt, lohnt das Warten.
   try {
-    return JSON.stringify(daten).includes('"e2e');
+    const text = JSON.stringify(daten);
+    return text.includes('"e2e') || text.includes('verschluesselt.bin');
   } catch {
     return false;
   }

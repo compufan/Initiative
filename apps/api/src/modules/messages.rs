@@ -393,6 +393,7 @@ async fn send_message(
             .as_deref()
             .map(str::trim)
             .filter(|b| !b.is_empty()),
+        &attachment_ids,
         &mut metadata,
         e2e,
     )

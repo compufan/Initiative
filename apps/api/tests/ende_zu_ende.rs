@@ -807,3 +807,157 @@ async fn blinde_suche_wortteile_rang_und_zugriff() {
     assert_eq!(gross, vec![gehen.clone()]);
     assert!(dauer < std::time::Duration::from_secs(5));
 }
+
+impl Probe {
+    /// Hochladen in zwei Schritten (Anlegen, Daten); gibt die Kennung zurück.
+    async fn hochladen(
+        &self,
+        k: &Konto,
+        kind: &str,
+        mime: &str,
+        name: &str,
+        bytes: &[u8],
+    ) -> String {
+        let (status, upload) = self
+            .call(
+                "POST",
+                "/media/uploads",
+                &k.token,
+                Some(json!({"kind": kind, "mime": mime, "size": bytes.len(), "fileName": name})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{upload}");
+        let kennung = upload["attachmentId"].as_str().unwrap().to_string();
+        let grenze = "----e2egrenze";
+        let mut body = Vec::new();
+        body.extend_from_slice(format!("--{grenze}\r\n").as_bytes());
+        body.extend_from_slice(
+            format!("Content-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n")
+                .as_bytes(),
+        );
+        body.extend_from_slice(format!("Content-Type: {mime}\r\n\r\n").as_bytes());
+        body.extend_from_slice(bytes);
+        body.extend_from_slice(format!("\r\n--{grenze}--\r\n").as_bytes());
+        let request = Request::builder()
+            .method("POST")
+            .uri(format!("/api/v1/media/uploads/{kennung}/data"))
+            .header("authorization", format!("Bearer {}", k.token))
+            .header(
+                "content-type",
+                format!("multipart/form-data; boundary={grenze}"),
+            )
+            .body(Body::from(body))
+            .unwrap();
+        let antwort = self.router.clone().oneshot(request).await.unwrap();
+        assert_eq!(antwort.status(), StatusCode::OK, "Hochladen");
+        kennung
+    }
+
+    async fn roh(&self, k: &Konto, uri: &str) -> (StatusCode, Vec<u8>) {
+        let request = Request::builder()
+            .method("GET")
+            .uri(format!("/api/v1{uri}"))
+            .header("authorization", format!("Bearer {}", k.token))
+            .body(Body::empty())
+            .unwrap();
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, bytes.to_vec())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dateien_nur_verschluesselt_und_ein_objekt() {
+    let Some(p) = aufbauen().await else { return };
+    let n = kurz();
+    let a = p.konto(&format!("da{n}")).await;
+    let b = p.konto(&format!("db{n}")).await;
+    let fremd = p.konto(&format!("df{n}")).await;
+    p.schluessel(&a, 51).await;
+    p.schluessel(&b, 52).await;
+    let chat = p.chat(&a, &[&b]).await;
+    let (status, _) = p
+        .call(
+            "PUT",
+            &format!("/conversations/{chat}/e2e"),
+            &a.token,
+            Some(json!({"an": true, "epoche": {"epoche": 1, "schluessel": paeckchen(&[&a, &b])}})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Ein Klartext-Bild nimmt der verschlüsselte Chat nicht.
+    let klar = p
+        .hochladen(&a, "file", "text/plain", "notiz.txt", b"streng geheim")
+        .await;
+    let (status, body) = p
+        .call(
+            "POST",
+            &format!("/conversations/{chat}/messages"),
+            &a.token,
+            Some(json!({"type": "file", "attachmentIds": [klar],
+                        "metadata": {"e2e": {"e": 1, "c": "R2VoZWlt"}}})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], json!("e2e_anhang"));
+
+    // Undurchsichtig (Geheimtext) – angenommen, so gespeichert, für b lesbar.
+    let geheim: Vec<u8> = (0..300u32).map(|i| (i * 7 % 251) as u8).collect();
+    let id = p
+        .hochladen(
+            &a,
+            "file",
+            "application/octet-stream",
+            "verschluesselt.bin",
+            &geheim,
+        )
+        .await;
+    // Ohne Geheimtext (Bildunterschrift im Klartext o. Ä.) geht es nicht.
+    let (status, _) = p
+        .call(
+            "POST",
+            &format!("/conversations/{chat}/messages"),
+            &a.token,
+            Some(json!({"type": "file", "attachmentIds": [id]})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, nachricht) = p
+        .call(
+            "POST",
+            &format!("/conversations/{chat}/messages"),
+            &a.token,
+            Some(json!({"type": "image", "attachmentIds": [id],
+                        "metadata": {"e2e": {"e": 1, "c": "R2VoZWlt"}}})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{nachricht}");
+    let url = nachricht["attachments"][0]["url"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let pfad = &url[url.find("/api/v1").map(|i| i + 7).unwrap_or(0)..];
+    let pfad = pfad.split('?').next().unwrap();
+    let (status, bytes) = p.roh(&b, pfad).await;
+    assert!(status.is_success() || status.is_redirection(), "{status}");
+    if status.is_success() {
+        assert_eq!(bytes, geheim, "der Server liefert genau den Geheimtext");
+    }
+    let (status, _) = p.roh(&fremd, pfad).await;
+    assert!(
+        status.is_client_error(),
+        "Fremde bekommen auch den Geheimtext nicht"
+    );
+    // Genau ein Objekt mit dieser Datei.
+    let objekte: i64 = sqlx::query_scalar(
+        "select count(distinct storage_key) from attachments
+          where id = $1 or quelle_id = $1",
+    )
+    .bind(Uuid::parse_str(&id).unwrap())
+    .fetch_one(&p.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(objekte, 1);
+}

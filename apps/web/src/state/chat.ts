@@ -55,6 +55,7 @@ import { hochladeAbbruch, useHochladen } from './hochladen.js';
 import { einreihen, ueberlagern, type Aktion, type AktionsEintrag } from './aktionen.js';
 import { zustellungVormerken } from './zustellung.js';
 import { sternSetzenLokal, sterneLaden } from './sterne.js';
+import { anhaengeVorbereiten, e2eDateienFuer } from '../lib/e2e/dateien.js';
 import {
   entwurfErledigt,
   entwurfVomServer,
@@ -795,6 +796,9 @@ async function eintragSenden(
   const abbruch = new AbortController();
   if (gross) hochladeAbbruch.set(entry.clientId, abbruch);
   try {
+    // Verschlüsselter Chat: Dateien vor dem Hochladen verschlüsseln.
+    const e2eChat = await anhaengeVorbereiten(entry);
+    if (e2eChat) await updateOutbox(entry);
     const attachmentIds = [...entry.attachmentIds];
     for (const attachment of entry.pendingAttachments) {
       if (attachment.hochgeladenId) {
@@ -827,7 +831,7 @@ async function eintragSenden(
       type: entry.type,
       body: entry.body,
       replyToId: entry.replyToId,
-      metadata: entry.metadata,
+      metadata: e2eChat ? { ...entry.metadata, e2eDateien: e2eDateienFuer(entry) } : entry.metadata,
       attachmentIds,
       clientId: entry.clientId,
       ...(entry.silent ? { silent: true } : {}),

@@ -10,7 +10,13 @@
  * Bewusst nur `krypto` und `schluesselbund` – der Service Worker soll nichts
  * von der App laden.
  */
-import { epochenschluessel, nachrichtAad, textEntschluesseln } from './krypto.js';
+import {
+  dateiEntschluesseln,
+  dateischluessel,
+  epochenschluessel,
+  nachrichtAad,
+  textEntschluesseln,
+} from './krypto.js';
 import { geheimLesen } from './schluesselbund.js';
 
 export const PUSH_GESPERRT = '🔒 Neue Nachricht';
@@ -35,4 +41,15 @@ export async function pushText(body: string, conversationId: string | undefined)
   } catch {
     return PUSH_GESPERRT;
   }
+}
+
+/** Im Service Worker: Geheimtext einer Datei → Datei. `null` ohne Schlüssel. */
+export async function e2eMedienOeffnen(
+  id: string,
+  geheim: Blob,
+  typ: string,
+): Promise<Blob | null> {
+  const roh = await geheimLesen(`datei:${id}`);
+  if (!roh) return null;
+  return dateiEntschluesseln(await dateischluessel(roh), geheim, typ);
 }
