@@ -42,8 +42,6 @@ export interface MessageMetadata {
    * gezeigt werden soll; fehlt er, steht nur „Weitergeleitet“.
    */
   weitergeleitet?: { von?: string };
-  /** System messages: machine readable event describing what happened. */
-  system?: { kind: string; actorId?: string; targetIds?: string[]; value?: string };
   /**
    * Aus einem WhatsApp-Export übernommen – nur der Server setzt das
    * (`modules/whatsapp_import.rs`). `name` ist der Name im Export; `gast`
@@ -59,6 +57,8 @@ export interface MessageMetadata {
     bearbeitet?: boolean;
     art?: 'geloescht' | 'medienFehlen';
   };
+  /** System messages: machine readable event describing what happened. */
+  system?: { kind: string; actorId?: string; targetIds?: string[]; value?: string };
   /** Free-form space reserved for feature modules. Never dropped by the server. */
   module?: Record<string, unknown>;
   /** Erwähnte Personen (Kennungen) – nur Mitglieder des Chats, höchstens 50. */
