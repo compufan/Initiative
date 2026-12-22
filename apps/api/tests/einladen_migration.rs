@@ -25,6 +25,11 @@ async fn pool() -> Option<PgPool> {
         .execute(&admin)
         .await
         .ok()?;
+    // pg_trgm (0078) muss in `public` liegen, sonst landet es im ersten
+    // Testschema und ist für die anderen unsichtbar.
+    let _ = sqlx::query("create extension if not exists pg_trgm with schema public")
+        .execute(&admin)
+        .await;
     sqlx::query("create schema einladentest")
         .execute(&admin)
         .await
@@ -34,7 +39,7 @@ async fn pool() -> Option<PgPool> {
     let optionen: PgConnectOptions = url.parse().ok()?;
     PgPoolOptions::new()
         .max_connections(2)
-        .connect_with(optionen.options([("search_path", "einladentest")]))
+        .connect_with(optionen.options([("search_path", "einladentest,public")]))
         .await
         .ok()
 }

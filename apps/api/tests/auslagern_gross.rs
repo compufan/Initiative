@@ -275,6 +275,11 @@ async fn aufbauen_mit(
         .execute(&vorbereiten)
         .await
         .expect("Schema verwerfen");
+    // pg_trgm (0078) muss in `public` liegen, sonst landet es im ersten
+    // Testschema und ist für die anderen unsichtbar.
+    let _ = sqlx::query("create extension if not exists pg_trgm with schema public")
+        .execute(&vorbereiten)
+        .await;
     sqlx::query(&format!("create schema {schema}"))
         .execute(&vorbereiten)
         .await
@@ -287,7 +292,7 @@ async fn aufbauen_mit(
         .after_connect(move |verbindung, _| {
             let schema = fuer_pfad.clone();
             Box::pin(async move {
-                sqlx::query(&format!("set search_path to {schema}"))
+                sqlx::query(&format!("set search_path to {schema}, public"))
                     .execute(verbindung)
                     .await?;
                 Ok(())

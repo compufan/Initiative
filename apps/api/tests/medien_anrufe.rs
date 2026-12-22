@@ -1358,6 +1358,11 @@ async fn kalter_aufbau(name: &str) -> Option<(AppState, String)> {
         .execute(&vorbereiten)
         .await
         .unwrap();
+    // pg_trgm (0078) muss in `public` liegen, sonst landet es im ersten
+    // Testschema und ist für die anderen unsichtbar.
+    let _ = sqlx::query("create extension if not exists pg_trgm with schema public")
+        .execute(&vorbereiten)
+        .await;
     sqlx::query(&format!("create schema {schema}"))
         .execute(&vorbereiten)
         .await
@@ -1369,7 +1374,7 @@ async fn kalter_aufbau(name: &str) -> Option<(AppState, String)> {
         .after_connect(move |verbindung, _| {
             let schema = fuer_pfad.clone();
             Box::pin(async move {
-                sqlx::query(&format!("set search_path to {schema}"))
+                sqlx::query(&format!("set search_path to {schema}, public"))
                     .execute(verbindung)
                     .await?;
                 Ok(())
