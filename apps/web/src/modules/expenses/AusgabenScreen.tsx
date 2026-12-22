@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
 import {
   EXPENSE_STATUS_LABEL,
@@ -20,6 +20,7 @@ import { useNamen } from '../../state/leute.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { ExpenseSheet } from './ExpenseSheet.js';
+import { AusgabenReiter, KasseBereich } from './KasseAnsicht.js';
 import { SettleSheet } from './SettleSheet.js';
 
 /**
@@ -39,6 +40,11 @@ export function AusgabenScreen() {
   const [laedt, setLaedt] = useState(true);
   const [neu, setNeu] = useState(false);
   const [zahlen, setZahlen] = useState<BalanceDto | null>(null);
+  // Reiter „Kasse“ (Mitgliedsbeiträge); `?kasse=<chat>` öffnet ihn direkt –
+  // so führen Erinnerung und Mail hierher.
+  const [suche] = useSearchParams();
+  const kasseChat = suche.get('kasse');
+  const [reiter, setReiter] = useState<'ausgaben' | 'kasse'>(kasseChat ? 'kasse' : 'ausgaben');
 
   /**
    * Suche und Filter für die Ausgabenliste.
@@ -188,6 +194,15 @@ export function AusgabenScreen() {
   // Euro hat genau eine, und die Anzeige sieht aus wie bisher.
   const summen = useMemo(() => saldenJeWaehrung(balances), [balances]);
 
+  if (reiter === 'kasse') {
+    return (
+      <Screen title="Ausgaben" subtitle="Mitgliedsbeiträge und Kasse">
+        <AusgabenReiter reiter={reiter} onWechsel={setReiter} />
+        <KasseBereich anfang={kasseChat} />
+      </Screen>
+    );
+  }
+
   return (
     <Screen
       title="Ausgaben"
@@ -204,6 +219,7 @@ export function AusgabenScreen() {
         </button>
       }
     >
+      <AusgabenReiter reiter={reiter} onWechsel={setReiter} />
       <div className="field">
         <label htmlFor="exp-filter">Chat</label>
         <select

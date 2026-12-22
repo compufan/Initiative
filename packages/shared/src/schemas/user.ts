@@ -115,6 +115,8 @@ export interface MailEinstellungen {
   verwaltung: boolean;
   /** Bot-Aktion „E-Mail senden“. */
   bots?: boolean;
+  /** Kasse: offene Mitgliedsbeiträge und Wochenbericht (wenn der Chat Mails eingeschaltet hat). */
+  beitraege?: boolean;
   /** IANA-Zeitzone für Uhrzeiten in Mails, z. B. `Europe/Berlin`. */
   zeitzone: string;
 }
@@ -129,6 +131,7 @@ export const DEFAULT_MAIL_EINSTELLUNGEN: MailEinstellungen = {
   ausgaben: false,
   verwaltung: true,
   bots: true,
+  beitraege: true,
   zeitzone: 'Europe/Berlin',
 };
 
@@ -143,6 +146,7 @@ export const mailEinstellungenSchema = z
     ausgaben: z.boolean(),
     verwaltung: z.boolean(),
     bots: z.boolean(),
+    beitraege: z.boolean(),
     zeitzone: z.string().min(1).max(64),
   })
   .partial()

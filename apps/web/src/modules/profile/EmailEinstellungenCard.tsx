@@ -199,6 +199,13 @@ export function EmailEinstellungenCard({ istAdmin, nutzer }: Props) {
           busy={pending === 'bots'}
           onChange={(next) => void speichern({ bots: next })}
         />
+        <Toggle
+          label="Mitgliedsbeiträge"
+          description="Erinnerung an offene Beiträge und – für Kassenwarte – der Wochenbericht, wenn die Kasse der Gruppe Mails eingeschaltet hat"
+          checked={einstellungen.beitraege ?? true}
+          busy={pending === 'beitraege'}
+          onChange={(next) => void speichern({ beitraege: next })}
+        />
         {admin && (
           <Toggle
             label="Verwaltung"

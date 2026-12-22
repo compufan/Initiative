@@ -199,3 +199,88 @@
 .exp-event a {
   color: var(--accent);
 }
+
+/* Kasse (Mitgliedsbeiträge). */
+
+.kasse-reiter {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3, 12px);
+}
+
+.kasse p {
+  margin: 0;
+}
+
+.kasse-konto {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kasse-zeile {
+  padding: 6px 0;
+}
+
+.kasse-zeile-kopf {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kasse-details {
+  padding: 4px 0 8px;
+}
+
+.kasse-zeitraeume {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kasse-zr {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  border: 1px solid var(--border, #ccc);
+}
+
+.kasse-zr-bezahlt {
+  background: color-mix(in srgb, var(--success, #34c759) 18%, transparent);
+}
+
+.kasse-zr-teilweise {
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+}
+
+.kasse-zr-ueber {
+  border-color: var(--warning);
+  font-weight: 600;
+}
+
+.kasse-meldung,
+.kasse-buchung {
+  padding: 8px 0;
+}
+
+.kasse-wahl {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.kasse-wahl legend {
+  font-size: 0.85rem;
+  margin-bottom: 4px;
+}
