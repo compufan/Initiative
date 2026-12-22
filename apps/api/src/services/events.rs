@@ -197,20 +197,38 @@ pub async fn note_items(
     .fetch_all(pool)
     .await?;
 
-    let mut punkte = Vec::with_capacity(rows.len());
-    for row in rows {
-        let checked_by: Vec<Uuid> = sqlx::query_scalar(
-            "select user_id from event_note_checks where item_id = $1 order by checked_at",
+    // Abhaken und Zuständige aller Punkte in je EINER Abfrage – vorher zwei
+    // je Punkt, bei einer Einkaufsliste mit fünfzig Punkten hundert.
+    let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+    let mut abgehakt: std::collections::HashMap<Uuid, Vec<Uuid>> = std::collections::HashMap::new();
+    let mut zustaendig: std::collections::HashMap<Uuid, Vec<Uuid>> =
+        std::collections::HashMap::new();
+    if !ids.is_empty() {
+        let zeilen: Vec<(Uuid, Uuid)> = sqlx::query_as(
+            "select item_id, user_id from event_note_checks
+              where item_id = any($1) order by checked_at",
         )
-        .bind(row.id)
+        .bind(&ids)
         .fetch_all(pool)
         .await?;
+        for (punkt, person) in zeilen {
+            abgehakt.entry(punkt).or_default().push(person);
+        }
+        let zeilen: Vec<(Uuid, Uuid)> = sqlx::query_as(
+            "select item_id, user_id from event_note_item_assignees where item_id = any($1)",
+        )
+        .bind(&ids)
+        .fetch_all(pool)
+        .await?;
+        for (punkt, person) in zeilen {
+            zustaendig.entry(punkt).or_default().push(person);
+        }
+    }
 
-        let assignee_ids: Vec<Uuid> =
-            sqlx::query_scalar("select user_id from event_note_item_assignees where item_id = $1")
-                .bind(row.id)
-                .fetch_all(pool)
-                .await?;
+    let mut punkte = Vec::with_capacity(rows.len());
+    for row in rows {
+        let checked_by: Vec<Uuid> = abgehakt.remove(&row.id).unwrap_or_default();
+        let assignee_ids: Vec<Uuid> = zustaendig.remove(&row.id).unwrap_or_default();
 
         // Drei Fälle, in dieser Reihenfolge – die genaueste Angabe gewinnt.
         //
