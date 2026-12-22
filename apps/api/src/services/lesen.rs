@@ -147,15 +147,27 @@ pub async fn aufraeumen(pool: &PgPool) -> u64 {
         .unwrap_or(0)
 }
 
+/// Ist eine Arbeit, die zuletzt `letzte` lief (`None` = nie), nach `takt`
+/// wieder dran?
+///
+/// Statt `Instant::now() - takt` als Startwert: `Instant` zählt ab dem
+/// Systemstart, und auf einem Rechner, der kürzer als `takt` läuft (frisch
+/// gestarteter Server, Container), geht diese Subtraktion in Panik – der
+/// Dienst stirbt dann still in seiner Aufgabe.
+pub fn faellig(letzte: Option<Instant>, takt: Duration) -> bool {
+    letzte.is_none_or(|zeit| zeit.elapsed() > takt)
+}
+
 /// Der Schreibdienst: einmal je Minute, und täglich aufräumen.
 pub fn starten(pool: PgPool) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        let mut letzte_aufraeumung = Instant::now() - Duration::from_secs(86_400);
+        // `None` = noch nie aufgeräumt (siehe [`faellig`]).
+        let mut letzte_aufraeumung: Option<Instant> = None;
         loop {
             tokio::time::sleep(FLUSH_TAKT).await;
             schreiben(&pool).await;
-            if letzte_aufraeumung.elapsed() > Duration::from_secs(86_400) {
-                letzte_aufraeumung = Instant::now();
+            if faellig(letzte_aufraeumung, Duration::from_secs(86_400)) {
+                letzte_aufraeumung = Some(Instant::now());
                 aufraeumen(&pool).await;
             }
         }
@@ -165,6 +177,14 @@ pub fn starten(pool: PgPool) -> tokio::task::JoinHandle<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn noch_nie_gelaufen_ist_sofort_faellig() {
+        // Ohne Subtraktion vom Startwert: Die ging auf einem Rechner, der
+        // kürzer als einen Tag lief, in Panik.
+        assert!(faellig(None, Duration::from_secs(86_400)));
+        assert!(!faellig(Some(Instant::now()), Duration::from_secs(86_400)));
+    }
 
     #[test]
     fn viele_bereichsanfragen_sind_ein_zugriff() {

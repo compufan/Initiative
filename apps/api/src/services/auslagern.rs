@@ -864,11 +864,16 @@ async fn umziehen(
              (die warme Ablage hat keinen lokalen Pfad)"
         )));
     }
-    let Some(objekt) = warm
-        .read(&schluessel, None)
-        .await
-        .map_err(|f| Fehlschlag::lokal(f.to_string()))?
-    else {
+    // Auch ein Lesefehler gibt die Marke zurück – sonst hinge die Zeile bis
+    // `haengende_zuruecksetzen` (Stunden) in `wandert`.
+    let gelesen = match warm.read(&schluessel, None).await {
+        Ok(gelesen) => gelesen,
+        Err(fehler) => {
+            zurueck().await;
+            return Err(Fehlschlag::lokal(format!("{schluessel}: {fehler}")));
+        }
+    };
+    let Some(objekt) = gelesen else {
         zurueck().await;
         return Err(Fehlschlag::lokal(format!(
             "{schluessel}: liegt gar nicht da"
@@ -1274,8 +1279,10 @@ pub fn starten(
         let mut ruhe_s = 0u64;
         // Seit wann die Box nicht antwortet – für die Mail an die Admins.
         let mut gestoert_seit: Option<std::time::Instant> = None;
-        let mut letzte_aufraeumung =
-            std::time::Instant::now() - std::time::Duration::from_secs(86_400);
+        // `None` = noch nie. Nicht `Instant::now() - 1 Tag`: `Instant` zählt
+        // ab dem Systemstart, und läuft der Rechner kürzer als einen Tag,
+        // ginge die Subtraktion in Panik – und mit ihr dieser ganze Dienst.
+        let mut letzte_aufraeumung: Option<std::time::Instant> = None;
         loop {
             let bedarf = platzbedarf(&pool, &config).await;
             let bilanz = durchgang_mit_regeln(
@@ -1352,10 +1359,12 @@ pub fn starten(
                     );
                 }
             }
-            if letzte_aufraeumung.elapsed() > std::time::Duration::from_secs(86_400)
-                && !bilanz.kalt_gestoert
+            if crate::services::lesen::faellig(
+                letzte_aufraeumung,
+                std::time::Duration::from_secs(86_400),
+            ) && !bilanz.kalt_gestoert
             {
-                letzte_aufraeumung = std::time::Instant::now();
+                letzte_aufraeumung = Some(std::time::Instant::now());
                 match kalt.teilreste_raeumen(TEILRESTE_ALTER).await {
                     Ok(0) => {}
                     Ok(n) => {
