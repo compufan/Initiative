@@ -39,8 +39,11 @@ const children = targets.map((target) => {
 
   const pipe = (stream, out) => {
     let buffer = '';
+    // Als Text dekodieren lassen: `chunk.toString()` je Stück zerreisst ein
+    // Umlaut, der über eine Stückgrenze fällt, zu zwei Ersatzzeichen.
+    stream.setEncoding('utf8');
     stream.on('data', (chunk) => {
-      buffer += chunk.toString();
+      buffer += chunk;
       const lines = buffer.split('\n');
       buffer = lines.pop() ?? '';
       for (const line of lines) out.write(prefix + line + '\n');
