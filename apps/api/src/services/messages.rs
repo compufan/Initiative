@@ -597,6 +597,22 @@ pub async fn nachricht_anlegen(
         } else {
             body
         };
+    // Verschlüsselte Nachricht: Die Wortfilter-Bots lesen mit ihrem Schlüssel.
+    let neuer_suchindex = if body.is_none()
+        && input.r#type == "text"
+        && input.sender_id.is_some()
+        && metadata.get("bot").is_none()
+    {
+        crate::services::verschluesselung::bots::wortfilter_verschluesselt(
+            &mut *conn,
+            input.conversation_id,
+            input.sender_id,
+            &mut metadata,
+        )
+        .await?
+    } else {
+        None
+    };
 
     if let Some(reply_to_id) = input.reply_to_id {
         let exists: Option<(Uuid,)> =
@@ -663,6 +679,9 @@ pub async fn nachricht_anlegen(
             ohne_ton: false,
         });
     };
+    if let Some(token) = &neuer_suchindex {
+        crate::services::verschluesselung::bots::suchindex_ablegen(&mut *conn, id, token).await?;
+    }
 
     if !input.attachment_ids.is_empty() {
         let mut gewuenscht = input.attachment_ids.clone();

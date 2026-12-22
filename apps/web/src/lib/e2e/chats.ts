@@ -222,7 +222,12 @@ async function epocheBauen(conversationId: string, stand: ChatE2eDto, nummer: nu
       ),
     });
   }
-  return { roh, epoche: { epoche: nummer, schluessel: liste } };
+  // Bots lesen mit (im Chat sichtbar als „🤖 Bot liest mit“).
+  const bots = [];
+  for (const b of stand.bots) {
+    bots.push({ botId: b.id, verpackt: await verpacken(b.ecdhPublic, roh, 'chat') });
+  }
+  return { roh, epoche: { epoche: nummer, schluessel: liste, bots } };
 }
 
 async function epocheMerken(conversationId: string, nummer: number, roh: Uint8Array) {

@@ -25,6 +25,7 @@ use crate::auth::AuthUser;
 use crate::error::{AppError, AppResult};
 use crate::services::conversations::{assert_membership, require_conversation};
 use crate::services::messages::{ausliefern, nachricht_anlegen, NewMessage};
+use crate::services::verschluesselung::bots;
 use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
@@ -72,6 +73,8 @@ pub struct BotDto {
     id: Uuid,
     name: String,
     ersteller_id: Option<Uuid>,
+    /// Öffentlicher Schlüssel des Bots (SPKI, base64url).
+    ecdh_public: String,
 }
 
 /// Welche (Mitglied, Epoche) noch kein Päckchen haben, obwohl das Mitglied
@@ -142,6 +145,15 @@ async fn stand_laden(state: &AppState, chat: Uuid, ich: Uuid) -> AppResult<ChatE
     .fetch_all(&state.pool)
     .await?;
     let bots = crate::services::verschluesselung::bots_im_chat(&state.pool, chat).await?;
+    // Jeder aktive Bot hat ein Schlüsselpaar (Stufe 5) – die Geräte
+    // verpacken neue Epochenschlüssel auch für ihn.
+    let mut bot_schluessel = Vec::with_capacity(bots.len());
+    {
+        let mut conn = state.pool.acquire().await?;
+        for (id, _, _) in &bots {
+            bot_schluessel.push(bots::bot_oeffentlich(&mut conn, *id).await?);
+        }
+    }
     let fehlend = if zeile.is_some() {
         fehlend(&state.pool, chat).await?
     } else {
@@ -162,10 +174,12 @@ async fn stand_laden(state: &AppState, chat: Uuid, ich: Uuid) -> AppResult<ChatE
         ohne_schluessel,
         bots: bots
             .into_iter()
-            .map(|(id, name, ersteller_id)| BotDto {
+            .zip(bot_schluessel)
+            .map(|((id, name, ersteller_id), ecdh_public)| BotDto {
                 id,
                 name,
                 ersteller_id,
+                ecdh_public,
             })
             .collect(),
     })
@@ -193,6 +207,16 @@ struct NeueSchluessel {
 struct NeueEpoche {
     epoche: i32,
     schluessel: Vec<NeueSchluessel>,
+    /// Päckchen für die aktiven Bots des Chats (Stufe 5).
+    #[serde(default)]
+    bots: Vec<NeuerBotSchluessel>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NeuerBotSchluessel {
+    bot_id: Uuid,
+    verpackt: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -242,6 +266,25 @@ async fn epoche_ablegen(
         blob_pruefen("verpackt", &s.verpackt)?;
         blob_pruefen("signatur", &s.signatur)?;
     }
+    // Ebenso jeder aktive Bot – sonst läse er nicht mit, obwohl der Chat es
+    // anzeigt (oder läse weiter, obwohl er entfernt ist).
+    let bots_soll: BTreeSet<Uuid> =
+        sqlx::query_scalar("select id from bots where conversation_id = $1 and aktiv")
+            .bind(chat)
+            .fetch_all(&mut **tx)
+            .await?
+            .into_iter()
+            .collect();
+    let bots_ist: BTreeSet<Uuid> = epoche.bots.iter().map(|b| b.bot_id).collect();
+    if bots_ist.len() != epoche.bots.len() || bots_ist != bots_soll {
+        return Err(konflikt(
+            "e2e_mitglieder",
+            "Die Bots des Chats haben sich geändert – bitte neu laden",
+        ));
+    }
+    for b in &epoche.bots {
+        blob_pruefen("verpackt", &b.verpackt)?;
+    }
     sqlx::query(
         "insert into e2e_epochen (conversation_id, epoche, von_user_id) values ($1, $2, $3)",
     )
@@ -262,6 +305,19 @@ async fn epoche_ablegen(
         .bind(&s.verpackt)
         .bind(ich)
         .bind(&s.signatur)
+        .execute(&mut **tx)
+        .await?;
+    }
+    for b in &epoche.bots {
+        sqlx::query(
+            "insert into e2e_bot_chat_schluessel (conversation_id, epoche, bot_id, verpackt, von_user_id)
+             values ($1, $2, $3, $4, $5)",
+        )
+        .bind(chat)
+        .bind(epoche.epoche)
+        .bind(b.bot_id)
+        .bind(&b.verpackt)
+        .bind(ich)
         .execute(&mut **tx)
         .await?;
     }

@@ -961,3 +961,214 @@ async fn dateien_nur_verschluesselt_und_ein_objekt() {
     .unwrap();
     assert_eq!(objekte, 1);
 }
+
+/// Stufe 5: Ein Bot im verschlüsselten Chat liest mit seinem eigenen
+/// Schlüssel, antwortet verschlüsselt (mit blindem Suchindex), filtert
+/// Wörter auch im Geheimtext, gibt nichts nach außen – und wer ihn entfernt,
+/// erzwingt eine neue Epoche.
+#[tokio::test(flavor = "multi_thread")]
+async fn bot_im_verschluesselten_chat() {
+    use initiative_api::services::verschluesselung::bots as eb;
+    let Some(p) = aufbauen().await else { return };
+    let n = kurz();
+    let a = p.konto(&format!("ba{n}")).await;
+    let b = p.konto(&format!("bb{n}")).await;
+    p.schluessel(&a, 61).await;
+    p.schluessel(&b, 62).await;
+    let chat = p.chat(&a, &[&b]).await;
+    let chat_id = Uuid::parse_str(&chat).unwrap();
+    let regeln = json!({
+        "version": 1,
+        "regeln": [
+            { "id": "r1", "ausloeser": { "art": "nachricht", "muster": "hallo" },
+              "aktionen": [{ "id": "a1", "art": "senden", "text": "Hallo zurück, gehen wir?" }] },
+        ],
+        "wortfilter": [{ "muster": "brokkoli", "aktion": "ersetzen", "ersatz": "Gemüse" }]
+    });
+    let (status, bot) = p
+        .call(
+            "POST",
+            &format!("/conversations/{chat}/bots"),
+            &a.token,
+            Some(json!({ "name": "Echo", "regeln": regeln })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{bot}");
+    // Ein Webhook-Schritt (an der Freigabe vorbei, wie in tests/bots.rs).
+    let mut mit_webhook = regeln.clone();
+    mit_webhook["regeln"].as_array_mut().unwrap().push(json!(
+        { "id": "r2", "ausloeser": { "art": "nachricht", "muster": "melde" },
+          "aktionen": [{ "id": "a1", "art": "http", "url": "https://example.org/x", "text": "{text}" }] }
+    ));
+    sqlx::query("update bots set regeln = $2 where id = $1")
+        .bind(Uuid::parse_str(bot["id"].as_str().unwrap()).unwrap())
+        .bind(&mit_webhook)
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    let bot_id = bot["id"].as_str().unwrap().to_string();
+
+    // Stand: Der Bot hat einen öffentlichen Schlüssel.
+    let stand = p.e2e(&a, &chat).await;
+    let bot_pub = stand["bots"][0]["ecdhPublic"].as_str().unwrap().to_string();
+
+    // Einschalten ohne Päckchen für den Bot: abgelehnt.
+    let (status, _) = p
+        .call(
+            "PUT",
+            &format!("/conversations/{chat}/e2e"),
+            &a.token,
+            Some(json!({"an": true, "epoche": {"epoche": 1, "schluessel": paeckchen(&[&a, &b])}})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let k: [u8; 32] = std::array::from_fn(|i| i as u8 + 7);
+    let fuer_bot = eb::verpacken(&bot_pub, &k, "chat").unwrap();
+    let (status, body) = p
+        .call(
+            "PUT",
+            &format!("/conversations/{chat}/e2e"),
+            &a.token,
+            Some(
+                json!({"an": true, "epoche": {"epoche": 1, "schluessel": paeckchen(&[&a, &b]),
+                        "bots": [{"botId": bot_id, "verpackt": fuer_bot}]}}),
+            ),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // b schreibt verschlüsselt „hallo“ – der Bot antwortet verschlüsselt.
+    let c = eb::nachricht_zu(
+        &k,
+        chat_id,
+        1,
+        Some(b.id),
+        &json!({"body": "hallo Bot", "meta": {}}),
+    );
+    let (status, m) = p
+        .call(
+            "POST",
+            &format!("/conversations/{chat}/messages"),
+            &b.token,
+            Some(json!({"type": "text", "metadata": {"e2e": {"e": 1, "c": c}}})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{m}");
+    let mut antwort = None;
+    for _ in 0..60 {
+        let zeile: Option<(Option<String>, Value)> = sqlx::query_as(
+            "select body, metadata from messages where conversation_id = $1 and bot_id is not null",
+        )
+        .bind(chat_id)
+        .fetch_optional(&p.state.pool)
+        .await
+        .unwrap();
+        if zeile.is_some() {
+            antwort = zeile;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let (body, meta) = antwort.expect("Der Bot hat geantwortet");
+    assert!(body.is_none(), "Bot-Antwort im Klartext gespeichert");
+    let inhalt = eb::nachricht_auf(&k, chat_id, 1, None, meta["e2e"]["c"].as_str().unwrap())
+        .expect("Bot-Antwort lässt sich mit dem Chat-Schlüssel öffnen");
+    assert_eq!(inhalt["body"], json!("Hallo zurück, gehen wir?"));
+    // Blinder Index der Bot-Antwort: „geh“ (Wortanfang) ist darin.
+    let treffer: i64 = sqlx::query_scalar(
+        "select count(*) from e2e_suchindex s join messages m on m.id = s.message_id
+          where m.conversation_id = $1 and m.bot_id is not null and s.token = any($2)",
+    )
+    .bind(chat_id)
+    .bind(eb::blinde_token(&k, "gehen"))
+    .fetch_one(&p.state.pool)
+    .await
+    .unwrap();
+    assert!(treffer > 0);
+
+    // Wortfilter im Geheimtext: umgeschrieben und neu verschlüsselt.
+    let c = eb::nachricht_zu(
+        &k,
+        chat_id,
+        1,
+        Some(b.id),
+        &json!({"body": "Ich mag Brokkoli", "meta": {}}),
+    );
+    let (status, m) = p
+        .call(
+            "POST",
+            &format!("/conversations/{chat}/messages"),
+            &b.token,
+            Some(json!({"type": "text", "metadata": {"e2e": {"e": 1, "c": c}}})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{m}");
+    assert_eq!(m["metadata"]["botFilter"]["art"], json!("ersetzt"));
+    let neu = eb::nachricht_auf(
+        &k,
+        chat_id,
+        1,
+        Some(b.id),
+        m["metadata"]["e2e"]["c"].as_str().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(neu["body"], json!("Ich mag Gemüse"));
+    let roh: i64 = sqlx::query_scalar(
+        "select count(*) from messages where conversation_id = $1
+           and (body ilike '%brokkoli%' or metadata::text ilike '%brokkoli%')",
+    )
+    .bind(chat_id)
+    .fetch_one(&p.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(roh, 0);
+
+    // Nach außen: Der Webhook-Schritt scheitert im verschlüsselten Chat.
+    let c = eb::nachricht_zu(
+        &k,
+        chat_id,
+        1,
+        Some(b.id),
+        &json!({"body": "melde das", "meta": {}}),
+    );
+    p.call(
+        "POST",
+        &format!("/conversations/{chat}/messages"),
+        &b.token,
+        Some(json!({"type": "text", "metadata": {"e2e": {"e": 1, "c": c}}})),
+    )
+    .await;
+    let mut gesperrt = false;
+    for _ in 0..60 {
+        let meldungen: Vec<Option<String>> =
+            sqlx::query_scalar("select meldung from bot_laeufe where bot_id = $1")
+                .bind(Uuid::parse_str(&bot_id).unwrap())
+                .fetch_all(&p.state.pool)
+                .await
+                .unwrap();
+        if meldungen.iter().flatten().any(|m| m.contains("nach außen")) {
+            gesperrt = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(gesperrt, "Webhook im verschlüsselten Chat nicht gesperrt");
+
+    // Bot entfernen → neue Epoche nötig, seine Päckchen sind weg.
+    sqlx::query("update bots set aktiv = false where id = $1")
+        .bind(Uuid::parse_str(&bot_id).unwrap())
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    let stand = p.e2e(&a, &chat).await;
+    assert_eq!(stand["neuNoetig"], json!(true));
+    assert_eq!(stand["bots"], json!([]));
+    let rest: i64 = sqlx::query_scalar(
+        "select count(*) from e2e_bot_chat_schluessel where conversation_id = $1",
+    )
+    .bind(chat_id)
+    .fetch_one(&p.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(rest, 0);
+}

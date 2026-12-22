@@ -15,6 +15,8 @@ use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
 
+pub mod bots;
+
 /// Ein öffentlicher P-256-Schlüssel als SPKI (base64url) – sonst Fehler.
 pub fn spki_pruefen(text: &str) -> AppResult<Vec<u8>> {
     let falsch = || AppError::bad_request("ungültiger öffentlicher Schlüssel");
@@ -269,6 +271,11 @@ pub async fn suchindex_nach_senden(
     token: &[String],
 ) -> AppResult<()> {
     if message.metadata.get("e2e").is_none() || token.is_empty() {
+        return Ok(());
+    }
+    // Hat ein Wortfilter-Bot den Text umgeschrieben, steht schon der Index
+    // des neuen Texts da (`bots::wortfilter_verschluesselt`).
+    if message.metadata.get("botFilter").is_some() {
         return Ok(());
     }
     let mut tx = pool.begin().await?;

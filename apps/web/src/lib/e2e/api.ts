@@ -44,12 +44,14 @@ export interface ChatE2eDto {
   /** Mitglieder ohne eingerichtete Verschlüsselung. */
   ohneSchluessel: string[];
   /** Bots, die in diesem Chat mitlesen (Stufe 5). */
-  bots: { id: string; name: string; erstellerId: string | null }[];
+  bots: { id: string; name: string; erstellerId: string | null; ecdhPublic: string }[];
 }
 
 export interface NeueEpoche {
   epoche: number;
   schluessel: { userId: string; verpackt: string; signatur: string }[];
+  /** Päckchen für die Bots des Chats (deren Schlüssel hält der Server). */
+  bots: { botId: string; verpackt: string }[];
 }
 
 export interface EigenerChatSchluessel {

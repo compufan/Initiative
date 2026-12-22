@@ -105,6 +105,18 @@ async fn bearbeiten(
     }
     metadata["e2e"] = eingabe.e2e;
     let mut tx = state.pool.begin().await?;
+    // Auch die Bearbeitung läuft durch die Wortfilter-Bots (mit deren Schlüssel).
+    let gefiltert = if row.r#type == "text" {
+        dienst::bots::wortfilter_verschluesselt(
+            &mut tx,
+            row.conversation_id,
+            Some(user.id()),
+            &mut metadata,
+        )
+        .await?
+    } else {
+        None
+    };
     sqlx::query("insert into message_edits (id, message_id, body_vorher) values ($1, $2, $3)")
         .bind(Uuid::now_v7())
         .bind(id)
@@ -121,7 +133,7 @@ async fn bearbeiten(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| AppError::bad_request("Gelöschte Nachrichten können nicht bearbeitet werden"))?;
-    if let Some(index) = eingabe.suchindex.as_deref() {
+    if let Some(index) = gefiltert.as_deref().or(eingabe.suchindex.as_deref()) {
         dienst::suchindex_setzen(&mut tx, id, index).await?;
     }
     tx.commit().await?;

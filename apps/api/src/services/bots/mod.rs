@@ -429,7 +429,19 @@ async fn nach_nachricht_innen(state: &AppState, message: &MessageDto) -> AppResu
     if message.r#type != "text" {
         return Ok(());
     }
-    let (Some(person), Some(body)) = (message.sender_id, message.body.clone()) else {
+    // Verschlüsselter Chat: Der Bot liest mit seinem eigenen Schlüssel.
+    let body = match (message.body.clone(), message.metadata.get("e2e")) {
+        (None, Some(e2e)) => crate::services::verschluesselung::bots::entschluesseln(
+            &mut *state.pool.acquire().await?,
+            chat,
+            message.sender_id,
+            e2e,
+        )
+        .await
+        .and_then(|v| v.get("body").and_then(Value::as_str).map(str::to_string)),
+        (body, _) => body,
+    };
+    let (Some(person), Some(body)) = (message.sender_id, body) else {
         return Ok(());
     };
 
@@ -1784,13 +1796,22 @@ async fn bot_senden_mit(
         return Ok(None);
     }
     bremse(lauf, tx).await?;
+    // Verschlüsselter Chat: verschlüsselt senden – nie im Klartext.
+    let mut metadata = metadata;
+    let (body, suchindex) = crate::services::verschluesselung::bots::bot_nachricht(
+        tx,
+        lauf.bot.conversation_id,
+        body,
+        &mut metadata,
+    )
+    .await?;
     let angelegt = nachricht_anlegen(
         tx,
         NewMessage {
             conversation_id: lauf.bot.conversation_id,
             sender_id: None,
             r#type: "text".into(),
-            body: Some(body),
+            body,
             attachment_ids: Vec::new(),
             reply_to_id: antwort_auf,
             client_id: None,
@@ -1807,6 +1828,11 @@ async fn bot_senden_mit(
         .execute(&mut *tx)
         .await
         .map_err(text_fehler)?;
+    if let Some(token) = suchindex {
+        crate::services::verschluesselung::bots::suchindex_ablegen(tx, id, &token)
+            .await
+            .map_err(text_fehler)?;
+    }
     lauf.angelegt.push(angelegt);
     Ok(Some(id))
 }
@@ -2179,6 +2205,11 @@ async fn aktion_ausfuehren(
         }
         AktionArt::Http { url, text } => {
             lauf.teuer()?;
+            crate::services::verschluesselung::bots::nach_aussen_gesperrt(
+                tx,
+                lauf.bot.conversation_id,
+            )
+            .await?;
             let body = text.as_deref().map(|t| lauf.rendern(t)).unwrap_or_default();
             if lauf.modus == Modus::Test {
                 lauf.schritte.push(format!("Würde {url} aufrufen"));
@@ -2195,6 +2226,11 @@ async fn aktion_ausfuehren(
             mitglieder,
         } => {
             lauf.teuer()?;
+            crate::services::verschluesselung::bots::nach_aussen_gesperrt(
+                tx,
+                lauf.bot.conversation_id,
+            )
+            .await?;
             let betreff = lauf.rendern(betreff);
             let text = lauf.rendern(text);
             mail_senden(lauf, tx, &betreff, &text, *an, mitglieder).await?;
@@ -2286,6 +2322,11 @@ async fn aktion_ausfuehren(
             bereich,
         } => {
             lauf.teuer()?;
+            crate::services::verschluesselung::bots::nach_aussen_gesperrt(
+                tx,
+                lauf.bot.conversation_id,
+            )
+            .await?;
             let adresse = url_rendern(lauf, url);
             let (status, wert) = abrufen(&adresse, pfad.as_deref()).await?;
             lauf.setzen(tx, *bereich, variable, wert, None).await?;

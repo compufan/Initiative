@@ -50,6 +50,7 @@ pub struct AppState {
 impl AppState {
     pub async fn new(config: Config) -> AppResult<Self> {
         let config = Arc::new(config);
+        crate::services::verschluesselung::bots::ablage_festlegen(&config);
         // `connect_lazy` statt `connect`: Der Aufbau der Verbindung darf den
         // Start nicht verhindern. Ist die Datenbank gerade weg, soll der
         // Server trotzdem hochkommen und über /healthz sagen, was fehlt.
