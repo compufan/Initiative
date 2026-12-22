@@ -174,11 +174,11 @@ type Fund = (String, std::collections::HashMap<String, String>);
 /// der Datenbank, die Vorkommen rechnet `recurrence::expand_occurrences` –
 /// dieselbe Logik wie Kalender und Abo. Der Schlüssel trägt die Nummer des
 /// Vorkommens, damit jedes Vorkommen genau einmal angesagt wird.
-type Serie = (Uuid, String, DateTime<Utc>, DateTime<Utc>, String);
+type Serie = (Uuid, String, DateTime<Utc>, DateTime<Utc>, String, String);
 
 async fn serien_naht(state: &AppState, bot: &BotRow, minuten: u32) -> AppResult<Vec<Fund>> {
     let serien: Vec<Serie> = sqlx::query_as(
-        "select id, title, starts_at, ends_at, rrule from calendar_events
+        "select id, title, starts_at, ends_at, rrule, zeitzone from calendar_events
           where conversation_id = $1 and deleted_at is null
             and rrule is not null and rrule <> '' and starts_at <= now() + make_interval(mins => $2)
           limit 50",
@@ -190,8 +190,8 @@ async fn serien_naht(state: &AppState, bot: &BotRow, minuten: u32) -> AppResult<
     let jetzt = Utc::now();
     let bis = jetzt + chrono::Duration::minutes(i64::from(minuten));
     let mut aus = Vec::new();
-    for (id, titel, beginn, ende, rrule) in serien {
-        let vorkommen = naechstes_vorkommen(beginn, ende, &rrule, jetzt, bis);
+    for (id, titel, beginn, ende, rrule, zeitzone) in serien {
+        let vorkommen = naechstes_vorkommen(beginn, ende, &rrule, &zeitzone, jetzt, bis);
         let Some((index, start)) = vorkommen else {
             continue;
         };
@@ -221,10 +221,11 @@ pub fn naechstes_vorkommen(
     beginn: DateTime<Utc>,
     ende: DateTime<Utc>,
     rrule: &str,
+    zeitzone: &str,
     jetzt: DateTime<Utc>,
     bis: DateTime<Utc>,
 ) -> Option<(u32, DateTime<Utc>)> {
-    crate::recurrence::expand_occurrences(beginn, ende, Some(rrule), jetzt, bis)
+    crate::recurrence::expand_occurrences(beginn, ende, Some(rrule), zeitzone, jetzt, bis)
         .into_iter()
         .find(|v| v.starts_at > jetzt && v.starts_at <= bis)
         .map(|v| (v.index, v.starts_at))
@@ -551,7 +552,8 @@ mod tests {
         let ende = beginn + chrono::Duration::hours(2);
         let jetzt = Utc.with_ymd_and_hms(2025, 3, 3, 17, 30, 0).unwrap();
         let bis = jetzt + chrono::Duration::minutes(60);
-        let (index, start) = naechstes_vorkommen(beginn, ende, "FREQ=WEEKLY", jetzt, bis).unwrap();
+        let (index, start) =
+            naechstes_vorkommen(beginn, ende, "FREQ=WEEKLY", "UTC", jetzt, bis).unwrap();
         assert_eq!(start, Utc.with_ymd_and_hms(2025, 3, 3, 18, 0, 0).unwrap());
         assert_eq!(index, 8);
         // Das laufende Vorkommen zählt nicht, das nächste liegt zu weit weg.
@@ -560,11 +562,28 @@ mod tests {
             beginn,
             ende,
             "FREQ=WEEKLY",
+            "UTC",
             spaeter,
             spaeter + chrono::Duration::minutes(60)
         )
         .is_none());
         // Mit COUNT=3 ist die Serie im März längst vorbei.
-        assert!(naechstes_vorkommen(beginn, ende, "FREQ=WEEKLY;COUNT=3", jetzt, bis).is_none());
+        assert!(
+            naechstes_vorkommen(beginn, ende, "FREQ=WEEKLY;COUNT=3", "UTC", jetzt, bis).is_none()
+        );
+    }
+
+    #[test]
+    fn termin_naht_bleibt_nach_der_zeitumstellung_bei_der_wanduhrzeit() {
+        // Montags 19:00 Berliner Zeit (18:00 UTC im Winter). Nach dem
+        // 30. März 2025 ist das 17:00 UTC – in UTC gerechnet kam die Ansage
+        // eine Stunde zu spät.
+        let beginn = Utc.with_ymd_and_hms(2025, 1, 6, 18, 0, 0).unwrap();
+        let ende = beginn + chrono::Duration::hours(2);
+        let jetzt = Utc.with_ymd_and_hms(2025, 3, 31, 16, 30, 0).unwrap();
+        let bis = jetzt + chrono::Duration::minutes(60);
+        let (_, start) =
+            naechstes_vorkommen(beginn, ende, "FREQ=WEEKLY", "Europe/Berlin", jetzt, bis).unwrap();
+        assert_eq!(start, Utc.with_ymd_and_hms(2025, 3, 31, 17, 0, 0).unwrap());
     }
 }

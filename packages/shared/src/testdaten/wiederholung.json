@@ -1,0 +1,327 @@
+{
+  "_hinweis": "Gemeinsame Fälle für Wiederholungen: apps/api/src/recurrence.rs (Rust-Tests) und packages/shared/src/util/recurrence.ts (vitest) müssen genau diese Vorkommen liefern.",
+  "faelle": [
+    {
+      "name": "maerz_19_uhr_berlin",
+      "beschreibung": "Dienstags 19 Uhr in Berlin bleibt 19 Uhr über die Umstellung am 29. März",
+      "startsAt": "2026-03-17T18:00:00Z",
+      "endsAt": "2026-03-17T20:00:00Z",
+      "rrule": "FREQ=WEEKLY;COUNT=4",
+      "zeitzone": "Europe/Berlin",
+      "von": "2026-03-01T00:00:00Z",
+      "bis": "2026-05-01T00:00:00Z",
+      "erwartet": [
+        {
+          "index": 0,
+          "startsAt": "2026-03-17T18:00:00Z",
+          "endsAt": "2026-03-17T20:00:00Z"
+        },
+        {
+          "index": 1,
+          "startsAt": "2026-03-24T18:00:00Z",
+          "endsAt": "2026-03-24T20:00:00Z"
+        },
+        {
+          "index": 2,
+          "startsAt": "2026-03-31T17:00:00Z",
+          "endsAt": "2026-03-31T19:00:00Z"
+        },
+        {
+          "index": 3,
+          "startsAt": "2026-04-07T17:00:00Z",
+          "endsAt": "2026-04-07T19:00:00Z"
+        }
+      ]
+    },
+    {
+      "name": "oktober_19_uhr_berlin",
+      "beschreibung": "Dienstags 19 Uhr in Berlin bleibt 19 Uhr über die Umstellung am 25. Oktober",
+      "startsAt": "2026-10-13T17:00:00Z",
+      "endsAt": "2026-10-13T19:00:00Z",
+      "rrule": "FREQ=WEEKLY",
+      "zeitzone": "Europe/Berlin",
+      "von": "2026-10-10T00:00:00Z",
+      "bis": "2026-11-04T00:00:00Z",
+      "erwartet": [
+        {
+          "index": 0,
+          "startsAt": "2026-10-13T17:00:00Z",
+          "endsAt": "2026-10-13T19:00:00Z"
+        },
+        {
+          "index": 1,
+          "startsAt": "2026-10-20T17:00:00Z",
+          "endsAt": "2026-10-20T19:00:00Z"
+        },
+        {
+          "index": 2,
+          "startsAt": "2026-10-27T18:00:00Z",
+          "endsAt": "2026-10-27T20:00:00Z"
+        },
+        {
+          "index": 3,
+          "startsAt": "2026-11-03T18:00:00Z",
+          "endsAt": "2026-11-03T20:00:00Z"
+        }
+      ]
+    },
+    {
+      "name": "byday_kurz_nach_mitternacht",
+      "beschreibung": "Montag und Donnerstag 00:30 in Berlin – in UTC wäre es noch der Vortag",
+      "startsAt": "2026-08-23T22:30:00Z",
+      "endsAt": "2026-08-23T23:30:00Z",
+      "rrule": "FREQ=WEEKLY;BYDAY=MO,TH;COUNT=4",
+      "zeitzone": "Europe/Berlin",
+      "von": "2026-08-01T00:00:00Z",
+      "bis": "2026-10-01T00:00:00Z",
+      "erwartet": [
+        {
+          "index": 0,
+          "startsAt": "2026-08-23T22:30:00Z",
+          "endsAt": "2026-08-23T23:30:00Z"
+        },
+        {
+          "index": 1,
+          "startsAt": "2026-08-26T22:30:00Z",
+          "endsAt": "2026-08-26T23:30:00Z"
+        },
+        {
+          "index": 2,
+          "startsAt": "2026-08-30T22:30:00Z",
+          "endsAt": "2026-08-30T23:30:00Z"
+        },
+        {
+          "index": 3,
+          "startsAt": "2026-09-02T22:30:00Z",
+          "endsAt": "2026-09-02T23:30:00Z"
+        }
+      ]
+    },
+    {
+      "name": "monatlich_am_31",
+      "beschreibung": "Am 31. um 10 Uhr: kurze Monate nehmen ihren letzten Tag, die Uhrzeit bleibt",
+      "startsAt": "2026-01-31T09:00:00Z",
+      "endsAt": "2026-01-31T10:00:00Z",
+      "rrule": "FREQ=MONTHLY;COUNT=5",
+      "zeitzone": "Europe/Berlin",
+      "von": "2026-01-01T00:00:00Z",
+      "bis": "2026-12-31T00:00:00Z",
+      "erwartet": [
+        {
+          "index": 0,
+          "startsAt": "2026-01-31T09:00:00Z",
+          "endsAt": "2026-01-31T10:00:00Z"
+        },
+        {
+          "index": 1,
+          "startsAt": "2026-02-28T09:00:00Z",
+          "endsAt": "2026-02-28T10:00:00Z"
+        },
+        {
+          "index": 2,
+          "startsAt": "2026-03-31T08:00:00Z",
+          "endsAt": "2026-03-31T09:00:00Z"
+        },
+        {
+          "index": 3,
+          "startsAt": "2026-04-30T08:00:00Z",
+          "endsAt": "2026-04-30T09:00:00Z"
+        },
+        {
+          "index": 4,
+          "startsAt": "2026-05-31T08:00:00Z",
+          "endsAt": "2026-05-31T09:00:00Z"
+        }
+      ]
+    },
+    {
+      "name": "luecke_beim_vorstellen",
+      "beschreibung": "02:30 gibt es am 29. März nicht – das Vorkommen rückt auf 03:30",
+      "startsAt": "2026-03-27T01:30:00Z",
+      "endsAt": "2026-03-27T02:30:00Z",
+      "rrule": "FREQ=DAILY;COUNT=4",
+      "zeitzone": "Europe/Berlin",
+      "von": "2026-03-20T00:00:00Z",
+      "bis": "2026-04-05T00:00:00Z",
+      "erwartet": [
+        {
+          "index": 0,
+          "startsAt": "2026-03-27T01:30:00Z",
+          "endsAt": "2026-03-27T02:30:00Z"
+        },
+        {
+          "index": 1,
+          "startsAt": "2026-03-28T01:30:00Z",
+          "endsAt": "2026-03-28T02:30:00Z"
+        },
+        {
+          "index": 2,
+          "startsAt": "2026-03-29T01:30:00Z",
+          "endsAt": "2026-03-29T02:30:00Z"
+        },
+        {
+          "index": 3,
+          "startsAt": "2026-03-30T00:30:00Z",
+          "endsAt": "2026-03-30T01:30:00Z"
+        }
+      ]
+    },
+    {
+      "name": "doppelte_stunde_beim_zurueckstellen",
+      "beschreibung": "02:30 gibt es am 25. Oktober zweimal – es gilt das erste Mal",
+      "startsAt": "2026-10-24T00:30:00Z",
+      "endsAt": "2026-10-24T01:30:00Z",
+      "rrule": "FREQ=DAILY;COUNT=3",
+      "zeitzone": "Europe/Berlin",
+      "von": "2026-10-20T00:00:00Z",
+      "bis": "2026-11-01T00:00:00Z",
+      "erwartet": [
+        {
+          "index": 0,
+          "startsAt": "2026-10-24T00:30:00Z",
+          "endsAt": "2026-10-24T01:30:00Z"
+        },
+        {
+          "index": 1,
+          "startsAt": "2026-10-25T00:30:00Z",
+          "endsAt": "2026-10-25T01:30:00Z"
+        },
+        {
+          "index": 2,
+          "startsAt": "2026-10-26T01:30:00Z",
+          "endsAt": "2026-10-26T02:30:00Z"
+        }
+      ]
+    },
+    {
+      "name": "utc_bleibt_utc",
+      "beschreibung": "In UTC verschiebt sich nichts",
+      "startsAt": "2026-03-24T10:00:00Z",
+      "endsAt": "2026-03-24T11:00:00Z",
+      "rrule": "FREQ=WEEKLY;COUNT=3",
+      "zeitzone": "UTC",
+      "von": "2026-03-01T00:00:00Z",
+      "bis": "2026-05-01T00:00:00Z",
+      "erwartet": [
+        {
+          "index": 0,
+          "startsAt": "2026-03-24T10:00:00Z",
+          "endsAt": "2026-03-24T11:00:00Z"
+        },
+        {
+          "index": 1,
+          "startsAt": "2026-03-31T10:00:00Z",
+          "endsAt": "2026-03-31T11:00:00Z"
+        },
+        {
+          "index": 2,
+          "startsAt": "2026-04-07T10:00:00Z",
+          "endsAt": "2026-04-07T11:00:00Z"
+        }
+      ]
+    },
+    {
+      "name": "new_york_19_uhr",
+      "beschreibung": "Montags 19 Uhr in New York über die Umstellung am 8. März",
+      "startsAt": "2026-03-03T00:00:00Z",
+      "endsAt": "2026-03-03T01:00:00Z",
+      "rrule": "FREQ=WEEKLY;COUNT=3",
+      "zeitzone": "America/New_York",
+      "von": "2026-03-01T00:00:00Z",
+      "bis": "2026-04-01T00:00:00Z",
+      "erwartet": [
+        {
+          "index": 0,
+          "startsAt": "2026-03-03T00:00:00Z",
+          "endsAt": "2026-03-03T01:00:00Z"
+        },
+        {
+          "index": 1,
+          "startsAt": "2026-03-09T23:00:00Z",
+          "endsAt": "2026-03-10T00:00:00Z"
+        },
+        {
+          "index": 2,
+          "startsAt": "2026-03-16T23:00:00Z",
+          "endsAt": "2026-03-17T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "name": "alte_serie_im_fenster",
+      "beschreibung": "Täglich 19 Uhr seit 2020, nur das Fenster um die Umstellung – Index zählt ab dem ersten",
+      "startsAt": "2020-01-01T18:00:00Z",
+      "endsAt": "2020-01-01T19:00:00Z",
+      "rrule": "FREQ=DAILY",
+      "zeitzone": "Europe/Berlin",
+      "von": "2026-03-28T00:00:00Z",
+      "bis": "2026-03-31T00:00:00Z",
+      "erwartet": [
+        {
+          "index": 2278,
+          "startsAt": "2026-03-28T18:00:00Z",
+          "endsAt": "2026-03-28T19:00:00Z"
+        },
+        {
+          "index": 2279,
+          "startsAt": "2026-03-29T17:00:00Z",
+          "endsAt": "2026-03-29T18:00:00Z"
+        },
+        {
+          "index": 2280,
+          "startsAt": "2026-03-30T17:00:00Z",
+          "endsAt": "2026-03-30T18:00:00Z"
+        }
+      ]
+    },
+    {
+      "name": "until_in_sommerzeit",
+      "beschreibung": "UNTIL genau auf dem Vorkommen nach der Umstellung schliesst es ein",
+      "startsAt": "2026-03-17T18:00:00Z",
+      "endsAt": "2026-03-17T20:00:00Z",
+      "rrule": "FREQ=WEEKLY;UNTIL=20260331T170000Z",
+      "zeitzone": "Europe/Berlin",
+      "von": "2026-03-01T00:00:00Z",
+      "bis": "2026-05-01T00:00:00Z",
+      "erwartet": [
+        {
+          "index": 0,
+          "startsAt": "2026-03-17T18:00:00Z",
+          "endsAt": "2026-03-17T20:00:00Z"
+        },
+        {
+          "index": 1,
+          "startsAt": "2026-03-24T18:00:00Z",
+          "endsAt": "2026-03-24T20:00:00Z"
+        },
+        {
+          "index": 2,
+          "startsAt": "2026-03-31T17:00:00Z",
+          "endsAt": "2026-03-31T19:00:00Z"
+        }
+      ]
+    },
+    {
+      "name": "unbekannte_zone_gilt_als_berlin",
+      "beschreibung": "Ein unbekannter Name rechnet wie Europe/Berlin",
+      "startsAt": "2026-03-24T18:00:00Z",
+      "endsAt": "2026-03-24T19:00:00Z",
+      "rrule": "FREQ=WEEKLY;COUNT=2",
+      "zeitzone": "Mars/Olympus",
+      "von": "2026-03-01T00:00:00Z",
+      "bis": "2026-05-01T00:00:00Z",
+      "erwartet": [
+        {
+          "index": 0,
+          "startsAt": "2026-03-24T18:00:00Z",
+          "endsAt": "2026-03-24T19:00:00Z"
+        },
+        {
+          "index": 1,
+          "startsAt": "2026-03-31T17:00:00Z",
+          "endsAt": "2026-03-31T18:00:00Z"
+        }
+      ]
+    }
+  ]
+}

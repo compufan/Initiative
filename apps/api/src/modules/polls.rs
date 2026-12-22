@@ -510,6 +510,7 @@ async fn create_event_from_poll(
             ends_at: option.ends_at.unwrap_or(starts_at + Duration::hours(1)),
             all_day: false,
             rrule: None,
+            zeitzone: None,
             color: None,
             reminder_minutes: Vec::new(),
             source_poll_id: Some(poll.id),

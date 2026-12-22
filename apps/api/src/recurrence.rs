@@ -3,7 +3,11 @@
 //! condition. Series are expanded on demand for a requested window, so infinite
 //! recurrences never have to be materialised in the database.
 
-use chrono::{DateTime, Datelike, Duration, Months, TimeZone, Timelike, Utc, Weekday};
+use chrono::{
+    DateTime, Datelike, Duration, LocalResult, Months, NaiveDateTime, Offset, TimeZone, Utc,
+    Weekday,
+};
+use chrono_tz::Tz;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Frequency {
@@ -36,7 +40,7 @@ fn weekday_index(code: &str) -> Option<u32> {
     }
 }
 
-fn parse_ics_date(value: &str) -> Option<DateTime<Utc>> {
+pub(crate) fn parse_ics_date(value: &str) -> Option<DateTime<Utc>> {
     let value = value.trim();
     let digits: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
     if digits.len() >= 8 {
@@ -145,9 +149,51 @@ pub struct Occurrence {
     pub ends_at: DateTime<Utc>,
 }
 
+/// Die Zeitzone, in der Termine ohne eigene Angabe gelten – alle Termine von
+/// vor `migrations/0072_termin_zeitzone.sql` und ältere App-Stände.
+pub const STANDARD_ZEITZONE: &str = "Europe/Berlin";
+/// Wie lang ein Zonenname höchstens sein darf (IANA-Namen sind kürzer).
+pub const ZEITZONE_MAX: usize = 64;
+
+/// Ist das ein IANA-Zonenname, den der Server kennt (etwa `Europe/Berlin`)?
+pub fn zeitzone_ist_gueltig(name: &str) -> bool {
+    !name.is_empty() && name.len() <= ZEITZONE_MAX && name.parse::<Tz>().is_ok()
+}
+
+/// Die Zone zum Namen; Unbekanntes gilt als [`STANDARD_ZEITZONE`] – wie im
+/// gemeinsamen Paket (`zoneOderStandard`).
+pub fn zeitzone_von(name: &str) -> Tz {
+    name.parse().unwrap_or(chrono_tz::Europe::Berlin)
+}
+
+/**
+ * Wanduhrzeit in `tz` als Zeitpunkt.
+ *
+ * Zwei Sonderfälle der Zeitumstellung, wie RFC 5545 (3.3.5) sie verlangt und
+ * Apple/Google sie rechnen: Eine Uhrzeit in der Lücke beim Vorstellen (02:30
+ * Ende März) gilt mit dem Versatz davor – sie rückt also eine Stunde nach
+ * vorn (03:30). Eine doppelte Uhrzeit beim Zurückstellen gilt beim ersten
+ * Mal, mit dem früheren (Sommer-)Versatz. Genauso `lokalZuUtc` im
+ * gemeinsamen Paket.
+ */
+pub fn lokal_zu_utc(tz: &Tz, lokal: NaiveDateTime) -> Option<DateTime<Utc>> {
+    match tz.from_local_datetime(&lokal) {
+        LocalResult::Single(zeit) => Some(zeit.with_timezone(&Utc)),
+        LocalResult::Ambiguous(a, b) => Some(a.min(b).with_timezone(&Utc)),
+        LocalResult::None => {
+            let davor = tz
+                .offset_from_utc_datetime(&lokal.checked_sub_signed(Duration::days(1))?)
+                .fix()
+                .local_minus_utc();
+            let utc = lokal.checked_sub_signed(Duration::seconds(i64::from(davor)))?;
+            Some(Utc.from_utc_datetime(&utc))
+        }
+    }
+}
+
 const MAX_STEPS: u32 = 500;
 
-fn advance(base: DateTime<Utc>, rule: &ParsedRule, steps: u32) -> Option<DateTime<Utc>> {
+fn advance(base: NaiveDateTime, rule: &ParsedRule, steps: u32) -> Option<NaiveDateTime> {
     // Geprüft multipliziert: `INTERVAL` kommt ungefiltert aus der Regel, und
     // `INTERVAL=4294967295` lief beim zweiten Schritt über. `None` beendet die
     // Reihe, so wie ein Datum jenseits des Kalenders.
@@ -162,14 +208,16 @@ fn advance(base: DateTime<Utc>, rule: &ParsedRule, steps: u32) -> Option<DateTim
 
 /**
  * Wie viele Schritte ganz vor `window_start` liegen – mit einem Schritt
- * Abstand, damit Rundungen (Monatsenden, die BYDAY-Woche) nie ein Vorkommen
- * im Fenster verschlucken.
+ * Abstand, damit Rundungen (Monatsenden, die BYDAY-Woche, eine Stunde
+ * Zeitumstellung) nie ein Vorkommen im Fenster verschlucken. Gerechnet in
+ * Wanduhrzeit, wie die Reihe selbst.
  */
 fn skip_steps(
-    starts_at: DateTime<Utc>,
+    start: NaiveDateTime,
     duration: Duration,
     rule: &ParsedRule,
     by_day: bool,
+    tz: &Tz,
     window_start: DateTime<Utc>,
 ) -> u32 {
     // Ein Vorkommen eines Schritts beginnt spätestens sechs Tage nach ihm
@@ -183,17 +231,17 @@ fn skip_steps(
     let Some(target) = window_start.checked_sub_signed(slack) else {
         return 0;
     };
-    if target <= starts_at {
+    let target = target.with_timezone(tz).naive_local();
+    if target <= start {
         return 0;
     }
     let interval = i64::from(rule.interval.max(1));
     let steps = match rule.frequency {
-        Frequency::Daily => (target - starts_at).num_days() / interval,
-        Frequency::Weekly => (target - starts_at).num_days() / (7 * interval),
+        Frequency::Daily => (target - start).num_days() / interval,
+        Frequency::Weekly => (target - start).num_days() / (7 * interval),
         Frequency::Monthly | Frequency::Yearly => {
-            let months = i64::from(target.year() - starts_at.year()) * 12
-                + i64::from(target.month())
-                - i64::from(starts_at.month());
+            let months = i64::from(target.year() - start.year()) * 12 + i64::from(target.month())
+                - i64::from(start.month());
             let per_step = if rule.frequency == Frequency::Yearly {
                 12 * interval
             } else {
@@ -205,11 +253,24 @@ fn skip_steps(
     u32::try_from((steps - 1).max(0)).unwrap_or(u32::MAX)
 }
 
-/// Materialises every occurrence overlapping `[window_start, window_end]`.
+/**
+ * Materialises every occurrence overlapping `[window_start, window_end]`.
+ *
+ * Die Reihe läuft in der Wanduhrzeit von `zeitzone` (IANA-Name des Termins):
+ * „jeden Dienstag 19 Uhr“ bleibt 19 Uhr in Berlin, auch über die
+ * Zeitumstellung, und BYDAY meint den Wochentag dort – nicht in UTC, wo ein
+ * Termin um 00:30 noch am Vortag läge. Erst jedes einzelne Vorkommen wird in
+ * einen Zeitpunkt umgerechnet ([`lokal_zu_utc`]). `COUNT` zählt Vorkommen,
+ * `UNTIL` ist ein Zeitpunkt (UTC) – beides wie bisher.
+ *
+ * Gespiegelt in `packages/shared/src/util/recurrence.ts`; beide laufen gegen
+ * `packages/shared/src/testdaten/wiederholung.json`.
+ */
 pub fn expand_occurrences(
     starts_at: DateTime<Utc>,
     ends_at: DateTime<Utc>,
     rrule: Option<&str>,
+    zeitzone: &str,
     window_start: DateTime<Utc>,
     window_end: DateTime<Utc>,
 ) -> Vec<Occurrence> {
@@ -226,6 +287,18 @@ pub fn expand_occurrences(
         };
     };
 
+    let tz = zeitzone_von(zeitzone);
+    let start = starts_at.with_timezone(&tz).naive_local();
+    // Das erste Vorkommen ist der gespeicherte Beginn selbst – auch wenn er in
+    // der doppelten Stunde beim Zurückstellen ausdrücklich die zweite meint.
+    let zu_utc = |lokal: NaiveDateTime| -> Option<DateTime<Utc>> {
+        if lokal == start {
+            Some(starts_at)
+        } else {
+            lokal_zu_utc(&tz, lokal)
+        }
+    };
+
     let weekly_days = match (rule.frequency, rule.by_day.as_ref()) {
         (Frequency::Weekly, Some(days)) if !days.is_empty() => {
             let mut days = days.clone();
@@ -235,24 +308,29 @@ pub fn expand_occurrences(
         _ => None,
     };
 
+    // Sonntag der Woche eines Schritts (Wanduhrzeit).
+    let week_start = |base: NaiveDateTime| -> Option<NaiveDateTime> {
+        base.checked_sub_signed(Duration::days(i64::from(
+            base.weekday().num_days_from_sunday(),
+        )))
+    };
+
     // Die Kandidaten eines Schritts: bei BYDAY die Tage seiner Woche, sonst
     // der Schritt selbst.
-    let candidates_for = |base: DateTime<Utc>| -> Vec<DateTime<Utc>> {
+    let candidates_for = |base: NaiveDateTime| -> Vec<NaiveDateTime> {
         match &weekly_days {
             Some(days) => {
-                // Anchor to the Sunday of that week, then pick the BYDAY offsets.
-                let offset = base.weekday().num_days_from_sunday() as i64;
-                let week_start = base - Duration::days(offset);
+                let Some(anfang) = week_start(base) else {
+                    return Vec::new();
+                };
                 days.iter()
                     .filter_map(|day| {
-                        let candidate = week_start + Duration::days(*day as i64);
-                        candidate
-                            .with_hour(starts_at.hour())?
-                            .with_minute(starts_at.minute())?
-                            .with_second(starts_at.second())?
-                            .with_nanosecond(0)
+                        anfang
+                            .date()
+                            .checked_add_signed(Duration::days(i64::from(*day)))
+                            .map(|tag| tag.and_time(start.time()))
                     })
-                    .filter(|candidate| *candidate >= starts_at)
+                    .filter(|candidate| *candidate >= start)
                     .collect()
             }
             None => vec![base],
@@ -270,17 +348,18 @@ pub fn expand_occurrences(
      * gezählt worden, damit `index` und `COUNT` stimmen.
      */
     let skip = skip_steps(
-        starts_at,
+        start,
         duration,
         &rule,
         weekly_days.is_some(),
+        &tz,
         window_start,
     );
     let mut emitted = match (&weekly_days, skip) {
         (_, 0) => 0u32,
         (None, skip) => skip,
         (Some(days), skip) => {
-            let first_week = candidates_for(starts_at).len() as u32;
+            let first_week = candidates_for(start).len() as u32;
             first_week.saturating_add((skip - 1).saturating_mul(days.len() as u32))
         }
     };
@@ -288,7 +367,7 @@ pub fn expand_occurrences(
     let mut result = Vec::new();
 
     for step in skip..skip.saturating_add(MAX_STEPS) {
-        let Some(base) = advance(starts_at, &rule, step) else {
+        let Some(base) = advance(start, &rule, step) else {
             break;
         };
         // Bei BYDAY liegen Kandidaten bis zu sechs Tage VOR dem Schritt (ab
@@ -296,8 +375,11 @@ pub fn expand_occurrences(
         // früheste hinter dem Fenster liegt – sonst fehlte etwa der Montag
         // einer Woche, deren Mittwoch schon ausserhalb liegt.
         let earliest = match &weekly_days {
-            Some(_) => base - Duration::days(base.weekday().num_days_from_sunday() as i64),
-            None => base,
+            Some(_) => week_start(base),
+            None => Some(base),
+        };
+        let Some(earliest) = earliest.and_then(zu_utc) else {
+            break;
         };
         if earliest > window_end && emitted > 0 {
             break;
@@ -307,6 +389,9 @@ pub fn expand_occurrences(
         }
 
         for candidate in candidates_for(base) {
+            let Some(candidate) = zu_utc(candidate) else {
+                return result;
+            };
             if rule.count.is_some_and(|count| emitted >= count) {
                 return result;
             }
@@ -368,6 +453,18 @@ pub fn weekday_number(weekday: Weekday) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Timelike;
+
+    /// Die älteren Fälle rechnen in UTC, wie die Reihe es früher immer tat.
+    fn expand_occurrences(
+        starts_at: DateTime<Utc>,
+        ends_at: DateTime<Utc>,
+        rrule: Option<&str>,
+        window_start: DateTime<Utc>,
+        window_end: DateTime<Utc>,
+    ) -> Vec<Occurrence> {
+        super::expand_occurrences(starts_at, ends_at, rrule, "UTC", window_start, window_end)
+    }
 
     fn at(year: i32, month: u32, day: u32, hour: u32) -> DateTime<Utc> {
         Utc.with_ymd_and_hms(year, month, day, hour, 0, 0).unwrap()
@@ -492,6 +589,77 @@ mod tests {
             at(2027, 1, 1, 0),
         );
         assert_eq!(monat.len(), 2);
+    }
+
+    /// Dieselben Fälle wie `wiederholung.test.ts` im gemeinsamen Paket: Server
+    /// und App müssen dieselben Vorkommen liefern.
+    #[test]
+    fn gemeinsame_testdaten() {
+        let roh = include_str!("../../../packages/shared/src/testdaten/wiederholung.json");
+        let daten: serde_json::Value = serde_json::from_str(roh).unwrap();
+        let zeit =
+            |wert: &serde_json::Value| -> DateTime<Utc> { wert.as_str().unwrap().parse().unwrap() };
+        let faelle = daten["faelle"].as_array().unwrap();
+        assert!(faelle.len() >= 10);
+        for fall in faelle {
+            let ist = super::expand_occurrences(
+                zeit(&fall["startsAt"]),
+                zeit(&fall["endsAt"]),
+                fall["rrule"].as_str(),
+                fall["zeitzone"].as_str().unwrap(),
+                zeit(&fall["von"]),
+                zeit(&fall["bis"]),
+            );
+            let soll: Vec<Occurrence> = fall["erwartet"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| Occurrence {
+                    index: v["index"].as_u64().unwrap() as u32,
+                    starts_at: zeit(&v["startsAt"]),
+                    ends_at: zeit(&v["endsAt"]),
+                })
+                .collect();
+            assert_eq!(ist, soll, "{}", fall["name"]);
+        }
+    }
+
+    #[test]
+    fn neunzehn_uhr_bleibt_neunzehn_uhr_ueber_ein_ganzes_jahr() {
+        // Wöchentlich 19:00 Berliner Zeit, ein Jahr lang: jedes Vorkommen
+        // steht dort um 19:00 – in UTC mal 18:00, mal 17:00.
+        let tz = zeitzone_von("Europe/Berlin");
+        let start = at(2026, 1, 6, 18);
+        let alle = super::expand_occurrences(
+            start,
+            start + Duration::hours(2),
+            Some("FREQ=WEEKLY"),
+            "Europe/Berlin",
+            start,
+            at(2027, 1, 6, 0),
+        );
+        assert_eq!(alle.len(), 53);
+        for v in &alle {
+            let lokal = v.starts_at.with_timezone(&tz);
+            assert_eq!(
+                (lokal.weekday(), lokal.hour(), lokal.minute()),
+                (Weekday::Tue, 19, 0)
+            );
+            assert_eq!(v.ends_at - v.starts_at, Duration::hours(2));
+        }
+        assert!(alle.iter().any(|v| v.starts_at.hour() == 17));
+        assert!(alle.iter().any(|v| v.starts_at.hour() == 18));
+    }
+
+    #[test]
+    fn zeitzonen_werden_geprueft() {
+        assert!(zeitzone_ist_gueltig("Europe/Berlin"));
+        assert!(zeitzone_ist_gueltig("America/New_York"));
+        assert!(zeitzone_ist_gueltig("UTC"));
+        assert!(!zeitzone_ist_gueltig(""));
+        assert!(!zeitzone_ist_gueltig("Mars/Olympus"));
+        assert!(!zeitzone_ist_gueltig("Europe/Berlin\r\nX"));
+        assert!(!zeitzone_ist_gueltig(&"A".repeat(100)));
     }
 
     #[test]

@@ -11,7 +11,7 @@ use crate::db::{json_to_i32_vec, CalendarEventRow, EventAttendeeRow, MessageRow}
 use crate::dto::{CalendarEventDto, EventAttendeeDto, ZustellungDto};
 use crate::error::{AppError, AppResult};
 use crate::realtime::Event;
-use crate::recurrence::expand_occurrences;
+use crate::recurrence::{expand_occurrences, STANDARD_ZEITZONE};
 use crate::state::AppState;
 
 use super::einladen::{self, Reservierung, Wunsch};
@@ -31,6 +31,7 @@ pub fn to_event_dto(row: &CalendarEventRow, attendees: &[EventAttendeeRow]) -> C
         ends_at: row.ends_at,
         all_day: row.all_day,
         rrule: row.rrule.clone(),
+        zeitzone: row.zeitzone.clone(),
         color: row.color.clone(),
         source_poll_id: row.source_poll_id,
         status: row.status.clone(),
@@ -148,8 +149,15 @@ pub async fn load_events_for_user(
         .into_iter()
         .filter(|row| {
             row.rrule.is_none()
-                || !expand_occurrences(row.starts_at, row.ends_at, row.rrule.as_deref(), from, to)
-                    .is_empty()
+                || !expand_occurrences(
+                    row.starts_at,
+                    row.ends_at,
+                    row.rrule.as_deref(),
+                    &row.zeitzone,
+                    from,
+                    to,
+                )
+                .is_empty()
         })
         .collect();
     if in_window.is_empty() {
@@ -190,6 +198,8 @@ pub struct NewEvent {
     pub ends_at: DateTime<Utc>,
     pub all_day: bool,
     pub rrule: Option<String>,
+    /// IANA-Zone der Wiederholung; `None`: [`STANDARD_ZEITZONE`].
+    pub zeitzone: Option<String>,
     pub color: Option<String>,
     pub reminder_minutes: Vec<i32>,
     pub source_poll_id: Option<Uuid>,
@@ -323,9 +333,9 @@ pub async fn anlegen(state: &AppState, input: NewEvent) -> AppResult<Angelegt> {
         "insert into calendar_events
            (id, conversation_id, created_by, title, description, location, starts_at, ends_at,
             all_day, rrule, color, reminder_minutes, source_poll_id, status, poll_id, client_id,
-            erinnern_nach_std, erinnern_anzahl, erinnern_seit)
+            erinnern_nach_std, erinnern_anzahl, erinnern_seit, zeitzone)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-                 $17, $18, case when $17::int is null then null else now() end)",
+                 $17, $18, case when $17::int is null then null else now() end, $19)",
     )
     .bind(event_id)
     .bind(conversation_id)
@@ -350,6 +360,7 @@ pub async fn anlegen(state: &AppState, input: NewEvent) -> AppResult<Angelegt> {
             .and_then(|einstellung| einstellung.anzahl)
             .map(|anzahl| anzahl as i16),
     )
+    .bind(input.zeitzone.as_deref().unwrap_or(STANDARD_ZEITZONE))
     .execute(&mut *tx)
     .await;
     match eingefuegt {
@@ -673,6 +684,7 @@ mod tests {
             ends_at: beginn + Duration::hours(2),
             all_day: false,
             rrule: None,
+            zeitzone: STANDARD_ZEITZONE.to_string(),
             color: None,
             reminder_minutes: serde_json::json!([]),
             source_poll_id: None,

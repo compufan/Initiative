@@ -26,6 +26,7 @@ function event(overrides: Partial<CalendarEventDto> = {}): CalendarEventDto {
     endsAt: '2026-08-24T17:00:00.000Z',
     allDay: false,
     rrule: null,
+    zeitzone: 'Europe/Berlin',
     color: null,
     sourcePollId: null,
     status: 'confirmed',

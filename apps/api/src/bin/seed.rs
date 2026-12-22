@@ -132,6 +132,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             ends_at: starts_at + Duration::hours(1),
             all_day: false,
             rrule: None,
+            zeitzone: None,
             color: Some("#6d7cff".into()),
             reminder_minutes: vec![60],
             source_poll_id: None,

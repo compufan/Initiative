@@ -57,6 +57,11 @@ export interface CalendarEventDto {
   allDay: boolean;
   /** Simplified RRULE, e.g. `FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;COUNT=10`. */
   rrule: string | null;
+  /**
+   * IANA-Zone, in deren Wanduhrzeit `rrule` läuft (`Europe/Berlin`): „dienstags
+   * 19 Uhr“ bleibt 19 Uhr dort, auch über die Zeitumstellung.
+   */
+  zeitzone: string;
   color: string | null;
   /** Set when the event was created from a date poll (Terminfindung). */
   sourcePollId: string | null;
@@ -168,6 +173,8 @@ export const createEventSchema = z
     endsAt: isoDateSchema,
     allDay: z.boolean().default(false),
     rrule: z.string().max(300).nullable().optional(),
+    /** IANA-Zone des Geräts; der Server prüft, ob er sie kennt. Fehlt sie: `Europe/Berlin`. */
+    zeitzone: z.string().min(1).max(64).optional(),
     color: z.string().max(16).nullable().optional(),
     reminderMinutes: z
       .array(

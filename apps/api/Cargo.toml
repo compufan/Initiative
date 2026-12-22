@@ -24,6 +24,7 @@ axum = { version = "0.8.9", features = ["ws", "multipart", "macros"] }
 base64 = "0.23.1"
 bytes = "1.10.1"
 chrono = { version = "0.4.45", features = ["serde"] }
+chrono-tz = "0.10.4"
 dashmap = "6.2.1"
 dotenvy = "0.15.7"
 elliptic-curve = { version = "0.13.8", features = ["sec1"] }

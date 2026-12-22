@@ -2,8 +2,22 @@
 //!
 //! Used for the per-user subscription feed that iOS, Android and Outlook can
 //! subscribe to, and for single-event downloads straight from a chat bubble.
+//!
+//! Serien stehen mit `DTSTART;TZID=<IANA-Zone>` und Wanduhrzeit im Abo, dazu
+//! je Zone ein `VTIMEZONE` (RFC 5545, 3.6.5). Nur so rechnen Kalender-Apps
+//! „jeden Dienstag 19 Uhr“ über die Zeitumstellung hinweg weiter als 19 Uhr:
+//! Ein `DTSTART` in UTC mit `RRULE` hielte die UTC-Uhrzeit fest, und der Termin
+//! rutschte im Sommer auf 20 Uhr. Apple und Google erkennen den IANA-Namen
+//! selbst; Outlook liest die Regeln aus `VTIMEZONE`. Die werden aus der
+//! Zeitzonen-Datenbank erzeugt: jährlich wiederkehrende Umstellungen (ganz
+//! Europa: letzter Sonntag im März/Oktober) als `RRULE`, alles Unregelmässige
+//! als Liste von `RDATE`s. Einzeltermine und ganztägige bleiben wie bisher –
+//! dort gibt es nichts weiterzurechnen.
 
-use chrono::{DateTime, Datelike, Duration, Timelike, Utc};
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, Datelike, Duration, NaiveDateTime, Offset, TimeZone, Timelike, Utc};
+use chrono_tz::{OffsetComponents, OffsetName, Tz};
 
 pub struct IcsEvent {
     pub id: String,
@@ -14,6 +28,8 @@ pub struct IcsEvent {
     pub ends_at: DateTime<Utc>,
     pub all_day: bool,
     pub rrule: Option<String>,
+    /// IANA-Zone, in deren Wanduhrzeit `rrule` läuft.
+    pub zeitzone: String,
     pub url: Option<String>,
     pub updated_at: DateTime<Utc>,
     pub reminder_minutes: Vec<i32>,
@@ -40,6 +56,10 @@ fn utc_stamp(value: DateTime<Utc>) -> String {
         value.minute(),
         value.second()
     )
+}
+
+fn local_stamp(value: NaiveDateTime) -> String {
+    value.format("%Y%m%dT%H%M%S").to_string()
 }
 
 fn date_stamp(value: DateTime<Utc>) -> String {
@@ -81,6 +101,241 @@ fn fold(line: &str) -> String {
     out
 }
 
+fn saubere_regel(event: &IcsEvent) -> Option<&str> {
+    event
+        .rrule
+        .as_deref()
+        .filter(|regel| !regel.trim().is_empty() && crate::recurrence::regel_ist_sauber(regel))
+}
+
+/// Die Zone, in der eine Serie im Abo steht – `None`: wie bisher in UTC.
+fn serien_zone(event: &IcsEvent) -> Option<Tz> {
+    if event.all_day || saubere_regel(event).is_none() {
+        return None;
+    }
+    let tz: Tz = event.zeitzone.parse().ok()?;
+    (!matches!(tz.name(), "UTC" | "Etc/UTC")).then_some(tz)
+}
+
+/// `UNTIL` muss bei `DTSTART;TZID=` in UTC stehen (RFC 5545, 3.3.10).
+fn until_in_utc(regel: &str) -> String {
+    regel
+        .split(';')
+        .map(|teil| match teil.split_once('=') {
+            Some((schluessel, wert))
+                if schluessel.eq_ignore_ascii_case("UNTIL") && !wert.ends_with('Z') =>
+            {
+                match crate::recurrence::parse_ics_date(wert) {
+                    Some(zeit) => format!("UNTIL={}", utc_stamp(zeit)),
+                    None => teil.to_string(),
+                }
+            }
+            _ => teil.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
+/// Versatz in Sekunden und ob Sommerzeit gilt – was eine Umstellung ausmacht.
+fn zonen_stand(tz: &Tz, zeit: DateTime<Utc>) -> (i32, bool) {
+    let versatz = tz.offset_from_utc_datetime(&zeit.naive_utc());
+    (
+        versatz.fix().local_minus_utc(),
+        !versatz.dst_offset().is_zero(),
+    )
+}
+
+fn versatz_text(sekunden: i32) -> String {
+    let vorzeichen = if sekunden < 0 { '-' } else { '+' };
+    let betrag = sekunden.unsigned_abs();
+    let (stunden, minuten, rest) = (betrag / 3600, betrag / 60 % 60, betrag % 60);
+    if rest == 0 {
+        format!("{vorzeichen}{stunden:02}{minuten:02}")
+    } else {
+        format!("{vorzeichen}{stunden:02}{minuten:02}{rest:02}")
+    }
+}
+
+/// Sommerzeit?, Versatz davor, Versatz danach (Sekunden).
+type Art = (bool, i32, i32);
+
+struct Umstellung {
+    /// Beginn in der Wanduhrzeit davor (so verlangt es `DTSTART` dort).
+    lokal: NaiveDateTime,
+    utc: DateTime<Utc>,
+    von: i32,
+    nach: i32,
+    sommer: bool,
+    name: Option<String>,
+}
+
+/// Alle Umstellungen von `tz` zwischen Anfang `von_jahr` und Ende `bis_jahr`:
+/// tageweise gesucht, dann sekundengenau halbiert.
+fn umstellungen(tz: &Tz, von_jahr: i32, bis_jahr: i32) -> Vec<Umstellung> {
+    let mut aus = Vec::new();
+    let (Some(mut zeit), Some(ende)) = (
+        Utc.with_ymd_and_hms(von_jahr, 1, 1, 0, 0, 0).single(),
+        Utc.with_ymd_and_hms(bis_jahr + 1, 1, 1, 0, 0, 0).single(),
+    ) else {
+        return aus;
+    };
+    let mut stand = zonen_stand(tz, zeit);
+    while zeit < ende {
+        let naechster = zeit + Duration::days(1);
+        let neu = zonen_stand(tz, naechster);
+        if neu != stand {
+            let (mut links, mut rechts) = (zeit, naechster);
+            while rechts - links > Duration::seconds(1) {
+                let mitte = links + (rechts - links) / 2;
+                if zonen_stand(tz, mitte) == stand {
+                    links = mitte;
+                } else {
+                    rechts = mitte;
+                }
+            }
+            let versatz = tz.offset_from_utc_datetime(&rechts.naive_utc());
+            aus.push(Umstellung {
+                lokal: rechts.naive_utc() + Duration::seconds(i64::from(stand.0)),
+                utc: rechts,
+                von: stand.0,
+                nach: neu.0,
+                sommer: neu.1,
+                name: versatz.abbreviation().map(str::to_string),
+            });
+            stand = neu;
+        }
+        zeit = naechster;
+    }
+    aus
+}
+
+/// Eine jährliche Regel für diese Umstellungen, wenn es eine gibt: gleicher
+/// Monat, gleiche Uhrzeit, gleicher Wochentag, jedes Jahr, und immer der n-te
+/// oder immer der letzte dieses Wochentags im Monat.
+fn jahresregel(reihe: &[&Umstellung]) -> Option<(u32, String)> {
+    let erste = reihe.first()?.lokal;
+    if reihe.len() < 2 {
+        return None;
+    }
+    let gleich = reihe.iter().enumerate().all(|(i, u)| {
+        u.lokal.month() == erste.month()
+            && u.lokal.time() == erste.time()
+            && u.lokal.weekday() == erste.weekday()
+            && i64::from(u.lokal.year()) == i64::from(erste.year()) + i as i64
+    });
+    if !gleich {
+        return None;
+    }
+    let tage_im_monat = |d: NaiveDateTime| {
+        let (j, m) = if d.month() == 12 {
+            (d.year() + 1, 1)
+        } else {
+            (d.year(), d.month() + 1)
+        };
+        chrono::NaiveDate::from_ymd_opt(j, m, 1)
+            .and_then(|n| n.pred_opt())
+            .map_or(31, |n| n.day())
+    };
+    let tag =
+        ["SU", "MO", "TU", "WE", "TH", "FR", "SA"][erste.weekday().num_days_from_sunday() as usize];
+    let nte = (erste.day() - 1) / 7 + 1;
+    if nte <= 4 && reihe.iter().all(|u| (u.lokal.day() - 1) / 7 + 1 == nte) {
+        return Some((erste.month(), format!("{nte}{tag}")));
+    }
+    if reihe
+        .iter()
+        .all(|u| u.lokal.day() + 7 > tage_im_monat(u.lokal))
+    {
+        return Some((erste.month(), format!("-1{tag}")));
+    }
+    None
+}
+
+/// `VTIMEZONE` für `tz`, gültig für Termine von `von_jahr` bis `bis_jahr`.
+fn vtimezone(tz: &Tz, von_jahr: i32, bis_jahr: i32) -> Vec<String> {
+    let mut aus = vec!["BEGIN:VTIMEZONE".to_string(), format!("TZID:{}", tz.name())];
+    let alle = umstellungen(tz, von_jahr, bis_jahr);
+    if alle.is_empty() {
+        let jetzt = Utc
+            .with_ymd_and_hms(von_jahr, 1, 1, 0, 0, 0)
+            .single()
+            .unwrap_or_else(Utc::now);
+        let versatz = tz.offset_from_utc_datetime(&jetzt.naive_utc());
+        let text = versatz_text(versatz.fix().local_minus_utc());
+        aus.push("BEGIN:STANDARD".to_string());
+        aus.push("DTSTART:19700101T000000".to_string());
+        aus.push(format!("TZOFFSETFROM:{text}"));
+        aus.push(format!("TZOFFSETTO:{text}"));
+        if let Some(name) = versatz.abbreviation() {
+            aus.push(format!("TZNAME:{}", escape(name)));
+        }
+        aus.push("END:STANDARD".to_string());
+    } else {
+        // Gruppiert nach Art und Versatz, in der Reihenfolge des ersten Auftretens.
+        let mut gruppen: Vec<(Art, Vec<&Umstellung>)> = Vec::new();
+        for u in &alle {
+            let schluessel = (u.sommer, u.von, u.nach);
+            match gruppen.iter_mut().find(|(s, _)| *s == schluessel) {
+                Some((_, reihe)) => reihe.push(u),
+                None => gruppen.push((schluessel, vec![u])),
+            }
+        }
+        for ((sommer, von, nach), reihe) in gruppen {
+            let art = if sommer { "DAYLIGHT" } else { "STANDARD" };
+            aus.push(format!("BEGIN:{art}"));
+            aus.push(format!("DTSTART:{}", local_stamp(reihe[0].lokal)));
+            aus.push(format!("TZOFFSETFROM:{}", versatz_text(von)));
+            aus.push(format!("TZOFFSETTO:{}", versatz_text(nach)));
+            if let Some(name) = reihe[0].name.as_deref().filter(|n| !n.is_empty()) {
+                aus.push(format!("TZNAME:{}", escape(name)));
+            }
+            match jahresregel(&reihe) {
+                Some((monat, tag)) => {
+                    let letzte = reihe[reihe.len() - 1];
+                    // Reicht die Reihe bis ans Ende des Bereichs, läuft sie weiter.
+                    let bis = if letzte.lokal.year() >= bis_jahr {
+                        String::new()
+                    } else {
+                        format!(";UNTIL={}", utc_stamp(letzte.utc))
+                    };
+                    aus.push(format!(
+                        "RRULE:FREQ=YEARLY;BYMONTH={monat};BYDAY={tag}{bis}"
+                    ));
+                }
+                None if reihe.len() > 1 => {
+                    let daten: Vec<String> =
+                        reihe[1..].iter().map(|u| local_stamp(u.lokal)).collect();
+                    aus.push(format!("RDATE:{}", daten.join(",")));
+                }
+                None => {}
+            }
+            aus.push(format!("END:{art}"));
+        }
+    }
+    aus.push("END:VTIMEZONE".to_string());
+    aus
+}
+
+/// Die `VTIMEZONE`s, die diese Termine brauchen – je Zone eine, für die Jahre
+/// vom frühesten Beginn bis zwei Jahre nach heute oder dem spätesten Beginn.
+fn zeitzonen_bloecke(events: &[&IcsEvent]) -> Vec<String> {
+    let mut zonen: BTreeMap<&'static str, (Tz, i32, i32)> = BTreeMap::new();
+    for event in events {
+        let Some(tz) = serien_zone(event) else {
+            continue;
+        };
+        let jahr = event.starts_at.year();
+        let eintrag = zonen.entry(tz.name()).or_insert((tz, jahr, jahr));
+        eintrag.1 = eintrag.1.min(jahr);
+        eintrag.2 = eintrag.2.max(jahr);
+    }
+    let heute = Utc::now().year();
+    zonen
+        .into_values()
+        .flat_map(|(tz, von, bis)| vtimezone(&tz, von - 1, bis.max(heute) + 2))
+        .collect()
+}
+
 fn event_lines(event: &IcsEvent, domain: &str, out: &mut Vec<String>) {
     out.push("BEGIN:VEVENT".to_string());
     out.push(format!("UID:{}@{}", event.id, domain));
@@ -95,6 +350,16 @@ fn event_lines(event: &IcsEvent, domain: &str, out: &mut Vec<String>) {
         out.push(format!(
             "DTEND;VALUE=DATE:{}",
             date_stamp(event.ends_at + Duration::days(1))
+        ));
+    } else if let Some(tz) = serien_zone(event) {
+        let name = tz.name();
+        out.push(format!(
+            "DTSTART;TZID={name}:{}",
+            local_stamp(event.starts_at.with_timezone(&tz).naive_local())
+        ));
+        out.push(format!(
+            "DTEND;TZID={name}:{}",
+            local_stamp(event.ends_at.with_timezone(&tz).naive_local())
         ));
     } else {
         out.push(format!("DTSTART:{}", utc_stamp(event.starts_at)));
@@ -118,12 +383,11 @@ fn event_lines(event: &IcsEvent, domain: &str, out: &mut Vec<String>) {
     // ihr Bedeutung), und ein Zeilenumbruch darin schöbe jedem Abonnenten
     // fremde Einträge unter. Die Eingabe prüft das schon; hier steht es noch
     // einmal für Zeilen, die vor dieser Prüfung gespeichert wurden.
-    if let Some(rrule) = event
-        .rrule
-        .as_deref()
-        .filter(|regel| crate::recurrence::regel_ist_sauber(regel))
-    {
-        out.push(format!("RRULE:{}", rrule.trim_start_matches("RRULE:")));
+    if let Some(rrule) = saubere_regel(event) {
+        out.push(format!(
+            "RRULE:{}",
+            until_in_utc(rrule.trim_start_matches("RRULE:"))
+        ));
     }
     for minutes in &event.reminder_minutes {
         out.push("BEGIN:VALARM".to_string());
@@ -153,6 +417,7 @@ pub fn build_calendar(events: &[IcsEvent], calendar: &IcsCalendar) -> String {
         lines.push(format!("REFRESH-INTERVAL;VALUE=DURATION:{interval}"));
         lines.push(format!("X-PUBLISHED-TTL:{interval}"));
     }
+    lines.extend(zeitzonen_bloecke(&events.iter().collect::<Vec<_>>()));
     for event in events {
         event_lines(event, &calendar.domain, &mut lines);
     }
@@ -209,6 +474,7 @@ pub fn build_einladung(
             }
         ),
     ];
+    zeilen.extend(zeitzonen_bloecke(&[event]));
     let mut termin = Vec::new();
     event_lines(event, domain, &mut termin);
     // Nach `DTSTAMP` (dritte Zeile) einfügen: SEQUENCE, ORGANIZER, ATTENDEE.
@@ -254,6 +520,7 @@ mod tests {
             ends_at: Utc.with_ymd_and_hms(2026, 8, 24, 11, 0, 0).unwrap(),
             all_day: false,
             rrule: Some("FREQ=WEEKLY;COUNT=4".to_string()),
+            zeitzone: "UTC".to_string(),
             url: Some("https://example.com/kalender".to_string()),
             updated_at: Utc.with_ymd_and_hms(2026, 8, 20, 8, 0, 0).unwrap(),
             reminder_minutes: vec![60],
@@ -278,6 +545,106 @@ mod tests {
         assert!(ics.contains("RRULE:FREQ=WEEKLY;COUNT=4"));
         assert!(ics.contains("BEGIN:VALARM"));
         assert!(ics.contains("TRIGGER:-PT60M"));
+    }
+
+    fn kalender() -> IcsCalendar {
+        IcsCalendar {
+            name: "Test".to_string(),
+            description: None,
+            refresh_interval: None,
+            domain: "example.com".to_string(),
+        }
+    }
+
+    #[test]
+    fn serien_stehen_in_ihrer_zeitzone_mit_vtimezone() {
+        // Dienstags 19:00 Berliner Zeit: Im Abo muss 19:00 mit TZID stehen,
+        // sonst halten Kalender-Apps 17:00 UTC fest und zeigen im Winter 18:00.
+        let mut serie = sample();
+        serie.starts_at = Utc.with_ymd_and_hms(2026, 3, 17, 18, 0, 0).unwrap();
+        serie.ends_at = serie.starts_at + Duration::hours(2);
+        serie.zeitzone = "Europe/Berlin".to_string();
+        serie.rrule = Some("FREQ=WEEKLY;UNTIL=20261231T225959Z".to_string());
+        let ics = build_calendar(&[serie], &kalender()).replace("\r\n ", "");
+        assert!(
+            ics.contains("DTSTART;TZID=Europe/Berlin:20260317T190000\r\n"),
+            "{ics}"
+        );
+        assert!(
+            ics.contains("DTEND;TZID=Europe/Berlin:20260317T210000\r\n"),
+            "{ics}"
+        );
+        assert!(ics.contains("RRULE:FREQ=WEEKLY;UNTIL=20261231T225959Z\r\n"));
+        let vtz = &ics[ics.find("BEGIN:VTIMEZONE").unwrap()..ics.find("END:VTIMEZONE").unwrap()];
+        assert!(vtz.contains("TZID:Europe/Berlin"), "{vtz}");
+        // Letzter Sonntag im März 02:00 → Sommerzeit, im Oktober 03:00 zurück.
+        assert!(
+            vtz.contains(
+                "BEGIN:DAYLIGHT\r\nDTSTART:20250330T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nTZNAME:CEST\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\n"
+            ),
+            "{vtz}"
+        );
+        assert!(
+            vtz.contains(
+                "BEGIN:STANDARD\r\nDTSTART:20251026T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nTZNAME:CET\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\n"
+            ),
+            "{vtz}"
+        );
+        // Die VTIMEZONE steht vor dem Termin, der sie nutzt.
+        assert!(ics.find("BEGIN:VTIMEZONE") < ics.find("BEGIN:VEVENT"));
+    }
+
+    #[test]
+    fn einzeltermine_und_utc_bleiben_in_utc() {
+        let mut einzeln = sample();
+        einzeln.rrule = None;
+        einzeln.zeitzone = "Europe/Berlin".to_string();
+        let ics = build_calendar(&[einzeln, sample()], &kalender());
+        assert!(!ics.contains("VTIMEZONE"), "{ics}");
+        assert!(!ics.contains("TZID"), "{ics}");
+        assert_eq!(ics.matches("DTSTART:20260824T100000Z").count(), 2);
+    }
+
+    #[test]
+    fn until_wird_bei_tzid_zu_utc_und_zonen_ohne_umstellung_haben_eine_regel() {
+        assert_eq!(
+            until_in_utc("FREQ=DAILY;UNTIL=20261231;COUNT=3"),
+            "FREQ=DAILY;UNTIL=20261231T000000Z;COUNT=3"
+        );
+        let tokio: Tz = "Asia/Tokyo".parse().unwrap();
+        let zeilen = vtimezone(&tokio, 2025, 2028).join("\n");
+        assert!(
+            zeilen.contains(
+                "BEGIN:STANDARD\nDTSTART:19700101T000000\nTZOFFSETFROM:+0900\nTZOFFSETTO:+0900"
+            ),
+            "{zeilen}"
+        );
+        // Eine Zone, die die Sommerzeit abgeschafft hat: keine offene Regel mehr.
+        let moskau: Tz = "Europe/Moscow".parse().unwrap();
+        let zeilen = vtimezone(&moskau, 2009, 2016).join("\n");
+        assert!(zeilen.contains("TZOFFSETTO:+0300"), "{zeilen}");
+        assert!(!zeilen.contains("BYDAY=-1SU\n"), "{zeilen}");
+    }
+
+    #[test]
+    fn einladung_traegt_die_zeitzone_der_serie() {
+        let mut serie = sample();
+        serie.zeitzone = "America/New_York".to_string();
+        let ics = build_einladung(
+            &serie,
+            "example.com",
+            Methode::Anfrage,
+            1,
+            ("Tim", "app@example.com"),
+            ("Anna", "anna@example.com"),
+        )
+        .replace("\r\n ", "");
+        assert!(
+            ics.contains("DTSTART;TZID=America/New_York:20260824T060000"),
+            "{ics}"
+        );
+        assert!(ics.contains("TZID:America/New_York\r\n"));
+        assert!(ics.find("END:VTIMEZONE") < ics.find("BEGIN:VEVENT"));
     }
 
     #[test]

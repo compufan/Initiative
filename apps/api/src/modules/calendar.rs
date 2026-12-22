@@ -191,6 +191,9 @@ struct CreateEventInput {
     #[serde(default)]
     all_day: bool,
     rrule: Option<String>,
+    /// IANA-Zone des Geräts (`Intl…resolvedOptions().timeZone`), in der die
+    /// Wiederholung läuft; fehlt sie (ältere App-Stände): `Europe/Berlin`.
+    zeitzone: Option<String>,
     color: Option<String>,
     #[serde(default)]
     reminder_minutes: Vec<i32>,
@@ -278,6 +281,21 @@ fn validate_zusatz(
     validator.finish()
 }
 
+/// Nur Zonen, die der Server kennt: Mit einem unbekannten Namen rechnete die
+/// Reihe still in Berliner Zeit, während das Gerät etwas anderes meint.
+fn zeitzone_pruefen(zeitzone: Option<&str>) -> AppResult<()> {
+    let Some(zeitzone) = zeitzone else {
+        return Ok(());
+    };
+    Validator::new()
+        .require(
+            "zeitzone",
+            crate::recurrence::zeitzone_ist_gueltig(zeitzone),
+            "Unbekannte Zeitzone",
+        )
+        .finish()
+}
+
 const NUR_ERSTELLER_LADET_EIN: &str = "Nur wer den Termin angelegt hat, kann Einladungen ändern";
 const NUR_ERSTELLER_ERINNERT: &str =
     "Nur wer den Termin angelegt hat, kann Erinnerungen einstellen";
@@ -342,6 +360,7 @@ async fn create(
         input.color.as_deref(),
         Some(&input.reminder_minutes),
     )?;
+    zeitzone_pruefen(input.zeitzone.as_deref())?;
     if let Some(client_id) = input.client_id.as_deref() {
         Validator::new()
             .length("clientId", client_id, 1, EVENT_CLIENT_ID_MAX)
@@ -390,6 +409,7 @@ async fn create(
             ends_at: input.ends_at,
             all_day: input.all_day,
             rrule: input.rrule,
+            zeitzone: input.zeitzone,
             color: input.color,
             reminder_minutes: input.reminder_minutes,
             source_poll_id: None,
@@ -501,6 +521,8 @@ struct UpdateEventInput {
     all_day: Option<bool>,
     #[serde(default, deserialize_with = "super::double_option")]
     rrule: Option<Option<String>>,
+    /// Fehlt sie, bleibt die gespeicherte Zone.
+    zeitzone: Option<String>,
     #[serde(default, deserialize_with = "super::double_option")]
     color: Option<Option<String>>,
     reminder_minutes: Option<Vec<i32>>,
@@ -594,6 +616,7 @@ async fn update(
         input.color.as_ref().and_then(|farbe| farbe.as_deref()),
         input.reminder_minutes.as_deref(),
     )?;
+    zeitzone_pruefen(input.zeitzone.as_deref())?;
 
     // Absagen und Wiederaufnehmen. Ein Termin in Abstimmung hat noch keinen
     // Zeitpunkt, den man absagen könnte.
@@ -644,6 +667,7 @@ async fn update(
            color = case when $12 then $13 else color end,
            reminder_minutes = coalesce($14, reminder_minutes),
            status = coalesce($15, status),
+           zeitzone = coalesce($16, zeitzone),
            updated_at = now()
          where id = $1",
     )
@@ -662,6 +686,7 @@ async fn update(
     .bind(input.color.clone().flatten())
     .bind(input.reminder_minutes.map(|values| json!(values)))
     .bind(&neuer_status)
+    .bind(&input.zeitzone)
     .execute(&mut *tx)
     .await?;
 
@@ -1144,17 +1169,23 @@ async fn occurrences(
 
     let from = query.from.unwrap_or_else(Utc::now);
     let to = query.to.unwrap_or_else(|| Utc::now() + Duration::days(90));
-    let items: Vec<serde_json::Value> =
-        expand_occurrences(row.starts_at, row.ends_at, row.rrule.as_deref(), from, to)
-            .into_iter()
-            .map(|occurrence| {
-                json!({
-                    "index": occurrence.index,
-                    "startsAt": occurrence.starts_at,
-                    "endsAt": occurrence.ends_at,
-                })
-            })
-            .collect();
+    let items: Vec<serde_json::Value> = expand_occurrences(
+        row.starts_at,
+        row.ends_at,
+        row.rrule.as_deref(),
+        &row.zeitzone,
+        from,
+        to,
+    )
+    .into_iter()
+    .map(|occurrence| {
+        json!({
+            "index": occurrence.index,
+            "startsAt": occurrence.starts_at,
+            "endsAt": occurrence.ends_at,
+        })
+    })
+    .collect();
 
     Ok(Json(json!({ "items": items })))
 }
@@ -1169,6 +1200,7 @@ fn to_ics_event(event: &CalendarEventDto, app_url: &str) -> IcsEvent {
         ends_at: event.ends_at,
         all_day: event.all_day,
         rrule: event.rrule.clone(),
+        zeitzone: event.zeitzone.clone(),
         url: Some(format!("{app_url}/kalender/termin/{}", event.id)),
         updated_at: event.updated_at,
         reminder_minutes: event.reminder_minutes.clone(),
@@ -1368,6 +1400,7 @@ async fn create_planning(
             ends_at: erster_ende,
             all_day: false,
             rrule: None,
+            zeitzone: None,
             color: None,
             reminder_minutes: Vec::new(),
             source_poll_id: None,

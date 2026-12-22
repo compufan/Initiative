@@ -24,11 +24,15 @@ import {
 import { messagePreview } from './util/format.js';
 import { accentFor, initialsFor } from './schemas/user.js';
 import { bestOption, tallyVotes } from './util/poll.js';
-import { describeRrule, expandOccurrences } from './util/recurrence.js';
+import { describeRrule, expandOccurrences as expandiere } from './util/recurrence.js';
 import { buildIcsCalendar } from './util/ics.js';
 import { connectFour, ticTacToe } from './index.js';
 import { isUuid, uuidv7, uuidv7Timestamp } from './ids.js';
 import type { PollOptionDto, PollVoteDto } from './schemas/poll.js';
+
+/** Die Spiegel der älteren Rust-Fälle rechnen in UTC, wie die Reihe es früher immer tat. */
+const expandOccurrences = (...[eingabe, von, bis]: Parameters<typeof expandiere>) =>
+  expandiere({ zeitzone: 'UTC', ...eingabe }, von, bis);
 
 const option = (id: string, position: number, startsAt?: string): PollOptionDto => ({
   id,

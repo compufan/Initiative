@@ -39,6 +39,7 @@ import {
   buildRrule,
   defaultRepeat,
   fromInputs,
+  geraeteZeitzone,
   isSameDay,
   nextSlot,
   repeatFromRrule,
@@ -356,11 +357,29 @@ export function EventEditor(props: EventEditorProps) {
       ? erinnernBody(event?.erinnern ?? null, erinnern, !event)
       : {};
 
+    // Die Zeiten im Formular sind die Wanduhrzeit dieses Geräts: Eine Serie läuft
+    // in seiner Zone weiter (19 Uhr bleibt 19 Uhr über die Zeitumstellung). Beim
+    // Ändern nur, wenn die Zeit neu gesetzt wurde – sonst bliebe ein Termin, den
+    // jemand auf Reisen nur umbenennt, nicht bei seiner Zone.
+    const zone = geraeteZeitzone();
+    const zeitNeu = !event || ['zeit', 'zeitUndOrt'].includes(zeitOrtGeaendert(event, body) ?? '');
+    const zeitzoneAngabe = zone && zeitNeu ? { zeitzone: zone } : {};
+
     setSaving(true);
     try {
       const antwort = event
-        ? await api.calendar.update(event.id, { ...body, ...einladung, ...erinnernAngabe })
-        : await api.calendar.create({ ...body, ...einladung, ...erinnernAngabe });
+        ? await api.calendar.update(event.id, {
+            ...body,
+            ...zeitzoneAngabe,
+            ...einladung,
+            ...erinnernAngabe,
+          })
+        : await api.calendar.create({
+            ...body,
+            ...zeitzoneAngabe,
+            ...einladung,
+            ...erinnernAngabe,
+          });
       // `zustellung` gehört in die Meldung, nicht in den Termin, den die
       // Ansichten halten.
       const { zustellung, ...saved } = antwort;

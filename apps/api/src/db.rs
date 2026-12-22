@@ -256,6 +256,8 @@ pub struct CalendarEventRow {
     pub ends_at: DateTime<Utc>,
     pub all_day: bool,
     pub rrule: Option<String>,
+    /// IANA-Zone, in deren Wanduhrzeit `rrule` läuft (`migrations/0072_termin_zeitzone.sql`).
+    pub zeitzone: String,
     pub color: Option<String>,
     pub reminder_minutes: Value,
     pub source_poll_id: Option<Uuid>,

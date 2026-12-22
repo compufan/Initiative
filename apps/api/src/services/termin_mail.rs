@@ -128,6 +128,7 @@ fn ics_termin(termin: &CalendarEventRow, app_url: &str) -> IcsEvent {
         ends_at: termin.ends_at,
         all_day: termin.all_day,
         rrule: termin.rrule.clone(),
+        zeitzone: termin.zeitzone.clone(),
         url: Some(format!("{app_url}/kalender/termin/{}", termin.id)),
         updated_at: termin.updated_at,
         reminder_minutes: serde_json::from_value(termin.reminder_minutes.clone())

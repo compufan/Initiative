@@ -178,6 +178,18 @@ export function toIcsStamp(date: Date): string {
   );
 }
 
+/**
+ * Die IANA-Zone des Geräts (`Europe/Berlin`), in der eine Serie weiterläuft –
+ * `undefined`, wenn der Browser sie nicht nennt (dann gilt die gespeicherte).
+ */
+export function geraeteZeitzone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Next full half hour – the default start of a new event. */
 export function nextSlot(base = new Date()): Date {
   const date = new Date(base.getTime());
@@ -202,7 +214,12 @@ export function buildOccurrences(events: CalendarEventDto[], from: Date, to: Dat
   const result: Occurrence[] = [];
   for (const event of events) {
     const expanded = expandOccurrences(
-      { startsAt: event.startsAt, endsAt: event.endsAt, rrule: event.rrule },
+      {
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+        rrule: event.rrule,
+        zeitzone: event.zeitzone,
+      },
       from,
       to,
     );

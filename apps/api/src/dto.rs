@@ -409,6 +409,8 @@ pub struct CalendarEventDto {
     pub ends_at: DateTime<Utc>,
     pub all_day: bool,
     pub rrule: Option<String>,
+    /// IANA-Zone, in deren Wanduhrzeit die Wiederholung läuft (`Europe/Berlin`).
+    pub zeitzone: String,
     pub color: Option<String>,
     pub source_poll_id: Option<Uuid>,
     /// `planning` (Zeitpunkt wird noch abgestimmt), `confirmed` oder `cancelled`.

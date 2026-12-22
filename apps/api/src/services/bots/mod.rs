@@ -2856,6 +2856,7 @@ async fn termin_anlegen(
             ends_at: ende,
             all_day: false,
             rrule: None,
+            zeitzone: None,
             color: None,
             reminder_minutes: Vec::new(),
             source_poll_id: None,
