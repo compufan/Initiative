@@ -1,9 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { herunterladen } from '../../lib/herunterladen.js';
 import { Sheet } from '../../components/Sheet.js';
 import { api, API_BASE } from '../../lib/api.js';
 import { mailApi } from '../../lib/mailApi.js';
-import { castErlaubt, castErlauben, castGrund } from '../fernseher/cast.js';
+import {
+  castErlaubnisBeobachten,
+  castErlaubt,
+  castErlauben,
+  castGrund,
+} from '../fernseher/cast.js';
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { Toggle } from './Toggle.js';
@@ -131,7 +136,9 @@ export function PrivacyCard() {
  * Ausgangszustand.
  */
 function CastSchalter() {
-  const [an, setAn] = useState(castErlaubt);
+  // Aus dem gemeinsamen Speicher gelesen, nicht einmal beim Einhängen: Die
+  // Zustimmung kann auch am Cast-Knopf oder in einer anderen Lasche fallen.
+  const an = useSyncExternalStore(castErlaubnisBeobachten, castErlaubt, () => false);
   // Wo Cast gar nicht geht, gibt es auch nichts zu widerrufen – und ein
   // Schalter für etwas, das dieses Gerät nicht kann, ist nur eine Frage mehr.
   if (castGrund() !== 'geht' && !an) return null;
@@ -147,7 +154,6 @@ function CastSchalter() {
       checked={an}
       onChange={(neu) => {
         castErlauben(neu);
-        setAn(neu);
         toast(
           neu
             ? 'Streamen über Google eingeschaltet.'

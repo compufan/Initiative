@@ -51,7 +51,9 @@ export function geraetName(userAgent: string | null | undefined): string {
 /** Ein passendes Zeichen zur Plattform. */
 export function geraetZeichen(userAgent: string | null | undefined): string {
   const ua = userAgent ?? '';
-  if (/iPhone|Android.*Mobile|Mobile/.test(ua)) return '📱';
+  // Das Tablet zuerst: Safari auf dem iPad schreibt ebenfalls „Mobile/…“ in
+  // seine Kennung und galt sonst als Telefon.
   if (/iPad|Tablet/.test(ua)) return '📲';
+  if (/iPhone|Mobile/.test(ua)) return '📱';
   return '💻';
 }
