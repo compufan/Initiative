@@ -1,6 +1,6 @@
 //! WhatsApp-Chat importieren: Rechte, Wiederaufnehmen ohne Doppel, keine
-//! Ungelesenen und kein Hochschieben, Originalzeiten, Reihenfolge vor dem
-//! Bestehenden, Anhänge und die Sichtgrenze später Beigetretener.
+//! Ungelesenen und kein Hochschieben, Originalzeiten, zeitlich zwischen dem
+//! Bestehenden einsortiert, Anhänge und die Sichtgrenze später Beigetretener.
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -399,6 +399,7 @@ async fn import_rechte_reihenfolge_und_wiederaufnahme() {
         )
         .await;
     assert!(status.is_success());
+    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
     probe.senden(&anna, &chat_id, "Hallo Cleo").await;
     let bei_cleo = probe.verlauf(&cleo, &chat_id).await;
     assert!(
@@ -408,27 +409,39 @@ async fn import_rechte_reihenfolge_und_wiederaufnahme() {
         "der Import öffnet den Verlauf vor dem Beitritt nicht"
     );
 
-    // ---- Überschneidung: späte Zeit wird vor das Bestehende gezogen ----------
+    // ---- Überschneidung: einsortiert nach der Originalzeit ------------------
+    // Zwischen „Willkommen hier“ und „Hallo Cleo“, wie die Zeit es sagt.
+    // Geordnet wird nach der Kennung (UUIDv7, Millisekunden vorn).
+    let willkommen_id: Uuid = sqlx::query_scalar(
+        "select id from messages where conversation_id = $1::uuid and body = 'Willkommen hier'",
+    )
+    .bind(&chat_id)
+    .fetch_one(&probe.pool)
+    .await
+    .unwrap();
+    let ms = {
+        let b = willkommen_id.as_bytes();
+        b[0..6]
+            .iter()
+            .fold(0i64, |acc, x| (acc << 8) | i64::from(*x))
+    };
+    let dazwischen = chrono::DateTime::from_timestamp_millis(ms + 10).unwrap();
     let (status, ergebnis) = probe
         .importieren(
             &anna,
             &chat_id,
             json!({ "importId": import_id, "nachrichten": [
-                { "index": 4, "zeit": chrono::Utc::now().to_rfc3339(), "name": "Max Mustermann",
-                  "text": "Ganz neu" }
+                { "index": 4, "zeit": dazwischen.to_rfc3339(), "name": "Max Mustermann",
+                  "text": "Dazwischen" }
             ]}),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{ergebnis}");
     let verlauf = probe.verlauf(&anna, &chat_id).await;
     let texte: Vec<Option<&str>> = verlauf.iter().map(|m| m["body"].as_str()).collect();
-    let neu = texte.iter().position(|t| *t == Some("Ganz neu")).unwrap();
-    let willkommen = texte
-        .iter()
-        .position(|t| *t == Some("Willkommen hier"))
-        .unwrap();
+    let pos = |t: &str| texte.iter().position(|x| *x == Some(t)).unwrap();
     assert!(
-        neu < willkommen,
-        "auch eine späte Zeit bleibt vor dem Bestehenden"
+        pos("Willkommen hier") < pos("Dazwischen") && pos("Dazwischen") < pos("Hallo Cleo"),
+        "zeitlich zwischen dem Bestehenden: {texte:?}"
     );
 }

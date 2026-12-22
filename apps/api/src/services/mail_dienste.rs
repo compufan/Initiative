@@ -145,6 +145,7 @@ async fn ungelesen(conn: &mut sqlx::PgConnection, user: Uuid) -> AppResult<Vec<U
             and m.expires_at is null
             and m.type <> 'system'
             and coalesce(m.metadata ->> 'einmalAnsehen', 'false') <> 'true'
+            and not (m.metadata ? 'importiert')
            left join users s on s.id = m.sender_id
           where cm.user_id = $1
             and (cm.muted_until is null or cm.muted_until <= now())

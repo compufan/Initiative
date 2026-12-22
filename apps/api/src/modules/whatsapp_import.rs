@@ -14,25 +14,35 @@
 //!
 //! # Wo er im Verlauf steht
 //!
-//! Vor allem, was der Chat schon hat. Der Verlauf ist nach der Kennung
-//! geordnet (UUIDv7, die Zeit vorn), also bekommt jede importierte Nachricht
-//! eine Kennung aus ihrer ORIGINALEN Zeit. Was nach der ersten eigenen
-//! Nachricht des Chats liegt (der Export überschneidet sich mit der Zeit hier),
-//! wird knapp davor gesetzt – Kennung und Zeit gleich, damit Blättern,
-//! „Zu Datum springen“ und die Sichtgrenze dasselbe sehen.
+//! Dort, wo er zeitlich hingehört – zwischen dem, was der Chat schon hat. Der
+//! Verlauf ist nach der Kennung geordnet (UUIDv7, die Zeit vorn), also bekommt
+//! jede importierte Nachricht eine Kennung aus ihrer ORIGINALEN Zeit; Kennung
+//! und `created_at` sind gleich, damit Blättern, „Zu Datum springen“ und die
+//! Sichtgrenze dasselbe sehen. Nur was nach dem Start des Imports läge (eine
+//! Uhr, die vorgeht), wird auf den Start gezogen – sonst stünde Importiertes
+//! hinter allem, was noch geschrieben wird.
 //!
 //! # Wer ihn sieht
 //!
-//! Die Mitglieder, die den Chat schon von Anfang an sehen. Wer später
-//! dazukam (`sieht_ab` nach der ersten Nachricht), sieht den noch älteren
-//! Import ebenso wenig wie den Anfang des Chats – sonst würde ein Import
-//! nebenbei den Verlauf vor dem eigenen Beitritt öffnen.
+//! Die Mitglieder, die den Chat schon von Anfang an sehen, alles. Wer später
+//! dazukam (`sieht_ab` nach der ersten Nachricht), sieht wie sonst nur, was ab
+//! seinem Beitritt liegt – auch beim Importierten. Ein Import öffnet nebenbei
+//! nie den Verlauf vor dem eigenen Beitritt.
 //!
 //! # Ungelesen
 //!
-//! Die Kennungen liegen vor jeder bestehenden Nachricht, also vor jedem
-//! Lesezeichen. Wer noch keines hat, bekommt es auf die letzte importierte
-//! Nachricht – alles Bestehende bleibt so ungelesen wie vorher.
+//! Importiertes zählt nie als ungelesen (Zähler, Trennlinie, Mail, Push): Es
+//! liegt zwar mitten im Verlauf, womöglich hinter einem Lesezeichen, ist aber
+//! nicht „neu“. Die Lesezeichen bleiben, wie sie sind – sonst gälte
+//! Bestehendes, das noch ungelesen ist, plötzlich als gelesen.
+//!
+//! # Wer wer ist
+//!
+//! Jeder WhatsApp-Name eines Imports hat eine Zeile in
+//! `whatsapp_import_namen` (Migration 0092): offen oder genau einem Mitglied
+//! zugeordnet. Das erste Paket legt sie an (mit der Wahl aus dem Import);
+//! danach gilt nur noch die Tabelle, und `zuordnung` ändert sie – samt
+//! Absender der Nachrichten und Besitz ihrer Dateien.
 //!
 //! # Wiederaufnehmen
 //!
@@ -67,8 +77,11 @@ pub const IMPORT_MAX: u32 = 1_000_000;
 const NAME_MAX: usize = 100;
 const ARTEN: &[&str] = &["text", "system", "geloescht", "medienFehlen"];
 
+mod zuordnung;
+
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(zuordnung::router())
         .route("/conversations/{id}/whatsapp-import", post(paket))
         .route(
             "/conversations/{id}/whatsapp-import/{import_id}",
@@ -116,6 +129,9 @@ struct Stand {
     import_id: Uuid,
     anzahl: i32,
     letzter_index: Option<i32>,
+    /// Wie die Namen jetzt zugeordnet sind – ein fortgesetzter Import zeigt
+    /// das statt seines alten Vorschlags.
+    zuordnung: HashMap<String, Option<Uuid>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -169,14 +185,24 @@ async fn stand(
             (anzahl, letzter)
         }
     };
+    let zuordnung: HashMap<String, Option<Uuid>> = sqlx::query_as::<_, (String, Option<Uuid>)>(
+        "select name, user_id from whatsapp_import_namen where import_id = $1",
+    )
+    .bind(import_id)
+    .fetch_all(&state.pool)
+    .await?
+    .into_iter()
+    .collect();
     Ok(Json(Stand {
         import_id,
         anzahl,
         letzter_index,
+        zuordnung,
     }))
 }
 
 /// Millisekunden seit 1970 aus einer UUIDv7 – sonst `None`.
+#[cfg(test)]
 fn v7_ms(id: Uuid) -> Option<i64> {
     if id.get_version_num() != 7 {
         return None;
@@ -194,7 +220,7 @@ fn v7_ms(id: Uuid) -> Option<i64> {
  * Zeit, danach die Stelle im Export, dann ein Hash aus Import und Stelle.
  *
  * Die Stelle steht direkt hinter der Zeit, damit Nachrichten derselben
- * Millisekunde (oder alle, die vor die erste eigene Nachricht gezogen wurden)
+ * Millisekunde (oder alle, die auf den Start des Imports gezogen wurden)
  * in der Reihenfolge des Exports bleiben. 22 Bit reichen für vier Millionen.
  */
 pub fn nachricht_kennung(import_id: Uuid, index: u32, ms: i64) -> Uuid {
@@ -214,6 +240,31 @@ pub fn nachricht_kennung(import_id: Uuid, index: u32, ms: i64) -> Uuid {
     b[9] = (((unten & 0x0f) as u8) << 4) | (hash[0] & 0x0f);
     b[10..16].copy_from_slice(&hash[1..7]);
     Uuid::from_bytes(b)
+}
+
+/// Der WhatsApp-Name eines Eintrags – ohne Rand, leer heisst: keiner.
+fn name_von(eintrag: &Eintrag) -> Option<&str> {
+    eintrag
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+}
+
+/// Eine Person ist in diesem Import schon einem anderen Namen zugeordnet
+/// (eindeutiger Index aus Migration 0092).
+pub(crate) fn zuordnung_fehler(fehler: sqlx::Error) -> AppError {
+    let doppelt = fehler
+        .as_database_error()
+        .and_then(|db| db.code())
+        .is_some_and(|code| code == "23505");
+    if doppelt {
+        AppError::conflict(
+            "Diese Person ist in diesem Import schon einem anderen WhatsApp-Namen zugeordnet",
+        )
+    } else {
+        fehler.into()
+    }
 }
 
 fn pruefen(eingabe: &PaketEingabe) -> AppResult<()> {
@@ -277,17 +328,39 @@ async fn paket(
     pruefen(&eingabe)?;
     darf_importieren(&state, id, user.id()).await?;
 
-    // Zuordnen nur zu Mitgliedern dieses Chats.
+    // Zuordnen nur zu Mitgliedern dieses Chats – und je Name einheitlich.
     let mitglieder: HashSet<Uuid> = member_ids(&state.pool, id).await?.into_iter().collect();
-    if eingabe
-        .nachrichten
-        .iter()
-        .filter_map(|e| e.user_id)
-        .any(|person| !mitglieder.contains(&person))
+    let mut gewaehlt: HashMap<String, Uuid> = HashMap::new();
+    for eintrag in &eingabe.nachrichten {
+        let Some(person) = eintrag.user_id else {
+            continue;
+        };
+        if !mitglieder.contains(&person) {
+            return Err(AppError::bad_request(
+                "Zugeordnet werden kann nur, wer Mitglied dieses Chats ist",
+            ));
+        }
+        let Some(name) = name_von(eintrag) else {
+            return Err(AppError::bad_request(
+                "Eine Zuordnung braucht den WhatsApp-Namen",
+            ));
+        };
+        if gewaehlt
+            .insert(name.to_string(), person)
+            .is_some_and(|alt| alt != person)
+        {
+            return Err(AppError::bad_request(
+                "Ein WhatsApp-Name ist zwei Personen zugeordnet",
+            ));
+        }
+    }
     {
-        return Err(AppError::bad_request(
-            "Zugeordnet werden kann nur, wer Mitglied dieses Chats ist",
-        ));
+        let mut personen = HashSet::new();
+        if gewaehlt.values().any(|p| !personen.insert(*p)) {
+            return Err(AppError::bad_request(
+                "Eine Person kann nur einem WhatsApp-Namen zugeordnet werden",
+            ));
+        }
     }
 
     let mut tx = state.pool.begin().await?;
@@ -295,34 +368,17 @@ async fn paket(
     /*
      * Der Vorgang – beim ersten Paket angelegt, danach gesperrt, damit zwei
      * gleichzeitige Pakete (zwei Tabs, ein Neuversuch) nacheinander laufen.
-     * Die Grenze ist die erste eigene Nachricht des Chats JETZT; danach steht
-     * sie fest, auch wenn währenddessen jemand schreibt.
+     * Die Grenze ist der Start des Imports: Später liegt nichts Importiertes.
+     * (Importe von vor Migration 0092 trugen hier die erste eigene Nachricht
+     * des Chats und setzen so fort, wie sie begonnen haben.)
      */
-    let erste: Option<(Uuid, DateTime<Utc>)> = sqlx::query_as(
-        "select id, created_at from messages
-          where conversation_id = $1 and not (metadata ? 'importiert')
-          order by id asc limit 1",
-    )
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    let grenze = match erste {
-        Some((kennung, zeit)) => {
-            let ms = v7_ms(kennung).map_or(zeit.timestamp_millis(), |ms| {
-                ms.min(zeit.timestamp_millis())
-            });
-            Utc.timestamp_millis_opt(ms).single().unwrap_or(zeit)
-        }
-        None => Utc::now(),
-    };
     sqlx::query(
         "insert into whatsapp_importe (id, conversation_id, importer_id, grenze_at)
-         values ($1, $2, $3, $4) on conflict (id) do nothing",
+         values ($1, $2, $3, now()) on conflict (id) do nothing",
     )
     .bind(eingabe.import_id)
     .bind(id)
     .bind(user.id())
-    .bind(grenze)
     .execute(&mut *tx)
     .await?;
     let (chat, importer, grenze): (Uuid, Option<Uuid>, DateTime<Utc>) = sqlx::query_as(
@@ -338,6 +394,60 @@ async fn paket(
         ));
     }
     let grenze_ms = grenze.timestamp_millis() - 1;
+
+    /*
+     * Die Namen: Neue bekommen ihre Zeile, mit der Wahl aus dem Import. Ein
+     * Name, der schon steht, behält seine Zuordnung – die hat inzwischen
+     * vielleicht jemand geändert oder abgelehnt, und ein fortgesetzter Import
+     * soll das nicht zurückdrehen.
+     */
+    let mut namen: Vec<String> = eingabe
+        .nachrichten
+        .iter()
+        .filter(|e| e.art != "system")
+        .filter_map(|e| name_von(e).map(str::to_string))
+        .collect();
+    namen.sort();
+    namen.dedup();
+    let neu_angelegt: Vec<String> = sqlx::query_scalar(
+        "insert into whatsapp_import_namen (import_id, name)
+         select $1, n from unnest($2::text[]) as n
+         on conflict do nothing
+         returning name",
+    )
+    .bind(eingabe.import_id)
+    .bind(&namen)
+    .fetch_all(&mut *tx)
+    .await?;
+    let (wahl_namen, wahl_personen): (Vec<String>, Vec<Uuid>) = neu_angelegt
+        .iter()
+        .filter_map(|n| gewaehlt.get(n).map(|p| (n.clone(), *p)))
+        .unzip();
+    if !wahl_namen.is_empty() {
+        sqlx::query(
+            "update whatsapp_import_namen n
+                set user_id = u.person, zugeordnet_von = $2, zugeordnet_at = now()
+               from unnest($3::text[], $4::uuid[]) as u(name, person)
+              where n.import_id = $1 and n.name = u.name and n.user_id is null",
+        )
+        .bind(eingabe.import_id)
+        .bind(user.id())
+        .bind(&wahl_namen)
+        .bind(&wahl_personen)
+        .execute(&mut *tx)
+        .await
+        .map_err(zuordnung_fehler)?;
+    }
+    let zuordnung: HashMap<String, Option<Uuid>> = sqlx::query_as::<_, (String, Option<Uuid>)>(
+        "select name, user_id from whatsapp_import_namen
+          where import_id = $1 and name = any($2)",
+    )
+    .bind(eingabe.import_id)
+    .bind(&namen)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .collect();
 
     // Was schon steht, bleibt, wie es ist.
     let stellen: Vec<i32> = eingabe.nachrichten.iter().map(|e| e.index as i32).collect();
@@ -393,7 +503,7 @@ async fn paket(
     let mut texte: Vec<Option<String>> = Vec::with_capacity(neue.len());
     let mut metadaten: Vec<Value> = Vec::with_capacity(neue.len());
     let mut zeiten: Vec<DateTime<Utc>> = Vec::with_capacity(neue.len());
-    let mut bindungen: HashMap<Uuid, Uuid> = HashMap::new();
+    let mut bindungen: HashMap<Uuid, (Uuid, Option<Uuid>)> = HashMap::new();
     for eintrag in &neue {
         let ms = eintrag.zeit.timestamp_millis().min(grenze_ms);
         let kennung = nachricht_kennung(eingabe.import_id, eintrag.index, ms);
@@ -410,11 +520,12 @@ async fn paket(
             },
             _ => "text".to_string(),
         };
-        let name = eintrag
-            .name
-            .as_deref()
-            .map(str::trim)
-            .filter(|n| !n.is_empty());
+        let name = name_von(eintrag);
+        let person = if eintrag.art == "system" {
+            None
+        } else {
+            name.and_then(|n| zuordnung.get(n).copied().flatten())
+        };
         let mut importiert = json!({
             "quelle": "whatsapp",
             "id": eingabe.import_id,
@@ -424,7 +535,7 @@ async fn paket(
         if let Some(name) = name {
             importiert["name"] = json!(name);
         }
-        if eintrag.user_id.is_none() && eintrag.art != "system" {
+        if person.is_none() && eintrag.art != "system" {
             importiert["gast"] = json!(true);
         }
         if eintrag.bearbeitet {
@@ -448,10 +559,10 @@ async fn paket(
             continue;
         }
         if let Some(anhang) = eintrag.anhang_id {
-            bindungen.insert(kennung, anhang);
+            bindungen.insert(kennung, (anhang, person));
         }
         kennungen.push(kennung);
-        absender.push(eintrag.user_id);
+        absender.push(person);
         typen.push(typ);
         texte.push(text);
         metadaten.push(meta);
@@ -482,10 +593,16 @@ async fn paket(
 
     let mut anhang_spalte = Vec::new();
     let mut nachricht_spalte = Vec::new();
+    let mut fremd_anhang = Vec::new();
+    let mut fremd_besitz: Vec<Option<Uuid>> = Vec::new();
     for kennung in &angelegt {
-        if let Some(anhang) = bindungen.get(kennung) {
+        if let Some((anhang, person)) = bindungen.get(kennung) {
             anhang_spalte.push(*anhang);
             nachricht_spalte.push(*kennung);
+            if *person != Some(user.id()) {
+                fremd_anhang.push(*anhang);
+                fremd_besitz.push(*person);
+            }
         }
     }
     if !anhang_spalte.is_empty() {
@@ -499,10 +616,24 @@ async fn paket(
         .execute(&mut *tx)
         .await?;
     }
+    /*
+     * Die Datei gehört, wem die Nachricht zugeordnet ist – als hätte diese
+     * Person sie hochgeladen. Ohne Zuordnung gehört sie niemandem und liegt
+     * nur in der Chat-Sammlung. Die Bytes bleiben, wo sie sind.
+     */
+    if !fremd_anhang.is_empty() {
+        sqlx::query(
+            "select whatsapp_besitz_setzen(u.aid, u.person)
+               from unnest($1::uuid[], $2::uuid[]) as u(aid, person)",
+        )
+        .bind(&fremd_anhang)
+        .bind(&fremd_besitz)
+        .execute(&mut *tx)
+        .await?;
+    }
 
     if !angelegt.is_empty() {
         let frueheste = zeiten.iter().min().copied().unwrap_or(grenze);
-        let letzte = angelegt.iter().max().copied();
         /*
          * Sichtbar für alle, die den Chat von Anfang an sehen: Vor ihrer
          * Grenze liegt keine eigene Nachricht des Chats. Wer später kam oder
@@ -523,17 +654,8 @@ async fn paket(
         .bind(frueheste)
         .execute(&mut *tx)
         .await?;
-        // Kein Zähler für Ungelesenes: Das Lesezeichen steht mindestens auf
-        // der letzten importierten Nachricht (alles Bestehende liegt danach).
-        sqlx::query(
-            "update conversation_members set last_read_message_id = $2
-              where conversation_id = $1
-                and (last_read_message_id is null or last_read_message_id < $2)",
-        )
-        .bind(id)
-        .bind(letzte)
-        .execute(&mut *tx)
-        .await?;
+        // Die Lesezeichen bleiben: Importiertes zählt ohnehin nicht als
+        // ungelesen (siehe oben), und Bestehendes soll nicht „gelesen“ werden.
     }
 
     let hoechste = eingabe.nachrichten.iter().map(|e| e.index as i32).max();
