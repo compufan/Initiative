@@ -8,6 +8,7 @@ pub mod bierjunge;
 pub mod bots;
 pub mod calendar;
 pub mod conversations;
+pub mod dokumente;
 pub mod einladen;
 pub mod erinnern;
 pub mod events;

@@ -510,6 +510,11 @@ pub(crate) fn client_metadaten_pruefen(typ: &str, metadata: &Value) -> AppResult
     // Chat, an `assert_poll_access` vorbei; eine fremde `gameSessionId` zeigte
     // Partie und Mitspieler, auch eine Übung ohne Chat. Beide Karten legt der
     // Server selbst an (`create_poll`, `place_poll`, `create_session`).
+    if typ == "dokument" || felder.contains_key("dokumentId") {
+        return Err(AppError::bad_request(
+            "Dokument-Karten legt nur die Dokument-Funktion an.",
+        ));
+    }
     if felder.contains_key("pollId") || felder.contains_key("gameSessionId") {
         return Err(AppError::bad_request(
             "Umfrage- und Spielkarten legt nur die jeweilige Funktion an.",

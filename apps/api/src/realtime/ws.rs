@@ -191,7 +191,7 @@ fn abgelaufen() -> Message {
 }
 
 #[derive(Debug, Deserialize)]
-struct TokenQuery {
+pub(crate) struct TokenQuery {
     ticket: Option<String>,
     token: Option<String>,
     access_token: Option<String>,
@@ -209,7 +209,10 @@ struct TokenQuery {
  * `?access_token=`), damit Clients von vor der Umstellung nicht stumm
  * bleiben. Es kann entfallen, sobald keine alten Stände mehr im Umlauf sind.
  */
-async fn wer_verbindet(state: &AppState, query: TokenQuery) -> Option<(Uuid, Option<Uuid>)> {
+pub(crate) async fn wer_verbindet(
+    state: &AppState,
+    query: TokenQuery,
+) -> Option<(Uuid, Option<Uuid>)> {
     let token = query.token.or(query.access_token);
     let ticket = query
         .ticket

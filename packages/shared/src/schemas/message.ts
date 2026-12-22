@@ -39,6 +39,8 @@ export interface MessageMetadata {
    */
   erinnerung?: { nummer: number; art?: 'vorab'; minuten?: number };
   gameSessionId?: string;
+  /** Karte eines gemeinsam bearbeiteten Dokuments – nur der Server setzt sie. */
+  dokumentId?: string;
   forwardedFrom?: { conversationId: string; messageId: string };
   /**
    * Weitergeleitet – vom Server gesetzt (`/messages/{id}/weiterleiten`), nie
@@ -278,6 +280,7 @@ export const messageMetadataSchema: z.ZodType<MessageMetadata> = z.object({
     })
     .optional(),
   gameSessionId: z.string().uuid().optional(),
+  dokumentId: z.string().uuid().optional(),
   forwardedFrom: z
     .object({ conversationId: z.string().uuid(), messageId: z.string().uuid() })
     .optional(),

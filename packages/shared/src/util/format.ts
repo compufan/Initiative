@@ -54,6 +54,8 @@ export function messagePreview(message: {
       return '👤 Kontakt';
     case 'gif':
       return '🎞️ GIF';
+    case 'dokument':
+      return '📝 Dokument';
     default:
       // Ohne Markierungen: In der Chatliste und der Mitteilung stünden sonst
       // Sternchen und Unterstriche – und ein Spoiler verriete, was er

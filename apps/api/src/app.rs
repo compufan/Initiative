@@ -26,6 +26,7 @@ pub fn build(state: AppState) -> Router {
         .merge(crate::modules::datenschutz::router())
         .nest(API_PREFIX, crate::modules::router())
         .merge(crate::realtime::ws::router())
+        .merge(crate::modules::dokumente::ws_router())
         .fallback(not_found)
         .layer(TraceLayer::new_for_http())
         .layer(cors)

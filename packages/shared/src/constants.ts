@@ -31,6 +31,8 @@ export const MESSAGE_TYPES = [
   'contact',
   /** Ein GIF von GIPHY (`metadata.gif`) – geladen direkt von GIPHY, siehe `modules/gifs.rs`. */
   'gif',
+  /** Ein gemeinsam bearbeitetes Dokument (`metadata.dokumentId`), siehe `modules/dokumente`. */
+  'dokument',
 ] as const;
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 

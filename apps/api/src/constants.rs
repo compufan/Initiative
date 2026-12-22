@@ -11,7 +11,7 @@ pub const PROTOCOL_VERSION: u8 = 1;
 /// eingerechnet zu sein – siehe `rezept.ts` im Web-Fotoeditor.
 pub const MESSAGE_TYPES: &[&str] = &[
     "text", "image", "video", "audio", "file", "sticker", "rezept", "poll", "event", "game",
-    "system", "location", "contact", "gif",
+    "system", "location", "contact", "gif", "dokument",
 ];
 
 /// Wie lange nach dem Senden eine Nachricht bearbeitet werden darf, in
@@ -265,6 +265,7 @@ pub fn message_preview(message_type: &str, body: Option<&str>, deleted: bool) ->
         "location" => "📍 Standort".to_string(),
         "contact" => "👤 Kontakt".to_string(),
         "gif" => "🎞️ GIF".to_string(),
+        "dokument" => "📝 Dokument".to_string(),
         _ => match body.map(str::trim) {
             Some(text) if !text.is_empty() => text.to_string(),
             _ => "Nachricht".to_string(),
