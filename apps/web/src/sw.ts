@@ -196,13 +196,17 @@ self.addEventListener('fetch', (event) => {
  * Antwort hinaus, so wie bisher.
  */
 async function teilAntwort(gespeichert: Response, kopf: string | null): Promise<Response | null> {
-  const daten = await gespeichert.clone().arrayBuffer();
-  const bereich = bereichLesen(kopf, daten.byteLength);
+  // Als Blob, nicht als ArrayBuffer: Ein Blob aus dem Cache liegt auf der
+  // Platte, `slice` kopiert nichts. Vorher wurde für JEDE Teilanfrage die
+  // ganze Datei (bis 50 MB) in den Speicher des Arbeiters gelesen – und ein
+  // Video stellt beim Spulen Dutzende davon.
+  const daten = await gespeichert.clone().blob();
+  const bereich = bereichLesen(kopf, daten.size);
   if (!bereich) return null;
-  const stueck = daten.slice(bereich.start, bereich.ende + 1);
+  const stueck = daten.slice(bereich.start, bereich.ende + 1, daten.type);
   const kopfzeilen = new Headers(gespeichert.headers);
-  kopfzeilen.set('content-range', `bytes ${bereich.start}-${bereich.ende}/${daten.byteLength}`);
-  kopfzeilen.set('content-length', String(stueck.byteLength));
+  kopfzeilen.set('content-range', `bytes ${bereich.start}-${bereich.ende}/${daten.size}`);
+  kopfzeilen.set('content-length', String(stueck.size));
   kopfzeilen.set('accept-ranges', 'bytes');
   return new Response(stueck, {
     status: 206,
