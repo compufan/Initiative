@@ -2286,6 +2286,13 @@ async fn link_collection(
         // Nur eine Sammlung, in die man selbst etwas legen darf – sonst
         // haengte man dem Termin einen Ordner an, den niemand fuellen kann.
         require_collection(&state.pool, collection_id, user.id(), Level::Edit).await?;
+        // „Meine Uploads“ an einen Termin zu hängen, lüde dazu ein, sie den
+        // Eingeladenen freizugeben – das geht bei festen Sammlungen nicht.
+        let art: String = sqlx::query_scalar("select art from collections where id = $1")
+            .bind(collection_id)
+            .fetch_one(&state.pool)
+            .await?;
+        crate::services::sammlungsinhalt::nicht_fest(&art)?;
     }
 
     sqlx::query(

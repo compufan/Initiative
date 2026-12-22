@@ -603,6 +603,10 @@ pub struct CollectionDto {
     pub my_level: String,
     /// Wie viele Dateien direkt darin liegen (ohne Unterordner).
     pub item_count: i64,
+    /// `normal`, `chat` (die Sammlung eines Chats, Inhalt = Dateien des Chats)
+    /// oder `eigene` („Meine Uploads“). Die beiden letzten lassen sich weder
+    /// umbenennen noch löschen noch teilen.
+    pub art: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -625,6 +629,10 @@ pub struct CollectionItemDto {
     pub freigegeben: bool,
     /// Wem das Bild gehört – nur er kann einen Eintrag freigeben.
     pub besitzer_id: Option<Uuid>,
+    /// `eintrag` (abgelegt, lässt sich herausnehmen), `chat` (im Chat
+    /// geschickt – kommt und geht mit der Nachricht) oder `eigene` (selbst
+    /// hochgeladen). Bei den beiden letzten ist `id` die Kennung des Anhangs.
+    pub herkunft: &'static str,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

@@ -31,6 +31,9 @@ use crate::services::permissions::{
     collection_levels, eigene_item_levels, require_collection, require_item,
     visible_collection_ids, Level,
 };
+use crate::services::sammlungsinhalt::{
+    self as inhalt, ist_fest, nicht_fest, ART_CHAT, ART_EIGENE,
+};
 use crate::state::AppState;
 use crate::validate::{clean, Validator};
 
@@ -50,6 +53,7 @@ pub fn router() -> Router<AppState> {
         .route("/collections/{id}/grants", get(grants).post(grant))
         .route("/collections/{id}/grants/{grant_id}", delete(revoke))
         .route("/collections/items/{item_id}/grants", post(grant_item))
+        .route("/conversations/{id}/sammlung", get(chat_sammlung))
 }
 
 /* ---------- Umwandeln ---------- */
@@ -66,6 +70,7 @@ fn to_collection_dto(row: CollectionRow, my_level: Level, item_count: i64) -> Co
         created_by: row.created_by,
         my_level: my_level.as_str().to_string(),
         item_count,
+        art: row.art,
         created_at: row.created_at,
         updated_at: row.updated_at,
     }
@@ -103,6 +108,9 @@ async fn list(
     State(state): State<AppState>,
     user: AuthUser,
 ) -> AppResult<Json<ListResult<CollectionDto>>> {
+    // „Meine Uploads“ gibt es für jede Person – auch für ein Konto, das vor
+    // Migration 0074 entstand und dem der Eintrag fehlen sollte.
+    inhalt::eigene_sammlung(&state.pool, user.id()).await?;
     let ids = visible_collection_ids(&state.pool, user.id()).await?;
     if ids.is_empty() {
         return Ok(Json(ListResult::new(Vec::new())));
@@ -130,12 +138,25 @@ async fn list(
 
     // Auch die Stufen in einer Abfrage statt einer je Ordner.
     let levels = collection_levels(&state.pool, &ids, user.id()).await?;
-    let counts: std::collections::HashMap<Uuid, i64> = counts.into_iter().collect();
+    let mut counts: std::collections::HashMap<Uuid, i64> = counts.into_iter().collect();
+    // Chat-Sammlungen und „Meine Uploads“ zählen, was sie ableiten (je Art
+    // eine Abfrage), und Chat-Sammlungen heissen wie ihr Chat.
+    let feste: Vec<&CollectionRow> = rows.iter().filter(|row| ist_fest(&row.art)).collect();
+    counts.extend(inhalt::zaehlen(&state.pool, &feste, user.id()).await?);
+    let chat_ids: Vec<Uuid> = feste
+        .iter()
+        .filter(|row| row.art == ART_CHAT)
+        .map(|row| row.id)
+        .collect();
+    let mut namen = inhalt::chat_namen(&state.pool, &chat_ids, user.id()).await?;
 
     let mut items = Vec::with_capacity(rows.len());
-    for row in rows {
+    for mut row in rows {
         let level = levels.get(&row.id).copied().unwrap_or(Level::None);
         let count = counts.get(&row.id).copied().unwrap_or(0);
+        if let Some(name) = namen.remove(&row.id) {
+            row.name = name;
+        }
         items.push(to_collection_dto(row, level, count));
     }
     Ok(Json(ListResult::new(items)))
@@ -174,6 +195,9 @@ async fn create(
     // einnisten.
     if let Some(parent_id) = input.parent_id {
         require_collection(&state.pool, parent_id, user.id(), Level::Edit).await?;
+        // Unter einer festen Sammlung erbte ein Unterordner deren Kreis
+        // (z. B. alle im Chat) – das bleibt der normalen Sammlung vorbehalten.
+        nicht_fest(&load_collection(&state, parent_id).await?.art)?;
         if depth_of(&state, parent_id).await? + 1 > COLLECTION_DEPTH_MAX {
             return Err(AppError::bad_request(format!(
                 "Mehr als {COLLECTION_DEPTH_MAX} Ebenen sind nicht vorgesehen"
@@ -214,13 +238,26 @@ async fn by_id(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<CollectionDto>> {
     let level = require_collection(&state.pool, id, user.id(), Level::View).await?;
-    let row = load_collection(&state, id).await?;
-    let count: i64 = sqlx::query_scalar(
+    let mut row = load_collection(&state, id).await?;
+    let mut count: i64 = sqlx::query_scalar(
         "select count(*) from collection_items where collection_id = $1 and deleted_at is null",
     )
     .bind(id)
     .fetch_one(&state.pool)
     .await?;
+    if ist_fest(&row.art) {
+        count += inhalt::zaehlen(&state.pool, &[&row], user.id())
+            .await?
+            .get(&id)
+            .copied()
+            .unwrap_or(0);
+        if let Some(name) = inhalt::chat_namen(&state.pool, &[id], user.id())
+            .await?
+            .remove(&id)
+        {
+            row.name = name;
+        }
+    }
     Ok(Json(to_collection_dto(row, level, count)))
 }
 
@@ -244,6 +281,10 @@ async fn update(
     Json(input): Json<UpdateInput>,
 ) -> AppResult<Json<CollectionDto>> {
     let level = require_collection(&state.pool, id, user.id(), Level::Edit).await?;
+    nicht_fest(&load_collection(&state, id).await?.art)?;
+    if let Some(Some(parent_id)) = input.parent_id {
+        nicht_fest(&load_collection(&state, parent_id).await?.art)?;
+    }
 
     if let Some(name) = input.name.as_deref() {
         Validator::new()
@@ -367,6 +408,7 @@ async fn remove(
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
     require_collection(&state.pool, id, user.id(), Level::Own).await?;
+    nicht_fest(&load_collection(&state, id).await?.art)?;
     // Nur markieren, nicht wegwerfen: die Dateien selbst liegen weiterhin im
     // Chat, und ein versehentliches Löschen soll nicht den Anhang mitreissen.
     sqlx::query("update collections set deleted_at = now(), updated_at = now() where id = $1")
@@ -442,10 +484,8 @@ async fn items(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<ListResult<CollectionItemDto>>> {
     let level = require_collection(&state.pool, id, user.id(), Level::View).await?;
-    let name: String = sqlx::query_scalar("select name from collections where id = $1")
-        .bind(id)
-        .fetch_one(&state.pool)
-        .await?;
+    let sammlung = load_collection(&state, id).await?;
+    let name = sammlung.name.clone();
 
     let rows = sqlx::query_as::<_, CollectionItemRow>(
         "select * from collection_items
@@ -516,9 +556,18 @@ async fn items(
             attachment: dto,
             freigegeben: item.freigegeben,
             besitzer_id: attachment.besitzer_id,
+            herkunft: "eintrag",
             created_at: item.created_at,
             updated_at: item.updated_at,
         });
+    }
+    // Chat-Sammlung und „Meine Uploads“: dazu, was sich ableitet – ohne die
+    // Bilder, die schon als Eintrag kamen.
+    if ist_fest(&sammlung.art) {
+        let schon: Vec<Uuid> = items.iter().map(|item| item.attachment.id).collect();
+        items.extend(
+            inhalt::abgeleitet(&state.pool, &state.config, &sammlung, user.id(), &schon).await?,
+        );
     }
     Ok(Json(ListResult::new(items)))
 }
@@ -577,6 +626,7 @@ async fn add_item(
         Some(wurzel) => wurzel,
         None => attachment,
     };
+    feste_ablage_pruefen(&state, attachment.id, id, user.id()).await?;
     let freigegeben = ablage_pruefen(&state, attachment.id, id, user.id()).await?;
     // Nicht freigegeben: gilt nur für die, die das Bild heute schon sehen.
     let kreis = if freigegeben {
@@ -650,10 +700,57 @@ async fn add_item(
             attachment: to_attachment_dto(&attachment, &state.config),
             freigegeben: item.freigegeben,
             besitzer_id: attachment.besitzer_id,
+            herkunft: "eintrag",
             created_at: item.created_at,
             updated_at: item.updated_at,
         }),
     ))
+}
+
+/**
+ * Was in eine feste Sammlung darf.
+ *
+ * * Chat-Sammlung: nichts direkt. Ihr Inhalt IST der Chat; wer etwas
+ *   hineinhaben will, teilt es im Chat – dann gelten genau die Regeln des
+ *   Chats (Besitzer gibt frei, alle anderen setzen einen Verweis, „frei“
+ *   öffnet). Ein zweiter Weg daneben hätte eigene, abweichende Regeln.
+ * * „Meine Uploads“: nur, was der Person selbst gehört (etwa eine direkt
+ *   hochgeladene Datei, die sonst nirgends liegt).
+ */
+async fn feste_ablage_pruefen(
+    state: &AppState,
+    attachment_id: Uuid,
+    collection_id: Uuid,
+    user_id: Uuid,
+) -> AppResult<()> {
+    let art: String = sqlx::query_scalar("select art from collections where id = $1")
+        .bind(collection_id)
+        .fetch_one(&state.pool)
+        .await?;
+    match art.as_str() {
+        ART_CHAT => Err(AppError::forbidden(inhalt::CHAT_NUR_UEBER_CHAT)),
+        ART_EIGENE => {
+            if crate::services::zugriff::besitzer(&state.pool, attachment_id).await?
+                != Some(user_id)
+            {
+                return Err(AppError::forbidden(inhalt::EIGENE_NUR_EIGENES));
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// `GET /conversations/{id}/sammlung` – die Sammlung dieses Chats (für den
+/// Sprung aus der Chat-Info nach „Dateien“).
+async fn chat_sammlung(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(conversation_id): Path<Uuid>,
+) -> AppResult<Json<serde_json::Value>> {
+    assert_membership(&state.pool, conversation_id, user.id()).await?;
+    let id = inhalt::chat_sammlung(&state.pool, conversation_id).await?;
+    Ok(Json(json!({ "id": id })))
 }
 
 /// Satz für jeden Versuch, den Kreis eines fremden Bildes zu erweitern.
@@ -901,6 +998,7 @@ async fn update_item(
                     .bind(item_id)
                     .fetch_one(&state.pool)
                     .await?;
+            feste_ablage_pruefen(&state, anhang, ziel, user.id()).await?;
             let freigegeben = ablage_pruefen(&state, anhang, ziel, user.id()).await?;
             // Freigabe gilt je Sammlung: am neuen Ort neu bestimmt, der Kreis
             // aus dem alten Stand (vor dem Verschieben) gerechnet.
@@ -996,6 +1094,9 @@ async fn grant(
     Json(input): Json<GrantInput>,
 ) -> AppResult<(StatusCode, Json<CollectionGrantDto>)> {
     require_collection(&state.pool, id, user.id(), Level::Own).await?;
+    // „Meine Uploads“ zu teilen hiesse: auch alles, was ich künftig hochlade.
+    // Eine Chat-Sammlung zu teilen hiesse: den Chat an Fremde. Beides nicht.
+    nicht_fest(&load_collection(&state, id).await?.art)?;
     let row = write_grant(&state, Some(id), None, input, user.id()).await?;
     Ok((StatusCode::CREATED, Json(to_grant_dto(row))))
 }

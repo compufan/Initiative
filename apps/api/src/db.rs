@@ -384,6 +384,9 @@ pub struct CollectionRow {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub deleted_at: Option<DateTime<Utc>>,
+    /// `normal`, `chat` (die Sammlung eines Chats) oder `eigene` („Meine
+    /// Uploads“) – Migration 0074.
+    pub art: String,
 }
 
 /// Eine Datei in einer Sammlung.

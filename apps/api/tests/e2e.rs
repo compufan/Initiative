@@ -1079,7 +1079,15 @@ async fn full_api_scenario() {
         .call("GET", "/api/v1/collections", Some(&carol_token), None)
         .await;
     assert_eq!(status, StatusCode::OK);
-    assert!(carols_liste["items"].as_array().unwrap().is_empty());
+    // Ausser ihrem eigenen „Meine Uploads“ (Migration 0074) nichts.
+    assert!(
+        carols_liste["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["art"] == "eigene" && c["createdBy"] == carol_id.as_str()),
+        "{carols_liste}"
+    );
 
     /*
      * Die Gegenprobe – und sie fehlte.

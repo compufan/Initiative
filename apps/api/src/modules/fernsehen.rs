@@ -1089,6 +1089,44 @@ async fn stuecke_sammeln(
                 break;
             }
         }
+        // Chat-Sammlung und „Meine Uploads“: dazu, was sich ableitet – mit
+        // derselben Auswahl wie in „Dateien“ (Verlaufsgrenze, Platzhalter
+        // bleiben draussen).
+        let feste = sqlx::query_as::<_, crate::db::CollectionRow>(
+            "select * from collections where id = $1 and art in ('chat', 'eigene')",
+        )
+        .bind(sammlung)
+        .fetch_optional(&state.pool)
+        .await?;
+        if let Some(feste) = feste {
+            let abgeleitet = crate::services::sammlungsinhalt::abgeleitet(
+                &state.pool,
+                &state.config,
+                &feste,
+                user_id,
+                &ids,
+            )
+            .await?;
+            let offen: Vec<Uuid> = abgeleitet
+                .iter()
+                .filter(|e| !e.attachment.freigabe_fehlt)
+                .map(|e| e.attachment.id)
+                .collect();
+            let zeilen = sqlx::query_as::<_, AttachmentRow>(
+                "select * from attachments where id = any($1) and status = 'ready'",
+            )
+            .bind(&offen)
+            .fetch_all(&state.pool)
+            .await?;
+            for id in offen {
+                if raus.len() >= STUECKE_MAX {
+                    break;
+                }
+                if let Some(anhang) = zeilen.iter().find(|a| a.id == id).filter(|a| zeigbar(a)) {
+                    raus.push(Stueck::aus(anhang));
+                }
+            }
+        }
         return Ok(raus);
     }
 
