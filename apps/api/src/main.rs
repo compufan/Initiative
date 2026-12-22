@@ -178,6 +178,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     initiative_api::services::aufgaben::starten(state.clone());
     // Kasse: Beitragserinnerungen und Wochenbericht (`services::kasse`).
     initiative_api::services::kasse::starten(state.clone());
+    // Dienstpläne: einplanen, Erinnerung vor dem Dienst, Karte zu Beginn.
+    initiative_api::services::dienstplaene::starten(state.clone());
     // Abwesenheit: Beginn/Ende melden, gesammelte Mitteilungen nachreichen.
     initiative_api::services::abwesenheit::starten(state.clone());
     // Mails aus der Warteschlange (`mail_ausgang`) – Brevo oder Senke.

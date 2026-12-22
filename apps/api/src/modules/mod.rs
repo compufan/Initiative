@@ -17,6 +17,7 @@ pub mod calendar;
 pub mod collections;
 pub mod conversations;
 pub mod datenschutz;
+pub mod dienstplaene;
 pub mod dokumente;
 pub mod email;
 pub mod expenses;
@@ -84,6 +85,7 @@ pub fn router() -> Router<AppState> {
         .merge(calendar::router())
         .merge(aufgaben::router())
         .merge(fahrten::router())
+        .merge(dienstplaene::router())
         .merge(expenses::router())
         .merge(kasse::router())
         .merge(polls::router())
