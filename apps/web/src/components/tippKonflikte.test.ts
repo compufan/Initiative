@@ -36,7 +36,7 @@ describe('Tipps und langes Drücken', () => {
       ['modules/media/HaltenAufnahme.tsx', 'media-halten'],
       ['modules/games/boards/PressenBoard.tsx', "{...halten('hoch')}"],
       ['modules/games/boards/PressenBoard.tsx', "{...halten('neigen')}"],
-      ['modules/bild/BildEditor.tsx', 'aria-label="Original zeigen, solange gedrückt"'],
+      ['modules/bild/BildEditor.tsx', 'aria-label="Vorher: Original zeigen, solange gedrückt"'],
       ['modules/messenger/MessageBubble.tsx', 'className="msg-col"'],
     ];
     for (const [datei, merkmal] of konflikte) {
@@ -50,7 +50,7 @@ describe('Tipps und langes Drücken', () => {
       ['modules/media/HaltenAufnahme.tsx', 'media-halten'],
       ['modules/games/boards/PressenBoard.tsx', "{...halten('hoch')}"],
       ['modules/games/boards/PressenBoard.tsx', "{...halten('neigen')}"],
-      ['modules/bild/BildEditor.tsx', 'aria-label="Original zeigen, solange gedrückt"'],
+      ['modules/bild/BildEditor.tsx', 'aria-label="Vorher: Original zeigen, solange gedrückt"'],
     ];
     for (const [datei, merkmal] of nurZeigen) {
       const tag = tagMit(quelle(datei), merkmal);

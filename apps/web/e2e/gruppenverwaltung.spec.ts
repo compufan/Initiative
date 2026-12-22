@@ -140,7 +140,7 @@ test('Gruppe verwalten, per Link beitreten ohne Einblick vorher, Admin machen', 
   await expect(seiteC.getByText('Geheimplan vor dem Link')).toHaveCount(0);
 
   // Bodo zum Admin machen – im Mitglied-Blatt.
-  await seiteA.getByRole('button', { name: new RegExp(`${bodo.user.displayName}, Mitglied`) }).click();
+  await seiteA.getByRole('button', { name: new RegExp(`${bodo.user.displayName}.*Mitglied`) }).click();
   await seiteA.getByRole('button', { name: /Zum Admin machen/ }).click();
   await expect(seiteB.getByText(/zum Admin gemacht/)).toBeVisible({ timeout: 15_000 });
 

@@ -24,16 +24,30 @@ export type ThemePreference = 'system' | 'light' | 'dark';
  */
 export type MarkePraesenz = 'aus' | 'dezent' | 'deutlich';
 
+/**
+ * Schriftgrösse der App, zusätzlich zu der des Systems.
+ *
+ * Die Stufen sind Faktoren auf die Grundgrösse des Browsers – und die folgt
+ * der Einstellung des Telefons. Wer dort schon gross eingestellt hat, bekommt
+ * hier noch einmal mehr, nicht eine feste Pixelzahl.
+ *
+ * Nur auf diesem Gerät gemerkt, nicht am Konto: Auf dem Tablet am Tisch
+ * braucht man oft eine andere Grösse als auf dem Telefon in der Hand.
+ */
+export type Schriftgroesse = 'standard' | 'gross' | 'sehr-gross';
+
 interface UiState {
   toasts: Toast[];
   theme: ThemePreference;
   marke: MarkePraesenz;
+  schrift: Schriftgroesse;
   installPrompt: BeforeInstallPromptEvent | null;
   swUpdateReady: (() => void) | null;
   toast: (message: string, kind?: ToastKind) => void;
   dismissToast: (id: string) => void;
   setTheme: (theme: ThemePreference) => void;
   setMarke: (marke: MarkePraesenz) => void;
+  setSchrift: (schrift: Schriftgroesse) => void;
   setInstallPrompt: (event: BeforeInstallPromptEvent | null) => void;
   setSwUpdate: (apply: (() => void) | null) => void;
 }
@@ -45,6 +59,22 @@ export interface BeforeInstallPromptEvent extends Event {
 
 const THEME_KEY = 'initiative.theme';
 const MARKE_KEY = 'initiative.marke';
+const SCHRIFT_KEY = 'initiative.schrift';
+
+function readSchrift(): Schriftgroesse {
+  try {
+    const gemerkt = localStorage.getItem(SCHRIFT_KEY);
+    if (gemerkt === 'standard' || gemerkt === 'gross' || gemerkt === 'sehr-gross') return gemerkt;
+  } catch {
+    /* ignore */
+  }
+  return 'standard';
+}
+
+/** Wie das Farbschema: ein Attribut am Wurzelelement, der Rest steht im CSS. */
+export function applySchrift(schrift: Schriftgroesse): void {
+  document.documentElement.dataset.schrift = schrift;
+}
 
 function readTheme(): ThemePreference {
   try {
@@ -131,6 +161,7 @@ export const useUi = create<UiState>((set) => ({
   toasts: [],
   theme: readTheme(),
   marke: readMarke(),
+  schrift: readSchrift(),
   installPrompt: null,
   swUpdateReady: null,
 
@@ -165,6 +196,16 @@ export const useUi = create<UiState>((set) => ({
     set({ marke });
   },
 
+  setSchrift(schrift) {
+    try {
+      localStorage.setItem(SCHRIFT_KEY, schrift);
+    } catch {
+      /* ignore */
+    }
+    applySchrift(schrift);
+    set({ schrift });
+  },
+
   setInstallPrompt(event) {
     set({ installPrompt: event });
   },
@@ -181,6 +222,7 @@ export function toast(message: string, kind: ToastKind = 'info'): void {
 if (typeof window !== 'undefined') {
   applyTheme(readTheme());
   applyMarke(readMarke());
+  applySchrift(readSchrift());
   window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
     if (useUi.getState().theme === 'system') applyTheme('system');
   });

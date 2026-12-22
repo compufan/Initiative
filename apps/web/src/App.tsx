@@ -23,7 +23,7 @@ function BottomNav() {
   const hidden = useNavVisibility((state) => state.hidden > 0);
   if (hidden || items.length === 0) return null;
   return (
-    <nav className="app-nav">
+    <nav className="app-nav" aria-label="Hauptnavigation">
       {items.map((item) => (
         <NavItemLink
           key={item.path}
@@ -105,9 +105,16 @@ function AuthedApp() {
 
   return (
     <div className="app-shell">
+      {/* Tastatur und Vorlesehilfe: an Kopf und Leiste vorbei direkt zum Inhalt
+          (WCAG 2.4.1). Unsichtbar, bis er den Fokus hat. */}
+      <a className="skip-link" href="#inhalt">
+        Zum Inhalt springen
+      </a>
       <ServiceWorkerBridge />
       <UpdateBanner />
-      <AppRoutes />
+      <main id="inhalt" className="app-inhalt" tabIndex={-1}>
+        <AppRoutes />
+      </main>
       <BottomNav />
       <ModuleOverlays />
       <ProfilHost />

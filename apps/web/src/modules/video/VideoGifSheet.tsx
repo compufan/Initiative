@@ -793,7 +793,13 @@ function Antippen({
         >
           − weg
         </button>
-        <button type="button" className="btn" onClick={onZurueck} disabled={tipps.length === 0}>
+        <button
+          type="button"
+          className="btn"
+          onClick={onZurueck}
+          disabled={tipps.length === 0}
+          aria-label="Letzten Tipp zurücknehmen"
+        >
           ↶
         </button>
       </div>

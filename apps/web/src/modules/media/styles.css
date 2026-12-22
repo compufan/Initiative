@@ -1626,7 +1626,7 @@
 }
 
 a.mu-titel {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .mu-unter {

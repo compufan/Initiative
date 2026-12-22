@@ -257,17 +257,23 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   linkVorschauen: false,
 };
 
+/*
+ * Die Initialen stehen weiss auf dieser Farbe – jede hält deshalb 4,5:1
+ * (WCAG AA). Die helleren Töne von vorher (Gelb 1,9:1, Grün 2,3:1) machten
+ * die Buchstaben auf jedem fünften Bild unlesbar. Reihenfolge unverändert:
+ * Wer bisher orange war, bleibt orange, nur dunkler.
+ */
 const ACCENTS = [
-  '#f97316',
-  '#ef4444',
-  '#ec4899',
-  '#a855f7',
-  '#6366f1',
-  '#0ea5e9',
-  '#14b8a6',
-  '#22c55e',
-  '#eab308',
-  '#78716c',
+  '#c2410c',
+  '#dc2626',
+  '#be185d',
+  '#9333ea',
+  '#4f46e5',
+  '#0369a1',
+  '#0f766e',
+  '#15803d',
+  '#a16207',
+  '#57534e',
 ];
 
 /** Stable colour for avatar placeholders – same input always yields same colour. */

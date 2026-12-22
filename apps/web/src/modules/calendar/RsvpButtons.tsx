@@ -53,7 +53,9 @@ export function RsvpButtons({ event, onChanged, compact, gesperrt }: RsvpButtons
           type="button"
           className={`cal-rsvp-btn cal-rsvp-${choice.status} ${active === choice.status ? 'is-active' : ''}`}
           aria-pressed={active === choice.status}
-          aria-label={choice.label}
+          // Der Name beginnt mit dem, was zu sehen ist (WCAG 2.5.3): Wer per
+          // Sprache „Ja“ sagt, trifft den Knopf; vorgelesen wird beides.
+          aria-label={compact ? `${choice.short} (${choice.label})` : undefined}
           disabled={busy || gesperrt}
           onClick={() => void choose(choice.status)}
         >

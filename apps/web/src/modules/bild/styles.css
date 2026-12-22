@@ -80,7 +80,7 @@
 .bild-reihe .btn.is-active,
 .bild-reiter-knopf.is-active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .bild-hinweis {

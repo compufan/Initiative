@@ -31,6 +31,12 @@ export function AuthScreen() {
   /** Nach dem Einlösen zurück zur Anmeldung, mit diesem Satz darüber. */
   const [erfolg, setErfolg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * Hinweis und Fehler hängen am Feld (WCAG 3.3.1): Wer im Passwortfeld steht,
+   * hört „Benutzername oder Passwort falsch“ dort, nicht irgendwo darunter.
+   */
+  const beschrieben = (hinweis?: string) =>
+    [hinweis, error ? 'auth-fehler' : undefined].filter(Boolean).join(' ') || undefined;
   const [busy, setBusy] = useState(false);
 
   const [biometricsReady, setBiometricsReady] = useState(false);
@@ -184,11 +190,17 @@ export function AuthScreen() {
                 autoCapitalize="none"
                 autoCorrect="off"
                 required={mode === 'vergessen' || pflicht.mailPflicht}
+                aria-describedby={beschrieben(mode === 'register' ? 'email-hinweis' : undefined)}
+                aria-invalid={error ? true : undefined}
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
               {mode === 'register' && (
-                <p className="muted" style={{ margin: '4px 0 0', fontSize: '0.8rem' }}>
+                <p
+                  id="email-hinweis"
+                  className="muted"
+                  style={{ margin: '4px 0 0', fontSize: '0.8rem' }}
+                >
                   Nur für Anmeldung, Bestätigung, Passwort-Reset und Sicherheitshinweise. Andere
                   sehen sie nicht.
                 </p>
@@ -209,10 +221,16 @@ export function AuthScreen() {
                 autoFocus
                 required
                 placeholder="123456"
+                aria-describedby={beschrieben('faktor-hinweis')}
+                aria-invalid={error ? true : undefined}
                 value={faktorCode}
                 onChange={(event) => setFaktorCode(event.target.value)}
               />
-              <p className="muted" style={{ margin: '4px 0 0', fontSize: '0.8rem' }}>
+              <p
+                id="faktor-hinweis"
+                className="muted"
+                style={{ margin: '4px 0 0', fontSize: '0.8rem' }}
+              >
                 Für dein Konto ist ein zweiter Faktor eingeschaltet. Handy nicht zur Hand? Dann gib
                 einen deiner Ersatzcodes ein (XXXX-XXXX-XXXX).
               </p>
@@ -231,6 +249,8 @@ export function AuthScreen() {
                 autoCapitalize="none"
                 autoCorrect="off"
                 required
+                aria-describedby={beschrieben()}
+                aria-invalid={error ? true : undefined}
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
               />
@@ -279,6 +299,8 @@ export function AuthScreen() {
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 required
                 minLength={mode === 'login' ? undefined : 8}
+                aria-describedby={beschrieben()}
+                aria-invalid={error ? true : undefined}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
@@ -309,7 +331,11 @@ export function AuthScreen() {
           )}
 
           {error && (
-            <p style={{ color: 'var(--danger)', margin: 0, fontSize: '0.9rem' }} role="alert">
+            <p
+              id="auth-fehler"
+              style={{ color: 'var(--danger)', margin: 0, fontSize: '0.9rem' }}
+              role="alert"
+            >
               {error}
             </p>
           )}

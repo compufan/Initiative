@@ -305,6 +305,7 @@ export function SavePackSheet({
                 key={pack.id}
                 type="button"
                 className={`stk-radio ${target === pack.id ? 'is-active' : ''}`}
+                aria-pressed={target === pack.id}
                 onClick={() => setTarget(pack.id)}
                 disabled={full}
               >
@@ -324,6 +325,7 @@ export function SavePackSheet({
           <button
             type="button"
             className={`stk-radio ${target === 'new' ? 'is-active' : ''}`}
+            aria-pressed={target === 'new'}
             onClick={() => setTarget('new')}
           >
             <span className="stk-radio-dot" aria-hidden="true" />

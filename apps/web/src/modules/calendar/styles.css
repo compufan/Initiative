@@ -550,7 +550,7 @@
 
 .cal-chip.is-active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
@@ -605,7 +605,7 @@
 
 .cal-rsvp-yes.is-active {
   background: var(--success);
-  color: #06251b;
+  color: var(--on-success);
 }
 
 .cal-rsvp-maybe.is-active {
@@ -1285,7 +1285,7 @@
 
 .cal-einl-gruppe[aria-pressed='true'] {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .cal-einl-gruppe:focus-visible {
@@ -1467,7 +1467,7 @@
 .cal-erinn-chip.is-active {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 

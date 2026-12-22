@@ -44,7 +44,7 @@
 }
 
 .game-turn-turn {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .game-turn-done {
@@ -356,12 +356,12 @@
 
 .game-status-turn {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .game-status-open {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .game-status-done {
@@ -703,7 +703,7 @@
   place-items: center;
   font-size: 6rem;
   font-weight: 800;
-  color: var(--accent);
+  color: var(--accent-text);
   text-shadow: 0 2px 0 var(--surface);
   pointer-events: none;
 }

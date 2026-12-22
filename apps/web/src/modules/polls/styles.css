@@ -112,7 +112,7 @@
   padding: 0 12px;
   border-radius: var(--radius);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 0.86rem;
   font-weight: 600;
 }
@@ -169,7 +169,7 @@
 .poll-option-mark {
   flex: none;
   width: 16px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
 }
 
@@ -276,7 +276,7 @@
 
 .poll-vote-yes.is-active {
   background: var(--success);
-  color: #06251b;
+  color: var(--on-success);
 }
 
 .poll-vote-maybe.is-active {

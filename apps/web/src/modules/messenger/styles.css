@@ -53,7 +53,7 @@
 }
 
 .chat-row-typing {
-  color: var(--accent);
+  color: var(--accent-text);
   font-style: italic;
 }
 
@@ -115,7 +115,7 @@
 }
 
 .msg-header-status.is-typing {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .msg-body {
@@ -180,7 +180,7 @@
 }
 
 .msg-unread {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .msg-unread::before,
@@ -232,7 +232,7 @@
 .msg-sender {
   font-size: 0.74rem;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   padding-inline: 4px;
 }
 
@@ -325,7 +325,7 @@
 .msg-quote-name {
   font-size: 0.74rem;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .msg-quote-text {
@@ -379,7 +379,7 @@
 .msg-reaction-mine {
   background: var(--accent-soft);
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .msg-system {
@@ -488,6 +488,7 @@
 .msg-composer-input:focus {
   outline: none;
   border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .msg-send {

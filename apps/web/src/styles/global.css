@@ -16,10 +16,25 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/*
+ * Schriftgrösse (Einstellungen → Darstellung). Prozent der Grundgrösse des
+ * Browsers, die der des Systems folgt – nie eine feste Pixelzahl, sonst
+ * überginge die App die Einstellung des Telefons. Fast alles in der App ist
+ * in `rem` gesetzt und wächst damit mit.
+ */
+html[data-schrift='gross'] {
+  font-size: 118.75%;
+}
+
+html[data-schrift='sehr-gross'] {
+  font-size: 137.5%;
+}
+
 body {
   margin: 0;
   font-family: var(--font);
-  font-size: 16px;
+  /* `rem` statt `16px`: Die Grösse des Systems und die Stufe oben gelten. */
+  font-size: 1rem;
   line-height: 1.45;
   color: var(--text);
   /* Die Hintergrundfarbe steht weiter unten bei „Das Zeichen der Gruppe" –
@@ -53,8 +68,15 @@ button {
 }
 
 a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
+}
+
+/* Ein Link mitten im Fliesstext ist nicht nur an der Farbe zu erkennen
+   (WCAG 1.4.1) – unterstrichen, wo er zwischen Wörtern steht. */
+p a:not(.btn) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 img,
@@ -65,7 +87,7 @@ canvas {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-text);
   outline-offset: 2px;
 }
 
@@ -94,6 +116,35 @@ canvas {
   background: transparent;
 }
 
+/* Der Landmark-Rahmen um die Seiten (App.tsx) – trägt das Layout weiter. */
+.app-inhalt {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-inhalt:focus {
+  outline: none;
+}
+
+.skip-link {
+  position: fixed;
+  top: calc(var(--safe-top) + 8px);
+  left: 8px;
+  z-index: 1000;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 700;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
 .app-main {
   flex: 1;
   min-height: 0;
@@ -103,6 +154,10 @@ canvas {
 
 .app-header {
   display: flex;
+  /* Bei grosser Schrift oder starkem Zoom rutschen die Knöpfe in eine
+     zweite Zeile, statt die Seite seitwärts scrollbar zu machen (WCAG 1.4.10).
+     Der Titel hat Grundbreite 0 (`flex: 1`) und löst den Umbruch nie aus. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   min-height: var(--header-height);
@@ -155,7 +210,7 @@ canvas {
 }
 
 .app-nav a.active {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .app-nav .nav-icon {
@@ -321,6 +376,8 @@ canvas {
 .select:focus {
   outline: none;
   border-color: var(--accent);
+  /* Zweite Linie dazu: Ein Rand von einem Pixel ist als Fokus kaum zu sehen. */
+  box-shadow: 0 0 0 1px var(--accent);
   background: var(--surface);
 }
 
@@ -357,8 +414,18 @@ canvas {
   background: var(--surface-2);
 }
 
+/* Zeilen mit eigenem Knopf („Herunterladen“): Bei grosser Schrift rutscht
+   der Knopf unter den Text, statt rechts aus dem Bild zu laufen. */
+.list-row:has(> .btn) {
+  flex-wrap: wrap;
+}
+
 .list-row + .list-row {
   border-top: 1px solid var(--border);
+}
+
+.avatar[data-initialen]::before {
+  content: attr(data-initialen);
 }
 
 .avatar {
@@ -387,7 +454,7 @@ canvas {
 
 .badge-accent {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .muted {
@@ -565,7 +632,7 @@ canvas {
 
 .toast-success {
   background: var(--success);
-  color: #06251b;
+  color: var(--on-success);
 }
 
 /*
@@ -1107,7 +1174,7 @@ body {
   padding: 0;
   text-align: left;
   font: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
   text-underline-offset: 2px;
@@ -1278,7 +1345,7 @@ body {
 }
 
 .karten-app-standard {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .karten-app-hinweis {

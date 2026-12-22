@@ -391,7 +391,7 @@
 }
 
 .kn-kante.kn-pfad {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .kn-kante.kn-pfad .kn-kante-linie {
@@ -400,7 +400,7 @@
 
 .kn-vorschau {
   stroke-dasharray: 5 5;
-  color: var(--accent);
+  color: var(--accent-text);
   stroke: var(--accent);
 }
 
@@ -768,7 +768,7 @@
 
 .bot-knopf-gewaehlt {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .kn-weiterer {

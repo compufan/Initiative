@@ -625,6 +625,8 @@ export function Composer({
             className="msg-send"
             aria-label={bearbeiten ? 'Änderung speichern' : 'Senden'}
             aria-haspopup={bearbeiten ? undefined : 'menu'}
+            // Das Menü auch ohne langes Drücken: Kontextmenü-Taste oder Umschalt+F10.
+            aria-keyshortcuts={bearbeiten ? undefined : 'Shift+F10'}
             // Nur Maus: Am Telefon gehört langes Drücken dem Menü unten; dort
             // steht die Erklärung oben im Menü selbst.
             data-tipp-zeigen={

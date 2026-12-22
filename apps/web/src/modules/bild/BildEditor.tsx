@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useDialogAnmeldung } from '../../lib/dialogAnmeldung.js';
+import { useDialogFokus } from '../../lib/dialogFokus.js';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
 import { herunterladen } from '../../lib/herunterladen.js';
 import { toast, useHideNav } from '../../state/ui.js';
@@ -1084,6 +1085,8 @@ export function BildEditor({
 
   // Zurück-Taste schliesst den Editor, statt aus der App zu fallen.
   useDialogAnmeldung(true, schliessenVersuchen);
+  const fokusRef = useRef<HTMLDivElement>(null);
+  useDialogFokus(fokusRef);
 
   /*
    * `onClose` über eine Referenz, nicht über die Abhängigkeiten.
@@ -3129,6 +3132,7 @@ export function BildEditor({
 
   return createPortal(
     <div
+      ref={fokusRef}
       className={`bild-editor${unterBuehne ? ' mit-zeitleiste' : ''}`}
       role="dialog"
       aria-modal="true"
@@ -3181,7 +3185,7 @@ export function BildEditor({
           type="button"
           className={`btn btn-sm ${vergleich ? 'is-active' : ''}`}
           ref={vorherKnopf}
-          aria-label="Original zeigen, solange gedrückt"
+          aria-label="Vorher: Original zeigen, solange gedrückt"
           data-tipp-zeigen="Gedrückt halten: Original zeigen"
           aria-pressed={vergleich}
           disabled={!doc || !hatBearbeitung}

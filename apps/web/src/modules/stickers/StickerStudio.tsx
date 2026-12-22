@@ -3447,6 +3447,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                     type="button"
                     className="btn btn-sm"
                     onClick={() => textLoeschen(layer.id)}
+                    aria-label="Schriftzug entfernen"
                     data-tipp="Diesen Schriftzug entfernen"
                   >
                     🗑

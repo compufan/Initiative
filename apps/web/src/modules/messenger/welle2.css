@@ -8,7 +8,7 @@
 
 .msg-erwaehnung {
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .msg-bubble-mine .msg-erwaehnung {
   color: inherit;
@@ -73,7 +73,7 @@
 .msg-jump-erwaehnung {
   bottom: calc(var(--space-4) + 56px);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ---------- Link-Vorschau ---------- */
@@ -223,7 +223,7 @@
 .msg-angeheftet-titel {
   font-size: 0.78rem;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .msg-angeheftet-text {
   max-width: 100%;

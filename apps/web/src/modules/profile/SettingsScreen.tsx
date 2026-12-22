@@ -32,9 +32,13 @@ export function SettingsScreen() {
   useEffect(() => {
     if (!hash) return undefined;
     const timer = window.setTimeout(() => {
-      document
-        .getElementById(hash.slice(1))
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      document.getElementById(hash.slice(1))?.scrollIntoView({
+        // Wer Bewegung reduziert hat, springt (WCAG 2.3.3).
+        behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+          ? 'auto'
+          : 'smooth',
+        block: 'start',
+      });
     }, 60);
     return () => window.clearTimeout(timer);
   }, [hash]);

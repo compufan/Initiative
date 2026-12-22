@@ -12,6 +12,12 @@ import {
   type Occurrence,
 } from './helpers.js';
 
+const dayLabelFormat = new Intl.DateTimeFormat('de-DE', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+});
+
 interface MonthViewProps {
   month: Date;
   onMonthChange: (month: Date) => void;
@@ -78,7 +84,9 @@ export function MonthView({
               key={key}
               type="button"
               aria-pressed={isSelected}
-              aria-label={`${formatDayHeading(day)}, ${
+              // Immer mit Datum: „Morgen“ allein enthält die sichtbare Zahl
+              // nicht, und der Name muss sie tragen (WCAG 2.5.3).
+              aria-label={`${isToday ? 'Heute, ' : ''}${dayLabelFormat.format(day)}, ${
                 events.length === 1 ? '1 Termin' : `${events.length} Termine`
               }`}
               className={`cal-cell${outside ? ' is-outside' : ''}${isToday ? ' is-today' : ''}${

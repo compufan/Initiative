@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { dialogAnmelden } from '../lib/dialogVerlauf.js';
+import { useDialogFokus } from '../lib/dialogFokus.js';
 
 interface SheetProps {
   open: boolean;
@@ -59,6 +60,9 @@ export function Sheet({
   // `span`, also nirgends, wo eine Vorlesehilfe ihn findet. Als Ueberschrift
   // mit `aria-labelledby` ist er beides: sichtbar und angesagt.
   const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // Fokus hinein, gefangen, zurück an den Auslöser – siehe lib/dialogFokus.ts.
+  useDialogFokus(dialogRef, open);
 
   // `onClose` ist bei fast jedem Aufrufer eine frisch erzeugte Funktion und
   // aendert damit bei jedem Rendern ihre Kennung. Im Abhaengigkeitsfeld
@@ -105,6 +109,7 @@ export function Sheet({
        * Klick INS Fenster darf es nicht schliessen.
        */
       <div
+        ref={dialogRef}
         className={beiseite ? 'modal is-beiseite' : 'modal'}
         role="dialog"
         aria-modal="true"
@@ -135,6 +140,7 @@ export function Sheet({
       </div>
     ) : (
       <div
+        ref={dialogRef}
         className={beiseite ? 'sheet is-beiseite' : 'sheet'}
         role="dialog"
         aria-modal="true"

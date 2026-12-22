@@ -23,6 +23,7 @@ import { useMyId, useSession } from '../../state/session.js';
 import { useEntwuerfe } from '../../state/entwuerfe.js';
 import { toast, useHideNav } from '../../state/ui.js';
 import { ChatInfoSheet } from './ChatInfoSheet.js';
+import { NachrichtenAnsage } from './NachrichtenAnsage.js';
 import { AnrufKnoepfe } from '../anruf/AnrufKnoepfe.js';
 import { Composer } from './Composer.js';
 import { MessageActionsSheet } from './MessageActionsSheet.js';
@@ -710,6 +711,12 @@ export function ChatScreen() {
         />
       ) : (
         <header className="app-header msg-header">
+          {/* Jede Seite hat eine Hauptüberschrift; hier steckt der Titel
+              sichtbar im Knopf zur Chat-Info, für die Überschriftennavigation
+              einer Vorlesehilfe steht er zusätzlich hier. */}
+          <h1 className="visually-hidden">
+            {conversation ? conversationTitle(conversation, myId) : 'Chat'}
+          </h1>
           <button
             type="button"
             className="icon-btn"
@@ -719,15 +726,14 @@ export function ChatScreen() {
           >
             ‹
           </button>
-          <button
-            type="button"
-            className="msg-header-main"
-            onClick={() => setInfoOpen(true)}
-            aria-label="Chat-Info öffnen"
-          >
+          <button type="button" className="msg-header-main" onClick={() => setInfoOpen(true)}>
             {avatar ? (
               <span
                 className="avatar-tipp"
+                // Für die Vorlesehilfe Schmuck: Ob jemand da ist, sagt die
+                // Zeile darunter in Worten; der Punkt hängte sonst „Gerade
+                // nicht zu sehen“ vor den Namen des Knopfes.
+                aria-hidden="true"
                 data-testid="chatkopf-avatar"
                 onClick={(event) => {
                   // Im Direktchat öffnet das Bild das Profil des Gegenübers;
@@ -762,6 +768,9 @@ export function ChatScreen() {
                 {status}
               </span>
             </span>
+            {/* Name = sichtbarer Titel + Zweck (WCAG 2.5.3): Wer „Barrierefrei“
+                liest und sagt, trifft den Knopf. */}
+            <span className="visually-hidden">, Chat-Info öffnen</span>
           </button>
           {conversation && <AnrufKnoepfe conversation={conversation} myId={myId} />}
           <button
@@ -813,7 +822,17 @@ export function ChatScreen() {
       <div
         className={`msg-body${conversation?.hintergrund ? ` hg-${conversation.hintergrund} hat-hintergrund` : ''}`}
       >
-        <div className="msg-scroll" ref={scrollRef} onScroll={onScroll}>
+        <NachrichtenAnsage conversation={conversation} messages={messages} myId={myId} />
+        {/* Mit Namen und per Tastatur erreichbar: Pfeiltasten scrollen den
+            Verlauf erst, wenn er den Fokus bekommen kann (WCAG 2.1.1). */}
+        <div
+          className="msg-scroll"
+          ref={scrollRef}
+          onScroll={onScroll}
+          role="region"
+          aria-label="Nachrichten"
+          tabIndex={0}
+        >
           <div className="msg-content" ref={contentRef}>
             {hasMore && (
               <div className="msg-loader">

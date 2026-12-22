@@ -6,6 +6,7 @@ import { CastKnopf } from '../fernseher/CastKnopf.js';
 import { DateiAktionen } from './DateiAktionen.js';
 import { mediaDownloadSrc, mediaSrc } from './helpers.js';
 import { useDialogAnmeldung } from '../../lib/dialogAnmeldung.js';
+import { useDialogFokus } from '../../lib/dialogFokus.js';
 import { SammlungAblegenSheet } from '../files/AddToCollectionSheet.js';
 
 interface LightboxProps {
@@ -98,6 +99,8 @@ export function Lightbox({
    * naheliegendste Art, ein Vollbild zu verlassen.
    */
   useDialogAnmeldung(true, onClose);
+  const fokusRef = useRef<HTMLDivElement>(null);
+  useDialogFokus(fokusRef);
   /*
    * Die Liste kann unter dem offenen Betrachter schrumpfen (eine Nachricht
    * wird gelöscht, eine Freigabe entzogen). Dann zeigt er das letzte noch
@@ -246,6 +249,7 @@ export function Lightbox({
 
   return createPortal(
     <div
+      ref={fokusRef}
       className="media-lightbox"
       role="dialog"
       aria-modal="true"

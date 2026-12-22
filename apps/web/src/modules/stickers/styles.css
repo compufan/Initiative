@@ -76,7 +76,7 @@
 
 .stk-pack-tab.is-active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .stk-pack-tab img {
@@ -198,7 +198,7 @@
 
 .stk-chip-active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .stk-file {
@@ -577,7 +577,7 @@
 
 .stk-tab.is-active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .stk-tab-icon {

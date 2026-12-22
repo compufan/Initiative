@@ -11,6 +11,7 @@ import { MAX_KANTE } from '../bild/kennwerte.js';
 import { istHd } from './fotoQualitaet.js';
 import { rasterKacheln } from './album.js';
 import { FreigabeFehltKachel } from './FreigabeFehlt.js';
+import { senderName } from '../messenger/helpers.js';
 
 function VideoKachel({ attachment, onOpen }: { attachment: AttachmentDto; onOpen: () => void }) {
   return (
@@ -29,10 +30,13 @@ function ImageTile({
   attachment,
   square,
   onOpen,
+  absender,
 }: {
   attachment: AttachmentDto;
   square: boolean;
   onOpen: () => void;
+  /** Wer das Bild geschickt hat – für Alternativtext und Knopfnamen. */
+  absender: string;
 }) {
   const [loaded, setLoaded] = useState(false);
   const [broken, setBroken] = useState(false);
@@ -45,7 +49,9 @@ function ImageTile({
       className="media-frame"
       style={{ aspectRatio: square ? '1 / 1' : ratio }}
       onClick={onOpen}
-      aria-label={istHd(attachment.width, attachment.height) ? 'Foto in HD öffnen' : 'Foto öffnen'}
+      // „Bild von Anna“ statt eines Dateinamens wie IMG_2034.jpg – den sagt
+      // eine Vorlesehilfe sonst Buchstabe für Buchstabe an.
+      aria-label={`${istHd(attachment.width, attachment.height) ? 'Foto in HD' : 'Bild'} von ${absender} öffnen`}
     >
       {istHd(attachment.width, attachment.height) && (
         <span className="media-hd-abzeichen media-tile-hd" aria-hidden="true">
@@ -61,7 +67,7 @@ function ImageTile({
         <img
           className={loaded ? 'media-image is-loaded' : 'media-image'}
           src={mediaSrc(attachment)}
-          alt={attachment.fileName ?? 'Foto'}
+          alt={`Bild von ${absender}`}
           loading="lazy"
           decoding="async"
           onLoad={() => setLoaded(true)}
@@ -73,8 +79,9 @@ function ImageTile({
 }
 
 /** Photo bubble – instant blurred preview, no layout jump, tap to enlarge. */
-export function ImageBubble({ message, isMine }: MessageRendererProps) {
+export function ImageBubble({ message, isMine, conversation }: MessageRendererProps) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const absender = isMine ? 'dir' : senderName(conversation, message.senderId);
   // Ein Album (`ChatScreen` fasst Nachrichten zusammen) trägt auch Videos.
   const album = message.metadata?.albumNachrichten;
   const images = message.attachments.filter(
@@ -103,7 +110,12 @@ export function ImageBubble({ message, isMine }: MessageRendererProps) {
         images[0].freigabeFehlt ? (
           <FreigabeFehltKachel anhang={images[0]} />
         ) : (
-          <ImageTile attachment={images[0]} square={false} onOpen={() => setOpenIndex(0)} />
+          <ImageTile
+            attachment={images[0]}
+            square={false}
+            onOpen={() => setOpenIndex(0)}
+            absender={absender}
+          />
         )
       ) : (
         <div
@@ -116,7 +128,12 @@ export function ImageBubble({ message, isMine }: MessageRendererProps) {
               ) : attachment.kind === 'video' ? (
                 <VideoKachel attachment={attachment} onOpen={() => oeffnen(attachment)} />
               ) : (
-                <ImageTile attachment={attachment} square onOpen={() => oeffnen(attachment)} />
+                <ImageTile
+                  attachment={attachment}
+                  square
+                  onOpen={() => oeffnen(attachment)}
+                  absender={absender}
+                />
               )}
               {mehr > 0 && index === kacheln.length - 1 && (
                 <button

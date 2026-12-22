@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { useDialogAnmeldung } from '../../lib/dialogAnmeldung.js';
+import { useDialogFokus } from '../../lib/dialogFokus.js';
 import { toast, useHideNav } from '../../state/ui.js';
 import { BildEditor } from '../bild/BildEditor.js';
 import type { BildDoc } from '../bild/doc.js';
@@ -710,6 +711,8 @@ export function SchnittEditor({
     abschnitte.length > 1 ? `Abschnitt ${aktiv + 1} von ${abschnitte.length}` : 'Video bearbeiten';
 
   useDialogAnmeldung(gezeigt === null, onClose);
+  const fokusRef = useRef<HTMLDivElement>(null);
+  useDialogFokus(fokusRef, gezeigt === null);
 
   /*
    * Alles, was der Editor bekommt, bleibt dasselbe, solange sich an ihm
@@ -832,6 +835,7 @@ export function SchnittEditor({
       ) : (
         createPortal(
           <div
+            ref={fokusRef}
             className="bild-editor mit-zeitleiste"
             role="dialog"
             aria-modal="true"

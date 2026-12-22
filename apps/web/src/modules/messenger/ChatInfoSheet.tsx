@@ -395,7 +395,6 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
                 key={member.userId}
                 type="button"
                 className="list-row gv-mitglied"
-                aria-label={`${memberName(member)}${member.userId === myId ? ' (du)' : ''}, ${roleLabel(member.role)} – Aktionen`}
                 onClick={() => setMitgliedOffen(member)}
               >
                 <Avatar
@@ -417,6 +416,9 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
                   </span>
                 </span>
                 <span className="badge">{roleLabel(member.role)}</span>
+                {/* Der Name kommt aus dem sichtbaren Text (WCAG 2.5.3), nur
+                    der Zweck steht zusätzlich für die Vorlesehilfe da. */}
+                <span className="visually-hidden"> – Aktionen</span>
               </button>
             );
           })}

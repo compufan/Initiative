@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatBytes, formatDuration, type AttachmentDto } from '@initiative/shared';
 import { FotoWerkstatt } from '../media/FotoWerkstatt.js';
 import { VideoWerkstatt } from '../video/VideoWerkstatt.js';
 import { dialogeOffen } from '../../lib/dialogVerlauf.js';
+import { useDialogFokus } from '../../lib/dialogFokus.js';
 import { mediaSrc, standbildHolen } from '../media/helpers.js';
 import { FernsehKnopf } from '../fernseher/FernsehKnopf.js';
 import { CastKnopf } from '../fernseher/CastKnopf.js';
@@ -59,6 +60,8 @@ export function FileViewer({
   // bleiben und die Seite dahinter weiter zu sperren.
   const stelle = Math.min(aktuell, items.length - 1);
   const datei = items[stelle];
+  const fokusRef = useRef<HTMLDivElement>(null);
+  useDialogFokus(fokusRef, datei != null);
 
   // Die Seite dahinter bleibt gesperrt, solange der Betrachter offen ist –
   // auch waehrend Editor oder Studio darueber liegen.
@@ -119,7 +122,13 @@ export function FileViewer({
   if (!datei) return null;
 
   return createPortal(
-    <div className="fv-backdrop" role="dialog" aria-modal="true">
+    <div
+      ref={fokusRef}
+      className="fv-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={datei.fileName ?? 'Datei'}
+    >
       <header className="fv-bar">
         <button type="button" className="icon-btn" aria-label="Schließen" onClick={onClose}>
           ✕

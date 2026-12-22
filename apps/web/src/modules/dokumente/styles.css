@@ -103,7 +103,7 @@
 }
 .dok-werkzeug.is-aktiv {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .dok-werkzeug:focus-visible {
   outline: 2px solid var(--accent);
@@ -139,7 +139,7 @@
   color: var(--text-muted);
 }
 .dok-inhalt a {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .dok-inhalt ul[data-checkliste],
 .dok-inhalt .dok-checkliste {

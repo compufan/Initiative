@@ -174,12 +174,12 @@
 
 .exp-status-reported {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .exp-status-confirmed {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .exp-status-closed {
@@ -197,7 +197,7 @@
 }
 
 .exp-event a {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Kasse (Mitgliedsbeiträge). */

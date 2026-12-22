@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useDialogFokus } from '../../lib/dialogFokus.js';
 import { createPortal } from 'react-dom';
 import type { ComposerActionProps } from '../types.js';
 import { useChat } from '../../state/chat.js';
@@ -48,6 +49,8 @@ const RING_R = 46;
 export function VideoNachrichtSheet({ conversationId, onClose }: ComposerActionProps) {
   const unterstuetzt = supportsCapture() && supportsRecorder();
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const fokusRef = useRef<HTMLDivElement>(null);
+  useDialogFokus(fokusRef);
   const leinwand = useRef<HTMLCanvasElement | null>(null);
   const kamera = useRef<MediaStream | null>(null);
   const mikro = useRef<MediaStreamTrack | null>(null);
@@ -278,6 +281,7 @@ export function VideoNachrichtSheet({ conversationId, onClose }: ComposerActionP
 
   return createPortal(
     <div
+      ref={fokusRef}
       className="vn-blatt"
       role="dialog"
       aria-modal="true"

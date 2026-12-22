@@ -253,10 +253,26 @@ function MessageBubbleInnen({
       )}
 
       <div className="msg-col" {...gesten}>
+        {/*
+          Vorlesereihenfolge: wer, wann, was, Zustand.
+          Sichtbar steht der Name nur über der ersten Blase einer Folge und die
+          Uhrzeit unten rechts – eine Vorlesehilfe hörte also bei jeder
+          Folgenachricht nur Text und dann „14:02 gelesen“, ohne zu wissen,
+          von wem. Der Kopf hier sagt beides vorab; Name und Uhrzeit darunter
+          sind für sie ausgeblendet, damit nichts doppelt kommt.
+        */}
+        <span className="visually-hidden">
+          {isMine
+            ? 'Du'
+            : bot
+              ? `Bot ${bot.name}`
+              : (gastName ?? senderName(conversation, message.senderId))}
+          , {formatTime(message.createdAt)}:
+        </span>
         {bot ? (
           // Immer sichtbar, auch im Einzelchat: Man soll wissen, dass hier
           // ein Bot schreibt und kein Mensch.
-          <span className="msg-sender msg-bot-kennung">
+          <span className="msg-sender msg-bot-kennung" aria-hidden="true">
             {botHinweis ? (
               <>
                 <span aria-hidden="true">🤖 </span>Bot: {bot.name}
@@ -267,7 +283,7 @@ function MessageBubbleInnen({
           </span>
         ) : (
           showName && (
-            <span className="msg-sender">
+            <span className="msg-sender" aria-hidden="true">
               {gastName ?? senderName(conversation, message.senderId)}
               <NamensZusatz mitglied={absender} />
             </span>
@@ -357,7 +373,7 @@ function MessageBubbleInnen({
               bearbeitet
             </button>
           )}
-          <span>{formatTime(message.createdAt)}</span>
+          <span aria-hidden="true">{formatTime(message.createdAt)}</span>
           {isMine && message.pending && <span aria-label="wird gesendet">⏳</span>}
           {isMine && message.failed && (
             <>

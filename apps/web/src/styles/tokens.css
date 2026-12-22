@@ -14,20 +14,30 @@
 
   --text: #eef1fb;
   --text-muted: #9aa6cf;
-  --text-faint: #6d79a3;
+  /* Kontrast (WCAG 2.2 AA, 4.5:1) gemessen auf `--surface-3` – der dunkelsten
+     Fläche, auf der Text steht. Vorher #6d79a3: 3,9:1 auf Karten. */
+  --text-faint: #8b96c4;
 
-  --accent: #6d7cff;
-  --accent-strong: #5766f5;
+  /* Akzent als FLÄCHE mit weisser Schrift (Knöpfe, Abzeichen): 4,8:1.
+     Vorher #6d7cff – weiss darauf 3,5:1, auf jedem Primärknopf zu wenig. */
+  --accent: #5361f0;
+  --accent-strong: #4a57e0;
   --accent-soft: rgba(109, 124, 255, 0.16);
   --accent-contrast: #ffffff;
+  /* Akzent als SCHRIFT (Links, aktive Reiter, Zahlen). Auf dunklem Grund
+     braucht sie mehr Helligkeit, als eine Fläche mit weisser Schrift
+     verträgt – deshalb zwei Werte statt einem. */
+  --accent-text: #9aa5ff;
   --accent-2: #22d3ee;
 
-  --bubble-mine: linear-gradient(135deg, #5766f5, #6d7cff);
+  --bubble-mine: linear-gradient(135deg, #4a57e0, #5361f0);
   --bubble-mine-text: #ffffff;
   --bubble-theirs: #1c2647;
   --bubble-theirs-text: #eef1fb;
 
   --success: #34d399;
+  /* Schrift auf einer `--success`-Fläche. */
+  --on-success: #06251b;
   --warning: #fbbf24;
   --danger: #f87171;
   --danger-soft: rgba(248, 113, 113, 0.14);
@@ -110,9 +120,22 @@
 
   --text: #131934;
   --text-muted: #5b6484;
-  --text-faint: #8a93b3;
+  /* Vorher #8a93b3: 3:1 auf Weiss. */
+  --text-faint: #5f6889;
 
+  /* Hell reicht EIN Wert: weiss darauf 6,1:1, als Schrift auf Weiss ebenso. */
+  --accent: #4553d4;
+  --accent-strong: #3a47c0;
+  --accent-text: #4553d4;
   --accent-soft: rgba(87, 102, 245, 0.12);
+
+  /* Signalfarben als Schrift auf hellem Grund: die hellen Töne des dunklen
+     Schemas (Grün 1,9:1, Rot 2,8:1) waren dort kaum lesbar. */
+  --success: #047857;
+  --on-success: #ffffff;
+  --warning: #b45309;
+  --danger: #b91c1c;
+  --danger-soft: rgba(185, 28, 28, 0.1);
   --bubble-theirs: #ffffff;
   --bubble-theirs-text: #131934;
 

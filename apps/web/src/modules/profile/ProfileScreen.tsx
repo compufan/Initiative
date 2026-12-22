@@ -203,10 +203,13 @@ export function ProfileScreen() {
           className="prf-avatar-btn"
           onClick={() => fileRef.current?.click()}
           disabled={uploading}
-          aria-label="Profilbild ändern"
           data-tipp="Foto auswählen und den Ausschnitt selbst festlegen"
         >
-          <Avatar name={user.displayName} id={user.id} url={user.avatarUrl} size={104} />
+          {/* Das Bild selbst ist hier Schmuck – der Knopf heisst, was er tut. */}
+          <span aria-hidden="true">
+            <Avatar name={user.displayName} id={user.id} url={user.avatarUrl} size={104} />
+          </span>
+          <span className="visually-hidden">Profilbild ändern</span>
           <span className="prf-avatar-badge" aria-hidden="true">
             {uploading ? '…' : '📷'}
           </span>
@@ -284,10 +287,10 @@ export function ProfileScreen() {
             type="button"
             className="prf-name-btn"
             onClick={() => startEdit('displayName')}
-            aria-label="Anzeigenamen ändern"
             data-tipp="Anzeigenamen ändern"
           >
             <span className="prf-name">{user.displayName}</span>
+            <span className="visually-hidden"> – Anzeigenamen ändern</span>
             <span className="prf-pencil" aria-hidden="true">
               ✏️
             </span>

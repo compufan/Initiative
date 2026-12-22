@@ -7,6 +7,7 @@ import type { ComposerActionProps } from '../types.js';
 import { prepareImage, videoPreview } from '../../lib/upload.js';
 import { toast, useHideNav } from '../../state/ui.js';
 import { useDialogAnmeldung } from '../../lib/dialogAnmeldung.js';
+import { useDialogFokus } from '../../lib/dialogFokus.js';
 import {
   VIDEO_MIME_CANDIDATES,
   baseMime,
@@ -358,6 +359,8 @@ export function CameraSheet({ conversationId, onClose }: ComposerActionProps) {
    * benutzte – auf Android die übliche –, landete ausserhalb des Chats.
    */
   useDialogAnmeldung(true, onClose);
+  const fokusRef = useRef<HTMLDivElement>(null);
+  useDialogFokus(fokusRef);
 
   const discard = () => {
     setDraft(null);
@@ -402,7 +405,13 @@ export function CameraSheet({ conversationId, onClose }: ComposerActionProps) {
     mode === 'photo' ? 'Foto aufnehmen' : recording ? 'Aufnahme beenden' : 'Videoaufnahme starten';
 
   return createPortal(
-    <div className="media-camera" role="dialog" aria-modal="true" aria-label="Kamera">
+    <div
+      ref={fokusRef}
+      className="media-camera"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Kamera"
+    >
       <div className="media-camera-bar">
         <button
           type="button"

@@ -1,4 +1,9 @@
-import { useUi, type MarkePraesenz, type ThemePreference } from '../../state/ui.js';
+import {
+  useUi,
+  type MarkePraesenz,
+  type Schriftgroesse,
+  type ThemePreference,
+} from '../../state/ui.js';
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage, patchMe } from './helpers.js';
@@ -24,12 +29,21 @@ const MARKEN: { value: MarkePraesenz; label: string; icon: string }[] = [
   { value: 'deutlich', label: 'Deutlich', icon: '◉' },
 ];
 
+/** „A“ in drei Grössen: Die Wahl zeigt, was sie tut. */
+const SCHRIFTEN: { value: Schriftgroesse; label: string; groesse: string }[] = [
+  { value: 'standard', label: 'Standard', groesse: '0.85rem' },
+  { value: 'gross', label: 'Groß', groesse: '1.05rem' },
+  { value: 'sehr-gross', label: 'Sehr groß', groesse: '1.25rem' },
+];
+
 /** Light, dark or whatever the phone says – applied instantly, saved quietly. */
 export function AppearanceCard() {
   const theme = useUi((state) => state.theme);
   const setTheme = useUi((state) => state.setTheme);
   const marke = useUi((state) => state.marke);
   const setMarke = useUi((state) => state.setMarke);
+  const schrift = useUi((state) => state.schrift);
+  const setSchrift = useUi((state) => state.setSchrift);
   const botHinweis = useSession((state) => state.user?.settings?.botHinweis !== false);
 
   /** Nur die eigene Anzeige: Was andere sehen, stellen sie selbst ein. */
@@ -78,6 +92,38 @@ export function AppearanceCard() {
           >
             <span className="prf-segment-icon" aria-hidden="true">
               {option.icon}
+            </span>
+            {option.label}
+          </button>
+        ))}
+      </div>
+
+      <h3 className="prf-block-title" id="prf-schrift-title">
+        Schriftgröße
+      </h3>
+      <p className="prf-hint" id="prf-schrift-hinweis">
+        Zusätzlich zur Schriftgröße deines Handys. Gilt nur auf diesem Gerät.
+      </p>
+      <div
+        className="prf-segment"
+        role="group"
+        aria-labelledby="prf-schrift-title"
+        aria-describedby="prf-schrift-hinweis"
+      >
+        {SCHRIFTEN.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            className={`prf-segment-btn${schrift === option.value ? ' is-active' : ''}`}
+            aria-pressed={schrift === option.value}
+            onClick={() => setSchrift(option.value)}
+          >
+            <span
+              className="prf-segment-icon"
+              aria-hidden="true"
+              style={{ fontSize: option.groesse, fontWeight: 700 }}
+            >
+              A
             </span>
             {option.label}
           </button>

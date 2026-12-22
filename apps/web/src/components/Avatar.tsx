@@ -24,13 +24,20 @@ export function Avatar({ name, id, url, size = 44, online, emoji }: AvatarProps)
           loading="lazy"
         />
       ) : (
+        /*
+         * Die Initialen als Inhalt eines Pseudoelements, nicht als Text.
+         *
+         * Sie sind reiner Schmuck (der Name steht daneben oder im Namen des
+         * Knopfes). Als Textknoten zählten sie trotz `aria-hidden` zum
+         * sichtbaren Text eines umgebenden Knopfes – „Profil von Ben“ mit
+         * sichtbarem „BZ“ ist für Sprachsteuerung ein Widerspruch (WCAG 2.5.3).
+         */
         <span
           className="avatar"
           aria-hidden="true"
+          data-initialen={emoji ?? initialsFor(name)}
           style={{ width: size, height: size, background, fontSize: size * 0.38 }}
-        >
-          {emoji ?? initialsFor(name)}
-        </span>
+        />
       )}
       {/*
           Der Punkt sagt, was er bedeutet.

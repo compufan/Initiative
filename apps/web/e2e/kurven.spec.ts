@@ -204,7 +204,7 @@ test('ein gezogener Kurvenpunkt hellt das Bild auf', async ({ browser }) => {
     .toBeGreaterThan(vorher + 40);
 
   // „Gerade" nimmt es zurück – der Weg zurück ohne Rückgängig.
-  await page.getByRole('button', { name: 'Gerade' }).click();
+  await page.getByRole('button', { name: 'Gerade', exact: true }).click();
   await expect
     .poll(async () => (await haelfte(page, 'links')).r, { timeout: 10_000 })
     .toBeLessThan(vorher + 12);
