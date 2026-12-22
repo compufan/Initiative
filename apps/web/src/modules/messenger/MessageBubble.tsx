@@ -332,13 +332,6 @@ function MessageBubbleInnen({
               {botMeta.botMarkiert.grund ? `: ${botMeta.botMarkiert.grund}` : ''}
             </span>
           )}
-          {message.editedAt && !message.deletedAt && (
-            <button
-              type="button"
-              className="msg-bearbeitet"
-              aria-label="Bearbeitet – Bearbeitungsverlauf zeigen"
-              onClick={() => verlaufZeigen(message)}
-            >
           {importiert && (
             <span
               className="msg-importiert"
@@ -347,6 +340,13 @@ function MessageBubbleInnen({
               importiert{importiert.bearbeitet ? ' · bearbeitet' : ''}
             </span>
           )}
+          {message.editedAt && !message.deletedAt && (
+            <button
+              type="button"
+              className="msg-bearbeitet"
+              aria-label="Bearbeitet – Bearbeitungsverlauf zeigen"
+              onClick={() => verlaufZeigen(message)}
+            >
               bearbeitet
             </button>
           )}

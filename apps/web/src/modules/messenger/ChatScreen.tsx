@@ -35,8 +35,8 @@ import { ReaktionenSheet } from './ReaktionenSheet.js';
 import { AuswahlLeiste } from './AuswahlLeiste.js';
 import { ChatSuche } from './ChatSuche.js';
 import { ChatMenue } from './ChatMenue.js';
-import { EmojiPicker } from './EmojiPicker.js';
 import { WhatsappImportSheet } from './whatsapp/WhatsappImportSheet.js';
+import { EmojiPicker } from './EmojiPicker.js';
 import { suchbegriffSetzen } from './suchbegriff.js';
 import { chatOffenSetzen, untenSetzen } from '../../state/sichtbarkeit.js';
 import {
@@ -130,7 +130,6 @@ export function ChatScreen() {
   );
   const [geplantOffen, setGeplantOffen] = useState(false);
   const [selbstloeschenOffen, setSelbstloeschenOffen] = useState(false);
-  /** Welche ungelesene Erwähnung als nächste dran ist. */
   const [whatsappOffen, setWhatsappOffen] = useState(false);
   // „Erstellen und WhatsApp-Chat importieren“ (NewChatSheet) öffnet den Import hier.
   const ort = useLocation();
@@ -140,6 +139,7 @@ export function ChatScreen() {
       navigate(`${ort.pathname}${ort.search}`, { replace: true, state: null });
     }
   }, [ort, navigate]);
+  /** Welche ungelesene Erwähnung als nächste dran ist. */
   const erwaehnungStelle = useRef(0);
   const loading = useChat((state) => state.loading[conversationId] ?? false);
   const hasMore = useChat((state) => state.hasMore[conversationId] ?? false);
@@ -1017,10 +1017,6 @@ export function ChatScreen() {
         onUnten={() => scrollToBottom(true)}
         onGeplant={() => setGeplantOffen(true)}
         onSelbstloeschen={() => setSelbstloeschenOffen(true)}
-      />
-
-      <BearbeitungsverlaufSheet />
-
         onWhatsappImport={
           conversation != null &&
           (conversation.type === 'direct' || darfModerieren(conversation, myId))
@@ -1033,6 +1029,10 @@ export function ChatScreen() {
         open={whatsappOffen}
         conversation={conversation ?? null}
         onClose={() => setWhatsappOffen(false)}
+      />
+
+      <BearbeitungsverlaufSheet />
+
       <GeplantListeSheet
         conversationId={conversationId}
         open={geplantOffen}
