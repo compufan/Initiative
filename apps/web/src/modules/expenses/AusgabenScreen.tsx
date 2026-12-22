@@ -57,8 +57,12 @@ export function AusgabenScreen() {
   // der jüngste darf die Liste setzen – sonst stünden die Ausgaben von „WG“
   // unter dem Filter „Hütte“, je nachdem, welche Antwort zuletzt ankam.
   const ladeNummer = useRef(0);
+  // Läuft gerade ein Laden? Dann kann seine Antwort älter sein als ein
+  // Echtzeit-Ereignis, das inzwischen kam (siehe unten).
+  const laeuft = useRef(false);
   const laden = useCallback(async () => {
     const nummer = ++ladeNummer.current;
+    laeuft.current = true;
     setLaedt(true);
     try {
       const [liste, salden] = await Promise.all([
@@ -76,7 +80,10 @@ export function AusgabenScreen() {
       if (nummer !== ladeNummer.current) return;
       toast(error instanceof Error ? error.message : 'Ausgaben nicht ladbar');
     } finally {
-      if (nummer === ladeNummer.current) setLaedt(false);
+      if (nummer === ladeNummer.current) {
+        laeuft.current = false;
+        setLaedt(false);
+      }
     }
   }, [chatId]);
 
@@ -93,7 +100,18 @@ export function AusgabenScreen() {
    * eigene Fassung, weil der Zustand am Betrachter hängt.
    */
   useEffect(() => {
+    /*
+     * Kommt ein Ereignis, während noch geladen wird, kann die Antwort des
+     * Ladens älter sein als das Ereignis: Liste und Salden werden parallel
+     * geholt, die Liste ohne die neue Ausgabe, die Salden schon mit ihr – und
+     * das Setzen der Liste überschrieb die eben eingefügte Ausgabe wieder.
+     * Dann einfach noch einmal laden; nur das jüngste Laden zählt.
+     */
+    const nachladenFallsLaeuft = () => {
+      if (laeuft.current) void laden();
+    };
     const abAusgabe = realtime.on('expense.updated', ({ expense }) => {
+      nachladenFallsLaeuft();
       setExpenses((liste) => {
         const index = liste.findIndex((eintrag) => eintrag.id === expense.id);
         if (index < 0) {
@@ -122,6 +140,7 @@ export function AusgabenScreen() {
         .catch(() => {});
     });
     const abGeloescht = realtime.on('expense.deleted', ({ expenseId }) => {
+      nachladenFallsLaeuft();
       setExpenses((liste) => liste.filter((eintrag) => eintrag.id !== expenseId));
       void api.expenses
         .balances(chatId || undefined)
@@ -132,7 +151,7 @@ export function AusgabenScreen() {
       abAusgabe();
       abGeloescht();
     };
-  }, [chatId]);
+  }, [chatId, laden]);
 
   // Namen zu allen Kennungen, die irgendwo auftauchen – gebuendelt geholt und
   // gemerkt, siehe state/leute.ts.
