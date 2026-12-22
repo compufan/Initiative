@@ -21,7 +21,7 @@
 //! übertragen“. Das Objekt selbst bekommt nur, wer es sehen darf – dieselbe
 //! Regel wie für Klartext (`darf_anhang_sehen`).
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -365,7 +365,7 @@ struct IdsQuery {
     ids: String,
 }
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Direkt {
     verpackt: String,
@@ -374,12 +374,26 @@ pub struct Direkt {
     von_ecdsa_public: Option<String>,
 }
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(sqlx::FromRow)]
+struct DirektZeile {
+    wurzel_id: Uuid,
+    #[sqlx(flatten)]
+    direkt: Direkt,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct SammlungsPaket {
     collection_id: Uuid,
     epoche: i32,
     verpackt: String,
+}
+
+#[derive(sqlx::FromRow)]
+struct SammlungsZeile {
+    wurzel_id: Uuid,
+    #[sqlx(flatten)]
+    paket: SammlungsPaket,
 }
 
 #[derive(Debug, Serialize)]
@@ -405,45 +419,71 @@ async fn schluessel_lesen(
         .take(200)
         .collect();
     let verborgen: HashSet<Uuid> = unsichtbare(&state.pool, &ids, user.id()).await?;
-    let mut raus = Vec::new();
-    for id in ids.into_iter().filter(|id| !verborgen.contains(id)) {
-        let Some(wurzel): Option<Uuid> = sqlx::query_scalar(
-            "select a.wurzel_id from attachments a
-               join e2e_dateien d on d.wurzel_id = a.wurzel_id and d.zustand = 'verschluesselt'
-              where a.id = $1",
-        )
-        .bind(id)
-        .fetch_optional(&state.pool)
-        .await?
-        else {
-            continue;
-        };
-        let direkt = sqlx::query_as::<_, Direkt>(
-            "select s.verpackt, s.von_user_id, s.signatur, k.ecdsa_public as von_ecdsa_public
-               from e2e_datei_schluessel s left join e2e_konten k on k.user_id = s.von_user_id
-              where s.wurzel_id = $1 and s.user_id = $2",
-        )
-        .bind(wurzel)
-        .bind(user.id())
-        .fetch_optional(&state.pool)
-        .await?;
-        let sammlungen = sqlx::query_as::<_, SammlungsPaket>(
-            "select sd.collection_id, sd.epoche, sd.verpackt
-               from e2e_sammlung_dateien sd
-              where sd.wurzel_id = $1
-                and sd.collection_id in (select sichtbare_sammlungen($2))",
-        )
-        .bind(wurzel)
-        .bind(user.id())
-        .fetch_all(&state.pool)
-        .await?;
-        raus.push(DateiSchluessel {
-            attachment_id: id,
-            wurzel_id: wurzel,
-            direkt,
-            sammlungen,
-        });
+    let ids: Vec<Uuid> = ids
+        .into_iter()
+        .filter(|id| !verborgen.contains(id))
+        .collect();
+    if ids.is_empty() {
+        return Ok(Json(Vec::new()));
     }
+    // Gebündelt statt je Kennung drei Abfragen (bis zu 600 für eine Seite
+    // einer Sammlung, `sichtbare_sammlungen` jedes Mal neu gerechnet).
+    let familien: HashMap<Uuid, Uuid> = sqlx::query_as::<_, (Uuid, Uuid)>(
+        "select a.id, a.wurzel_id from attachments a
+           join e2e_dateien d on d.wurzel_id = a.wurzel_id and d.zustand = 'verschluesselt'
+          where a.id = any($1)",
+    )
+    .bind(&ids)
+    .fetch_all(&state.pool)
+    .await?
+    .into_iter()
+    .collect();
+    let wurzeln: Vec<Uuid> = familien
+        .values()
+        .copied()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let direkt: HashMap<Uuid, Direkt> = sqlx::query_as::<_, DirektZeile>(
+        "select s.wurzel_id, s.verpackt, s.von_user_id, s.signatur,
+                k.ecdsa_public as von_ecdsa_public
+           from e2e_datei_schluessel s left join e2e_konten k on k.user_id = s.von_user_id
+          where s.wurzel_id = any($1) and s.user_id = $2",
+    )
+    .bind(&wurzeln)
+    .bind(user.id())
+    .fetch_all(&state.pool)
+    .await?
+    .into_iter()
+    .map(|z| (z.wurzel_id, z.direkt))
+    .collect();
+    let mut sammlungen: HashMap<Uuid, Vec<SammlungsPaket>> = HashMap::new();
+    for z in sqlx::query_as::<_, SammlungsZeile>(
+        "select sd.wurzel_id, sd.collection_id, sd.epoche, sd.verpackt
+           from e2e_sammlung_dateien sd
+          where sd.wurzel_id = any($1)
+            and sd.collection_id in (select sichtbare_sammlungen($2))
+          order by sd.collection_id",
+    )
+    .bind(&wurzeln)
+    .bind(user.id())
+    .fetch_all(&state.pool)
+    .await?
+    {
+        sammlungen.entry(z.wurzel_id).or_default().push(z.paket);
+    }
+    let raus = ids
+        .into_iter()
+        .filter_map(|id| {
+            let wurzel = *familien.get(&id)?;
+            Some(DateiSchluessel {
+                attachment_id: id,
+                wurzel_id: wurzel,
+                direkt: direkt.get(&wurzel).cloned(),
+                sammlungen: sammlungen.get(&wurzel).cloned().unwrap_or_default(),
+            })
+        })
+        .collect();
     Ok(Json(raus))
 }
 

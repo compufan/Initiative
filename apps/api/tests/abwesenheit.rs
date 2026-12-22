@@ -465,3 +465,92 @@ async fn gesammelte_mitteilungen_und_ende_von_selbst() {
     p.senden(&b, &gruppe, "sechs", &[]).await;
     assert_eq!(p.pushes_an(a.id).len(), 2);
 }
+
+/// Wer einen Chat verlassen hat, bekommt für ihn nichts mehr nachgereicht –
+/// weder Titel noch Zahl der neuen Nachrichten.
+#[tokio::test(flavor = "multi_thread")]
+async fn nach_dem_verlassen_nichts_mehr_nachgereicht() {
+    let Some(p) = aufbauen().await else { return };
+    let n = kurz();
+    let a = p.konto(&format!("va{n}")).await;
+    let b = p.konto(&format!("vb{n}")).await;
+    let c = p.konto(&format!("vc{n}")).await;
+    let gruppe = p.chat(&b, "group", &[&a, &c]).await;
+    p.abwesend(
+        &a,
+        json!({ "bis": in_tagen(2), "gesammelt": true, "taktStunden": 1 }),
+    )
+    .await;
+    for text in ["eins", "zwei", "drei"] {
+        p.senden(&b, &gruppe, text, &[]).await;
+    }
+    assert_eq!(p.pushes_an(a.id).len(), 1, "gesammelt");
+
+    let (status, _) = p
+        .call(
+            "DELETE",
+            &format!("/conversations/{gruppe}/members/{}", a.id),
+            &a.token,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    sqlx::query(
+        "update abwesenheit_sammlung set letzter_push_at = now() - interval '2 hours'
+          where user_id = $1",
+    )
+    .bind(a.id)
+    .execute(&p.state.pool)
+    .await
+    .unwrap();
+    abwesenheit::durchgang(&p.state).await.unwrap();
+    assert_eq!(
+        p.pushes_an(a.id).len(),
+        1,
+        "nichts über den verlassenen Chat: {:?}",
+        p.pushes_an(a.id)
+    );
+}
+
+/// Eine laufende Abwesenheit, ersetzt durch eine spätere: Die laufende endet
+/// mit ihrer Zusammenfassung, ihr Gesammeltes zählt in der neuen nicht mit.
+#[tokio::test(flavor = "multi_thread")]
+async fn laufende_durch_spaetere_ersetzt_endet_jetzt() {
+    let Some(p) = aufbauen().await else { return };
+    let n = kurz();
+    let a = p.konto(&format!("ea{n}")).await;
+    let b = p.konto(&format!("eb{n}")).await;
+    let c = p.konto(&format!("ec{n}")).await;
+    let gruppe = p.chat(&b, "group", &[&a, &c]).await;
+    p.abwesend(
+        &a,
+        json!({ "bis": in_tagen(2), "gesammelt": true, "taktStunden": 3 }),
+    )
+    .await;
+    for text in ["eins", "zwei"] {
+        p.senden(&b, &gruppe, text, &[]).await;
+    }
+    p.push.lock().unwrap().clear();
+
+    let geplant = p
+        .abwesend(
+            &a,
+            json!({ "von": in_tagen(5), "bis": in_tagen(7), "gesammelt": true }),
+        )
+        .await;
+    assert_eq!(geplant["aktiv"], json!(false));
+    assert_eq!(
+        p.pushes_an(a.id),
+        vec![(
+            "Willkommen zurück".to_string(),
+            "Während deiner Abwesenheit: 2 Nachrichten in 1 Chat".to_string()
+        )]
+    );
+    let offen: i64 =
+        sqlx::query_scalar("select count(*) from abwesenheit_sammlung where user_id = $1")
+            .bind(a.id)
+            .fetch_one(&p.state.pool)
+            .await
+            .unwrap();
+    assert_eq!(offen, 0, "nichts aus der alten bleibt liegen");
+}

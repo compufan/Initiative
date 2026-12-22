@@ -137,8 +137,15 @@ pub async fn verschlossene_verweise(
 }
 
 /// Welche dieser Anhänge sind `viewer_id` von der Besitzerin genommen –
-/// gesperrt, die Person ausgeschlossen oder (als Fassung) zurückgezogen? Die
-/// kommen in Sammlungen und Listen gar nicht erst vor. EINE Abfrage.
+/// gesperrt oder die Person ausgeschlossen? Die kommen in Sammlungen und
+/// Listen gar nicht erst vor. EINE Abfrage.
+///
+/// „Im Chat zurückgezogen“ zählt hier NICHT: Das gilt nur für den einen Chat
+/// (`verschlossene_verweise`, `chat_kandidat`). Ein Sammlungseintrag zeigt
+/// aufs Original – und das ist meist zugleich die Fassung in dem Chat, in dem
+/// es zuerst geschickt wurde. Zurückziehen dort nahm es sonst auch aus jeder
+/// Sammlung, jedem Termin und der Kasse, obwohl `anhang_gruende` es dort
+/// weiter öffnet (Zahl und Liste liefen dann auch auseinander).
 pub async fn verwehrte(
     pool: &PgPool,
     attachment_ids: &[Uuid],
@@ -150,9 +157,7 @@ pub async fn verwehrte(
     let ids: Vec<Uuid> = sqlx::query_scalar(
         "select a.id from attachments a
           where a.id = any($1)
-            and a.besitzer_id is distinct from $2
-            and (a.zurueckgezogen_at is not null
-                 or datei_verwehrt(a.wurzel_id, a.besitzer_id, $2))",
+            and datei_verwehrt(a.wurzel_id, a.besitzer_id, $2)",
     )
     .bind(attachment_ids)
     .bind(viewer_id)
@@ -281,13 +286,21 @@ pub async fn load_attachment(pool: &PgPool, id: Uuid) -> AppResult<AttachmentRow
 /// rechtmässigen Weg, hier auf eine fremde Datei zu zeigen. `collections.rs`
 /// kennt für das Ablegen in einer Sammlung eine mildere Fassung
 /// (`assert_may_use_attachment`) – dort ist das Weiterreichen ja der Zweck.
+///
+/// „Eigen“ heisst: die Person BESITZT die Datei (`besitzer_id`), nicht bloss
+/// „hat diese Zeile angelegt“. Eine weitergeleitete oder geteilte Fassung
+/// trägt den Weiterleitenden als `uploader_id`, gehört aber weiter der
+/// Besitzerin (Migration 0066) – als Profilbild öffnete sie die fremde Datei
+/// sonst für alle Angemeldeten, an Sperre und Weitergabe-Sperre vorbei.
+/// Ebenso eine importierte Datei, die inzwischen jemand anderem zugeordnet
+/// ist (Migration 0092).
 pub async fn require_eigener_anhang(
     pool: &PgPool,
     attachment_id: Uuid,
     user_id: Uuid,
 ) -> AppResult<()> {
     let anhang = load_attachment(pool, attachment_id).await?;
-    if anhang.uploader_id == Some(user_id) {
+    if anhang.uploader_id == Some(user_id) && anhang.besitzer_id == Some(user_id) {
         return Ok(());
     }
     // Bewusst „nicht gefunden" statt „verboten": Ob es eine Datei mit dieser

@@ -336,6 +336,7 @@ async fn liste(
         .collect()
     };
     let mut treffer: Vec<(u32, DokumentDto)> = Vec::new();
+    let mut je_ort = dok::ZugangJeOrt::default();
     for (row, auszug) in zeilen {
         let punkte = if begriffe.is_empty() {
             0
@@ -351,7 +352,7 @@ async fn liste(
                 None => continue,
             }
         };
-        let zugang = dok::zugang(&state.pool, &row, user.id()).await?;
+        let zugang = je_ort.zugang(&state.pool, &row, user.id()).await?;
         if zugang.sehen {
             treffer.push((punkte, dto(row, zugang)));
         }
@@ -889,19 +890,7 @@ async fn verbunden(socket: WebSocket, state: AppState, id: Uuid, user: Uuid, zug
                                 }
                                 Err(fehler) => {
                                     drop(r);
-                                    let (code, grund) = match &fehler {
-                                        AppError::Api { status, .. }
-                                            if *status == StatusCode::PAYLOAD_TOO_LARGE =>
-                                        {
-                                            (4413, "zu gross")
-                                        }
-                                        AppError::Api { status, .. }
-                                            if *status == StatusCode::GONE =>
-                                        {
-                                            (4410, "geloescht")
-                                        }
-                                        _ => (1011, "fehler"),
-                                    };
+                                    let (code, grund) = schlussgrund(&fehler);
                                     let _ = aus.send(schluss(code, grund)).await;
                                     return;
                                 }
@@ -923,12 +912,12 @@ async fn verbunden(socket: WebSocket, state: AppState, id: Uuid, user: Uuid, zug
                                 continue;
                             };
                             let _r = raum.lock().await;
-                            match dok::kompaktieren(&state.pool, id, bis, stand).await {
-                                Ok(_) => {}
-                                Err(_) => {
-                                    let _ = aus.send(schluss(4413, "zu gross")).await;
-                                    return;
-                                }
+                            if let Err(fehler) =
+                                dok::kompaktieren(&state.pool, id, bis, stand).await
+                            {
+                                let (code, grund) = schlussgrund(&fehler);
+                                let _ = aus.send(schluss(code, grund)).await;
+                                return;
                             }
                             drop(_r);
                             if !text.trim().is_empty() {
@@ -984,6 +973,18 @@ async fn verbunden(socket: WebSocket, state: AppState, id: Uuid, user: Uuid, zug
         }
     })
     .await;
+}
+
+/// Schlusscode für einen Fehler beim Ablegen. Ein Datenbankfehler ist kein
+/// „zu gross“ (das gab der Client endgültig auf), sondern ein Neuversuch.
+fn schlussgrund(fehler: &AppError) -> (u16, &'static str) {
+    match fehler {
+        AppError::Api { status, .. } if *status == StatusCode::PAYLOAD_TOO_LARGE => {
+            (4413, "zu gross")
+        }
+        AppError::Api { status, .. } if *status == StatusCode::GONE => (4410, "geloescht"),
+        _ => (1011, "fehler"),
+    }
 }
 
 /// `[bis u64][Textlänge u32][Text][Stand]`.

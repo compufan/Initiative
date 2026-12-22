@@ -316,6 +316,10 @@ fn vtimezone(tz: &Tz, von_jahr: i32, bis_jahr: i32) -> Vec<String> {
     aus
 }
 
+/// So weit reicht eine `VTIMEZONE` höchstens zurück bzw. voraus (ab heute).
+const VTIMEZONE_JAHRE_ZURUECK: i32 = 60;
+const VTIMEZONE_JAHRE_VORAUS: i32 = 30;
+
 /// Die `VTIMEZONE`s, die diese Termine brauchen – je Zone eine, für die Jahre
 /// vom frühesten Beginn bis zwei Jahre nach heute oder dem spätesten Beginn.
 fn zeitzonen_bloecke(events: &[&IcsEvent]) -> Vec<String> {
@@ -330,9 +334,17 @@ fn zeitzonen_bloecke(events: &[&IcsEvent]) -> Vec<String> {
         eintrag.2 = eintrag.2.max(jahr);
     }
     let heute = Utc::now().year();
+    // Begrenzt: `umstellungen` sucht tageweise, und ein Termin im Jahr 200000
+    // (Beginn wird nicht nach Jahren geprüft) liesse jeden Abruf des Abos
+    // Jahrzehntausende Jahre durchsuchen – auf einem Faden der Laufzeit. Was
+    // ausserhalb liegt, rechnen Kalender-Apps mit der nächstgelegenen Regel.
     zonen
         .into_values()
-        .flat_map(|(tz, von, bis)| vtimezone(&tz, von - 1, bis.max(heute) + 2))
+        .flat_map(|(tz, von, bis)| {
+            let von = (von - 1).clamp(heute - VTIMEZONE_JAHRE_ZURUECK, heute);
+            let bis = (bis.max(heute) + 2).min(heute + VTIMEZONE_JAHRE_VORAUS);
+            vtimezone(&tz, von, bis)
+        })
         .collect()
 }
 
@@ -624,6 +636,30 @@ mod tests {
         let zeilen = vtimezone(&moskau, 2009, 2016).join("\n");
         assert!(zeilen.contains("TZOFFSETTO:+0300"), "{zeilen}");
         assert!(!zeilen.contains("BYDAY=-1SU\n"), "{zeilen}");
+    }
+
+    #[test]
+    fn ferne_jahre_durchsuchen_nicht_jahrtausende() {
+        // Früher lief `umstellungen` tageweise vom Jahr des Beginns bis heute –
+        // bei einem Termin im Jahr 1 oder 200000 Hunderttausende Schritte je
+        // Abruf. Jetzt höchstens ein Jahrhundert.
+        let mut fern = sample();
+        fern.zeitzone = "Europe/Berlin".to_string();
+        fern.starts_at = Utc.with_ymd_and_hms(200_000, 3, 17, 18, 0, 0).unwrap();
+        fern.ends_at = fern.starts_at + Duration::hours(1);
+        let mut alt = sample();
+        alt.id = "alt".to_string();
+        alt.zeitzone = "Europe/Berlin".to_string();
+        alt.starts_at = Utc.with_ymd_and_hms(1, 1, 1, 18, 0, 0).unwrap();
+        alt.ends_at = alt.starts_at + Duration::hours(1);
+        let beginn = std::time::Instant::now();
+        let ics = build_calendar(&[fern, alt], &kalender());
+        assert!(beginn.elapsed() < std::time::Duration::from_secs(2));
+        assert_eq!(ics.matches("BEGIN:VTIMEZONE").count(), 1, "{ics}");
+        let vtz = &ics[ics.find("BEGIN:VTIMEZONE").unwrap()..ics.find("END:VTIMEZONE").unwrap()];
+        // Die erste Sommerzeit 1916 liegt vor dem Fenster.
+        assert!(!vtz.contains("1916"), "{vtz}");
+        assert!(vtz.contains("TZOFFSETTO:+0200"), "{vtz}");
     }
 
     #[test]

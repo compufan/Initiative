@@ -639,15 +639,27 @@ async fn paket(
          * Grenze liegt keine eigene Nachricht des Chats. Wer später kam oder
          * geleert hat, behält die Grenze – der Import öffnet nichts, was
          * davor lag.
+         *
+         * „Davor lag“ heisst auch: schon Importiertes. Das trägt seine alte
+         * Originalzeit und stünde deshalb nie vor `sieht_ab` als „eigene
+         * Nachricht“ – wer NACH einem Import (oder nach den ersten Paketen
+         * dieses Imports) dazukam oder geleert hat, bekäme mit dem nächsten
+         * Paket sonst den ganzen alten Verlauf geöffnet.
          */
         sqlx::query(
             "update conversation_members cm set sieht_ab = $2
               where cm.conversation_id = $1 and cm.sieht_ab is not null and cm.sieht_ab > $2
+                and cm.cleared_until is null
                 and not exists (
                   select 1 from messages m
                    where m.conversation_id = cm.conversation_id
                      and m.created_at < cm.sieht_ab
                      and not (m.metadata ? 'importiert')
+                )
+                and not exists (
+                  select 1 from whatsapp_importe w
+                   where w.conversation_id = cm.conversation_id
+                     and w.anzahl > 0 and w.created_at < cm.sieht_ab
                 )",
         )
         .bind(id)

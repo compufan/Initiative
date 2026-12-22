@@ -448,11 +448,20 @@ pub fn eindeutig(personen: &[Uuid]) -> Vec<Uuid> {
 async fn teilnehmer(conn: &mut PgConnection, plan: Uuid) -> AppResult<Vec<TeilnehmerRow>> {
     // Abwesenheit (`users.abwesend_*`, Migration 0075): wer an dem Tag
     // abwesend ist, wird übersprungen wie bei einer Pause.
+    //
+    // Nur heutige Mitglieder des Chats: Wer ihn verlässt, bleibt sonst in
+    // `dienstplan_personen` stehen und bekäme weiter Dienste – ohne Push
+    // (`mitteilen` fragt die Mitgliedschaft), aber mit Namen auf der Karte,
+    // und der Dienst bliebe unbesetzt. Kommt die Person zurück, ist sie mit
+    // ihrem alten Stand wieder dabei.
     Ok(sqlx::query_as::<_, TeilnehmerRow>(
         "select p.user_id, p.position, p.ausgleich, p.pause_von, p.pause_bis,
                 u.abwesend_von, u.abwesend_bis
            from dienstplan_personen p
            join users u on u.id = p.user_id
+           join dienstplaene d on d.id = p.dienstplan_id
+           join conversation_members cm on cm.conversation_id = d.conversation_id
+                                       and cm.user_id = p.user_id
           where p.dienstplan_id = $1
           order by p.position, p.user_id",
     )
@@ -738,7 +747,11 @@ pub async fn ausgleich_fuer(
                                                join dienste d on d.id = dp.dienst_id
                                               where d.dienstplan_id = p.dienstplan_id
                                                 and dp.user_id = p.user_id and d.beginn <= $3) as n
-             from dienstplan_personen p where p.dienstplan_id = $1 and p.user_id <> $2)
+             from dienstplan_personen p
+             join dienstplaene x on x.id = p.dienstplan_id
+             join conversation_members cm on cm.conversation_id = x.conversation_id
+                                         and cm.user_id = p.user_id
+            where p.dienstplan_id = $1 and p.user_id <> $2)
          select (select min(n) from stand)::bigint,
                 (select count(*) from dienst_personen dp join dienste d on d.id = dp.dienst_id
                   where d.dienstplan_id = $1 and dp.user_id = $2 and d.beginn <= $3)",

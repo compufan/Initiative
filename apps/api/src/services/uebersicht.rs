@@ -206,17 +206,19 @@ pub fn lebenszeichen_von(dienst: &str) -> Option<Lebenszeichen> {
 
 pub fn starten(state: AppState) {
     LazyLock::force(&GESTARTET);
-    if !state.config.mail.aktiv() {
-        return;
-    }
+    // Ohne Mailversand keine Alarme – aufgeräumt wird trotzdem, sonst wüchse
+    // `betrieb_ereignisse` (stündlich eine Zeile) ohne Ende.
+    let alarme = state.config.mail.aktiv();
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(120)).await;
         loop {
-            if let Err(fehler) = sicherung_pruefen(&state).await {
-                tracing::warn!(%fehler, "Prüfung „Sicherung fehlt“ gescheitert");
-            }
-            if let Err(fehler) = haeufung_pruefen(&state).await {
-                tracing::warn!(%fehler, "Prüfung „Fehlerhäufung“ gescheitert");
+            if alarme {
+                if let Err(fehler) = sicherung_pruefen(&state).await {
+                    tracing::warn!(%fehler, "Prüfung „Sicherung fehlt“ gescheitert");
+                }
+                if let Err(fehler) = haeufung_pruefen(&state).await {
+                    tracing::warn!(%fehler, "Prüfung „Fehlerhäufung“ gescheitert");
+                }
             }
             let _ = sqlx::query(
                 "delete from betrieb_ereignisse where at < now() - make_interval(days => $1)",

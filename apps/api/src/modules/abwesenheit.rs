@@ -122,6 +122,13 @@ async fn setzen(
         Some(alt) if vorher.aktiv && von <= jetzt => alt,
         _ => von,
     };
+    // Eine laufende Abwesenheit, ersetzt durch eine spätere: Die laufende
+    // endet jetzt – mit ihrer Zusammenfassung. Sonst blieben ihr Gesammeltes
+    // und die „schon beantwortet“-Liste liegen, würden zwischendurch noch
+    // nachgereicht und am Ende der neuen mitgezählt.
+    if vorher.aktiv && von > jetzt {
+        abwesenheit::beenden(&state, &[user.id()]).await?;
+    }
     sqlx::query(
         "update users set abwesend_von = $2, abwesend_bis = $3, abwesend_text = $4,
                 abwesend_antwort = $5, abwesend_gesammelt = $6, abwesend_takt_stunden = $7,

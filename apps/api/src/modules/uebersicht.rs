@@ -563,12 +563,13 @@ async fn http_erreichbar(url: &str) -> bool {
 }
 
 /// `turn:turn.example.de:3478?transport=udp` → `turn.example.de:3478`.
+/// Ohne Port gilt der Standard (RFC 7065): 3478, bei `turns:` (TLS) 5349.
 fn turn_ziel(urls: &[String]) -> Option<String> {
-    let url = urls.first()?;
-    let rest = url
-        .trim()
-        .trim_start_matches("turns:")
-        .trim_start_matches("turn:");
+    let url = urls.first()?.trim();
+    let (rest, standard) = match url.strip_prefix("turns:") {
+        Some(rest) => (rest, 5349),
+        None => (url.trim_start_matches("turn:"), 3478),
+    };
     let wirt = rest.split('?').next()?.trim();
     if wirt.is_empty() {
         return None;
@@ -576,7 +577,7 @@ fn turn_ziel(urls: &[String]) -> Option<String> {
     Some(if wirt.contains(':') && !wirt.ends_with(']') {
         wirt.to_string()
     } else {
-        format!("{wirt}:3478")
+        format!("{wirt}:{standard}")
     })
 }
 
@@ -632,6 +633,14 @@ mod tests {
         );
         assert_eq!(
             turn_ziel(&["turns:t.example.de".into()]).as_deref(),
+            Some("t.example.de:5349")
+        );
+        assert_eq!(
+            turn_ziel(&["turns:t.example.de:443?transport=tcp".into()]).as_deref(),
+            Some("t.example.de:443")
+        );
+        assert_eq!(
+            turn_ziel(&["turn:t.example.de".into()]).as_deref(),
             Some("t.example.de:3478")
         );
         assert_eq!(turn_ziel(&[]), None);

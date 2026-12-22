@@ -342,7 +342,11 @@ pub async fn mitteilen(
         "select u.id, u.settings, cm.muted_until
            from users u
            left join conversation_members cm on cm.user_id = u.id and cm.conversation_id = $2
-          where u.id = any($1)",
+          where u.id = any($1)
+            -- Mit Chat nur, wer heute noch drin ist: Wer ihn verlassen hat,
+            -- sieht die Aufgabe nicht mehr (Moduldoku) – also auch nicht
+            -- ihren Titel in einer Erinnerung.
+            and ($2::uuid is null or cm.user_id is not null)",
     )
     .bind(personen)
     .bind(chat)

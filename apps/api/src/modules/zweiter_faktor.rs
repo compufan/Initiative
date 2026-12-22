@@ -480,8 +480,13 @@ async fn anmelden(
         .execute(&state.pool)
         .await?;
     state.drossel.zuruecksetzen(&format!("2fa:konto:{user_id}"));
+    // Der Ersatzcode ist hier schon verbraucht: Scheitert nur das Einreihen
+    // der Hinweis-Mail, soll die Anmeldung nicht auch noch scheitern – sonst
+    // kostet ein Datenbank-Schluckauf einen der zehn Codes.
     if ergebnis == Geprueft::Ersatzcode {
-        mail(&state, user_id, "zweiter_faktor_ersatzcode").await?;
+        if let Err(fehler) = mail(&state, user_id, "zweiter_faktor_ersatzcode").await {
+            tracing::warn!(%fehler, %user_id, "Hinweis-Mail zum Ersatzcode nicht eingereiht");
+        }
     }
 
     let user = sqlx::query_as::<_, UserRow>("select * from users where id = $1")

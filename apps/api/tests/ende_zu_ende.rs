@@ -588,6 +588,24 @@ async fn bearbeiten_und_mitteilung() {
         verlauf.to_string().contains("R2VoZWltZXNfQ2lwaGVy"),
         "{verlauf}"
     );
+    // Über den Klartext-Weg bekommt die verschlüsselte Nachricht keinen
+    // Text: Er stünde sonst neben dem Geheimtext beim Server.
+    let (status, body) = p
+        .call(
+            "PATCH",
+            &format!("/messages/{id}"),
+            &a.token,
+            Some(json!({"body": "Klartext daneben"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let gespeichert: Option<String> =
+        sqlx::query_scalar("select body from messages where id = $1::uuid")
+            .bind(id)
+            .fetch_one(&p.state.pool)
+            .await
+            .unwrap();
+    assert_eq!(gespeichert, None);
 
     // Die Mitteilung trägt den Geheimtext, nie Klartext.
     let vorschau = initiative_api::services::verschluesselung::push_vorschau(

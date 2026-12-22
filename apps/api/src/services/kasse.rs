@@ -842,7 +842,8 @@ struct PushZiel {
 }
 
 /// Eine Mitteilung je Person – mit ihren Einstellungen (Push aus, ohne
-/// Vorschau) und der Stummschaltung des Chats.
+/// Vorschau) und der Stummschaltung des Chats. Nur an heutige Mitglieder:
+/// Wer den Chat verlassen hat, erfährt nichts mehr über seine Kasse.
 pub async fn mitteilen(
     state: &AppState,
     chat: Uuid,
@@ -857,7 +858,7 @@ pub async fn mitteilen(
     let Ok(zeilen) = sqlx::query_as::<_, PushZiel>(
         "select u.id, u.settings, cm.muted_until
            from users u
-           left join conversation_members cm on cm.user_id = u.id and cm.conversation_id = $2
+           join conversation_members cm on cm.user_id = u.id and cm.conversation_id = $2
           where u.id = any($1)",
     )
     .bind(&ids)
@@ -1225,23 +1226,33 @@ async fn erinnern(
             ),
         ));
         if mail {
+            // Die Erinnerungen sind schon beansprucht (oben): Scheitert die
+            // Mail an EINE Person, dürfen die übrigen Mails und alle
+            // Mitteilungen nicht mit ausfallen – sie kämen nie wieder.
             let zeilen = offene_zeilen(&daten, k);
-            let mut tx = state.pool.begin().await?;
-            crate::mail::arten::an_konto(
-                &mut tx,
-                &state.config.mail,
-                *person,
-                "beitrag_offen",
-                json!({
-                    "chat": titel,
-                    "summe": format_summen(&summen),
-                    "zeilen": zeilen,
-                    "pfad": pfad(chat),
-                }),
-                Some("beitraege"),
-            )
-            .await?;
-            tx.commit().await?;
+            let ergebnis: AppResult<()> = async {
+                let mut tx = state.pool.begin().await?;
+                crate::mail::arten::an_konto(
+                    &mut tx,
+                    &state.config.mail,
+                    *person,
+                    "beitrag_offen",
+                    json!({
+                        "chat": titel,
+                        "summe": format_summen(&summen),
+                        "zeilen": zeilen,
+                        "pfad": pfad(chat),
+                    }),
+                    Some("beitraege"),
+                )
+                .await?;
+                tx.commit().await?;
+                Ok(())
+            }
+            .await;
+            if let Err(fehler) = ergebnis {
+                tracing::warn!(%fehler, %chat, %person, "Kasse: Erinnerungsmail gescheitert");
+            }
         }
     }
     mitteilen(

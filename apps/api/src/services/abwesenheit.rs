@@ -374,6 +374,10 @@ async fn nachreichen(state: &AppState) -> AppResult<usize> {
            select s.user_id, s.conversation_id, s.offen
              from abwesenheit_sammlung s
              join users u on u.id = s.user_id
+             -- Wer den Chat inzwischen verlassen hat, erfährt nichts mehr
+             -- über ihn (Titel, Zahl neuer Nachrichten).
+             join conversation_members cm
+               on cm.user_id = s.user_id and cm.conversation_id = s.conversation_id
             where s.offen > 0
               and s.letzter_push_at <= now() - make_interval(hours => u.abwesend_takt_stunden)
               for update of s skip locked)

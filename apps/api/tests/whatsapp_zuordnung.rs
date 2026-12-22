@@ -206,6 +206,18 @@ fn png_pixel() -> Vec<u8> {
 }
 
 impl Probe {
+    async fn freigeben_fuer(&self, token: &str, sammlung: &str, person: &str) {
+        let (status, antwort) = self
+            .call(
+                "POST",
+                &format!("/api/v1/collections/{sammlung}/grants"),
+                Some(token),
+                Some(json!({ "userId": person, "level": "view" })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{antwort}");
+    }
+
     async fn eigene_sammlung(&self, token: &str) -> String {
         let (status, liste) = self
             .call("GET", "/api/v1/collections", Some(token), None)
@@ -765,4 +777,183 @@ async fn einsortieren_zuordnen_ablehnen_und_besitz() {
         .expect("Text bleibt");
     assert!(m["attachments"].as_array().unwrap().is_empty());
     let _ = anna_id;
+}
+
+/// Wer NACH einem Import dazukam oder seinen Verlauf geleert hat, bekommt den
+/// alten Verlauf nicht über das nächste Paket geöffnet – auch wenn der Chat
+/// sonst keine eigene Nachricht hat.
+#[tokio::test(flavor = "multi_thread")]
+async fn spaeterer_import_oeffnet_nichts_vor_der_grenze() {
+    let Some(probe) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let n = kurz();
+    let (anna, _anna_id) = probe.konto(&format!("ganna{n}")).await;
+    let (bodo, bodo_id) = probe.konto(&format!("gbodo{n}")).await;
+    let (cleo, cleo_id) = probe.konto(&format!("gcleo{n}")).await;
+    let (status, chat) = probe
+        .call(
+            "POST",
+            "/api/v1/conversations",
+            Some(&anna),
+            Some(json!({ "type": "group", "title": "Nur Import", "memberIds": [bodo_id] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{chat}");
+    let chat = chat["id"].as_str().unwrap().to_string();
+    pause().await;
+
+    let (status, ergebnis) = probe
+        .importieren(&anna, &chat, json!({ "importId": Uuid::now_v7(), "nachrichten": [
+            { "index": 0, "zeit": "2024-03-12T17:44:00Z", "name": "Max", "text": "Erster Import" }
+        ]}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ergebnis}");
+    assert!(probe
+        .verlauf(&bodo, &chat)
+        .await
+        .iter()
+        .any(|m| m["body"] == "Erster Import"));
+    pause().await;
+
+    // Cleo kommt danach dazu; Bodo leert seinen Verlauf.
+    let (status, _) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/conversations/{chat}/members"),
+            Some(&anna),
+            Some(json!({ "memberIds": [cleo_id] })),
+        )
+        .await;
+    assert!(status.is_success());
+    let (status, _) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/conversations/{chat}/leeren"),
+            Some(&bodo),
+            None,
+        )
+        .await;
+    assert!(status.is_success());
+    pause().await;
+
+    let (status, ergebnis) = probe
+        .importieren(&anna, &chat, json!({ "importId": Uuid::now_v7(), "nachrichten": [
+            { "index": 0, "zeit": "2023-01-01T10:00:00Z", "name": "Max", "text": "Zweiter Import" }
+        ]}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ergebnis}");
+
+    for (wer, token) in [("Cleo", &cleo), ("Bodo", &bodo)] {
+        let texte: Vec<Value> = probe
+            .verlauf(token, &chat)
+            .await
+            .iter()
+            .map(|m| m["body"].clone())
+            .collect();
+        assert!(
+            !texte.contains(&json!("Erster Import")) && !texte.contains(&json!("Zweiter Import")),
+            "{wer} sieht nichts von vor der eigenen Grenze: {texte:?}"
+        );
+    }
+    // Wer von Anfang an dabei ist, sieht beide Importe.
+    let bei_anna = probe.verlauf(&anna, &chat).await;
+    assert!(bei_anna.iter().any(|m| m["body"] == "Erster Import"));
+    assert!(bei_anna.iter().any(|m| m["body"] == "Zweiter Import"));
+}
+
+/// Wechselt der Besitz (umzuordnen), bleibt keine Freigabe der bisherigen
+/// Besitzerin zurück: Wer ihre Sammlung schon sah, behält die Datei; wer sie
+/// später bekommt, nicht. Ihr Profilbild daraus verschwindet.
+#[tokio::test(flavor = "multi_thread")]
+async fn besitzwechsel_laesst_keine_alte_freigabe_zurueck() {
+    let Some(probe) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let n = kurz();
+    let (anna, _anna_id) = probe.konto(&format!("hanna{n}")).await;
+    let (bodo, bodo_id) = probe.konto(&format!("hbodo{n}")).await;
+    let (_cleo, cleo_id) = probe.konto(&format!("hcleo{n}")).await;
+    let (dora, dora_id) = probe.konto(&format!("hdora{n}")).await;
+    let (fritz, fritz_id) = probe.konto(&format!("hfritz{n}")).await;
+    let (status, chat) = probe
+        .call(
+            "POST",
+            "/api/v1/conversations",
+            Some(&anna),
+            Some(json!({ "type": "group", "title": "Verein",
+                         "memberIds": [bodo_id, cleo_id] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{chat}");
+    let chat = chat["id"].as_str().unwrap().to_string();
+    let import_id = Uuid::now_v7().to_string();
+    let bild = probe.hochladen(&anna).await;
+    let (status, ergebnis) = probe
+        .importieren(
+            &anna,
+            &chat,
+            json!({ "importId": import_id, "nachrichten": [
+                { "index": 0, "zeit": "2024-03-12T17:44:00Z", "userId": bodo_id, "name": "WA",
+                  "text": "Foto", "anhangId": bild }
+            ]}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ergebnis}");
+    let bodo_uuid = Uuid::parse_str(&bodo_id).unwrap();
+    assert_eq!(probe.besitz(&bild).await.0, Some(bodo_uuid));
+
+    // Bodo (jetzt Besitzer) legt das Bild in seine Sammlung für Dora und
+    // nimmt es als Profilbild.
+    let (status, s) = probe
+        .call(
+            "POST",
+            "/api/v1/collections",
+            Some(&bodo),
+            Some(json!({ "name": "Bodos Ordner" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{s}");
+    let s = s["id"].as_str().unwrap().to_string();
+    let (status, antwort) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/collections/{s}/items"),
+            Some(&bodo),
+            Some(json!({ "attachmentId": bild })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{antwort}");
+    probe.freigeben_fuer(&bodo, &s, &dora_id).await;
+    assert!(probe.sieht(&dora, &bild).await);
+    let (status, antwort) = probe
+        .call(
+            "PATCH",
+            "/api/v1/users/me",
+            Some(&bodo),
+            Some(json!({ "avatarAttachmentId": bild })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{antwort}");
+
+    // Anna ordnet „WA“ Cleo zu.
+    let (status, _) = probe
+        .zuordnen(&anna, &chat, &import_id, "WA", Some(&cleo_id))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(probe.sieht(&dora, &bild).await, "Dora behält, was sie sah");
+    probe.freigeben_fuer(&bodo, &s, &fritz_id).await;
+    assert!(
+        !probe.sieht(&fritz, &bild).await,
+        "wer Bodos Sammlung jetzt bekommt, sieht Cleos Datei nicht"
+    );
+    let avatar: Option<Uuid> =
+        sqlx::query_scalar("select avatar_attachment_id from users where id = $1")
+            .bind(bodo_uuid)
+            .fetch_one(&probe.pool)
+            .await
+            .unwrap();
+    assert_eq!(avatar, None, "Bodos Profilbild war Cleos Datei");
 }

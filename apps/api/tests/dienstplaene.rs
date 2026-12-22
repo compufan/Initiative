@@ -712,3 +712,50 @@ async fn gleichzeitiges_annehmen_nur_einer_gewinnt() {
     assert_eq!(plan["dienste"][0]["personen"].as_array().unwrap().len(), 1);
     assert_ne!(plan["dienste"][0]["personen"][0], json!(a.id));
 }
+
+/// Wer den Chat verlässt, fällt aus der Verteilung – sonst bekäme er weiter
+/// Dienste, die niemand übernimmt (Review: Austritt).
+#[tokio::test(flavor = "multi_thread")]
+async fn wer_den_chat_verlaesst_bekommt_keine_dienste_mehr() {
+    let Some(p) = aufbauen().await else { return };
+    let n = kurz();
+    let a = p.konto(&format!("la{n}")).await;
+    let b = p.konto(&format!("lb{n}")).await;
+    let c = p.konto(&format!("lc{n}")).await;
+    let chat = p.gruppe(&a, &[&b, &c]).await;
+    let plan = p
+        .plan(
+            &a,
+            json!({ "conversationId": chat, "name": "Spüldienst", "personen": [a.id, b.id, c.id],
+                    "rhythmus": { "art": "taeglich" }, "startDatum": datum(1) }),
+        )
+        .await;
+    assert!(wer(&plan).contains(&c.id.to_string()), "{plan}");
+    let id = plan["id"].as_str().unwrap();
+    let (status, body) = p
+        .call(
+            "DELETE",
+            &format!("/conversations/{chat}/members/{}", c.id),
+            &c.token,
+            None,
+        )
+        .await;
+    assert!(status.is_success(), "{status} {body}");
+    dienstplaene::planen_einzeln(&p.state.pool, id.parse().unwrap(), Utc::now())
+        .await
+        .unwrap();
+    let (_, plan) = p
+        .call("GET", &format!("/dienstplaene/{id}"), &a.token, None)
+        .await;
+    let c_ = c.id.to_string();
+    assert!(wer(&plan).iter().all(|w| !w.contains(&c_)), "{plan}");
+    assert!(
+        plan["personen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|x| x["userId"] != json!(c.id)),
+        "{plan}"
+    );
+    assert_eq!(plan["dienste"].as_array().unwrap().len(), 8, "{plan}");
+}

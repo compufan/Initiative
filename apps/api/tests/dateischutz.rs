@@ -986,3 +986,103 @@ async fn abgeleitete_sammlungen_blaettern_ohne_grenze_und_zaehlen_genau() {
     assert_eq!(probe.zahl(&anna, &s).await, 7);
     assert_eq!(probe.alle_eintraege(&anna, &s, 4).await.len(), 7);
 }
+
+/// Eine weitergegebene Fassung (Verweis) gehört weiter der Besitzerin: Als
+/// Profil- oder Gruppenbild öffnete sie die Datei sonst für alle – an
+/// Modus „nur ich“, Sperre und Weitergabe-Sperre vorbei.
+#[tokio::test(flavor = "multi_thread")]
+async fn verweis_taugt_nicht_als_profil_oder_gruppenbild() {
+    let Some(probe) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL fehlt – übersprungen");
+        return;
+    };
+    let n = kurz();
+    let (anna, _anna_id) = probe.konto(&format!("vanna{n}")).await;
+    let (bodo, bodo_id) = probe.konto(&format!("vbodo{n}")).await;
+    let (_dora, dora_id) = probe.konto(&format!("vdora{n}")).await;
+    let g = probe.chat(&anna, "Anna und Bodo", &[&bodo_id]).await;
+    let foto = probe.hochladen(&anna, &format!("v{n}.png")).await;
+    probe.senden(&anna, &g, &foto).await;
+    let h = probe.chat(&bodo, "Bodo und Dora", &[&dora_id]).await;
+    let (status, geteilt) = probe.teilen(&bodo, &h, &foto).await;
+    assert_eq!(status, StatusCode::OK, "{geteilt}");
+    let verweis = geteilt["attachments"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_ne!(verweis, foto);
+
+    let (status, _) = probe
+        .call(
+            "PATCH",
+            "/api/v1/users/me",
+            Some(&bodo),
+            Some(json!({ "avatarAttachmentId": verweis })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "fremde Datei als Profilbild");
+    let (status, _) = probe
+        .call(
+            "PATCH",
+            &format!("/api/v1/conversations/{h}"),
+            Some(&bodo),
+            Some(json!({ "avatarAttachmentId": verweis })),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "fremde Datei als Gruppenbild"
+    );
+    // Das eigene geht weiter.
+    let eigenes = probe.hochladen(&bodo, &format!("b{n}.png")).await;
+    let (status, antwort) = probe
+        .call(
+            "PATCH",
+            "/api/v1/users/me",
+            Some(&bodo),
+            Some(json!({ "avatarAttachmentId": eigenes })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{antwort}");
+}
+
+/// Zurückziehen gilt für EINEN Chat: Liegt das Original (das zugleich die
+/// Fassung in diesem Chat ist) in einer Sammlung, bleibt es dort – Liste und
+/// Zahl wie der Zugriff selbst.
+#[tokio::test(flavor = "multi_thread")]
+async fn im_chat_zurueckziehen_laesst_die_sammlung_stehen() {
+    let Some(probe) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL fehlt – übersprungen");
+        return;
+    };
+    let n = kurz();
+    let (anna, _anna_id) = probe.konto(&format!("sanna{n}")).await;
+    let (_bodo, bodo_id) = probe.konto(&format!("sbodo{n}")).await;
+    let (dora, dora_id) = probe.konto(&format!("sdora{n}")).await;
+    let g = probe.chat(&anna, "Anna und Bodo", &[&bodo_id]).await;
+    let foto = probe.hochladen(&anna, &format!("s{n}.png")).await;
+    probe.senden(&anna, &g, &foto).await;
+    let s = probe.sammlung(&anna, "Für Dora").await;
+    assert_eq!(probe.ablegen(&anna, &s, &foto).await.0, StatusCode::CREATED);
+    probe.freigeben_fuer(&anna, &s, &dora_id).await;
+
+    let (status, _) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/media/{foto}/entziehen"),
+            Some(&anna),
+            Some(json!({ "art": "chat", "bezug": g })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        probe.status(&dora, &format!("/api/v1/media/{foto}")).await,
+        StatusCode::OK,
+        "über die Sammlung weiter offen"
+    );
+    let eintraege = probe.alle_eintraege(&dora, &s, 50).await;
+    assert_eq!(eintraege.len(), 1, "Eintrag bleibt in der Liste");
+    assert_ne!(eintraege[0]["attachment"]["freigabeFehlt"], true);
+    assert_eq!(probe.zahl(&dora, &s).await, 1);
+}

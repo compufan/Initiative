@@ -927,10 +927,21 @@ async fn zahlung_entfernen(
             "Löschen dürfen nur Kassenwarte und Admins – oder du deine eigene Meldung",
         ));
     }
-    sqlx::query("delete from beitrag_zahlungen where id = $1")
-        .bind(id)
-        .execute(&state.pool)
-        .await?;
+    // Bedingt: Bestätigt ein Kassenwart die Meldung, während ihr Mitglied sie
+    // löscht, darf das Löschen keine bestätigte Zahlung (samt Kassenbuch)
+    // mitnehmen.
+    let weg =
+        sqlx::query("delete from beitrag_zahlungen where id = $1 and ($2 or status = 'gemeldet')")
+            .bind(id)
+            .bind(z.verwalten)
+            .execute(&state.pool)
+            .await?
+            .rows_affected();
+    if weg == 0 {
+        return Err(AppError::conflict(
+            "Die Meldung ist inzwischen bestätigt, abgelehnt oder gelöscht",
+        ));
+    }
     kasse::geaendert(&state, chat).await;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1348,7 +1359,12 @@ async fn export(
     let z = kasse::zugang(&mut conn, chat, user.id()).await?;
     let heute = kasse::heute(&mut conn).await?;
     let mut csv = String::from("\u{feff}");
-    let was = q.was.unwrap_or_else(|| "konten".into());
+    // Nur die zwei bekannten Werte: `was` steht im Dateinamen des Kopfes.
+    let was = if q.was.as_deref() == Some("kassenbuch") {
+        "kassenbuch"
+    } else {
+        "konten"
+    };
     if was == "kassenbuch" {
         drop(conn);
         if !z.sieht_kassenbuch {

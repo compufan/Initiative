@@ -105,25 +105,31 @@ async fn darf_im_chat_schreiben(
     Ok(!(einstellungen.nur_admins_senden && rolle == "member"))
 }
 
-pub async fn zugang(pool: &PgPool, dok: &DokumentRow, person: Uuid) -> AppResult<Zugang> {
-    let angelegt = dok.created_by == Some(person);
+/// Was am Ort des Dokuments (Chat oder Sammlung) gilt – unabhängig davon,
+/// welches Dokument dort liegt. Daraus und aus Sperre/Urheberschaft wird der
+/// [`Zugang`] (siehe [`ZugangJeOrt`] für Listen).
+#[derive(Debug, Clone, Copy)]
+enum Basis {
+    Keiner,
+    Chat { admin: bool, schreiben: bool },
+    Sammlung(Level),
+}
+
+async fn basis(pool: &PgPool, dok: &DokumentRow, person: Uuid) -> AppResult<Basis> {
     if let Some(chat) = dok.conversation_id {
         let Some(mitglied) =
             crate::services::conversations::get_membership(pool, chat, person).await?
         else {
-            return Ok(Zugang::default());
+            return Ok(Basis::Keiner);
         };
-        let admin = mitglied.role != "member";
-        let schreiben =
-            !dok.gesperrt && darf_im_chat_schreiben(pool, chat, person, &mitglied.role).await?;
-        return Ok(Zugang {
-            sehen: true,
+        let schreiben = darf_im_chat_schreiben(pool, chat, person, &mitglied.role).await?;
+        return Ok(Basis::Chat {
+            admin: mitglied.role != "member",
             schreiben,
-            verwalten: angelegt || admin,
         });
     }
     let Some(sammlung) = dok.collection_id else {
-        return Ok(Zugang::default());
+        return Ok(Basis::Keiner);
     };
     let lebt: bool = sqlx::query_scalar(
         "select exists (select 1 from collections where id = $1 and deleted_at is null)",
@@ -132,14 +138,58 @@ pub async fn zugang(pool: &PgPool, dok: &DokumentRow, person: Uuid) -> AppResult
     .fetch_one(pool)
     .await?;
     if !lebt {
-        return Ok(Zugang::default());
+        return Ok(Basis::Keiner);
     }
-    let stufe = collection_level(pool, sammlung, person).await?;
-    Ok(Zugang {
-        sehen: stufe.allows(Level::View),
-        schreiben: !dok.gesperrt && stufe.allows(Level::Edit),
-        verwalten: stufe.allows(Level::View) && (angelegt || stufe.allows(Level::Own)),
-    })
+    Ok(Basis::Sammlung(
+        collection_level(pool, sammlung, person).await?,
+    ))
+}
+
+fn aus_basis(dok: &DokumentRow, person: Uuid, basis: Basis) -> Zugang {
+    let angelegt = dok.created_by == Some(person);
+    match basis {
+        Basis::Keiner => Zugang::default(),
+        Basis::Chat { admin, schreiben } => Zugang {
+            sehen: true,
+            schreiben: !dok.gesperrt && schreiben,
+            verwalten: angelegt || admin,
+        },
+        Basis::Sammlung(stufe) => Zugang {
+            sehen: stufe.allows(Level::View),
+            schreiben: !dok.gesperrt && stufe.allows(Level::Edit),
+            verwalten: stufe.allows(Level::View) && (angelegt || stufe.allows(Level::Own)),
+        },
+    }
+}
+
+pub async fn zugang(pool: &PgPool, dok: &DokumentRow, person: Uuid) -> AppResult<Zugang> {
+    Ok(aus_basis(dok, person, basis(pool, dok, person).await?))
+}
+
+/// [`zugang`] für viele Dokumente: Was am Ort gilt, wird je Chat und
+/// Sammlung nur EINMAL gefragt – eine Liste mit 500 Dokumenten kostete sonst
+/// gut tausend Abfragen.
+#[derive(Debug, Default)]
+pub struct ZugangJeOrt(std::collections::HashMap<(Option<Uuid>, Option<Uuid>), Basis>);
+
+impl ZugangJeOrt {
+    pub async fn zugang(
+        &mut self,
+        pool: &PgPool,
+        dok: &DokumentRow,
+        person: Uuid,
+    ) -> AppResult<Zugang> {
+        let ort = (dok.conversation_id, dok.collection_id);
+        let basis = match self.0.get(&ort) {
+            Some(basis) => *basis,
+            None => {
+                let basis = basis(pool, dok, person).await?;
+                self.0.insert(ort, basis);
+                basis
+            }
+        };
+        Ok(aus_basis(dok, person, basis))
+    }
 }
 
 /// Das Dokument samt Zugang; 404, wenn diese Person es nicht sehen darf

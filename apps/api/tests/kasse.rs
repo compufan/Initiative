@@ -405,6 +405,29 @@ async fn rechte_und_sichtbarkeit() {
     .unwrap();
     assert_eq!(text.lines().count(), 2, "{text}");
     assert!(text.contains(&format!("kb{n}")));
+
+    // Ein unbekanntes `was` landet nicht im Dateinamen des Kopfes.
+    let request = Request::builder()
+        .uri(format!(
+            "/api/v1/kasse/{chat}/export?was=x%22%3B%20filename%3Dboese.html"
+        ))
+        .header("authorization", format!("Bearer {}", b.token))
+        .body(Body::empty())
+        .unwrap();
+    let antwort = p.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(antwort.status(), StatusCode::OK);
+    let kopf = antwort
+        .headers()
+        .get("content-disposition")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        kopf.starts_with("attachment; filename=\"kasse-konten-"),
+        "{kopf}"
+    );
+    assert!(!kopf.contains("boese"), "{kopf}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

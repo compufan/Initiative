@@ -363,6 +363,48 @@ async fn fremde_sehen_nichts_und_verbinden_nicht() {
         .await;
     assert_eq!(l["items"][0]["id"], id.as_str());
 
+    // Die Liste rechnet den Zugang je Chat nur einmal – Sperre und
+    // Urheberschaft gelten trotzdem je Dokument.
+    let zweites = probe.dokument(&anna, &chat).await;
+    let (status, _) = probe
+        .call(
+            "PATCH",
+            &format!("/dokumente/{zweites}"),
+            &anna.token,
+            Some(json!({ "gesperrt": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, l) = probe
+        .call(
+            "GET",
+            &format!("/dokumente?conversationId={chat}"),
+            &ben.token,
+            None,
+        )
+        .await;
+    let items = l["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    for d in items {
+        let gesperrt = d["id"] == zweites.as_str();
+        assert_eq!(d["gesperrt"], gesperrt);
+        assert_eq!(d["darfSchreiben"], !gesperrt, "{d}");
+        assert_eq!(d["darfVerwalten"], false);
+    }
+    let (_, l) = probe
+        .call(
+            "GET",
+            &format!("/dokumente?conversationId={chat}"),
+            &anna.token,
+            None,
+        )
+        .await;
+    assert!(l["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|d| d["darfVerwalten"] == true));
+
     // Leitung: Fremde fliegen mit 4403 raus, ohne ein Byte Inhalt.
     let mut ws = Ws::verbinden(probe.adresse, &pfad(&id, &fremd.token)).await;
     assert_eq!(ws.schlusscode().await, 4403);

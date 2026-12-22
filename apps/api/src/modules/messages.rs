@@ -888,6 +888,15 @@ async fn edit(
             "Gelöschte Nachrichten können nicht bearbeitet werden",
         ));
     }
+    // Eine verschlüsselte Nachricht bekommt hier keinen Klartext: Der stünde
+    // neben dem Geheimtext beim Server, in Suche, Mitteilung und Verlauf.
+    // Sie wird verschlüsselt bearbeitet (`PUT /messages/{id}/e2e`).
+    if row.metadata.get("e2e").is_some() {
+        return Err(crate::services::verschluesselung::konflikt(
+            "e2e_an",
+            "Verschlüsselte Nachrichten lassen sich nur verschlüsselt bearbeiten",
+        ));
+    }
     let ist_text = row.r#type == "text";
     if !BEARBEITBAR.contains(&row.r#type.as_str())
         || crate::services::messages::ist_einmal(&row.metadata)
