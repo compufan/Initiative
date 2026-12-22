@@ -27,6 +27,7 @@ import {
   dateiVerschluesseln,
   unb64,
 } from './krypto.js';
+import { e2eAnzeigbar } from './pushOeffnen.js';
 import { geheimAblegen, geheimLesen } from './schluesselbund.js';
 
 /** Was im Geheimtext je Datei steht. */
@@ -117,6 +118,28 @@ export function e2eAdresse(datei: E2eDatei, quelle: string): string {
 }
 
 /**
+ * Blob-Adressen je Datei: Dieselbe Datei kommt mit jeder Antwort wieder
+ * (Listen, Echtzeit). Ohne Merken entstünde jedes Mal eine neue Adresse und
+ * das entschlüsselte Bild bliebe für die Sitzung im Speicher liegen.
+ */
+const blobAdressen = new Map<string, string>();
+
+function blobAdresse(datei: E2eDatei, klar: Blob): string {
+  const k = `${datei.id}|${datei.k}`;
+  const da = blobAdressen.get(k);
+  if (da) return da;
+  const url = URL.createObjectURL(klar);
+  blobAdressen.set(k, url);
+  return url;
+}
+
+/** Abmelden: alle Blob-Adressen freigeben. */
+export function blobAdressenFreigeben(): void {
+  for (const url of blobAdressen.values()) URL.revokeObjectURL(url);
+  blobAdressen.clear();
+}
+
+/**
  * Einen Anhang nach dem Entschlüsseln zurückverwandeln: echte Angaben,
  * Adresse über den Service Worker, Schlüssel in den Schlüsselbund.
  */
@@ -146,17 +169,25 @@ export async function anhangOeffnen(anhang: AttachmentDto, datei: E2eDatei): Pro
   const ohneSw =
     fremd || (typeof navigator !== 'undefined' && !navigator.serviceWorker?.controller);
   if (ohneSw && datei.kind === 'image' && datei.size < 20 * 1024 * 1024) {
+    const schon = blobAdressen.get(`${datei.id}|${datei.k}`);
+    if (schon) {
+      anhang.url = schon;
+      return;
+    }
     // Zweiter Versuch am Cache vorbei: Wurde die Datei erst nachträglich
     // verschlüsselt, kann unter derselben Adresse noch der Klartext liegen.
     for (const cache of ['default', 'reload'] as const) {
       try {
         const antwort = await fetch(quelle, { credentials: 'include', cache });
+        // Eine `blob:`-Adresse gehört zum Ursprung der App: Ein Typ außerhalb
+        // der Positivliste (SVG, HTML – vom Absender gewählt) würde beim
+        // Öffnen in einem eigenen Tab als Dokument mit Skript laufen.
         const klar = await dateiEntschluesseln(
           await dateischluessel(unb64(datei.k)),
           await antwort.blob(),
-          datei.mime,
+          e2eAnzeigbar(datei.mime) ? datei.mime : 'application/octet-stream',
         );
-        anhang.url = URL.createObjectURL(klar);
+        anhang.url = blobAdresse(datei, klar);
         return;
       } catch {
         /* noch einmal, dann über den Service Worker */

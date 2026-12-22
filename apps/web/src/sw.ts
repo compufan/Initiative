@@ -10,7 +10,7 @@ import {
   type VorratEintrag,
 } from './lib/medienVorrat.js';
 import { anhangAusPfad, medienPruefer } from './lib/medienPruefung.js';
-import { e2eMedienOeffnen, pushText } from './lib/e2e/pushOeffnen.js';
+import { e2eKopfzeilen, e2eMedienOeffnen, pushText } from './lib/e2e/pushOeffnen.js';
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: { url: string; revision: string | null }[];
@@ -316,9 +316,14 @@ async function e2eMedienAusliefern(request: Request, url: URL): Promise<Response
     if (frisch?.ok) klar = await e2eMedienOeffnen(id, await frisch.blob(), typ).catch(() => null);
   }
   if (!klar) return new Response('Schlüssel fehlt', { status: 403 });
-  return new Response(klar, {
-    headers: { 'content-type': typ, 'content-length': String(klar.size) },
-  });
+  // Der Typ kommt vom Absender (Geheimtext) – nie ungeschützt im Ursprung der App.
+  let koepfe: Headers;
+  try {
+    koepfe = e2eKopfzeilen(typ, klar.size);
+  } catch {
+    koepfe = e2eKopfzeilen('application/octet-stream', klar.size);
+  }
+  return new Response(klar, { headers: koepfe });
 }
 
 async function medienAusliefern(

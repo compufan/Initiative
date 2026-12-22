@@ -97,6 +97,53 @@ export async function pushText(body: string, conversationId: string | undefined)
   }
 }
 
+/**
+ * Darf eine entschlüsselte Datei dieses Typs im Ursprung der App dargestellt
+ * werden? Dieselbe Positivliste wie beim Server (`darf_angezeigt_werden` in
+ * `modules/media.rs`): Der Typ steht im Geheimtext und kommt damit vom
+ * Absender – ein `text/html` oder `image/svg+xml` liefe sonst als Dokument
+ * mit Skript unter der Adresse der App (`/e2e-medien/…`, `blob:`).
+ */
+export function e2eAnzeigbar(typ: string): boolean {
+  const basis = (typ.split(';')[0] ?? '').trim().toLowerCase();
+  return (
+    [
+      'image/jpeg',
+      'image/pjpeg',
+      'image/png',
+      'image/webp',
+      'image/gif',
+      'image/avif',
+      'image/heic',
+      'image/heif',
+      'application/pdf',
+    ].includes(basis) ||
+    basis.startsWith('video/') ||
+    basis.startsWith('audio/')
+  );
+}
+
+/**
+ * Kopfzeilen für eine entschlüsselte Datei aus dem Service Worker – wie der
+ * Server sie für Klartext setzt: `nosniff`, die `sandbox`-CSP (außer PDF) und
+ * „herunterladen statt darstellen“ für alles außerhalb der Positivliste.
+ */
+export function e2eKopfzeilen(typ: string, groesse: number): Headers {
+  const koepfe = new Headers({
+    'content-type': typ,
+    'content-length': String(groesse),
+    'x-content-type-options': 'nosniff',
+  });
+  if (!typ.toLowerCase().startsWith('application/pdf')) {
+    koepfe.set(
+      'content-security-policy',
+      "default-src 'none'; sandbox; base-uri 'none'; form-action 'none'",
+    );
+  }
+  if (!e2eAnzeigbar(typ)) koepfe.set('content-disposition', 'attachment');
+  return koepfe;
+}
+
 /** Im Service Worker: Geheimtext einer Datei → Datei. `null` ohne Schlüssel. */
 export async function e2eMedienOeffnen(
   id: string,
