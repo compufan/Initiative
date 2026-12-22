@@ -133,6 +133,27 @@ async function medienHolen(video: boolean, vorne = true): Promise<MediaStream> {
   });
 }
 
+/** Läuft dieser Anruf noch (nicht aufgelegt, nicht von einem neuen abgelöst)? */
+function nochAktuell(anrufId: string): boolean {
+  const jetzt = zustand();
+  return jetzt.anrufId === anrufId && istBelegt(jetzt);
+}
+
+/**
+ * Eine Verbindung, deren Anruf inzwischen vorbei ist, schliessen – sie darf
+ * weder als `verbindung` stehen bleiben noch noch etwas senden.
+ */
+function verwerfen(pc: RTCPeerConnection): void {
+  try {
+    pc.close();
+  } catch {
+    /* schon zu */
+  }
+  if (verbindung === pc) verbindung = null;
+}
+
+class AnrufVorbei extends Error {}
+
 async function verbindungBauen(anrufId: string): Promise<RTCPeerConnection> {
   let iceServers: RTCIceServer[] = [];
   try {
@@ -140,6 +161,9 @@ async function verbindungBauen(anrufId: string): Promise<RTCPeerConnection> {
   } catch {
     // Ohne ICE-Server geht es noch im selben Netz.
   }
+  // Während der ICE-Abfrage aufgelegt: keine Verbindung mehr bauen – sie
+  // bliebe sonst hinter dem abgebauten Anruf als `verbindung` hängen.
+  if (!nochAktuell(anrufId)) throw new AnrufVorbei();
   const pc = new RTCPeerConnection({ iceServers });
   pc.onicecandidate = (ereignis) => {
     if (!ereignis.candidate) return;
@@ -225,7 +249,9 @@ export async function anrufen(
   melden({ typ: 'anrufen', anrufId, conversationId, gegenueber, video });
   try {
     const lokal = await medienHolen(video);
-    if (zustand().anrufId !== anrufId) {
+    // Auch „vorbei“ zählt: Wer auflegt, während die Kamera-Freigabe offen ist,
+    // hat dieselbe Kennung – das Mikrofon bliebe sonst an.
+    if (!nochAktuell(anrufId)) {
       lokal.getTracks().forEach((spur) => spur.stop());
       return;
     }
@@ -234,6 +260,12 @@ export async function anrufen(
     lokal.getTracks().forEach((spur) => pc.addTrack(spur, lokal));
     const angebot = await pc.createOffer();
     await pc.setLocalDescription(angebot);
+    // Inzwischen aufgelegt: das Angebot NICHT mehr schicken – drüben würde es
+    // sonst für einen Anruf klingeln, den es hier nicht mehr gibt.
+    if (!nochAktuell(anrufId)) {
+      verwerfen(pc);
+      return;
+    }
     const ok = senden({
       type: 'anruf.angebot',
       payload: { anrufId, conversationId, video, sdp: angebot.sdp ?? '' },
@@ -251,6 +283,7 @@ export async function anrufen(
       }
     }, 50_000);
   } catch (fehler) {
+    if (fehler instanceof AnrufVorbei) return;
     const name = fehler instanceof Error ? fehler.name : '';
     melden({
       typ: 'ende',
@@ -271,7 +304,20 @@ export async function annehmen(): Promise<void> {
   const anrufId = jetzt.anrufId;
   melden({ typ: 'annehmen', anrufId });
   try {
-    const [daten, lokal] = await Promise.all([api.anruf(anrufId), medienHolen(jetzt.video)]);
+    // `allSettled`, nicht `all`: Scheitert die Abfrage, kommt das Mikrofon
+    // trotzdem noch – und bliebe ohne Besitzer an.
+    const [datenErgebnis, lokalErgebnis] = await Promise.allSettled([
+      api.anruf(anrufId),
+      medienHolen(jetzt.video),
+    ]);
+    if (datenErgebnis.status === 'rejected') {
+      if (lokalErgebnis.status === 'fulfilled')
+        lokalErgebnis.value.getTracks().forEach((spur) => spur.stop());
+      throw datenErgebnis.reason;
+    }
+    if (lokalErgebnis.status === 'rejected') throw lokalErgebnis.reason;
+    const daten = datenErgebnis.value;
+    const lokal = lokalErgebnis.value;
     if (zustand().anrufId !== anrufId || zustand().phase !== 'verbindet') {
       lokal.getTracks().forEach((spur) => spur.stop());
       return;
@@ -288,8 +334,13 @@ export async function annehmen(): Promise<void> {
     const antwort = await pc.createAnswer();
     await pc.setLocalDescription(antwort);
     await gepuffertAnwenden();
+    if (!nochAktuell(anrufId)) {
+      verwerfen(pc);
+      return;
+    }
     senden({ type: 'anruf.antwort', payload: { anrufId, sdp: antwort.sdp ?? '' } });
   } catch (fehler) {
+    if (fehler instanceof AnrufVorbei) return;
     senden({ type: 'anruf.ende', payload: { anrufId } });
     const name = fehler instanceof Error ? fehler.name : '';
     melden({
