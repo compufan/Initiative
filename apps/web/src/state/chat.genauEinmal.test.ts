@@ -66,6 +66,12 @@ vi.mock('../lib/db.js', () => ({
   updateOutbox: async (entry: Eintrag) => void outbox.set(entry.clientId, structuredClone(entry)),
 }));
 
+// Unverschlüsselter Chat: Der Stand kommt sonst vom Server (`/e2e/chats/…`).
+vi.mock('../lib/e2e/chats.js', () => ({
+  standImSpeicher: () => ({ an: false }),
+  standLaden: async () => ({ an: false }),
+}));
+
 vi.mock('../lib/upload.js', () => ({ uploadBlob: (...args: unknown[]) => uploadMock(...args) }));
 
 /** Der „Server“: je `clientId` höchstens eine Nachricht, Wiederholung liefert das Original. */
