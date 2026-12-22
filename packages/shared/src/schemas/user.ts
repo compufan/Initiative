@@ -15,6 +15,26 @@ export interface UserDto {
   geburtstag?: string;
   /** Spitzname aus dem Profil – nur, wenn die Person ihn mir zeigt. */
   spitzname?: string;
+  /** „Im Urlaub bis 3.1.“ – nur solange die Abwesenheit läuft. */
+  abwesenheit?: AbwesenheitDto;
+}
+
+/** Was andere von einer laufenden Abwesenheit sehen. `bis` ist ausschliesslich. */
+export interface AbwesenheitDto {
+  bis: string;
+  text: string | null;
+}
+
+/** Die eigene Abwesenheit (`GET/PUT /users/me/abwesenheit`). */
+export interface AbwesenheitEinstellung {
+  von: string | null;
+  bis: string | null;
+  text: string | null;
+  autoAntwort: string | null;
+  /** Mitteilungen gesammelt: höchstens eine je Chat und `taktStunden`. */
+  gesammelt: boolean;
+  taktStunden: 1 | 3 | 12 | 24;
+  aktiv: boolean;
 }
 
 export interface SelfUserDto extends UserDto {

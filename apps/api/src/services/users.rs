@@ -21,6 +21,7 @@ pub fn to_user_dto(row: &UserRow, config: &Config) -> UserDto {
         created_at: row.created_at,
         geburtstag: row.geburtstag.clone(),
         spitzname: row.spitzname.clone(),
+        abwesenheit: super::abwesenheit::oeffentlich(row, chrono::Utc::now()),
     }
 }
 

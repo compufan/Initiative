@@ -29,6 +29,7 @@ import { MessageBubble } from './MessageBubble.js';
 import { albenBilden, albumReaktionen } from '../media/album.js';
 import { VerlaufsAntraege, VerlaufsGrenze, useVerlaufsantraege } from './VerlaufBand.js';
 import { praesenzVon } from './praesenz.js';
+import { abwesenheitText, laeuft as abwesenheitLaeuft } from './abwesenheit.js';
 import { WeiterleitenSheet } from './WeiterleitenSheet.js';
 import { NachrichtenInfoSheet } from './NachrichtenInfoSheet.js';
 import { ReaktionenSheet } from './ReaktionenSheet.js';
@@ -667,6 +668,9 @@ export function ChatScreen() {
     status = online
       ? 'online'
       : formatLastSeen(gegenueberPraesenz?.lastSeenAt ?? counterpart.user.lastSeenAt);
+    // Abwesend: „🌴 Im Urlaub bis 3.1. · zuletzt …“
+    const abwesend = counterpart.user.abwesenheit;
+    if (abwesenheitLaeuft(abwesend)) status = `🌴 ${abwesenheitText(abwesend!)} · ${status}`;
   }
 
   /** Zur nächsten ungelesenen Erwähnung springen – Tipp für Tipp weiter. */

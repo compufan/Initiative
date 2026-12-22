@@ -37,6 +37,13 @@ pub struct UserRow {
     /// Spitzname im Profil (0065), Sichtbarkeit nach `privacy.spitzname`.
     #[sqlx(default)]
     pub spitzname: Option<String>,
+    /// Abwesenheit (0075, `services::abwesenheit`): von/bis und der Text am Profil.
+    #[sqlx(default)]
+    pub abwesend_von: Option<DateTime<Utc>>,
+    #[sqlx(default)]
+    pub abwesend_bis: Option<DateTime<Utc>>,
+    #[sqlx(default)]
+    pub abwesend_text: Option<String>,
 }
 
 #[derive(Debug, Clone, FromRow)]

@@ -1,3 +1,4 @@
+pub mod abwesenheit;
 pub mod anhaenge;
 pub mod anrufe;
 pub mod attachments;

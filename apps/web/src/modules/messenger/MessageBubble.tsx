@@ -33,6 +33,7 @@ import { BotKnoepfe } from '../bots/BotKnoepfe.js';
 import { EinmalBubble } from './EinmalBubble.js';
 import { verlaufZeigen } from '../../state/angeheftet.js';
 import { UebersetzungsZeile } from './Uebersetzung.js';
+import './abwesenheit.css';
 
 let rendererCache: Record<string, ComponentType<MessageRendererProps>> | null = null;
 
@@ -271,6 +272,12 @@ function MessageBubbleInnen({
               <NamensZusatz mitglied={absender} />
             </span>
           )
+        )}
+
+        {message.metadata?.abwesenheit === true && (
+          <span className="msg-automatisch" data-testid="msg-automatisch">
+            <span aria-hidden="true">🌴 </span>Automatische Antwort
+          </span>
         )}
 
         {weitergeleitet && (

@@ -11,6 +11,7 @@ import { ConfirmDialog } from './ConfirmDialog.js';
 import { connectionInfo, errorMessage, memberSince, patchMe } from './helpers.js';
 import { ProfilFreigabeCard } from './ProfilFreigabeCard.js';
 import { GeburtstagCard } from './GeburtstagCard.js';
+import { AbwesenheitCard } from './AbwesenheitCard.js';
 import { BildEditor } from '../werkstaetten.js';
 
 type EditField = 'displayName' | 'bio' | null;
@@ -345,6 +346,7 @@ export function ProfileScreen() {
       </section>
 
       <GeburtstagCard />
+      <AbwesenheitCard />
       <ProfilFreigabeCard />
 
       <section className="card prf-connection" aria-label="Verbindungsstatus">

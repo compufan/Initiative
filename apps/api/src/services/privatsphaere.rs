@@ -241,6 +241,7 @@ pub fn maskieren(
         profil.bio = None;
         profil.geburtstag = None;
         profil.spitzname = None;
+        profil.abwesenheit = None;
         return;
     }
     // Profilangaben nach Wahl der Person; den Geburtstag sehen in der
@@ -382,6 +383,7 @@ mod tests {
             created_at: chrono::Utc::now(),
             geburtstag: Some("05-17".into()),
             spitzname: Some("Ali".into()),
+            abwesenheit: None,
         }
     }
 

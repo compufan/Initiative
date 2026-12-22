@@ -1556,6 +1556,19 @@ export function connectChatRealtime(): void {
   realtime.on('conversation.removed', ({ conversationId }) =>
     useChat.getState().removeConversation(conversationId),
   );
+  // Ein Profil hat sich geändert (etwa „🌴 abwesend“): in allen Chats nachziehen.
+  realtime.on('user.updated', ({ user }) =>
+    useChat.setState((state) => ({
+      conversations: state.conversations.map((chat) =>
+        chat.members.some((m) => m.userId === user.id)
+          ? {
+              ...chat,
+              members: chat.members.map((m) => (m.userId === user.id ? { ...m, user } : m)),
+            }
+          : chat,
+      ),
+    })),
+  );
   realtime.on('typing', ({ conversationId, userId, until, art }) => {
     const expires = new Date(until).getTime();
     useChat.setState((state) => {

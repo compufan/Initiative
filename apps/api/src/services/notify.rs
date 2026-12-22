@@ -19,6 +19,8 @@ struct NotificationTarget {
     /// Je Chat: Text in der Mitteilung zeigen – zusätzlich zur Einstellung
     /// des Kontos; beide müssen an sein.
     notify_preview: bool,
+    /// Abwesend mit „gesammelt“: der Takt in Stunden (`services::abwesenheit`).
+    sammeln_takt: Option<i16>,
 }
 
 /// Push notification for a freshly created message.
@@ -52,7 +54,10 @@ pub async fn notify_new_message_mit(
     }
 
     let targets = match sqlx::query_as::<_, NotificationTarget>(
-        "select u.id, u.settings, cm.muted_until, cm.notify_level, cm.notify_preview
+        "select u.id, u.settings, cm.muted_until, cm.notify_level, cm.notify_preview,
+                case when u.abwesend_gesammelt and u.abwesend_von <= now()
+                          and u.abwesend_bis > now()
+                     then u.abwesend_takt_stunden end as sammeln_takt
          from users u
          join conversation_members cm on cm.user_id = u.id and cm.conversation_id = $1
          where u.id = any($2)",
@@ -86,6 +91,8 @@ pub async fn notify_new_message_mit(
     let mut without_preview: Vec<Uuid> = Vec::new();
     // Wer bei Bot-Nachrichten den Hinweis „🤖 Bot“ NICHT sehen will.
     let mut ohne_bot_hinweis: HashSet<Uuid> = HashSet::new();
+    // Abwesende mit gesammelten Mitteilungen (Person, Takt).
+    let mut sammeln: Vec<(Uuid, i16)> = Vec::new();
 
     for target in targets {
         if !noch.contains(&target.id) {
@@ -108,6 +115,9 @@ pub async fn notify_new_message_mit(
         if !push_enabled {
             continue;
         }
+        if let Some(takt) = target.sammeln_takt {
+            sammeln.push((target.id, takt));
+        }
         if !bot_hinweis(&target.settings) {
             ohne_bot_hinweis.insert(target.id);
         }
@@ -116,6 +126,19 @@ pub async fn notify_new_message_mit(
         } else {
             without_preview.push(target.id);
         }
+    }
+
+    // Abwesend, „gesammelt“: höchstens eine Mitteilung je Chat und Takt –
+    // den Rest reicht `abwesenheit::durchgang` gebündelt nach.
+    if !sammeln.is_empty() {
+        let jetzt = super::abwesenheit::sammeln(state, message.conversation_id, &sammeln).await;
+        let warten: HashSet<Uuid> = sammeln
+            .iter()
+            .map(|(id, _)| *id)
+            .filter(|id| !jetzt.contains(id))
+            .collect();
+        with_preview.retain(|id| !warten.contains(id));
+        without_preview.retain(|id| !warten.contains(id));
     }
 
     if with_preview.is_empty() && without_preview.is_empty() {

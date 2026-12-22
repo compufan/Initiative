@@ -34,6 +34,7 @@ import { istStumm, STUMM_VORGABEN, stummBis, stummText } from './chatliste.js';
 import { darfInfoAendern, langsamText, mitgliedAktionen } from './gruppenRechte.js';
 import { memberName, roleLabel } from './helpers.js';
 import { geburtstagText, NamensZusatz } from './profilAnzeige.js';
+import { AbwesendHinweis } from './AbwesendHinweis.js';
 
 function fehlertext(fehler: unknown, ersatz: string): string {
   return fehler instanceof Error && fehler.message ? fehler.message : ersatz;
@@ -823,6 +824,7 @@ export function MitgliedSheet({
             {name !== profil.displayName ? `${profil.displayName} · ` : ''}@{profil.username}
             {chat.type === 'group' ? ` · ${roleLabel(mitglied.role)}` : ''}
           </span>
+          <AbwesendHinweis user={profil} />
         </div>
         {(profil.spitzname || profil.bio || profil.geburtstag) && (
           <dl className="profil-angaben">

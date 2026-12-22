@@ -52,6 +52,17 @@ pub struct UserDto {
     /// Spitzname aus dem Profil – nach `privacy.spitzname` gefiltert.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spitzname: Option<String>,
+    /// „Im Urlaub bis 3.1.“ – nur solange die Abwesenheit läuft.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub abwesenheit: Option<AbwesenheitDto>,
+}
+
+/// Die öffentliche Seite einer Abwesenheit (ohne automatische Antwort).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AbwesenheitDto {
+    pub bis: DateTime<Utc>,
+    pub text: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

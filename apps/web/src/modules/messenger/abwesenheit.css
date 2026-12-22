@@ -1,0 +1,23 @@
+/* Abwesenheit: Hinweis am Profil/Chatkopf, Marke in Listen, automatische Antwort. */
+.abwesend-hinweis {
+  display: inline-block;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.profil-kopf .abwesend-hinweis {
+  padding: 2px var(--space-2);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.abwesend-marke {
+  margin-left: 0.35em;
+  font-size: 0.7rem;
+  vertical-align: middle;
+}
+.msg-automatisch {
+  font-size: 0.72rem;
+  font-style: italic;
+  color: var(--text-muted);
+  padding-inline: 4px;
+}

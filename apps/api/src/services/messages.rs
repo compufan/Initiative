@@ -758,6 +758,12 @@ pub async fn ausliefern(state: &AppState, angelegt: Angelegt) -> AppResult<Messa
     if !silent {
         super::notify::notify_new_message_mit(state, &message, &members, ohne_ton).await;
     }
+    // Eine automatische Abwesenheitsantwort löst nichts weiter aus – weder
+    // Pressen, Bots noch eine Antwort darauf (zwei Abwesende antworten sich nicht
+    // gegenseitig), siehe `services::abwesenheit`.
+    if super::abwesenheit::ist_automatisch(&message.metadata) {
+        return Ok(message);
+    }
     // „Bierjunge“ / „hängt“ im Text startet ein Pressen-Spiel (erst NACH dem
     // Ausspielen: Die Nachricht steht im Chat, bevor die Spielkarte folgt).
     if message.r#type == "text" {
@@ -768,6 +774,7 @@ pub async fn ausliefern(state: &AppState, angelegt: Angelegt) -> AppResult<Messa
     if message.r#type == "text" || message.r#type == "system" {
         super::bots::nach_nachricht_starten(state, &message);
     }
+    super::abwesenheit::nach_nachricht_starten(state, &message);
     Ok(message)
 }
 

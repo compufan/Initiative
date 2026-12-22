@@ -721,6 +721,7 @@ fn unknown_user(user_id: Uuid) -> UserDto {
         created_at: chrono::DateTime::UNIX_EPOCH,
         geburtstag: None,
         spitzname: None,
+        abwesenheit: None,
     }
 }
 

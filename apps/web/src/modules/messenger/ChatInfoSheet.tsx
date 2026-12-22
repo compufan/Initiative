@@ -31,6 +31,7 @@ import {
 import { NamensZusatz } from './profilAnzeige.js';
 import { geleertAnwenden } from './leeren.js';
 import './verwaltung.css';
+import { AbwesendHinweis } from './AbwesendHinweis.js';
 
 import { FernsehSheet } from '../fernseher/FernsehSheet.js';
 import { BotsSheet } from '../bots/BotsSheet.js';
@@ -390,6 +391,7 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
                     {memberName(member)}
                     {member.userId === myId ? ' (du)' : ''}
                     <NamensZusatz mitglied={member} />
+                    <AbwesendHinweis user={member.user} kurz />
                   </span>
                   <span className="muted truncate" style={{ display: 'block', fontSize: '0.8rem' }}>
                     {online ? 'online' : formatLastSeen(lastSeen)}

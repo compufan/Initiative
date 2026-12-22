@@ -5,6 +5,7 @@
 //! mini-games are siblings. Adding an area of the app means one file here plus
 //! one line in [`router`].
 
+pub mod abwesenheit;
 pub mod admin;
 pub mod anhaenge;
 pub mod anrufe;
@@ -56,6 +57,7 @@ pub fn router() -> Router<AppState> {
         .merge(users::router())
         .merge(conversations::router())
         .merge(beitritt::router())
+        .merge(abwesenheit::router())
         .merge(bots::router())
         .merge(sperren::router())
         .merge(sitzungen::router())
