@@ -743,12 +743,13 @@ async fn gleichzeitig_abstimmen_ergibt_eine_umfrage() {
     let Some(p) = aufbauen().await else { return };
     let s = kurz();
     let leitung = p.konto(&format!("gleich{s}")).await;
+    let zweite = p.konto(&format!("gleichb{s}")).await;
     let chat = p
         .ok(
             "POST",
             "/conversations",
             &leitung,
-            Some(json!({ "type": "group", "title": "Verein", "memberIds": [] })),
+            Some(json!({ "type": "group", "title": "Verein", "memberIds": [zweite.id] })),
         )
         .await;
     let chat = chat["id"].as_str().unwrap().to_string();
