@@ -1,5 +1,6 @@
 import type { AttachmentDto } from '@initiative/shared';
 import { request } from '../api.js';
+import { fingerabdruck } from './krypto.js';
 
 /** Öffentliche Schlüssel eines Kontos, wie der Server sie kennt. */
 export interface KontoDto {
@@ -141,16 +142,55 @@ export interface AbwesenheitOffen {
   antwort: string;
 }
 
+/**
+ * Den Fingerabdruck NICHT vom Server übernehmen, sondern aus den Schlüsseln
+ * rechnen. Sonst könnte ein Server, der einen Schlüssel austauscht, den
+ * alten Fingerabdruck daneben schreiben – Sicherheitsnummer und die Warnung
+ * „Schlüssel geändert“ (beide vergleichen nur den Fingerabdruck) blieben
+ * dann stumm. Unlesbare Schlüssel fallen weg (der Server prüft sie ohnehin).
+ */
+export async function kontoGeprueft<T extends KontoDto>(k: T): Promise<T | null> {
+  try {
+    return { ...k, fingerabdruck: await fingerabdruck(k) };
+  } catch {
+    return null;
+  }
+}
+
+async function kontenGeprueft<T extends KontoDto>(liste: T[]): Promise<T[]> {
+  const geprueft: (T | null)[] = await Promise.all(liste.map((k) => kontoGeprueft(k)));
+  return geprueft.filter((k): k is T => k != null);
+}
+
+async function mitGeprueftenMitgliedern<T extends { mitglieder: KontoDto[] }>(
+  stand: Promise<T>,
+): Promise<T> {
+  const s = await stand;
+  return { ...s, mitglieder: await kontenGeprueft(s.mitglieder) };
+}
+
 export const e2eApi = {
   alleChatSchluessel: () => request<EigenerChatSchluessel[]>('GET', '/e2e/chat-schluessel'),
-  konto: () => request<EigenesKontoDto | null>('GET', '/e2e/konto'),
-  kontoSetzen: (body: { ecdhPublic: string; ecdsaPublic: string; sicherung?: string | null }) =>
-    request<KontoDto>('PUT', '/e2e/konto', { body }),
+  konto: async () => {
+    const k = await request<EigenesKontoDto | null>('GET', '/e2e/konto');
+    return k ? kontoGeprueft(k) : null;
+  },
+  kontoSetzen: async (body: {
+    ecdhPublic: string;
+    ecdsaPublic: string;
+    sicherung?: string | null;
+  }) => {
+    const k = await kontoGeprueft(await request<KontoDto>('PUT', '/e2e/konto', { body }));
+    if (!k) throw new Error('Der Server hat einen unlesbaren Schlüssel zurückgegeben');
+    return k;
+  },
   sicherung: () => request<{ sicherung: string | null }>('GET', '/e2e/konto/sicherung'),
   sicherungSetzen: (sicherung: string | null) =>
     request<void>('PUT', '/e2e/konto/sicherung', { body: { sicherung } }),
-  schluessel: (ids: string[]) =>
-    request<KontoDto[]>('GET', '/e2e/schluessel', { query: { ids: ids.join(',') } }),
+  schluessel: async (ids: string[]) =>
+    kontenGeprueft(
+      await request<KontoDto[]>('GET', '/e2e/schluessel', { query: { ids: ids.join(',') } }),
+    ),
   anfrageAnlegen: (oeffentlich: string, geraet: string) =>
     request<GeraeteAnfrageDto>('POST', '/e2e/geraete/anfragen', { body: { oeffentlich, geraet } }),
   anfragen: () => request<GeraeteAnfrageDto[]>('GET', '/e2e/geraete/anfragen'),
@@ -159,29 +199,43 @@ export const e2eApi = {
     request<void>('POST', `/e2e/geraete/anfragen/${id}/antwort`, { body: { verpackt } }),
   anfrageLoeschen: (id: string) => request<void>('DELETE', `/e2e/geraete/anfragen/${id}`),
 
-  chat: (id: string) => request<ChatE2eDto>('GET', `/conversations/${id}/e2e`),
+  chat: (id: string) =>
+    mitGeprueftenMitgliedern(request<ChatE2eDto>('GET', `/conversations/${id}/e2e`)),
   chatEinschalten: (id: string, epoche: NeueEpoche) =>
-    request<ChatE2eDto>('PUT', `/conversations/${id}/e2e`, { body: { an: true, epoche } }),
+    mitGeprueftenMitgliedern(
+      request<ChatE2eDto>('PUT', `/conversations/${id}/e2e`, { body: { an: true, epoche } }),
+    ),
   chatAusschalten: (id: string) =>
-    request<ChatE2eDto>('PUT', `/conversations/${id}/e2e`, {
-      body: { an: false, bestaetigt: true },
-    }),
+    mitGeprueftenMitgliedern(
+      request<ChatE2eDto>('PUT', `/conversations/${id}/e2e`, {
+        body: { an: false, bestaetigt: true },
+      }),
+    ),
   epocheAnlegen: (id: string, epoche: NeueEpoche) =>
-    request<ChatE2eDto>('POST', `/conversations/${id}/e2e/epochen`, { body: epoche }),
+    mitGeprueftenMitgliedern(
+      request<ChatE2eDto>('POST', `/conversations/${id}/e2e/epochen`, { body: epoche }),
+    ),
   schluesselNachreichen: (
     id: string,
     schluessel: { userId: string; epoche: number; verpackt: string; signatur: string }[],
   ) => request<void>('POST', `/conversations/${id}/e2e/schluessel`, { body: { schluessel } }),
 
-  sammlung: (id: string) => request<SammlungE2eDto>('GET', `/collections/${id}/e2e`),
+  sammlung: (id: string) =>
+    mitGeprueftenMitgliedern(request<SammlungE2eDto>('GET', `/collections/${id}/e2e`)),
   sammlungEinschalten: (id: string, epoche: Omit<NeueEpoche, 'bots'>) =>
-    request<SammlungE2eDto>('PUT', `/collections/${id}/e2e`, { body: { an: true, epoche } }),
+    mitGeprueftenMitgliedern(
+      request<SammlungE2eDto>('PUT', `/collections/${id}/e2e`, { body: { an: true, epoche } }),
+    ),
   sammlungAusschalten: (id: string) =>
-    request<SammlungE2eDto>('PUT', `/collections/${id}/e2e`, {
-      body: { an: false, bestaetigt: true },
-    }),
+    mitGeprueftenMitgliedern(
+      request<SammlungE2eDto>('PUT', `/collections/${id}/e2e`, {
+        body: { an: false, bestaetigt: true },
+      }),
+    ),
   sammlungEpoche: (id: string, epoche: Omit<NeueEpoche, 'bots'>) =>
-    request<SammlungE2eDto>('POST', `/collections/${id}/e2e/epochen`, { body: epoche }),
+    mitGeprueftenMitgliedern(
+      request<SammlungE2eDto>('POST', `/collections/${id}/e2e/epochen`, { body: epoche }),
+    ),
   sammlungNachreichen: (
     id: string,
     schluessel: { userId: string; epoche: number; verpackt: string; signatur: string }[],
@@ -191,7 +245,10 @@ export const e2eApi = {
   alleSammlungSchluessel: () =>
     request<EigenerSammlungSchluessel[]>('GET', '/e2e/sammlung-schluessel'),
 
-  datei: (id: string) => request<DateiE2eDto>('GET', `/e2e/dateien/${id}`),
+  datei: async (id: string) => {
+    const d = await request<DateiE2eDto>('GET', `/e2e/dateien/${id}`);
+    return { ...d, empfaenger: await kontenGeprueft(d.empfaenger) };
+  },
   dateiAnfordern: (id: string) => request<void>('POST', `/e2e/dateien/${id}/anfordern`),
   dateiTauschen: (
     id: string,

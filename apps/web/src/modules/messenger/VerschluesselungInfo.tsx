@@ -12,10 +12,16 @@ import {
 import {
   kontaktBestaetigen,
   kontaktPruefen,
+  kontoschluessel,
   kontoStand,
   type KontaktStand,
 } from '../../lib/e2e/konto.js';
-import { sicherheitsnummer, type Sicherheitsnummer } from '../../lib/e2e/krypto.js';
+import {
+  fingerabdruck,
+  oeffentlich,
+  sicherheitsnummer,
+  type Sicherheitsnummer,
+} from '../../lib/e2e/krypto.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from '../profile/helpers.js';
@@ -146,9 +152,10 @@ export function VerschluesselungInfo({ chat }: { chat: ConversationDto }) {
           </p>
           <p className="muted" style={{ fontSize: '0.82rem' }}>
             In verschlüsselten Chats sind nur Nachrichten, Medien und Dateien Ende-zu-Ende
-            verschlüsselt. Umfragen, Termine, Ausgaben, Kasse, Aufgaben, Dienstpläne, Sitzungen und
-            Spiele sieht der Server wie bisher; gemeinsame Dokumente, geplantes Senden, Import und
-            das Zeigen auf dem Fernseher gibt es hier (noch) nicht.
+            verschlüsselt. Geteilte Standorte, Kontaktkarten, Sticker und GIFs, Umfragen, Termine,
+            Ausgaben, Kasse, Aufgaben, Dienstpläne, Sitzungen und Spiele sieht der Server wie
+            bisher; gemeinsame Dokumente, geplantes Senden, Import und das Zeigen auf dem Fernseher
+            gibt es hier (noch) nicht.
           </p>
           {stand.bots.length > 0 ? (
             <p className="e2e-warnung">
@@ -243,7 +250,6 @@ export function VerschluesselungInfo({ chat }: { chat: ConversationDto }) {
         <SicherheitsnummerSheet
           konto={pruefen}
           name={name(pruefen.userId)}
-          eigener={stand.mitglieder.find((m) => m.userId === myId)}
           onClose={() => setPruefen(null)}
         />
       ) : null}
@@ -254,21 +260,33 @@ export function VerschluesselungInfo({ chat }: { chat: ConversationDto }) {
 function SicherheitsnummerSheet({
   konto,
   name,
-  eigener,
   onClose,
 }: {
   konto: KontoDto;
   name: string;
-  eigener: KontoDto | undefined;
   onClose: () => void;
 }) {
   const [nummer, setNummer] = useState<Sicherheitsnummer | null>(null);
   const [kontakt, setKontakt] = useState<KontaktStand | null>(null);
   useEffect(() => {
-    if (!eigener) return;
-    void sicherheitsnummer(eigener.fingerabdruck, konto.fingerabdruck).then(setNummer);
-    void kontaktPruefen(konto).then(setKontakt);
-  }, [konto, eigener]);
+    let aus = false;
+    void (async () => {
+      // Die eigene Hälfte aus dem Schlüssel DIESES Geräts, nicht aus der
+      // Liste des Servers – sonst verglichen beide Seiten nur, was der
+      // Server ihnen zeigt.
+      const eigen = await kontoschluessel();
+      if (!eigen) return;
+      const n = await sicherheitsnummer(
+        await fingerabdruck(await oeffentlich(eigen)),
+        konto.fingerabdruck,
+      );
+      if (!aus) setNummer(n);
+    })().catch(() => undefined);
+    void kontaktPruefen(konto).then((k) => !aus && setKontakt(k));
+    return () => {
+      aus = true;
+    };
+  }, [konto]);
   return (
     <Sheet open onClose={onClose} title={`Sicherheitsnummer mit ${name}`}>
       <div className="stack">
