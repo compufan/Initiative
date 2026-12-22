@@ -158,12 +158,23 @@ export function ExpenseSheet({
       return undefined;
     }
     let abgebrochen = false;
-    void Promise.all(ids.map((id) => api.users.byId(id).catch(() => null)))
-      .then((ergebnis) => {
-        if (!abgebrochen)
-          setLeute(ergebnis.filter((eintrag): eintrag is UserDto => Boolean(eintrag)));
-      })
-      .catch(() => {});
+    // Gebündelt statt eine Anfrage je Mitglied – in einer grossen Gruppe waren
+    // das sonst Dutzende. Der Server nimmt höchstens 200 Kennungen je Anfrage.
+    const stuecke: string[][] = [];
+    for (let i = 0; i < ids.length; i += 200) stuecke.push(ids.slice(i, i + 200));
+    void Promise.all(
+      stuecke.map((stueck) =>
+        api.users
+          .batch(stueck)
+          .then(({ items }) => items)
+          .catch(() => [] as UserDto[]),
+      ),
+    ).then((ergebnis) => {
+      if (abgebrochen) return;
+      const gefunden = new Map(ergebnis.flat().map((person) => [person.id, person]));
+      // Reihenfolge wie im Chat, nicht wie die Datenbank sie liefert.
+      setLeute(ids.flatMap((id) => gefunden.get(id) ?? []));
+    });
     return () => {
       abgebrochen = true;
     };

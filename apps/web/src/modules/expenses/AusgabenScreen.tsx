@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
 import {
@@ -8,7 +8,6 @@ import {
   type BalanceDto,
   type ConversationDto,
   type ExpenseDto,
-  type UserDto,
 } from '@initiative/shared';
 import { EmptyState, Spinner } from '../../components/Feedback.js';
 import { Screen } from '../../components/Screen.js';
@@ -36,7 +35,6 @@ export function AusgabenScreen() {
   const [chatId, setChatId] = useState('');
   const [expenses, setExpenses] = useState<ExpenseDto[]>([]);
   const [balances, setBalances] = useState<BalanceDto[]>([]);
-  const [leute, setLeute] = useState<Record<string, UserDto>>({});
   const [laedt, setLaedt] = useState(true);
   const [neu, setNeu] = useState(false);
   const [zahlen, setZahlen] = useState<BalanceDto | null>(null);
@@ -48,7 +46,12 @@ export function AusgabenScreen() {
    * weitere Person oder später ein neuer Zustand, taucht er von selbst als
    * Filter auf. Siehe components/Listenfilter.tsx.
    */
+  // Wer den Chat-Filter schnell umstellt, löst mehrere Ladevorgänge aus. Nur
+  // der jüngste darf die Liste setzen – sonst stünden die Ausgaben von „WG“
+  // unter dem Filter „Hütte“, je nachdem, welche Antwort zuletzt ankam.
+  const ladeNummer = useRef(0);
   const laden = useCallback(async () => {
+    const nummer = ++ladeNummer.current;
     setLaedt(true);
     try {
       const [liste, salden] = await Promise.all([
@@ -59,12 +62,14 @@ export function AusgabenScreen() {
         api.expenses.list({ conversationId: chatId || undefined, includeSettled: true }),
         api.expenses.balances(chatId || undefined),
       ]);
+      if (nummer !== ladeNummer.current) return;
       setExpenses(liste.items);
       setBalances(salden.items);
     } catch (error) {
+      if (nummer !== ladeNummer.current) return;
       toast(error instanceof Error ? error.message : 'Ausgaben nicht ladbar');
     } finally {
-      setLaedt(false);
+      if (nummer === ladeNummer.current) setLaedt(false);
     }
   }, [chatId]);
 
