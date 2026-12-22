@@ -23,6 +23,28 @@ interface SheetProps {
 }
 
 /** Bottom sheet / modal with backdrop, escape handling and scroll locking. */
+/**
+ * Wie viele Blätter gerade den Hintergrund sperren.
+ *
+ * Jedes merkte sich bisher den Wert vor sich und stellte ihn beim Schliessen
+ * wieder her. Schloss das untere zuerst (ein Blatt öffnet ein zweites und
+ * geht dann zu), gab es den Hintergrund frei, obwohl das obere noch offen war.
+ */
+let sperren = 0;
+let vorher = '';
+
+function scrollSperren(): () => void {
+  if (sperren === 0) {
+    vorher = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  sperren += 1;
+  return () => {
+    sperren -= 1;
+    if (sperren === 0) document.body.style.overflow = vorher;
+  };
+}
+
 export function Sheet({
   open,
   onClose,
@@ -63,11 +85,7 @@ export function Sheet({
    */
   useEffect(() => {
     if (!open) return undefined;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
+    return scrollSperren();
   }, [open]);
 
   if (!open) return null;

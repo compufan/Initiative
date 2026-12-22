@@ -154,21 +154,24 @@ export function PersonenWahl({
   useEffect(() => {
     if (!fehlend) return;
     let abgebrochen = false;
-    void Promise.all(
-      fehlend.split(',').map((id) =>
-        api.users
-          .byId(id)
-          .then((person) => ({ id, displayName: person.displayName }))
-          .catch(() => ({ id, displayName: 'Unbekannt' })),
-      ),
-    ).then((geladen) => {
-      if (abgebrochen) return;
-      setNachgeladen((vorher) => {
-        const naechster = { ...vorher };
-        for (const person of geladen) naechster[person.id] = person;
-        return naechster;
+    const ids = fehlend.split(',');
+    // Eine Anfrage für alle statt einer je Person.
+    void api.users
+      .batch(ids)
+      .then(({ items }) => items)
+      .catch(() => [] as { id: string; displayName: string }[])
+      .then((gefunden) => {
+        const nachId = new Map(gefunden.map((person) => [person.id, person.displayName]));
+        return ids.map((id) => ({ id, displayName: nachId.get(id) ?? 'Unbekannt' }));
+      })
+      .then((geladen) => {
+        if (abgebrochen) return;
+        setNachgeladen((vorher) => {
+          const naechster = { ...vorher };
+          for (const person of geladen) naechster[person.id] = person;
+          return naechster;
+        });
       });
-    });
     return () => {
       abgebrochen = true;
     };
