@@ -314,6 +314,29 @@ export async function prepareImage(
   guete = 0.82,
 ): Promise<PreparedImage> {
   const source = await loadBitmap(file);
+  try {
+    return await bildVorbereiten(source, file, maxDimension, fertig, guete);
+  } finally {
+    // Auch wenn Zeichnen oder Kodieren scheitert: Ein offenes ImageBitmap
+    // hält den dekodierten Speicher (bei 12 MP rund 48 MB) bis zur nächsten
+    // Speicherbereinigung fest.
+    if ('close' in source) source.close();
+  }
+}
+
+/** Leinwand sofort freigeben – iOS rechnet ihren Speicher sonst noch lange an. */
+function freigeben(canvas: HTMLCanvasElement): void {
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+async function bildVorbereiten(
+  source: ImageBitmap | HTMLImageElement,
+  file: Blob,
+  maxDimension: number,
+  fertig: boolean,
+  guete: number,
+): Promise<PreparedImage> {
   const naturalWidth = 'width' in source ? source.width : 0;
   const naturalHeight = 'height' in source ? source.height : 0;
   /*
@@ -340,15 +363,21 @@ export async function prepareImage(
     : (await supportsWebp())
       ? 'image/webp'
       : 'image/jpeg';
-  const full = unberuehrt
-    ? file
-    : await toBlob(drawTo(source, width, height), mime, fertig ? 0.92 : guete);
+  let full: Blob = file;
+  if (!unberuehrt) {
+    const leinwand = drawTo(source, width, height);
+    try {
+      full = await toBlob(leinwand, mime, fertig ? 0.92 : guete);
+    } finally {
+      freigeben(leinwand);
+    }
+  }
 
   const previewScale = Math.min(1, VORSCHAU_KANTE / Math.max(width, height || 1));
   const preview = drawTo(source, width * previewScale, height * previewScale);
   const previewDataUrl = preview.toDataURL('image/jpeg', VORSCHAU_GUETE);
+  freigeben(preview);
 
-  if ('close' in source) source.close();
   return { blob: full, mime, width, height, previewDataUrl };
 }
 
@@ -360,10 +389,20 @@ export async function videoPreview(
     const video = document.createElement('video');
     const url = URL.createObjectURL(file);
     let settled = false;
+    let frist: ReturnType<typeof setTimeout> | undefined;
 
     const finish = (value: Awaited<ReturnType<typeof videoPreview>>) => {
       if (settled) return;
       settled = true;
+      clearTimeout(frist);
+      // Den Dekoder freigeben: iOS lässt nur wenige gleichzeitig zu, und
+      // wer zwanzig Videos auf einmal auswählt, bekam ab dem fünften keine
+      // Vorschau mehr.
+      video.onloadeddata = null;
+      video.onseeked = null;
+      video.onerror = null;
+      video.removeAttribute('src');
+      video.load();
       URL.revokeObjectURL(url);
       resolve(value);
     };
@@ -401,7 +440,7 @@ export async function videoPreview(
       }
     };
     video.onerror = () => finish(null);
-    setTimeout(() => finish(null), 8000);
+    frist = setTimeout(() => finish(null), 8000);
   });
 }
 
