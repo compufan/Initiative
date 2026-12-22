@@ -20,20 +20,24 @@ use initiative_api::MIGRATOR;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::PgPool;
 
-/// Eine Verbindung in einem eigenen Schema, damit dieser Test dem E2E-Test
-/// nicht in die Quere kommt. `search_path` wird beim Verbindungsaufbau gesetzt
-/// und gilt damit für jede Verbindung aus dem Vorrat – nicht nur die erste.
+/// Eine eigene, frische Datenbank, damit dieser Test dem E2E-Test nicht in
+/// die Quere kommt. Früher war es ein eigenes Schema – das scheiterte, sobald
+/// eine Migration eine Erweiterung braucht (pg_trgm, 0078): Die liegt nur
+/// einmal je Datenbank vor, im Schema `public`, und ist aus einem fremden
+/// `search_path` heraus unsichtbar. Eine eigene Datenbank bekommt sie frisch.
+const TESTDB: &str = "initiative_migrationstest";
+
 async fn pool() -> Option<PgPool> {
     let url = std::env::var("TEST_DATABASE_URL")
         .or_else(|_| std::env::var("DATABASE_URL"))
         .ok()?;
 
     let admin = PgPool::connect(&url).await.ok()?;
-    sqlx::query("drop schema if exists migrationstest cascade")
+    sqlx::query(&format!("drop database if exists {TESTDB} with (force)"))
         .execute(&admin)
         .await
         .ok()?;
-    sqlx::query("create schema migrationstest")
+    sqlx::query(&format!("create database {TESTDB}"))
         .execute(&admin)
         .await
         .ok()?;
@@ -42,9 +46,24 @@ async fn pool() -> Option<PgPool> {
     let optionen: PgConnectOptions = url.parse().ok()?;
     PgPoolOptions::new()
         .max_connections(2)
-        .connect_with(optionen.options([("search_path", "migrationstest")]))
+        .connect_with(optionen.database(TESTDB))
         .await
         .ok()
+}
+
+/// Räumt die Testdatenbank wieder weg (über die ursprüngliche Verbindung).
+async fn aufraeumen(pool: PgPool) {
+    pool.close().await;
+    let Ok(url) = std::env::var("TEST_DATABASE_URL").or_else(|_| std::env::var("DATABASE_URL"))
+    else {
+        return;
+    };
+    if let Ok(admin) = PgPool::connect(&url).await {
+        sqlx::query(&format!("drop database if exists {TESTDB} with (force)"))
+            .execute(&admin)
+            .await
+            .ok();
+    }
 }
 
 #[tokio::test]
@@ -129,10 +148,7 @@ async fn eine_veraenderte_migration_blockiert_alles_danach() {
         .await
         .expect("und ohne Schalter läuft es jetzt auch");
 
-    sqlx::query("drop schema if exists migrationstest cascade")
-        .execute(&pool)
-        .await
-        .ok();
+    aufraeumen(pool).await;
 }
 
 /// `/healthz` bleibt erreichbar, `/readyz` sagt die Wahrheit.
