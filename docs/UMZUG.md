@@ -292,11 +292,11 @@ darfst du das alte root-Fenster schliessen.
 
 ```bash
 cd /opt/initiative
-for datei in docker-compose.yml Caddyfile deploy.sh backup.sh; do
+for datei in docker-compose.yml Caddyfile deploy.sh backup.sh waechter.sh; do
   curl -fsSLO "https://raw.githubusercontent.com/compufan/Initiative/HEAD/deploy/vps/$datei"
 done
 curl -fsSL https://raw.githubusercontent.com/compufan/Initiative/HEAD/deploy/vps/.env.beispiel -o .env
-chmod +x deploy.sh backup.sh
+chmod +x deploy.sh backup.sh waechter.sh
 chmod 600 .env
 ```
 
@@ -701,6 +701,44 @@ voll=$(df --output=pcent / | tail -1 | tr -dc '0-9')
 ENDE
 sudo chmod +x /etc/cron.daily/platte
 ```
+
+**Der Wächter auf dem Server selbst.** Die App meldet Fehlschläge von
+Sicherungen, eine volle Platte, eine stumme Storage Box, Fehlerhäufungen und
+„seit 26 Stunden keine Sicherung“ per Mail an die Admins (bestätigte Adresse,
+Schalter „Verwaltung“ unter Einstellungen → E-Mails) und zeigt alles unter
+Einstellungen → Verwaltung → Übersicht. Dass sie **selbst** nicht mehr
+antwortet, kann sie nicht melden. Das übernimmt `waechter.sh`: alle fünf
+Minuten `https://$DOMAIN/healthz` und `docker compose ps`; nach zwei
+Fehlschlägen in Folge eine Mail direkt über Brevo an `ALARM_EMPFAENGER`,
+höchstens eine je Stunde, und eine Entwarnung, wenn es wieder geht.
+
+```bash
+# [SERVER]
+cd /opt/initiative
+curl -fsSLO https://raw.githubusercontent.com/compufan/Initiative/HEAD/deploy/vps/waechter.sh
+chmod +x waechter.sh
+setze ALARM_EMPFAENGER du@example.de
+./waechter.sh --trocken          # prüft, zeigt die Mail, sendet nichts
+sudo tee /etc/systemd/system/initiative-waechter.service >/dev/null <<'ENDE'
+[Service]
+Type=oneshot
+User=initiative
+ExecStart=/opt/initiative/waechter.sh
+ENDE
+sudo tee /etc/systemd/system/initiative-waechter.timer >/dev/null <<'ENDE'
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
+ENDE
+sudo systemctl daemon-reload
+sudo systemctl enable --now initiative-waechter.timer
+```
+
+Fällt der ganze Rechner aus, schweigt auch der Wächter. Als zweite Linie
+schaut deshalb besser zusätzlich ein kostenloser Dienst von aussen auf
+`/healthz` (healthchecks.io, UptimeRobot o. ä., siehe oben).
 
 ## F3. Veröffentlichen
 

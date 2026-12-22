@@ -25,6 +25,7 @@ pub mod privatsphaere;
 pub mod rueckholen;
 pub mod stickers;
 pub mod termin_mail;
+pub mod uebersicht;
 pub mod users;
 pub mod verlauf;
 pub mod vorab;

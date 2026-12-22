@@ -8,6 +8,12 @@
 //! übereinstimmende Anfangszeichen verrät. Je Art gedrosselt (alle sechs
 //! Stunden): Ein stündlicher Timer, der immer wieder scheitert, soll nicht
 //! stündlich Mails schicken.
+//!
+//! Mit `"erfolg": true` meldet ein Skript einen gelungenen Lauf: keine Mail,
+//! nur ein Eintrag in `betrieb_ereignisse` – für die Übersicht der Verwaltung
+//! und die Warnung „seit 26 Stunden keine Sicherung“
+//! (`services::uebersicht`). Ältere Skripte ohne das Feld melden weiter nur
+//! Fehlschläge; daran ändert sich nichts.
 
 use std::time::Duration;
 
@@ -37,6 +43,9 @@ struct Meldung {
     art: String,
     /// Kurzer Hinweis (z. B. Exit-Code), höchstens 300 Zeichen.
     hinweis: Option<String>,
+    /// `true`: Lauf gelungen (nur vermerken). Fehlt es, ist es ein Fehlschlag.
+    #[serde(default)]
+    erfolg: bool,
 }
 
 fn art_text(art: &str) -> Option<&'static str> {
@@ -76,6 +85,21 @@ async fn meldung(
             "art: backup, auswaerts oder kalt-sicherung",
         ));
     };
+    let kurz = eingabe.hinweis.as_deref().map(|h| {
+        h.chars()
+            .filter(|z| !z.is_control())
+            .take(300)
+            .collect::<String>()
+    });
+    sqlx::query("insert into betrieb_ereignisse (art, erfolg, hinweis) values ($1, $2, $3)")
+        .bind(eingabe.art.trim())
+        .bind(eingabe.erfolg)
+        .bind(kurz.filter(|h| !h.trim().is_empty()))
+        .execute(&state.pool)
+        .await?;
+    if eingabe.erfolg {
+        return Ok((StatusCode::ACCEPTED, Json(json!({ "gemeldet": 0 }))));
+    }
     let hinweis = eingabe
         .hinweis
         .map(|h| {

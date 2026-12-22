@@ -530,7 +530,9 @@ pub fn starten_dienst(state: AppState) -> tokio::task::JoinHandle<()> {
         loop {
             tokio::time::sleep(TAKT).await;
             let fuer = state.clone();
-            match tokio::spawn(async move { durchgang(&fuer).await }).await {
+            let ergebnis = tokio::spawn(async move { durchgang(&fuer).await }).await;
+            crate::services::uebersicht::lebenszeichen("bots", matches!(ergebnis, Ok(Ok(_))));
+            match ergebnis {
                 Ok(Ok(0)) => {}
                 Ok(Ok(zahl)) => tracing::debug!(zahl, "Bots: Durchgang"),
                 Ok(Err(fehler)) => tracing::warn!(%fehler, "Bots: Durchgang gescheitert"),

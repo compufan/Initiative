@@ -86,6 +86,8 @@ pub const ALLE: &[&str] = &[
     "betrieb_platte",
     "betrieb_sicherung",
     "betrieb_storage_box",
+    "betrieb_sicherung_fehlt",
+    "betrieb_fehler",
     "datenexport",
     "konto_geloescht",
     "bot_nachricht",
@@ -290,6 +292,28 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             ],
             None,
             "Diese Meldung kommt höchstens zweimal am Tag.",
+            Abschaltbar,
+        ),
+        "betrieb_sicherung_fehlt" => v(
+            "Keine Sicherung seit {{stunden}} Stunden",
+            &[
+                "Hallo {{name}},",
+                "die letzte erfolgreiche Sicherung (backup.sh) wurde vor {{stunden}} Stunden gemeldet ({{zuletzt}}). Sie läuft sonst stündlich.",
+                "Bitte auf dem Server nachsehen: systemctl list-timers initiative-backup.timer und journalctl -u initiative-backup --since yesterday",
+            ],
+            None,
+            "Bis eine Sicherung wieder klappt, ist der letzte Stand ungesichert.",
+            Abschaltbar,
+        ),
+        "betrieb_fehler" => v(
+            "Viele Fehler auf dem Server: {{anzahl}} in {{minuten}} Minuten",
+            &[
+                "Hallo {{name}},",
+                "die App hat in den letzten {{minuten}} Minuten {{anzahl}} Fehler protokolliert. Am häufigsten: {{orte}}.",
+                "Details: Einstellungen → Verwaltung → Übersicht, oder auf dem Server: docker compose logs --since 30m api",
+            ],
+            None,
+            "Diese Meldung kommt höchstens alle sechs Stunden.",
             Abschaltbar,
         ),
         "datenexport" => v(

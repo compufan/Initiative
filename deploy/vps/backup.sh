@@ -39,19 +39,24 @@ set -a
 . ./.env
 set +a
 
-# Fehlschlag an die App melden: Die Admins bekommen eine Mail (gedrosselt,
-# höchstens alle sechs Stunden je Art). Braucht BETRIEB_GEHEIMNIS und DOMAIN
-# aus der .env; über Caddy auf diesem Host (--resolve), damit es auch ohne
-# funktionierendes DNS geht. Scheitert die Meldung, bleibt es beim Exit-Code.
-betrieb_melden() { # $1 Art (backup|auswaerts|kalt-sicherung), $2 Hinweis
+# Ergebnis an die App melden. Fehlschlag: Die Admins bekommen eine Mail
+# (gedrosselt, höchstens alle sechs Stunden je Art). Erfolg ($3 = true): nur
+# vermerkt – für Verwaltung → Übersicht („letzte Sicherung vor 40 Minuten“)
+# und die Warnung, wenn 26 Stunden lang keine kommt. Braucht BETRIEB_GEHEIMNIS
+# und DOMAIN aus der .env; über Caddy auf diesem Host (--resolve), damit es
+# auch ohne funktionierendes DNS geht. Scheitert die Meldung, bleibt es beim
+# Exit-Code.
+betrieb_melden() { # $1 Art (backup|auswaerts|kalt-sicherung), $2 Hinweis, $3 Erfolg (true|false)
 	[ -n "${BETRIEB_GEHEIMNIS:-}" ] && [ -n "${DOMAIN:-}" ] || return 0
-	local hinweis
+	local hinweis erfolg
 	hinweis="$(printf '%s' "${2:-}" | tr -d '"\\' | cut -c1-200)"
+	erfolg="false"
+	[ "${3:-}" = "true" ] && erfolg="true"
 	curl -fsS -m 15 --resolve "${DOMAIN}:443:127.0.0.1" \
 		-X POST "https://${DOMAIN}/api/v1/betrieb/meldung" \
 		-H "Authorization: Bearer ${BETRIEB_GEHEIMNIS}" \
 		-H 'Content-Type: application/json' \
-		--data "{\"art\":\"$1\",\"hinweis\":\"${hinweis}\"}" >/dev/null 2>&1 || true
+		--data "{\"art\":\"$1\",\"hinweis\":\"${hinweis}\",\"erfolg\":${erfolg}}" >/dev/null 2>&1 || true
 }
 
 # Welche Sicherung gerade läuft – für die Meldung bei einem Fehler.
@@ -117,6 +122,9 @@ if [ "${1:-}" = "--auswaerts" ] && [ -n "${RESTIC_REPOSITORY:-}" ]; then
 	restic forget --keep-hourly 24 --keep-daily 7 --keep-weekly 5 --keep-monthly 12 --prune
 fi
 
+# Datenbank (und bei --auswaerts die Kopie ausser Haus) sind durch.
+betrieb_melden "$ART" "" true
+
 # Die zweite Kopie der Kaltablage. Läuft NACH Datenbank und Uploads: Ein
 # Fehler dort darf die wichtigeren Sicherungen nicht verhindern, soll aber
 # laut sein (set -e: kein Healthcheck-Ping, Exit-Code ungleich 0).
@@ -124,6 +132,7 @@ if [ -n "${KALT_SICHERUNG_ZIEL:-}" ] && { [ "${1:-}" = "--kalt" ] || [ "${1:-}" 
 	# Meldet einen Fehler selbst; dieselbe Art hier hält die Drossel dicht.
 	ART=kalt-sicherung
 	"$(dirname "$(readlink -f "$0")")/kalt-sicherung.sh"
+	betrieb_melden kalt-sicherung "" true
 fi
 
 # Erst nach dem Erfolg melden. Ein Dienst, der nur bei Erfolg angepingt wird,

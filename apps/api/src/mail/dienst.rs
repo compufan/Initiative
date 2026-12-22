@@ -51,7 +51,9 @@ pub fn starten(state: AppState) {
     }
     tokio::spawn(async move {
         loop {
-            if let Err(fehler) = durchgang(&state).await {
+            let ergebnis = durchgang(&state).await;
+            crate::services::uebersicht::lebenszeichen("mail", ergebnis.is_ok());
+            if let Err(fehler) = ergebnis {
                 tracing::warn!(%fehler, "Mail-Durchgang gescheitert");
             }
             tokio::time::sleep(TAKT).await;

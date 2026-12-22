@@ -9,6 +9,7 @@ import { toast } from '../../state/ui.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { Sheet } from '../../components/Sheet.js';
 import { KaltablageCheck } from './KaltablageCheck.js';
+import { AdminUebersicht } from './AdminUebersicht.js';
 import { MeldungenVerwaltung } from './MeldungenVerwaltung.js';
 import { errorMessage } from './helpers.js';
 
@@ -243,6 +244,8 @@ export function AdminScreen() {
 
   return (
     <Screen title="Verwaltung" subtitle="Einladungen und Mitglieder" back="/profil/einstellungen">
+      <AdminUebersicht />
+
       <section className="card stack" aria-labelledby="adm-storage-title">
         <h2 className="prf-block-title" id="adm-storage-title">
           Speicher prüfen

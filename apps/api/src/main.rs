@@ -52,6 +52,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }),
         )
         .with(tracing_subscriber::fmt::layer().with_target(false))
+        // Die letzten WARN/ERROR für Verwaltung → Übersicht (ohne Felder).
+        .with(initiative_api::services::uebersicht::FehlerRing)
         .init();
 
     // Beispielwerte aus `.env.example` (z. B. „Vorname Nachname“) gelten als
@@ -177,6 +179,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Zeitgesteuerte Mails: Zusammenfassung, Monatsabrechnung, Platte,
     // Datenexport per Link (`services::mail_dienste`).
     initiative_api::services::mail_dienste::starten(state.clone());
+    // Alarme „Sicherung fehlt“ und „Fehlerhäufung“ (`services::uebersicht`).
+    initiative_api::services::uebersicht::starten(state.clone());
 
     let router = app::build(state.clone());
     let listener = tokio::net::TcpListener::bind(addr).await?;

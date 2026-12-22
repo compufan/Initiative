@@ -1350,6 +1350,7 @@ pub fn starten(
                     std::time::Instant::now(),
                 )
                 .await;
+                crate::services::uebersicht::lebenszeichen("rueckholen", r.gescheitert == 0);
                 if r.zurueckgeholt > 0 || r.gescheitert > 0 {
                     tracing::info!(
                         zurueckgeholt = r.zurueckgeholt,
@@ -1359,6 +1360,7 @@ pub fn starten(
                     );
                 }
             }
+            crate::services::uebersicht::lebenszeichen("auslagern", !bilanz.kalt_gestoert);
             if crate::services::lesen::faellig(
                 letzte_aufraeumung,
                 std::time::Duration::from_secs(86_400),

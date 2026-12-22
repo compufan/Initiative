@@ -33,6 +33,7 @@ pub mod stickers;
 pub mod storage_check;
 pub mod stuecke;
 pub mod uebersetzen;
+pub mod uebersicht;
 pub mod users;
 
 use axum::Router;
@@ -45,6 +46,7 @@ pub fn router() -> Router<AppState> {
         .merge(auth::router())
         .merge(admin::router())
         .merge(storage_check::router())
+        .merge(uebersicht::router())
         .merge(passkeys::router())
         .merge(passwort_code::router())
         .merge(email::router())
