@@ -11,7 +11,6 @@ import {
   ohneFormatierung,
   type ChatOrdnerDto,
   type ConversationDto,
-  type MessageDto,
 } from '@initiative/shared';
 import { Avatar } from '../../components/Avatar.js';
 import { EmptyState, Spinner } from '../../components/Feedback.js';
@@ -23,6 +22,7 @@ import { useEntwuerfe } from '../../state/entwuerfe.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { NewChatSheet } from './NewChatSheet.js';
+import { NachrichtenTreffer } from './NachrichtenTreffer.js';
 import { verwaltung } from '../../lib/verwaltungApi.js';
 import { ChatAktionenSheet, archivUmschalten, lesenUmschalten } from './ChatAktionenSheet.js';
 import { OrdnerSheet } from './OrdnerSheet.js';
@@ -86,9 +86,8 @@ export function ChatListScreen() {
   const [newChatOpen, setNewChatOpen] = useState(params.get('new') === '1');
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [hits, setHits] = useState<MessageDto[]>([]);
-  const [searching, setSearching] = useState(false);
-  const requestId = useRef(0);
+  // Anzahl der Nachrichtentreffer, `null` solange gesucht wird.
+  const [trefferStand, setTrefferStand] = useState<number | null>(null);
 
   // The PWA shortcut "Neuer Chat" opens /chats?new=1.
   useEffect(() => {
@@ -100,33 +99,6 @@ export function ChatListScreen() {
   }, [params, setParams]);
 
   const term = query.trim();
-
-  useEffect(() => {
-    if (term.length < 2) {
-      // Eine noch laufende Suche zum vorigen Begriff darf die geleerte Liste
-      // nicht nachträglich wieder füllen.
-      requestId.current += 1;
-      setHits([]);
-      setSearching(false);
-      return undefined;
-    }
-    setSearching(true);
-    const current = ++requestId.current;
-    const timer = window.setTimeout(async () => {
-      try {
-        const { items } = await api.messages.search(term);
-        if (current !== requestId.current) return;
-        setHits(items);
-      } catch {
-        if (current !== requestId.current) return;
-        setHits([]);
-        toast('Nachrichtensuche fehlgeschlagen', 'error');
-      } finally {
-        if (current === requestId.current) setSearching(false);
-      }
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [term]);
 
   /*
    * Das Archiv – bisher eine Einbahnstrasse.
@@ -248,7 +220,6 @@ export function ChatListScreen() {
   function closeSearch() {
     setSearchOpen(false);
     setQuery('');
-    setHits([]);
   }
 
   return (
@@ -395,8 +366,7 @@ export function ChatListScreen() {
             {conversations.length > 0 &&
               visible.length === 0 &&
               term.length > 0 &&
-              hits.length === 0 &&
-              !searching && (
+              (term.length < 2 || trefferStand === 0) && (
                 <EmptyState
                   emoji="🔍"
                   title="Nichts gefunden"
@@ -425,57 +395,17 @@ export function ChatListScreen() {
             )}
 
             {term.length >= 2 && (
-              <div className="chat-hits">
-                <div className="msg-info-label" style={{ padding: '0 var(--space-4)' }}>
-                  Nachrichten
-                </div>
-                {searching && (
-                  <div style={{ padding: 'var(--space-3) var(--space-4)' }}>
-                    <Spinner label="Suche läuft" />
-                  </div>
-                )}
-                {!searching && hits.length === 0 && (
-                  <p className="muted" style={{ padding: '0 var(--space-4)', fontSize: '0.88rem' }}>
-                    Keine passenden Nachrichten.
-                  </p>
-                )}
-                <div className="list">
-                  {hits.map((hit) => {
-                    const conversation =
-                      conversations.find((item) => item.id === hit.conversationId) ?? null;
-                    return (
-                      <button
-                        key={hit.id}
-                        type="button"
-                        className="list-row"
-                        onClick={() => {
-                          closeSearch();
-                          // Zum Treffer springen, nicht nur in den Chat.
-                          navigate(`/chats/${hit.conversationId}?m=${hit.id}`);
-                        }}
-                      >
-                        <span aria-hidden="true" style={{ fontSize: '1.2rem' }}>
-                          💬
-                        </span>
-                        <span style={{ minWidth: 0, flex: 1 }}>
-                          <span className="truncate" style={{ display: 'block', fontWeight: 600 }}>
-                            {conversation ? conversationTitle(conversation, myId) : 'Chat'}
-                          </span>
-                          <span
-                            className="muted truncate"
-                            style={{ display: 'block', fontSize: '0.84rem' }}
-                          >
-                            {senderName(conversation, hit.senderId)}: {messagePreview(hit)}
-                          </span>
-                        </span>
-                        <span className="faint" style={{ fontSize: '0.75rem' }}>
-                          {formatListStamp(hit.createdAt)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <NachrichtenTreffer
+                begriff={term}
+                conversations={conversations}
+                myId={myId}
+                onStand={setTrefferStand}
+                onOeffnen={(hit) => {
+                  closeSearch();
+                  // Zum Treffer springen, nicht nur in den Chat.
+                  navigate(`/chats/${hit.conversationId}?m=${hit.id}`);
+                }}
+              />
             )}
           </>
         )}

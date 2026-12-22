@@ -8,6 +8,7 @@ import {
 } from '@initiative/shared';
 import type { MessageRendererProps } from '../types.js';
 import { useSuchbegriff } from './suchbegriff.js';
+import { mitTreffern } from './treffer.js';
 import { erwaehnteIn } from './erwaehnungshilfe.js';
 import { LinkVorschauKarte } from './LinkVorschauKarte.js';
 import { useMyId } from '../../state/session.js';
@@ -26,14 +27,25 @@ interface ErwaehnungsSicht {
 const Erwaehnungen = createContext<ErwaehnungsSicht>({ erwaehnte: [], alle: false, ich: '' });
 
 /** Ein Textstück mit hervorgehobenen Erwähnungen (die eigene farbig). */
-function TextMitErwaehnungen({ text, begriff, schluessel }: { text: string; begriff: string | null; schluessel: string }) {
+function TextMitErwaehnungen({
+  text,
+  begriff,
+  schluessel,
+}: {
+  text: string;
+  begriff: string | null;
+  schluessel: string;
+}) {
   const sicht = useContext(Erwaehnungen);
-  if (sicht.erwaehnte.length === 0 && !sicht.alle) return <>{mitTreffern(text, begriff, schluessel)}</>;
+  if (sicht.erwaehnte.length === 0 && !sicht.alle)
+    return <>{mitTreffern(text, begriff, schluessel)}</>;
   return (
     <>
       {erwaehnungenZerlegen(text, sicht.erwaehnte, sicht.alle).map((stueck, index) =>
         stueck.art === 'text' ? (
-          <Fragment key={index}>{mitTreffern(stueck.text, begriff, `${schluessel}-${index}`)}</Fragment>
+          <Fragment key={index}>
+            {mitTreffern(stueck.text, begriff, `${schluessel}-${index}`)}
+          </Fragment>
         ) : (
           <span
             key={index}
@@ -58,35 +70,6 @@ function splitTrailing(match: string): [string, string] {
   const trailing = /[.,;:!?)\]]+$/.exec(match);
   if (!trailing) return [match, ''];
   return [match.slice(0, match.length - trailing[0].length), trailing[0]];
-}
-
-/**
- * Den Suchbegriff markieren – ohne regulären Ausdruck aus Nutzereingabe
- * (Sonderzeichen wie `(` oder `*` wären sonst Syntax). Gross-/Kleinschreibung
- * egal, wie die Suche.
- */
-function mitTreffern(text: string, begriff: string | null, schluessel: string): ReactNode[] {
-  if (!begriff) return [text];
-  const klein = text.toLocaleLowerCase('de');
-  const nadel = begriff.toLocaleLowerCase('de');
-  const aus: ReactNode[] = [];
-  let ab = 0;
-  let stelle = klein.indexOf(nadel);
-  // Nur wenn die Kleinschreibung die Länge nicht ändert (sonst verrutschen die
-  // Stellen, etwa beim türkischen İ) – dann eben ohne Markierung.
-  if (klein.length !== text.length) return [text];
-  while (stelle >= 0 && nadel.length > 0) {
-    if (stelle > ab) aus.push(text.slice(ab, stelle));
-    aus.push(
-      <mark key={`${schluessel}-${stelle}`} className="msg-treffer">
-        {text.slice(stelle, stelle + nadel.length)}
-      </mark>,
-    );
-    ab = stelle + nadel.length;
-    stelle = klein.indexOf(nadel, ab);
-  }
-  if (ab < text.length) aus.push(text.slice(ab));
-  return aus;
 }
 
 function withLinks(text: string, begriff: string | null = null): ReactNode[] {
@@ -194,7 +177,13 @@ function knotenRendern(knoten: FormatKnoten[], begriff: string | null, pfad = 'k
 }
 
 /** Text mit Formatierung, Links und markiertem Suchbegriff. */
-export function FormatierterText({ text, begriff = null }: { text: string; begriff?: string | null }) {
+export function FormatierterText({
+  text,
+  begriff = null,
+}: {
+  text: string;
+  begriff?: string | null;
+}) {
   if (!hatFormatierung(text)) return <>{withLinks(text, begriff)}</>;
   return <>{knotenRendern(formatierungParsen(text), begriff)}</>;
 }

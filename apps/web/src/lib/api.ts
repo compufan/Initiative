@@ -30,6 +30,7 @@ import type {
   StandDto,
   EntwurfDto,
   SuchArt,
+  SuchSortierung,
   ExpenseDto,
   PaymentProfileDto,
   PaymentProfileInput,
@@ -764,7 +765,18 @@ export const api = {
     search: (
       q: string,
       conversationId?: string,
-      filter: { art?: SuchArt; senderId?: string; before?: string; limit?: number } = {},
+      filter: {
+        art?: SuchArt;
+        senderId?: string;
+        before?: string;
+        /** `nextCursor` der vorigen Seite (gilt für jede Sortierung). */
+        cursor?: string;
+        limit?: number;
+        sortierung?: SuchSortierung;
+        /** ISO-Zeitpunkte: ab (einschliesslich) / bis vor. */
+        von?: string;
+        bis?: string;
+      } = {},
     ) =>
       get<ListResult<MessageDto>>('/search/messages', {
         query: { q, conversationId, ...filter },

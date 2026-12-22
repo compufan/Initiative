@@ -1,23 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ConversationDto, MessageDto, SuchArt } from '@initiative/shared';
-import { api } from '../../lib/api.js';
+import {
+  suchAnfrage,
+  type ConversationDto,
+  type SuchArt,
+  type SuchSortierung,
+} from '@initiative/shared';
 import { useMyId } from '../../state/session.js';
 import { memberName } from './helpers.js';
 import { suchbegriffSetzen } from './suchbegriff.js';
-
-const FILTER: { art: SuchArt | null; label: string }[] = [
-  { art: null, label: 'Alle' },
-  { art: 'medien', label: 'Medien' },
-  { art: 'links', label: 'Links' },
-  { art: 'dateien', label: 'Dateien' },
-  { art: 'audio', label: 'Sprache' },
-];
+import { SuchFilter } from './SuchFilter.js';
+import { JEDERZEIT, useNachrichtenSuche, type ZeitraumWahl } from './nachrichtenSuche.js';
 
 /**
- * Suche im Chat: Treffer hervorheben, mit ↑/↓ (oder Enter / Umschalt+Enter)
- * von Treffer zu Treffer springen – auch zu älteren, die erst nachgeladen
- * werden (`jumpTo` holt sie in einem Zug). Filter nach Art und Absender
- * fragen den Server; mit Filter darf der Suchbegriff fehlen.
+ * Suche im Chat: Treffer hervorheben (auch Wortteile: „geh“ in „Ausgehen“),
+ * mit ↑/↓ (oder Enter / Umschalt+Enter) von Treffer zu Treffer springen –
+ * auch zu älteren, die erst nachgeladen werden (`jumpTo` holt sie in einem
+ * Zug). Sortierung nach Zeit oder Relevanz; Filter nach Art, Absender und
+ * Zeitraum fragen den Server, mit Filter darf der Suchbegriff fehlen.
  */
 export function ChatSuche({
   conversationId,
@@ -34,10 +33,26 @@ export function ChatSuche({
   const [begriff, setBegriff] = useState('');
   const [art, setArt] = useState<SuchArt | null>(null);
   const [absender, setAbsender] = useState<string>('');
-  const [treffer, setTreffer] = useState<MessageDto[]>([]);
+  const [sortierung, setSortierung] = useState<SuchSortierung>('neu');
+  const [zeitraum, setZeitraum] = useState<ZeitraumWahl>(JEDERZEIT);
   const [index, setIndex] = useState(0);
-  const [laeuft, setLaeuft] = useState(false);
   const eingabe = useRef<HTMLInputElement>(null);
+
+  const suche = useNachrichtenSuche({
+    begriff,
+    conversationId,
+    art,
+    senderId: absender || undefined,
+    sortierung,
+    zeitraum,
+    limit: 50,
+  });
+  const treffer = suche.treffer;
+  const laeuft = suche.laeuft;
+  suche.beiErsterSeite((items) => {
+    setIndex(0);
+    if (items[0]) void onSprung(items[0].id);
+  });
 
   useEffect(() => {
     eingabe.current?.focus();
@@ -45,54 +60,45 @@ export function ChatSuche({
 
   useEffect(() => {
     const sauber = begriff.trim();
-    suchbegriffSetzen(conversationId, sauber.length >= 2 ? sauber : null);
-    if (sauber.length < 2 && !art && !absender) {
-      setTreffer([]);
-      // Eine abgebrochene Anfrage setzt `laeuft` nicht mehr zurück – sonst
-      // stünde „Suche …“ ohne Ende da.
-      setLaeuft(false);
-      return undefined;
-    }
-    let aktiv = true;
-    const wecker = window.setTimeout(() => {
-      setLaeuft(true);
-      api.messages
-        .search(sauber.length >= 2 ? sauber : '', conversationId, {
-          art: art ?? undefined,
-          senderId: absender || undefined,
-          limit: 50,
-        })
-        .then(({ items }) => {
-          if (!aktiv) return;
-          setTreffer(items);
-          setIndex(0);
-          if (items[0]) void onSprung(items[0].id);
-        })
-        .catch(() => aktiv && setTreffer([]))
-        .finally(() => aktiv && setLaeuft(false));
-    }, 300);
-    return () => {
-      aktiv = false;
-      window.clearTimeout(wecker);
-    };
-    // `onSprung` ist stabil (useCallback ohne Abhängigkeiten).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [begriff, art, absender, conversationId]);
+    suchbegriffSetzen(conversationId, suchAnfrage(sauber).length > 0 ? sauber : null);
+  }, [begriff, conversationId]);
 
-  function gehe(schritt: number) {
+  async function gehe(schritt: number) {
     if (treffer.length === 0) return;
-    // Treffer kommen neueste zuerst: ↑ heisst älter, also weiter in der Liste.
-    const neu = (index + schritt + treffer.length) % treffer.length;
+    let neu = index + schritt;
+    if (neu >= treffer.length && suche.hatMehr) {
+      const mehr = await suche.mehr();
+      if (mehr && mehr.length > 0) {
+        setIndex(neu);
+        void onSprung(mehr[0].id);
+        return;
+      }
+    }
+    neu = (neu + treffer.length) % treffer.length;
     setIndex(neu);
     void onSprung(treffer[neu].id);
   }
 
+  const zeitlich = sortierung !== 'relevanz';
+  // „Weiter“ in der Liste heisst bei „neueste zuerst“ älter.
+  const weiterText =
+    sortierung === 'neu'
+      ? 'Älterer Treffer'
+      : sortierung === 'alt'
+        ? 'Neuerer Treffer'
+        : 'Nächster Treffer';
+  const zurueckText =
+    sortierung === 'neu'
+      ? 'Neuerer Treffer'
+      : sortierung === 'alt'
+        ? 'Älterer Treffer'
+        : 'Vorheriger Treffer';
   const status =
     treffer.length > 0
-      ? `${index + 1} von ${treffer.length}`
+      ? `${index + 1} von ${treffer.length}${suche.hatMehr ? '+' : ''}`
       : laeuft
         ? 'Suche …'
-        : begriff.trim().length >= 2 || art || absender
+        : begriff.trim().length >= 2 || art || absender || zeitraum.art !== 'immer'
           ? 'Keine Treffer'
           : '';
 
@@ -110,7 +116,7 @@ export function ChatSuche({
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
               event.preventDefault();
-              gehe(event.shiftKey ? -1 : 1);
+              void gehe(event.shiftKey ? -1 : 1);
             } else if (event.key === 'Escape') {
               onSchliessen();
             }
@@ -122,22 +128,22 @@ export function ChatSuche({
         <button
           type="button"
           className="icon-btn"
-          aria-label="Älterer Treffer"
-          data-tipp="Älterer Treffer"
+          aria-label={weiterText}
+          data-tipp={weiterText}
           disabled={treffer.length === 0}
-          onClick={() => gehe(1)}
+          onClick={() => void gehe(1)}
         >
-          ↑
+          {zeitlich && sortierung === 'alt' ? '↓' : '↑'}
         </button>
         <button
           type="button"
           className="icon-btn"
-          aria-label="Neuerer Treffer"
-          data-tipp="Neuerer Treffer"
+          aria-label={zurueckText}
+          data-tipp={zurueckText}
           disabled={treffer.length === 0}
-          onClick={() => gehe(-1)}
+          onClick={() => void gehe(-1)}
         >
-          ↓
+          {zeitlich && sortierung === 'alt' ? '↑' : '↓'}
         </button>
         <button
           type="button"
@@ -148,34 +154,20 @@ export function ChatSuche({
           ✕
         </button>
       </div>
-      <div className="msg-suche-filter" role="group" aria-label="Filter">
-        {FILTER.map((filter) => (
-          <button
-            key={filter.label}
-            type="button"
-            className={`chip ${art === filter.art ? 'is-aktiv' : ''}`}
-            aria-pressed={art === filter.art}
-            onClick={() => setArt(filter.art)}
-          >
-            {filter.label}
-          </button>
-        ))}
-        {conversation && conversation.members.length >= 2 && (
-          <select
-            className="input msg-suche-absender"
-            aria-label="Absender"
-            value={absender}
-            onChange={(event) => setAbsender(event.target.value)}
-          >
-            <option value="">Alle Absender</option>
-            {conversation.members.map((member) => (
-              <option key={member.userId} value={member.userId}>
-                {member.userId === myId ? 'Ich' : memberName(member)}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
+      <SuchFilter
+        art={art}
+        onArt={setArt}
+        sortierung={sortierung}
+        onSortierung={setSortierung}
+        zeitraum={zeitraum}
+        onZeitraum={setZeitraum}
+        absender={conversation?.members.map((member) => ({
+          wert: member.userId,
+          label: member.userId === myId ? 'Ich' : memberName(member),
+        }))}
+        absenderId={absender}
+        onAbsender={setAbsender}
+      />
     </div>
   );
 }
