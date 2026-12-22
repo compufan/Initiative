@@ -56,7 +56,14 @@ export function TonWaehlen({
     aufnehmer.current = null;
   };
 
-  useEffect(() => aufraeumen, []);
+  const lebt = useRef(true);
+  useEffect(() => {
+    lebt.current = true;
+    return () => {
+      lebt.current = false;
+      aufraeumen();
+    };
+  }, []);
 
   const beenden = () => {
     const laeuft = aufnehmer.current;
@@ -76,6 +83,12 @@ export function TonWaehlen({
     }
     try {
       const gerät = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Inzwischen geschlossen: Das Mikrofon gleich wieder abgeben, sonst
+      // liefe es ohne Oberfläche weiter, bis die Seite neu lädt.
+      if (!lebt.current) {
+        gerät.getTracks().forEach((spur) => spur.stop());
+        return;
+      }
       strom.current = gerät;
       const recorder = new MediaRecorder(gerät, { mimeType: typ });
       stuecke.current = [];
