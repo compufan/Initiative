@@ -60,6 +60,9 @@ export function teileFinden(alpha: Uint8Array, width: number, height: number): T
   const groessen: number[] = [0];
   const mindest = Math.max(16, Math.floor(width * height * MINDESTANTEIL));
   const stapel: number[] = [];
+  /** Die Punkte des aktuellen Teils – nur so viele, wie ein Sprenkel haben kann. */
+  const mitglieder: number[] = [];
+  let verworfen = false;
   let naechste = 1;
 
   for (let start = 0; start < labels.length; start += 1) {
@@ -68,12 +71,14 @@ export function teileFinden(alpha: Uint8Array, width: number, height: number): T
     const nummer = naechste;
     let groesse = 0;
     stapel.length = 0;
+    mitglieder.length = 0;
     stapel.push(start);
     labels[start] = nummer;
 
     while (stapel.length > 0) {
       const at = stapel.pop() as number;
       groesse += 1;
+      if (mitglieder.length < mindest) mitglieder.push(at);
       const x = at % width;
       const y = (at - x) / width;
 
@@ -90,16 +95,27 @@ export function teileFinden(alpha: Uint8Array, width: number, height: number): T
     }
 
     if (groesse < mindest) {
-      // Zu klein: die Nummer wieder einsammeln, damit die Zählung dicht bleibt.
-      for (let i = 0; i < labels.length; i += 1) {
-        if (labels[i] === nummer) labels[i] = 0;
-      }
+      /*
+       * Zu klein: die Nummer wieder einsammeln, damit die Zählung dicht bleibt.
+       *
+       * Vorläufig als −1 und nicht gleich als 0. Mit 0 fing die äussere
+       * Schleife jeden weiteren Punkt desselben Sprenkels als neuen Start
+       * wieder an, und jeder Durchgang lief einmal über das ganze Bild – bei
+       * einer verrauschten Maske mit ein paar tausend Sprenkeln auf 1536 ×
+       * 1536 Milliarden Schritte. Ausserdem wird nur über den Sprenkel selbst
+       * gelaufen, nicht über das Bild.
+       */
+      for (const at of mitglieder) labels[at] = -1;
+      verworfen = true;
     } else {
       groessen.push(groesse);
       naechste += 1;
     }
   }
 
+  if (verworfen) {
+    for (let i = 0; i < labels.length; i += 1) if (labels[i] === -1) labels[i] = 0;
+  }
   randZuordnen(labels, alpha, width, height);
   return { labels, anzahl: naechste - 1, groessen, width, height };
 }

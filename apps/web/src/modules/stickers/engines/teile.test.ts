@@ -47,6 +47,33 @@ describe('Eine Maske in antippbare Teile zerlegen', () => {
     expect(teilAn(teile, 3, 3, 0)).toBe(0);
   });
 
+  it('wirft auch viele Sprenkel weg, ohne je Sprenkel über das ganze Bild zu laufen', () => {
+    // Eine verrauschte Maske: ein grosses Teil und ein Gitter aus Sprenkeln
+    // zu je drei Punkten. Vorher lief jeder Sprenkelpunkt einmal über das
+    // ganze Bild – hier wären das Zehntausende Durchgänge.
+    const breite = 600;
+    const hoehe = 600;
+    const alpha = maske(breite, hoehe, (x, y) => x >= 200 && x < 400 && y >= 200 && y < 400);
+    let sprenkel = 0;
+    for (let y = 2; y < 190; y += 4) {
+      for (let x = 2; x < breite - 4; x += 4) {
+        alpha[y * breite + x] = 255;
+        alpha[y * breite + x + 1] = 255;
+        alpha[y * breite + x + 2] = 255;
+        sprenkel += 1;
+      }
+    }
+    expect(sprenkel).toBeGreaterThan(5000);
+
+    const teile = teileFinden(alpha, breite, hoehe);
+    expect(teile.anzahl).toBe(1);
+    expect(teile.groessen).toEqual([0, 200 * 200]);
+    expect(teilAn(teile, 3, 2, 0)).toBe(0);
+    expect(teilAn(teile, 300, 300, 0)).toBe(1);
+    // Keine vorläufige Markierung bleibt stehen.
+    expect(teile.labels.every((wert) => wert === 0 || wert === 1)).toBe(true);
+  });
+
   it('findet das Teil auch, wenn man danebentippt', () => {
     // Ein Finger ist breiter als eine Kontur. Ohne Umkreissuche muesste man
     // eine duenne Flasche punktgenau treffen.
