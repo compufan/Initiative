@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { KURVE_STUETZEN, kurveTabelle, xImRahmen, type Kurvenpunkt } from './fein.js';
 
@@ -65,7 +65,13 @@ export function Kurvenfeld({
   const leinwand = useRef<HTMLCanvasElement | null>(null);
   const [gezogen, setGezogen] = useState<number | null>(null);
   const [gewaehlt, setGewaehlt] = useState<number | null>(null);
-  const arbeit = mitEnden(punkte);
+  /*
+   * Gemerkt an `punkte`: Neu gebaut hätte das Feld bei JEDEM Rendern des
+   * Editors eine neue Kennung, und der Zeichen-Effekt liefe mit – samt
+   * `getComputedStyle`, das eine Stilberechnung erzwingt. Beim Ziehen an
+   * irgendeinem anderen Regler also dutzendmal in der Sekunde für nichts.
+   */
+  const arbeit = useMemo(() => mitEnden(punkte), [punkte]);
 
   /*
    * Ob dieser Zug schon einen Rückgängig-Schritt angelegt hat.

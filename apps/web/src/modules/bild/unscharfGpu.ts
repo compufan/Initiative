@@ -521,6 +521,22 @@ export function defektesWerkLeeren(w: UnscharfWerk): void {
   w.ergebnis = null;
 }
 
+/**
+ * Gibt Vorrat und Ergebnis frei, wenn kein Editor mehr offen ist.
+ *
+ * Das Werk selbst (Programme, Kontext) bleibt – es ist klein und beim
+ * nächsten Öffnen sofort wieder da. Was hier geht, sind bis zu 48 MB Vorrat
+ * und das Ergebnis in voller Arbeitsgrösse: Grafikspeicher, den nach dem
+ * Schliessen niemand mehr liest und der auf einem Telefon dem Rest der App
+ * fehlt. Der Zettel fällt mit, damit nie ein gelöschtes Ergebnis gereicht wird.
+ */
+export function unscharfSpeicherFreigeben(): void {
+  const w = werk;
+  if (!w || w.gl.isContextLost()) return;
+  defektesWerkLeeren(w);
+  w.zettel = null;
+}
+
 /* ---------- Durchgänge ---------- */
 
 function binden(w: UnscharfWerk, einheit: number, textur: WebGLTexture): void {

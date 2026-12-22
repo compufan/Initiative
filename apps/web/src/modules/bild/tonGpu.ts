@@ -34,6 +34,7 @@ import {
 import {
   glslZahl,
   unscharfRechnen,
+  unscharfSpeicherFreigeben,
   unscharfVerwerfen,
   unscharfWerk,
   type UnscharfWerk,
@@ -1123,6 +1124,54 @@ function werkVerwerfen(): void {
   hybridZettel = null;
   unscharfVerwerfen();
   zaehler.texturenLebend = 0;
+}
+
+/**
+ * Gibt die grossen Puffer frei, wenn der Editor zugeht.
+ *
+ * Alle Zettel hier halten das zuletzt gerechnete Bild fest – die Quelle, die
+ * gemerkte Ergebnisleinwand, die Textur und die Zeichenfläche des Kontexts in
+ * Arbeitsgrösse, beim Speichern also in VOLLER Grösse. Bei zwölf Megapunkten
+ * sind das je 48 MB, und sie blieben bis zum Neuladen der Seite liegen,
+ * obwohl der Editor längst zu ist.
+ *
+ * Kontext und Programme bleiben: Sie sind klein, und ein neuer Kontext je
+ * Öffnen liefe in die Obergrenze des Browsers. Mit den Zetteln fällt auch der
+ * Anspruch, es liege noch etwas in den Texturen – das nächste Bild lädt also
+ * sauber neu hoch.
+ */
+export function gpuSpeicherFreigeben(): void {
+  gemerkt = null;
+  quellzettel = null;
+  hybridZettel = null;
+  if (verkleinerCanvas) {
+    verkleinerCanvas.width = 1;
+    verkleinerCanvas.height = 1;
+  }
+  const w = werk;
+  if (!w) return;
+  try {
+    const { gl } = w;
+    if (gl.isContextLost()) {
+      werkVerwerfen();
+      return;
+    }
+    const winzig = new Uint8Array(4);
+    for (const [einheit, textur] of [
+      [gl.TEXTURE0, w.textur],
+      [gl.TEXTURE3, w.hybrid],
+    ] as const) {
+      gl.activeTexture(einheit);
+      gl.bindTexture(gl.TEXTURE_2D, textur);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, winzig);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    w.leinwand.width = 1;
+    w.leinwand.height = 1;
+    unscharfSpeicherFreigeben();
+  } catch {
+    werkVerwerfen();
+  }
 }
 
 /**

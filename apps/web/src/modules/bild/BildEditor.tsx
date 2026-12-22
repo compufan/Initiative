@@ -84,6 +84,7 @@ import { SCHRIFTEN, trifftText, zeichneAnsicht, zeichneAusgabe } from './zeichne
 import { alleSchriftenBereit, schriftenBereit } from '../../lib/schriften.js';
 import { rezeptHindernis, rezeptLohnt, rezeptMoeglich, rezeptSchreiben } from './rezept.js';
 import { Kurvenfeld } from './Kurvenfeld.js';
+import { gpuSpeicherFreigeben } from './tonGpu.js';
 import { flaeche2d } from './farbraum.js';
 import { Entfaltungsfeld } from './Entfaltungsfeld.js';
 import {
@@ -856,6 +857,8 @@ export function BildEditor({
       // nach dem Schliessen und rechnete die ganze Kette für nichts.
       if (rahmen.current != null) cancelAnimationFrame(rahmen.current);
       rahmen.current = null;
+      // Die grossen Puffer der Farbrechnung hängen sonst am letzten Bild fest.
+      gpuSpeicherFreigeben();
     },
     [],
   );

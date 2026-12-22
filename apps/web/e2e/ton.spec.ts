@@ -378,6 +378,63 @@ test('das Foto geht einmal auf die Grafikeinheit, nicht bei jeder Reglerraste', 
   expect(ergebnis.nachGroesse).toBe(1);
 });
 
+test('nach dem Freigeben der Puffer rechnet die Grafikeinheit dasselbe wie vorher', async ({
+  page,
+}) => {
+  /*
+   * Beim Schliessen des Editors gibt `gpuSpeicherFreigeben` Quelltextur,
+   * Zeichenfläche und Zettel frei. Danach darf nichts Altes mehr gereicht
+   * werden: Das nächste Bild muss neu hochgeladen und genauso gerechnet
+   * werden – auf der Grafikeinheit, nicht still auf dem Prozessor.
+   */
+  await page.goto('/');
+  const ergebnis = await page.evaluate(async () => {
+    const ladeTon = '/src/modules/bild/ton.ts';
+    const ladeGpu = '/src/modules/bild/tonGpu.ts';
+    const ton = (await import(
+      /* @vite-ignore */ ladeTon
+    )) as typeof import('../src/modules/bild/ton.js');
+    const gpu = (await import(
+      /* @vite-ignore */ ladeGpu
+    )) as typeof import('../src/modules/bild/tonGpu.js');
+
+    const quelle = document.createElement('canvas');
+    quelle.width = 64;
+    quelle.height = 48;
+    const qctx = quelle.getContext('2d');
+    if (!qctx) return { fehler: 'keine Leinwand' };
+    const verlauf = qctx.createLinearGradient(0, 0, 64, 48);
+    verlauf.addColorStop(0, '#203040');
+    verlauf.addColorStop(1, '#e0c080');
+    qctx.fillStyle = verlauf;
+    qctx.fillRect(0, 0, 64, 48);
+
+    const lesen = (bild: CanvasImageSource) => {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 48;
+      const ctx = c.getContext('2d');
+      ctx?.drawImage(bild, 0, 0);
+      return Array.from(ctx?.getImageData(0, 0, 64, 48).data ?? []);
+    };
+    const a = { ...ton.NEUTRAL, belichtung: 0.4, kontrast: 0.3 };
+    const vorher = lesen(gpu.getoentesBild(quelle, 64, 48, a));
+    const hochVorher = gpu.zaehler.quellHochladen;
+    gpu.gpuSpeicherFreigeben();
+    const nachher = lesen(gpu.getoentesBild(quelle, 64, 48, a));
+    return {
+      weg: gpu.letzterWeg,
+      gleich: vorher.every((wert, i) => wert === nachher[i]),
+      neuHochgeladen: gpu.zaehler.quellHochladen - hochVorher,
+    };
+  });
+
+  expect(ergebnis.fehler).toBeUndefined();
+  expect(ergebnis.weg).toBe('gpu');
+  expect(ergebnis.neuHochgeladen).toBe(1);
+  expect(ergebnis.gleich).toBe(true);
+});
+
 /**
  * Dieselbe Prüfung für den Feinschliff: Kurven und Farbbänder.
  *
