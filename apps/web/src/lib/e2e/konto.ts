@@ -206,25 +206,52 @@ export interface KontaktStand {
  * `gewechselt` gemeldet, bis der Mensch ihn bestätigt.
  */
 export async function kontaktPruefen(konto: KontoDto): Promise<KontaktStand> {
+  // Selbst gerechnet (beide Schlüssel), nie die Angabe des Servers.
+  const fp = await fingerabdruck(konto);
+  await signaturSchluesselMerken(konto.userId, konto.ecdsaPublic);
   const schluessel = `kontakt:${konto.userId}`;
   const alt = await lesen<KontaktStand>(schluessel);
   if (!alt) {
-    const neu = { fingerabdruck: konto.fingerabdruck, verifiziert: false, gewechselt: false };
+    const neu = { fingerabdruck: fp, verifiziert: false, gewechselt: false };
     await schreiben(schluessel, neu);
     return neu;
   }
-  if (alt.fingerabdruck === konto.fingerabdruck) return alt;
-  const neu = { fingerabdruck: konto.fingerabdruck, verifiziert: false, gewechselt: true };
+  if (alt.fingerabdruck === fp) return alt;
+  const neu = { fingerabdruck: fp, verifiziert: false, gewechselt: true };
   await schreiben(schluessel, neu);
   return neu;
 }
 
 export async function kontaktBestaetigen(konto: KontoDto, verifiziert: boolean): Promise<void> {
   await schreiben(`kontakt:${konto.userId}`, {
-    fingerabdruck: konto.fingerabdruck,
+    fingerabdruck: await fingerabdruck(konto),
     verifiziert,
     gewechselt: false,
   });
+}
+
+/** So viele frühere Signaturschlüssel je Kontakt merkt sich das Gerät. */
+const SIGNATUR_VERLAUF_MAX = 20;
+
+/**
+ * Signaturschlüssel, die dieses Gerät schon einmal als Teil des
+ * Fingerabdrucks eines Kontakts gesehen hat (über [`kontaktPruefen`]). Ein
+ * früherer Schlüssel, den der Server nennt, gilt nur, wenn er hier steht –
+ * sonst könnte der Server einen „früheren“ unterschieben, an der
+ * Sicherheitsnummer vorbei. So bleiben ältere Nachrichten prüfbar.
+ */
+async function signaturSchluesselMerken(userId: string, ecdsaPublic: string): Promise<void> {
+  const k = `kontakt-signatur:${userId}`;
+  const liste = (await lesen<string[]>(k)) ?? [];
+  if (liste.includes(ecdsaPublic)) return;
+  await schreiben(k, [...liste, ecdsaPublic].slice(-SIGNATUR_VERLAUF_MAX));
+}
+
+export async function signaturSchluesselBekannt(
+  userId: string,
+  ecdsaPublic: string,
+): Promise<boolean> {
+  return ((await lesen<string[]>(`kontakt-signatur:${userId}`)) ?? []).includes(ecdsaPublic);
 }
 
 /** Abmelden: alle Schlüssel dieses Geräts weg. */

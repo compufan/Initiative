@@ -34,6 +34,7 @@ import {
   zufall,
   type Epochenschluessel,
 } from './krypto.js';
+import { kreisPruefen, kreisVergessen } from './kreis.js';
 import { geheimAblegen, geheimLesen } from './schluesselbund.js';
 
 /** Was in einer verschlüsselten Nachricht steckt. */
@@ -70,6 +71,8 @@ export function standImSpeicher(conversationId: string): ChatE2eDto | undefined 
 
 function merken(conversationId: string, stand: ChatE2eDto): ChatE2eDto {
   staende.set(conversationId, stand);
+  // Wer jetzt Schlüssel bekommt, mit dem Gemerkten vergleichen (Hinweis im Chat).
+  void kreisPruefen(conversationId, stand);
   for (const f of hoerer) f(conversationId);
   return stand;
 }
@@ -389,5 +392,6 @@ export function standVergessen(conversationId?: string): void {
     staende.clear();
     schluessel.clear();
     absenderVergessen();
+    kreisVergessen();
   }
 }

@@ -9,7 +9,7 @@ import {
 } from '@initiative/shared';
 import { api } from '../../lib/api.js';
 import { AngeheftetBanner } from './AngeheftetBanner.js';
-import { VerschluesselungBanner } from './VerschluesselungInfo.js';
+import { useKreisHinweise, VerschluesselungBanner } from './VerschluesselungInfo.js';
 import { BearbeitungsverlaufSheet } from './BearbeitungsverlaufSheet.js';
 import { GeplantListeSheet } from './GeplantSheet.js';
 import { SelbstloeschenSheet } from './SelbstloeschenSheet.js';
@@ -269,17 +269,30 @@ export function ChatScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entwurfAntwort, messages.length > 0, conversationId]);
 
+  /*
+   * Verschlüsselter Chat: Hinweise, die das Gerät selbst festgestellt hat
+   * („X liest ab jetzt mit“) – zeitlich einsortiert, nur im geladenen Bereich.
+   */
+  const kreisHinweise = useKreisHinweise(conversationId);
+  const mitHinweisen = useMemo(() => {
+    if (kreisHinweise.length === 0) return messages;
+    const ab = messages[0]?.id;
+    const passend = ab ? kreisHinweise.filter((h) => h.id > ab) : kreisHinweise;
+    if (passend.length === 0) return messages;
+    return [...messages, ...passend].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }, [messages, kreisHinweise]);
+
   const items = useMemo<RenderItem[]>(() => {
     const out: RenderItem[] = [];
     const anchor = unreadAnchor.current;
     let previous: ChatMessage | undefined;
     let dividerPlaced = false;
     // Alben: Die erste Nachricht zeigt alle Medien, die übrigen entfallen.
-    const alben = albenBilden(messages);
+    const alben = albenBilden(mitHinweisen);
     const imAlbum = new Set<string>();
     for (const glieder of alben.values()) for (const g of glieder.slice(1)) imAlbum.add(g.id);
 
-    for (const original of messages) {
+    for (const original of mitHinweisen) {
       if (imAlbum.has(original.id)) continue;
       const glieder = alben.get(original.id);
       const reaktionen = glieder ? albumReaktionen(glieder, myId) : null;
@@ -339,7 +352,7 @@ export function ChatScreen() {
      */
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    messages,
+    mitHinweisen,
     myId,
     mitgliedStaende,
     lesebestaetigungen,

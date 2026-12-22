@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { ConversationDto } from '@initiative/shared';
+import type { ChatMessage } from '../../state/chat.js';
+import {
+  aufKreisHoeren,
+  kreisAenderungen,
+  kreisImSpeicher,
+  type KreisAenderung,
+} from '../../lib/e2e/kreis.js';
 import { Sheet } from '../../components/Sheet.js';
 import type { ChatE2eDto, KontoDto } from '../../lib/e2e/api.js';
 import {
@@ -54,6 +61,68 @@ export function useChatE2e(conversationId: string | undefined): ChatE2eDto | nul
     };
   }, [conversationId]);
   return stand;
+}
+
+const KEINE_HINWEISE: ChatMessage[] = [];
+
+function alsSystemzeilen(conversationId: string, liste: KreisAenderung[]): ChatMessage[] {
+  const raus: ChatMessage[] = [];
+  for (const a of liste) {
+    for (const [art, ids] of [
+      ['e2e_kreis_neu', a.neu],
+      ['e2e_kreis_weg', a.weg],
+    ] as const) {
+      if (ids.length === 0) continue;
+      raus.push({
+        id: art === 'e2e_kreis_neu' ? a.id : `${a.id}-weg`,
+        conversationId,
+        senderId: null,
+        type: 'system',
+        body: null,
+        attachments: [],
+        replyToId: null,
+        replyTo: null,
+        metadata: { system: { kind: art, targetIds: ids } },
+        reactions: [],
+        clientId: null,
+        createdAt: a.zeit,
+        editedAt: null,
+        deletedAt: null,
+      } as ChatMessage);
+    }
+  }
+  return raus;
+}
+
+/**
+ * Die Hinweise „🔐 Neuer Chat-Schlüssel – X liest ab jetzt mit“, die dieses
+ * Gerät selbst festgestellt hat (`lib/e2e/kreis.ts`) – als Systemzeilen für
+ * den Verlauf. Sie liegen nur hier, nicht beim Server.
+ */
+export function useKreisHinweise(conversationId: string | undefined): ChatMessage[] {
+  const [liste, setListe] = useState<ChatMessage[]>(() => {
+    const da = conversationId ? kreisImSpeicher(conversationId) : undefined;
+    return da && conversationId ? alsSystemzeilen(conversationId, da) : KEINE_HINWEISE;
+  });
+  useEffect(() => {
+    if (!conversationId) return undefined;
+    let aus = false;
+    const holen = () =>
+      void kreisAenderungen(conversationId)
+        .then(
+          (a) => !aus && setListe(a.length ? alsSystemzeilen(conversationId, a) : KEINE_HINWEISE),
+        )
+        .catch(() => undefined);
+    holen();
+    const weg = aufKreisHoeren((id) => {
+      if (id === conversationId) holen();
+    });
+    return () => {
+      aus = true;
+      weg();
+    };
+  }, [conversationId]);
+  return liste;
 }
 
 /**
@@ -151,11 +220,12 @@ export function VerschluesselungInfo({ chat }: { chat: ConversationDto }) {
             lesen.
           </p>
           <p className="muted" style={{ fontSize: '0.82rem' }}>
-            In verschlüsselten Chats sind nur Nachrichten, Medien und Dateien Ende-zu-Ende
-            verschlüsselt. Geteilte Standorte, Kontaktkarten, Sticker und GIFs, Umfragen, Termine,
-            Ausgaben, Kasse, Aufgaben, Dienstpläne, Sitzungen und Spiele sieht der Server wie
-            bisher; gemeinsame Dokumente, geplantes Senden, Import und das Zeigen auf dem Fernseher
-            gibt es hier (noch) nicht.
+            In verschlüsselten Chats sind Nachrichten, Medien, Dateien, Standorte (auch live),
+            Kontaktkarten und Sticker Ende-zu-Ende verschlüsselt. GIFs, Umfragen, Termine, Ausgaben,
+            Kasse, Aufgaben, Dienstpläne, Sitzungen und Spiele sieht der Server wie bisher;
+            Link-Vorschauen gibt es nur auf Wunsch (die Adresse geht dann an den Server); gemeinsame
+            Dokumente, geplantes Senden, Import und das Zeigen auf dem Fernseher gibt es hier (noch)
+            nicht.
           </p>
           {stand.bots.length > 0 ? (
             <p className="e2e-warnung">

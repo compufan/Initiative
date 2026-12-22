@@ -12,7 +12,7 @@ vi.mock('./schluesselbund.js', () => ({
 const { absenderPruefen, absenderQuelle, absenderVergessen, warnen } =
   await import('./absender.js');
 const { pushAbsenderEcht } = await import('./pushOeffnen.js');
-const { absenderText, kontoErzeugen, oeffentlich, signieren, gueltigeKennung } =
+const { absenderText, fingerabdruck, kontoErzeugen, oeffentlich, signieren, gueltigeKennung } =
   await import('./krypto.js');
 
 /**
@@ -31,14 +31,41 @@ const alice = await kontoErzeugen();
 const bob = await kontoErzeugen();
 const bot = await kontoErzeugen();
 const alicePub = (await oeffentlich(alice)).ecdsaPublic;
+const aliceDh = (await oeffentlich(alice)).ecdhPublic;
 const bobPub = (await oeffentlich(bob)).ecdsaPublic;
+const bobDh = (await oeffentlich(bob)).ecdhPublic;
+/** Was der Server zusätzlich nennt (frühere Schlüssel, Austausch). */
+let extra: {
+  userId: string;
+  ecdsaPublic: string;
+  ecdhPublic?: string | null;
+  fingerabdruck: string;
+  bis: string | null;
+  signiertSeit: string | null;
+}[] = [];
+let aliceAktuell: { ecdsaPublic: string; ecdhPublic: string } | null = null;
 const botPub = (await oeffentlich(bot)).ecdsaPublic;
 
 let signiertSeit: string | null = '2026-12-01T00:00:00Z';
 const holen = vi.fn(async (_chat: string, ids: string[]) => ({
   personen: [
-    { userId: ALICE, ecdsaPublic: alicePub, fingerabdruck: 'a', bis: null, signiertSeit },
-    { userId: BOB, ecdsaPublic: bobPub, fingerabdruck: 'b', bis: null, signiertSeit: null },
+    {
+      userId: ALICE,
+      ecdsaPublic: aliceAktuell?.ecdsaPublic ?? alicePub,
+      ecdhPublic: aliceAktuell?.ecdhPublic ?? aliceDh,
+      fingerabdruck: 'a',
+      bis: null,
+      signiertSeit,
+    },
+    {
+      userId: BOB,
+      ecdsaPublic: bobPub,
+      ecdhPublic: bobDh,
+      fingerabdruck: 'b',
+      bis: null,
+      signiertSeit: null,
+    },
+    ...extra,
   ].filter((p) => ids.includes(p.userId)),
   bots: ids.includes(BOT)
     ? [{ botId: BOT, name: 'Wächter', erstellerId: BOB, ecdsaPublic: botPub }]
@@ -85,6 +112,8 @@ async function nachricht(o: {
 beforeEach(() => {
   absenderVergessen();
   signiertSeit = '2026-12-01T00:00:00Z';
+  extra = [];
+  aliceAktuell = null;
 });
 
 describe('absenderText', () => {
@@ -199,6 +228,76 @@ describe('absenderPruefen', () => {
     const r = await Promise.all(liste.map((n) => absenderPruefen(n)));
     expect(r.every((x) => x.status === 'bestaetigt')).toBe(true);
     expect(holen).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Signaturschlüssel an den Fingerabdruck gebunden', () => {
+  it('ein ausgetauschter Signaturschlüssel meldet „Schlüssel geändert“', async () => {
+    ablage.clear();
+    const n = await nachricht({ von: alice.ecdsa.privateKey });
+    expect((await absenderPruefen(n)).status).toBe('bestaetigt');
+    const gemerkt = ablage.get(`kontakt:${ALICE}`) as {
+      fingerabdruck: string;
+      gewechselt: boolean;
+    };
+    expect(gemerkt.gewechselt).toBe(false);
+    expect(gemerkt.fingerabdruck).toBe(await fingerabdruck(await oeffentlich(alice)));
+
+    // Der Server tauscht nur den Signaturschlüssel (ECDH bleibt) …
+    absenderVergessen();
+    const falsch = await kontoErzeugen();
+    aliceAktuell = { ecdsaPublic: (await oeffentlich(falsch)).ecdsaPublic, ecdhPublic: aliceDh };
+    const gefaelscht = await nachricht({ von: falsch.ecdsa.privateKey });
+    await absenderPruefen(gefaelscht);
+    // … und der gemerkte Fingerabdruck verrät es.
+    expect((ablage.get(`kontakt:${ALICE}`) as { gewechselt: boolean }).gewechselt).toBe(true);
+  });
+
+  it('ein früherer Schlüssel gilt nur, wenn das Gerät ihn schon kannte', async () => {
+    ablage.clear();
+    const frueher = await kontoErzeugen();
+    const frueherPub = (await oeffentlich(frueher)).ecdsaPublic;
+    extra = [
+      {
+        userId: ALICE,
+        ecdsaPublic: frueherPub,
+        fingerabdruck: 'alt',
+        bis: '2026-12-10T00:00:00Z',
+        signiertSeit: null,
+      },
+    ];
+    const alt = await nachricht({ von: frueher.ecdsa.privateKey });
+    // Nie gesehen: Der Server könnte ihn untergeschoben haben – neutral, nicht bestätigt.
+    expect((await absenderPruefen(alt)).status).toBe('unbekannt');
+    // Eine Unterschrift, die zu gar keinem Schlüssel passt, warnt weiter.
+    const fremd = await kontoErzeugen();
+    expect((await absenderPruefen(await nachricht({ von: fremd.ecdsa.privateKey }))).status).toBe(
+      'ungueltig',
+    );
+
+    // Kannte das Gerät ihn (damals als aktuellen), bleibt die alte Nachricht prüfbar.
+    absenderVergessen();
+    ablage.set(`kontakt-signatur:${ALICE}`, [frueherPub]);
+    expect((await absenderPruefen({ ...alt, id: 'alt-2' })).status).toBe('bestaetigt');
+  });
+
+  it('ohne gebundenen Schlüssel: unbekannt statt bestätigt', async () => {
+    ablage.clear();
+    extra = [];
+    aliceAktuell = null;
+    const holenVorher = absenderQuelle.holen;
+    absenderQuelle.holen = async () => ({
+      personen: [
+        { userId: ALICE, ecdsaPublic: alicePub, fingerabdruck: 'a', bis: null, signiertSeit },
+      ],
+      bots: [],
+    });
+    try {
+      const n = await nachricht({ von: alice.ecdsa.privateKey });
+      expect((await absenderPruefen(n)).status).toBe('unbekannt');
+    } finally {
+      absenderQuelle.holen = holenVorher;
+    }
   });
 });
 

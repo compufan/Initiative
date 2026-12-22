@@ -8,7 +8,11 @@
  * ECDSA-Schlüssel seines Kontos (`absenderText` in `krypto.ts`: Chat,
  * Epoche, Absender, Bot, Nachrichtenkennung, Geheimtext). Der öffentliche
  * Teil steckt im Fingerabdruck und damit in der Sicherheitsnummer – tauscht
- * der Server ihn aus, zeigt der Chat „Schlüssel geändert“.
+ * der Server ihn aus, zeigt der Chat „Schlüssel geändert“. Dafür rechnet das
+ * Gerät den Fingerabdruck des aktuellen Schlüssels selbst (samt ECDH-Teil)
+ * und gleicht ihn mit dem gemerkten ab (`kontaktPruefen`); frühere
+ * Schlüssel gelten nur, wenn das Gerät sie so schon einmal gesehen hat
+ * (`signaturSchluesselBekannt`), sonst ist der Absender `unbekannt`.
  *
  * Ergebnis je Nachricht (`metadata.e2eAbsender`):
  *  * `bestaetigt` – Unterschrift des Absenders passt.
@@ -21,10 +25,12 @@
  *    → dieselbe Warnung.
  *  * `alt` – keine Unterschrift, aus der Zeit davor → neutral.
  *  * `unbekannt` – unterschrieben, aber kein Schlüssel des Absenders zu
- *    bekommen (z. B. lange gegangen) → neutral.
+ *    bekommen (z. B. lange gegangen), oder nur mit einem früheren, den dieses
+ *    Gerät nie an den Fingerabdruck gebunden sah → neutral.
  */
 import { request } from '../api.js';
 import type { E2eNutzlast } from './chats.js';
+import { kontaktPruefen, signaturSchluesselBekannt } from './konto.js';
 import { absenderText, gueltigeKennung, pruefenSchnell } from './krypto.js';
 import { schreiben } from './schluesselbund.js';
 
@@ -36,6 +42,8 @@ export const ABSENDER_WARNUNG = 'Absender nicht bestätigt';
 export interface PersonSchluessel {
   userId: string;
   ecdsaPublic: string;
+  /** Nur am aktuellen Schlüssel – für den selbst gerechneten Fingerabdruck. */
+  ecdhPublic?: string | null;
   fingerabdruck: string;
   bis: string | null;
   signiertSeit: string | null;
@@ -74,8 +82,42 @@ export interface GepruefteNachricht {
 // ---------------------------------------------------------------------------
 
 interface Eintrag {
+  /** Nur Schlüssel, die an den Fingerabdruck gebunden sind (siehe [`gebunden`]). */
   personen: PersonSchluessel[];
+  /** Frühere Schlüssel, die dieses Gerät nie gebunden gesehen hat. */
+  ungebunden: PersonSchluessel[];
+  /** Seit wann der Absender laut Server unterschreibt. */
+  signiertSeit: string | null;
   bot: BotSchluessel | null;
+}
+
+/**
+ * Welche der Schlüssel, die der Server nennt, gelten: der aktuelle, wenn er
+ * zum (selbst gerechneten, gemerkten) Fingerabdruck gehört – ein neuer
+ * meldet „Schlüssel geändert“ wie überall –, frühere nur, wenn dieses Gerät
+ * sie so schon kannte.
+ */
+async function gebunden(personen: PersonSchluessel[]): Promise<PersonSchluessel[]> {
+  const raus: PersonSchluessel[] = [];
+  for (const p of personen) {
+    try {
+      if (!p.bis && p.ecdhPublic) {
+        const stand = await kontaktPruefen({
+          userId: p.userId,
+          ecdhPublic: p.ecdhPublic,
+          ecdsaPublic: p.ecdsaPublic,
+          fingerabdruck: '',
+          geaendertAt: '',
+        });
+        raus.push({ ...p, fingerabdruck: stand.fingerabdruck });
+      } else if (await signaturSchluesselBekannt(p.userId, p.ecdsaPublic)) {
+        raus.push(p);
+      }
+    } catch {
+      /* unlesbarer Schlüssel: gilt nicht */
+    }
+  }
+  return raus;
 }
 
 const gemerkt = new Map<string, Promise<Eintrag>>();
@@ -102,8 +144,14 @@ async function abarbeiten(): Promise<void> {
         .holen(conversationId, teil)
         .catch((): AbsenderDto => ({ personen: [], bots: [] }));
       for (const id of teil) {
+        const roh = dto.personen.filter((p) => p.userId === id);
+        const personen = await gebunden(roh);
         const eintrag: Eintrag = {
-          personen: dto.personen.filter((p) => p.userId === id),
+          personen,
+          ungebunden: roh.filter(
+            (p) => p.bis && !personen.some((g) => g.ecdsaPublic === p.ecdsaPublic),
+          ),
+          signiertSeit: roh.find((p) => !p.bis)?.signiertSeit ?? null,
           bot: dto.bots.find((b) => b.botId === id) ?? null,
         };
         wartende.get(id)?.(eintrag);
@@ -118,7 +166,7 @@ async function fuerServiceWorker(id: string, e: Eintrag): Promise<void> {
   if (e.personen.length === 0 && !e.bot) return;
   await schreiben(`absender:${id}`, {
     schluessel: e.bot ? [e.bot.ecdsaPublic] : e.personen.map((p) => p.ecdsaPublic),
-    signiertSeit: e.personen.find((p) => !p.bis)?.signiertSeit ?? null,
+    signiertSeit: e.signiertSeit,
   }).catch(() => undefined);
 }
 
@@ -176,7 +224,7 @@ export async function absenderPruefen(n: GepruefteNachricht): Promise<AbsenderEr
   if (!e2e.s) {
     if (!n.senderId) return { status: 'alt' };
     const eintrag = await holen(n.conversationId, n.senderId);
-    const seit = eintrag.personen.find((p) => !p.bis)?.signiertSeit;
+    const seit = eintrag.signiertSeit;
     const ab = Math.min(
       seit ? Date.parse(seit) : Infinity,
       lokalSigniert.get(n.senderId) ?? Infinity,
@@ -231,7 +279,16 @@ export async function absenderPruefen(n: GepruefteNachricht): Promise<AbsenderEr
       );
     }
     if (eintrag.personen.length === 0) return { status: 'unbekannt' };
-    if (!echt) return { status: 'ungueltig' };
+    if (!echt) {
+      // Mit einem früheren Schlüssel, den das Gerät nie gebunden sah (neues
+      // Gerät, alte Nachricht): weder bestätigt noch eine Warnung.
+      const frueher = await mitSchluesseln(
+        eintrag.ungebunden.map((p) => p.ecdsaPublic),
+        text,
+        e2e.s,
+      );
+      return { status: frueher ? 'unbekannt' : 'ungueltig' };
+    }
     if (Number.isFinite(zeit)) {
       lokalSigniert.set(n.senderId, Math.min(lokalSigniert.get(n.senderId) ?? Infinity, zeit));
     }

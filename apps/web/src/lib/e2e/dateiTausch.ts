@@ -27,13 +27,14 @@ import { request } from '../api.js';
 import { uploadBlob } from '../upload.js';
 import {
   e2eApi,
+  type DateiAufgaben,
   type DateiSchluesselDto,
   type DirektPaeckchen,
   type KontoDto,
   type SammlungsPaeckchen,
 } from './api.js';
 import { E2E_DATEINAME, type E2eDatei } from './dateien.js';
-import { kontoschluessel } from './konto.js';
+import { kontaktPruefen, kontoschluessel } from './konto.js';
 import {
   auspacken,
   b64,
@@ -328,14 +329,42 @@ export async function sammlungPflegen(collectionId: string): Promise<void> {
 let laeuft = false;
 
 /**
+ * Die Schlüssel der Empfänger fehlender Päckchen – nur, wenn sie zum
+ * gemerkten Fingerabdruck passen (dasselbe Merken wie Sicherheitsnummer und
+ * „Neuer Schlüssel“). Der Schlüssel aus der Aufgabenliste allein genügt
+ * nicht: Ein Server könnte dort seinen eigenen nennen und bekäme jeden
+ * Dateischlüssel. `zurueck`: wessen Schlüssel sich geändert hat.
+ */
+async function geprueftEmpfaenger(
+  fehlend: DateiAufgaben['fehlend'],
+): Promise<{ konten: Map<string, KontoDto>; zurueck: string[] }> {
+  const ids = [...new Set(fehlend.map((f) => f.userId))];
+  const konten = new Map<string, KontoDto>();
+  const zurueck: string[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const liste = await e2eApi.schluessel(ids.slice(i, i + 100)).catch(() => [] as KontoDto[]);
+    for (const k of liste) {
+      const stand = await kontaktPruefen(k).catch(() => null);
+      if (!stand) continue;
+      if (stand.gewechselt) zurueck.push(k.userId);
+      else konten.set(k.userId, k);
+    }
+  }
+  return { konten, zurueck };
+}
+
+/**
  * Was dieses Gerät im Hintergrund erledigt, solange es online ist:
  * ausstehende Dateien verschlüsseln, fehlende Päckchen verpacken.
+ *
+ * Gibt zurück, für wen Päckchen zurückgehalten wurden, weil sich dessen
+ * Schlüssel geändert hat – bis die Sicherheitsnummer geprüft ist.
  */
-export async function hintergrundDurchgang(): Promise<void> {
-  if (laeuft) return;
+export async function hintergrundDurchgang(): Promise<string[]> {
+  if (laeuft) return [];
   laeuft = true;
   try {
-    if (!(await kontoschluessel())) return;
+    if (!(await kontoschluessel())) return [];
     const aufgaben = await e2eApi.dateiAufgaben();
     for (const a of aufgaben.ausstehend) {
       await dateiSichern(a.attachmentId).catch((fehler) => {
@@ -343,14 +372,25 @@ export async function hintergrundDurchgang(): Promise<void> {
       });
     }
     const konto = await kontoschluessel();
-    if (!konto) return;
+    if (!konto) return [];
     const nachgereicht: (DirektPaeckchen & { wurzelId: string })[] = [];
+    const { konten, zurueck } =
+      aufgaben.fehlend.length > 0
+        ? await geprueftEmpfaenger(aufgaben.fehlend)
+        : { konten: new Map<string, KontoDto>(), zurueck: [] };
     for (const f of aufgaben.fehlend) {
+      const empfaenger = konten.get(f.userId);
+      // Nennt die Aufgabe einen anderen Schlüssel als den geprüften: nichts verpacken.
+      if (!empfaenger || empfaenger.ecdhPublic !== f.ecdhPublic) continue;
       const datei = await schluesselEiner(f.attachmentId).catch(() => null);
       if (!datei) continue;
       const { id, ...inhalt } = datei;
       void id;
-      const verpackt = await verpacken(f.ecdhPublic, enc.encode(JSON.stringify(inhalt)), 'datei');
+      const verpackt = await verpacken(
+        empfaenger.ecdhPublic,
+        enc.encode(JSON.stringify(inhalt)),
+        'datei',
+      );
       nachgereicht.push({
         wurzelId: f.wurzelId,
         userId: f.userId,
@@ -362,6 +402,7 @@ export async function hintergrundDurchgang(): Promise<void> {
       });
     }
     if (nachgereicht.length > 0) await e2eApi.dateiSchluesselNachreichen(nachgereicht);
+    return zurueck;
   } finally {
     laeuft = false;
   }

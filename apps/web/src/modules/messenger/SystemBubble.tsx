@@ -34,6 +34,15 @@ export function describe(
       return `${actor} ${hat} eine Nachricht angeheftet`;
     case 'e2e_an':
       return `🔒 ${actor} ${hat} die Ende-zu-Ende-Verschlüsselung eingeschaltet`;
+    // Vom Gerät selbst festgestellt (`lib/e2e/kreis.ts`), nicht vom Server.
+    case 'e2e_kreis_neu':
+      return `🔐 Neuer Chat-Schlüssel – ${joinNames(targets)} ${
+        targets.length === 1 ? 'liest' : 'lesen'
+      } ab jetzt mit (auf diesem Gerät festgestellt)`;
+    case 'e2e_kreis_weg':
+      return `🔐 Neuer Chat-Schlüssel – ${joinNames(targets)} ${
+        targets.length === 1 ? 'liest' : 'lesen'
+      } nicht mehr mit (auf diesem Gerät festgestellt)`;
     case 'e2e_aus':
       return `🔓 ${actor} ${hat} die Ende-zu-Ende-Verschlüsselung abgeschaltet – neue Nachrichten sind nicht mehr verschlüsselt`;
     // `text` ist die Dauer in Worten („24 Stunden“) oder „aus“.
