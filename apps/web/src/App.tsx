@@ -6,6 +6,7 @@ import { Tipp } from './components/Tipp.js';
 import { AuthScreen } from './screens/AuthScreen.js';
 import { EmailLinkScreen, emailLinkErkennen, type EmailLink } from './screens/EmailLinkScreen.js';
 import { EmailHinweis } from './modules/profile/EmailHinweis.js';
+import { ZweiterFaktorHinweis } from './modules/profile/ZweiterFaktorHinweis.js';
 import { SplashScreen } from './screens/SplashScreen.js';
 import { UpdateBanner } from './screens/UpdateBanner.js';
 import { initModules, moduleNavItems, moduleRoutes } from './modules/registry.js';
@@ -111,6 +112,7 @@ function AuthedApp() {
       <ModuleOverlays />
       <ProfilHost />
       <EmailHinweis />
+      <ZweiterFaktorHinweis />
       <ToastHost />
       <Tipp />
     </div>

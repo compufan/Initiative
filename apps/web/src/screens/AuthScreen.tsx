@@ -8,7 +8,7 @@ import { useSession } from '../state/session.js';
  * `code`: Notfall – Einmal-Code vom Admin einlösen, für wen keinen Zugriff
  * mehr auf seine E-Mails hat.
  */
-type Mode = 'login' | 'register' | 'vergessen' | 'code';
+type Mode = 'login' | 'register' | 'vergessen' | 'code' | 'faktor';
 
 /** Anmelden (Benutzername oder E-Mail), Registrieren mit Einladungscode und E-Mail. */
 export function AuthScreen() {
@@ -25,6 +25,9 @@ export function AuthScreen() {
    */
   const [pflicht, setPflicht] = useState({ mailPflicht: true, einladung: true });
   const [adminCode, setAdminCode] = useState('');
+  /** Zweiter Faktor: Kennung der Anfrage nach richtigem Passwort, und der Code. */
+  const [anfrage, setAnfrage] = useState<string | null>(null);
+  const [faktorCode, setFaktorCode] = useState('');
   /** Nach dem Einlösen zurück zur Anmeldung, mit diesem Satz darüber. */
   const [erfolg, setErfolg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +86,24 @@ export function AuthScreen() {
     setError(null);
     try {
       if (mode === 'login') {
-        await login(username, password);
+        const offen = await login(username, password);
+        if (offen) {
+          setAnfrage(offen);
+          setFaktorCode('');
+          setMode('faktor');
+        }
+      } else if (mode === 'faktor' && anfrage) {
+        try {
+          applySession(await api.auth.loginZweiterFaktor({ anfrage, code: faktorCode }));
+        } catch (caught) {
+          // Abgelaufen oder zu oft vertippt: zurück zum Passwort.
+          if (caught instanceof ApiError && /abgelaufen/.test(caught.message)) {
+            setAnfrage(null);
+            setPassword('');
+            setMode('login');
+          }
+          throw caught;
+        }
       } else if (mode === 'vergessen') {
         const antwort = await api.auth.passwortVergessen(email.trim());
         setMode('login');
@@ -176,7 +196,30 @@ export function AuthScreen() {
             </div>
           )}
 
-          {mode !== 'vergessen' && (
+          {mode === 'faktor' && (
+            <div className="field">
+              <label htmlFor="faktorCode">Code aus der Authenticator-App</label>
+              <input
+                id="faktorCode"
+                className="input"
+                autoComplete="one-time-code"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                autoFocus
+                required
+                placeholder="123456"
+                value={faktorCode}
+                onChange={(event) => setFaktorCode(event.target.value)}
+              />
+              <p className="muted" style={{ margin: '4px 0 0', fontSize: '0.8rem' }}>
+                Für dein Konto ist ein zweiter Faktor eingeschaltet. Handy nicht zur Hand? Dann gib
+                einen deiner Ersatzcodes ein (XXXX-XXXX-XXXX).
+              </p>
+            </div>
+          )}
+
+          {mode !== 'vergessen' && mode !== 'faktor' && (
             <div className="field">
               <label htmlFor="username">
                 {mode === 'login' ? 'Benutzername oder E-Mail' : 'Benutzername'}
@@ -226,7 +269,7 @@ export function AuthScreen() {
             </div>
           )}
 
-          {mode !== 'vergessen' && (
+          {mode !== 'vergessen' && mode !== 'faktor' && (
             <div className="field">
               <label htmlFor="password">{mode === 'code' ? 'Neues Passwort' : 'Passwort'}</label>
               <input
@@ -276,11 +319,13 @@ export function AuthScreen() {
               ? '…'
               : mode === 'login'
                 ? 'Anmelden'
-                : mode === 'code'
-                  ? 'Passwort neu setzen'
-                  : mode === 'vergessen'
-                    ? 'Link schicken'
-                    : 'Konto erstellen'}
+                : mode === 'faktor'
+                  ? 'Bestätigen'
+                  : mode === 'code'
+                    ? 'Passwort neu setzen'
+                    : mode === 'vergessen'
+                      ? 'Link schicken'
+                      : 'Konto erstellen'}
           </button>
         </form>
 
@@ -305,7 +350,11 @@ export function AuthScreen() {
             setErfolg(null);
           }}
         >
-          {mode === 'login' ? 'Noch kein Konto? Registrieren' : 'Schon registriert? Anmelden'}
+          {mode === 'login'
+            ? 'Noch kein Konto? Registrieren'
+            : mode === 'faktor'
+              ? 'Abbrechen'
+              : 'Schon registriert? Anmelden'}
         </button>
 
         {mode === 'login' && (

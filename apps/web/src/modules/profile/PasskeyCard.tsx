@@ -4,6 +4,7 @@ import { passkeysUsable, registerPasskey } from '../../lib/passkeys.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
+import { Sheet } from '../../components/Sheet.js';
 
 /**
  * Face ID, Fingerabdruck oder Geräte-PIN statt Passwort.
@@ -20,6 +21,9 @@ export function PasskeyCard() {
   // eingerichtet werden. Jede andere unumkehrbare Aktion in diesem Modul
   // fragt vorher nach; diese als einzige nicht.
   const [weg, setWeg] = useState<PasskeyDto | null>(null);
+  /** Umbenennen: „iPhone“ und „iPhone (alt)“ auseinanderhalten. */
+  const [umbenennen, setUmbenennen] = useState<PasskeyDto | null>(null);
+  const [neuerName, setNeuerName] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -73,6 +77,19 @@ export function PasskeyCard() {
     }
   }
 
+  async function rename(key: PasskeyDto, label: string) {
+    setBusy(true);
+    try {
+      const neu = await api.passkeys.rename(key.id, label);
+      setKeys((current) => current?.map((item) => (item.id === neu.id ? neu : item)) ?? null);
+      setUmbenennen(null);
+    } catch (error) {
+      toast(errorMessage(error, 'Umbenennen fehlgeschlagen'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (available === false && (keys?.length ?? 0) === 0) return null;
 
   return (
@@ -101,6 +118,19 @@ export function PasskeyCard() {
                 type="button"
                 className="btn btn-ghost"
                 disabled={busy}
+                aria-label={`„${key.label}" umbenennen`}
+                onClick={() => {
+                  setNeuerName(key.label);
+                  setUmbenennen(key);
+                }}
+              >
+                Umbenennen
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={busy}
+                aria-label={`„${key.label}" entfernen`}
                 onClick={() => setWeg(key)}
                 data-tipp="Dieses Gerät kann sich danach nicht mehr ohne Passwort anmelden"
               >
@@ -132,6 +162,35 @@ export function PasskeyCard() {
           Home-Bildschirm hinzugefügten App, in Safari.
         </p>
       )}
+      <Sheet
+        open={umbenennen != null}
+        onClose={() => setUmbenennen(null)}
+        variant="modal"
+        title="Passkey umbenennen"
+      >
+        <form
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (umbenennen) void rename(umbenennen, neuerName);
+          }}
+        >
+          <div className="field">
+            <label htmlFor="passkey-name">Bezeichnung</label>
+            <input
+              id="passkey-name"
+              className="input"
+              required
+              maxLength={64}
+              value={neuerName}
+              onChange={(event) => setNeuerName(event.target.value)}
+            />
+          </div>
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            Speichern
+          </button>
+        </form>
+      </Sheet>
       {weg && (
         <ConfirmDialog
           open

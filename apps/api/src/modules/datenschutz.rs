@@ -451,7 +451,8 @@ fn datenschutz_seite(lage: &Lage) -> String {
          danach bleiben dort nur Empfänger, Art und Zustellstatus, 30 Tage lang, damit wir \
          Zustellprobleme erkennen und niemanden mit Mails überschütten.</p>\n         <p><strong>Welche Mails es gibt und was du einstellen kannst</strong> (Einstellungen → \
          E-Mails; Mails gehen nur an eine <em>bestätigte</em> Adresse):</p>\n<ul>\n         <li><strong>Sicherheitshinweise</strong> – neue Anmeldung auf einem bisher unbekannten \
-         Gerät, Passwort oder Adresse geändert, Passkey hinzugefügt oder entfernt. Immer an, \
+         Gerät, Passwort oder Adresse geändert, Passkey hinzugefügt oder entfernt, zweiter Faktor \
+         ein- oder ausgeschaltet, Ersatzcode benutzt oder neu erzeugt. Immer an, \
          nicht abschaltbar: Sie schützen dein Konto (Art. 6 Abs. 1 lit. b und Art. 32 DSGVO). \
          Ein „Gerät“ ist dabei nur die grobe Angabe Browser und System (etwa „Firefox auf \
          Linux“), gespeichert mit erstem und letztem Auftreten, bis du dein Konto löschst – \
@@ -525,7 +526,8 @@ würde sonst Reset-Links an Fremde schicken. Andere Mitglieder sehen deine Adres
 auch die Verwaltung nicht (sie sieht nur, ob eine bestätigte Adresse da ist). Konten aus
 der Zeit vor der E-Mail-Pflicht werden einmal danach gefragt.</p>
 <p>Alles andere ist freiwillig: Anzeigename, Profilbild, „Über mich“,
-Zahlungsangaben, Benachrichtigungen, Kalender-Abo, Anmeldung per Passkey. Lässt du
+Zahlungsangaben, Benachrichtigungen, Kalender-Abo, Anmeldung per Passkey, zweiter Faktor
+(Authenticator-App). Lässt du
 davon etwas weg, funktioniert die betreffende Sache nicht – das Konto und der Rest
 der App schon.</p>
 <p><strong>Passwort vergessen?</strong> Auf der Anmeldeseite bekommst du einen Link an
@@ -613,6 +615,14 @@ dass dein altes Passwort nicht mehr geht.</p>
 <tr><td>Passkeys, wenn du welche anlegst (öffentlicher Schlüssel, Kennung, Zähler)</td>
     <td>Anmelden ohne Passwort</td>
     <td>Bis du den Passkey oder dein Konto löschst</td></tr>
+<tr><td>Zweiter Faktor, wenn du ihn einschaltest: das Geheimnis für die
+        Authenticator-App (verschlüsselt), der Zeitschritt des zuletzt benutzten Codes,
+        die Ersatzcodes (nur als Prüfwert) und ob sie benutzt sind; während der
+        Anmeldung für höchstens fünf Minuten eine Anfrage mit der Zahl der Versuche</td>
+    <td>Schutz deines Kontos, wenn jemand dein Passwort kennt. Kein fremder Dienst ist
+        beteiligt – der QR-Code entsteht auf unserem Server, die App rechnet offline</td>
+    <td>Bis du ihn abschaltest oder dein Konto löschst; beim Notfall-Code vom Admin wird
+        er mit entfernt</td></tr>
 <tr><td>Notfall-Code vom Admin (nur als Prüfwert) und das Protokoll dazu (wer, wann,
         für wen, was, mit welcher Begründung)</td>
     <td>Zurück ins Konto ohne Zugriff auf die E-Mails (siehe oben); Nachvollziehbarkeit</td>
@@ -668,7 +678,8 @@ dass dein altes Passwort nicht mehr geht.</p>
         samt Entwürfen, Stern-Liste, Bearbeitungsverlauf, Erwähnungen, Zustell- und
         Lesestand, „Chat offen“ und Chat-Export</td>
     <td>Art. 6 Abs. 1 lit. b DSGVO</td></tr>
-<tr><td>Freiwilliges: Profilbild, „Über mich“, Zahlungsangaben, Kalender-Abo, Passkeys</td>
+<tr><td>Freiwilliges: Profilbild, „Über mich“, Zahlungsangaben, Kalender-Abo, Passkeys,
+        zweiter Faktor</td>
     <td>Art. 6 Abs. 1 lit. a DSGVO – deine Einwilligung, jederzeit widerrufbar,
         indem du die Angabe löschst</td></tr>
 <tr><td>Push-Benachrichtigungen</td>

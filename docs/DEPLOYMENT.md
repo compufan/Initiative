@@ -1551,7 +1551,17 @@ Link (1 h) nur an bestätigte Adressen. Wer keinen Zugriff mehr auf seine
 E-Mails hat: **Notfall-Code** vom Admin (Verwaltung → Mitglieder →
 „Notfall-Code“) nur nach persönlicher Identitätsprüfung, mit Häkchen und
 Begründung; protokolliert in `passwort_code_protokoll`, das Mitglied bekommt
-eine Benachrichtigungsmail.
+eine Benachrichtigungsmail. Das Einlösen schaltet auch einen eingeschalteten
+**zweiten Faktor** (Authenticator-App) ab – der Link per E-Mail tut das
+bewusst nicht.
+
+**Zweiter Faktor (TOTP):** freiwillig je Mitglied, unter *Einstellungen →
+Zweiter Faktor (Authenticator-App)*; unter *Verwaltung → Anmeldung* lässt er
+sich für Admins verpflichtend machen. Das Geheimnis liegt AES-GCM-verschlüsselt
+in der Datenbank, der Schlüssel wird aus `MEDIA_KEY` abgeleitet, wenn gesetzt,
+sonst aus `JWT_SECRET`. Wer `JWT_SECRET` wechselt (ohne `MEDIA_KEY`), macht
+damit eingerichtete zweite Faktoren unlesbar – die Mitglieder kommen dann nur
+noch mit Ersatzcode, Passkey oder Notfall-Code hinein.
 
 **Weitere Mail-Arten** (Sicherheitshinweise, Termine mit `.ics`, Erinnerung,
 Wochen-Zusammenfassung, Ausgaben, Verwaltung, Datenexport, Löschbestätigung)

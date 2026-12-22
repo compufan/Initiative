@@ -589,8 +589,15 @@ export const api = {
       inviteCode?: string;
       email?: string;
     }) => post<AuthSession>('/auth/register', body, { anonymous: true, sitzung: true }),
+    /** Mit eingeschaltetem zweiten Faktor kommt statt der Sitzung eine Anfrage. */
     login: (body: { username: string; password: string }) =>
-      post<AuthSession>('/auth/login', body, { anonymous: true, sitzung: true }),
+      post<AuthSession | ZweiterFaktorAnfrage>('/auth/login', body, {
+        anonymous: true,
+        sitzung: true,
+      }),
+    /** Zweiter Schritt: Code aus der App oder Ersatzcode zur Anfrage. */
+    loginZweiterFaktor: (body: { anfrage: string; code: string }) =>
+      post<AuthSession>('/auth/login/zweiter-faktor', body, { anonymous: true, sitzung: true }),
     /** Was die Registrierung verlangt (Pflichtfelder). */
     registrierung: () =>
       get<{ mailPflicht: boolean; einladung: boolean }>('/auth/registrierung', {
@@ -1315,12 +1322,27 @@ export const api = {
   passkeys: {
     list: () => get<PasskeyDto[]>('/passkeys'),
     remove: (id: string) => del<{ removed: boolean }>(`/passkeys/${id}`),
+    rename: (id: string, label: string) => patch<PasskeyDto>(`/passkeys/${id}`, { label }),
     registerStart: () => post<PasskeyStart>('/passkeys/register/start'),
     registerFinish: (body: unknown) => post<PasskeyDto>('/passkeys/register/finish', body),
     loginStart: (username: string) =>
       post<PasskeyStart>('/passkeys/login/start', { username }, { anonymous: true }),
     loginFinish: (body: unknown) =>
       post<AuthSession>('/passkeys/login/finish', body, { anonymous: true, sitzung: true }),
+  },
+  /** Zweiter Faktor per Authenticator-App (TOTP). */
+  zweiterFaktor: {
+    stand: () => get<ZweiterFaktorStand>('/zweiter-faktor'),
+    einrichten: (passwort: string) =>
+      post<ZweiterFaktorEinrichtung>('/zweiter-faktor/einrichten', { passwort }),
+    aktivieren: (code: string) =>
+      post<{ ersatzcodes: string[] }>('/zweiter-faktor/aktivieren', { code }),
+    ersatzcodesNeu: (body: { passwort: string; code: string }) =>
+      post<{ ersatzcodes: string[] }>('/zweiter-faktor/ersatzcodes', body),
+    aus: (body: { passwort: string; code: string }) => post<void>('/zweiter-faktor/aus', body),
+    adminLesen: () => get<{ adminsPflicht: boolean }>('/admin/zweiter-faktor'),
+    adminSetzen: (adminsPflicht: boolean) =>
+      put<{ adminsPflicht: boolean }>('/admin/zweiter-faktor', { adminsPflicht }),
   },
 };
 
@@ -1339,6 +1361,24 @@ export interface PasskeyDto {
   label: string;
   lastUsedAt: string | null;
   createdAt: string;
+}
+
+export interface ZweiterFaktorAnfrage {
+  zweiterFaktor: { anfrage: string; gueltigBis: string };
+}
+
+export interface ZweiterFaktorStand {
+  aktiv: boolean;
+  aktivSeit: string | null;
+  ersatzcodesOffen: number;
+  /** Die Instanz verlangt ihn von Admins, und dieses Konto ist einer. */
+  pflicht: boolean;
+}
+
+export interface ZweiterFaktorEinrichtung {
+  schluessel: string;
+  uri: string;
+  qrSvg: string;
 }
 
 export interface PasskeyStart {

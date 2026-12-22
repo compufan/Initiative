@@ -33,8 +33,18 @@ Startbildschirm legen und funktioniert auch ohne Netz weiter.
   nächsten Erneuern).
 - **Anmelden ohne Passwort** mit Face ID, Fingerabdruck oder Geräte-PIN
   (Passkeys). Mehrere Geräte lassen sich hinterlegen und einzeln wieder
-  entfernen. Der private Schlüssel verlässt das Gerät nie – beim Server liegt
-  nur der öffentliche Teil.
+  entfernen und umbenennen. Der private Schlüssel verlässt das Gerät nie – beim
+  Server liegt nur der öffentliche Teil. Anmelden geht mit Benutzername oder
+  E-Mail-Adresse; ein geklontes Gerät (Zähler läuft zurück) wird abgelehnt.
+- **Zweiter Faktor (Authenticator-App)**, freiwillig: Einstellungen → „Zweiter
+  Faktor (Authenticator-App)“. QR-Code scannen (wird auf dem eigenen Server
+  gezeichnet, kein Fremddienst), mit einem Code bestätigen, zehn Ersatzcodes
+  sichern. Danach fragt die Anmeldung mit Passwort nach dem sechsstelligen
+  Code (oder einem Ersatzcode); die Anmeldung mit Passkey nicht, und
+  bestehende Sitzungen bleiben. Abschalten und neue Ersatzcodes brauchen
+  Passwort und Code. Ein Notfall-Code vom Admin setzt ihn zurück, der
+  Passwort-Link per E-Mail nicht. Admins können ihn unter Verwaltung →
+  Anmeldung für Admins verpflichtend machen.
 - **Konto löschen** in den Einstellungen, mit Passwort als Bestätigung. Was du
   in Chats geschrieben hast, bleibt bei den anderen stehen, aber ohne deinen
   Namen.
@@ -1824,7 +1834,7 @@ und trägt einen `List-Unsubscribe`-Kopf.
 
 | Art | Wann | Einstellung (Vorgabe) |
 | --- | ---- | --------------------- |
-| **Sicherheitshinweise** | Anmeldung auf einem bisher unbekannten Gerät (grob: Browser + System, z. B. „Safari auf iPhone“ – keine IP, kein Standort; das erste Gerät lernt still), Passwort geändert, Adresse geändert (an die alte Adresse), Passkey hinzugefügt/entfernt. Mit Zeit in deiner Zeitzone und Link „Warst du das nicht? Geräte abmelden“. | immer an, nicht abschaltbar |
+| **Sicherheitshinweise** | Anmeldung auf einem bisher unbekannten Gerät (grob: Browser + System, z. B. „Safari auf iPhone“ – keine IP, kein Standort; das erste Gerät lernt still), Passwort geändert, Adresse geändert (an die alte Adresse), Passkey hinzugefügt/entfernt, zweiter Faktor ein-/ausgeschaltet, Ersatzcode benutzt, neue Ersatzcodes. Mit Zeit in deiner Zeitzone und Link „Warst du das nicht? Geräte abmelden“. | immer an, nicht abschaltbar |
 | **Termineinladungen** | Einladung mit `.ics` (METHOD:REQUEST), Änderung (höhere SEQUENCE), Absage/Löschen/Ausladen (METHOD:CANCEL). „Nur wenn ich selten online bin“: Einladung nur nach ≥ 7 Tagen ohne App; Änderungen und Absagen kommen dann trotzdem, damit der Kalender stimmt. Zu-/Absagen nur in der App. | aus / immer / selten (aus) |
 | **Erinnerung vor Terminen** | Zur im Termin eingestellten Vorlaufzeit, genau einmal (am Vorab-Erinnerungsdienst). | aus |
 | **Wöchentliche Zusammenfassung** | Am gewählten Wochentag ab der gewählten Stunde, einmal je Woche, nur mit Ungelesenem: je Chat Anzahl und letzte Vorschau. Ohne stummgeschaltete, ausgeblendete und geleerte Chats, ohne selbstlöschende und einmal ansehbare Nachrichten; Vorschau nur, wenn sie auch in Mitteilungen erlaubt ist, wahlweise nur Anzahlen. | aus |

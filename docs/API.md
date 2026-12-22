@@ -211,9 +211,10 @@ besteht deshalb aus zwei Anfragen.
 | ------- | --------------------------- | ------ | ----------------------------------- | ------------------------------ |
 | GET     | `/passkeys`                 | Bearer | –                                   | `200` `Passkey[]`              |
 | DELETE  | `/passkeys/{id}`            | Bearer | –                                   | `200` `{ removed: true }`      |
+| PATCH   | `/passkeys/{id}`            | Bearer | `{ label }`                         | `200` `Passkey`                |
 | POST    | `/passkeys/register/start`  | Bearer | –                                   | `200` `{ requestId, options }` |
 | POST    | `/passkeys/register/finish` | Bearer | `{ requestId, label?, credential }` | `200` `Passkey`                |
-| POST    | `/passkeys/login/start`     | –      | `{ username }`                      | `200` `{ requestId, options }` |
+| POST    | `/passkeys/login/start`     | –      | `{ username }` (Name oder E-Mail)   | `200` `{ requestId, options }` |
 | POST    | `/passkeys/login/finish`    | –      | `{ requestId, credential }`         | `200` `AuthSession`            |
 
 `login/start` antwortet für **jeden** Namen gleich – auch für einen ohne
@@ -231,11 +232,33 @@ Grundregeln oben, die hier so gewachsen sind: `GET /passkeys` antwortet mit
 einem nackten Array statt `{ items }`, und `DELETE` mit `200 { removed: true }`
 statt `204`.
 
+Die Anmeldung mit Passkey fragt **nicht** nach dem zweiten Faktor.
+
 Die **Relying Party ID** ist der nackte Hostname der App und lässt sich über
 `WEBAUTHN_RP_ID` auf eine übergeordnete Ebene setzen. Ein Passkey gilt für
 genau den Namen, unter dem er angelegt wurde – wer unter einer Unterdomain
 anfängt, kann später nicht mehr auf die Hauptdomain umziehen, ohne dass alle
 ihre Schlüssel verlieren. Diese Entscheidung fällt einmal.
+
+## Zweiter Faktor (TOTP)
+
+Freiwillig, RFC 6238 (SHA1, sechs Stellen, 30 s, ±1 Schritt). Ist er an,
+antwortet `POST /auth/login` nach richtigem Passwort mit
+`200 { zweiterFaktor: { anfrage, gueltigBis } }` statt einer Sitzung; die
+Anfrage gilt fünf Minuten und fünf Versuche.
+
+| Methode | Pfad                          | Auth   | Request              | Antwort                                                 |
+| ------- | ----------------------------- | ------ | -------------------- | ------------------------------------------------------- |
+| POST    | `/auth/login/zweiter-faktor`  | –      | `{ anfrage, code }`  | `200` `AuthSession`                                     |
+| GET     | `/zweiter-faktor`             | Bearer | –                    | `200` `{ aktiv, aktivSeit, ersatzcodesOffen, pflicht }` |
+| POST    | `/zweiter-faktor/einrichten`  | Bearer | `{ passwort }`       | `200` `{ schluessel, uri, qrSvg }`                      |
+| POST    | `/zweiter-faktor/aktivieren`  | Bearer | `{ code }`           | `200` `{ ersatzcodes }` (nur dieses Mal)                |
+| POST    | `/zweiter-faktor/ersatzcodes` | Bearer | `{ passwort, code }` | `200` `{ ersatzcodes }`                                 |
+| POST    | `/zweiter-faktor/aus`         | Bearer | `{ passwort, code }` | `204`                                                   |
+| GET/PUT | `/admin/zweiter-faktor`       | Admin  | `{ adminsPflicht }`  | `200` `{ adminsPflicht }`                               |
+
+`code` ist ein Code aus der App oder ein Ersatzcode (`XXXX-XXXX-XXXX`, je
+einmal gültig). Ein schon benutzter Zeitschritt gilt nicht noch einmal.
 
 ## Benutzer
 

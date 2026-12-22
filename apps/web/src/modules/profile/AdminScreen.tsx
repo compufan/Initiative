@@ -11,6 +11,7 @@ import { Sheet } from '../../components/Sheet.js';
 import { KaltablageCheck } from './KaltablageCheck.js';
 import { AdminUebersicht } from './AdminUebersicht.js';
 import { MeldungenVerwaltung } from './MeldungenVerwaltung.js';
+import { ZweiterFaktorAdmin } from './ZweiterFaktorAdmin.js';
 import { errorMessage } from './helpers.js';
 
 /**
@@ -435,6 +436,8 @@ export function AdminScreen() {
 
       <MeldungenVerwaltung />
 
+      <ZweiterFaktorAdmin />
+
       <section className="card stack" aria-labelledby="adm-members-title">
         <h2 className="prf-block-title" id="adm-members-title">
           Mitglieder
@@ -452,7 +455,7 @@ export function AdminScreen() {
               Gib ihn persönlich weiter – er wird nur jetzt angezeigt. Gültig bis{' '}
               {new Date(neuerCode.gueltigBis).toLocaleString('de-DE')}. Eingelöst wird er auf dem
               Anmeldebildschirm unter „Passwort vergessen?“; danach sind alle Geräte des Kontos
-              abgemeldet.
+              abgemeldet und ein zweiter Faktor (Authenticator-App) ist abgeschaltet.
             </span>
             <button type="button" className="btn" onClick={() => setNeuerCode(null)}>
               Fertig
@@ -553,8 +556,9 @@ export function AdminScreen() {
             „Passwort vergessen?“ mit dem Link per E-Mail. Diesen Code nur, wenn das Mitglied keinen
             Zugriff mehr auf seine E-Mails hat und du persönlich geprüft hast, dass es wirklich
             diese Person ist – im Gespräch oder per Rückfrage über einen dir bekannten Kontakt. Wer
-            den Code hat, übernimmt das Konto. Er gilt 24 Stunden; ein neuer ersetzt den alten. Der
-            Vorgang wird mit deiner Begründung protokolliert, und die hinterlegte Adresse des
+            den Code hat, übernimmt das Konto. Er gilt 24 Stunden; ein neuer ersetzt den alten. Beim
+            Einlösen wird auch ein eingeschalteter zweiter Faktor (Authenticator-App) abgeschaltet.
+            Der Vorgang wird mit deiner Begründung protokolliert, und die hinterlegte Adresse des
             Mitglieds bekommt eine Benachrichtigung (ohne den Code).
           </p>
           <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
