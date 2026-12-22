@@ -1008,6 +1008,11 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
     bewegteDatei: { datei: Blob; format: 'gif' | 'webp'; bilder: number | null } | null = null,
   ) {
     const bewegt = bewegteDatei !== null;
+    // Ein laufender Modelllauf gehört zum ALTEN Bild. Ohne Abbruch landete
+    // seine Maske (samt Breite und Höhe des alten Bildes) im frischen
+    // Dokument und läge verzerrt über dem neuen Motiv. `runEngine` prüft den
+    // Abbruch nach dem Lauf und verwirft das Ergebnis dann still.
+    abbruchRef.current?.abort();
     setBewegteQuelle(bewegteDatei);
     history.current = [];
     vorStapel.current = [];
@@ -1465,9 +1470,9 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
       /*
        * Nur vormerken, nicht wirken – siehe `tippKandidat`.
        *
-       * Auch `armGesture`/`commitArmedGesture` wandern mit ans Loslassen:
-       * Sie legen den Rückgängig-Schritt an, und ein Schritt für einen Tipp,
-       * der nie stattfindet, führt beim Drücken auf ↺ ins Leere.
+       * Auch der Rückgängig-Schritt entsteht erst beim Loslassen (in
+       * `teilUmschalten`/`tippAnwenden`): Ein Schritt für einen Tipp, der nie
+       * stattfindet, führt beim Drücken auf ↺ ins Leere.
        */
       gesture.current = { ...gesture.current, mode: 'none' };
       tippKandidat.current = mehrfinger.current ? null : { id: event.pointerId, punkt: point };
@@ -1678,8 +1683,10 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
     if (kandidat && kandidat.id === event.pointerId) {
       tippKandidat.current = null;
       if (!mehrfinger.current && pointers.current.size === 0 && event.type !== 'pointercancel') {
-        armGesture();
-        commitArmedGesture();
+        // Kein `armGesture`/`commitArmedGesture` hier: `teilUmschalten` und
+        // `tippAnwenden` legen ihren Rückgängig-Schritt selbst an – und nur,
+        // wenn sie wirklich etwas ändern. Mit beidem entstanden je Tipp zwei
+        // gleiche Schritte, und das erste ↶ tat sichtbar nichts.
         if (toolRef.current === 'teile') teilUmschalten(kandidat.punkt);
         else if (toolRef.current === 'keep') void tippAnwendenRef.current?.(kandidat.punkt);
       }
@@ -3393,8 +3400,17 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                       }`}
                       style={{ fontFamily: schrift.stack }}
                       onClick={() => {
+                        // Ein eigener Schritt – aber nur EINER: `updateText`
+                        // legte hinter diesem `commit()` einen zweiten,
+                        // gleichen an, und das erste ↶ tat sichtbar nichts.
                         commit();
-                        updateText({ schrift: schrift.key });
+                        const id = layer.id;
+                        setDoc((value) => ({
+                          ...value,
+                          texte: value.texte.map((text) =>
+                            text.id === id ? { ...text, schrift: schrift.key } : text,
+                          ),
+                        }));
                       }}
                     >
                       {schrift.label}
