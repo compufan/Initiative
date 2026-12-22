@@ -42,6 +42,7 @@ pub fn router() -> Router<AppState> {
         .route("/media/{id}/bytes", get(bytes_through_api))
         .route("/media/{id}/miniatur", get(miniatur))
         .route("/media/{id}/zugriff", get(zugriff))
+        .route("/media/entzogen", post(entzogen_pruefen))
         .route("/media/{id}/fernsehticket", post(fernsehticket_ausstellen))
         .route("/media/prioritaet", axum::routing::patch(prioritaet_setzen))
         .route("/media/teilen", post(in_chat_teilen))
@@ -824,6 +825,85 @@ async fn zugriff(
     Ok(Json(
         crate::services::zugriff::wer_sieht_anhang(&state.pool, id).await?,
     ))
+}
+
+/// Höchstens so viele Kennungen je Prüfung – eine Bildschirmseite voll.
+const PRUEFEN_HOECHSTENS: usize = 200;
+
+#[derive(Debug, Deserialize)]
+struct EntzogenAnfrage {
+    ids: Vec<Uuid>,
+}
+
+/**
+ * Welche dieser Dateien darf ich NICHT mehr sehen?
+ *
+ * # Wofür
+ *
+ * Der Dienst-Arbeiter legt Medien ab und liefert sie danach aus dem Gerät –
+ * ohne den Server zu fragen. Die Prüfung in `serve` greift dann nie wieder:
+ * Wer aus einem Gespräch austrat, wem ein Bild aus einer Sammlung genommen
+ * oder wer gesperrt wurde, sah es bis zum Abmelden weiter.
+ *
+ * Deshalb fragt der Arbeiter in Abständen nach – gebündelt, eine Anfrage für
+ * alles, was gerade auf dem Schirm steht, statt einer je Bild. Was hier
+ * zurückkommt, wirft er aus dem Speicher.
+ *
+ * # Warum die Gegenrichtung
+ *
+ * Die Antwort nennt nur, was man schon kannte (die Kennungen kamen ja vom
+ * Fragenden), und verrät damit nicht, ob es eine Datei gibt: Unbekanntes und
+ * Verbotenes stehen gleich in der Liste – wie `not_found` in `serve`.
+ *
+ * # Ausweis
+ *
+ * Wie bei der Auslieferung Kopf ODER Medien-Keks: Der Arbeiter hat kein
+ * Token, aber der Keks gilt für `/api/v1/media` und fährt hier von selbst mit.
+ * Ohne beides 401 – dann entscheidet der Arbeiter nichts und behält, was er
+ * hat (die Abmeldung räumt ohnehin den ganzen Speicher).
+ */
+async fn entzogen_pruefen(
+    State(state): State<AppState>,
+    betrachter: Option<AuthUser>,
+    headers: HeaderMap,
+    Json(anfrage): Json<EntzogenAnfrage>,
+) -> AppResult<Json<serde_json::Value>> {
+    let Some(wer) = betrachter
+        .map(|user| user.id())
+        .or_else(|| medienkeks::betrachter(&headers, &state.config.jwt_secret))
+    else {
+        return Err(AppError::unauthorized("Nicht angemeldet"));
+    };
+    Validator::new()
+        .require(
+            "ids",
+            anfrage.ids.len() <= PRUEFEN_HOECHSTENS,
+            "zu viele Kennungen auf einmal",
+        )
+        .finish()?;
+    if anfrage.ids.is_empty() {
+        return Ok(Json(json!({ "ids": [] })));
+    }
+
+    // Dieselben Riegel wie in `serve`, in derselben Reihenfolge – nur für
+    // alle Kennungen in einer Abfrage statt einer je Bild.
+    let entzogen: Vec<Uuid> = sqlx::query_scalar(
+        "select i.id from unnest($1::uuid[]) as i(id)
+          where not exists (
+            select 1 from attachments a
+             where a.id = i.id
+               and not exists (select 1 from messages m
+                                where m.id = a.message_id
+                                  and m.metadata ->> 'einmalAnsehen' = 'true')
+               and (a.status = 'ready' or a.uploader_id = $2)
+               and (not $3 or darf_anhang_sehen(a.id, $2)))",
+    )
+    .bind(&anfrage.ids)
+    .bind(wer)
+    .bind(state.config.media_auth)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(json!({ "ids": entzogen })))
 }
 
 /**

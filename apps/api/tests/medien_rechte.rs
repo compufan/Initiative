@@ -651,3 +651,89 @@ fn png_pixel() -> Vec<u8> {
     ];
     ROH.to_vec()
 }
+
+/// Der Dienst-Arbeiter fragt mit dem Keks, was aus seinem Speicher muss.
+#[tokio::test(flavor = "multi_thread")]
+async fn der_arbeiter_erfaehrt_was_entzogen_ist() {
+    let Some(probe) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let n = kurz();
+    let (anna_token, _anna_id, _anna_keks) = probe.konto(&format!("anna{n}")).await;
+    let (bodo_token, bodo_id, bodo_keks) = probe.konto(&format!("bodo{n}")).await;
+
+    let (status, chat) = probe
+        .call(
+            "POST",
+            "/api/v1/conversations",
+            Some(&anna_token),
+            Some(json!({ "type": "group", "title": "Runde", "memberIds": [bodo_id] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{chat}");
+    let chat_id = chat["id"].as_str().unwrap().to_string();
+    let geteilt = probe.hochladen(&anna_token).await;
+    let (status, _) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/conversations/{chat_id}/messages"),
+            Some(&anna_token),
+            Some(json!({ "type": "image", "attachmentIds": [geteilt] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let unbekannt = Uuid::now_v7().to_string();
+
+    let pruefen = |keks: Option<String>, ids: Vec<String>| {
+        let probe = &probe;
+        async move {
+            let kopf = keks
+                .map(|k| vec![("cookie", format!("initiative_medien={k}"))])
+                .unwrap_or_default();
+            let (status, _, bytes) = probe
+                .roh(
+                    "POST",
+                    "/api/v1/media/entzogen",
+                    None,
+                    kopf,
+                    Some(json!({ "ids": ids })),
+                )
+                .await;
+            let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            (status, body)
+        }
+    };
+
+    // Ohne Ausweis entscheidet niemand etwas.
+    let (status, _) = pruefen(None, vec![geteilt.clone()]).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // Im Gespräch: nichts entzogen – Unbekanntes schon.
+    let (status, body) = pruefen(
+        Some(bodo_keks.clone()),
+        vec![geteilt.clone(), unbekannt.clone()],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["ids"], json!([unbekannt]));
+
+    // Nach dem Verlassen muss das Bild aus dem Speicher.
+    let (status, _) = probe
+        .call(
+            "DELETE",
+            &format!("/api/v1/conversations/{chat_id}/members/{bodo_id}"),
+            Some(&bodo_token),
+            None,
+        )
+        .await;
+    assert!(status.is_success());
+    let (status, body) = pruefen(Some(bodo_keks.clone()), vec![geteilt.clone()]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["ids"], json!([geteilt]));
+
+    // Zu viele auf einmal: abgelehnt statt still gekürzt.
+    let viele = (0..201).map(|_| Uuid::now_v7().to_string()).collect();
+    let (status, _) = pruefen(Some(bodo_keks), viele).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}

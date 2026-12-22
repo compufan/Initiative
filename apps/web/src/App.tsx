@@ -15,6 +15,7 @@ import { connectVerlaufRealtime } from './state/verlauf.js';
 import { useSession } from './state/session.js';
 import { sitzungsZustandLeeren } from './state/abmelden.js';
 import { useNavVisibility } from './state/ui.js';
+import { anhaengeEntzogen } from './state/medienEntzug.js';
 
 function BottomNav() {
   const items = moduleNavItems();
@@ -78,8 +79,10 @@ function ServiceWorkerBridge() {
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return undefined;
     const onMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: string; url?: string } | undefined;
+      const data = event.data as { type?: string; url?: string; ids?: string[] } | undefined;
       if (data?.type === 'navigate' && data.url) navigate(data.url);
+      // Rechte entzogen: Der Arbeiter hat das Bild schon aus dem Speicher.
+      if (data?.type === 'medien-entzogen' && Array.isArray(data.ids)) anhaengeEntzogen(data.ids);
     };
     navigator.serviceWorker.addEventListener('message', onMessage);
     return () => navigator.serviceWorker.removeEventListener('message', onMessage);

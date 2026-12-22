@@ -9,6 +9,7 @@ import {
   verdraengen,
   type VorratEintrag,
 } from './lib/medienVorrat.js';
+import { anhangAusPfad, medienPruefer } from './lib/medienPruefung.js';
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: { url: string; revision: string | null }[];
@@ -127,7 +128,7 @@ self.addEventListener('fetch', (event) => {
      * finished", und das risse die Antwort mit: Das Bild bliebe leer.
      */
     const stand: { ablage: Promise<void> | null } = { ablage: null };
-    const antwort = cacheFirst(request, MEDIA_CACHE, (abgelegt) => {
+    const antwort = medienAusliefern(request, url, (abgelegt) => {
       medienZugriffe.set(request.url, Date.now());
       stand.ablage = abgelegt ?? null;
     });
@@ -215,6 +216,124 @@ async function teilAntwort(gespeichert: Response, kopf: string | null): Promise<
   });
 }
 
+/*
+ * ---------- Entzogene Rechte ----------
+ *
+ * „Einmal hochgeladen, nie geändert" stimmt für die Bytes, nicht für das
+ * Recht, sie zu sehen: Wer aus einem Gespräch austritt, wem der Besitzer ein
+ * Bild aus einer Sammlung nimmt oder wer gesperrt wird, verliert es. Aus dem
+ * Speicher sah er es trotzdem weiter, bis zum Abmelden.
+ *
+ * Deshalb fragt der Arbeiter vor dem Ausliefern nach, sobald das letzte Ja
+ * des Servers älter als ein paar Minuten ist – gebündelt für alles, was gerade
+ * angezeigt wird (`lib/medienPruefung.ts`, Server: `POST /media/entzogen`).
+ * Die Prüfzeiten liegen im selben Speicher (`MEDIEN_PRUEFUNG`), damit ein
+ * aufgewachter Arbeiter nicht jedes Bild neu erfragt.
+ */
+const MEDIEN_PRUEFUNG = new URL('/__medienpruefung.json', self.location.origin).href;
+const ENTZUG_ADRESSE = new URL('/api/v1/media/entzogen', self.location.origin).href;
+
+const pruefer = (async () => {
+  let geprueft: Record<string, number> = {};
+  try {
+    const gelesen = await (await caches.open(MEDIA_CACHE)).match(MEDIEN_PRUEFUNG);
+    if (gelesen) geprueft = (await gelesen.json()) as Record<string, number>;
+  } catch {
+    // Kaputt oder fehlt: dann wird eben einmal mehr gefragt.
+  }
+  return medienPruefer({
+    geprueft,
+    abfrage: async (ids) => {
+      const antwort = await fetch(ENTZUG_ADRESSE, {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      });
+      if (!antwort.ok) return null;
+      const daten = (await antwort.json()) as { ids?: unknown };
+      return Array.isArray(daten.ids) ? daten.ids.filter((id) => typeof id === 'string') : null;
+    },
+  });
+})();
+
+const pruefungAblegen = gedrosselt(async () => {
+  const stand = (await pruefer).stand();
+  await (
+    await caches.open(MEDIA_CACHE)
+  ).put(
+    MEDIEN_PRUEFUNG,
+    new Response(JSON.stringify(stand), { headers: { 'content-type': 'application/json' } }),
+  );
+}, MEDIEN_AUFRAEUMEN_ABSTAND_MS);
+
+/** Alles zu diesen Anhängen aus dem Speicher – und den Fenstern Bescheid geben. */
+async function entzogeneEntfernen(ids: Set<string>): Promise<void> {
+  const cache = await caches.open(MEDIA_CACHE);
+  for (const anfrage of await cache.keys()) {
+    const id = anhangAusPfad(new URL(anfrage.url).pathname);
+    if (id && ids.has(id)) await cache.delete(anfrage, { ignoreVary: true });
+  }
+  const fenster = await self.clients.matchAll({ type: 'window' });
+  for (const client of fenster) client.postMessage({ type: 'medien-entzogen', ids: [...ids] });
+}
+
+function nichtGefunden(): Response {
+  return new Response(null, { status: 404, statusText: 'Not Found' });
+}
+
+async function medienAusliefern(
+  request: Request,
+  url: URL,
+  gebraucht: (abgelegt?: Promise<void>) => void,
+): Promise<Response> {
+  const id = anhangAusPfad(url.pathname);
+  if (!id) return cacheFirst(request, MEDIA_CACHE, gebraucht);
+  const p = await pruefer;
+  if (p.frisch(id)) return cacheFirst(request, MEDIA_CACHE, gebraucht);
+
+  const cache = await caches.open(MEDIA_CACHE);
+  const abgelegt = await cache.match(request, { ignoreVary: true });
+  if (abgelegt) {
+    // Offline nicht fragen: Die Antwort käme nicht, und das Bild soll bleiben.
+    if (self.navigator.onLine !== false && (await p.entzogen(id))) {
+      await entzogeneEntfernen(new Set([id]));
+      return nichtGefunden();
+    }
+    void pruefungAblegen();
+    return cacheFirst(request, MEDIA_CACHE, gebraucht);
+  }
+  /*
+   * Nicht im Speicher: zum Server – und zwar wirklich. Die Antwort trägt
+   * `immutable` für ein Jahr, ohne `no-store` käme sie aus dem HTTP-Speicher
+   * des Browsers, und die Rechteprüfung fiele genauso aus wie oben.
+   */
+  const antwort = await cacheFirst(request, MEDIA_CACHE, gebraucht, 'no-store');
+  if (antwort.ok) {
+    p.vermerken(id);
+    void pruefungAblegen();
+  }
+  return antwort;
+}
+
+/**
+ * Die Anfrage fürs Netz, auf Wunsch am HTTP-Speicher vorbei. Eine Navigation
+ * (Herunterladen-Anker) lässt sich nicht umbauen – `new Request` wirft bei
+ * `mode: 'navigate'` –, also dann eine neue mit denselben Kopfzeilen.
+ */
+function netzAnfrage(request: Request, netzCache?: RequestCache): Request {
+  if (!netzCache) return request;
+  if (request.mode === 'navigate') {
+    return new Request(request.url, {
+      headers: request.headers,
+      credentials: 'same-origin',
+      cache: netzCache,
+    });
+  }
+  return new Request(request, { cache: netzCache });
+}
+
 async function cacheFirst(
   request: Request,
   cacheName: string,
@@ -225,6 +344,8 @@ async function cacheFirst(
    * `waitUntil` im Abruf hält den Arbeiter bis zum gedrosselten Lauf wach.
    */
   gebraucht?: (abgelegt?: Promise<void>) => void,
+  /** Für den Weg zum Netz; `no-store` umgeht den HTTP-Speicher. */
+  netzCache?: RequestCache,
 ): Promise<Response> {
   const cache = await caches.open(cacheName);
   const bereichKopf = request.headers.get('range');
@@ -238,7 +359,7 @@ async function cacheFirst(
     return teil ?? cached;
   }
   try {
-    const response = await fetch(request);
+    const response = await fetch(netzAnfrage(request, netzCache));
     // Nur der Medienspeicher kennt die Einzelgrenze; Modelle (bis 94 MB)
     // sollen weiter abgelegt werden.
     const zuGross = gebraucht !== undefined && !ablegbar(response.headers.get('content-length'));
@@ -297,7 +418,7 @@ const medienAufraeumen = gedrosselt(async () => {
   const neu: MedienVerzeichnis = {};
   for (const anfrage of await cache.keys()) {
     const url = anfrage.url;
-    if (url === MEDIEN_VERZEICHNIS) continue;
+    if (url === MEDIEN_VERZEICHNIS || url === MEDIEN_PRUEFUNG) continue;
     let bekannt = verzeichnis[url];
     if (!bekannt) {
       // Altbestand von vor dieser Grenze, oder ein Eintrag, dessen Buchung
