@@ -14,6 +14,8 @@ export class DokVerbindung {
   private versuch = 0;
   private uhr: number | null = null;
   private aus = false;
+  /** `oeffnen` wartet gerade auf das Ticket – noch kein Socket, aber unterwegs. */
+  private unterwegs = false;
   zustand: LeitungsZustand = 'verbinde';
 
   constructor(
@@ -36,7 +38,7 @@ export class DokVerbindung {
   }
 
   private readonly sofort = (): void => {
-    if (this.aus || this.socket) return;
+    if (this.aus || this.socket || this.unterwegs) return;
     if (this.uhr != null) window.clearTimeout(this.uhr);
     this.uhr = null;
     void this.oeffnen();
@@ -48,8 +50,21 @@ export class DokVerbindung {
 
   private async oeffnen(): Promise<void> {
     if (this.aus) return;
+    // Nie zwei Leitungen: „online“ kann feuern, während hier noch auf das
+    // Ticket gewartet wird; die zweite liefe sonst unbemerkt nebenher.
+    if (this.unterwegs || this.socket) return;
+    this.unterwegs = true;
     this.setze(this.versuch === 0 ? 'verbinde' : 'offline');
-    const ticket = await echtzeitZugang();
+    let ticket: string | null;
+    try {
+      ticket = await echtzeitZugang();
+    } catch {
+      // Kein Ticket, aber auch kein „abgemeldet“: später noch einmal.
+      this.unterwegs = false;
+      if (!this.aus) this.spaeter();
+      return;
+    }
+    this.unterwegs = false;
     if (this.aus) return;
     if (!ticket) {
       this.setze('ende', 'Bitte melde dich erneut an.');

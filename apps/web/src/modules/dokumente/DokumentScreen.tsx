@@ -128,6 +128,10 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
 
     let speicherUhr: number | null = null;
     let auszugUhr: number | null = null;
+    // Nach einer Abweichung wird der lokale Stand verworfen: Er darf dann auch
+    // beim Abbauen nicht mehr gesichert werden – sonst lädt die nächste Runde
+    // ihn wieder, weicht wieder ab, und so fort.
+    let verworfen = false;
     const sync = new DokSync(doc, awareness, {
       onStart: (info) => {
         schreibbar.current = info.darfSchreiben;
@@ -136,11 +140,17 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
         viewRef.current?.setProps({ editable: () => schreibbar.current });
       },
       onTitel: setTitel,
-      onAbweichung: neuOhneLokal,
+      onAbweichung: () => {
+        verworfen = true;
+        if (speicherUhr != null) window.clearTimeout(speicherUhr);
+        speicherUhr = null;
+        neuOhneLokal();
+      },
       textAuszug: () => (viewRef.current ? klartext(viewRef.current.state.doc) : ''),
     });
     syncRef.current = sync;
     doc.on('update', () => {
+      if (verworfen) return;
       if (speicherUhr != null) window.clearTimeout(speicherUhr);
       speicherUhr = window.setTimeout(() => {
         void lokalSpeichern(id, Y.encodeStateAsUpdate(doc));

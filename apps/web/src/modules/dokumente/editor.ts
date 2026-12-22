@@ -39,7 +39,12 @@ export const schema = new Schema({
       group: 'block',
       defining: true,
       parseDOM: [1, 2, 3].map((level) => ({ tag: `h${level}`, attrs: { level } })),
-      toDOM: (node) => [`h${node.attrs.level as number}`, 0],
+      // Die Stufe kommt auch von fremden Geräten (Yjs): Ein Unsinnswert liesse
+      // `createElement` werfen und den Editor für alle abstürzen.
+      toDOM: (node) => [
+        `h${Math.min(3, Math.max(1, Math.trunc(Number(node.attrs.level)) || 1))}`,
+        0,
+      ],
     },
     blockquote: {
       content: 'block+',
@@ -127,12 +132,22 @@ export const schema = new Schema({
       parseDOM: [
         {
           tag: 'a[href]',
-          getAttrs: (dom) => ({ href: (dom as HTMLElement).getAttribute('href') }),
+          // Eingefügtes HTML: `javascript:` & Co. werden gar nicht erst ein Link.
+          getAttrs: (dom) => {
+            const href = linkZiel((dom as HTMLElement).getAttribute('href'));
+            return href ? { href } : false;
+          },
         },
       ],
+      // Auch beim Anzeigen prüfen: Über Yjs kann jedes Gerät mit Schreibrecht
+      // beliebige Attribute schicken, an der Werkzeugleiste vorbei.
       toDOM: (mark) => [
         'a',
-        { href: mark.attrs.href as string, rel: 'noopener noreferrer nofollow', target: '_blank' },
+        {
+          href: linkZiel(mark.attrs.href) ?? '#',
+          rel: 'noopener noreferrer nofollow',
+          target: '_blank',
+        },
         0,
       ],
     },
@@ -140,6 +155,17 @@ export const schema = new Schema({
 });
 
 const n = schema.nodes;
+
+/** Ein gespeichertes Linkziel – nur absolute http(s)- und Mail-Adressen. */
+export function linkZiel(href: unknown): string | null {
+  if (typeof href !== 'string') return null;
+  try {
+    const url = new URL(href.trim());
+    return ['http:', 'https:', 'mailto:'].includes(url.protocol) ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Nur http(s) und mailto – kein `javascript:` in einem geteilten Dokument. */
 export function sichererLink(eingabe: string): string | null {
