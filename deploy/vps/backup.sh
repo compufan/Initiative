@@ -71,6 +71,12 @@ STEMPEL="$(date +%FT%H)"
 # Die Pipe ist Absicht: Ohne sie läge der Klartext zwischendurch auf der
 # Platte, und genau der soll dort nie stehen – auch nicht für zwei Sekunden,
 # auch nicht in einem Block, den `rm` freigibt, aber nicht überschreibt.
+# Erst unter einem Zwischennamen, dann umbenannt: Bricht pg_dump mittendrin
+# ab, bliebe sonst unter dem richtigen Namen ein halber Abzug liegen, der
+# wie eine Sicherung aussieht und sich erst beim Zurückspielen als Rest
+# entpuppt.
+ZWISCHEN="$ZIEL/.db-$STEMPEL.unfertig"
+trap 'rm -f "$ZWISCHEN"' EXIT
 if [ -n "${BACKUP_PUBKEY:-}" ]; then
 	if ! command -v age >/dev/null 2>&1; then
 		echo "age ist nicht installiert, BACKUP_PUBKEY ist aber gesetzt." >&2
@@ -80,18 +86,22 @@ if [ -n "${BACKUP_PUBKEY:-}" ]; then
 	fi
 	docker compose exec -T postgres \
 		pg_dump -Fc -U "${POSTGRES_USER:-initiative}" "${POSTGRES_DB:-initiative}" |
-		age -r "$BACKUP_PUBKEY" -o "$ZIEL/db-$STEMPEL.dump.age"
-	chmod 600 "$ZIEL/db-$STEMPEL.dump.age"
+		age -r "$BACKUP_PUBKEY" -o "$ZWISCHEN"
+	chmod 600 "$ZWISCHEN"
+	mv -f "$ZWISCHEN" "$ZIEL/db-$STEMPEL.dump.age"
 else
-	docker compose exec -T postgres \
+	(umask 077 && docker compose exec -T postgres \
 		pg_dump -Fc -U "${POSTGRES_USER:-initiative}" "${POSTGRES_DB:-initiative}" \
-		>"$ZIEL/db-$STEMPEL.dump"
-	chmod 600 "$ZIEL/db-$STEMPEL.dump"
+		>"$ZWISCHEN")
+	chmod 600 "$ZWISCHEN"
+	mv -f "$ZWISCHEN" "$ZIEL/db-$STEMPEL.dump"
 fi
 
 # Nur die letzten 48 Stunden lokal – der Rest liegt ausser Haus.
 find "$ZIEL" -name 'db-*.dump' -mmin +2880 -delete
 find "$ZIEL" -name 'db-*.dump.age' -mmin +2880 -delete
+# Reste eines hart abgebrochenen Laufs (SIGKILL, Stromausfall).
+find "$ZIEL" -name '.db-*.unfertig' -mmin +120 -delete
 
 # Einmal am Tag zusätzlich verschlüsselt ausser Haus. restic verschlüsselt von
 # sich aus; das Passwort steht in RESTIC_PASSWORD_FILE. Dass die Abzüge dann
