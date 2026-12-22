@@ -348,3 +348,38 @@ async fn geloeschtes_verschwindet_auch_aus_dem_speicher() {
         .await
         .expect("aufraeumen");
 }
+
+/**
+ * Ein Schlüssel im Müll, auf den inzwischen wieder eine Zeile zeigt, darf
+ * nicht gelöscht werden.
+ *
+ * Das entsteht, wenn der Auslöser die letzte Zeile löscht, während im selben
+ * Augenblick ein Verweis auf dieselben Bytes angelegt wird: Er sieht die neue
+ * Zeile noch nicht und trägt den Schlüssel ein. Früher räumte der Dienst die
+ * Datei dann unter der neuen Zeile weg.
+ */
+#[tokio::test]
+async fn ein_wieder_benutzter_schluessel_bleibt_liegen() {
+    let Some(state) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL fehlt – übersprungen");
+        return;
+    };
+    let schluessel = format!("test/wieder-{}.png", Uuid::now_v7());
+    anhang_anlegen(&state, &schluessel).await;
+    sqlx::query("insert into storage_muell (storage_key) values ($1)")
+        .bind(&schluessel)
+        .execute(&state.pool)
+        .await
+        .expect("muell");
+
+    aufraeumen(&state.pool, &state.storage).await;
+
+    assert!(
+        liegt_im_speicher(&state, &schluessel).await,
+        "die Datei wurde unter einer lebenden Zeile weggelöscht"
+    );
+    assert!(
+        !steht_im_muell(&state, &schluessel).await,
+        "der Schlüssel gehört nicht mehr in den Müll"
+    );
+}

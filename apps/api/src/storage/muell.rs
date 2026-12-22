@@ -37,9 +37,33 @@ const AUFGEBEN_AB: i32 = 10;
 
 /// Ein Durchgang. Gibt zurück, wie viele Dateien wirklich weg sind.
 pub async fn aufraeumen(pool: &PgPool, storage: &Arc<dyn Storage>) -> usize {
+    /*
+     * Erst austragen, was wieder gebraucht wird.
+     *
+     * Der Auslöser (Migration 0020) legt einen Schlüssel nur in den Müll,
+     * wenn keine andere Zeile ihn mehr trägt – aber er sieht nur, was zu
+     * seinem Zeitpunkt festgeschrieben war. Wird im selben Augenblick ein
+     * Verweis auf dieselben Bytes angelegt (Weiterleiten, aus der Sammlung
+     * posten, gleiche Prüfsumme), steht der Schlüssel im Müll, während eine
+     * neue Zeile auf ihn zeigt – und die Datei würde unter ihr weggelöscht.
+     * Wird die letzte Zeile später gelöscht, trägt der Auslöser den
+     * Schlüssel wieder ein.
+     */
+    if let Err(fehler) = sqlx::query(
+        "delete from storage_muell m
+          where exists (select 1 from attachments a where a.storage_key = m.storage_key)",
+    )
+    .execute(pool)
+    .await
+    {
+        tracing::warn!(%fehler, "Muellliste nicht abgleichbar");
+        return 0;
+    }
+
     let zeilen: Vec<(String, i32)> = match sqlx::query_as(
         "select storage_key, versuche from storage_muell
          where versuche < $1
+           and not exists (select 1 from attachments a where a.storage_key = storage_muell.storage_key)
          order by angelegt_at
          limit $2",
     )
