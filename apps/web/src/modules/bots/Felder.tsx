@@ -4,7 +4,7 @@
  * Datei: Beide Editoren sollen dieselben Felder zeigen, damit eine Regel in
  * beiden gleich aussieht und nur eine Stelle gepflegt wird.
  */
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import {
   AUSLOESER_AUSWAHL,
   BOT_GRENZEN,
@@ -94,6 +94,18 @@ export function Zahl({
   max: number;
   onChange: (n: number) => void;
 }) {
+  /*
+   * Eigener Text während des Tippens: Vorher wurde jeder Tastendruck sofort
+   * begrenzt („0“ und „-“ wurden zu `min`). Bei „um“ (min −1000) liess sich so
+   * weder 0 noch eine negative Zahl tippen, und bei min 5 wurde aus der ersten
+   * Ziffer von „30“ sofort 5. Übernommen wird jetzt jede gültige Zahl im
+   * Bereich; begrenzt wird erst beim Verlassen des Felds.
+   */
+  const [text, setText] = useState(String(wert));
+  useEffect(() => {
+    setText((alt) => (alt.trim() !== '' && Number(alt) === wert ? alt : String(wert)));
+  }, [wert]);
+  const begrenzt = (n: number) => Math.max(min, Math.min(max, n));
   return (
     <label className="bot-feld bot-feld-zahl">
       <span>{label}</span>
@@ -103,8 +115,21 @@ export function Zahl({
         inputMode="numeric"
         min={min}
         max={max}
-        value={wert}
-        onChange={(e) => onChange(Math.max(min, Math.min(max, Number(e.target.value) || min)))}
+        value={text}
+        onChange={(e) => {
+          const roh = e.target.value;
+          setText(roh);
+          const n = Number(roh);
+          if (roh.trim() !== '' && Number.isFinite(n) && n >= min && n <= max && n !== wert) {
+            onChange(n);
+          }
+        }}
+        onBlur={() => {
+          const n = Number(text);
+          const neu = text.trim() !== '' && Number.isFinite(n) ? begrenzt(n) : wert;
+          setText(String(neu));
+          if (neu !== wert) onChange(neu);
+        }}
       />
     </label>
   );

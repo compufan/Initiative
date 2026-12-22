@@ -257,6 +257,10 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
       // Zweiter Finger: Pinch statt Ziehen.
       const [a, b] = [...zeiger.current.values()];
       pinch.current = { abstand: Math.hypot(a!.x - b!.x, a!.y - b!.y), zoom: ansicht.zoom };
+      // Lag der erste Finger auf einem Kästchen, liefe sonst dessen langes
+      // Drücken weiter und öffnete es mitten im Zoomen.
+      langDruckAus();
+      langDruck.current = null;
       setZiehen(null);
       return;
     }

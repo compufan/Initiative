@@ -176,7 +176,12 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
       toast(`Import nicht möglich: ${gelesen.fehler}`, 'error');
       return;
     }
-    setEinfuhr({ datei: gelesen.datei, ziel: conversation.id });
+    // Darf ich hier keine Bots anlegen, steht der erste andere Chat vorn – so
+    // wie es die Auswahl zeigt; sonst ginge der Import still an diesen Chat.
+    setEinfuhr({
+      datei: gelesen.datei,
+      ziel: darfAnlegen ? conversation.id : (ziele[0]?.id ?? conversation.id),
+    });
   }
 
   async function importieren() {
@@ -560,13 +565,20 @@ function BotEditor({
   // Fehler aus dem Knoten-Editor (nicht verbundene Kästchen u. a.), die das
   // Schema der Regel nicht sieht – sie sperren das Speichern genauso.
   const [graphFehler, setGraphFehler] = useState<Record<string, string | null>>({});
-  const fehler = useMemo(
-    () =>
+  const fehler = useMemo(() => {
+    // Nur Fehler von Regeln und Teilabläufen, die es noch gibt: Eine entfernte
+    // Regel meldet sich nie wieder ab, und ihr letzter Fehler sperrte sonst das
+    // Speichern für immer.
+    const da = new Set([
+      ...werk.regeln.map((r) => r.id),
+      ...(werk.teilablaeufe ?? []).map((t) => `teil:${t.id}`),
+    ]);
+    return (
       regelnPruefen(werk) ??
-      Object.values(graphFehler).find((f): f is string => Boolean(f)) ??
-      null,
-    [werk, graphFehler],
-  );
+      Object.entries(graphFehler).find(([schluessel, f]) => da.has(schluessel) && f)?.[1] ??
+      null
+    );
+  }, [werk, graphFehler]);
   const filterSichtbar =
     vorlage === 'moderation' || (werk.wortfilter?.length ?? 0) > 0 || Boolean(werk.schimpfwoerter);
   const [filterOffen, setFilterOffen] = useState(filterSichtbar);
