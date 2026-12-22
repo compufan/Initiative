@@ -419,29 +419,45 @@ async fn auftraege(state: &AppState) -> AppResult<usize> {
             tx.commit().await?;
             continue;
         }
-        let angelegt = super::nachricht_anlegen(
-            &mut tx,
-            super::NewMessage {
-                conversation_id: bot.conversation_id,
-                sender_id: None,
-                r#type: "text".into(),
-                body: Some(body),
-                attachment_ids: Vec::new(),
-                reply_to_id: None,
-                client_id: None,
-                metadata: json!({ "bot": bot.kennzeichen() }),
-                silent: false,
-            },
-        )
-        .await?;
-        sqlx::query("update messages set bot_id = $1 where id = $2")
-            .bind(bot.id)
-            .bind(angelegt.id())
-            .execute(&mut *tx)
+        // Ein Auftrag, der scheitert, bricht nicht den ganzen Stapel ab: Mit
+        // `?` hätte ein einziger kaputter (er bleibt ja liegen und ist der
+        // älteste) alle zwanzig Sekunden jeden späteren blockiert.
+        let gesendet = async {
+            let angelegt = super::nachricht_anlegen(
+                &mut tx,
+                super::NewMessage {
+                    conversation_id: bot.conversation_id,
+                    sender_id: None,
+                    r#type: "text".into(),
+                    body: Some(body),
+                    attachment_ids: Vec::new(),
+                    reply_to_id: None,
+                    client_id: None,
+                    metadata: json!({ "bot": bot.kennzeichen() }),
+                    silent: false,
+                },
+            )
             .await?;
-        tx.commit().await?;
-        super::ausliefern(state, angelegt).await?;
-        zahl += 1;
+            sqlx::query("update messages set bot_id = $1 where id = $2")
+                .bind(bot.id)
+                .bind(angelegt.id())
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
+            AppResult::Ok(angelegt)
+        }
+        .await;
+        match gesendet {
+            Ok(angelegt) => {
+                if let Err(fehler) = super::ausliefern(state, angelegt).await {
+                    tracing::warn!(%fehler, auftrag = %id, "Bot-Auftrag nicht ausgeliefert");
+                }
+                zahl += 1;
+            }
+            Err(fehler) => {
+                tracing::warn!(%fehler, auftrag = %id, "Bot-Auftrag gescheitert");
+            }
+        }
     }
     Ok(zahl)
 }

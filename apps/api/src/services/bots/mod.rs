@@ -392,14 +392,15 @@ async fn nach_nachricht(state: AppState, message: MessageDto) {
 
 async fn nach_nachricht_innen(state: &AppState, message: &MessageDto) -> AppResult<()> {
     let chat = message.conversation_id;
-    let mut conn = state.pool.acquire().await?;
+    // Keine Verbindung über die Läufe hinweg halten: Jeder `starten` braucht
+    // selbst eine (bis zu 15 s). Eine hier festgehaltene hiesse unter Last
+    // zwei je Nachricht – und ein ausgeschöpfter Pool, in dem alle warten.
 
     if message.r#type == "system" {
         let Some((art, personen)) = mitglieder_ereignis(message) else {
             return Ok(());
         };
-        let bots = bots_mit_art(&mut conn, chat, &[art]).await?;
-        drop(conn);
+        let bots = bots_mit_art(&mut *state.pool.acquire().await?, chat, &[art]).await?;
         for bot in bots {
             for person in &personen {
                 let ereignis = Ereignis {
@@ -441,7 +442,7 @@ async fn nach_nachricht_innen(state: &AppState, message: &MessageDto) -> AppResu
     )
     .bind(chat)
     .bind(person)
-    .fetch_all(&mut *conn)
+    .fetch_all(&state.pool)
     .await?;
     let mut beantwortet: Vec<Uuid> = Vec::new();
     for (bot_id, regel_id, knoten, variable) in wartend {
@@ -484,7 +485,12 @@ async fn nach_nachricht_innen(state: &AppState, message: &MessageDto) -> AppResu
         beantwortet.push(bot_id);
     }
 
-    let bots = bots_mit_art(&mut conn, chat, &["befehl", "nachricht", "spam"]).await?;
+    let bots = bots_mit_art(
+        &mut *state.pool.acquire().await?,
+        chat,
+        &["befehl", "nachricht", "spam"],
+    )
+    .await?;
     let befehl = body.trim().strip_prefix('/').map(|rest| {
         let mut teile = rest.split_whitespace();
         let name = regeln::befehl_normal(teile.next().unwrap_or(""));
@@ -531,7 +537,7 @@ async fn nach_nachricht_innen(state: &AppState, message: &MessageDto) -> AppResu
                         .bind(chat)
                         .bind(person)
                         .bind(f64::from(*sekunden))
-                        .fetch_one(&mut *conn)
+                        .fetch_one(&state.pool)
                         .await?;
                         if zahl >= i64::from(*anzahl) {
                             // Je Person und Zeitfenster nur einmal.
