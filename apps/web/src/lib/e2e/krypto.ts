@@ -500,6 +500,64 @@ export function nachrichtAad(conversationId: string, epoche: number, senderId: s
   return `initiative-e2e/nachricht|${conversationId}|${epoche}|${senderId}`;
 }
 
+// ---------------------------------------------------------------------------
+// Unterschrift je Absender (Stufe 6)
+// ---------------------------------------------------------------------------
+
+/**
+ * Der Text, den der Absender einer verschlüsselten Nachricht unterschreibt
+ * (Server: `services::verschluesselung::absender_text`). Chat, Epoche,
+ * Absender, Bot und Nachrichtenkennung stehen darin – eine Unterschrift passt
+ * nur genau zu dieser Nachricht in genau diesem Chat. `senderId`/`botId`
+ * leer, wenn es keinen gibt.
+ */
+export function absenderText(t: {
+  conversationId: string;
+  epoche: number;
+  senderId: string | null;
+  botId: string | null;
+  i: string;
+  c: string;
+}): string {
+  return `initiative-e2e/absender|1|${t.conversationId}|${t.epoche}|${t.senderId ?? ''}|${t.botId ?? ''}|${t.i}|${t.c}`;
+}
+
+/** Eine Nachrichtenkennung, wie der Server sie annimmt (base64url, höchstens 64). */
+export function gueltigeKennung(i: unknown): i is string {
+  return typeof i === 'string' && i.length > 0 && i.length <= 64 && /^[A-Za-z0-9_-]+$/.test(i);
+}
+
+const signaturSchluessel = new Map<string, Promise<CryptoKey | null>>();
+
+/** Öffentlichen Signaturschlüssel einmal importieren und merken. */
+function signaturSchluesselImport(spki: string): Promise<CryptoKey | null> {
+  let k = signaturSchluessel.get(spki);
+  if (!k) {
+    k = subtle()
+      .importKey('spki', unb64(spki), ECDSA, false, ['verify'])
+      .catch(() => null);
+    signaturSchluessel.set(spki, k);
+  }
+  return k;
+}
+
+/** Wie [`pruefen`], aber mit gemerkten Schlüsseln – für lange Verläufe. */
+export async function pruefenSchnell(
+  ecdsaPublic: string,
+  text: string,
+  signatur: string,
+): Promise<boolean> {
+  try {
+    const k = await signaturSchluesselImport(ecdsaPublic);
+    if (!k) return false;
+    const sig = unb64(signatur);
+    if (sig.length !== 64) return false;
+    return await subtle().verify(SIGNATUR, k, sig, enc.encode(text));
+  } catch {
+    return false;
+  }
+}
+
 export async function textVerschluesseln(
   schluessel: CryptoKey,
   inhalt: unknown,

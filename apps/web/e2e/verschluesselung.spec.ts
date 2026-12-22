@@ -6,6 +6,10 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
  * Die Suche nach „geh“ findet „gehen“ – obwohl der Server nur Geheimtext
  * kennt. Danach meldet sich Anna auf einem neuen Gerät an und holt ihre
  * Schlüssel mit dem Wiederherstellungsschlüssel zurück.
+ *
+ * Unterschrift je Absender (Stufe 6): Bodo sieht Annas Nachricht als
+ * bestätigt (🔏). Verändert „der Server“ die Unterschrift, warnt die Blase
+ * „Absender nicht bestätigt“.
  */
 
 const PNG = Buffer.from(
@@ -85,9 +89,12 @@ test('Verschlüsselter Chat: Text, Bild, Suche nach Wortteil, neues Gerät', asy
   await annaSeite.getByRole('button', { name: 'Senden' }).click();
   await expect(zeile(annaSeite, 'wandern gehen')).toBeVisible({ timeout: 15_000 });
 
-  // Bodo liest im Klartext.
+  // Bodo liest im Klartext – und Annas Unterschrift passt.
   await bodoSeite.goto(chatUrl);
   await expect(zeile(bodoSeite, 'wandern gehen')).toBeVisible({ timeout: 20_000 });
+  await expect(
+    zeile(bodoSeite, 'wandern gehen').locator('[data-absender="bestaetigt"]'),
+  ).toBeVisible({ timeout: 15_000 });
   await bodoSeite.getByPlaceholder('Nachricht schreiben').fill('Gern, ich bringe Brote mit');
   await bodoSeite.getByRole('button', { name: 'Senden' }).click();
   await expect(zeile(annaSeite, 'Brote mit')).toBeVisible({ timeout: 20_000 });
@@ -131,6 +138,22 @@ test('Verschlüsselter Chat: Text, Bild, Suche nach Wortteil, neues Gerät', asy
   await expect(neu.getByTestId('e2e-bereit')).toBeVisible({ timeout: 20_000 });
   await neu.goto(chatUrl);
   await expect(zeile(neu, 'wandern gehen')).toBeVisible({ timeout: 20_000 });
+
+  // Ein Server, der Unterschriften verändert: Bodo sieht die Warnung.
+  await bodoSeite.route('**/api/v1/conversations/*/messages**', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const antwort = await route.fetch();
+    const text = (await antwort.text()).replace(
+      /"s":"([A-Za-z0-9_-]{10})([A-Za-z0-9_-])/g,
+      (_, a: string, b: string) => `"s":"${a}${b === 'A' ? 'B' : 'A'}`,
+    );
+    return route.fulfill({ response: antwort, body: text });
+  });
+  await bodoSeite.goto('/chats');
+  await bodoSeite.goto(chatUrl);
+  await expect(zeile(bodoSeite, 'wandern gehen').getByText('Absender nicht bestätigt')).toBeVisible(
+    { timeout: 20_000 },
+  );
 
   await annaSeite.context().close();
   await bodoSeite.context().close();

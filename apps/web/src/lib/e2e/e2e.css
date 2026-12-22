@@ -59,3 +59,16 @@
     font-size: 1.4rem;
   }
 }
+
+/* Unterschrift je Absender (Stufe 6) – an der Blase. */
+.msg-absender {
+  font-size: 0.72rem;
+}
+.msg-absender-ok,
+.msg-absender-bot {
+  opacity: 0.7;
+}
+.msg-absender-warnung {
+  font-weight: 600;
+  color: var(--danger, #b3261e);
+}

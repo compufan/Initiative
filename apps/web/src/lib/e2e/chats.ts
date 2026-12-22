@@ -16,11 +16,14 @@
  * der Server kann keinen eigenen unterschieben.
  */
 import { ApiError } from '../api.js';
+import { absenderVergessen } from './absender.js';
 import { e2eApi, type ChatE2eDto, type KontoDto } from './api.js';
 import { kontaktPruefen, kontoschluessel } from './konto.js';
 import {
+  absenderText,
   auspacken,
   epochenschluessel,
+  gueltigeKennung,
   nachrichtAad,
   pruefen,
   signieren,
@@ -43,6 +46,12 @@ export interface Geheiminhalt {
 export interface E2eNutzlast {
   e: number;
   c: string;
+  /** Kennung der Nachricht, die die Unterschrift bindet (Stufe 6). */
+  i?: string;
+  /** Unterschrift des Absenders über `absenderText` (Stufe 6). */
+  s?: string;
+  /** Hat ein Bot unterschrieben (seine Nachricht, sein Wortfilter): dessen Kennung. */
+  b?: string;
 }
 
 const staende = new Map<string, ChatE2eDto>();
@@ -325,20 +334,32 @@ async function nachreichen(conversationId: string, stand: ChatE2eDto): Promise<v
 // Nachrichten
 // ---------------------------------------------------------------------------
 
+/**
+ * Verschlüsseln und unterschreiben. `kennung` bindet die Unterschrift an
+ * genau diese Nachricht: die `clientId` beim Senden (der Empfänger prüft,
+ * dass sie passt), beim Bearbeiten die Kennung der ursprünglichen Fassung;
+ * sonst eine neue.
+ */
 export async function verschluesseln(
   conversationId: string,
   senderId: string,
   bereit: { epoche: number; schluessel: Epochenschluessel },
   inhalt: Geheiminhalt,
+  kennung?: string | null,
 ): Promise<E2eNutzlast> {
-  return {
-    e: bereit.epoche,
-    c: await textVerschluesseln(
-      bereit.schluessel.nachricht,
-      inhalt,
-      nachrichtAad(conversationId, bereit.epoche, senderId),
-    ),
-  };
+  const konto = await kontoschluessel();
+  if (!konto) throw new KeineSchluessel();
+  const c = await textVerschluesseln(
+    bereit.schluessel.nachricht,
+    inhalt,
+    nachrichtAad(conversationId, bereit.epoche, senderId),
+  );
+  const i = gueltigeKennung(kennung) ? kennung : crypto.randomUUID();
+  const s = await signieren(
+    konto.ecdsa.privateKey,
+    absenderText({ conversationId, epoche: bereit.epoche, senderId, botId: null, i, c }),
+  );
+  return { e: bereit.epoche, c, i, s };
 }
 
 export async function entschluesselnInhalt(
@@ -367,5 +388,6 @@ export function standVergessen(conversationId?: string): void {
   } else {
     staende.clear();
     schluessel.clear();
+    absenderVergessen();
   }
 }

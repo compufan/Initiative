@@ -34,6 +34,7 @@ import { EinmalBubble } from './EinmalBubble.js';
 import { verlaufZeigen } from '../../state/angeheftet.js';
 import { UebersetzungsZeile } from './Uebersetzung.js';
 import './abwesenheit.css';
+import { AbsenderMarke } from './AbsenderMarke.js';
 
 let rendererCache: Record<string, ComponentType<MessageRendererProps>> | null = null;
 
@@ -336,6 +337,9 @@ function MessageBubbleInnen({
             >
               ⏱
             </span>
+          )}
+          {!message.deletedAt && (
+            <AbsenderMarke metadata={message.metadata} conversation={conversation} />
           )}
           {botMeta?.botFilter && !message.deletedAt && (
             <span

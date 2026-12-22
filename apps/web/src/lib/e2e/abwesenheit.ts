@@ -29,7 +29,13 @@ export async function offeneAntwortenSchicken(ich: string): Promise<number> {
       }
       try {
         await e2eApi.abwesenheitSenden(o.id, {
-          e2e: await verschluesseln(o.conversationId, ich, bereit, { body: o.antwort, meta: {} }),
+          e2e: await verschluesseln(
+            o.conversationId,
+            ich,
+            bereit,
+            { body: o.antwort, meta: {} },
+            o.id,
+          ),
           suchindex: await suchindexFuer(bereit.schluessel, o.antwort),
         });
         geschickt += 1;

@@ -35,6 +35,7 @@ import {
   type E2eDatei,
 } from './dateien.js';
 import { offeneAntwortenSchicken } from './abwesenheit.js';
+import { absenderPruefen, warnen, type AbsenderErgebnis } from './absender.js';
 import {
   dateiSichern,
   hintergrundDurchgang,
@@ -43,6 +44,7 @@ import {
   schluesselHolen,
 } from './dateiTausch.js';
 import { kontoschluessel } from './konto.js';
+import { gueltigeKennung } from './krypto.js';
 import { blindeAnfrageFuer, suchindexFuer } from './suche.js';
 import { klarSucheErlaubt } from './sucheEinstellung.js';
 
@@ -56,6 +58,8 @@ interface NachrichtLike {
   id: string;
   conversationId: string;
   senderId: string | null;
+  clientId?: string | null;
+  createdAt?: string;
   body: string | null;
   editedAt?: string | null;
   deletedAt?: string | null;
@@ -65,6 +69,10 @@ interface NachrichtLike {
 }
 
 const ergebnisse = new Map<string, Promise<Geheiminhalt | null>>();
+/** Geprüfte Unterschriften (Stufe 6), wie `ergebnisse` nach Fassung. */
+const absender = new Map<string, Promise<AbsenderErgebnis>>();
+/** Kennung `i` je Nachricht – eine Bearbeitung unterschreibt mit derselben. */
+const kennungen = new Map<string, string>();
 /** Klartexte nach Kennung – für Antwort-Zitate, die nur die Kennung tragen. */
 const klartexte = new Map<string, string | null>();
 /** Verschlüsselte Nachrichten: Kennung → Chat (für das Bearbeiten). */
@@ -113,16 +121,35 @@ async function eineEntschluesseln(n: NachrichtLike): Promise<void> {
       if (!r) setTimeout(() => ergebnisse.delete(k), 5000);
     });
   }
-  const inhalt = await p;
+  kennungen.set(
+    n.id,
+    gueltigeKennung(e2e.i) ? e2e.i : gueltigeKennung(n.clientId) ? n.clientId : n.id,
+  );
+  let pruefung = absender.get(k);
+  if (!pruefung) {
+    pruefung = absenderPruefen(n).catch((): AbsenderErgebnis => ({ status: 'unbekannt' }));
+    absender.set(k, pruefung);
+  }
+  const [inhalt, ab] = await Promise.all([p, pruefung]);
   if (!inhalt) {
     n.body = n.deletedAt ? null : GESPERRT_TEXT;
     n.metadata = { ...n.metadata, e2eStatus: 'gesperrt' };
     return;
   }
   n.body = inhalt.body ?? null;
-  n.metadata = { ...n.metadata, ...(inhalt.meta ?? {}), e2eStatus: 'ok' };
-  // Dateien: echte Angaben zurück, Adresse über den Service Worker.
-  const dateien = (inhalt.meta?.e2eDateien ?? []) as E2eDatei[];
+  n.metadata = {
+    ...n.metadata,
+    ...(inhalt.meta ?? {}),
+    e2eStatus: 'ok',
+    e2eAbsender: ab.status,
+    ...(ab.bot ? { e2eAbsenderBot: ab.bot } : {}),
+  };
+  // Dateien: echte Angaben zurück, Adresse über den Service Worker. Nicht
+  // bei unbestätigtem Absender – dessen Dateischlüssel übernimmt das Gerät nicht.
+  const dateien = warnen(ab.status) ? [] : ((inhalt.meta?.e2eDateien ?? []) as E2eDatei[]);
+  if (warnen(ab.status) && n.metadata.e2eDateien) {
+    n.metadata = { ...n.metadata, e2eDateien: undefined };
+  }
   for (const anhang of n.attachments ?? []) {
     const datei = dateien.find((d) => d.id === anhang.id);
     if (datei) await anhangOeffnen(anhang, datei);
@@ -215,7 +242,13 @@ async function einpacken(
     return { ...body, metadata };
   }
   const inhalt: Geheiminhalt = { body: text, meta };
-  metadata.e2e = await verschluesseln(conversationId, meineId(), bereit, inhalt);
+  metadata.e2e = await verschluesseln(
+    conversationId,
+    meineId(),
+    bereit,
+    inhalt,
+    typeof body.clientId === 'string' ? body.clientId : null,
+  );
   const suchindex = text ? await suchindexFuer(bereit.schluessel, text) : [];
   return { ...body, body: null, metadata, suchindex };
 }
@@ -256,10 +289,13 @@ async function bearbeiten<T>(
     if (!bereit) throw new Error('Der Chat ist nicht mehr verschlüsselt');
     const altes = [...ergebnisse.entries()].find(([k]) => k.startsWith(`${messageId}|`));
     const alteMeta = (altes ? await altes[1] : null)?.meta ?? {};
-    const e2e = await verschluesseln(conversationId, meineId(), bereit, {
-      body: body.trim() || null,
-      meta: alteMeta,
-    });
+    const e2e = await verschluesseln(
+      conversationId,
+      meineId(),
+      bereit,
+      { body: body.trim() || null, meta: alteMeta },
+      kennungen.get(messageId) ?? messageId,
+    );
     try {
       return await request<T>('PUT', `/messages/${messageId}/e2e`, {
         body: {

@@ -7,24 +7,68 @@
  * Netz, ohne dass der Push-Dienst je Klartext gesehen hat. Fehlt der
  * Schlüssel: „🔒 Neue Nachricht“.
  *
+ * Seit Stufe 6 hängen Kennung, Unterschrift und Bot an
+ * (`…:<Geheimtext>:<Kennung>:<Unterschrift>:<Bot>`). Den Signaturschlüssel
+ * des Absenders hat die App beim Prüfen im Schlüsselbund abgelegt
+ * (`absender:<Kennung>`, siehe `absender.ts`). Passt die Unterschrift nicht –
+ * oder fehlt sie, obwohl der Absender längst unterschreibt –, steht
+ * „⚠️ Absender nicht bestätigt“ vor dem Text. Ist kein Schlüssel abgelegt,
+ * bleibt es beim Text.
+ *
  * Bewusst nur `krypto` und `schluesselbund` – der Service Worker soll nichts
  * von der App laden.
  */
 import {
+  absenderText,
   dateiEntschluesseln,
   dateischluessel,
   epochenschluessel,
+  gueltigeKennung,
   nachrichtAad,
+  pruefenSchnell,
   textEntschluesseln,
 } from './krypto.js';
-import { geheimLesen } from './schluesselbund.js';
+import { geheimLesen, lesen } from './schluesselbund.js';
 
 export const PUSH_GESPERRT = '🔒 Neue Nachricht';
+export const PUSH_WARNUNG = '⚠️ Absender nicht bestätigt: ';
+
+/** Passt die Unterschrift einer Mitteilung? `null`: nicht zu sagen (kein Schlüssel abgelegt). */
+export async function pushAbsenderEcht(t: {
+  conversationId: string;
+  epoche: number;
+  sender: string;
+  c: string;
+  i?: string;
+  s?: string;
+  bot?: string;
+}): Promise<boolean | null> {
+  const wer = t.bot || t.sender;
+  if (!wer) return null;
+  const bekannt = await lesen<{ schluessel: string[]; signiertSeit: string | null }>(
+    `absender:${wer}`,
+  ).catch(() => undefined);
+  if (!bekannt || bekannt.schluessel.length === 0) return null;
+  if (!t.s) return bekannt.signiertSeit ? false : null;
+  if (!gueltigeKennung(t.i)) return false;
+  const text = absenderText({
+    conversationId: t.conversationId,
+    epoche: t.epoche,
+    senderId: t.sender || null,
+    botId: t.bot || null,
+    i: t.i,
+    c: t.c,
+  });
+  for (const k of bekannt.schluessel) {
+    if (await pruefenSchnell(k, text, t.s)) return true;
+  }
+  return false;
+}
 
 export async function pushText(body: string, conversationId: string | undefined): Promise<string> {
   if (!body.startsWith('e2e1:')) return body;
   try {
-    const [, epoche, sender, c] = body.split(':');
+    const [, epoche, sender, c, i, sig, bot] = body.split(':');
     if (!conversationId || !c) return PUSH_GESPERRT;
     const roh = await geheimLesen(`epoche:${conversationId}:${Number(epoche)}`);
     if (!roh) return PUSH_GESPERRT;
@@ -33,11 +77,21 @@ export async function pushText(body: string, conversationId: string | undefined)
       body?: string | null;
       meta?: Record<string, unknown>;
     }>(s.nachricht, c, nachrichtAad(conversationId, Number(epoche), sender));
+    const echt = await pushAbsenderEcht({
+      conversationId,
+      epoche: Number(epoche),
+      sender: sender ?? '',
+      c,
+      i,
+      s: sig,
+      bot,
+    }).catch(() => null);
+    const vorsatz = echt === false ? PUSH_WARNUNG : '';
     const text = inhalt.body?.trim();
-    if (!text) return inhalt.meta?.e2eDateien ? '📎 Datei' : PUSH_GESPERRT;
+    if (!text) return inhalt.meta?.e2eDateien ? `${vorsatz}📎 Datei` : PUSH_GESPERRT;
     // Ohne Formatierungszeichen, gekürzt wie beim Server.
     const glatt = text.replace(/\|\|[^|]*\|\|/g, '▒▒▒').replace(/[*_~`]/g, '');
-    return glatt.length > 140 ? `${glatt.slice(0, 139)}…` : glatt;
+    return vorsatz + (glatt.length > 140 ? `${glatt.slice(0, 139)}…` : glatt);
   } catch {
     return PUSH_GESPERRT;
   }
