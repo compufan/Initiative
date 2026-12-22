@@ -1,0 +1,1526 @@
+{
+  "faelle": [
+    {
+      "text": "Wir gehen morgen",
+      "suchform": "wir gehen morgen",
+      "token": [
+        "p:ge",
+        "p:geh",
+        "p:gehe",
+        "p:gehen",
+        "p:mo",
+        "p:mor",
+        "p:morg",
+        "p:morge",
+        "p:morgen",
+        "p:wi",
+        "p:wir",
+        "t:ehe",
+        "t:geh",
+        "t:gen",
+        "t:hen",
+        "t:mor",
+        "t:org",
+        "t:rge",
+        "t:wir",
+        "w:gehen",
+        "w:morgen",
+        "w:wir"
+      ]
+    },
+    {
+      "text": "Das ist geheim!",
+      "suchform": "das ist geheim",
+      "token": [
+        "p:da",
+        "p:das",
+        "p:ge",
+        "p:geh",
+        "p:gehe",
+        "p:gehei",
+        "p:geheim",
+        "p:is",
+        "p:ist",
+        "t:das",
+        "t:ehe",
+        "t:eim",
+        "t:geh",
+        "t:hei",
+        "t:ist",
+        "w:das",
+        "w:geheim",
+        "w:ist"
+      ]
+    },
+    {
+      "text": "Ausgehen am Freitag",
+      "suchform": "ausgehen am freitag",
+      "token": [
+        "p:am",
+        "p:au",
+        "p:aus",
+        "p:ausg",
+        "p:ausge",
+        "p:ausgeh",
+        "p:ausgehe",
+        "p:ausgehen",
+        "p:fr",
+        "p:fre",
+        "p:frei",
+        "p:freit",
+        "p:freita",
+        "p:freitag",
+        "t:aus",
+        "t:ehe",
+        "t:eit",
+        "t:fre",
+        "t:geh",
+        "t:hen",
+        "t:ita",
+        "t:rei",
+        "t:sge",
+        "t:tag",
+        "t:usg",
+        "w:am",
+        "w:ausgehen",
+        "w:freitag"
+      ]
+    },
+    {
+      "text": "geh doch",
+      "suchform": "geh doch",
+      "token": [
+        "p:do",
+        "p:doc",
+        "p:doch",
+        "p:ge",
+        "p:geh",
+        "t:doc",
+        "t:geh",
+        "t:och",
+        "w:doch",
+        "w:geh"
+      ]
+    },
+    {
+      "text": "GEHE nach Hause",
+      "suchform": "gehe nach hause",
+      "token": [
+        "p:ge",
+        "p:geh",
+        "p:gehe",
+        "p:ha",
+        "p:hau",
+        "p:haus",
+        "p:hause",
+        "p:na",
+        "p:nac",
+        "p:nach",
+        "t:ach",
+        "t:aus",
+        "t:ehe",
+        "t:geh",
+        "t:hau",
+        "t:nac",
+        "t:use",
+        "w:gehe",
+        "w:hause",
+        "w:nach"
+      ]
+    },
+    {
+      "text": "Gehen wir geheim zum Ausgehen?",
+      "suchform": "gehen wir geheim zum ausgehen",
+      "token": [
+        "p:au",
+        "p:aus",
+        "p:ausg",
+        "p:ausge",
+        "p:ausgeh",
+        "p:ausgehe",
+        "p:ausgehen",
+        "p:ge",
+        "p:geh",
+        "p:gehe",
+        "p:gehei",
+        "p:geheim",
+        "p:gehen",
+        "p:wi",
+        "p:wir",
+        "p:zu",
+        "p:zum",
+        "t:aus",
+        "t:ehe",
+        "t:eim",
+        "t:geh",
+        "t:hei",
+        "t:hen",
+        "t:sge",
+        "t:usg",
+        "t:wir",
+        "t:zum",
+        "w:ausgehen",
+        "w:geheim",
+        "w:gehen",
+        "w:wir",
+        "w:zum"
+      ]
+    },
+    {
+      "text": "Straße",
+      "suchform": "strasse",
+      "token": [
+        "p:st",
+        "p:str",
+        "p:stra",
+        "p:stras",
+        "p:strass",
+        "p:strasse",
+        "t:ass",
+        "t:ras",
+        "t:sse",
+        "t:str",
+        "t:tra",
+        "w:strasse"
+      ]
+    },
+    {
+      "text": "Strasse",
+      "suchform": "strasse",
+      "token": [
+        "p:st",
+        "p:str",
+        "p:stra",
+        "p:stras",
+        "p:strass",
+        "p:strasse",
+        "t:ass",
+        "t:ras",
+        "t:sse",
+        "t:str",
+        "t:tra",
+        "w:strasse"
+      ]
+    },
+    {
+      "text": "STRASSE und Straßenbahn",
+      "suchform": "strasse und strassenbahn",
+      "token": [
+        "p:st",
+        "p:str",
+        "p:stra",
+        "p:stras",
+        "p:strass",
+        "p:strasse",
+        "p:strassen",
+        "p:strassenb",
+        "p:strassenba",
+        "p:strassenbah",
+        "p:strassenbahn",
+        "p:un",
+        "p:und",
+        "t:ahn",
+        "t:ass",
+        "t:bah",
+        "t:enb",
+        "t:nba",
+        "t:ras",
+        "t:sen",
+        "t:sse",
+        "t:str",
+        "t:tra",
+        "t:und",
+        "w:strasse",
+        "w:strassenbahn",
+        "w:und"
+      ]
+    },
+    {
+      "text": "Müller",
+      "suchform": "mueller",
+      "token": [
+        "p:mu",
+        "p:mue",
+        "p:muel",
+        "p:muell",
+        "p:muelle",
+        "p:mueller",
+        "t:ell",
+        "t:ler",
+        "t:lle",
+        "t:mue",
+        "t:uel",
+        "w:mueller"
+      ]
+    },
+    {
+      "text": "Mueller",
+      "suchform": "mueller",
+      "token": [
+        "p:mu",
+        "p:mue",
+        "p:muel",
+        "p:muell",
+        "p:muelle",
+        "p:mueller",
+        "t:ell",
+        "t:ler",
+        "t:lle",
+        "t:mue",
+        "t:uel",
+        "w:mueller"
+      ]
+    },
+    {
+      "text": "MÜLLER-Lüdenscheidt",
+      "suchform": "mueller luedenscheidt",
+      "token": [
+        "p:lu",
+        "p:lue",
+        "p:lued",
+        "p:luede",
+        "p:lueden",
+        "p:luedens",
+        "p:luedensc",
+        "p:luedensch",
+        "p:luedensche",
+        "p:luedenschei",
+        "p:luedenscheid",
+        "p:luedenscheidt",
+        "p:mu",
+        "p:mue",
+        "p:muel",
+        "p:muell",
+        "p:muelle",
+        "p:mueller",
+        "t:che",
+        "t:den",
+        "t:ede",
+        "t:eid",
+        "t:ell",
+        "t:ens",
+        "t:hei",
+        "t:idt",
+        "t:ler",
+        "t:lle",
+        "t:lue",
+        "t:mue",
+        "t:nsc",
+        "t:sch",
+        "t:ued",
+        "t:uel",
+        "w:luedenscheidt",
+        "w:mueller"
+      ]
+    },
+    {
+      "text": "Ärger über Öl",
+      "suchform": "aerger ueber oel",
+      "token": [
+        "p:ae",
+        "p:aer",
+        "p:aerg",
+        "p:aerge",
+        "p:aerger",
+        "p:oe",
+        "p:oel",
+        "p:ue",
+        "p:ueb",
+        "p:uebe",
+        "p:ueber",
+        "t:aer",
+        "t:ber",
+        "t:ebe",
+        "t:erg",
+        "t:ger",
+        "t:oel",
+        "t:rge",
+        "t:ueb",
+        "w:aerger",
+        "w:oel",
+        "w:ueber"
+      ]
+    },
+    {
+      "text": "Café crème brûlée",
+      "suchform": "cafe creme brulee",
+      "token": [
+        "p:br",
+        "p:bru",
+        "p:brul",
+        "p:brule",
+        "p:brulee",
+        "p:ca",
+        "p:caf",
+        "p:cafe",
+        "p:cr",
+        "p:cre",
+        "p:crem",
+        "p:creme",
+        "t:afe",
+        "t:bru",
+        "t:caf",
+        "t:cre",
+        "t:eme",
+        "t:lee",
+        "t:rem",
+        "t:rul",
+        "t:ule",
+        "w:brulee",
+        "w:cafe",
+        "w:creme"
+      ]
+    },
+    {
+      "text": "Łódź, Kraków & Gdańsk",
+      "suchform": "lodz krakow gdansk",
+      "token": [
+        "p:gd",
+        "p:gda",
+        "p:gdan",
+        "p:gdans",
+        "p:gdansk",
+        "p:kr",
+        "p:kra",
+        "p:krak",
+        "p:krako",
+        "p:krakow",
+        "p:lo",
+        "p:lod",
+        "p:lodz",
+        "t:ako",
+        "t:ans",
+        "t:dan",
+        "t:gda",
+        "t:kow",
+        "t:kra",
+        "t:lod",
+        "t:nsk",
+        "t:odz",
+        "t:rak",
+        "w:gdansk",
+        "w:krakow",
+        "w:lodz"
+      ]
+    },
+    {
+      "text": "naïve façade",
+      "suchform": "naive facade",
+      "token": [
+        "p:fa",
+        "p:fac",
+        "p:faca",
+        "p:facad",
+        "p:facade",
+        "p:na",
+        "p:nai",
+        "p:naiv",
+        "p:naive",
+        "t:aca",
+        "t:ade",
+        "t:aiv",
+        "t:cad",
+        "t:fac",
+        "t:ive",
+        "t:nai",
+        "w:facade",
+        "w:naive"
+      ]
+    },
+    {
+      "text": "Smørrebrød, Æble, Œuvre",
+      "suchform": "smorrebrod aeble oeuvre",
+      "token": [
+        "p:ae",
+        "p:aeb",
+        "p:aebl",
+        "p:aeble",
+        "p:oe",
+        "p:oeu",
+        "p:oeuv",
+        "p:oeuvr",
+        "p:oeuvre",
+        "p:sm",
+        "p:smo",
+        "p:smor",
+        "p:smorr",
+        "p:smorre",
+        "p:smorreb",
+        "p:smorrebr",
+        "p:smorrebro",
+        "p:smorrebrod",
+        "t:aeb",
+        "t:ble",
+        "t:bro",
+        "t:ebl",
+        "t:ebr",
+        "t:euv",
+        "t:mor",
+        "t:oeu",
+        "t:orr",
+        "t:reb",
+        "t:rod",
+        "t:rre",
+        "t:smo",
+        "t:uvr",
+        "t:vre",
+        "w:aeble",
+        "w:oeuvre",
+        "w:smorrebrod"
+      ]
+    },
+    {
+      "text": "Präsentation.pdf",
+      "suchform": "praesentation pdf",
+      "token": [
+        "p:pd",
+        "p:pdf",
+        "p:pr",
+        "p:pra",
+        "p:prae",
+        "p:praes",
+        "p:praese",
+        "p:praesen",
+        "p:praesent",
+        "p:praesenta",
+        "p:praesentat",
+        "p:praesentati",
+        "p:praesentatio",
+        "p:praesentation",
+        "t:aes",
+        "t:ati",
+        "t:ent",
+        "t:ese",
+        "t:ion",
+        "t:nta",
+        "t:pdf",
+        "t:pra",
+        "t:rae",
+        "t:sen",
+        "t:tat",
+        "t:tio",
+        "w:pdf",
+        "w:praesentation"
+      ]
+    },
+    {
+      "text": "Präsentation.pdf",
+      "suchform": "praesentation pdf",
+      "token": [
+        "p:pd",
+        "p:pdf",
+        "p:pr",
+        "p:pra",
+        "p:prae",
+        "p:praes",
+        "p:praese",
+        "p:praesen",
+        "p:praesent",
+        "p:praesenta",
+        "p:praesentat",
+        "p:praesentati",
+        "p:praesentatio",
+        "p:praesentation",
+        "t:aes",
+        "t:ati",
+        "t:ent",
+        "t:ese",
+        "t:ion",
+        "t:nta",
+        "t:pdf",
+        "t:pra",
+        "t:rae",
+        "t:sen",
+        "t:tat",
+        "t:tio",
+        "w:pdf",
+        "w:praesentation"
+      ]
+    },
+    {
+      "text": "Ärger mit Ü",
+      "suchform": "aerger mit ue",
+      "token": [
+        "p:ae",
+        "p:aer",
+        "p:aerg",
+        "p:aerge",
+        "p:aerger",
+        "p:mi",
+        "p:mit",
+        "p:ue",
+        "t:aer",
+        "t:erg",
+        "t:ger",
+        "t:mit",
+        "t:rge",
+        "w:aerger",
+        "w:mit",
+        "w:ue"
+      ]
+    },
+    {
+      "text": "été",
+      "suchform": "ete",
+      "token": ["p:et", "p:ete", "t:ete", "w:ete"]
+    },
+    {
+      "text": "z.B. www.example.com/pfad?x=1",
+      "suchform": "z b www example com pfad x 1",
+      "token": [
+        "p:co",
+        "p:com",
+        "p:ex",
+        "p:exa",
+        "p:exam",
+        "p:examp",
+        "p:exampl",
+        "p:example",
+        "p:pf",
+        "p:pfa",
+        "p:pfad",
+        "p:ww",
+        "p:www",
+        "t:amp",
+        "t:com",
+        "t:exa",
+        "t:fad",
+        "t:mpl",
+        "t:pfa",
+        "t:ple",
+        "t:www",
+        "t:xam",
+        "w:1",
+        "w:b",
+        "w:com",
+        "w:example",
+        "w:pfad",
+        "w:www",
+        "w:x",
+        "w:z"
+      ]
+    },
+    {
+      "text": "  viele   Leerzeichen\t\nund Zeilen  ",
+      "suchform": "viele leerzeichen und zeilen",
+      "token": [
+        "p:le",
+        "p:lee",
+        "p:leer",
+        "p:leerz",
+        "p:leerze",
+        "p:leerzei",
+        "p:leerzeic",
+        "p:leerzeich",
+        "p:leerzeiche",
+        "p:leerzeichen",
+        "p:un",
+        "p:und",
+        "p:vi",
+        "p:vie",
+        "p:viel",
+        "p:viele",
+        "p:ze",
+        "p:zei",
+        "p:zeil",
+        "p:zeile",
+        "p:zeilen",
+        "t:che",
+        "t:eer",
+        "t:eic",
+        "t:eil",
+        "t:ele",
+        "t:erz",
+        "t:hen",
+        "t:ich",
+        "t:iel",
+        "t:ile",
+        "t:lee",
+        "t:len",
+        "t:rze",
+        "t:und",
+        "t:vie",
+        "t:zei",
+        "w:leerzeichen",
+        "w:und",
+        "w:viele",
+        "w:zeilen"
+      ]
+    },
+    {
+      "text": "2024-12-31 um 18:00",
+      "suchform": "2024 12 31 um 18 00",
+      "token": [
+        "p:00",
+        "p:12",
+        "p:18",
+        "p:20",
+        "p:202",
+        "p:2024",
+        "p:31",
+        "p:um",
+        "t:024",
+        "t:202",
+        "w:00",
+        "w:12",
+        "w:18",
+        "w:2024",
+        "w:31",
+        "w:um"
+      ]
+    },
+    {
+      "text": "Привет мир",
+      "suchform": "привет мир",
+      "token": [
+        "p:ми",
+        "p:мир",
+        "p:пр",
+        "p:при",
+        "p:прив",
+        "p:приве",
+        "p:привет",
+        "t:вет",
+        "t:иве",
+        "t:мир",
+        "t:при",
+        "t:рив",
+        "w:мир",
+        "w:привет"
+      ]
+    },
+    {
+      "text": "ΟΔΟΣ",
+      "suchform": "οδοσ",
+      "token": ["p:οδ", "p:οδο", "p:οδοσ", "t:δοσ", "t:οδο", "w:οδοσ"]
+    },
+    {
+      "text": "İstanbul",
+      "suchform": "istanbul",
+      "token": [
+        "p:is",
+        "p:ist",
+        "p:ista",
+        "p:istan",
+        "p:istanb",
+        "p:istanbu",
+        "p:istanbul",
+        "t:anb",
+        "t:bul",
+        "t:ist",
+        "t:nbu",
+        "t:sta",
+        "t:tan",
+        "w:istanbul"
+      ]
+    },
+    {
+      "text": "emoji 👍🏽 dazwischen 🎉fest",
+      "suchform": "emoji dazwischen fest",
+      "token": [
+        "p:da",
+        "p:daz",
+        "p:dazw",
+        "p:dazwi",
+        "p:dazwis",
+        "p:dazwisc",
+        "p:dazwisch",
+        "p:dazwische",
+        "p:dazwischen",
+        "p:em",
+        "p:emo",
+        "p:emoj",
+        "p:emoji",
+        "p:fe",
+        "p:fes",
+        "p:fest",
+        "t:azw",
+        "t:che",
+        "t:daz",
+        "t:emo",
+        "t:est",
+        "t:fes",
+        "t:hen",
+        "t:isc",
+        "t:moj",
+        "t:oji",
+        "t:sch",
+        "t:wis",
+        "t:zwi",
+        "w:dazwischen",
+        "w:emoji",
+        "w:fest"
+      ]
+    },
+    {
+      "text": "a",
+      "suchform": "a",
+      "token": ["w:a"]
+    },
+    {
+      "text": "",
+      "suchform": "",
+      "token": []
+    },
+    {
+      "text": "!!!",
+      "suchform": "",
+      "token": []
+    },
+    {
+      "text": "þorn ðað",
+      "suchform": "thorn dad",
+      "token": [
+        "p:da",
+        "p:dad",
+        "p:th",
+        "p:tho",
+        "p:thor",
+        "p:thorn",
+        "t:dad",
+        "t:hor",
+        "t:orn",
+        "t:tho",
+        "w:dad",
+        "w:thorn"
+      ]
+    },
+    {
+      "text": "Ein sehr langes Wort: Donaudampfschifffahrtsgesellschaftskapitänsmütze",
+      "suchform": "ein sehr langes wort donaudampfschifffahrtsgesellschaftskapitaensmuetze",
+      "token": [
+        "p:do",
+        "p:don",
+        "p:dona",
+        "p:donau",
+        "p:donaud",
+        "p:donauda",
+        "p:donaudam",
+        "p:donaudamp",
+        "p:donaudampf",
+        "p:donaudampfs",
+        "p:donaudampfsc",
+        "p:donaudampfsch",
+        "p:donaudampfschi",
+        "p:donaudampfschif",
+        "p:donaudampfschiff",
+        "p:donaudampfschifff",
+        "p:donaudampfschifffa",
+        "p:donaudampfschifffah",
+        "p:donaudampfschifffahr",
+        "p:donaudampfschifffahrt",
+        "p:donaudampfschifffahrts",
+        "p:donaudampfschifffahrtsg",
+        "p:donaudampfschifffahrtsge",
+        "p:ei",
+        "p:ein",
+        "p:la",
+        "p:lan",
+        "p:lang",
+        "p:lange",
+        "p:langes",
+        "p:se",
+        "p:seh",
+        "p:sehr",
+        "p:wo",
+        "p:wor",
+        "p:wort",
+        "t:aen",
+        "t:aft",
+        "t:ahr",
+        "t:amp",
+        "t:ang",
+        "t:api",
+        "t:aud",
+        "t:cha",
+        "t:chi",
+        "t:dam",
+        "t:don",
+        "t:ehr",
+        "t:ein",
+        "t:ell",
+        "t:ens",
+        "t:ese",
+        "t:etz",
+        "t:fah",
+        "t:ffa",
+        "t:fff",
+        "t:fsc",
+        "t:fts",
+        "t:ges",
+        "t:haf",
+        "t:hif",
+        "t:hrt",
+        "t:iff",
+        "t:ita",
+        "t:kap",
+        "t:lan",
+        "t:lls",
+        "t:lsc",
+        "t:mpf",
+        "t:mue",
+        "t:nau",
+        "t:nge",
+        "t:nsm",
+        "t:ona",
+        "t:ort",
+        "t:pfs",
+        "t:pit",
+        "t:rts",
+        "t:sch",
+        "t:seh",
+        "t:sel",
+        "t:sge",
+        "t:ska",
+        "t:smu",
+        "t:tae",
+        "t:tsg",
+        "t:tsk",
+        "t:tze",
+        "t:uda",
+        "t:uet",
+        "t:wor",
+        "w:donaudampfschifffahrtsgesellschaftskapitaensmuetze",
+        "w:ein",
+        "w:langes",
+        "w:sehr",
+        "w:wort"
+      ]
+    },
+    {
+      "text": "àáâãåāăąçćĉċčďđðèéêëēĕėęěĝğġģĥħìíîïĩīĭįıĵķĺļľŀłñńņňòóôõøōŏőŕŗřśŝşšșţťŧțùúûũūŭůűųŵýÿŷźżž",
+      "suchform": "aaaaaaaacccccdddeeeeeeeeegggghhiiiiiiiiijklllllnnnnoooooooorrrsssssttttuuuuuuuuuwyyyzzz",
+      "token": [
+        "p:aa",
+        "p:aaa",
+        "p:aaaa",
+        "p:aaaaa",
+        "p:aaaaaa",
+        "p:aaaaaaa",
+        "p:aaaaaaaa",
+        "p:aaaaaaaac",
+        "p:aaaaaaaacc",
+        "p:aaaaaaaaccc",
+        "p:aaaaaaaacccc",
+        "p:aaaaaaaaccccc",
+        "p:aaaaaaaacccccd",
+        "p:aaaaaaaacccccdd",
+        "p:aaaaaaaacccccddd",
+        "p:aaaaaaaacccccddde",
+        "p:aaaaaaaacccccdddee",
+        "p:aaaaaaaacccccdddeee",
+        "p:aaaaaaaacccccdddeeee",
+        "p:aaaaaaaacccccdddeeeee",
+        "p:aaaaaaaacccccdddeeeeee",
+        "p:aaaaaaaacccccdddeeeeeee",
+        "p:aaaaaaaacccccdddeeeeeeee",
+        "t:aaa",
+        "t:aac",
+        "t:acc",
+        "t:ccc",
+        "t:ccd",
+        "t:cdd",
+        "t:ddd",
+        "t:dde",
+        "t:dee",
+        "t:eee",
+        "t:eeg",
+        "t:egg",
+        "t:ggg",
+        "t:ggh",
+        "t:ghh",
+        "t:hhi",
+        "t:hii",
+        "t:iii",
+        "t:iij",
+        "t:ijk",
+        "t:jkl",
+        "t:kll",
+        "t:lll",
+        "t:lln",
+        "t:lnn",
+        "t:nnn",
+        "t:nno",
+        "t:noo",
+        "t:ooo",
+        "t:oor",
+        "t:orr",
+        "t:rrr",
+        "t:rrs",
+        "t:rss",
+        "t:sss",
+        "t:sst",
+        "t:stt",
+        "t:ttt",
+        "t:ttu",
+        "t:tuu",
+        "t:uuu",
+        "t:uuw",
+        "t:uwy",
+        "t:wyy",
+        "t:yyy",
+        "t:yyz",
+        "t:yzz",
+        "t:zzz",
+        "w:aaaaaaaacccccdddeeeeeeeeegggghhiiiiiiiiijklllllnnnnoooooooorrrsssssttttuuuuuuuuuwyyyzzz"
+      ]
+    },
+    {
+      "text": "ÀÁÂÃÅĀĂĄÇĆĈĊČĎĐÐÈÉÊËĒĔĖĘĚĜĞĠĢĤĦÌÍÎÏĨĪĬĮIĴĶĹĻĽĿŁÑŃŅŇÒÓÔÕØŌŎŐŔŖŘŚŜŞŠȘŢŤŦȚÙÚÛŨŪŬŮŰŲŴÝŸŶŹŻŽ",
+      "suchform": "aaaaaaaacccccdddeeeeeeeeegggghhiiiiiiiiijklllllnnnnoooooooorrrsssssttttuuuuuuuuuwyyyzzz",
+      "token": [
+        "p:aa",
+        "p:aaa",
+        "p:aaaa",
+        "p:aaaaa",
+        "p:aaaaaa",
+        "p:aaaaaaa",
+        "p:aaaaaaaa",
+        "p:aaaaaaaac",
+        "p:aaaaaaaacc",
+        "p:aaaaaaaaccc",
+        "p:aaaaaaaacccc",
+        "p:aaaaaaaaccccc",
+        "p:aaaaaaaacccccd",
+        "p:aaaaaaaacccccdd",
+        "p:aaaaaaaacccccddd",
+        "p:aaaaaaaacccccddde",
+        "p:aaaaaaaacccccdddee",
+        "p:aaaaaaaacccccdddeee",
+        "p:aaaaaaaacccccdddeeee",
+        "p:aaaaaaaacccccdddeeeee",
+        "p:aaaaaaaacccccdddeeeeee",
+        "p:aaaaaaaacccccdddeeeeeee",
+        "p:aaaaaaaacccccdddeeeeeeee",
+        "t:aaa",
+        "t:aac",
+        "t:acc",
+        "t:ccc",
+        "t:ccd",
+        "t:cdd",
+        "t:ddd",
+        "t:dde",
+        "t:dee",
+        "t:eee",
+        "t:eeg",
+        "t:egg",
+        "t:ggg",
+        "t:ggh",
+        "t:ghh",
+        "t:hhi",
+        "t:hii",
+        "t:iii",
+        "t:iij",
+        "t:ijk",
+        "t:jkl",
+        "t:kll",
+        "t:lll",
+        "t:lln",
+        "t:lnn",
+        "t:nnn",
+        "t:nno",
+        "t:noo",
+        "t:ooo",
+        "t:oor",
+        "t:orr",
+        "t:rrr",
+        "t:rrs",
+        "t:rss",
+        "t:sss",
+        "t:sst",
+        "t:stt",
+        "t:ttt",
+        "t:ttu",
+        "t:tuu",
+        "t:uuu",
+        "t:uuw",
+        "t:uwy",
+        "t:wyy",
+        "t:yyy",
+        "t:yyz",
+        "t:yzz",
+        "t:zzz",
+        "w:aaaaaaaacccccdddeeeeeeeeegggghhiiiiiiiiijklllllnnnnoooooooorrrsssssttttuuuuuuuuuwyyyzzz"
+      ]
+    }
+  ],
+  "anfragen": [
+    {
+      "anfrage": "geh",
+      "begriffe": [
+        {
+          "wort": "geh",
+          "art": "infix",
+          "pflicht": ["t:geh"]
+        }
+      ],
+      "treffer": [
+        {
+          "text": "Wir gehen morgen",
+          "relevanz": 2,
+          "relevanzToken": 2,
+          "stellen": [[4, 7]]
+        },
+        {
+          "text": "Das ist geheim!",
+          "relevanz": 2,
+          "relevanzToken": 2,
+          "stellen": [[8, 11]]
+        },
+        {
+          "text": "Ausgehen am Freitag",
+          "relevanz": 1,
+          "relevanzToken": 1,
+          "stellen": [[3, 6]]
+        },
+        {
+          "text": "geh doch",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 3]]
+        },
+        {
+          "text": "GEHE nach Hause",
+          "relevanz": 2,
+          "relevanzToken": 2,
+          "stellen": [[0, 3]]
+        },
+        {
+          "text": "Gehen wir geheim zum Ausgehen?",
+          "relevanz": 2,
+          "relevanzToken": 2,
+          "stellen": [
+            [0, 3],
+            [10, 13],
+            [24, 27]
+          ]
+        }
+      ]
+    },
+    {
+      "anfrage": "ge",
+      "begriffe": [
+        {
+          "wort": "ge",
+          "art": "praefix",
+          "pflicht": ["p:ge"]
+        }
+      ],
+      "treffer": [
+        {
+          "text": "Wir gehen morgen",
+          "relevanz": 2,
+          "relevanzToken": 2,
+          "stellen": [[4, 6]]
+        },
+        {
+          "text": "Das ist geheim!",
+          "relevanz": 2,
+          "relevanzToken": 2,
+          "stellen": [[8, 10]]
+        },
+        {
+          "text": "geh doch",
+          "relevanz": 2,
+          "relevanzToken": 2,
+          "stellen": [[0, 2]]
+        },
+        {
+          "text": "GEHE nach Hause",
+          "relevanz": 2,
+          "relevanzToken": 2,
+          "stellen": [[0, 2]]
+        },
+        {
+          "text": "Gehen wir geheim zum Ausgehen?",
+          "relevanz": 2,
+          "relevanzToken": 2,
+          "stellen": [
+            [0, 2],
+            [10, 12]
+          ]
+        }
+      ]
+    },
+    {
+      "anfrage": "strasse",
+      "begriffe": [
+        {
+          "wort": "strasse",
+          "art": "infix",
+          "pflicht": ["t:ass", "t:ras", "t:sse", "t:str", "t:tra"]
+        }
+      ],
+      "treffer": [
+        {
+          "text": "Straße",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 6]]
+        },
+        {
+          "text": "Strasse",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 7]]
+        },
+        {
+          "text": "STRASSE und Straßenbahn",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [
+            [0, 7],
+            [12, 18]
+          ]
+        }
+      ]
+    },
+    {
+      "anfrage": "straße",
+      "begriffe": [
+        {
+          "wort": "strasse",
+          "art": "infix",
+          "pflicht": ["t:ass", "t:ras", "t:sse", "t:str", "t:tra"]
+        }
+      ],
+      "treffer": [
+        {
+          "text": "Straße",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 6]]
+        },
+        {
+          "text": "Strasse",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 7]]
+        },
+        {
+          "text": "STRASSE und Straßenbahn",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [
+            [0, 7],
+            [12, 18]
+          ]
+        }
+      ]
+    },
+    {
+      "anfrage": "Mueller",
+      "begriffe": [
+        {
+          "wort": "mueller",
+          "art": "infix",
+          "pflicht": ["t:ell", "t:ler", "t:lle", "t:mue", "t:uel"]
+        }
+      ],
+      "treffer": [
+        {
+          "text": "Müller",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 6]]
+        },
+        {
+          "text": "Mueller",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 7]]
+        },
+        {
+          "text": "MÜLLER-Lüdenscheidt",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 6]]
+        }
+      ]
+    },
+    {
+      "anfrage": "müller",
+      "begriffe": [
+        {
+          "wort": "mueller",
+          "art": "infix",
+          "pflicht": ["t:ell", "t:ler", "t:lle", "t:mue", "t:uel"]
+        }
+      ],
+      "treffer": [
+        {
+          "text": "Müller",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 6]]
+        },
+        {
+          "text": "Mueller",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 7]]
+        },
+        {
+          "text": "MÜLLER-Lüdenscheidt",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 6]]
+        }
+      ]
+    },
+    {
+      "anfrage": "ärger",
+      "begriffe": [
+        {
+          "wort": "aerger",
+          "art": "infix",
+          "pflicht": ["t:aer", "t:erg", "t:ger", "t:rge"]
+        }
+      ],
+      "treffer": [
+        {
+          "text": "Ärger über Öl",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 5]]
+        },
+        {
+          "text": "Ärger mit Ü",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 6]]
+        }
+      ]
+    },
+    {
+      "anfrage": "cafe",
+      "begriffe": [
+        {
+          "wort": "cafe",
+          "art": "infix",
+          "pflicht": ["t:afe", "t:caf"]
+        }
+      ],
+      "treffer": [
+        {
+          "text": "Café crème brûlée",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 4]]
+        }
+      ]
+    },
+    {
+      "anfrage": "gehen geheim",
+      "begriffe": [
+        {
+          "wort": "gehen",
+          "art": "infix",
+          "pflicht": ["t:ehe", "t:geh", "t:hen"]
+        },
+        {
+          "wort": "geheim",
+          "art": "infix",
+          "pflicht": ["t:ehe", "t:eim", "t:geh", "t:hei"]
+        }
+      ],
+      "treffer": [
+        {
+          "text": "Gehen wir geheim zum Ausgehen?",
+          "relevanz": 6,
+          "relevanzToken": 6,
+          "stellen": [
+            [0, 5],
+            [10, 16],
+            [24, 29]
+          ]
+        }
+      ]
+    },
+    {
+      "anfrage": "G",
+      "begriffe": [],
+      "treffer": []
+    },
+    {
+      "anfrage": "heim",
+      "begriffe": [
+        {
+          "wort": "heim",
+          "art": "infix",
+          "pflicht": ["t:eim", "t:hei"]
+        }
+      ],
+      "treffer": [
+        {
+          "text": "Das ist geheim!",
+          "relevanz": 1,
+          "relevanzToken": 1,
+          "stellen": [[10, 14]]
+        },
+        {
+          "text": "Gehen wir geheim zum Ausgehen?",
+          "relevanz": 1,
+          "relevanzToken": 1,
+          "stellen": [[12, 16]]
+        }
+      ]
+    },
+    {
+      "anfrage": "eh",
+      "begriffe": [
+        {
+          "wort": "eh",
+          "art": "praefix",
+          "pflicht": ["p:eh"]
+        }
+      ],
+      "treffer": []
+    },
+    {
+      "anfrage": "lodz",
+      "begriffe": [
+        {
+          "wort": "lodz",
+          "art": "infix",
+          "pflicht": ["t:lod", "t:odz"]
+        }
+      ],
+      "treffer": [
+        {
+          "text": "Łódź, Kraków & Gdańsk",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 4]]
+        }
+      ]
+    },
+    {
+      "anfrage": "donaudampfschifffahrtsgesellschaft",
+      "begriffe": [
+        {
+          "wort": "donaudampfschifffahrtsgesellschaft",
+          "art": "infix",
+          "pflicht": [
+            "t:aft",
+            "t:ahr",
+            "t:amp",
+            "t:aud",
+            "t:cha",
+            "t:chi",
+            "t:dam",
+            "t:don",
+            "t:ell",
+            "t:ese",
+            "t:fah",
+            "t:ffa",
+            "t:fff",
+            "t:fsc",
+            "t:ges",
+            "t:haf",
+            "t:hif",
+            "t:hrt",
+            "t:iff",
+            "t:lls",
+            "t:lsc",
+            "t:mpf",
+            "t:nau",
+            "t:ona",
+            "t:pfs",
+            "t:rts",
+            "t:sch",
+            "t:sel",
+            "t:sge",
+            "t:tsg",
+            "t:uda"
+          ]
+        }
+      ],
+      "treffer": [
+        {
+          "text": "Ein sehr langes Wort: Donaudampfschifffahrtsgesellschaftskapitänsmütze",
+          "relevanz": 2,
+          "relevanzToken": 2,
+          "stellen": [[22, 56]]
+        }
+      ]
+    },
+    {
+      "anfrage": "präsentation",
+      "begriffe": [
+        {
+          "wort": "praesentation",
+          "art": "infix",
+          "pflicht": [
+            "t:aes",
+            "t:ati",
+            "t:ent",
+            "t:ese",
+            "t:ion",
+            "t:nta",
+            "t:pra",
+            "t:rae",
+            "t:sen",
+            "t:tat",
+            "t:tio"
+          ]
+        }
+      ],
+      "treffer": [
+        {
+          "text": "Präsentation.pdf",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 12]]
+        },
+        {
+          "text": "Präsentation.pdf",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 13]]
+        }
+      ]
+    },
+    {
+      "anfrage": "2024",
+      "begriffe": [
+        {
+          "wort": "2024",
+          "art": "infix",
+          "pflicht": ["t:024", "t:202"]
+        }
+      ],
+      "treffer": [
+        {
+          "text": "2024-12-31 um 18:00",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 4]]
+        }
+      ]
+    },
+    {
+      "anfrage": "привет",
+      "begriffe": [
+        {
+          "wort": "привет",
+          "art": "infix",
+          "pflicht": ["t:вет", "t:иве", "t:при", "t:рив"]
+        }
+      ],
+      "treffer": [
+        {
+          "text": "Привет мир",
+          "relevanz": 3,
+          "relevanzToken": 3,
+          "stellen": [[0, 6]]
+        }
+      ]
+    },
+    {
+      "anfrage": "z.B.",
+      "begriffe": [],
+      "treffer": []
+    }
+  ]
+}

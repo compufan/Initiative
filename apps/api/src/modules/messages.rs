@@ -1,4 +1,4 @@
-//! Nachrichten, Reaktionen und Volltextsuche.
+//! Nachrichten, Reaktionen und Suche (`suche.rs`).
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -29,6 +29,7 @@ mod geplant;
 mod linkvorschau;
 mod selbstloeschen;
 mod standort;
+mod suche;
 
 pub use funktionen::entwurf_nach_senden;
 
@@ -55,7 +56,7 @@ pub fn router() -> Router<AppState> {
             "/messages/{id}/reactions",
             put(add_reaction).delete(remove_reaction),
         )
-        .route("/search/messages", get(search))
+        .route("/search/messages", get(suche::search))
 }
 
 #[derive(Debug, Deserialize)]
@@ -1326,98 +1327,6 @@ pub fn emoji_gueltig(emoji: &str) -> bool {
         }
         !c.is_ascii()
     })
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SearchQuery {
-    #[serde(default)]
-    q: String,
-    conversation_id: Option<Uuid>,
-    limit: Option<i64>,
-    /// `medien`, `links`, `dateien` oder `audio`.
-    art: Option<String>,
-    sender_id: Option<Uuid>,
-    /// Weiterblättern: nur Treffer älter als diese Nachricht.
-    before: Option<Uuid>,
-}
-
-const SUCH_ARTEN: &[&str] = &["medien", "links", "dateien", "audio"];
-
-/**
- * Volltextsuche, wahlweise gefiltert nach Art und Absender.
- *
- * Mit einem Filter darf der Suchbegriff fehlen („alle Links in diesem
- * Chat“). Ganz ohne beides gibt es nichts – das wäre der ganze Verlauf.
- */
-async fn search(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Query(query): Query<SearchQuery>,
-) -> AppResult<Json<ListResult<MessageDto>>> {
-    let needle = query.q.trim();
-    if let Some(art) = query.art.as_deref() {
-        Validator::new().one_of("art", art, SUCH_ARTEN).finish()?;
-    }
-    let gefiltert = query.art.is_some() || query.sender_id.is_some();
-    if needle.chars().count() < 2 && !gefiltert {
-        return Ok(Json(ListResult::new(Vec::new())));
-    }
-    let begriff = (needle.chars().count() >= 2).then_some(needle);
-    let limit = query.limit.unwrap_or(30).clamp(1, 50);
-
-    let rows = sqlx::query_as::<_, MessageRow>(
-        "select m.*
-         from messages m
-         join conversation_members cm
-           on cm.conversation_id = m.conversation_id and cm.user_id = $1
-         where m.deleted_at is null
-           and m.type <> 'system'
-           -- Die Grenze kostet hier nichts: `cm` steht schon im Verbund. Ohne
-           -- sie waere die Suche der bequemste Weg in den Altverlauf – ein
-           -- Wort eingeben statt seitenweise blaettern.
-           and (cm.sieht_ab is null or m.created_at >= cm.sieht_ab)
-           -- Was ich für mich gelöscht habe, finde ich auch nicht wieder.
-           and not exists (select 1 from message_hidden h
-                            where h.message_id = m.id and h.user_id = $1)
-           and ($2::text is null
-                or to_tsvector('simple', coalesce(m.body, '')) @@ websearch_to_tsquery('simple', $2))
-           and ($3::uuid is null or m.conversation_id = $3)
-           and ($5::uuid is null or m.sender_id = $5)
-           and ($6::uuid is null or m.id < $6)
-           and (case $7::text
-                  when 'medien' then m.type in ('image', 'video', 'rezept')
-                       or exists (select 1 from attachments a
-                                   where a.message_id = m.id and a.kind in ('image', 'video'))
-                  when 'links' then coalesce(m.body, '') ~* '(https?://|www\\.)'
-                  when 'dateien' then m.type = 'file'
-                       or exists (select 1 from attachments a
-                                   where a.message_id = m.id and a.kind = 'file')
-                  when 'audio' then m.type = 'audio'
-                  else true
-                end)
-         order by m.id desc
-         limit $4",
-    )
-    .bind(user.id())
-    .bind(begriff)
-    .bind(query.conversation_id)
-    .bind(limit)
-    .bind(query.sender_id)
-    .bind(query.before)
-    .bind(query.art.as_deref())
-    .fetch_all(&state.pool)
-    .await?;
-
-    let next = if rows.len() as i64 == limit {
-        rows.last().map(|row| row.id.to_string())
-    } else {
-        None
-    };
-    Ok(Json(ListResult::paged(
-        hydrate_messages(&state, rows, user.id()).await?,
-        next,
-    )))
 }
 
 #[cfg(test)]

@@ -188,7 +188,10 @@ export interface NachrichteninfoDto {
 }
 
 /** Suchfilter des Server-Suchendpunkts. */
-export type SuchArt = 'medien' | 'links' | 'dateien' | 'audio';
+export type SuchArt = 'text' | 'medien' | 'links' | 'dateien' | 'audio';
+
+/** Reihenfolge der Treffer: Relevanz (Vorgabe mit Begriff), neueste, älteste. */
+export type SuchSortierung = 'relevanz' | 'neu' | 'alt';
 
 export interface MessageSnippet {
   id: string;

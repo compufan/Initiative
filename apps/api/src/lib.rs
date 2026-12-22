@@ -19,6 +19,7 @@ pub mod recurrence;
 pub mod services;
 pub mod state;
 pub mod storage;
+pub mod suche_token;
 pub mod validate;
 
 /// Embedded SQL migrations – they ship inside the binary, so a container never
