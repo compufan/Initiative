@@ -34,15 +34,20 @@ export function StickerBubble({ message }: MessageRendererProps) {
   const sticker = message.sticker;
   const tonUrl = sticker?.tonUrl ?? null;
 
+  /*
+   * An `tonQuelle` gebunden: Das `<audio>` entsteht erst mit dem ersten Tipp.
+   * Mit leerer Abhängigkeitsliste las der Effekt das Element beim Einhängen –
+   * da gab es noch keins –, und beim Verlassen des Chats blieb der Sticker
+   * als „spielt gerade“ in `claimPlayback` hängen.
+   */
   useEffect(() => {
     const element = ton.current;
+    if (!element) return undefined;
     return () => {
-      if (element) {
-        element.pause();
-        releasePlayback(element);
-      }
+      element.pause();
+      releasePlayback(element);
     };
-  }, []);
+  }, [tonQuelle]);
 
   if (!sticker) {
     if (message.pending) {

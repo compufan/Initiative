@@ -36,8 +36,18 @@ export function EinmalBubble({ message, isMine }: MessageRendererProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ansicht]);
 
+  /*
+   * Die Kopie im Speicher verwerfen – beim Schliessen UND wenn die Blase
+   * verschwindet, während das Bild offen ist (anderer Chat, Nachricht
+   * gelöscht). Sonst blieb das einmal ansehbare Bild bis zum Neuladen als
+   * Blob-Adresse im Speicher liegen.
+   */
+  useEffect(() => {
+    if (!ansicht) return undefined;
+    return () => URL.revokeObjectURL(ansicht);
+  }, [ansicht]);
+
   function schliessen() {
-    if (ansicht) URL.revokeObjectURL(ansicht);
     setAnsicht(null);
   }
 
@@ -63,7 +73,10 @@ export function EinmalBubble({ message, isMine }: MessageRendererProps) {
   const tone = isMine ? 'msg-bubble-mine' : 'msg-bubble-theirs';
   let zeile: string;
   if (isMine) {
-    zeile = status && status.geoeffnet > 0 ? `Geöffnet${status.geoeffnet > 1 ? ` (${status.geoeffnet})` : ''}` : 'Noch nicht geöffnet';
+    zeile =
+      status && status.geoeffnet > 0
+        ? `Geöffnet${status.geoeffnet > 1 ? ` (${status.geoeffnet})` : ''}`
+        : 'Noch nicht geöffnet';
   } else {
     zeile = geoeffnet ? 'Geöffnet' : `${art} – einmal ansehbar`;
   }
@@ -115,7 +128,12 @@ export function EinmalBubble({ message, isMine }: MessageRendererProps) {
           <p className="msg-einmal-hinweis">
             Nach dem Schliessen ist es fort. Bildschirmfotos lassen sich im Web nicht verhindern.
           </p>
-          <button ref={schliessenRef} type="button" className="btn btn-primary" onClick={schliessen}>
+          <button
+            ref={schliessenRef}
+            type="button"
+            className="btn btn-primary"
+            onClick={schliessen}
+          >
             Schliessen
           </button>
         </div>
