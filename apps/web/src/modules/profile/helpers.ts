@@ -15,12 +15,22 @@ import { useUi, type ThemePreference } from '../../state/ui.js';
 export const APP_NAME = 'Initiative';
 export const APP_VERSION: string = import.meta.env.VITE_APP_VERSION ?? '0.1.0';
 /**
- * Kurzer Commit-Hash dieses Frontend-Builds – von Vite eingesetzt.
+ * Kurzer Commit-Hash des Frontend-Builds, aus `/stand.txt`.
  *
- * Die Abfrage mit `typeof` ist noetig, weil die Konstante nur beim Bauen
- * ersetzt wird; in Tests gibt es sie nicht.
+ * Bewusst NICHT ins Bündel eingebaut: Ein Commit im JS ändert bei jedem
+ * Push (auch einem, der nur den Server betrifft) das Bündel, damit die
+ * Precache-Liste und damit sw.js – und die App meldete „Neue Version“,
+ * obwohl sich an ihr nichts geändert hatte. `stand.txt` ist nicht im
+ * Precache (siehe globPatterns) und kommt ohne Cache vom Server.
  */
-export const APP_COMMIT: string = typeof __APP_COMMIT__ === 'string' ? __APP_COMMIT__ : 'dev';
+let appStand: Promise<string> | null = null;
+export function ladeAppStand(): Promise<string> {
+  appStand ??= fetch('/stand.txt', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.text() : 'dev'))
+    .then((t) => t.trim().slice(0, 12) || 'dev')
+    .catch(() => 'dev');
+  return appStand;
+}
 export const REPO_URL: string =
   import.meta.env.VITE_REPO_URL ?? 'https://github.com/compufan/Initiative';
 

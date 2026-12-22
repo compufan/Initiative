@@ -5,13 +5,14 @@ import { nachUpdateSuchen, neueFassungAnwenden } from '../../lib/aktualisieren.j
 import { toast, useUi } from '../../state/ui.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { api } from '../../lib/api.js';
-import { APP_COMMIT, APP_NAME, APP_VERSION, REPO_URL, errorMessage } from './helpers.js';
+import { ladeAppStand, APP_NAME, APP_VERSION, REPO_URL, errorMessage } from './helpers.js';
 
 /** Version, source code and the emergency button for the offline cache. */
 export function AboutCard() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [busy, setBusy] = useState(false);
   const [apiCommit, setApiCommit] = useState<string | null>(null);
+  const [appCommit, setAppCommit] = useState<string | null>(null);
   const [sucht, setSucht] = useState(false);
   // Liegt schon etwas bereit, ist der Knopf ein Aktualisieren-Knopf.
   const bereit = useUi((state) => state.swUpdateReady);
@@ -20,6 +21,9 @@ export function AboutCard() {
   // von verschiedenen Diensten gebaut werden und kurz auseinanderlaufen koennen.
   useEffect(() => {
     let cancelled = false;
+    void ladeAppStand().then((stand) => {
+      if (!cancelled) setAppCommit(stand);
+    });
     void api
       .health()
       .then((value) => {
@@ -113,7 +117,7 @@ export function AboutCard() {
 
       <div className="stack" style={{ gap: 2 }}>
         <span className="prf-hint">
-          App-Stand: <code>{APP_COMMIT}</code>
+          App-Stand: <code>{appCommit ?? '…'}</code>
         </span>
         <span className="prf-hint">
           API-Stand: <code>{apiCommit ?? '…'}</code>

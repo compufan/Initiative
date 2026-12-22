@@ -145,7 +145,6 @@ export default defineConfig(({ mode }) => {
 
   return {
     define: {
-      __APP_COMMIT__: JSON.stringify(commit),
       /*
        * Der Service Worker zeigt diese beiden an jeder Benachrichtigung.
        * Fest eingetragen wären es nach dem Umbau zwei Adressen, die es nicht
@@ -261,6 +260,18 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       markeAdressen(symbole, mitKarte),
+      /*
+       * Der Commit landet als eigene Datei neben der App, nicht im Bündel –
+       * sonst sähe jeder Push wie eine neue App-Fassung aus (Begründung bei
+       * `ladeAppStand`). `.txt` steht nicht in den globPatterns des Precache.
+       */
+      {
+        name: 'stand-datei',
+        apply: 'build',
+        generateBundle() {
+          this.emitFile({ type: 'asset', fileName: 'stand.txt', source: `${commit}\n` });
+        },
+      },
       /*
        * Das Blatt für den Fernseher bekommt nach dem Bau ein älteres Ziel als
        * die App – `build.target` oben gilt für beide Einstiege zugleich. Die
