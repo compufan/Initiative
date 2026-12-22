@@ -230,6 +230,24 @@ pub async fn export_daten(pool: &sqlx::PgPool, id: Uuid) -> AppResult<Value> {
     )
     .await;
 
+    // Eigene Fehlermeldungen samt Gerätedaten, Stand und Antwort der Admins.
+    // Das Bildschirmfoto als Verweis (Kennung, Typ, Grösse, Abrufpfad) – die
+    // Bytes holt man mit der Anmeldung über diesen Pfad. Wer bearbeitet hat,
+    // steht nicht drin: Das ist eine Angabe über die Admins, nicht über mich.
+    let fehlermeldungen = sammeln(
+        "select coalesce(json_agg(json_build_object(
+           'id', f.id, 'beschreibung', f.beschreibung, 'geraetedaten', f.diagnose,
+           'status', f.status, 'antwortDerAdmins', f.antwort,
+           'bearbeitetAm', f.bearbeitet_at, 'gemeldetAm', f.created_at,
+           'bildschirmfoto', case when a.id is null then null else json_build_object(
+             'anhangId', a.id, 'typ', a.mime, 'groesseBytes', a.size,
+             'abruf', '/api/v1/fehlermeldungen/' || f.id || '/bildschirmfoto') end
+         ) order by f.created_at), '[]'::json)
+         from fehlermeldungen f left join attachments a on a.id = f.bildschirmfoto_id
+         where f.reporter_id = $1",
+    )
+    .await;
+
     Ok(json!({
         "hinweis": "Alles, was dieser Dienst über dich gespeichert hat. Nachrichten anderer Leute aus gemeinsamen Chats sind nicht enthalten – die gehören ihnen.",
         "erstelltAm": chrono::Utc::now().to_rfc3339(),
@@ -249,6 +267,7 @@ pub async fn export_daten(pool: &sqlx::PgPool, id: Uuid) -> AppResult<Value> {
         "meineAusgaben": ausgaben,
         "meineTermine": termine,
         "pushGeraete": geraete,
+        "meineFehlermeldungen": fehlermeldungen,
     }))
 }
 

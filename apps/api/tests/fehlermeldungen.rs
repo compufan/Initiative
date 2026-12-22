@@ -363,6 +363,37 @@ async fn nur_admins_und_der_meldende_sehen_eine_fehlermeldung() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
+    // Datenexport (Art. 15/20 DSGVO): die eigene Meldung mit allem, was zu
+    // ihr gehört – beim Meldenden, nicht bei anderen.
+    let (status, export) = p.call("GET", "/users/me/export", &anna, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let eigene = export["meineFehlermeldungen"].as_array().unwrap();
+    assert_eq!(eigene.len(), 1, "{export}");
+    let eintrag = &eigene[0];
+    assert_eq!(eintrag["id"], id.as_str());
+    assert_eq!(
+        eintrag["beschreibung"],
+        "Beim Senden bleibt die Nachricht grau."
+    );
+    assert_eq!(eintrag["geraetedaten"]["route"], "/chats/1");
+    assert_eq!(eintrag["status"], "erledigt");
+    assert_eq!(
+        eintrag["antwortDerAdmins"],
+        "Ist behoben, bitte aktualisieren."
+    );
+    assert_eq!(eintrag["bildschirmfoto"]["anhangId"], foto.as_str());
+    assert_eq!(eintrag["bildschirmfoto"]["typ"], "image/png");
+    assert_eq!(
+        eintrag["bildschirmfoto"]["abruf"],
+        format!("/api/v1/fehlermeldungen/{id}/bildschirmfoto").as_str()
+    );
+    assert!(eintrag.get("bearbeitetVon").is_none());
+    let (_, fremd_export) = p.call("GET", "/users/me/export", &bert, None).await;
+    assert!(fremd_export["meineFehlermeldungen"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+
     // Die Mail ging an den Admin, nicht an den Meldenden.
     let mails: Vec<Option<Uuid>> = sqlx::query_scalar(
         "select user_id from mail_ausgang where vorlage = 'verwaltung_fehlermeldung'",
