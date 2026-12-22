@@ -315,7 +315,22 @@ export function ChatScreen() {
       previous = message;
     }
     return out;
-  }, [messages, myId, conversationId, conversation, mitgliedStaende, lesebestaetigungen]);
+    /*
+     * Nicht `conversation` selbst: Das Objekt wird bei jeder Kleinigkeit neu
+     * gebaut (`unreadCount` nach dem Lesen, `lastMessage`), und jedes Mal
+     * entstanden alle Alben-Nachrichten neu – deren Blasen zeichneten dann
+     * trotz `memo` neu. Gelesen wird vom Chat hier nur der eingefrorene Anker.
+     */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    messages,
+    myId,
+    mitgliedStaende,
+    lesebestaetigungen,
+    unreadAnchor.current.conversationId,
+    unreadAnchor.current.enabled,
+    unreadAnchor.current.lastReadId,
+  ]);
 
   useLayoutEffect(() => {
     const element = scrollRef.current;

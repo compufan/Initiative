@@ -38,6 +38,8 @@ import { ChatExport, MedienUebersicht } from '../media/MedienUebersicht.js';
 
 /** Was addMembersSchema erlaubt (packages/shared/src/schemas/conversation.ts). */
 const HINZU_MAX = 100;
+const KEINE_PRAESENZ: Record<string, { online: boolean; lastSeenAt: string | null }> = {};
+const KEINE_CHATS: ConversationDto[] = [];
 
 interface ChatInfoSheetProps {
   open: boolean;
@@ -48,8 +50,13 @@ interface ChatInfoSheetProps {
 export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProps) {
   const navigate = useNavigate();
   const myId = useMyId();
-  const presence = useChat((state) => state.presence);
-  const conversations = useChat((state) => state.conversations);
+  /*
+   * Nur bei offenem Blatt abonnieren: Es hängt dauerhaft im Chat, und sonst
+   * zeichnete jede Online-Meldung irgendeines Kontakts und jede neue
+   * Nachricht in irgendeinem Chat es neu (samt `bekannte` über alle Chats).
+   */
+  const presence = useChat((state) => (open ? state.presence : KEINE_PRAESENZ));
+  const conversations = useChat((state) => (open ? state.conversations : KEINE_CHATS));
   const [aufFernseher, setAufFernseher] = useState(false);
   const [botsOffen, setBotsOffen] = useState(false);
   const [medienOffen, setMedienOffen] = useState(false);
