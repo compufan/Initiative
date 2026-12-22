@@ -33,66 +33,71 @@ pub fn split_evenly(amount_cents: i64, anzahl: usize) -> Vec<i64> {
         .collect()
 }
 
-/// Darf diese Person die Ausgabe sehen?
+/// Was über eine Person und eine Ausgabe bekannt sein muss, um zu
+/// entscheiden, ob sie sie sehen darf – siehe [`sichtbar`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SichtFakten {
+    /// Ausdrücklich ausgenommen (das Geschenk).
+    pub ausgenommen: bool,
+    /// Trägt einen Anteil.
+    pub hat_anteil: bool,
+    /// Ist Mitglied im zugehörigen Chat.
+    pub im_chat: bool,
+    /// Steht bei `listed` auf der Liste.
+    pub benannt: bool,
+}
+
+/// Die Regel selbst, ohne Datenbank – damit Einzelabfrage ([`may_see`]) und
+/// Liste ([`sichtbare_dtos`]) garantiert dasselbe entscheiden.
 ///
 /// Zwei Fragen nacheinander: Ist sie überhaupt im Kreis der Sehenden – und
 /// wurde sie ausdrücklich ausgenommen? Das Ausnehmen gewinnt immer, sonst
 /// wäre das Geschenk vor dem Beschenkten nicht zu verbergen.
-pub async fn may_see(pool: &PgPool, expense: &ExpenseRow, user_id: Uuid) -> AppResult<bool> {
-    let ausgenommen: bool = sqlx::query_scalar(
-        "select exists (
-           select 1 from expense_hidden_from where expense_id = $1 and user_id = $2
-         )",
-    )
-    .bind(expense.id)
-    .bind(user_id)
-    .fetch_one(pool)
-    .await?;
-    if ausgenommen {
-        return Ok(false);
+pub fn sichtbar(expense: &ExpenseRow, user_id: Uuid, fakten: SichtFakten) -> bool {
+    if fakten.ausgenommen {
+        return false;
     }
-
     // Wer sie angelegt oder ausgelegt hat, sieht sie immer.
     if expense.created_by == Some(user_id) || expense.paid_by == Some(user_id) {
-        return Ok(true);
+        return true;
     }
+    if fakten.hat_anteil {
+        return true;
+    }
+    match expense.visibility.as_str() {
+        "conversation" => expense.conversation_id.is_some() && fakten.im_chat,
+        "listed" => fakten.benannt,
+        // "participants" – und alles Unbekannte, das waere ein Datenfehler und
+        // darf nicht versehentlich Einblick geben.
+        _ => false,
+    }
+}
 
-    let hat_anteil: bool = sqlx::query_scalar(
-        "select exists (select 1 from expense_shares where expense_id = $1 and user_id = $2)",
+/// Darf diese Person die Ausgabe sehen? Eine Abfrage für alle vier Fakten.
+pub async fn may_see(pool: &PgPool, expense: &ExpenseRow, user_id: Uuid) -> AppResult<bool> {
+    let (ausgenommen, hat_anteil, im_chat, benannt): (bool, bool, bool, bool) = sqlx::query_as(
+        "select
+           exists (select 1 from expense_hidden_from where expense_id = $1 and user_id = $2),
+           exists (select 1 from expense_shares where expense_id = $1 and user_id = $2),
+           exists (select 1 from conversation_members
+                    where conversation_id = $3 and user_id = $2),
+           exists (select 1 from expense_viewers where expense_id = $1 and user_id = $2)",
     )
     .bind(expense.id)
     .bind(user_id)
+    .bind(expense.conversation_id)
     .fetch_one(pool)
     .await?;
-    if hat_anteil {
-        return Ok(true);
-    }
-
-    match expense.visibility.as_str() {
-        "conversation" => match expense.conversation_id {
-            Some(conversation_id) => Ok(sqlx::query_scalar(
-                "select exists (
-                   select 1 from conversation_members
-                    where conversation_id = $1 and user_id = $2
-                 )",
-            )
-            .bind(conversation_id)
-            .bind(user_id)
-            .fetch_one(pool)
-            .await?),
-            None => Ok(false),
+    Ok(sichtbar(
+        expense,
+        user_id,
+        SichtFakten {
+            ausgenommen,
+            hat_anteil,
+            im_chat,
+            benannt,
         },
-        "listed" => Ok(sqlx::query_scalar(
-            "select exists (select 1 from expense_viewers where expense_id = $1 and user_id = $2)",
-        )
-        .bind(expense.id)
-        .bind(user_id)
-        .fetch_one(pool)
-        .await?),
-        // "participants" – und alles Unbekannte, das waere ein Datenfehler und
-        // darf nicht versehentlich Einblick geben.
-        _ => Ok(false),
-    }
+    ))
 }
 
 /// Wie viele Personen eine Ausgabe höchstens nennt – je Liste (Anteile,
@@ -276,28 +281,63 @@ pub fn expense_status_for(
     }
 }
 
-pub async fn to_expense_dto(
-    pool: &PgPool,
-    expense: ExpenseRow,
-    viewer: Uuid,
-) -> AppResult<ExpenseDto> {
-    let shares =
-        sqlx::query_as::<_, ExpenseShareRow>("select * from expense_shares where expense_id = $1")
-            .bind(expense.id)
-            .fetch_all(pool)
-            .await?;
-    let viewer_ids: Vec<Uuid> =
-        sqlx::query_scalar("select user_id from expense_viewers where expense_id = $1")
-            .bind(expense.id)
-            .fetch_all(pool)
-            .await?;
-    let hidden_from_ids: Vec<Uuid> =
-        sqlx::query_scalar("select user_id from expense_hidden_from where expense_id = $1")
-            .bind(expense.id)
-            .fetch_all(pool)
-            .await?;
+/// Was zu einer Ausgabe neben ihrer eigenen Zeile gehört.
+#[derive(Debug, Clone, Default)]
+pub struct Zusatz {
+    pub shares: Vec<ExpenseShareRow>,
+    pub viewer_ids: Vec<Uuid>,
+    pub hidden_from_ids: Vec<Uuid>,
+}
 
-    Ok(ExpenseDto {
+/// Anteile, Zuschauer und Ausgenommene für viele Ausgaben auf einmal.
+///
+/// Drei Abfragen, egal wie viele Ausgaben – vorher waren es drei JE Ausgabe
+/// (plus bis zu vier für die Sichtbarkeit), und eine Liste mit 200 Posten
+/// kostete gut tausend Rundreisen zur Datenbank.
+pub async fn lade_zusatz(pool: &PgPool, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Zusatz>> {
+    let mut zusatz: HashMap<Uuid, Zusatz> = ids.iter().map(|id| (*id, Zusatz::default())).collect();
+    if ids.is_empty() {
+        return Ok(zusatz);
+    }
+    let shares = sqlx::query_as::<_, ExpenseShareRow>(
+        "select * from expense_shares where expense_id = any($1) order by expense_id, user_id",
+    )
+    .bind(ids)
+    .fetch_all(pool)
+    .await?;
+    for share in shares {
+        if let Some(z) = zusatz.get_mut(&share.expense_id) {
+            z.shares.push(share);
+        }
+    }
+    let viewers: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "select expense_id, user_id from expense_viewers where expense_id = any($1)",
+    )
+    .bind(ids)
+    .fetch_all(pool)
+    .await?;
+    for (expense_id, user_id) in viewers {
+        if let Some(z) = zusatz.get_mut(&expense_id) {
+            z.viewer_ids.push(user_id);
+        }
+    }
+    let verborgen: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "select expense_id, user_id from expense_hidden_from where expense_id = any($1)",
+    )
+    .bind(ids)
+    .fetch_all(pool)
+    .await?;
+    for (expense_id, user_id) in verborgen {
+        if let Some(z) = zusatz.get_mut(&expense_id) {
+            z.hidden_from_ids.push(user_id);
+        }
+    }
+    Ok(zusatz)
+}
+
+/// Die Fassung einer Ausgabe für einen Betrachter – ohne Datenbank.
+pub fn baue_dto(expense: ExpenseRow, zusatz: &Zusatz, viewer: Uuid) -> ExpenseDto {
+    ExpenseDto {
         can_edit: may_edit(&expense, viewer),
         id: expense.id,
         conversation_id: expense.conversation_id,
@@ -310,11 +350,12 @@ pub async fn to_expense_dto(
         paid_by: expense.paid_by,
         spent_at: expense.spent_at,
         visibility: expense.visibility,
-        viewer_ids,
-        hidden_from_ids,
-        status: expense_status_for(&shares, expense.paid_by, viewer),
-        shares: shares
-            .into_iter()
+        viewer_ids: zusatz.viewer_ids.clone(),
+        hidden_from_ids: zusatz.hidden_from_ids.clone(),
+        status: expense_status_for(&zusatz.shares, expense.paid_by, viewer),
+        shares: zusatz
+            .shares
+            .iter()
             .map(|share| ExpenseShareDto {
                 user_id: share.user_id,
                 amount_cents: share.amount_cents,
@@ -322,13 +363,71 @@ pub async fn to_expense_dto(
                 settled_by: share.settled_by,
                 confirmed_at: share.confirmed_at,
                 confirmed_by: share.confirmed_by,
-                status: share_status(&share, expense.paid_by),
+                status: share_status(share, expense.paid_by),
             })
             .collect(),
         settled_at: expense.settled_at,
         created_at: expense.created_at,
         updated_at: expense.updated_at,
-    })
+    }
+}
+
+pub async fn to_expense_dto(
+    pool: &PgPool,
+    expense: ExpenseRow,
+    viewer: Uuid,
+) -> AppResult<ExpenseDto> {
+    let zusatz = lade_zusatz(pool, &[expense.id]).await?;
+    let z = zusatz.get(&expense.id).cloned().unwrap_or_default();
+    Ok(baue_dto(expense, &z, viewer))
+}
+
+/// Aus einer Obermenge von Ausgaben die, die `viewer` sehen darf – als DTOs,
+/// in der Reihenfolge der Eingabe.
+///
+/// Die Sichtbarkeit entscheidet weiter [`sichtbar`], an einer Stelle; nur
+/// die Fakten dafür kommen gebündelt: Anteile, Zuschauer und Ausgenommene
+/// aus [`lade_zusatz`] (die braucht das DTO ohnehin), dazu EINE Abfrage für
+/// die Chat-Mitgliedschaften.
+pub async fn sichtbare_dtos(
+    pool: &PgPool,
+    rows: Vec<ExpenseRow>,
+    viewer: Uuid,
+) -> AppResult<Vec<ExpenseDto>> {
+    let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+    let zusatz = lade_zusatz(pool, &ids).await?;
+    let mut chats: Vec<Uuid> = rows.iter().filter_map(|row| row.conversation_id).collect();
+    chats.sort();
+    chats.dedup();
+    let meine_chats: Vec<Uuid> = if chats.is_empty() {
+        Vec::new()
+    } else {
+        sqlx::query_scalar(
+            "select conversation_id from conversation_members
+              where user_id = $1 and conversation_id = any($2)",
+        )
+        .bind(viewer)
+        .bind(&chats)
+        .fetch_all(pool)
+        .await?
+    };
+    let leer = Zusatz::default();
+    let mut aus = Vec::with_capacity(rows.len());
+    for row in rows {
+        let z = zusatz.get(&row.id).unwrap_or(&leer);
+        let fakten = SichtFakten {
+            ausgenommen: z.hidden_from_ids.contains(&viewer),
+            hat_anteil: z.shares.iter().any(|s| s.user_id == viewer),
+            im_chat: row
+                .conversation_id
+                .is_some_and(|chat| meine_chats.contains(&chat)),
+            benannt: z.viewer_ids.contains(&viewer),
+        };
+        if sichtbar(&row, viewer, fakten) {
+            aus.push(baue_dto(row, z, viewer));
+        }
+    }
+    Ok(aus)
 }
 
 /// Was mir die anderen schulden und was ich ihnen schulde.
@@ -392,29 +491,68 @@ pub async fn balances(
 pub type Posten = (Uuid, Uuid, i64, String);
 
 pub fn netto_salden(user_id: Uuid, zeilen: Vec<Posten>) -> Vec<BalanceDto> {
-    let mut netto: HashMap<Uuid, i64> = HashMap::new();
-    let mut waehrung = "EUR".to_string();
+    // Je Gegenüber UND Währung. Vorher wurde alles zu einer Zahl addiert und
+    // mit der zuletzt gesehenen Währung beschriftet – 20 € und 30 $ wurden
+    // „50 $“. Umgerechnet wird bewusst nicht: Es gibt keinen Kurs, auf den
+    // sich beide Seiten verlassen könnten.
+    let mut netto: HashMap<(Uuid, String), i64> = HashMap::new();
     for (payer, schuldner, cents, currency) in zeilen {
-        waehrung = currency;
         if payer == user_id {
-            *netto.entry(schuldner).or_insert(0) += cents;
+            *netto.entry((schuldner, currency)).or_insert(0) += cents;
         } else {
-            *netto.entry(payer).or_insert(0) -= cents;
+            *netto.entry((payer, currency)).or_insert(0) -= cents;
         }
     }
 
     let mut liste: Vec<BalanceDto> = netto
         .into_iter()
         .filter(|(_, cents)| *cents != 0)
-        .map(|(user_id, net_cents)| BalanceDto {
+        .map(|((user_id, currency), net_cents)| BalanceDto {
             user_id,
             net_cents,
-            currency: waehrung.clone(),
+            currency,
         })
         .collect();
     // Grösste Schuld zuerst – das ist die, die man zuerst begleichen will.
-    liste.sort_by_key(|eintrag| -eintrag.net_cents.abs());
+    // Danach fest nach Währung und Person, damit die Reihenfolge nicht vom
+    // Zufall der Hash-Tabelle abhängt.
+    liste.sort_by(|a, b| {
+        b.net_cents
+            .abs()
+            .cmp(&a.net_cents.abs())
+            .then_with(|| a.currency.cmp(&b.currency))
+            .then_with(|| a.user_id.cmp(&b.user_id))
+    });
     liste
+}
+
+/// Summen je Währung – für Meldungen, die sonst Euro und Dollar addierten.
+/// Reihenfolge: nach Währungscode, damit Texte stabil bleiben.
+pub fn summen_je_waehrung<'a>(
+    posten: impl IntoIterator<Item = (&'a str, i64)>,
+) -> Vec<(String, i64)> {
+    let mut summen: Vec<(String, i64)> = Vec::new();
+    for (code, cents) in posten {
+        match summen.iter_mut().find(|(c, _)| c == code) {
+            Some((_, summe)) => *summe += cents,
+            None => summen.push((code.to_string(), cents)),
+        }
+    }
+    summen.sort_by(|a, b| a.0.cmp(&b.0));
+    summen
+}
+
+/// „12,30 € und 5,00 USD“ – mehrere Währungen nebeneinander, nie addiert.
+pub fn format_summen(summen: &[(String, i64)]) -> String {
+    let teile: Vec<String> = summen
+        .iter()
+        .map(|(code, cents)| format_betrag(*cents, code))
+        .collect();
+    match teile.len() {
+        0 => format_betrag(0, "EUR"),
+        1 => teile[0].clone(),
+        n => format!("{} und {}", teile[..n - 1].join(", "), teile[n - 1]),
+    }
 }
 
 /// Die Salden je Chat (bzw. ohne Chat) – für die Monatsabrechnung per Mail.
@@ -492,11 +630,29 @@ pub fn paypal_me_url(name: &str, amount_cents: i64, currency: &str) -> Option<St
 /// Abrechnen nicht rückgängig machen. Das Geld ist geflossen, der Haken sitzt;
 /// dass die Meldung nicht ankam, ist ärgerlich, aber kein Grund, den Vorgang
 /// scheitern zu lassen.
-pub async fn melde_abrechnung(state: &AppState, wer: Uuid, mit: Uuid, cents: i64, beglichen: bool) {
+pub async fn melde_abrechnung(
+    state: &AppState,
+    wer: Uuid,
+    mit: Uuid,
+    summen: &[(String, i64)],
+    beglichen: bool,
+) {
+    // `amountCents`/`currency` nur, wenn es genau eine Währung war – eine
+    // Summe über Währungen hinweg gäbe es nicht. `amounts` trägt immer alle.
+    let (cents, currency) = match summen {
+        [(code, cents)] => (Some(*cents), Some(code.clone())),
+        _ => (None, None),
+    };
+    let amounts: Vec<serde_json::Value> = summen
+        .iter()
+        .map(|(code, cents)| serde_json::json!({ "currency": code, "amountCents": cents }))
+        .collect();
     let payload = serde_json::json!({
         "byUserId": wer,
         "withUserId": mit,
-        "amountCents": cents,
+        "amountCents": cents.unwrap_or(0),
+        "currency": currency,
+        "amounts": amounts,
         "settled": beglichen,
     });
     state
@@ -521,7 +677,7 @@ pub async fn melde_abrechnung(state: &AppState, wer: Uuid, mit: Uuid, cents: i64
 
     let payload = crate::dto::PushPayload {
         title: "Ausgaben".to_string(),
-        body: format!("{name} hat {} als bezahlt markiert.", format_cents(cents)),
+        body: format!("{name} hat {} als bezahlt markiert.", format_summen(summen)),
         tag: Some("expense-settled".to_string()),
         url: "/ausgaben".to_string(),
         conversation_id: None,
@@ -538,6 +694,17 @@ pub async fn melde_abrechnung(state: &AppState, wer: Uuid, mit: Uuid, cents: i64
 pub fn format_cents(cents: i64) -> String {
     let betrag = cents.abs();
     format!("{},{:02} €", betrag / 100, betrag % 100)
+}
+
+/// Wie [`format_cents`], aber mit der Währung der Ausgabe: Euro als „€“,
+/// alles andere mit seinem Code („5,00 USD“).
+pub fn format_betrag(cents: i64, code: &str) -> String {
+    let betrag = format_cents(cents);
+    if code == "EUR" {
+        betrag
+    } else {
+        betrag.replace('€', code)
+    }
 }
 
 /// Wer diese Ausgabe sehen darf – als Liste, für Benachrichtigungen.
@@ -611,10 +778,14 @@ pub async fn melde_ausgabe(state: &AppState, expense: &ExpenseRow) {
     let Ok(ids) = empfaenger(&state.pool, expense).await else {
         return;
     };
+    // Anteile & Co. EINMAL laden und je Empfänger nur zusammensetzen –
+    // vorher drei Abfragen je Mitglied, in großen Gruppen also hunderte.
+    let Ok(zusatz) = lade_zusatz(&state.pool, &[expense.id]).await else {
+        return;
+    };
+    let z = zusatz.get(&expense.id).cloned().unwrap_or_default();
     for id in ids {
-        let Ok(dto) = to_expense_dto(&state.pool, expense.clone(), id).await else {
-            continue;
-        };
+        let dto = baue_dto(expense.clone(), &z, id);
         state
             .hub
             .publish(
@@ -670,6 +841,62 @@ mod tests {
         let anteile = split_evenly(1, 3);
         assert_eq!(anteile.iter().sum::<i64>(), 1);
         assert_eq!(anteile, vec![1, 0, 0]);
+    }
+
+    #[test]
+    fn salden_je_waehrung_getrennt() {
+        // Ich lege 40 EUR aus (Bert traegt 20), Bert legt 60 USD aus (ich
+        // trage 30). Vorher kam „-10 USD“ heraus – eine Zahl, die es nicht gibt.
+        let ich = Uuid::now_v7();
+        let bert = Uuid::now_v7();
+        let salden = netto_salden(
+            ich,
+            vec![
+                (ich, bert, 2000, "EUR".into()),
+                (bert, ich, 3000, "USD".into()),
+                (ich, bert, 500, "EUR".into()),
+            ],
+        );
+        assert_eq!(salden.len(), 2);
+        // Groesste Schuld zuerst.
+        assert_eq!(
+            (
+                salden[0].user_id,
+                salden[0].net_cents,
+                salden[0].currency.as_str()
+            ),
+            (bert, -3000, "USD")
+        );
+        assert_eq!(
+            (
+                salden[1].user_id,
+                salden[1].net_cents,
+                salden[1].currency.as_str()
+            ),
+            (bert, 2500, "EUR")
+        );
+    }
+
+    #[test]
+    fn eine_waehrung_wie_bisher() {
+        let ich = Uuid::now_v7();
+        let bert = Uuid::now_v7();
+        let salden = netto_salden(
+            ich,
+            vec![
+                (ich, bert, 2000, "EUR".into()),
+                (bert, ich, 2000, "EUR".into()),
+            ],
+        );
+        assert!(salden.is_empty(), "ausgeglichen: {salden:?}");
+    }
+
+    #[test]
+    fn summen_nie_ueber_waehrungen() {
+        let summen = summen_je_waehrung([("USD", 500), ("EUR", 1230), ("USD", 100)]);
+        assert_eq!(summen, vec![("EUR".into(), 1230), ("USD".into(), 600)]);
+        assert_eq!(format_summen(&summen), "12,30 € und 6,00 USD");
+        assert_eq!(format_summen(&summen[..1]), "12,30 €");
     }
 
     #[test]

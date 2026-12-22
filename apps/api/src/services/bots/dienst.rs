@@ -304,8 +304,8 @@ async fn funde(state: &AppState, bot: &BotRow, ausloeser: &Ausloeser) -> AppResu
             }
         }
         Ausloeser::AusgabeAngelegt => {
-            let zeilen: Vec<(Uuid, String, i64, Option<String>)> = sqlx::query_as(
-                "select e.id, e.title, e.amount_cents, u.display_name from expenses e
+            let zeilen: Vec<(Uuid, String, i64, String, Option<String>)> = sqlx::query_as(
+                "select e.id, e.title, e.amount_cents, e.currency, u.display_name from expenses e
                    left join users u on u.id = e.paid_by
                   where e.conversation_id = $1 and e.visibility = 'conversation'
                     and e.deleted_at is null
@@ -319,10 +319,13 @@ async fn funde(state: &AppState, bot: &BotRow, ausloeser: &Ausloeser) -> AppResu
             .bind(bot.id)
             .fetch_all(&state.pool)
             .await?;
-            for (id, titel, cent, von) in zeilen {
+            for (id, titel, cent, waehrung, von) in zeilen {
                 let mut d = std::collections::HashMap::new();
                 d.insert("ausgabe.titel".into(), titel);
-                d.insert("ausgabe.betrag".into(), text::euro(cent));
+                d.insert(
+                    "ausgabe.betrag".into(),
+                    crate::services::expenses::format_betrag(cent, &waehrung),
+                );
                 d.insert("ausgabe.von".into(), von.clone().unwrap_or_default());
                 d.insert("name".into(), von.unwrap_or_default());
                 aus.push((format!("ausgabe:{id}"), d));

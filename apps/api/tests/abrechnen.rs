@@ -608,3 +608,148 @@ async fn einer_legt_fuer_mehrere_aus() {
     );
     assert_eq!(zustand(&probe, &tom_token, &id).await, "closed");
 }
+
+/// Euro und Dollar im selben Chat: Salden, Abrechnung und Liste bleiben je
+/// Währung getrennt. Vorher wurden 20 € und 30 $ zu „-50 $“ addiert – mit
+/// der Währung der zuletzt gesehenen Ausgabe beschriftet.
+#[tokio::test(flavor = "multi_thread")]
+async fn zwei_waehrungen_bleiben_getrennt() {
+    let Some(probe) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+
+    let simple = Uuid::now_v7().simple().to_string();
+    let suffix = simple[simple.len() - 8..].to_string();
+    let (anna_token, anna_id) = probe.anmelden(&suffix, "fxanna").await;
+    let (bert_token, bert_id) = probe.anmelden(&suffix, "fxbert").await;
+
+    let (status, chat) = probe
+        .call(
+            "POST",
+            "/api/v1/conversations",
+            Some(&anna_token),
+            Some(json!({ "type": "direct", "memberIds": [bert_id] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "Chat: {chat}");
+    let chat_id = chat["id"].as_str().unwrap().to_string();
+
+    // Anna legt 40 € aus, Bert 60 $ – jeweils hälftig.
+    for (token, zahler, titel, cents, waehrung) in [
+        (&anna_token, &anna_id, "Hütte", 4000_i64, "EUR"),
+        (&bert_token, &bert_id, "Diner", 6000_i64, "usd"),
+    ] {
+        let (status, body) = probe
+            .call(
+                "POST",
+                "/api/v1/expenses",
+                Some(token),
+                Some(json!({
+                    "conversationId": chat_id,
+                    "title": titel,
+                    "amountCents": cents,
+                    "currency": waehrung,
+                    "paidBy": zahler,
+                    "shares": [{ "userId": anna_id }, { "userId": bert_id }],
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "Ausgabe {titel}: {body}");
+    }
+
+    let saldo_von = |salden: &Value, code: &str| -> Option<i64> {
+        salden["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["currency"] == code)
+            .and_then(|e| e["netCents"].as_i64())
+    };
+
+    // Aus Annas Sicht: Bert schuldet ihr 20 €, sie schuldet ihm 30 $.
+    let (_, salden) = probe
+        .call(
+            "GET",
+            &format!("/api/v1/expenses/balances?conversationId={chat_id}"),
+            Some(&anna_token),
+            None,
+        )
+        .await;
+    assert_eq!(salden["items"].as_array().unwrap().len(), 2, "{salden}");
+    assert_eq!(saldo_von(&salden, "EUR"), Some(2000), "{salden}");
+    assert_eq!(saldo_von(&salden, "USD"), Some(-3000), "{salden}");
+
+    // Die Liste kommt gebündelt und trägt je Ausgabe ihre Währung.
+    let (_, liste) = probe
+        .call(
+            "GET",
+            &format!("/api/v1/expenses?conversationId={chat_id}"),
+            Some(&anna_token),
+            None,
+        )
+        .await;
+    let items = liste["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2, "{liste}");
+    for item in items {
+        assert_eq!(item["shares"].as_array().unwrap().len(), 2, "{item}");
+    }
+
+    // Anna rechnet nur den Euro-Teil ab – der Dollar-Saldo bleibt stehen.
+    let (status, ergebnis) = probe
+        .call(
+            "POST",
+            "/api/v1/expenses/settle-up",
+            Some(&anna_token),
+            Some(json!({ "userId": bert_id, "currency": "eur" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "Abrechnen: {ergebnis}");
+    assert_eq!(ergebnis["count"], 1, "{ergebnis}");
+    assert_eq!(ergebnis["amountCents"], 2000, "{ergebnis}");
+    assert_eq!(ergebnis["currency"], "EUR", "{ergebnis}");
+
+    let (_, salden) = probe
+        .call(
+            "GET",
+            &format!("/api/v1/expenses/balances?conversationId={chat_id}"),
+            Some(&anna_token),
+            None,
+        )
+        .await;
+    assert_eq!(saldo_von(&salden, "EUR"), None, "Euro erledigt: {salden}");
+    assert_eq!(
+        saldo_von(&salden, "USD"),
+        Some(-3000),
+        "Dollar offen: {salden}"
+    );
+
+    // Ohne Währung wird alles Übrige abgerechnet; die Antwort nennt die
+    // Summe je Währung statt einer Mischzahl.
+    let (status, ergebnis) = probe
+        .call(
+            "POST",
+            "/api/v1/expenses/settle-up",
+            Some(&bert_token),
+            Some(json!({ "userId": anna_id })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ergebnis}");
+    assert_eq!(ergebnis["currency"], "USD", "{ergebnis}");
+    assert_eq!(
+        ergebnis["amounts"],
+        json!([{ "currency": "USD", "amountCents": 3000 }]),
+        "{ergebnis}"
+    );
+
+    // Eine unsinnige Währung wird abgewiesen statt still ignoriert.
+    let (status, _) = probe
+        .call(
+            "POST",
+            "/api/v1/expenses/settle-up",
+            Some(&bert_token),
+            Some(json!({ "userId": anna_id, "currency": "EURO" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}

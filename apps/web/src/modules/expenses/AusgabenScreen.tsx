@@ -5,6 +5,7 @@ import {
   EXPENSE_STATUS_LABEL,
   EXPENSE_STATUS_ORDER,
   formatCents,
+  saldenJeWaehrung,
   type BalanceDto,
   type ConversationDto,
   type ExpenseDto,
@@ -183,11 +184,9 @@ export function AusgabenScreen() {
     facetten,
   });
 
-  const summe = useMemo(
-    () => balances.reduce((wert, eintrag) => wert + eintrag.netCents, 0),
-    [balances],
-  );
-  const waehrung = balances[0]?.currency ?? 'EUR';
+  // Je Währung eine Summe – nie addiert, nie umgerechnet. Ein Chat nur mit
+  // Euro hat genau eine, und die Anzeige sieht aus wie bisher.
+  const summen = useMemo(() => saldenJeWaehrung(balances), [balances]);
 
   return (
     <Screen
@@ -232,14 +231,18 @@ export function AusgabenScreen() {
           <p className="exp-hint">Alles ausgeglichen. Niemand schuldet niemandem etwas.</p>
         ) : (
           <>
-            <p className={`exp-summe ${summe < 0 ? 'exp-minus' : 'exp-plus'}`}>
-              {summe >= 0
-                ? `Dir wird ${formatCents(summe, waehrung)} geschuldet`
-                : `Du schuldest ${formatCents(-summe, waehrung)}`}
-            </p>
+            {summen.map(({ currency, netCents }) => (
+              <p key={currency} className={`exp-summe ${netCents < 0 ? 'exp-minus' : 'exp-plus'}`}>
+                {netCents >= 0
+                  ? `Dir wird ${formatCents(netCents, currency)} geschuldet`
+                  : `Du schuldest ${formatCents(-netCents, currency)}`}
+              </p>
+            ))}
             <ul className="list">
+              {/* Eine Zeile je Person UND Währung – der Schlüssel braucht
+                  beides, sonst verschluckt React die zweite Zeile. */}
               {balances.map((eintrag) => (
-                <li key={eintrag.userId} className="exp-balance">
+                <li key={`${eintrag.userId}:${eintrag.currency}`} className="exp-balance">
                   <span className="truncate">{name(eintrag.userId)}</span>
                   <span className={eintrag.netCents < 0 ? 'exp-minus' : 'exp-plus'}>
                     {eintrag.netCents < 0

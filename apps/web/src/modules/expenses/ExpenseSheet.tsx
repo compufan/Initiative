@@ -4,6 +4,7 @@ import {
   formatCents,
   parseAmount,
   splitEvenly,
+  WAEHRUNGEN,
   type ConversationDto,
   type ExpenseDto,
   type ExpenseVisibility,
@@ -65,6 +66,9 @@ export function ExpenseSheet({
   const [oeffnungsNr, setOeffnungsNr] = useState(0);
   const [title, setTitle] = useState('');
   const [betrag, setBetrag] = useState('');
+  // Bleibt beim nächsten Öffnen stehen: Wer im Urlaub einträgt, trägt meist
+  // mehrere Ausgaben in derselben fremden Währung ein.
+  const [waehrung, setWaehrung] = useState<string>('EUR');
   const [paidBy, setPaidBy] = useState(myId);
   const [beteiligte, setBeteiligte] = useState<string[]>([]);
   const [verborgen, setVerborgen] = useState<string[]>([]);
@@ -211,6 +215,7 @@ export function ExpenseSheet({
         title: sauber,
         note: note.trim() || undefined,
         amountCents: cents,
+        currency: waehrung,
         paidBy,
         shares: beteiligte.map((userId) => ({ userId })),
         hiddenFromIds: verborgen.length > 0 ? verborgen : undefined,
@@ -288,6 +293,24 @@ export function ExpenseSheet({
           )}
         </div>
 
+        {/* Ohne Wahl war jede Ausgabe Euro – auch die 60 Dollar im Diner. Die
+            Salden rechnen je Währung getrennt; umgerechnet wird nichts. */}
+        <div className="field">
+          <label htmlFor="exp-currency">Währung</label>
+          <select
+            id="exp-currency"
+            className="select"
+            value={waehrung}
+            onChange={(event) => setWaehrung(event.target.value)}
+          >
+            {WAEHRUNGEN.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
+        </div>
+
         {!conversationId && (
           <div className="field">
             <label htmlFor="exp-chat">Für welchen Chat?</label>
@@ -345,7 +368,7 @@ export function ExpenseSheet({
               zusatz={(id) => {
                 const index = beteiligte.indexOf(id);
                 if (index < 0 || vorschau[index] == null) return null;
-                return <span className="exp-share">{formatCents(vorschau[index])}</span>;
+                return <span className="exp-share">{formatCents(vorschau[index], waehrung)}</span>;
               }}
             />
           )}
@@ -353,8 +376,11 @@ export function ExpenseSheet({
             <p className="exp-hint">
               {/* Vorrechnen statt hinterher erklaeren: 10 Euro auf drei sind
                   3,34 + 3,33 + 3,33 – kein Cent geht verloren. */}
-              Aufgeteilt: {vorschau.map((wert) => formatCents(wert)).join(' + ')} ={' '}
-              {formatCents(vorschau.reduce((summe, wert) => summe + wert, 0))}
+              Aufgeteilt: {vorschau.map((wert) => formatCents(wert, waehrung)).join(' + ')} ={' '}
+              {formatCents(
+                vorschau.reduce((summe, wert) => summe + wert, 0),
+                waehrung,
+              )}
             </p>
           )}
         </fieldset>

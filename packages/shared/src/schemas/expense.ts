@@ -96,6 +96,48 @@ export interface BalanceDto {
   currency: string;
 }
 
+/** Antwort auf `POST /expenses/settle-up`. */
+export interface SettleUpResult {
+  /** Wie viele Anteile angefasst wurden. */
+  count: number;
+  /** Nur bei genau einer Währung gefüllt, sonst 0 – siehe `amounts`. */
+  amountCents: number;
+  currency: string | null;
+  amounts: { currency: string; amountCents: number }[];
+}
+
+/** Die Währungen, die das Ausgabenblatt zur Wahl stellt – Euro zuerst. */
+export const WAEHRUNGEN = ['EUR', 'USD', 'GBP', 'CHF', 'DKK', 'SEK', 'NOK', 'PLN', 'CZK'] as const;
+
+/**
+ * Die Salden, je Währung zusammengefasst – ohne Umrechnung.
+ *
+ * Der Server liefert eine Zeile je Person UND Währung. Für die große Zahl
+ * oben („Dir wird … geschuldet“) wurde bisher alles addiert und mit der
+ * Währung der ersten Zeile beschriftet: aus 20 € und 30 $ wurden „50 €“.
+ * Hier entsteht je Währung eine eigene Summe – in einem Chat mit nur Euro
+ * also genau eine, wie bisher. Reihenfolge: Euro zuerst, dann alphabetisch.
+ */
+export function saldenJeWaehrung(
+  balances: readonly Pick<BalanceDto, 'netCents' | 'currency'>[],
+): { currency: string; netCents: number }[] {
+  const summen = new Map<string, number>();
+  for (const eintrag of balances) {
+    summen.set(eintrag.currency, (summen.get(eintrag.currency) ?? 0) + eintrag.netCents);
+  }
+  return [...summen.entries()]
+    .map(([currency, netCents]) => ({ currency, netCents }))
+    .sort((a, b) =>
+      a.currency === b.currency
+        ? 0
+        : a.currency === 'EUR'
+          ? -1
+          : b.currency === 'EUR'
+            ? 1
+            : a.currency.localeCompare(b.currency),
+    );
+}
+
 export interface PaymentProfileDto {
   userId: string;
   /** Nur der Name aus dem persönlichen PayPal.Me-Link – kein Geschäftskonto. */

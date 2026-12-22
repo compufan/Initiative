@@ -115,7 +115,9 @@ export function SettleSheet({
   async function abhaken() {
     setHakt(true);
     try {
-      const { count } = await api.expenses.settleUp(userId);
+      // Nur in dieser Währung: Wer den Euro-Betrag überweist, hat damit
+      // nicht auch die Dollar-Schulden beglichen.
+      const { count } = await api.expenses.settleUp(userId, true, currency);
       toast(
         count === 0
           ? 'Es war nichts mehr offen.'

@@ -99,7 +99,11 @@ export type ServerEvent =
       payload: {
         byUserId: string;
         withUserId: string;
+        /** Nur bei genau einer Währung gefüllt, sonst 0 – siehe `amounts`. */
         amountCents: number;
+        currency?: string | null;
+        /** Die Summen je Währung; Beträge verschiedener Währungen addiert niemand. */
+        amounts?: { currency: string; amountCents: number }[];
         settled: boolean;
       };
     }

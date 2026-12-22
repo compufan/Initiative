@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { formatCents, type ExpenseDto } from '@initiative/shared';
+import { formatCents, saldenJeWaehrung, type ExpenseDto } from '@initiative/shared';
 import { Spinner } from '../../components/Feedback.js';
 import { api } from '../../lib/api.js';
 import { useMyId } from '../../state/session.js';
@@ -39,11 +39,16 @@ export function EventExpenses({ eventId, conversationId }: EventExpensesProps) {
     void laden();
   }, [laden]);
 
-  const summe = items.reduce((wert, expense) => wert + expense.amountCents, 0);
-  const meins = items.reduce(
-    (wert, expense) =>
-      wert + (expense.shares.find((share) => share.userId === myId)?.amountCents ?? 0),
-    0,
+  // Je Währung getrennt – 40 € und 60 $ sind nicht „100 €“. Bei einer
+  // einzigen Währung steht da wie bisher genau ein Betrag.
+  const summe = betraegeText(
+    items.map((expense) => ({ currency: expense.currency, netCents: expense.amountCents })),
+  );
+  const meins = betraegeText(
+    items.map((expense) => ({
+      currency: expense.currency,
+      netCents: expense.shares.find((share) => share.userId === myId)?.amountCents ?? 0,
+    })),
   );
 
   return (
@@ -77,7 +82,7 @@ export function EventExpenses({ eventId, conversationId }: EventExpensesProps) {
             ))}
           </ul>
           <p className="cal-hint">
-            Zusammen {formatCents(summe)} · dein Anteil {formatCents(meins)} ·{' '}
+            Zusammen {summe} · dein Anteil {meins} ·{' '}
             <Link to="/ausgaben">alle Ausgaben und Salden</Link>
           </p>
         </>
@@ -92,4 +97,11 @@ export function EventExpenses({ eventId, conversationId }: EventExpensesProps) {
       />
     </section>
   );
+}
+
+/** „40,00 € und 60,00 $“ – Summen je Währung, nie über Währungen addiert. */
+function betraegeText(posten: { currency: string; netCents: number }[]): string {
+  const summen = saldenJeWaehrung(posten);
+  if (summen.length === 0) return formatCents(0);
+  return summen.map(({ currency, netCents }) => formatCents(netCents, currency)).join(' und ');
 }

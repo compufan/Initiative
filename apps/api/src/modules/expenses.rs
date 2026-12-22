@@ -116,15 +116,10 @@ async fn list(
     .fetch_all(&state.pool)
     .await?;
 
-    // Die Sichtbarkeit entscheidet je Ausgabe. Sie in die Abfrage zu falten
-    // wäre schneller, aber die Regel stünde dann an zwei Stellen – und die
-    // eine davon würde beim nächsten Mal vergessen.
-    let mut items = Vec::new();
-    for row in rows {
-        if crate::services::expenses::may_see(&state.pool, &row, user.id()).await? {
-            items.push(to_expense_dto(&state.pool, row, user.id()).await?);
-        }
-    }
+    // Die Sichtbarkeit entscheidet je Ausgabe – mit derselben Regel wie
+    // `may_see`, nur mit gebündelt geladenen Fakten statt einer Handvoll
+    // Abfragen je Ausgabe.
+    let items = crate::services::expenses::sichtbare_dtos(&state.pool, rows, user.id()).await?;
     Ok(Json(ListResult::new(items)))
 }
 
@@ -600,6 +595,11 @@ struct SettleUpInput {
     /// `false` macht den Haken wieder weg – falls jemand zu früh geklickt hat.
     #[serde(default = "wahr")]
     settled: bool,
+    /// Nur Ausgaben in dieser Währung. Ohne Angabe alle – wie bisher. Die
+    /// Übersicht zeigt je Währung einen eigenen Saldo; wer den Euro-Betrag
+    /// überweist, hat damit die Dollar-Schulden nicht beglichen.
+    #[serde(default)]
+    currency: Option<String>,
 }
 
 fn wahr() -> bool {
@@ -611,7 +611,19 @@ fn wahr() -> bool {
 struct SettleUpResult {
     /// Wie viele Anteile angefasst wurden.
     count: i64,
-    /// Was dabei zusammenkam – in Cent, aus Sicht des Aufrufers.
+    /// Was dabei zusammenkam – in Cent. Nur bei genau einer Währung, sonst 0:
+    /// über Währungen hinweg gibt es keine Summe.
+    amount_cents: i64,
+    /// Die Währung dazu – `null`, wenn nichts oder mehrere angefasst wurden.
+    currency: Option<String>,
+    /// Die Summen je Währung, immer vollständig.
+    amounts: Vec<BetragDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BetragDto {
+    currency: String,
     amount_cents: i64,
 }
 
@@ -646,8 +658,20 @@ async fn settle_up(
     // die Anteile schon abgehakt, während die Ausgaben noch als offen galten –
     // ein Abbruch dazwischen liess Ausgaben „offen“ stehen, an denen nichts
     // mehr offen war (und die keine spätere Abrechnung mehr anfasste).
+    let currency = match input.currency.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(code) if code.len() == 3 && code.chars().all(|c| c.is_ascii_alphabetic()) => {
+            Some(code.to_ascii_uppercase())
+        }
+        Some(_) => {
+            return Err(AppError::validation(vec![(
+                "currency",
+                "Währung als drei Buchstaben, z. B. EUR".to_string(),
+            )]))
+        }
+    };
     let mut tx = state.pool.begin().await?;
-    let rows = sqlx::query_as::<_, (Uuid, i64)>(
+    let rows = sqlx::query_as::<_, (Uuid, i64, String)>(
         // Dieselbe Regel wie in `abhaken`, nur als Mengenoperation: Hat die
         // ANDERE Seite bereits markiert, ist dies die Gegenzeichnung – sonst
         // die erste Meldung.
@@ -688,16 +712,18 @@ async fn settle_up(
             )
             and s.user_id <> coalesce(e.paid_by, s.user_id)
             and (s.settled_at is null) = $3
-          returning s.expense_id, s.amount_cents",
+            and ($4::text is null or e.currency = $4)
+          returning s.expense_id, s.amount_cents, e.currency",
     )
     .bind(user.id())
     .bind(input.user_id)
     .bind(input.settled)
+    .bind(currency.as_deref())
     .fetch_all(&mut *tx)
     .await?;
 
     let betroffene: Vec<Uuid> = {
-        let mut ids: Vec<Uuid> = rows.iter().map(|(expense_id, _)| *expense_id).collect();
+        let mut ids: Vec<Uuid> = rows.iter().map(|(expense_id, _, _)| *expense_id).collect();
         ids.sort();
         ids.dedup();
         ids
@@ -724,14 +750,16 @@ async fn settle_up(
     }
     tx.commit().await?;
 
-    let summe: i64 = rows.iter().map(|(_, cents)| *cents).sum();
+    let summen = crate::services::expenses::summen_je_waehrung(
+        rows.iter().map(|(_, cents, code)| (code.as_str(), *cents)),
+    );
 
     if !betroffene.is_empty() {
         crate::services::expenses::melde_abrechnung(
             &state,
             user.id(),
             input.user_id,
-            summe,
+            &summen,
             input.settled,
         )
         .await;
@@ -745,9 +773,21 @@ async fn settle_up(
         }
     }
 
+    let (amount_cents, currency) = match summen.as_slice() {
+        [(code, cents)] => (*cents, Some(code.clone())),
+        _ => (0, None),
+    };
     Ok(Json(SettleUpResult {
         count: rows.len() as i64,
-        amount_cents: summe,
+        amount_cents,
+        currency,
+        amounts: summen
+            .into_iter()
+            .map(|(currency, amount_cents)| BetragDto {
+                currency,
+                amount_cents,
+            })
+            .collect(),
     }))
 }
 

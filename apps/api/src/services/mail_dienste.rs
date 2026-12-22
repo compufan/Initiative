@@ -254,12 +254,7 @@ const MONATE: [&str; 12] = [
 ];
 
 fn waehrung(cents: i64, code: &str) -> String {
-    let betrag = crate::services::expenses::format_cents(cents);
-    if code == "EUR" {
-        betrag
-    } else {
-        betrag.replace('€', code)
-    }
+    crate::services::expenses::format_betrag(cents, code)
 }
 
 async fn abrechnung_zeilen(

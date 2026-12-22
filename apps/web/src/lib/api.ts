@@ -33,6 +33,7 @@ import type {
   ExpenseDto,
   PaymentProfileDto,
   PaymentProfileInput,
+  SettleUpResult,
   PollDto,
   SelfUserDto,
   Prioritaet,
@@ -1201,8 +1202,8 @@ export const api = {
      * Richtungen. Wer die angezeigte Summe überweist, will einmal bestätigen,
      * nicht an jeder Ausgabe einzeln.
      */
-    settleUp: (userId: string, settled = true) =>
-      post<{ count: number; amountCents: number }>('/expenses/settle-up', { userId, settled }),
+    settleUp: (userId: string, settled = true, currency?: string) =>
+      post<SettleUpResult>('/expenses/settle-up', { userId, settled, currency }),
 
     /** Wer schuldet mir was – und was schulde ich. */
     balances: (conversationId?: string) =>

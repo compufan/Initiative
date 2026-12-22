@@ -2875,27 +2875,46 @@ async fn termin_anlegen(
 }
 
 async fn ausgaben_zusammenfassen(lauf: &mut Lauf<'_>, tx: &mut PgConnection) -> Result<(), String> {
-    let zeilen: Vec<(String, i64, i64)> = sqlx::query_as(
-        "select coalesce(u.display_name, 'Unbekannt'), sum(e.amount_cents)::bigint, count(*)
+    // Je Person UND Währung: Euro und Dollar zusammenzuzählen ergäbe eine
+    // Zahl, die nichts bedeutet.
+    let zeilen: Vec<(String, String, i64, i64)> = sqlx::query_as(
+        "select coalesce(u.display_name, 'Unbekannt'), e.currency,
+                sum(e.amount_cents)::bigint, count(*)
            from expenses e left join users u on u.id = e.paid_by
           where e.conversation_id = $1 and e.visibility = 'conversation'
             and e.deleted_at is null
             and e.spent_at >= (date_trunc('month', now() at time zone 'Europe/Berlin')
                                at time zone 'Europe/Berlin')
-          group by 1 order by 2 desc",
+          group by 1, 2 order by 3 desc",
     )
     .bind(lauf.bot.conversation_id)
     .fetch_all(&mut *tx)
     .await
     .map_err(text_fehler)?;
-    let summe: i64 = zeilen.iter().map(|z| z.1).sum();
-    let anzahl: i64 = zeilen.iter().map(|z| z.2).sum();
+    let summen = crate::services::expenses::summen_je_waehrung(
+        zeilen
+            .iter()
+            .map(|(_, code, cent, _)| (code.as_str(), *cent)),
+    );
+    let anzahl: i64 = zeilen.iter().map(|z| z.3).sum();
     let liste = zeilen
         .iter()
-        .map(|(name, cent, _)| format!("• {name} hat {} bezahlt", text::euro(*cent)))
+        .map(|(name, code, cent, _)| {
+            format!(
+                "• {name} hat {} bezahlt",
+                crate::services::expenses::format_betrag(*cent, code)
+            )
+        })
         .collect::<Vec<_>>()
         .join("\n");
-    lauf.werte.insert("summe".into(), text::euro(summe));
+    lauf.werte.insert(
+        "summe".into(),
+        if summen.is_empty() {
+            text::euro(0)
+        } else {
+            crate::services::expenses::format_summen(&summen)
+        },
+    );
     lauf.werte.insert("anzahl".into(), anzahl.to_string());
     lauf.werte.insert("ausgaben".into(), liste);
     Ok(())

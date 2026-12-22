@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCents, parseAmount, paypalMeUrl, splitEvenly } from './expense.js';
+import { formatCents, parseAmount, paypalMeUrl, saldenJeWaehrung, splitEvenly } from './expense.js';
 
 describe('Betrag aufteilen', () => {
   it('verliert keinen Cent', () => {
@@ -86,5 +86,33 @@ describe('PayPal.Me', () => {
     expect(paypalMeUrl('max muster', 100)).toBeNull();
     expect(paypalMeUrl('evil.example/../x', 100)).toBeNull();
     expect(paypalMeUrl('max?a=b', 100)).toBeNull();
+  });
+});
+
+describe('Salden je Währung', () => {
+  it('addiert nie über Währungen hinweg', () => {
+    // Vorher: 2000 + (-3000) + 500 = -500, beschriftet mit der ersten Währung.
+    expect(
+      saldenJeWaehrung([
+        { netCents: -3000, currency: 'USD' },
+        { netCents: 2000, currency: 'EUR' },
+        { netCents: 500, currency: 'EUR' },
+        { netCents: 100, currency: 'CHF' },
+      ]),
+    ).toEqual([
+      { currency: 'EUR', netCents: 2500 },
+      { currency: 'CHF', netCents: 100 },
+      { currency: 'USD', netCents: -3000 },
+    ]);
+  });
+
+  it('eine Währung bleibt eine Summe', () => {
+    expect(
+      saldenJeWaehrung([
+        { netCents: 1000, currency: 'EUR' },
+        { netCents: -400, currency: 'EUR' },
+      ]),
+    ).toEqual([{ currency: 'EUR', netCents: 600 }]);
+    expect(saldenJeWaehrung([])).toEqual([]);
   });
 });
