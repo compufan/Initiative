@@ -761,10 +761,18 @@ async fn eine_grosse_chat_sammlung_kostet_wenige_abfragen() {
     let zahl = zaehler();
     let vorher = zahl.load(Ordering::SeqCst);
     let start = std::time::Instant::now();
-    let (status, inhalt) = probe
-        .inhalt(&bodo, &s)
+    // Seitenweise (Migration 0090: keine feste Obergrenze mehr) – hier die
+    // grösste Seite, damit alle 500 auf einmal kommen.
+    let (status, seite) = probe
+        .call(
+            "GET",
+            &format!("/api/v1/collections/{s}/items?anzahl={ANZAHL}"),
+            Some(&bodo),
+            None,
+        )
         .instrument(tracing::info_span!("zaehlen"))
         .await;
+    let inhalt = seite["items"].as_array().cloned().unwrap_or_default();
     let dauer = start.elapsed();
     let abfragen = zahl.load(Ordering::SeqCst) - vorher;
     assert_eq!(status, StatusCode::OK);

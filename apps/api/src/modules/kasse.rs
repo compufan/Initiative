@@ -1006,6 +1006,8 @@ async fn buchungen_lesen(
         .bind(&beleg_ids)
         .fetch_all(&state.pool)
         .await?;
+    // Gesperrte oder dieser Person genommene Belege: ohne Datei (Migration 0090).
+    let verwehrt = crate::services::attachments::verwehrte(&state.pool, &beleg_ids, ich).await?;
     let mut salden: Vec<SaldoDto> = Vec::new();
     let mut aus = Vec::with_capacity(zeilen.len());
     for b in zeilen {
@@ -1041,12 +1043,15 @@ async fn buchungen_lesen(
             person_id: b.person_id.filter(|p| z.sieht_alle || *p == ich),
             zahlung_id: b.zahlung_id.filter(|_| z.sieht_alle),
             expense_id: b.expense_id,
-            beleg: b.beleg_id.and_then(|id| {
-                belege
-                    .iter()
-                    .find(|a| a.id == id)
-                    .map(|a| to_attachment_dto(a, &state.config))
-            }),
+            beleg: b
+                .beleg_id
+                .filter(|id| !verwehrt.contains(id))
+                .and_then(|id| {
+                    belege
+                        .iter()
+                        .find(|a| a.id == id)
+                        .map(|a| to_attachment_dto(a, &state.config))
+                }),
             erfasst_von: b.erfasst_von.filter(|_| z.verwalten),
             saldo_cents: saldo,
             created_at: b.created_at,

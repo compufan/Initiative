@@ -143,7 +143,8 @@ pub async fn uebersicht(
            join attachments a on a.message_id = m.id
           where {SICHTBAR}
             and a.status = 'ready' and a.kind = any($3)
-            and (a.gewaehrt or darf_anhang_sehen(a.id, $2))
+            and (a.gewaehrt or a.besitzer_id = $2
+                 or (a.zurueckgezogen_at is null and darf_anhang_sehen(a.id, $2)))
             and ($4::uuid is null or (m.id, a.id) < ($4, $5))
           order by m.id desc, a.id desc
           limit $6"
@@ -527,7 +528,8 @@ pub async fn exportieren<W: AsyncWrite + Unpin + Send>(
         let ids: Vec<Uuid> = zeilen.iter().map(|zeile| zeile.id).collect();
         let anhaenge = sqlx::query_as::<_, AttachmentRow>(
             "select * from attachments where message_id = any($1) and status = 'ready'
-                and (gewaehrt or darf_anhang_sehen(id, $2))
+                and (gewaehrt or besitzer_id = $2
+                     or (zurueckgezogen_at is null and darf_anhang_sehen(id, $2)))
               order by created_at asc, id asc",
         )
         .bind(&ids)
@@ -535,6 +537,22 @@ pub async fn exportieren<W: AsyncWrite + Unpin + Send>(
         .fetch_all(&state.pool)
         .await
         .map_err(io)?;
+        /*
+         * Was die Besitzerin nicht weitergeben lässt, verlässt die App auch
+         * nicht als Datei im Export (Migration 0090). Die Zeile im Text
+         * bleibt – mit dem Grund statt der Datei.
+         */
+        let gesperrt: std::collections::HashSet<Uuid> = sqlx::query_scalar(
+            "select id from attachments
+              where id = any($1) and datei_weitergabe_verboten(wurzel_id, besitzer_id, $2)",
+        )
+        .bind(anhaenge.iter().map(|a| a.id).collect::<Vec<_>>())
+        .bind(wunsch.person)
+        .fetch_all(&state.pool)
+        .await
+        .map_err(io)?
+        .into_iter()
+        .collect();
 
         let mut text = String::new();
         for zeile in &zeilen {
@@ -553,6 +571,10 @@ pub async fn exportieren<W: AsyncWrite + Unpin + Send>(
                 .iter()
                 .filter(|a| a.message_id == Some(zeile.id) && a.kind != "sticker")
             {
+                if wunsch.mit_medien && gesperrt.contains(&anhang.id) {
+                    teile.push("<Datei nicht im Export – Weitergabe gesperrt>".to_string());
+                    continue;
+                }
                 let passt = wunsch.mit_medien
                     && medien.len() < EXPORT_DATEIEN_MAX
                     && medien_bytes.saturating_add(anhang.size) <= EXPORT_MEDIEN_MAX;

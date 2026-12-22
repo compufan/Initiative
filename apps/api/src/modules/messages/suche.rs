@@ -400,7 +400,8 @@ async fn suchen(
                      from attachments a
                     where a.message_id = m.id and a.suchname is not null
                       and (m.metadata ->> 'einmalAnsehen') is distinct from 'true'
-                      and (a.gewaehrt or a.besitzer_id = $1 or darf_anhang_sehen(a.id, $1))
+                      and (a.gewaehrt or a.besitzer_id = $1
+                           or (a.zurueckgezogen_at is null and darf_anhang_sehen(a.id, $1)))
                  ) n on true
                  cross join lateral (
                    select sum(case when s.t like '% ' || w || ' %' then 3

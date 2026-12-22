@@ -443,6 +443,9 @@ pub async fn load_conversation_dtos(
           -- einem frisch beigetretenen Chat eine Zahl, die sich durch Lesen
           -- nicht abtragen lässt.
           and (cm.sieht_ab is null or m.created_at >= cm.sieht_ab)
+          -- Aus WhatsApp Importiertes ist nie „neu“, auch wenn es zeitlich
+          -- hinter dem Lesezeichen liegt (`modules/whatsapp_import.rs`).
+          and not (m.metadata ? 'importiert')
          where cm.user_id = $1 and cm.conversation_id = any($2)
          group by cm.conversation_id",
     )
@@ -895,6 +898,7 @@ pub async fn load_conversation_fuer_mitglieder(
           and m.id > coalesce(cm.last_read_message_id,
                               '00000000-0000-0000-0000-000000000000'::uuid)
           and (cm.sieht_ab is null or m.created_at >= cm.sieht_ab)
+          and not (m.metadata ? 'importiert')
          where cm.conversation_id = $1 and cm.user_id = any($2)
          group by cm.user_id",
     )
@@ -1052,6 +1056,7 @@ pub async fn load_conversation_fuer_mitglieder(
                         super::messages::schwaerzen_wie(
                             &mut eigene,
                             v.verschlossen.get(&person).unwrap_or(&kein_verschluss),
+                            v.zurueck.get(&person).unwrap_or(&kein_verschluss),
                             &v.sammlungen,
                         );
                         Some(eigene)

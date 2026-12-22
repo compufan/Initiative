@@ -2150,9 +2150,14 @@ async fn documents(
             .bind(&attachment_ids)
             .fetch_all(&state.pool)
             .await?;
+    // Was die Besitzerin gesperrt oder dieser Person genommen hat, steht hier
+    // nicht – auch nicht Name und Vorschau (Migration 0090).
+    let verwehrt =
+        crate::services::attachments::verwehrte(&state.pool, &attachment_ids, user.id()).await?;
 
     let items = rows
         .into_iter()
+        .filter(|row| !verwehrt.contains(&row.attachment_id))
         .filter_map(|row| {
             let attachment = attachments.iter().find(|a| a.id == row.attachment_id)?;
             Some(EventAttachmentDto {
@@ -2202,6 +2207,15 @@ async fn add_document(
     {
         return Err(AppError::forbidden(
             "Auf diese Datei hast du keinen Zugriff",
+        ));
+    }
+    // An einen Termin hängen heisst: an seine Gäste weitergeben.
+    if attachment.besitzer_id != Some(user.id())
+        && crate::services::zugriff::weitergabe_verboten(&state.pool, attachment.id, user.id())
+            .await?
+    {
+        return Err(AppError::forbidden(
+            crate::services::zugriff::WEITERGABE_GESPERRT,
         ));
     }
 

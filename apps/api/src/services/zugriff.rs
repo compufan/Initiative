@@ -102,6 +102,10 @@ struct GrundZeile {
     bezug: Option<Uuid>,
 }
 
+pub(crate) fn zu_grund_von(art: String, bezug: Option<Uuid>) -> Grund {
+    zu_grund(GrundZeile { art, bezug })
+}
+
 fn zu_grund(zeile: GrundZeile) -> Grund {
     match (zeile.art.as_str(), zeile.bezug) {
         ("besitz", _) => Grund::Besitz,
@@ -308,6 +312,73 @@ pub struct Kreis {
 }
 
 /**
+ * Alle, die eine Datei (Familie von `$1`) überhaupt bekommen KÖNNTEN – ein
+ * grosszügiger Kreis, über den danach die EINE Regel (`anhang_wege`,
+ * `anhang_gruende`) je Person entscheidet. So gibt es keine zweite Fassung
+ * der Regel, die mit der ersten auseinanderlaufen könnte (die frühere Liste
+ * hier kannte weder „Freigabe zurückgezogen“ noch Sperre noch Kreise).
+ *
+ * `$1` ist die Anhangskennung. Spalten: `p` (Person).
+ */
+pub(crate) const KANDIDATEN: &str = "
+  with z as (select wurzel_id, besitzer_id from attachments where id = $1),
+  fam as (select f.id, f.message_id from attachments f join z on f.wurzel_id = z.wurzel_id)
+  select z.besitzer_id as p from z where z.besitzer_id is not null
+  union
+  select cm.user_id from fam f join messages m on m.id = f.message_id
+    join conversation_members cm on cm.conversation_id = m.conversation_id
+  union
+  select p from fam f join collection_items i on i.attachment_id = f.id and i.deleted_at is null,
+       lateral wer_sieht_sammlung(i.collection_id) as p
+  union
+  select g.user_id from fam f join collection_items i on i.attachment_id = f.id
+    join collection_grants g on g.item_id = i.id where g.user_id is not null
+  union
+  select m.user_id from fam f join collection_items i on i.attachment_id = f.id
+    join collection_grants g on g.item_id = i.id
+    join conversation_members m on m.conversation_id = g.conversation_id
+  union
+  select e.created_by from fam f join event_attachments ea on ea.attachment_id = f.id
+    join calendar_events e on e.id = ea.event_id
+  union
+  select t.user_id from fam f join event_attachments ea on ea.attachment_id = f.id
+    join event_attendees t on t.event_id = ea.event_id
+  union
+  select cm.user_id from fam f join kasse_buchungen b on b.beleg_id = f.id
+    join conversation_members cm on cm.conversation_id = b.conversation_id
+  union
+  select cm.user_id from fam f join conversations c on c.avatar_attachment_id = f.id
+    join conversation_members cm on cm.conversation_id = c.id
+  union
+  select p.owner_id from fam f, stickers s join sticker_packs p on p.id = s.pack_id
+   where f.id in (s.attachment_id, s.ton_attachment_id)
+  union
+  select cm.user_id from fam f, stickers s
+    join messages m on m.metadata ->> 'stickerId' = s.id::text
+    join conversation_members cm on cm.conversation_id = m.conversation_id
+   where f.id in (s.attachment_id, s.ton_attachment_id)
+  union
+  select sp.user_id from z join datei_schutz_personen sp on sp.wurzel_id = z.wurzel_id
+";
+
+/**
+ * Die Fassungen einer Familie, an denen Wege hängen, die nicht über die ganze
+ * Familie gehen (Termin, Kasse, Profil-/Gruppenbild, Sticker): Für sie wird
+ * die Regel zusätzlich gefragt. Meist nur `$1` selbst.
+ */
+pub(crate) const ANKER: &str = "
+  select $1::uuid as id
+  union
+  select f.id from attachments f
+   where f.wurzel_id = (select wurzel_id from attachments where id = $1)
+     and (exists (select 1 from event_attachments ea where ea.attachment_id = f.id)
+          or exists (select 1 from kasse_buchungen b where b.beleg_id = f.id)
+          or exists (select 1 from users u where u.avatar_attachment_id = f.id)
+          or exists (select 1 from conversations c where c.avatar_attachment_id = f.id)
+          or exists (select 1 from stickers s where f.id in (s.attachment_id, s.ton_attachment_id)))
+";
+
+/**
  * Die Gegenrichtung: Wer sieht diesen Anhang?
  *
  * Das ist der Teil, der einer Leihtabelle voraus wäre – und der Grund, warum
@@ -315,7 +386,9 @@ pub struct Kreis {
  * statt bei jeder Mitgliedsänderung nachgetragen zu werden.
  *
  * Bewusst keine heisse Route: Diese Abfrage darf teuer sein, sie läuft nur,
- * wenn ein Mensch wissen will, wer etwas sehen kann.
+ * wenn ein Mensch wissen will, wer etwas sehen kann. Sie fragt je Kandidat
+ * die EINE Regel (`anhang_gruende`) – mit Sperre, Ausschluss, Zurückziehen
+ * und Weitergabe-Kreisen (Migration 0090).
  */
 pub async fn wer_sieht_anhang(pool: &PgPool, attachment_id: Uuid) -> AppResult<Kreis> {
     let besitzer: Option<Uuid> =
@@ -326,95 +399,31 @@ pub async fn wer_sieht_anhang(pool: &PgPool, attachment_id: Uuid) -> AppResult<K
             .flatten();
 
     let alle_angemeldeten: bool = sqlx::query_scalar(
-        "select exists (select 1 from users where avatar_attachment_id = $1)
+        "select not datei_sichtschutz(a.wurzel_id)
+            and (exists (select 1 from users where avatar_attachment_id = $1)
              or exists (select 1 from stickers s join sticker_packs p on p.id = s.pack_id
                          where $1 in (s.attachment_id, s.ton_attachment_id) and p.is_public)
              or exists (select 1 from conversations c
                           join conversation_invites i on i.conversation_id = c.id
                          where c.avatar_attachment_id = $1 and i.revoked_at is null
                            and (i.expires_at is null or i.expires_at > now())
-                           and (i.max_uses is null or i.uses < i.max_uses))",
+                           and (i.max_uses is null or i.uses < i.max_uses)))
+           from attachments a where a.id = $1",
     )
     .bind(attachment_id)
-    .fetch_one(pool)
-    .await?;
+    .fetch_optional(pool)
+    .await?
+    .unwrap_or(false);
 
-    let zeilen = sqlx::query_as::<_, (Uuid, String, Option<Uuid>)>(
-        r#"
-with familie as (
-  select f.id, f.message_id,
-         (f.gewaehrt or exists (select 1 from users u
-                                 where u.id = f.besitzer_id
-                                   and u.settings -> 'privacy' ->> 'bilderInSammlungen' = 'frei')) as gewaehrt
-    from attachments f
-   where f.wurzel_id = (select wurzel_id from attachments where id = $1)
-)
-select person, art, bezug from (
-  select a.besitzer_id as person, 'besitz' as art, null::uuid as bezug, 0 as rang
-    from attachments a where a.id = $1 and a.besitzer_id is not null
-  union all
-  select cm.user_id, 'gespraech', m.conversation_id, 1
-    from familie f
-    join messages m on m.id = f.message_id
-    join conversation_members cm on cm.conversation_id = m.conversation_id
-   where f.gewaehrt
-     and (m.metadata ->> 'einmalAnsehen') is distinct from 'true'
-     and (cm.sieht_ab is null or m.created_at >= cm.sieht_ab)
-  union all
-  select cm.user_id, 'gruppenbild', c.id, 3
-    from conversations c
-    join conversation_members cm on cm.conversation_id = c.id
-   where c.avatar_attachment_id = $1
-  union all
-  select p.owner_id, 'sticker_eigenes', null::uuid, 5
-    from stickers s join sticker_packs p on p.id = s.pack_id
-   where $1 in (s.attachment_id, s.ton_attachment_id) and p.owner_id is not null
-  union all
-  select cm.user_id, 'sticker_gespraech', m.conversation_id, 6
-    from stickers s
-    join messages m on m.metadata ->> 'stickerId' = s.id::text
-    join conversation_members cm on cm.conversation_id = m.conversation_id
-   where $1 in (s.attachment_id, s.ton_attachment_id)
-     and (cm.sieht_ab is null or m.created_at >= cm.sieht_ab)
-  union all
-  select p, 'sammlung', i.collection_id, 7
-    from familie f join collection_items i on i.attachment_id = f.id,
-         lateral wer_sieht_sammlung(i.collection_id) as p
-   where i.deleted_at is null and sammlungseintrag_offen(i.id, p)
-  union all
-  select g.user_id, 'einzelrecht', null::uuid, 8
-    from familie f join collection_items i on i.attachment_id = f.id
-    join collection_grants g on g.item_id = i.id
-   where i.deleted_at is null and g.user_id is not null
-  union all
-  select m.user_id, 'einzelrecht', null::uuid, 8
-    from familie f join collection_items i on i.attachment_id = f.id
-    join collection_grants g on g.item_id = i.id
-    join conversation_members m on m.conversation_id = g.conversation_id
-   where i.deleted_at is null and g.conversation_id is not null
-  union all
-  select e.created_by, 'termin', e.id, 9
-    from event_attachments ea join calendar_events e on e.id = ea.event_id
-   where ea.attachment_id = $1 and e.created_by is not null
-  union all
-  select t.user_id, 'termin', e.id, 9
-    from event_attachments ea join calendar_events e on e.id = ea.event_id
-    join event_attendees t on t.event_id = e.id
-   where ea.attachment_id = $1
-  union all
-  select cm.user_id, 'kasse', b.conversation_id, 10
-    from kasse_buchungen b
-    join conversation_members cm on cm.conversation_id = b.conversation_id
-   where b.beleg_id = $1
-     and (cm.role <> 'member'
-          or exists (select 1 from kasse_kassenwarte k
-                      where k.conversation_id = b.conversation_id and k.user_id = cm.user_id)
-          or coalesce((select e.kassenbuch_fuer_mitglieder from kasse_einstellungen e
-                        where e.conversation_id = b.conversation_id), true))
-) as kreis
-order by person, rang
-"#,
-    )
+    let zeilen = sqlx::query_as::<_, (Uuid, String, Option<Uuid>)>(&format!(
+        "with kandidaten as ({KANDIDATEN}), anker as ({ANKER})
+         select k.p, g.art, g.bezug
+           from kandidaten k
+           cross join anker x
+           cross join lateral anhang_gruende(x.id, k.p) g
+          where k.p is not null
+          order by k.p, g.rang"
+    ))
     .bind(attachment_id)
     .fetch_all(pool)
     .await?;
@@ -441,4 +450,21 @@ order by person, rang
         alle_angemeldeten,
         leihen,
     })
+}
+
+/// Satz für jeden Versuch, eine Datei weiterzugeben, deren Besitzerin das
+/// gesperrt hat (derselbe steht in SQL, Migration 0090).
+pub const WEITERGABE_GESPERRT: &str =
+    "Die Person, der diese Datei gehört, hat das Weitergeben gesperrt.";
+
+/// Darf `wer` diese Datei NICHT an Dritte weitergeben (Migration 0090)?
+pub async fn weitergabe_verboten(pool: &PgPool, attachment_id: Uuid, wer: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "select coalesce((select datei_weitergabe_verboten(wurzel_id, besitzer_id, $2)
+                            from attachments where id = $1), false)",
+    )
+    .bind(attachment_id)
+    .bind(wer)
+    .fetch_one(pool)
+    .await?)
 }

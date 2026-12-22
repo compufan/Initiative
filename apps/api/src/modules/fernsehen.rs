@@ -1067,6 +1067,9 @@ async fn stuecke_sammeln(
         .fetch_all(&state.pool)
         .await?;
 
+        // Mit Schutzeintrag (Sperre, Ausschluss, Weitergabe-Kreis) gilt auch
+        // ein freigegebener Eintrag nicht ungeprüft (Migration 0090).
+        let geschuetzt = crate::services::attachments::geschuetzte(&state.pool, &ids).await?;
         // In der Reihenfolge der Sammlung, nicht in der der Datenbank.
         let mut raus = Vec::new();
         for zeile in zeilen {
@@ -1077,7 +1080,7 @@ async fn stuecke_sammeln(
                 continue;
             }
             // Nicht freigegebene Einträge gelten nicht für jeden in der Sammlung.
-            if !zeile.freigegeben
+            if (!zeile.freigegeben || geschuetzt.contains(&anhang.id))
                 && anhang.besitzer_id != Some(user_id)
                 && !crate::services::attachments::darf_anhang_sehen(&state.pool, anhang.id, user_id)
                     .await?

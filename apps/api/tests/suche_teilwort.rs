@@ -560,12 +560,15 @@ async fn nur_was_man_sieht() {
 
     // Wird daraus ein Verweis auf eine fremde Datei (die Bodo nicht sehen
     // darf), schwärzt der Verlauf den Namen – und die Suche verrät ihn nicht.
-    sqlx::query("update attachments set gewaehrt = false, besitzer_id = $2 where id = $1")
-        .bind(Uuid::parse_str(&bild).unwrap())
-        .bind(Uuid::parse_str(&dora_id).unwrap())
-        .execute(&probe.pool)
-        .await
-        .unwrap();
+    // `geteilt` ist die Herkunft, `gewaehrt` ihr Zwischenspeicher (Migration 0090).
+    sqlx::query(
+        "update attachments set geteilt = false, gewaehrt = false, besitzer_id = $2 where id = $1",
+    )
+    .bind(Uuid::parse_str(&bild).unwrap())
+    .bind(Uuid::parse_str(&dora_id).unwrap())
+    .execute(&probe.pool)
+    .await
+    .unwrap();
     let (verlauf_status, verlauf) = probe
         .call(
             "GET",

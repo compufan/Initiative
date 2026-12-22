@@ -8,7 +8,7 @@
 //! Wer was darf, entscheidet [`crate::services::permissions`]. Die Regeln
 //! stehen dort einmal und werden hier nur noch angewandt.
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
@@ -126,13 +126,17 @@ async fn list(
     .await?;
 
     // Die Zählung in einer Abfrage statt einer je Ordner.
+    // Gezählt wird, was die Person in der Sammlung sieht: ohne Dateien, die
+    // ihr die Besitzerin genommen hat (Sperre, Ausschluss – Migration 0090).
     let counts: Vec<(Uuid, i64)> = sqlx::query_as(
-        "select collection_id, count(*)
-           from collection_items
-          where collection_id = any($1) and deleted_at is null
-          group by collection_id",
+        "select i.collection_id, count(*)
+           from collection_items i join attachments a on a.id = i.attachment_id
+          where i.collection_id = any($1) and i.deleted_at is null
+            and not datei_verwehrt(a.wurzel_id, a.besitzer_id, $2)
+          group by i.collection_id",
     )
     .bind(&ids)
+    .bind(user.id())
     .fetch_all(&state.pool)
     .await?;
 
@@ -240,9 +244,12 @@ async fn by_id(
     let level = require_collection(&state.pool, id, user.id(), Level::View).await?;
     let mut row = load_collection(&state, id).await?;
     let mut count: i64 = sqlx::query_scalar(
-        "select count(*) from collection_items where collection_id = $1 and deleted_at is null",
+        "select count(*) from collection_items i join attachments a on a.id = i.attachment_id
+          where i.collection_id = $1 and i.deleted_at is null
+            and not datei_verwehrt(a.wurzel_id, a.besitzer_id, $2)",
     )
     .bind(id)
+    .bind(user.id())
     .fetch_one(&state.pool)
     .await?;
     if ist_fest(&row.art) {
@@ -478,14 +485,53 @@ select exists (select 1 from kette where id = $2)",
 
 /* ---------- Dateien in einer Sammlung ---------- */
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SeiteFrage {
+    /// `nextCursor` der vorigen Seite: dann nur noch weitere abgeleitete
+    /// Einträge (Chat-Sammlung, „Meine Uploads“).
+    nach: Option<String>,
+    anzahl: Option<i64>,
+}
+
 async fn items(
     State(state): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
+    Query(seite): Query<SeiteFrage>,
 ) -> AppResult<Json<ListResult<CollectionItemDto>>> {
     let level = require_collection(&state.pool, id, user.id(), Level::View).await?;
     let sammlung = load_collection(&state, id).await?;
     let name = sammlung.name.clone();
+    let anzahl = seite.anzahl.unwrap_or(inhalt::SEITE_VORGABE);
+    /*
+     * Weitere Seiten gibt es nur für das Abgeleitete. Echte Einträge kommen
+     * vollständig mit der ersten Seite – sie sind von Hand abgelegt und damit
+     * überschaubar; ein Zeiger über zwei verschieden sortierte Mengen wäre
+     * die teurere und fehleranfälligere Lösung.
+     */
+    if let Some(nach) = seite.nach.as_deref().filter(|z| !z.is_empty()) {
+        if !ist_fest(&sammlung.art) {
+            return Ok(Json(ListResult::paged(Vec::new(), None)));
+        }
+        let schon: Vec<Uuid> = sqlx::query_scalar(
+            "select attachment_id from collection_items where collection_id = $1 and deleted_at is null",
+        )
+        .bind(id)
+        .fetch_all(&state.pool)
+        .await?;
+        let (eintraege, weiter) = inhalt::abgeleitet_seite(
+            &state.pool,
+            &state.config,
+            &sammlung,
+            user.id(),
+            &schon,
+            Some(nach),
+            anzahl,
+        )
+        .await?;
+        return Ok(Json(ListResult::paged(eintraege, weiter)));
+    }
 
     let rows = sqlx::query_as::<_, CollectionItemRow>(
         "select * from collection_items
@@ -517,14 +563,31 @@ async fn items(
         let item_ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
         eigene_item_levels(&state.pool, &item_ids, user.id()).await?
     };
-    // Ein nicht freigegebener Eintrag gilt nicht für jeden in der Sammlung –
-    // wer ihn nicht sehen darf, bekommt ihn geschwärzt. Auch das in einer
-    // Abfrage für alle Kandidaten.
+    /*
+     * Was die Besitzerin der Person genommen hat (gesperrt, ausgeschlossen),
+     * steht hier gar nicht – auch nicht als Platzhalter (Migration 0090).
+     *
+     * Ein nicht freigegebener Eintrag gilt nicht für jeden in der Sammlung –
+     * wer ihn nicht sehen darf, bekommt ihn geschwärzt. Dasselbe für jede
+     * Datei mit Schutzeintrag: Ein eingefrorener Eintrag (Weitergabe
+     * gesperrt) gilt nur für die, die ihn damals sahen, auch wenn er
+     * freigegeben ist. Alles in je einer Abfrage für alle Kandidaten.
+     */
+    let fremde: Vec<Uuid> = attachments
+        .values()
+        .filter(|a| a.besitzer_id != Some(user.id()))
+        .map(|a| a.id)
+        .collect();
+    let verwehrt = crate::services::attachments::verwehrte(&state.pool, &fremde, user.id()).await?;
+    let geschuetzt = crate::services::attachments::geschuetzte(&state.pool, &fremde).await?;
     let kandidaten: Vec<Uuid> = rows
         .iter()
-        .filter(|item| !item.freigegeben)
-        .filter_map(|item| attachments.get(&item.attachment_id))
-        .filter(|a| a.besitzer_id != Some(user.id()))
+        .filter_map(|item| {
+            attachments
+                .get(&item.attachment_id)
+                .filter(|a| !item.freigegeben || geschuetzt.contains(&a.id))
+        })
+        .filter(|a| a.besitzer_id != Some(user.id()) && !verwehrt.contains(&a.id))
         .map(|a| a.id)
         .collect();
     let unsichtbar =
@@ -536,12 +599,15 @@ async fn items(
             // Der Anhang wurde geloescht, die Zeile haengt in der Luft.
             continue;
         };
+        if verwehrt.contains(&attachment.id) {
+            continue;
+        }
         let my_level = match eigene.get(&item.id) {
             Some(eigen) if eigen.rank() > level.rank() => *eigen,
             _ => level,
         };
         let mut dto = to_attachment_dto(attachment, &state.config);
-        if !item.freigegeben && unsichtbar.contains(&attachment.id) {
+        if unsichtbar.contains(&attachment.id) {
             crate::services::attachments::schwaerzen(&mut dto, Some(name.clone()));
         }
         items.push(CollectionItemDto {
@@ -562,12 +628,21 @@ async fn items(
         });
     }
     // Chat-Sammlung und „Meine Uploads“: dazu, was sich ableitet – ohne die
-    // Bilder, die schon als Eintrag kamen.
+    // Bilder, die schon als Eintrag kamen. Seitenweise, ohne feste Grenze.
     if ist_fest(&sammlung.art) {
         let schon: Vec<Uuid> = items.iter().map(|item| item.attachment.id).collect();
-        items.extend(
-            inhalt::abgeleitet(&state.pool, &state.config, &sammlung, user.id(), &schon).await?,
-        );
+        let (eintraege, weiter) = inhalt::abgeleitet_seite(
+            &state.pool,
+            &state.config,
+            &sammlung,
+            user.id(),
+            &schon,
+            None,
+            anzahl,
+        )
+        .await?;
+        items.extend(eintraege);
+        return Ok(Json(ListResult::paged(items, weiter)));
     }
     Ok(Json(ListResult::new(items)))
 }
@@ -784,6 +859,11 @@ async fn ablage_pruefen(
     let besitzer = zugriff::besitzer(&state.pool, attachment_id).await?;
     if besitzer == Some(user_id) {
         return Ok(true);
+    }
+    // Die Besitzerin hat das Weitergeben gesperrt (für alle oder diese
+    // Person): Ablegen ist Weitergeben (Migration 0090).
+    if zugriff::weitergabe_verboten(&state.pool, attachment_id, user_id).await? {
+        return Err(AppError::forbidden(zugriff::WEITERGABE_GESPERRT));
     }
     match zugriff::sammel_modus(&state.pool, besitzer).await? {
         SammelModus::NurIch => Err(AppError::forbidden(NUR_BESITZER_LEGT_AB)),

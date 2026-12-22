@@ -869,6 +869,9 @@ pub struct Verweise {
     pub verschlossen: HashMap<Uuid, std::collections::BTreeSet<Uuid>>,
     /// Für die Schwärzung: der Name einer Sammlung, in der das Bild liegt.
     pub sammlungen: HashMap<Uuid, String>,
+    /// Je Betrachter die Anhänge, deren Freigabe die Besitzerin
+    /// zurückgenommen hat („Freigabe zurückgezogen“ statt „fehlt“).
+    pub zurueck: HashMap<Uuid, std::collections::BTreeSet<Uuid>>,
 }
 
 /**
@@ -892,6 +895,7 @@ pub async fn verweise_je_betrachter(
         voll: nachricht.clone(),
         verschlossen: HashMap::new(),
         sammlungen: HashMap::new(),
+        zurueck: HashMap::new(),
     };
     let verweise: Vec<Uuid> = nachricht
         .attachments
@@ -922,13 +926,16 @@ pub async fn verweise_je_betrachter(
     }
     let paare =
         super::attachments::verschlossene_verweise(&state.pool, &verweise, betrachter).await?;
-    let betroffen: Vec<Uuid> = paare.iter().map(|(anhang, _)| *anhang).collect();
-    for (anhang, person) in paare {
+    let betroffen: Vec<Uuid> = paare.iter().map(|(anhang, _, _)| *anhang).collect();
+    for (anhang, person, zurueck) in paare {
         ergebnis
             .verschlossen
             .entry(person)
             .or_default()
             .insert(anhang);
+        if zurueck {
+            ergebnis.zurueck.entry(person).or_default().insert(anhang);
+        }
     }
     if !betroffen.is_empty() {
         ergebnis.sammlungen =
@@ -937,14 +944,18 @@ pub async fn verweise_je_betrachter(
     Ok(ergebnis)
 }
 
-/// Schwärzt in `nachricht` die Anhänge aus `zu` (siehe [`Verweise`]).
+/// Schwärzt in `nachricht` die Anhänge aus `zu` (siehe [`Verweise`]); die
+/// aus `zurueck` als „Freigabe zurückgezogen“.
 pub fn schwaerzen_wie(
     nachricht: &mut MessageDto,
     zu: &std::collections::BTreeSet<Uuid>,
+    zurueck: &std::collections::BTreeSet<Uuid>,
     sammlungen: &HashMap<Uuid, String>,
 ) {
     for anhang in &mut nachricht.attachments {
-        if zu.contains(&anhang.id) {
+        if zurueck.contains(&anhang.id) {
+            super::attachments::zurueckziehen(anhang);
+        } else if zu.contains(&anhang.id) {
             super::attachments::schwaerzen(anhang, sammlungen.get(&anhang.id).cloned());
         }
     }
@@ -1078,24 +1089,28 @@ async fn ausspielen(
         voll,
         verschlossen,
         sammlungen,
+        zurueck,
     } = verweise_je_betrachter(state, message, &empfaenger).await?;
     let kein_verschluss = std::collections::BTreeSet::new();
 
     // Zwei Merkmale und das Verschlossene: wenige Fassungen. Einmal laden,
     // dann kürzen – nicht je Empfänger neu hydrieren.
-    let mut gruppen: std::collections::HashMap<
-        (bool, bool, &std::collections::BTreeSet<Uuid>),
-        Vec<Uuid>,
-    > = std::collections::HashMap::new();
+    type Satz = std::collections::BTreeSet<Uuid>;
+    let mut gruppen: std::collections::HashMap<(bool, bool, &Satz, &Satz), Vec<Uuid>> =
+        std::collections::HashMap::new();
     for id in &empfaenger {
         let zitat = darf_zitat.as_ref().is_none_or(|kreis| kreis.contains(id));
         let termin = darf_termin.as_ref().is_none_or(|kreis| kreis.contains(id));
         let zu = verschlossen.get(id).unwrap_or(&kein_verschluss);
-        gruppen.entry((zitat, termin, zu)).or_default().push(*id);
+        let weg = zurueck.get(id).unwrap_or(&kein_verschluss);
+        gruppen
+            .entry((zitat, termin, zu, weg))
+            .or_default()
+            .push(*id);
     }
-    for ((zitat, termin, zu), ids) in gruppen {
+    for ((zitat, termin, zu, weg), ids) in gruppen {
         let mut gekuerzt = voll.clone();
-        schwaerzen_wie(&mut gekuerzt, zu, &sammlungen);
+        schwaerzen_wie(&mut gekuerzt, zu, weg, &sammlungen);
         if !zitat {
             gekuerzt.reply_to = None;
         }

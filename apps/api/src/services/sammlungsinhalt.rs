@@ -31,11 +31,13 @@ use crate::config::Config;
 use crate::db::{AttachmentRow, CollectionRow};
 use crate::dto::CollectionItemDto;
 use crate::error::{AppError, AppResult};
-use crate::services::anhaenge::SICHTBAR;
 use crate::services::attachments::{sammlungen_der_bilder, schwaerzen, to_attachment_dto};
 
-/// Mehr zeigt eine abgeleitete Sammlung nicht auf einmal (die neuesten).
-pub const ABGELEITET_MAX: i64 = 2000;
+/// So viele abgeleitete Einträge kommen je Seite, wenn niemand etwas sagt –
+/// und höchstens so viele. Weitere Seiten über den Zeiger (`nextCursor`):
+/// Eine Grenze für die ganze Sammlung gibt es nicht.
+pub const SEITE_VORGABE: i64 = 200;
+pub const SEITE_MAX: i64 = 500;
 
 pub const ART_NORMAL: &str = "normal";
 pub const ART_CHAT: &str = "chat";
@@ -118,11 +120,88 @@ struct Zeile {
     verschlossen: bool,
 }
 
-/// Was in der Chat-Sammlung bzw. in „Meine Uploads“ liegt – für `betrachter`.
-///
-/// EINE Abfrage für den Inhalt, dazu höchstens eine für die Namen der
-/// Platzhalter. `ausser`: Anhänge, die schon als echter Eintrag kommen – ihre
-/// Familie wird hier nicht noch einmal gezeigt.
+/**
+ * Was eine Person `{p}` von Nachricht `{m}` im Chat sieht – über ihre
+ * Mitgliedschaft `cm` (Verlaufsgrenze). Dieselbe Regel wie
+ * [`crate::services::anhaenge::SICHTBAR`], nur für einen frei wählbaren
+ * Namen der Nachricht: Die Auswahl „je Datei die beste Fassung“ fragt dieselbe
+ * Regel für eine zweite Nachricht.
+ */
+fn im_chat_sichtbar(m: &str, p: &str) -> String {
+    format!(
+        "{m}.deleted_at is null
+         and ({m}.expires_at is null or {m}.expires_at > now())
+         and ({m}.metadata ->> 'einmalAnsehen') is distinct from 'true'
+         and (cm.sieht_ab is null or {m}.created_at >= cm.sieht_ab)
+         and not exists (select 1 from message_hidden h
+                          where h.message_id = {m}.id and h.user_id = {p})"
+    )
+}
+
+/**
+ * Welche Fassung `{a}` überhaupt in die Chat-Sammlung von `{p}` kommt: fertig,
+ * kein Sticker, und – ausser für die Besitzerin – weder zurückgezogen noch
+ * gesperrt noch für diese Person ausgeschlossen (Migration 0090). Was die
+ * Besitzerin genommen hat, steht in der Sammlung nicht einmal als Platzhalter.
+ */
+fn chat_kandidat(a: &str, p: &str) -> String {
+    format!(
+        "{a}.status = 'ready' and {a}.kind <> 'sticker'
+         and ({a}.besitzer_id = {p}
+              or ({a}.zurueckgezogen_at is null
+                  and not datei_verwehrt({a}.wurzel_id, {a}.besitzer_id, {p})))"
+    )
+}
+
+/// „Meine Uploads“: Fassung `{a}` (mit ihrer Nachricht `{m}`, links
+/// verbunden) liegt noch irgendwo – in einer Nachricht, einer Sammlung, an
+/// einem Termin.
+fn eigene_platziert(a: &str, m: &str) -> String {
+    format!(
+        "{a}.status = 'ready' and {a}.kind <> 'sticker'
+         and ({m}.id is not null
+              or exists (select 1 from collection_items i
+                           join collections c on c.id = i.collection_id
+                          where i.attachment_id = {a}.id and i.deleted_at is null
+                            and c.deleted_at is null)
+              or exists (select 1 from event_attachments ea where ea.attachment_id = {a}.id))"
+    )
+}
+
+fn eigene_nachricht(a: &str, m: &str) -> String {
+    format!(
+        "left join messages {m}
+           on {m}.id = {a}.message_id and {m}.deleted_at is null
+          and ({m}.expires_at is null or {m}.expires_at > now())
+          and ({m}.metadata ->> 'einmalAnsehen') is distinct from 'true'"
+    )
+}
+
+/// Der Zeiger einer Seite: Zeitpunkt und Kennung des letzten Eintrags.
+fn zeiger_lesen(zeiger: Option<&str>) -> AppResult<(Option<DateTime<Utc>>, Option<Uuid>)> {
+    let Some(zeiger) = zeiger.filter(|z| !z.is_empty()) else {
+        return Ok((None, None));
+    };
+    let falsch = || AppError::bad_request("Ungültiger Zeiger");
+    let (zeit, id) = zeiger.split_once('_').ok_or_else(falsch)?;
+    let zeit = DateTime::parse_from_rfc3339(zeit)
+        .map_err(|_| falsch())?
+        .with_timezone(&Utc);
+    Ok((Some(zeit), Some(Uuid::parse_str(id).map_err(|_| falsch())?)))
+}
+
+fn zeiger_schreiben(zeile: &Zeile) -> String {
+    format!(
+        "{}_{}",
+        zeile
+            .seit
+            .to_rfc3339_opts(chrono::SecondsFormat::Micros, true),
+        zeile.anhang.id
+    )
+}
+
+/// Was in der Chat-Sammlung bzw. in „Meine Uploads“ liegt – für `betrachter`,
+/// die erste Seite (siehe [`abgeleitet_seite`]).
 pub async fn abgeleitet(
     pool: &PgPool,
     config: &Config,
@@ -130,33 +209,77 @@ pub async fn abgeleitet(
     betrachter: Uuid,
     ausser: &[Uuid],
 ) -> AppResult<Vec<CollectionItemDto>> {
-    let (zeilen, herkunft, stufe) = match sammlung.art.as_str() {
+    Ok(
+        abgeleitet_seite(pool, config, sammlung, betrachter, ausser, None, SEITE_MAX)
+            .await?
+            .0,
+    )
+}
+
+/**
+ * Eine Seite der Chat-Sammlung bzw. von „Meine Uploads“ – für `betrachter`,
+ * neueste zuerst, dazu der Zeiger auf die nächste Seite (oder `None`).
+ *
+ * Seitenweise über einen Zeiger (`seit`, Kennung) statt mit Versatz: Kommt
+ * oben etwas dazu, verrutscht nichts. Je Datei (Familie) EINE Fassung – die
+ * beste: die der Besitzerin vor einem Verweis, dann die neueste (im Chat)
+ * bzw. das Original, dann die älteste („Meine Uploads“). Die Auswahl steht als
+ * `not exists (bessere Fassung)` in der Abfrage selbst und nicht als
+ * `distinct on` über alles – sonst rechnete jede Seite die ganze Sammlung.
+ *
+ * EINE Abfrage für den Inhalt, dazu höchstens eine für die Namen der
+ * Platzhalter. `ausser`: Anhänge, die schon als echter Eintrag kommen – ihre
+ * Familie wird hier nicht noch einmal gezeigt.
+ */
+pub async fn abgeleitet_seite(
+    pool: &PgPool,
+    config: &Config,
+    sammlung: &CollectionRow,
+    betrachter: Uuid,
+    ausser: &[Uuid],
+    nach: Option<&str>,
+    anzahl: i64,
+) -> AppResult<(Vec<CollectionItemDto>, Option<String>)> {
+    let anzahl = anzahl.clamp(1, SEITE_MAX);
+    let (nach_zeit, nach_id) = zeiger_lesen(nach)?;
+    let (mut zeilen, herkunft, stufe) = match sammlung.art.as_str() {
         ART_CHAT => {
             let Some(chat) = sammlung.conversation_id else {
-                return Ok(Vec::new());
+                return Ok((Vec::new(), None));
             };
-            // `$1` Chat, `$2` Person: so erwartet es SICHTBAR.
+            let sicht_m = im_chat_sichtbar("m", "$2");
+            let sicht_n = im_chat_sichtbar("n", "$2");
+            let kandidat_a = chat_kandidat("a", "$2");
+            let kandidat_b = chat_kandidat("b", "$2");
             let zeilen = sqlx::query_as::<_, Zeile>(&format!(
-                "select * from (
-                   select distinct on (a.wurzel_id)
-                          a.*, m.id as nachricht_id, m.sender_id as von, m.created_at as seit,
-                          case when a.gewaehrt or a.besitzer_id = $2 then false
-                               else not darf_anhang_sehen(a.id, $2) end as verschlossen
-                     from messages m
-                     join attachments a on a.message_id = m.id
-                    where {SICHTBAR}
-                      and a.status = 'ready' and a.kind <> 'sticker'
-                      and a.wurzel_id not in (select f.wurzel_id from attachments f
-                                               where f.id = any($3) and f.wurzel_id is not null)
-                    order by a.wurzel_id, a.gewaehrt desc, m.created_at desc
-                 ) x
-                 order by seit desc, id desc
-                 limit $4"
+                "select a.*, m.id as nachricht_id, m.sender_id as von, m.created_at as seit,
+                        case when a.gewaehrt or a.besitzer_id = $2 then false
+                             else not darf_anhang_sehen(a.id, $2) end as verschlossen
+                   from conversation_members cm
+                   join messages m on m.conversation_id = cm.conversation_id
+                   join attachments a on a.message_id = m.id
+                  where cm.conversation_id = $1 and cm.user_id = $2
+                    and {sicht_m}
+                    and {kandidat_a}
+                    and a.wurzel_id not in (select f.wurzel_id from attachments f
+                                             where f.id = any($3) and f.wurzel_id is not null)
+                    and not exists (
+                      select 1 from attachments b join messages n on n.id = b.message_id
+                       where b.wurzel_id = a.wurzel_id and b.id <> a.id
+                         and n.conversation_id = $1
+                         and {sicht_n}
+                         and {kandidat_b}
+                         and (b.gewaehrt, n.created_at, b.id) > (a.gewaehrt, m.created_at, a.id))
+                    and ($4::timestamptz is null or (m.created_at, a.id) < ($4, $5))
+                  order by m.created_at desc, a.id desc
+                  limit $6"
             ))
             .bind(chat)
             .bind(betrachter)
             .bind(ausser)
-            .bind(ABGELEITET_MAX)
+            .bind(nach_zeit)
+            .bind(nach_id)
+            .bind(anzahl + 1)
             .fetch_all(pool)
             .await?;
             (zeilen, ART_CHAT, "view")
@@ -164,43 +287,50 @@ pub async fn abgeleitet(
         ART_EIGENE => {
             // Nur die Besitzerin selbst; jeder andere bekäme ohnehin nichts.
             if sammlung.created_by != Some(betrachter) {
-                return Ok(Vec::new());
+                return Ok((Vec::new(), None));
             }
-            let zeilen = sqlx::query_as::<_, Zeile>(
-                "select * from (
-                   select distinct on (a.wurzel_id)
-                          a.*, m.id as nachricht_id, a.uploader_id as von, a.created_at as seit,
-                          false as verschlossen
-                     from attachments a
-                     left join messages m
-                       on m.id = a.message_id and m.deleted_at is null
-                      and (m.expires_at is null or m.expires_at > now())
-                      and (m.metadata ->> 'einmalAnsehen') is distinct from 'true'
-                    where a.besitzer_id = $1
-                      and a.status = 'ready' and a.kind <> 'sticker'
-                      and a.wurzel_id not in (select f.wurzel_id from attachments f
-                                               where f.id = any($2) and f.wurzel_id is not null)
-                      and (
-                        m.id is not null
-                        or exists (select 1 from collection_items i
-                                     join collections c on c.id = i.collection_id
-                                    where i.attachment_id = a.id and i.deleted_at is null
-                                      and c.deleted_at is null)
-                        or exists (select 1 from event_attachments ea where ea.attachment_id = a.id)
-                      )
-                    order by a.wurzel_id, (a.quelle_id is null) desc, a.created_at asc
-                 ) x
-                 order by seit desc, id desc
-                 limit $3",
-            )
+            let nachricht_m = eigene_nachricht("a", "m");
+            let nachricht_n = eigene_nachricht("b", "n");
+            let platziert_a = eigene_platziert("a", "m");
+            let platziert_b = eigene_platziert("b", "n");
+            let zeilen = sqlx::query_as::<_, Zeile>(&format!(
+                "select a.*, m.id as nachricht_id, a.uploader_id as von, a.created_at as seit,
+                        false as verschlossen
+                   from attachments a
+                   {nachricht_m}
+                  where a.besitzer_id = $1
+                    and {platziert_a}
+                    and a.wurzel_id not in (select f.wurzel_id from attachments f
+                                             where f.id = any($2) and f.wurzel_id is not null)
+                    and not exists (
+                      select 1 from attachments b
+                      {nachricht_n}
+                       where b.wurzel_id = a.wurzel_id and b.id <> a.id
+                         and b.besitzer_id = $1
+                         and {platziert_b}
+                         and ((b.quelle_id is null and a.quelle_id is not null)
+                              or ((b.quelle_id is null) = (a.quelle_id is null)
+                                  and (b.created_at, b.id) < (a.created_at, a.id))))
+                    and ($3::timestamptz is null or (a.created_at, a.id) < ($3, $4))
+                  order by a.created_at desc, a.id desc
+                  limit $5"
+            ))
             .bind(betrachter)
             .bind(ausser)
-            .bind(ABGELEITET_MAX)
+            .bind(nach_zeit)
+            .bind(nach_id)
+            .bind(anzahl + 1)
             .fetch_all(pool)
             .await?;
             (zeilen, ART_EIGENE, "own")
         }
-        _ => return Ok(Vec::new()),
+        _ => return Ok((Vec::new(), None)),
+    };
+    let weiter = if zeilen.len() as i64 > anzahl {
+        zeilen.truncate(anzahl as usize);
+        zeilen.last().map(zeiger_schreiben)
+    } else {
+        None
     };
 
     let verschlossen: Vec<Uuid> = zeilen
@@ -210,7 +340,7 @@ pub async fn abgeleitet(
         .collect();
     let mut wo = sammlungen_der_bilder(pool, &verschlossen).await?;
 
-    Ok(zeilen
+    let eintraege = zeilen
         .into_iter()
         .map(|z| {
             let mut dto = to_attachment_dto(&z.anhang, config);
@@ -234,13 +364,20 @@ pub async fn abgeleitet(
                 updated_at: z.seit,
             }
         })
-        .collect())
+        .collect();
+    Ok((eintraege, weiter))
 }
 
-/// Wie viele Dateien in diesen festen Sammlungen liegen – EINE Abfrage je Art.
-///
-/// Für Chats grob (ohne „für mich gelöscht“ und ohne Unterschied zwischen Bild
-/// und Platzhalter): Es ist die Zahl neben dem Namen, keine Zugriffsfrage.
+/**
+ * Wie viele Dateien in diesen festen Sammlungen liegen – EINE Abfrage je Art,
+ * und GENAU so viele, wie die Sammlung für `betrachter` zeigt: je Datei
+ * einmal, ab der eigenen Verlaufsgrenze, ohne „für mich gelöscht“, ohne
+ * Zurückgezogenes, Gesperrtes und Dateien, von denen die Person ausgeschlossen
+ * ist – Platzhalter („Freigabe fehlt“) zählen mit, sie stehen ja da.
+ *
+ * Dieselben Bausteine wie [`abgeleitet_seite`]; dort wählt `not exists` je
+ * Datei eine Fassung, hier zählt `count(distinct wurzel_id)` dieselbe Menge.
+ */
 pub async fn zaehlen(
     pool: &PgPool,
     sammlungen: &[&CollectionRow],
@@ -253,7 +390,9 @@ pub async fn zaehlen(
         .filter_map(|s| s.conversation_id)
         .collect();
     if !chats.is_empty() {
-        let zeilen: Vec<(Uuid, i64)> = sqlx::query_as(
+        let sicht_m = im_chat_sichtbar("m", "$2");
+        let kandidat_a = chat_kandidat("a", "$2");
+        let zeilen: Vec<(Uuid, i64)> = sqlx::query_as(&format!(
             "select c.id, count(distinct a.wurzel_id)
                from collections c
                join conversation_members cm
@@ -261,13 +400,10 @@ pub async fn zaehlen(
                join messages m on m.conversation_id = c.conversation_id
                join attachments a on a.message_id = m.id
               where c.art = 'chat' and c.deleted_at is null and c.conversation_id = any($1)
-                and m.deleted_at is null
-                and (m.expires_at is null or m.expires_at > now())
-                and (m.metadata ->> 'einmalAnsehen') is distinct from 'true'
-                and (cm.sieht_ab is null or m.created_at >= cm.sieht_ab)
-                and a.status = 'ready' and a.kind <> 'sticker'
-              group by c.id",
-        )
+                and {sicht_m}
+                and {kandidat_a}
+              group by c.id"
+        ))
         .bind(&chats)
         .bind(betrachter)
         .fetch_all(pool)
@@ -278,23 +414,14 @@ pub async fn zaehlen(
         .iter()
         .find(|s| s.art == ART_EIGENE && s.created_by == Some(betrachter))
     {
-        let anzahl: i64 = sqlx::query_scalar(
+        let nachricht_m = eigene_nachricht("a", "m");
+        let platziert_a = eigene_platziert("a", "m");
+        let anzahl: i64 = sqlx::query_scalar(&format!(
             "select count(distinct a.wurzel_id)
                from attachments a
-               left join messages m
-                 on m.id = a.message_id and m.deleted_at is null
-                and (m.expires_at is null or m.expires_at > now())
-                and (m.metadata ->> 'einmalAnsehen') is distinct from 'true'
-              where a.besitzer_id = $1 and a.status = 'ready' and a.kind <> 'sticker'
-                and (
-                  m.id is not null
-                  or exists (select 1 from collection_items i
-                               join collections c on c.id = i.collection_id
-                              where i.attachment_id = a.id and i.deleted_at is null
-                                and c.deleted_at is null)
-                  or exists (select 1 from event_attachments ea where ea.attachment_id = a.id)
-                )",
-        )
+               {nachricht_m}
+              where a.besitzer_id = $1 and {platziert_a}"
+        ))
         .bind(betrachter)
         .fetch_one(pool)
         .await?;

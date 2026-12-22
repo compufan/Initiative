@@ -156,6 +156,28 @@ impl IntoResponse for AppError {
                 "Nicht gefunden".to_string(),
                 None,
             ),
+            /*
+             * Ein Riegel in der Datenbank (Migration 0090): Wer eine Datei
+             * nicht weitergeben darf, legt keine Fassung und keinen
+             * Sammlungseintrag an – gleich über welchen Weg. Der Satz kommt
+             * aus SQL und ist für Menschen geschrieben.
+             */
+            AppError::Database(fehler)
+                if fehler
+                    .as_database_error()
+                    .and_then(|db| db.code())
+                    .is_some_and(|code| code == "IW403") =>
+            {
+                (
+                    StatusCode::FORBIDDEN,
+                    "forbidden",
+                    fehler
+                        .as_database_error()
+                        .map(|db| db.message().to_string())
+                        .unwrap_or_default(),
+                    None,
+                )
+            }
             AppError::Config(message) => {
                 tracing::error!(error = %message, "configuration error");
                 (

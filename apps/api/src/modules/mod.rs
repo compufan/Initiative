@@ -16,6 +16,7 @@ pub mod bots;
 pub mod calendar;
 pub mod collections;
 pub mod conversations;
+pub mod dateischutz;
 pub mod datenschutz;
 pub mod dienstplaene;
 pub mod dokumente;
@@ -74,6 +75,7 @@ pub fn router() -> Router<AppState> {
         .merge(orte::router())
         .merge(uebersetzen::router())
         .merge(media::router())
+        .merge(dateischutz::router())
         .merge(stuecke::router())
         .merge(gifs::router())
         .merge(stickers::router())

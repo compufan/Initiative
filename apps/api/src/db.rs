@@ -168,6 +168,9 @@ pub struct AttachmentRow {
     /// anderen auf ein fremdes Bild (Migration 0066).
     #[sqlx(default)]
     pub gewaehrt: bool,
+    /// Die Freigabe dieser Fassung in ihrem Chat ist zurückgezogen (0090).
+    #[sqlx(default)]
+    pub zurueckgezogen_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, FromRow)]

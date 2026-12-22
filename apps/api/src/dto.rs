@@ -145,6 +145,16 @@ pub struct AttachmentDto {
     /// Für den Hinweis „nur für Mitglieder der Sammlung „X““.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sammlung_name: Option<String>,
+    /// Die Besitzerin hat die Freigabe zurückgenommen (in diesem Chat, durch
+    /// Sperre oder für diese Person – Migration 0090). Steht bei der
+    /// Besitzerin an einer zurückgezogenen Fassung, bei allen anderen an der
+    /// geschwärzten.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub zurueckgezogen: bool,
+    /// Wem die Datei gehört – damit die Besitzerin „Wo ist diese Datei?“
+    /// findet. Fehlt an geschwärzten Fassungen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub besitzer_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize)]

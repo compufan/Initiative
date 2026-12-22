@@ -28,6 +28,8 @@ pub fn to_attachment_dto(row: &AttachmentRow, config: &Config) -> AttachmentDto 
         verweis: !row.gewaehrt,
         freigabe_fehlt: false,
         sammlung_name: None,
+        zurueckgezogen: row.zurueckgezogen_at.is_some(),
+        besitzer_id: row.besitzer_id,
     }
 }
 
@@ -48,6 +50,18 @@ pub fn schwaerzen(dto: &mut AttachmentDto, sammlung: Option<String>) {
     dto.size = 0;
     dto.freigabe_fehlt = true;
     dto.sammlung_name = sammlung;
+    dto.besitzer_id = None;
+}
+
+/**
+ * Wie [`schwaerzen`], aber für eine Datei, deren Freigabe die Besitzerin
+ * zurückgenommen hat (Chat zurückgezogen, gesperrt, Person ausgeschlossen).
+ * Der Hinweis nennt dann keine Sammlung – es gibt keinen Weg, um den man
+ * bitten könnte.
+ */
+pub fn zurueckziehen(dto: &mut AttachmentDto) {
+    schwaerzen(dto, None);
+    dto.zurueckgezogen = true;
 }
 
 /// Name einer (nicht gelöschten) Sammlung, in der eine Fassung dieses Bildes liegt.
@@ -83,35 +97,88 @@ pub async fn sammlungen_der_bilder(
 /**
  * Welche Verweise sind welchen Betrachtern verschlossen? – in EINER Abfrage.
  *
- * Dieselbe Regel wie in [`load_by_message_ids`]: Nur ein Verweis
- * (`gewaehrt = false`) kann verschlossen sein, und sein Besitzer sieht ihn
- * immer; für alle anderen entscheidet `darf_anhang_sehen`. Früher stand das
- * als Schleife mit einer Abfrage je Anhang und Betrachter – in einer Gruppe
- * mit zweihundert Leuten zweihundert Runden zur Datenbank für ein Foto.
+ * Dieselbe Regel wie in [`load_by_message_ids`]: Nur eine Fassung, die ihren
+ * Chat nicht ungeprüft öffnet (`gewaehrt = false`: ein Verweis, eine
+ * zurückgezogene Fassung oder eine Datei mit Sicht-Schutz, Migration 0090),
+ * kann verschlossen sein, und ihr Besitzer sieht sie immer; für alle anderen
+ * entscheidet `darf_anhang_sehen`. Eine zurückgezogene Fassung ist allen
+ * anderen verschlossen – auch wer die Datei über eine Sammlung sehen darf,
+ * sieht in DIESEM Chat nur „Freigabe zurückgezogen“. Früher stand das als
+ * Schleife mit einer Abfrage je Anhang und Betrachter – in einer Gruppe mit
+ * zweihundert Leuten zweihundert Runden zur Datenbank für ein Foto.
  *
- * Zurück kommen die Paare `(anhang, betrachter)`, die NICHT sehen dürfen.
+ * Zurück kommen die Paare `(anhang, betrachter, zurückgezogen)`, die NICHT
+ * sehen dürfen; `zurückgezogen` heisst: die Besitzerin hat die Freigabe
+ * zurückgenommen (statt: sie fehlte von Anfang an).
  */
 pub async fn verschlossene_verweise(
     pool: &PgPool,
     attachment_ids: &[Uuid],
     betrachter: &[Uuid],
-) -> AppResult<Vec<(Uuid, Uuid)>> {
+) -> AppResult<Vec<(Uuid, Uuid, bool)>> {
     if attachment_ids.is_empty() || betrachter.is_empty() {
         return Ok(Vec::new());
     }
     Ok(sqlx::query_as(
-        "select a.id, p.id
+        "select a.id, p.id,
+                a.zurueckgezogen_at is not null
+                  or datei_verwehrt(a.wurzel_id, a.besitzer_id, p.id)
            from attachments a
           cross join unnest($2::uuid[]) as p(id)
           where a.id = any($1)
             and not a.gewaehrt
             and a.besitzer_id is distinct from p.id
-            and not darf_anhang_sehen(a.id, p.id)",
+            and (a.zurueckgezogen_at is not null or not darf_anhang_sehen(a.id, p.id))",
     )
     .bind(attachment_ids)
     .bind(betrachter)
     .fetch_all(pool)
     .await?)
+}
+
+/// Welche dieser Anhänge sind `viewer_id` von der Besitzerin genommen –
+/// gesperrt, die Person ausgeschlossen oder (als Fassung) zurückgezogen? Die
+/// kommen in Sammlungen und Listen gar nicht erst vor. EINE Abfrage.
+pub async fn verwehrte(
+    pool: &PgPool,
+    attachment_ids: &[Uuid],
+    viewer_id: Uuid,
+) -> AppResult<std::collections::HashSet<Uuid>> {
+    if attachment_ids.is_empty() {
+        return Ok(Default::default());
+    }
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "select a.id from attachments a
+          where a.id = any($1)
+            and a.besitzer_id is distinct from $2
+            and (a.zurueckgezogen_at is not null
+                 or datei_verwehrt(a.wurzel_id, a.besitzer_id, $2))",
+    )
+    .bind(attachment_ids)
+    .bind(viewer_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(ids.into_iter().collect())
+}
+
+/// Welche dieser Anhänge gehören zu einer Datei mit Schutzeintrag (Sperre,
+/// Ausschluss, Weitergabe-Beschränkung)? Für die gilt keine Abkürzung über
+/// `freigegeben` – sie werden je Betrachter geprüft. EINE Abfrage.
+pub async fn geschuetzte(
+    pool: &PgPool,
+    attachment_ids: &[Uuid],
+) -> AppResult<std::collections::HashSet<Uuid>> {
+    if attachment_ids.is_empty() {
+        return Ok(Default::default());
+    }
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "select a.id from attachments a join datei_schutz s on s.wurzel_id = a.wurzel_id
+          where a.id = any($1)",
+    )
+    .bind(attachment_ids)
+    .fetch_all(pool)
+    .await?;
+    Ok(ids.into_iter().collect())
 }
 
 /// Welche dieser Anhänge darf `viewer_id` NICHT sehen? Eine Abfrage für alle,
@@ -159,12 +226,14 @@ pub async fn load_by_message_ids(
         .filter(|row| !row.gewaehrt && row.besitzer_id != Some(viewer_id))
         .map(|row| row.id)
         .collect();
+    let paare = verschlossene_verweise(pool, &kandidaten, &[viewer_id]).await?;
     let verschlossen: std::collections::HashSet<Uuid> =
-        verschlossene_verweise(pool, &kandidaten, &[viewer_id])
-            .await?
-            .into_iter()
-            .map(|(anhang, _)| anhang)
-            .collect();
+        paare.iter().map(|(anhang, _, _)| *anhang).collect();
+    let zurueck: std::collections::HashSet<Uuid> = paare
+        .iter()
+        .filter(|(_, _, zurueck)| *zurueck)
+        .map(|(anhang, _, _)| *anhang)
+        .collect();
     let namen = if verschlossen.is_empty() {
         HashMap::new()
     } else {
@@ -174,7 +243,9 @@ pub async fn load_by_message_ids(
     for row in rows {
         if let Some(message_id) = row.message_id {
             let mut dto = to_attachment_dto(&row, config);
-            if verschlossen.contains(&row.id) {
+            if zurueck.contains(&row.id) {
+                zurueckziehen(&mut dto);
+            } else if verschlossen.contains(&row.id) {
                 schwaerzen(&mut dto, namen.get(&row.id).cloned());
             }
             grouped.entry(message_id).or_default().push(dto);
