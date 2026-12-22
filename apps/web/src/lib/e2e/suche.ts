@@ -8,15 +8,24 @@
  * Gleichheit prüfen.
  *
  * Beim Suchen rechnet das Gerät für jeden Begriff der Anfrage dieselben
- * HMAC – für jede Epoche jedes verschlüsselten Chats, dessen Schlüssel es
- * hat – und schickt sie mit (`blind`). Der Server wertet sie mit denselben
- * Zugriffsregeln und Punkten (ganzes Wort 3, Wortanfang 2, Wortteil 1) aus
- * wie den Klartext und liefert EINE gemeinsame Trefferliste.
+ * HMAC – für jede Epoche jedes verschlüsselten Chats und jeder
+ * verschlüsselten Sammlung (Dateinamen), deren Schlüssel es hat. Der Server
+ * wertet sie mit denselben Zugriffsregeln und Punkten (ganzes Wort 3,
+ * Wortanfang 2, Wortteil 1) aus wie den Klartext.
+ *
+ * Getrennt vom Klartext: Die blinde Anfrage trägt NIE den Suchbegriff –
+ * sonst lernte der Server über die Zeit, welcher HMAC zu welchem Wort
+ * gehört. Sie ist mit zufälligen Lockvögeln auf ein Vielfaches von 16 Sätzen
+ * aufgefüllt (der Server sieht weder, wie viele Schlüssel das Gerät hat,
+ * noch welche Sätze echt sind). Die Klartext-Suche ist eine eigene Anfrage
+ * und lässt sich abschalten (`sucheEinstellung.ts`); gemischt wird auf dem
+ * Gerät (`sucheGetrennt.ts`).
  */
 import { suchAnfrage, suchToken, SUCHE_MAX_PRAEFIX } from '@initiative/shared';
-import { e2eApi, type EigenerChatSchluessel } from './api.js';
+import { e2eApi, type EigenerChatSchluessel, type EigenerSammlungSchluessel } from './api.js';
 import { schluesselAusPaeckchen } from './chats.js';
-import { blindToken, blindTokens, type Epochenschluessel } from './krypto.js';
+import { blindToken, blindTokens, hex, zufall, type Epochenschluessel } from './krypto.js';
+import { schluesselAusPaeckchen as sammlungsSchluessel } from './sammlungen.js';
 
 /** Höchstens so viele Token je Nachricht (sehr lange Texte: der Anfang). */
 const TOKEN_MAX = 4000;
@@ -84,4 +93,85 @@ export async function blindeSaetze(q: string, conversationId?: string): Promise<
     (s): s is Epochenschluessel => s != null,
   );
   return (await blindeAnfrage(q, offen)).saetze;
+}
+
+/** So viele Sätze je Block – die blinde Anfrage wird darauf aufgefüllt. */
+export const BLIND_BLOCK = 16;
+
+/**
+ * Mit Lockvögeln auffüllen und mischen: zufällige HMAC (treffen nie), die
+ * Pflichtlisten so lang wie die echten. Rein bis auf den Zufall (`zufallHex`).
+ */
+export function auffuellen(
+  saetze: BlinderSatz[],
+  begriffe: number,
+  zufallHex: () => string = () => hex(zufall(16)),
+  zufallZahl: (n: number) => number = (n) => Math.floor(Math.random() * n),
+): BlinderSatz[] {
+  const laengen = saetze.map((s) => s.f.length);
+  const liste = [...saetze];
+  while (liste.length === 0 || liste.length % BLIND_BLOCK !== 0) {
+    const laenge = laengen.length > 0 ? laengen[zufallZahl(laengen.length)]! : 1 + zufallZahl(6);
+    liste.push({
+      b: zufallZahl(Math.max(1, begriffe)),
+      w: zufallHex(),
+      p: zufallHex(),
+      f: Array.from({ length: laenge }, () => zufallHex()),
+    });
+  }
+  // Fisher-Yates: Die echten Sätze stehen nicht vorn.
+  for (let i = liste.length - 1; i > 0; i -= 1) {
+    const j = zufallZahl(i + 1);
+    [liste[i], liste[j]] = [liste[j]!, liste[i]!];
+  }
+  return liste;
+}
+
+/** Die blinde Anfrage, wie sie zum Server geht – ohne Suchbegriff. */
+export interface BlindeAnfrage {
+  begriffe: number;
+  laengster: number;
+  blind: BlinderSatz[];
+}
+
+let sammlungsListe: { am: number; daten: Promise<EigenerSammlungSchluessel[]> } | null = null;
+
+function eigeneSammlungsSchluessel(): Promise<EigenerSammlungSchluessel[]> {
+  if (!sammlungsListe || Date.now() - sammlungsListe.am > 60_000) {
+    const daten = e2eApi.alleSammlungSchluessel().catch(() => [] as EigenerSammlungSchluessel[]);
+    sammlungsListe = { am: Date.now(), daten };
+  }
+  return sammlungsListe.daten;
+}
+
+/**
+ * Die blinde Anfrage für eine Suche: über alle Schlüssel verschlüsselter
+ * Chats (oder nur des einen) und verschlüsselter Sammlungen. `null`: keine
+ * Schlüssel oder kein Begriff – dann gibt es keine blinde Anfrage.
+ */
+export async function blindeAnfrageFuer(
+  q: string,
+  meineId: string | null,
+  conversationId?: string,
+): Promise<BlindeAnfrage | null> {
+  const anfrage = suchAnfrage(q);
+  if (anfrage.length === 0) return null;
+  const chats = (await eigeneSchluessel()).filter(
+    (p) => !conversationId || p.conversationId === conversationId,
+  );
+  const offen: Epochenschluessel[] = (
+    await Promise.all(chats.map((p) => schluesselAusPaeckchen(p)))
+  ).filter((s): s is Epochenschluessel => s != null);
+  if (meineId) {
+    const sammlungen = await eigeneSammlungsSchluessel();
+    const geoeffnet = await Promise.all(sammlungen.map((p) => sammlungsSchluessel(p, meineId)));
+    for (const s of geoeffnet) if (s) offen.push(s);
+  }
+  if (offen.length === 0) return null;
+  const { saetze, begriffe } = await blindeAnfrage(q, offen);
+  let laengster = 0;
+  anfrage.forEach((b, i) => {
+    if (Array.from(b.wort).length > Array.from(anfrage[laengster]!.wort).length) laengster = i;
+  });
+  return { begriffe, laengster, blind: auffuellen(saetze, begriffe) };
 }

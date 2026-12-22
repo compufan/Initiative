@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SammlungVerschluesselung } from './SammlungVerschluesselung.js';
 import { LIMITS, MEMBER_LEVELS, type CollectionDto, type MemberLevel } from '@initiative/shared';
 import { Sheet } from '../../components/Sheet.js';
 import { api } from '../../lib/api.js';
@@ -152,6 +153,8 @@ export function CollectionSheet({
             )}
           </fieldset>
         )}
+
+        {collection && <SammlungVerschluesselung collection={collection} />}
 
         {!chat && !bearbeiten && (
           <p className="fil-hint">

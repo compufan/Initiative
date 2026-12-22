@@ -305,7 +305,16 @@ async function e2eMedienAusliefern(request: Request, url: URL): Promise<Response
     () => {},
   );
   if (!geheim.ok) return geheim;
-  const klar = await e2eMedienOeffnen(id, await geheim.blob(), typ).catch(() => null);
+  let klar = await e2eMedienOeffnen(id, await geheim.blob(), typ).catch(() => null);
+  if (!klar) {
+    // Erst nachträglich verschlüsselt (Stufe 3): Unter derselben Adresse kann
+    // im Cache noch der Klartext von vorher liegen. Weg damit, neu laden.
+    await (await caches.open(MEDIA_CACHE)).delete(quelle.href, { ignoreVary: true });
+    const frisch = await fetch(quelle.href, { credentials: 'include', cache: 'reload' }).catch(
+      () => null,
+    );
+    if (frisch?.ok) klar = await e2eMedienOeffnen(id, await frisch.blob(), typ).catch(() => null);
+  }
   if (!klar) return new Response('Schlüssel fehlt', { status: 403 });
   return new Response(klar, {
     headers: { 'content-type': typ, 'content-length': String(klar.size) },

@@ -54,6 +54,7 @@ import type { OrtTreffer } from './ortSuche.js';
 import type { StueckStand } from './stueckUpload.js';
 import type { Katalog } from './uebersetzen/pakete.js';
 import { e2eHaken } from './e2eHaken.js';
+import { getrenntSuchen, type SuchSeite } from './e2e/sucheGetrennt.js';
 import {
   API_PREFIX,
   pressenLaeufeSeiteSchema,
@@ -788,19 +789,43 @@ export const api = {
         bis?: string;
       } = {},
     ) =>
-      (async () => {
-        // Verschlüsselte Chats: die Begriffe zusätzlich blind (lib/e2e/suche.ts).
-        const blind = e2eHaken.suche ? await e2eHaken.suche(q, conversationId) : [];
-        return blind.length > 0
-          ? post<ListResult<MessageDto>>('/search/messages', {
-              q,
-              conversationId,
-              ...filter,
-              blind,
-            })
-          : get<ListResult<MessageDto>>('/search/messages', {
+      (async (): Promise<ListResult<MessageDto>> => {
+        // Klartext und blind als ZWEI Anfragen – nie Begriff und HMAC
+        // zusammen (lib/e2e/suche.ts, lib/e2e/sucheGetrennt.ts).
+        const blind = e2eHaken.suche ? await e2eHaken.suche(q, conversationId) : null;
+        const mitBegriff = q.trim().length > 0;
+        const klarErlaubt = !mitBegriff || (e2eHaken.klarSucheErlaubt?.() ?? true);
+        const { cursor, before, ...rest } = filter;
+        if (!blind) {
+          if (!klarErlaubt) return { items: [], nextCursor: null };
+          // Nur Klartext: wie gehabt, der Cursor des Servers direkt.
+          if (!cursor?.startsWith('g1~')) {
+            return get<ListResult<MessageDto>>('/search/messages', {
               query: { q, conversationId, ...filter },
             });
+          }
+        }
+        return getrenntSuchen({
+          cursor,
+          limit: filter.limit ?? 30,
+          sortierung: filter.sortierung ?? (mitBegriff ? 'relevanz' : 'neu'),
+          klar: klarErlaubt
+            ? (c) =>
+                get<SuchSeite>('/search/messages', {
+                  query: { q, conversationId, ...rest, ...(c ? { cursor: c } : { before }) },
+                })
+            : null,
+          blind: blind
+            ? (c) =>
+                post<SuchSeite>('/search/messages', {
+                  conversationId,
+                  ...rest,
+                  ...(c ? { cursor: c } : {}),
+                  ...blind,
+                })
+            : null,
+          pause: () => new Promise((fertig) => setTimeout(fertig, 40 + Math.random() * 260)),
+        });
       })(),
     /** Springen zum Datum: die ersten Nachrichten ab diesem Zeitpunkt. */
     ab: (conversationId: string, ab: string, limit = 1) =>
@@ -935,8 +960,16 @@ export const api = {
      * Es entsteht eine neue Nachricht, aber kein zweites Byte: Die
      * weitergegebene Fassung zeigt auf dieselbe Datei.
      */
-    teilen: (ids: string[], conversationId: string, body?: string) =>
-      post<MessageDto>('/media/teilen', { ids, conversationId, body }),
+    teilen: async (ids: string[], conversationId: string, body?: string) => {
+      // Verschlüsselter Chat: erst verschlüsseln (lib/e2e/dateiTausch.ts).
+      const verschluesselt = e2eHaken.teilen
+        ? await e2eHaken.teilen(ids, conversationId, body)
+        : null;
+      return (
+        (verschluesselt as MessageDto | null) ??
+        post<MessageDto>('/media/teilen', { ids, conversationId, body })
+      );
+    },
   },
   /**
    * Der Fernseher als zweiter Bildschirm.

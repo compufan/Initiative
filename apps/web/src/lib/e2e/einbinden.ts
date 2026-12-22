@@ -34,8 +34,17 @@ import {
   istVerschluesselterAnhang,
   type E2eDatei,
 } from './dateien.js';
+import { offeneAntwortenSchicken } from './abwesenheit.js';
+import {
+  dateiSichern,
+  hintergrundDurchgang,
+  kennungSetzen,
+  SCHLUESSEL_FEHLT_TEXT,
+  schluesselHolen,
+} from './dateiTausch.js';
 import { kontoschluessel } from './konto.js';
-import { blindeSaetze, suchindexFuer } from './suche.js';
+import { blindeAnfrageFuer, suchindexFuer } from './suche.js';
+import { klarSucheErlaubt } from './sucheEinstellung.js';
 
 /** Was ein Gerät ohne Schlüssel statt des Textes zeigt. */
 export const GESPERRT_TEXT = '🔒 Verschlüsselte Nachricht – auf diesem Gerät fehlt der Schlüssel';
@@ -128,12 +137,28 @@ export async function nachbearbeiten<T>(daten: T): Promise<T> {
   sammeln(daten, 0, liste, anhaenge);
   if (liste.length === 0 && anhaenge.length === 0) return daten;
   await Promise.all(liste.map((n) => eineEntschluesseln(n).catch(() => undefined)));
-  // Verschlüsselte Dateien außerhalb einer Nachricht (Sammlungen, Medien).
-  await Promise.all(
-    anhaenge
-      .filter((a) => istVerschluesselterAnhang(a))
-      .map((a) => anhangAusAblage(a).catch(() => false)),
-  );
+  // Verschlüsselte Dateien außerhalb einer Nachricht (Sammlungen, Medien,
+  // Klartext-Chats): erst die Ablage des Geräts, dann die Päckchen vom Server.
+  const offen = anhaenge.filter((a) => istVerschluesselterAnhang(a));
+  const ohne = (
+    await Promise.all(
+      offen.map(async (a) => ((await anhangAusAblage(a).catch(() => false)) ? null : a)),
+    )
+  ).filter((a): a is AttachmentDto => a != null && istVerschluesselterAnhang(a));
+  if (ohne.length > 0) {
+    const gefunden = await schluesselHolen(ohne.map((a) => a.id)).catch(
+      () => new Map<string, E2eDatei>(),
+    );
+    for (const a of ohne) {
+      const datei = gefunden.get(a.id);
+      if (datei) await anhangOeffnen(a, { ...datei, id: a.id }).catch(() => undefined);
+      else {
+        // Noch kein Päckchen für mich – ein Gerät mit dem Schlüssel reicht es nach.
+        a.fileName = SCHLUESSEL_FEHLT_TEXT;
+        (a as AttachmentDto & { e2eSchluesselFehlt?: boolean }).e2eSchluesselFehlt = true;
+      }
+    }
+  }
   for (const n of liste) {
     // Antwort-Zitat: Der Server kennt den Text nicht, das Gerät vielleicht.
     if (n.replyTo && n.replyTo.body == null && klartexte.has(n.replyTo.id)) {
@@ -251,6 +276,60 @@ async function bearbeiten<T>(
   throw new Error('Bearbeiten fehlgeschlagen');
 }
 
+/**
+ * Dateien in einen verschlüsselten Chat weitergeben (aus Sammlungen, „Meine
+ * Uploads“ …): jede Datei zuerst verschlüsseln (Objekt tauschen, falls noch
+ * Klartext), dann Text und Dateischlüssel in den Geheimtext. `null`: Der
+ * Chat ist nicht verschlüsselt – dann der gewöhnliche Weg.
+ */
+async function teilen(
+  ids: string[],
+  conversationId: string,
+  body: string | undefined,
+): Promise<unknown | null> {
+  let frisch = false;
+  const dateien: E2eDatei[] = [];
+  for (let versuch = 0; versuch < 3; versuch += 1) {
+    const bereit = await fuerSenden(conversationId, frisch);
+    if (!bereit) return null;
+    if (dateien.length === 0) {
+      for (const id of ids) {
+        const datei = await dateiSichern(id);
+        dateien.push({ ...datei, id: crypto.randomUUID() });
+      }
+    }
+    const text = body?.trim() ? body.trim() : null;
+    const e2e = await verschluesseln(conversationId, meineId(), bereit, {
+      body: text,
+      meta: { e2eDateien: dateien },
+    });
+    try {
+      return await request('POST', '/media/teilen', {
+        body: {
+          ids,
+          conversationId,
+          metadata: { e2e },
+          kopieIds: dateien.map((d) => d.id),
+          suchindex: text ? await suchindexFuer(bereit.schluessel, text) : [],
+        },
+      });
+    } catch (fehler) {
+      if (code(fehler) !== 'e2e_epoche') throw fehler;
+      await standLaden(conversationId);
+      frisch = true;
+    }
+  }
+  throw new Error('Weitergeben fehlgeschlagen – der Chat-Schlüssel hat sich mehrmals geändert');
+}
+
+/** Was ein Gerät im Hintergrund für andere erledigt (Dateien, Päckchen, Abwesenheit). */
+function hintergrund(): void {
+  const ich = useSession.getState().user?.id;
+  if (!ich || (typeof document !== 'undefined' && document.hidden)) return;
+  void hintergrundDurchgang().catch(() => undefined);
+  void offeneAntwortenSchicken(ich).catch(() => undefined);
+}
+
 let eingebunden = false;
 
 export function einbinden(): void {
@@ -261,8 +340,18 @@ export function einbinden(): void {
   e2eHaken.ereignis = nachbearbeiten;
   e2eHaken.senden = senden;
   e2eHaken.bearbeiten = bearbeiten;
-  e2eHaken.suche = (q, conversationId) => blindeSaetze(q, conversationId).catch(() => []);
+  e2eHaken.suche = (q, conversationId) =>
+    blindeAnfrageFuer(q, useSession.getState().user?.id ?? null, conversationId).catch(() => null);
+  e2eHaken.klarSucheErlaubt = klarSucheErlaubt;
+  e2eHaken.teilen = teilen;
   kennungQuelle(() => useSession.getState().user?.id ?? null);
+  kennungSetzen(() => useSession.getState().user?.id ?? null);
+  if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test') {
+    setTimeout(hintergrund, 3000);
+    setInterval(hintergrund, 60_000);
+    window.addEventListener('online', hintergrund);
+    document.addEventListener('visibilitychange', hintergrund);
+  }
 }
 
 einbinden();

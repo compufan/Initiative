@@ -17,8 +17,22 @@ export interface E2eHaken {
     body: Record<string, unknown>,
     weiter: (body: Record<string, unknown>) => Promise<T>,
   ) => Promise<T>;
-  /** Blinde Sätze für die Suche in verschlüsselten Chats (leer: keine). */
-  suche?: (q: string, conversationId?: string) => Promise<unknown[]>;
+  /**
+   * Die blinde Anfrage für die Suche in verschlüsselten Chats und Sammlungen
+   * – OHNE Suchbegriff, aufgefüllt (`null`: keine Schlüssel, kein Begriff).
+   */
+  suche?: (
+    q: string,
+    conversationId?: string,
+  ) => Promise<{ begriffe: number; laengster: number; blind: unknown[] } | null>;
+  /** „Suche in unverschlüsselten Inhalten auf dem Server“ (Vorgabe: an). */
+  klarSucheErlaubt?: () => boolean;
+  /** Dateien in einen verschlüsselten Chat weitergeben (sonst `null`: normal). */
+  teilen?: (
+    ids: string[],
+    conversationId: string,
+    body: string | undefined,
+  ) => Promise<unknown | null>;
   bearbeiten?: <T>(
     messageId: string,
     body: string,

@@ -15,6 +15,7 @@ import { toast } from '../../state/ui.js';
 import { conversationTitle } from '../messenger/helpers.js';
 import { FernsehSheet } from '../fernseher/FernsehSheet.js';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
+import { DateiVerschluesseln } from '../files/DateiVerschluesseln.js';
 
 interface DateiAktionenProps {
   open: boolean;
@@ -291,6 +292,11 @@ export function DateiAktionen({
               </div>
             )}
           </section>
+
+          {/* --- Ende-zu-Ende (eine Datei) --- */}
+          {anzahl === 1 && anhaenge[0] && (
+            <DateiVerschluesseln anhang={anhaenge[0]} onFertig={onGeaendert} />
+          )}
 
           {/* --- Löschen --- */}
           {loeschen && (

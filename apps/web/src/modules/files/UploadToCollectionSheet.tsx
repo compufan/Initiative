@@ -83,7 +83,7 @@ export function UploadToCollectionSheet({ open, onClose, collectionId }: Props) 
         const bild = kind === 'image' ? await prepareImage(datei) : null;
         const video = kind === 'video' ? await videoPreview(datei) : null;
 
-        const attachment = await uploadBlob({
+        const vorbereitet = {
           kind,
           mime: bild?.mime ?? mimeForFile(datei),
           fileName: datei.name,
@@ -92,12 +92,18 @@ export function UploadToCollectionSheet({ open, onClose, collectionId }: Props) 
           height: bild?.height ?? video?.height,
           durationMs: video?.durationMs,
           previewDataUrl: bild?.previewDataUrl ?? video?.previewDataUrl,
-        });
-
-        await api.collections.addItem(collectionId, {
-          attachmentId: attachment.id,
-          title: datei.name,
-        });
+        };
+        // Verschlüsselte Sammlung: auf dem Gerät verschlüsseln, der Klartext
+        // verlässt es nie (lib/e2e/dateiTausch.ts).
+        const { inSammlungHochladen } = await import('../../lib/e2e/dateiTausch.js');
+        const geheim = await inSammlungHochladen(collectionId, vorbereitet, datei.name);
+        if (!geheim) {
+          const attachment = await uploadBlob(vorbereitet);
+          await api.collections.addItem(collectionId, {
+            attachmentId: attachment.id,
+            title: datei.name,
+          });
+        }
         geschafft += 1;
         setPosten((liste) =>
           liste.map((eintrag, i) => (i === index ? { ...eintrag, zustand: 'fertig' } : eintrag)),

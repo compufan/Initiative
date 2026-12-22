@@ -138,19 +138,29 @@ export async function anhangOeffnen(anhang: AttachmentDto, datei: E2eDatei): Pro
   anhang.durationMs = datei.durationMs ?? null;
   anhang.waveform = datei.waveform ?? null;
   anhang.previewDataUrl = datei.previewDataUrl ?? null;
-  const ohneSw = typeof navigator !== 'undefined' && !navigator.serviceWorker?.controller;
+  (anhang as AttachmentDto & { e2eVerschluesselt?: boolean }).e2eVerschluesselt = true;
+  // Ohne Service Worker – oder die API liegt auf einem anderen Ursprung (dort
+  // greift er nicht, siehe sw.ts `isMediaRequest`): auf der Seite entschlüsseln.
+  const fremd =
+    typeof location !== 'undefined' && new URL(quelle, location.origin).origin !== location.origin;
+  const ohneSw =
+    fremd || (typeof navigator !== 'undefined' && !navigator.serviceWorker?.controller);
   if (ohneSw && datei.kind === 'image' && datei.size < 20 * 1024 * 1024) {
-    try {
-      const antwort = await fetch(quelle, { credentials: 'include' });
-      const klar = await dateiEntschluesseln(
-        await dateischluessel(unb64(datei.k)),
-        await antwort.blob(),
-        datei.mime,
-      );
-      anhang.url = URL.createObjectURL(klar);
-      return;
-    } catch {
-      /* dann über den Service Worker */
+    // Zweiter Versuch am Cache vorbei: Wurde die Datei erst nachträglich
+    // verschlüsselt, kann unter derselben Adresse noch der Klartext liegen.
+    for (const cache of ['default', 'reload'] as const) {
+      try {
+        const antwort = await fetch(quelle, { credentials: 'include', cache });
+        const klar = await dateiEntschluesseln(
+          await dateischluessel(unb64(datei.k)),
+          await antwort.blob(),
+          datei.mime,
+        );
+        anhang.url = URL.createObjectURL(klar);
+        return;
+      } catch {
+        /* noch einmal, dann über den Service Worker */
+      }
     }
   }
   anhang.url = e2eAdresse(datei, quelle);

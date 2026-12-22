@@ -88,6 +88,14 @@ export function SammlungAblegenSheet({
           ...(messageId ? { messageId } : {}),
         });
       }
+      // Verschlüsselte Sammlung: Klartext-Dateien gleich verschlüsseln,
+      // schon verschlüsselte bekommen ihr Päckchen für diese Sammlung.
+      await import('../../lib/e2e/dateiTausch.js')
+        .then(async (m) => {
+          await m.hintergrundDurchgang();
+          await m.sammlungPflegen(collectionId);
+        })
+        .catch(() => undefined);
       // Der Inhalt dieses Ordners ist jetzt veraltet.
       await useFiles.getState().loadItems(collectionId, true);
       setErledigt((liste) => [...liste, collectionId]);

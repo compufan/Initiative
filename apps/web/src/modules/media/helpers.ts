@@ -63,6 +63,11 @@ export function miniaturSrc(attachment: AttachmentDto, kante: number): string {
    * Vorbeigehen ansieht, ist das der richtige Tausch; wer genau hinsehen
    * will, tippt darauf und bekommt das Original.
    */
+  // Verschlüsselt: Der Server hat nur Geheimtext, also keine Miniatur – das
+  // Gerät entschlüsselt das Original (Service Worker, `/e2e-medien/…`).
+  if (attachment.url.startsWith('/e2e-medien/') || attachment.url.startsWith('blob:')) {
+    return attachment.url;
+  }
   const dichte = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
   return `${mediaSrc(attachment)}/miniatur?kante=${Math.round(kante * dichte)}`;
 }

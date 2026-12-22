@@ -12,6 +12,7 @@ import {
   type KontoStand,
   type LaufendeAnfrage,
 } from '../../lib/e2e/konto.js';
+import { klarSucheErlaubt, klarSucheSetzen } from '../../lib/e2e/sucheEinstellung.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
 import '../../lib/e2e/e2e.css';
@@ -367,6 +368,7 @@ export function VerschluesselungCard() {
           </div>
         </div>
       ))}
+      <KlarSucheSchalter />
       <button
         type="button"
         className="btn"
@@ -376,5 +378,34 @@ export function VerschluesselungCard() {
         Neuen Wiederherstellungsschlüssel erzeugen
       </button>
     </section>
+  );
+}
+
+/**
+ * „Suche in unverschlüsselten Inhalten auf dem Server“ – eine Einstellung
+ * dieses Geräts. Aus: Der Suchbegriff geht nie im Klartext zum Server.
+ */
+function KlarSucheSchalter() {
+  const [an, setAn] = useState(klarSucheErlaubt);
+  return (
+    <div className="stack">
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={an}
+          data-testid="e2e-klarsuche"
+          onChange={(event) => {
+            klarSucheSetzen(event.target.checked);
+            setAn(event.target.checked);
+          }}
+        />
+        Suche in unverschlüsselten Inhalten auf dem Server
+      </label>
+      <p className="muted">
+        {an
+          ? 'Dein Suchbegriff geht für unverschlüsselte Chats an den Server – getrennt von der verschlüsselten Suche, die nur Zufallswerte schickt.'
+          : 'Dein Suchbegriff verlässt dieses Gerät nicht. Gefunden wird nur, was in verschlüsselten Chats und Sammlungen steht.'}
+      </p>
+    </div>
   );
 }
