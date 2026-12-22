@@ -1307,12 +1307,15 @@ struct BeschlussEingabe {
     ergebnis: Option<Option<String>>,
 }
 
+/// Ja, Nein, Enthaltung und das Ergebnis eines Beschlusses.
+type Stimmen = (Option<i32>, Option<i32>, Option<i32>, Option<String>);
+
 /// Das Ergebnis aus den Zahlen – oder, wenn es keine gibt, das angegebene.
 fn ergebnis_bestimmen(
     mehrheit: &str,
     zahlen: (Option<i32>, Option<i32>, Option<i32>),
     angegeben: Option<String>,
-) -> AppResult<(Option<i32>, Option<i32>, Option<i32>, Option<String>)> {
+) -> AppResult<Stimmen> {
     let (ja, nein, enthaltung) = zahlen;
     for zahl in [ja, nein, enthaltung].into_iter().flatten() {
         if !(0..=100_000).contains(&zahl) {
