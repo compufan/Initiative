@@ -562,43 +562,6 @@ export function Composer({
       )}
 
       <div className="msg-composer-row">
-        {/* „Anhang hinzufügen“ stand hier und war schlicht falsch: Hinter dem
-            Knopf liegen auch Sticker, Termin, Umfrage und Spiel. */}
-        {actions.length > 0 && !bearbeiten && (
-          <button
-            type="button"
-            className="icon-btn msg-composer-plus"
-            aria-label="Mehr hinzufügen"
-            data-tipp="Foto, Datei, Umfrage, Termin und mehr anhängen"
-            onClick={() => setActionsOpen(true)}
-          >
-            ＋
-          </button>
-        )}
-        {/* Aktionen, die sich einen eigenen Platz gewünscht haben. */}
-        {!bearbeiten &&
-          pinned.map((action) =>
-            action.knopf ? (
-              // Eigener Knopf (Sprachnachricht: gedrückt halten), sonst der übliche.
-              <action.knopf
-                key={action.key}
-                conversationId={conversationId}
-                oeffnen={() => setActiveAction(action)}
-              />
-            ) : (
-              <button
-                key={action.key}
-                type="button"
-                className="icon-btn msg-composer-pinned"
-                aria-label={action.label}
-                data-tipp={action.label}
-                title={action.label}
-                onClick={() => setActiveAction(action)}
-              >
-                <span aria-hidden="true">{action.icon}</span>
-              </button>
-            ),
-          )}
         <textarea
           ref={textareaRef}
           className="msg-composer-input"
@@ -708,6 +671,50 @@ export function Composer({
           )}
         </div>
       </div>
+
+      {/* Fußleiste unter dem Textfeld: alles ausser Schreiben und Senden. So
+          bleibt dem Textfeld die ganze Breite, auch auf schmalen Handys. */}
+      {!bearbeiten && (actions.length > 0 || pinned.length > 0) && (
+        <div className="msg-composer-leiste">
+          {/* „Anhang hinzufügen“ stand hier und war schlicht falsch: Hinter dem
+              Knopf liegen auch Sticker, Termin, Umfrage und Spiel. */}
+          {actions.length > 0 && !bearbeiten && (
+            <button
+              type="button"
+              className="icon-btn msg-composer-plus"
+              aria-label="Mehr hinzufügen"
+              data-tipp="Foto, Datei, Umfrage, Termin und mehr anhängen"
+              onClick={() => setActionsOpen(true)}
+            >
+              ＋
+            </button>
+          )}
+          {/* Aktionen, die sich einen eigenen Platz gewünscht haben. */}
+          {!bearbeiten &&
+            pinned.map((action) =>
+              action.knopf ? (
+                // Eigener Knopf (Sprachnachricht: gedrückt halten), sonst der übliche.
+                <action.knopf
+                  key={action.key}
+                  conversationId={conversationId}
+                  oeffnen={() => setActiveAction(action)}
+                />
+              ) : (
+                <button
+                  key={action.key}
+                  type="button"
+                  className="icon-btn msg-composer-pinned"
+                  aria-label={action.label}
+                  data-tipp={action.label}
+                  title={action.label}
+                  onClick={() => setActiveAction(action)}
+                >
+                  <span aria-hidden="true">{action.icon}</span>
+                </button>
+              ),
+            )}
+        </div>
+      )}
 
       <Sheet open={actionsOpen} onClose={() => setActionsOpen(false)} title="Hinzufügen">
         <div className="msg-action-grid">

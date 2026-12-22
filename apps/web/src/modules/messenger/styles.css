@@ -452,6 +452,15 @@
   gap: 6px;
 }
 
+/* Fußleiste mit ＋, Mikrofon, Stickern, GIF … unter der Eingabezeile. */
+.msg-composer-leiste {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
 .msg-composer-plus {
   flex: none;
   width: 44px;
