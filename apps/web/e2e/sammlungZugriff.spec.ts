@@ -114,7 +114,10 @@ test('Album, Zur Sammlung, Aus Sammlung und Freigabe fehlt', async ({ browser, b
   await expect(seite.locator('.media-bubble')).toHaveCount(1);
 
   // Betrachter: wischen/blättern und „Zur Sammlung hinzufügen“.
-  await album.getByRole('button', { name: /Foto/ }).first().click();
+  await album
+    .getByRole('button', { name: /^(Bild|Foto in HD) von .* öffnen$/ })
+    .first()
+    .click();
   await expect(seite.getByText('1 / 4')).toBeVisible();
   await seite.getByRole('button', { name: 'Nächstes Foto' }).click();
   await expect(seite.getByText('2 / 4')).toBeVisible();
@@ -123,6 +126,11 @@ test('Album, Zur Sammlung, Aus Sammlung und Freigabe fehlt', async ({ browser, b
   await expect(seite.getByText('Zur Sammlung hinzugefügt.')).toBeVisible({ timeout: 10_000 });
   await seite.keyboard.press('Escape');
   await seite.keyboard.press('Escape');
+  // Das Schliessen nimmt den Verlaufseintrag des Dialogs aufgeschoben zurück
+  // (lib/dialogVerlauf.ts); ein `goto` mittendrin bräche dieses `back()` ab.
+  await seite.waitForFunction(
+    () => !(window.history.state as { initiativeDialog?: boolean } | null)?.initiativeDialog,
+  );
   await seite.goto(`${wurzel}/chats/${chat.id}`);
 
   // Mehrfachauswahl: langes Drücken (mit der Maus: Rechtsklick) aufs Album wählt alle vier.

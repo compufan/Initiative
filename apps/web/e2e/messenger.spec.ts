@@ -78,7 +78,7 @@ test('legt eine Gruppe an und zeigt sie beiden Mitgliedern', async ({ browser })
   await ownerPage.getByLabel('Gruppenname').fill('Testgruppe');
   await ownerPage.getByPlaceholder('Mitglieder suchen').fill(guest.username);
   await ownerPage.getByText(guest.displayName).first().click();
-  await ownerPage.getByRole('button', { name: /Gruppe erstellen|Erstellen/ }).click();
+  await ownerPage.getByRole('button', { name: 'Gruppe erstellen', exact: true }).click();
 
   await expect(ownerPage.getByPlaceholder('Nachricht schreiben')).toBeVisible();
   await expect(guestPage.getByText('Testgruppe').first()).toBeVisible({ timeout: 15_000 });

@@ -55,7 +55,8 @@ test('Zurück schliesst den offenen Dialog, nicht den Chat', async ({ browser })
   // Mensch drückt nie in derselben Millisekunde Zurück, ein Test unter Last
   // schon – und träfe dann den Eintrag des Chats statt den des Blatts.
   await page.waitForFunction(
-    () => (window.history.state as { initiativeDialog?: boolean } | null)?.initiativeDialog === true,
+    () =>
+      (window.history.state as { initiativeDialog?: boolean } | null)?.initiativeDialog === true,
   );
 
   await page.goBack();
@@ -74,7 +75,7 @@ test('ohne offenen Dialog führt Zurück wie gewohnt aus dem Chat', async ({ bro
   // Einmal auf und wieder zu, damit ein etwaiger Rest auffällt.
   await page.getByRole('button', { name: 'Mehr hinzufügen' }).click();
   await expect(page.getByRole('heading', { name: 'Hinzufügen' })).toBeVisible();
-  await page.getByRole('button', { name: 'Schließen' }).click();
+  await page.getByRole('button', { name: 'Schließen', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Hinzufügen' })).toHaveCount(0);
 
   // Kurz warten, bis der Verlaufseintrag wirklich zurückgenommen ist. Das
