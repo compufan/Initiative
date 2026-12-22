@@ -472,6 +472,9 @@ async fn dienste_laden(conn: &mut PgConnection, plan: Uuid) -> AppResult<Vec<Die
 
 /* ---------- Einplanen ------------------------------------------------------ */
 
+/// Beginn, Ende, Regel und Zone einer Terminserie.
+type TerminZeile = (DateTime<Utc>, DateTime<Utc>, Option<String>, String);
+
 /// Vorkommen der Reihe ab `ab` (Beginn und Ende je Dienst). Bei einer
 /// Wiederholung endet ein Dienst, wo der nächste beginnt.
 async fn reihe(
@@ -484,7 +487,7 @@ async fn reihe(
         let Some(termin) = plan.event_id else {
             return Ok(Vec::new());
         };
-        let zeile: Option<(DateTime<Utc>, DateTime<Utc>, Option<String>, String)> = sqlx::query_as(
+        let zeile: Option<TerminZeile> = sqlx::query_as(
             "select starts_at, ends_at, rrule, zeitzone from calendar_events
               where id = $1 and deleted_at is null",
         )
