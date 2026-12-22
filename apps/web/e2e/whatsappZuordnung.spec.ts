@@ -6,6 +6,7 @@ import { zipBauen } from '../src/modules/messenger/whatsapp/testZip.js';
  * „Max Mustermann“ offen bleibt, und ordnet ihn danach in der Chat-Info
  * (WhatsApp-Import) sich selbst zu – die Blase wechselt. Bodo, dem sein Name
  * zugeordnet wurde, sagt „Das bin ich nicht“, und sein Name ist wieder offen.
+ * Anna bestätigt „Max“ mit „Ja, das bin ich“.
  */
 
 function konto(prefix: string) {
@@ -84,6 +85,11 @@ test('WhatsApp-Namen später zuordnen und eine Zuordnung ablehnen', async ({ bro
   );
   // Bodo ist schon „seinem“ Namen zugeordnet und steht für Max nicht zur Wahl.
   await expect(max.locator('option', { hasText: bodo.displayName })).toHaveCount(0);
+  // „Ja, das bin ich“: bestätigt – danach ändert es nur noch Anna selbst.
+  await max.getByRole('button', { name: 'Ja, das bin ich' }).click();
+  await expect(max.getByTestId('whatsapp-name-status')).toContainText('bestätigt');
+  await expect(max.getByRole('button', { name: 'Das bin ich nicht' })).toHaveCount(0);
+  await expect(max.getByRole('button', { name: /Zuordnung aufheben/ })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(moin.getByTestId('msg-importiert')).toHaveText('aus WhatsApp importiert');

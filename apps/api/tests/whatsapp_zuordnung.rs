@@ -944,3 +944,173 @@ async fn besitzwechsel_laesst_keine_alte_freigabe_zurueck() {
             .unwrap();
     assert_eq!(avatar, None, "Bodos Profilbild war Cleos Datei");
 }
+
+/// „Ja, das bin ich“: Nach der Bestätigung ändert die Zuordnung niemand mehr
+/// ausser der Person selbst – weder Admins noch wer importiert hat. Hebt sie
+/// sie auf, ist der Name offen und wieder frei zuzuordnen; unbestätigt bleibt
+/// alles änderbar.
+#[tokio::test(flavor = "multi_thread")]
+async fn bestaetigte_zuordnung_aendert_nur_die_person() {
+    let Some(probe) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let n = kurz();
+    let (anna, _anna_id) = probe.konto(&format!("banna{n}")).await;
+    let (bodo, bodo_id) = probe.konto(&format!("bbodo{n}")).await;
+    let (cleo, cleo_id) = probe.konto(&format!("bcleo{n}")).await;
+
+    // Anna gründet (Besitzerin), Cleo ist Admin und importiert.
+    let (status, chat) = probe
+        .call(
+            "POST",
+            "/api/v1/conversations",
+            Some(&anna),
+            Some(json!({ "type": "group", "title": "Bestätigt",
+                         "memberIds": [bodo_id, cleo_id] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{chat}");
+    let chat = chat["id"].as_str().unwrap().to_string();
+    let (status, antwort) = probe
+        .call(
+            "PATCH",
+            &format!("/api/v1/conversations/{chat}/members/{cleo_id}"),
+            Some(&anna),
+            Some(json!({ "role": "admin" })),
+        )
+        .await;
+    assert!(status.is_success(), "{antwort}");
+    pause().await;
+    let import_id = Uuid::now_v7().to_string();
+    let (status, ergebnis) = probe
+        .importieren(
+            &cleo,
+            &chat,
+            json!({ "importId": import_id, "nachrichten": [
+                { "index": 0, "zeit": "2024-03-12T17:44:00Z", "userId": bodo_id,
+                  "name": "Bodo WA", "text": "Hallo" },
+                { "index": 1, "zeit": "2024-03-12T17:45:00Z", "name": "Max", "text": "Moin" },
+            ]}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ergebnis}");
+
+    let stand = |token: String| {
+        let probe = &probe;
+        let chat = chat.clone();
+        async move {
+            let (status, liste) = probe
+                .call(
+                    "GET",
+                    &format!("/api/v1/conversations/{chat}/whatsapp-importe"),
+                    Some(&token),
+                    None,
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{liste}");
+            liste[0]["namen"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["name"] == "Bodo WA")
+                .cloned()
+                .unwrap()
+        }
+    };
+    let bestaetigen = |token: String| {
+        let probe = &probe;
+        let pfad = format!("/api/v1/conversations/{chat}/whatsapp-importe/{import_id}/bestaetigen");
+        async move {
+            probe
+                .call(
+                    "POST",
+                    &pfad,
+                    Some(&token),
+                    Some(json!({ "name": "Bodo WA" })),
+                )
+                .await
+                .0
+        }
+    };
+
+    // Unbestätigt: Admin und Importeurin ändern frei.
+    assert_eq!(stand(bodo.clone()).await["bestaetigt"], false);
+    let (status, _) = probe
+        .zuordnen(&anna, &chat, &import_id, "Bodo WA", None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = probe
+        .zuordnen(&cleo, &chat, &import_id, "Bodo WA", Some(&bodo_id))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Bestätigen darf nur, wem der Name zugeordnet ist.
+    assert_eq!(bestaetigen(cleo.clone()).await, StatusCode::NOT_FOUND);
+    assert_eq!(bestaetigen(bodo.clone()).await, StatusCode::NO_CONTENT);
+    assert_eq!(bestaetigen(bodo.clone()).await, StatusCode::NO_CONTENT);
+    let eintrag = stand(anna.clone()).await;
+    assert_eq!(eintrag["bestaetigt"], true, "{eintrag}");
+    assert_eq!(eintrag["userId"], bodo_id.as_str());
+
+    // Bestätigt: weder die Besitzerin noch die Importeurin ändern etwas.
+    for (wer, person) in [
+        (&anna, None),
+        (&anna, Some(cleo_id.as_str())),
+        (&cleo, None),
+        (&cleo, Some(cleo_id.as_str())),
+    ] {
+        let (status, antwort) = probe
+            .zuordnen(wer, &chat, &import_id, "Bodo WA", person)
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{antwort}");
+        assert!(
+            antwort.to_string().contains("nur sie selbst"),
+            "deutscher Hinweis: {antwort}"
+        );
+    }
+    assert_eq!(stand(anna.clone()).await["userId"], bodo_id.as_str());
+    let absender: Option<Uuid> = sqlx::query_scalar(
+        "select sender_id from messages where conversation_id = $1::uuid and body = 'Hallo'",
+    )
+    .bind(&chat)
+    .fetch_one(&probe.pool)
+    .await
+    .unwrap();
+    assert_eq!(absender.map(|u| u.to_string()), Some(bodo_id.clone()));
+
+    // Bodo selbst (ohne Zuordnungsrecht) hebt auf: offen, ohne Ablehnung.
+    let (status, antwort) = probe
+        .zuordnen(&bodo, &chat, &import_id, "Bodo WA", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{antwort}");
+    let eintrag = stand(anna.clone()).await;
+    assert!(eintrag["userId"].is_null(), "{eintrag}");
+    assert_eq!(eintrag["bestaetigt"], false);
+    assert_eq!(eintrag["abgelehntVon"], json!([]));
+    let absender: Option<Uuid> = sqlx::query_scalar(
+        "select sender_id from messages where conversation_id = $1::uuid and body = 'Hallo'",
+    )
+    .bind(&chat)
+    .fetch_one(&probe.pool)
+    .await
+    .unwrap();
+    assert!(absender.is_none(), "wieder offen");
+
+    // Danach ordnet die Besitzerin wieder zu – unbestätigt, also änderbar.
+    let (status, _) = probe
+        .zuordnen(&anna, &chat, &import_id, "Bodo WA", Some(&bodo_id))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(stand(anna.clone()).await["bestaetigt"], false);
+    let (status, _) = probe
+        .zuordnen(&anna, &chat, &import_id, "Bodo WA", Some(&cleo_id))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    // Bodo ist es nicht mehr – freigeben darf er nichts.
+    let (status, _) = probe
+        .zuordnen(&bodo, &chat, &import_id, "Bodo WA", None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(bestaetigen(bodo.clone()).await, StatusCode::NOT_FOUND);
+}

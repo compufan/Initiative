@@ -128,7 +128,8 @@ export type ServerEvent =
    * Ein WhatsApp-Name eines Imports ist neu zugeordnet (oder wieder offen):
    * Seine Nachrichten zeigen jetzt `userId` – `null` heisst „nicht
    * zugeordnet“. `durch` hat es getan (bei „Das bin ich nicht“ die Person
-   * selbst).
+   * selbst). `bestaetigt`: Die Person hat „Ja, das bin ich“ gesagt (dann ist
+   * `userId` = `vorher` = `durch`); ändern kann es danach nur sie.
    */
   | {
       type: 'whatsapp.zuordnung';
@@ -139,6 +140,7 @@ export type ServerEvent =
         userId: string | null;
         vorher: string | null;
         durch: string;
+        bestaetigt?: boolean;
       };
     }
   /** Die angehefteten Nachrichten eines Chats haben sich geändert – neu holen. */

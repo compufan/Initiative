@@ -1590,7 +1590,7 @@ export function connectChatRealtime(): void {
       // Erst hier geladen: `ui.js` greift beim Laden auf `matchMedia` zu.
       void import('./ui.js').then(({ toast }) =>
         toast(
-          `Dir wurde „${ereignis.name}“ aus einem WhatsApp-Import zugeordnet. Stimmt das nicht: Chat-Info → WhatsApp-Import.`,
+          `Dir wurde „${ereignis.name}“ aus einem WhatsApp-Import zugeordnet. Bestätigen („Ja, das bin ich“) oder ablehnen: Chat-Info → WhatsApp-Import.`,
           'info',
         ),
       );

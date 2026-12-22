@@ -18,7 +18,10 @@
 //! nur zu Personen, die JETZT im Chat sind, ein Name höchstens einer Person
 //! und eine Person höchstens einem Namen. Die zugeordnete Person bekommt eine
 //! Mitteilung und kann ablehnen („Das bin ich nicht“): Dann ist der Name
-//! wieder offen, und andere ordnen sie ihm nicht noch einmal zu.
+//! wieder offen, und andere ordnen sie ihm nicht noch einmal zu. Oder sie
+//! bestätigt („Ja, das bin ich“, Migration 0100): Dann ändert die Zuordnung
+//! niemand mehr ausser ihr selbst – hebt sie sie auf, ist der Name wieder
+//! offen, und alles ist wie vor der Bestätigung.
 //!
 //! Verschlüsselte Chats: Zuordnen ändert nur Kennungen, keinen Inhalt – es
 //! geht dort genauso. Importiert wird in sie weiterhin nicht (der Server läse
@@ -60,6 +63,10 @@ pub fn router() -> Router<AppState> {
             post(ablehnen),
         )
         .route(
+            "/conversations/{id}/whatsapp-importe/{import_id}/bestaetigen",
+            post(bestaetigen),
+        )
+        .route(
             "/conversations/{id}/whatsapp-importe/{import_id}/dateien",
             get(dateien),
         )
@@ -95,6 +102,9 @@ struct NameInfo {
     dateien: i64,
     /// Wer diese Zuordnung abgelehnt hat.
     abgelehnt_von: Vec<Uuid>,
+    /// Die zugeordnete Person hat „Ja, das bin ich“ gesagt – ändern kann es
+    /// dann nur noch sie.
+    bestaetigt: bool,
 }
 
 struct Import {
@@ -160,12 +170,14 @@ async fn liste(
         Option<String>,
         Option<DateTime<Utc>>,
         Vec<Uuid>,
+        bool,
     );
     let namen: Vec<NamensZeile> = sqlx::query_as(
         "select n.import_id, n.name, n.user_id, n.zugeordnet_von, v.display_name, n.zugeordnet_at,
                 coalesce(array(select a.user_id from whatsapp_import_abgelehnt a
                                 where a.import_id = n.import_id and a.name = n.name
-                                order by a.abgelehnt_at), '{}')
+                                order by a.abgelehnt_at), '{}'),
+                n.user_id is not null and n.bestaetigt_at is not null
            from whatsapp_import_namen n
            join whatsapp_importe i on i.id = n.import_id
            left join users v on v.id = n.zugeordnet_von
@@ -197,7 +209,7 @@ async fn liste(
         .collect();
 
     let mut je_import: HashMap<Uuid, Vec<NameInfo>> = HashMap::new();
-    for (import_id, name, user_id, von, von_name, am, abgelehnt) in namen {
+    for (import_id, name, user_id, von, von_name, am, abgelehnt, bestaetigt) in namen {
         let (nachrichten, dateien) = zahlen
             .get(&(import_id.to_string(), name.clone()))
             .copied()
@@ -211,6 +223,7 @@ async fn liste(
             nachrichten,
             dateien,
             abgelehnt_von: abgelehnt,
+            bestaetigt,
         });
     }
 
@@ -257,7 +270,11 @@ async fn zuordnen(
     Json(eingabe): Json<ZuordnungEingabe>,
 ) -> AppResult<Json<ZuordnungErgebnis>> {
     let import = import_laden(&state, id, import_id).await?;
-    if !darf_zuordnen(&state, id, import.importer_id, user.id()).await? {
+    // Die zugeordnete Person darf ihren Namen selbst wieder freigeben – auch
+    // ohne Zuordnungsrecht (nach „Ja, das bin ich“ der einzige Weg zurück).
+    let selbst_freigeben = eingabe.user_id.is_none()
+        && zugeordnet_an(&state, import_id, eingabe.name.trim()).await? == Some(user.id());
+    if !selbst_freigeben && !darf_zuordnen(&state, id, import.importer_id, user.id()).await? {
         return Err(AppError::forbidden(
             "Zuordnen dürfen, wer importiert hat, und die Admins der Gruppe",
         ));
@@ -302,6 +319,64 @@ struct NameEingabe {
     name: String,
 }
 
+/// Wem der Name gerade zugeordnet ist (niemandem, wenn es ihn nicht gibt).
+async fn zugeordnet_an(state: &AppState, import_id: Uuid, name: &str) -> AppResult<Option<Uuid>> {
+    let zugeordnet: Option<Option<Uuid>> = sqlx::query_scalar(
+        "select user_id from whatsapp_import_namen where import_id = $1 and name = $2",
+    )
+    .bind(import_id)
+    .bind(name)
+    .fetch_optional(&state.pool)
+    .await?;
+    Ok(zugeordnet.flatten())
+}
+
+/// „Ja, das bin ich“ – nur die zugeordnete Person selbst. Danach ändert die
+/// Zuordnung niemand mehr ausser ihr.
+async fn bestaetigen(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((id, import_id)): Path<(Uuid, Uuid)>,
+    Json(eingabe): Json<NameEingabe>,
+) -> AppResult<StatusCode> {
+    import_laden(&state, id, import_id).await?;
+    assert_membership(&state.pool, id, user.id()).await?;
+    let name = eingabe.name.trim();
+    let treffer = sqlx::query(
+        "update whatsapp_import_namen set bestaetigt_at = coalesce(bestaetigt_at, now())
+          where import_id = $1 and name = $2 and user_id = $3",
+    )
+    .bind(import_id)
+    .bind(name)
+    .bind(user.id())
+    .execute(&state.pool)
+    .await?
+    .rows_affected();
+    if treffer == 0 {
+        return Err(AppError::not_found("Dir ist dieser Name nicht zugeordnet"));
+    }
+    let mitglieder = member_ids(&state.pool, id).await?;
+    state
+        .hub
+        .publish(
+            mitglieder,
+            Event::new(
+                "whatsapp.zuordnung",
+                json!({
+                    "conversationId": id,
+                    "importId": import_id,
+                    "name": name,
+                    "userId": user.id(),
+                    "vorher": user.id(),
+                    "durch": user.id(),
+                    "bestaetigt": true,
+                }),
+            ),
+        )
+        .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// „Das bin ich nicht“ – nur die zugeordnete Person selbst.
 async fn ablehnen(
     State(state): State<AppState>,
@@ -311,14 +386,7 @@ async fn ablehnen(
 ) -> AppResult<Json<ZuordnungErgebnis>> {
     import_laden(&state, id, import_id).await?;
     let name = eingabe.name.trim();
-    let zugeordnet: Option<Option<Uuid>> = sqlx::query_scalar(
-        "select user_id from whatsapp_import_namen where import_id = $1 and name = $2",
-    )
-    .bind(import_id)
-    .bind(name)
-    .fetch_optional(&state.pool)
-    .await?;
-    if zugeordnet.flatten() != Some(user.id()) {
+    if zugeordnet_an(&state, import_id, name).await? != Some(user.id()) {
         return Err(AppError::not_found("Dir ist dieser Name nicht zugeordnet"));
     }
     sqlx::query(
@@ -339,6 +407,10 @@ async fn ablehnen(
  * Einen Namen neu zuordnen: Tabelle, Absender der Nachrichten, Besitz ihrer
  * Dateien – in EINER Transaktion. Danach erfahren es alle im Chat (die
  * Blasen ändern sich), und wer neu zugeordnet wurde, bekommt eine Mitteilung.
+ *
+ * Hat die Person die Zuordnung bestätigt, darf nur sie selbst sie ändern –
+ * geprüft hier, unter der Zeilensperre, damit kein gleichzeitiges
+ * Bestätigen dazwischenrutscht. Jede Änderung nimmt die Bestätigung weg.
  */
 async fn umschreiben(
     state: &AppState,
@@ -349,14 +421,15 @@ async fn umschreiben(
     durch: Uuid,
 ) -> AppResult<ZuordnungErgebnis> {
     let mut tx = state.pool.begin().await?;
-    let vorher: Option<Option<Uuid>> = sqlx::query_scalar(
-        "select user_id from whatsapp_import_namen where import_id = $1 and name = $2 for update",
+    let zeile: Option<(Option<Uuid>, bool)> = sqlx::query_as(
+        "select user_id, bestaetigt_at is not null from whatsapp_import_namen
+          where import_id = $1 and name = $2 for update",
     )
     .bind(import_id)
     .bind(name)
     .fetch_optional(&mut *tx)
     .await?;
-    let Some(vorher) = vorher else {
+    let Some((vorher, bestaetigt)) = zeile else {
         return Err(AppError::not_found(
             "Diesen Namen gibt es in diesem Import nicht",
         ));
@@ -370,11 +443,18 @@ async fn umschreiben(
             dateien: 0,
         });
     }
+    if bestaetigt && vorher.is_some_and(|p| p != durch) {
+        tx.rollback().await?;
+        return Err(AppError::forbidden(
+            "Diese Person hat bestätigt, dass sie das ist – ändern oder aufheben kann die Zuordnung nur sie selbst",
+        ));
+    }
     sqlx::query(
         "update whatsapp_import_namen
             set user_id = $3,
                 zugeordnet_von = case when $3::uuid is null then null else $4::uuid end,
-                zugeordnet_at = case when $3::uuid is null then null else now() end
+                zugeordnet_at = case when $3::uuid is null then null else now() end,
+                bestaetigt_at = null
           where import_id = $1 and name = $2",
     )
     .bind(import_id)
@@ -428,6 +508,7 @@ async fn umschreiben(
                     "userId": neu,
                     "vorher": vorher,
                     "durch": durch,
+                    "bestaetigt": false,
                 }),
             ),
         )
@@ -473,7 +554,7 @@ pub fn mitteilung_text(name: &str, nachrichten: usize, dateien: usize) -> String
         "stehen"
     };
     format!(
-        "„{name}“: {n}{d} {verb} jetzt unter deinem Namen. Bist du das nicht, tippe in der Chat-Info unter „WhatsApp-Import“ auf „Das bin ich nicht“."
+        "„{name}“: {n}{d} {verb} jetzt unter deinem Namen. In der Chat-Info unter „WhatsApp-Import“: „Ja, das bin ich“ bestätigen oder „Das bin ich nicht“."
     )
 }
 

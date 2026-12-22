@@ -27,8 +27,9 @@ const fehlerText = (fehler: unknown, sonst: string) =>
  * Je Import die WhatsApp-Namen: wem sie zugeordnet sind oder dass sie offen
  * sind. Wer importiert hat und die Admins der Gruppe ordnen zu (auch später,
  * etwa wenn jemand neu dazukommt); wem ein Name zugeordnet ist, kann „Das bin
- * ich nicht“ sagen. Die Dateien offener Namen gehören niemandem – sie lassen
- * sich hier ansehen und löschen.
+ * ich nicht“ sagen – oder „Ja, das bin ich“: Dann ändert die Zuordnung nur
+ * noch die Person selbst (der Server prüft das). Die Dateien offener Namen
+ * gehören niemandem – sie lassen sich hier ansehen und löschen.
  */
 export function WhatsappImporteEintrag({ conversation }: { conversation: ConversationDto }) {
   const myId = useMyId();
@@ -52,6 +53,7 @@ export function WhatsappImporteEintrag({ conversation }: { conversation: Convers
 
   if (!importe || importe.length === 0) return null;
   const mirZugeordnet = importe.flatMap((i) => i.namen).filter((n) => n.userId === myId);
+  const zuBestaetigen = mirZugeordnet.filter((n) => !n.bestaetigt).length;
   const offeneNamen = importe.flatMap((i) => i.namen).filter((n) => !n.userId).length;
 
   return (
@@ -68,6 +70,7 @@ export function WhatsappImporteEintrag({ conversation }: { conversation: Convers
       {mirZugeordnet.length > 0 && (
         <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
           Dir zugeordnet: {mirZugeordnet.map((n) => `„${n.name}“`).join(', ')}
+          {zuBestaetigen > 0 && ' · bitte bestätigen'}
         </p>
       )}
       <WhatsappImporteSheet
@@ -185,8 +188,11 @@ function NamenZeile({
   const myId = useMyId();
   const [busy, setBusy] = useState(false);
   const [fragen, setFragen] = useState(false);
+  const [aufhebenFragen, setAufhebenFragen] = useState(false);
   const [dateienOffen, setDateienOffen] = useState(false);
   const ich = eintrag.userId != null && eintrag.userId === myId;
+  // Bestätigt: ändern kann es nur die Person selbst.
+  const gesperrt = eintrag.bestaetigt && !ich;
   const zugeordnet = nameVon(eintrag.userId);
   const id = `wa-name-${imp.id}-${eintrag.name}`.replace(/[^\w-]/g, '_');
 
@@ -201,6 +207,19 @@ function NamenZeile({
       onGeaendert();
     } catch (fehler) {
       toast(fehlerText(fehler, 'Zuordnen fehlgeschlagen'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function bestaetigen() {
+    setBusy(true);
+    try {
+      await zuordnungApi.bestaetigen(conversationId, imp.id, eintrag.name);
+      toast(`Bestätigt: „${eintrag.name}“ bist du.`, 'success');
+      onGeaendert();
+    } catch (fehler) {
+      toast(fehlerText(fehler, 'Bestätigen fehlgeschlagen'), 'error');
     } finally {
       setBusy(false);
     }
@@ -234,7 +253,8 @@ function NamenZeile({
           <select
             id={id}
             className="input"
-            disabled={busy}
+            disabled={busy || gesperrt}
+            title={gesperrt ? 'Bestätigt – ändern kann das nur die Person selbst' : undefined}
             value={eintrag.userId ?? OFFEN}
             onChange={(event) => void setzen(event.target.value || null)}
           >
@@ -260,17 +280,38 @@ function NamenZeile({
               eintrag.zugeordnetVonName ? ` (von ${eintrag.zugeordnetVonName})` : ''
             }`
           : 'Nicht zugeordnet'}
+        {eintrag.userId && eintrag.bestaetigt && ' · bestätigt'}
         {eintrag.abgelehntVon.length > 0 &&
           ` · abgelehnt von ${eintrag.abgelehntVon.map((p) => nameVon(p) ?? '?').join(', ')}`}
       </span>
-      {ich && (
+      {ich && !eintrag.bestaetigt && (
+        <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={busy}
+            onClick={() => void bestaetigen()}
+          >
+            Ja, das bin ich
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={busy}
+            onClick={() => setFragen(true)}
+          >
+            Das bin ich nicht
+          </button>
+        </div>
+      )}
+      {ich && eintrag.bestaetigt && (
         <button
           type="button"
           className="btn btn-sm"
           disabled={busy}
-          onClick={() => setFragen(true)}
+          onClick={() => setAufhebenFragen(true)}
         >
-          Das bin ich nicht
+          Bestätigung zurücknehmen und Zuordnung aufheben
         </button>
       )}
       {imp.darfZuordnen && !eintrag.userId && eintrag.dateien > 0 && (
@@ -300,6 +341,16 @@ function NamenZeile({
         busy={busy}
         onCancel={() => setFragen(false)}
         onConfirm={() => void ablehnen()}
+      />
+      <ConfirmDialog
+        open={aufhebenFragen}
+        title="Zuordnung aufheben?"
+        description={`Die ${eintrag.nachrichten} Nachrichten von „${eintrag.name}“ stehen dann wieder unter diesem Namen, ihre Dateien gehören dir nicht mehr und liegen nur in der Chat-Sammlung. Danach kann dich jemand mit Zuordnungsrecht wieder zuordnen.`}
+        confirmLabel="Aufheben"
+        danger
+        busy={busy}
+        onCancel={() => setAufhebenFragen(false)}
+        onConfirm={() => void setzen(null).then(() => setAufhebenFragen(false))}
       />
     </div>
   );

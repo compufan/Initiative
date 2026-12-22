@@ -99,6 +99,8 @@ export interface ImportName {
   nachrichten: number;
   dateien: number;
   abgelehntVon: string[];
+  /** „Ja, das bin ich“ – ändern oder aufheben kann es nur noch die Person. */
+  bestaetigt: boolean;
 }
 
 export interface ImportInfo {
@@ -147,6 +149,8 @@ export const zuordnungApi = {
     ),
   ablehnen: (chat: string, importId: string, name: string) =>
     request<{ name: string }>('POST', `${basis(chat)}/${importId}/ablehnen`, { body: { name } }),
+  bestaetigen: (chat: string, importId: string, name: string) =>
+    request<void>('POST', `${basis(chat)}/${importId}/bestaetigen`, { body: { name } }),
   dateien: (chat: string, importId: string, name: string, vor?: string | null) =>
     request<{ items: OffeneDatei[]; nextCursor: string | null }>(
       'GET',
