@@ -447,11 +447,24 @@ export async function sicherheitsnummer(a: string, b: string): Promise<Sicherhei
   return { ziffern, emojis };
 }
 
-/** Sechs Ziffern, die beide Geräte aus dem Anfrageschlüssel rechnen. */
+/**
+ * Zwölf Ziffern (drei Vierergruppen), die beide Geräte aus dem
+ * Anfrageschlüssel rechnen.
+ *
+ * Nicht weniger: Der Code ist alles, was eine untergeschobene Anfrage des
+ * Servers verrät. Bei sechs Ziffern (20 Bit) hätte ein Server, der mitlesen
+ * will, sich vorab für JEDEN Code einen passenden Wegwerf-Schlüssel
+ * ausrechnen können (eine Million Schlüssel – Sekunden), die echte Anfrage
+ * gegen seine mit demselben Code getauscht und den Kontoschlüssel bekommen.
+ * Mit 12 Ziffern (~40 Bit) ist weder die Tabelle noch das Suchen in den
+ * 15 Minuten einer Anfrage machbar.
+ */
 export async function geraetecode(oeffentlicherSchluessel: string): Promise<string> {
   const h = await sha256(enc.encode(`initiative-geraet|${oeffentlicherSchluessel}`));
-  const n = ((h[0] << 16) | (h[1] << 8) | h[2]) >>> 0;
-  return String(n % 1_000_000).padStart(6, '0');
+  let n = 0n;
+  for (const b of h.subarray(0, 8)) n = (n << 8n) | BigInt(b);
+  const ziffern = (n % 1_000_000_000_000n).toString().padStart(12, '0');
+  return ziffern.match(/.{4}/g)!.join(' ');
 }
 
 // ---------------------------------------------------------------------------

@@ -67,7 +67,9 @@ describe('Kontoschlüssel', () => {
     expect(x.ziffern).toHaveLength(12);
     expect(x.ziffern.every((z) => /^\d{5}$/.test(z))).toBe(true);
     expect(x.emojis).toHaveLength(8);
-    expect(await geraetecode('abc')).toMatch(/^\d{6}$/);
+    expect(await geraetecode('abc')).toMatch(/^\d{4} \d{4} \d{4}$/);
+    expect(await geraetecode('abc')).toBe(await geraetecode('abc'));
+    expect(await geraetecode('abc')).not.toBe(await geraetecode('abd'));
   });
 });
 
