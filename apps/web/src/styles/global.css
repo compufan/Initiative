@@ -138,7 +138,10 @@ canvas {
   background: var(--accent);
   color: var(--accent-contrast);
   font-weight: 700;
-  transform: translateY(-200%);
+  /* Ganz aus dem Bild: um die eigene Höhe UND den oberen Rand. Nur -200 %
+     reichte nicht, auf iPhones mit Notch (safe-top ~59 px) ragte der Link
+     sichtbar in die Statusleiste. */
+  transform: translateY(calc(-100% - var(--safe-top) - 16px));
 }
 
 .skip-link:focus {
