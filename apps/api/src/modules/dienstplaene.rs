@@ -169,7 +169,7 @@ async fn reihe_aus(
 
 async fn antwort(state: &AppState, id: Uuid, person: Uuid) -> AppResult<DienstplanDto> {
     let (plan, darf) = dienst::sichtbar(&state.pool, id, person).await?;
-    dienst::dto(&state.pool, &plan, darf).await
+    dienst::dto(&state.pool, &plan, darf, person).await
 }
 
 async fn anlegen(
@@ -258,7 +258,7 @@ async fn im_chat(
     for id in ids {
         let plan = dienst::plan_laden(&state.pool, id).await?;
         let darf = admin || plan.created_by == Some(user.id());
-        items.push(dienst::dto(&state.pool, &plan, darf).await?);
+        items.push(dienst::dto(&state.pool, &plan, darf, user.id()).await?);
     }
     Ok(Json(ListResult {
         items,

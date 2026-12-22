@@ -766,22 +766,42 @@ pub async fn ausgleich_fuer(
 
 /* ---------- DTO ------------------------------------------------------------ */
 
-pub async fn dto(pool: &PgPool, plan: &PlanRow, darf: bool) -> AppResult<DienstplanDto> {
+/// `betrachter`: Den Titel des Termins sieht nur, wer dazu eingeladen ist
+/// (oder ihn angelegt hat) – sonst steht dort neutral „Termin“. Der Chat
+/// verleiht keinen Zugang zum Termin (`events::is_attendee`).
+pub async fn dto(
+    pool: &PgPool,
+    plan: &PlanRow,
+    darf: bool,
+    betrachter: Uuid,
+) -> AppResult<DienstplanDto> {
     let jetzt = Utc::now();
     let mut conn = pool.acquire().await?;
     let leute = teilnehmer(&mut conn, plan.id).await?;
     let alle = dienste_laden(&mut conn, plan.id).await?;
-    let event_titel: Option<String> = match plan.event_id {
+    let termin: Option<(String, bool)> = match plan.event_id {
         Some(e) => {
-            sqlx::query_scalar(
-                "select title from calendar_events where id = $1 and deleted_at is null",
+            sqlx::query_as(
+                "select e.title,
+                        coalesce(e.created_by = $2, false)
+                        or exists (select 1 from event_attendees t
+                                    where t.event_id = e.id and t.user_id = $2)
+                   from calendar_events e where e.id = $1 and e.deleted_at is null",
             )
             .bind(e)
+            .bind(betrachter)
             .fetch_optional(&mut *conn)
             .await?
         }
         None => None,
     };
+    let event_titel = termin.as_ref().map(|(titel, sieht)| {
+        if *sieht {
+            titel.clone()
+        } else {
+            crate::services::aufgaben::TERMIN_NEUTRAL.to_string()
+        }
+    });
     let tausche = sqlx::query_as::<_, TauschDto>(
         "select id, dienstplan_id, dienst_id, dienst_beginn, von, an, gegen_dienst_id, gegen_beginn,
                 status, angenommen_von, created_at, entschieden_at
@@ -832,7 +852,10 @@ pub async fn dto(pool: &PgPool, plan: &PlanRow, darf: bool) -> AppResult<Dienstp
         name: plan.name.clone(),
         art: plan.art.clone(),
         rrule: plan.rrule.clone(),
-        rhythmus_text: rhythmus_text(plan, event_titel.as_deref()),
+        rhythmus_text: match &termin {
+            Some((_, false)) => "an den Terminen einer Serie".into(),
+            _ => rhythmus_text(plan, event_titel.as_deref()),
+        },
         event_id: plan.event_id,
         event_titel,
         beginn: plan.beginn,

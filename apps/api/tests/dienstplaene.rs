@@ -551,6 +551,63 @@ async fn erinnerung_und_karte_genau_einmal() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn termintitel_nur_fuer_eingeladene() {
+    let Some(p) = aufbauen().await else { return };
+    let n = kurz();
+    let a = p.konto(&format!("ta{n}")).await;
+    let b = p.konto(&format!("tb{n}")).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+    let beginn = Utc::now() + Duration::days(2);
+    let (status, t) = p
+        .call(
+            "POST",
+            "/calendar/events",
+            &a.token,
+            Some(json!({
+                "conversationId": chat,
+                "title": "Geheime Vorstandsrunde",
+                "startsAt": beginn,
+                "endsAt": beginn + Duration::hours(1),
+                "rrule": "FREQ=WEEKLY;COUNT=6",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{t}");
+    let termin = t["id"].as_str().unwrap();
+    // b gehört zum Chat, ist zum Termin aber nicht eingeladen.
+    p.call(
+        "DELETE",
+        &format!("/calendar/events/{termin}/attendees/{}", b.id),
+        &a.token,
+        None,
+    )
+    .await;
+    let plan = p
+        .plan(
+            &a,
+            json!({ "conversationId": chat, "name": "Kaffee", "personen": [a.id, b.id],
+                    "rhythmus": { "art": "termine", "eventId": termin } }),
+        )
+        .await;
+    assert_eq!(plan["eventTitel"], "Geheime Vorstandsrunde");
+    let id = plan["id"].as_str().unwrap();
+    let (_, fuer_b) = p
+        .call("GET", &format!("/dienstplaene/{id}"), &b.token, None)
+        .await;
+    assert_eq!(fuer_b["eventTitel"], "Termin");
+    assert!(!fuer_b.to_string().contains("Vorstandsrunde"), "{fuer_b}");
+    let (_, liste) = p
+        .call(
+            "GET",
+            &format!("/conversations/{chat}/dienstplaene"),
+            &b.token,
+            None,
+        )
+        .await;
+    assert!(!liste.to_string().contains("Vorstandsrunde"), "{liste}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn rechte() {
     let Some(p) = aufbauen().await else { return };
     let n = kurz();
