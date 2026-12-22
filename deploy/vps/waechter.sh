@@ -55,10 +55,15 @@ fi
 
 URL="${WAECHTER_URL:-https://${DOMAIN:-localhost}/healthz}"
 ZUSTAND_DIR="${WAECHTER_ZUSTAND:-/var/tmp/initiative-waechter}"
+# Die Probe von Hand führt ihren Zustand ausserhalb des echten Ordners: Wer
+# sie mit sudo (als root) startet, legte sonst /var/tmp/initiative-waechter
+# als root an – und der Timer (User=initiative) könnte danach nie mehr
+# mitzählen, also auch nie alarmieren.
+[ "$TROCKEN" = 1 ] && [ -z "${WAECHTER_ZUSTAND:-}" ] &&
+	ZUSTAND_DIR="${TMPDIR:-/tmp}/initiative-waechter-trocken-$(id -u)"
 SCHWELLE="${WAECHTER_SCHWELLE:-2}"
 mkdir -p "$ZUSTAND_DIR"
 ZUSTAND="$ZUSTAND_DIR/zustand"
-[ "$TROCKEN" = 1 ] && [ -z "${WAECHTER_ZUSTAND:-}" ] && ZUSTAND="$ZUSTAND_DIR/zustand.trocken"
 
 # Zustand: Fehlschläge in Folge, Zeit der letzten Alarm-Mail (0 = keine).
 FEHLSCHLAEGE=0
@@ -77,7 +82,7 @@ code=$?
 if [ "$code" -ne 0 ]; then
 	PROBLEME="${PROBLEME}- ${URL} antwortet nicht (curl: $(printf '%s' "$antwort" | head -c 200))
 "
-elif ! printf '%s' "$antwort" | grep -q '"status":"ok"'; then
+elif ! grep -q '"status":"ok"' <<<"$antwort"; then
 	PROBLEME="${PROBLEME}- ${URL} meldet einen Fehler: $(printf '%s' "$antwort" | head -c 300)
 "
 fi
@@ -156,5 +161,10 @@ else
 	ALARM_AT=0
 fi
 
-printf '%s %s\n' "$FEHLSCHLAEGE" "$ALARM_AT" >"$ZUSTAND"
+# Ohne gespeicherten Zustand zählt jeder Lauf wieder ab 1 und erreicht die
+# Schwelle nie – das gehört laut ins Journal.
+if ! printf '%s %s\n' "$FEHLSCHLAEGE" "$ALARM_AT" 2>/dev/null >"$ZUSTAND"; then
+	echo "Zustand nicht schreibbar: $ZUSTAND (gehört der Ordner $(id -un)?) – so kommt nie ein Alarm." >&2
+	exit 1
+fi
 exit 0

@@ -122,8 +122,14 @@ if [ "${1:-}" = "--auswaerts" ] && [ -n "${RESTIC_REPOSITORY:-}" ]; then
 	restic forget --keep-hourly 24 --keep-daily 7 --keep-weekly 5 --keep-monthly 12 --prune
 fi
 
-# Datenbank (und bei --auswaerts die Kopie ausser Haus) sind durch.
-betrieb_melden "$ART" "" true
+# Datenbank (und bei --auswaerts die Kopie ausser Haus) sind durch. Ohne
+# RESTIC_REPOSITORY ging nichts ausser Haus – dann kein „täglich ausser Haus
+# gelungen“ in der Übersicht, nur die Datenbank.
+if [ "$ART" = auswaerts ] && [ -z "${RESTIC_REPOSITORY:-}" ]; then
+	betrieb_melden backup "" true
+else
+	betrieb_melden "$ART" "" true
+fi
 
 # Die zweite Kopie der Kaltablage. Läuft NACH Datenbank und Uploads: Ein
 # Fehler dort darf die wichtigeren Sicherungen nicht verhindern, soll aber
