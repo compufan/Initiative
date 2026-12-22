@@ -308,7 +308,10 @@ export function ChatScreen() {
         });
         breakGroup = true;
       }
-      const isTheirs = message.senderId != null && message.senderId !== myId;
+      // Aus WhatsApp Importiertes ist nie „neu“ – auch wenn es zeitlich
+      // hinter dem Lesezeichen liegt. Häkchen hat es auch keine.
+      const importiert = message.metadata?.importiert != null;
+      const isTheirs = !importiert && message.senderId != null && message.senderId !== myId;
       const afterRead = anchor.lastReadId == null || message.id > anchor.lastReadId;
       if (anchor.enabled && !dividerPlaced && isTheirs && afterRead) {
         out.push({ kind: 'unread', key: 'unread-divider' });
@@ -316,7 +319,7 @@ export function ChatScreen() {
         breakGroup = true;
       }
       const grouped = !breakGroup && isGrouped(previous, message);
-      const meine = message.senderId == null || message.senderId === myId;
+      const meine = !importiert && (message.senderId == null || message.senderId === myId);
       out.push({
         kind: 'message',
         key: message.id,

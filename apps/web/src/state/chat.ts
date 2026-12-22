@@ -55,6 +55,7 @@ import { hochladeAbbruch, useHochladen } from './hochladen.js';
 import { einreihen, ueberlagern, type Aktion, type AktionsEintrag } from './aktionen.js';
 import { zustellungVormerken } from './zustellung.js';
 import { sternSetzenLokal, sterneLaden } from './sterne.js';
+import { zuordnungAnwenden } from '../modules/messenger/whatsapp/zuordnung.js';
 import { anhaengeVorbereiten, e2eDateienFuer } from '../lib/e2e/dateien.js';
 import {
   entwurfErledigt,
@@ -1573,6 +1574,28 @@ export function connectChatRealtime(): void {
       ),
     })),
   );
+  // Ein WhatsApp-Name ist neu zugeordnet: die geladenen Blasen umstellen.
+  realtime.on('whatsapp.zuordnung', (ereignis) => {
+    let geaendert: ChatMessage[] = [];
+    useChat.setState((state) => {
+      const liste = state.messages[ereignis.conversationId];
+      const neu = liste ? zuordnungAnwenden(liste, ereignis) : null;
+      if (!neu) return {};
+      geaendert = neu.geaendert;
+      return { messages: { ...state.messages, [ereignis.conversationId]: neu.alle } };
+    });
+    if (geaendert.length > 0) void cacheMessages(geaendert.map(zumCache));
+    const ich = eigeneKennung();
+    if (ich && ereignis.userId === ich && ereignis.durch !== ich) {
+      // Erst hier geladen: `ui.js` greift beim Laden auf `matchMedia` zu.
+      void import('./ui.js').then(({ toast }) =>
+        toast(
+          `Dir wurde „${ereignis.name}“ aus einem WhatsApp-Import zugeordnet. Stimmt das nicht: Chat-Info → WhatsApp-Import.`,
+          'info',
+        ),
+      );
+    }
+  });
   realtime.on('typing', ({ conversationId, userId, until, art }) => {
     const expires = new Date(until).getTime();
     useChat.setState((state) => {

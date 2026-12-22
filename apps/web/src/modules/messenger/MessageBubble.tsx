@@ -71,10 +71,14 @@ function MessageBubbleInnen({
   // Bot-Nachrichten haben keinen Absender – sie sind trotzdem nicht „meine“.
   const botMeta = message.metadata as BotMetadaten | undefined;
   const bot = botMeta?.bot;
-  // Aus WhatsApp importiert: Ohne Absender ist es ein Gast mit seinem
-  // WhatsApp-Namen – auch nicht „meine“.
+  // Aus WhatsApp importiert: Ohne Absender ist der Name (noch) niemandem
+  // zugeordnet und steht mit seinem WhatsApp-Namen da – auch nicht „meine“.
+  // Zuordnen lässt er sich später (Chat-Info → WhatsApp-Import).
   const importiert = message.metadata?.importiert;
-  const gastName = importiert?.gast ? (importiert.name ?? 'Gast') : null;
+  const gastName =
+    importiert && message.type !== 'system' && message.senderId == null
+      ? (importiert.name ?? 'Gast')
+      : null;
   const isMine =
     !bot &&
     (importiert
@@ -362,9 +366,14 @@ function MessageBubbleInnen({
           {importiert && (
             <span
               className="msg-importiert"
-              title={`Aus WhatsApp importiert${importiert.name ? ` – dort „${importiert.name}“` : ''}`}
+              data-testid="msg-importiert"
+              title={`Aus WhatsApp importiert${importiert.name ? ` – dort „${importiert.name}“` : ''}${
+                gastName != null ? ' – noch keinem Mitglied zugeordnet' : ''
+              }`}
             >
-              importiert{importiert.bearbeitet ? ' · bearbeitet' : ''}
+              aus WhatsApp importiert
+              {gastName != null ? ' · nicht zugeordnet' : ''}
+              {importiert.bearbeitet ? ' · bearbeitet' : ''}
             </span>
           )}
           {message.editedAt && !message.deletedAt && (

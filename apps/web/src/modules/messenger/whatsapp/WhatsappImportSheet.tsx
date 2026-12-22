@@ -5,7 +5,10 @@ import { useChat } from '../../../state/chat.js';
 import { useMyId } from '../../../state/session.js';
 import { toast } from '../../../state/ui.js';
 import { memberName } from '../helpers.js';
+import { doppeltZugeordnet } from './zuordnung.js';
 import {
+  importApi,
+  importKennung,
   importieren,
   quelleLesen,
   zuordnungVorschlagen,
@@ -39,6 +42,10 @@ export function WhatsappImportSheet({
   const [schritt, setSchritt] = useState<Schritt>('waehlen');
   const [quelle, setQuelle] = useState<ImportQuelle | null>(null);
   const [zuordnung, setZuordnung] = useState<Zuordnung>({});
+  // Namen, die der Server aus einem früheren Anlauf schon kennt: Ihre
+  // Zuordnung ändert man in der Chat-Info, nicht hier.
+  const [vorhanden, setVorhanden] = useState<Set<string>>(new Set());
+  const doppelt = useMemo(() => doppeltZugeordnet(zuordnung), [zuordnung]);
   const [liest, setLiest] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [fortschritt, setFortschritt] = useState<Fortschritt | null>(null);
@@ -86,7 +93,15 @@ export function WhatsappImportSheet({
       const gelesen = await quelleLesen(datei);
       setQuelle(gelesen);
       const vorschlag = zuordnungVorschlagen(gelesen.verlauf.absender, mitglieder);
-      setZuordnung(vorschlag);
+      // Schon begonnen? Dann gilt, wie die Namen jetzt zugeordnet sind.
+      const bekannt = conversation
+        ? await importApi
+            .stand(conversation.id, await importKennung(gelesen.pruefsumme, conversation.id))
+            .then((stand) => stand.zuordnung ?? {})
+            .catch(() => ({}) as Record<string, string | null>)
+        : {};
+      setVorhanden(new Set(Object.keys(bekannt)));
+      setZuordnung({ ...vorschlag, ...bekannt });
       setSchritt('zuordnen');
     } catch (error) {
       setFehler(error instanceof Error ? error.message : 'Die Datei ließ sich nicht lesen.');
@@ -112,7 +127,8 @@ export function WhatsappImportSheet({
       });
       setErgebnis(fertig);
       setSchritt('fertig');
-      // Der Verlauf liegt jetzt VOR dem Geladenen – neu holen und Blättern erlauben.
+      // Der Verlauf liegt jetzt zwischen und vor dem Geladenen – neu holen und
+      // Blättern erlauben.
       useChat.setState((state) => ({ hasMore: { ...state.hasMore, [ziel]: true } }));
       void useChat.getState().loadMessages(ziel, { force: true });
     } catch (error) {
@@ -197,12 +213,14 @@ export function WhatsappImportSheet({
                   <select
                     id={`whatsapp-zuordnung-${i}`}
                     className="input"
+                    disabled={vorhanden.has(absender)}
+                    aria-invalid={doppelt.has(absender)}
                     value={zuordnung[absender] ?? GAST}
                     onChange={(event) =>
                       setZuordnung((alt) => ({ ...alt, [absender]: event.target.value || null }))
                     }
                   >
-                    <option value={GAST}>Als Gast „{absender}“ anzeigen</option>
+                    <option value={GAST}>Nicht zugeordnet – als „{absender}“ anzeigen</option>
                     {mitglieder.map((m) => (
                       <option key={m.userId} value={m.userId}>
                         {m.anzeige}
@@ -211,8 +229,15 @@ export function WhatsappImportSheet({
                   </select>
                 </div>
               ))}
+              {doppelt.size > 0 && (
+                <p className="error" role="alert" style={{ margin: 0 }}>
+                  Eine Person kann nur für einen WhatsApp-Namen stehen.
+                </p>
+              )}
               <p className="muted" style={{ margin: 0 }}>
-                Wer niemandem zugeordnet ist, steht mit seinem WhatsApp-Namen als Gast da.
+                Zugeordnete Nachrichten zeigen die Person, ihre Fotos und Dateien gehören ihr (mit
+                dem Hinweis „aus WhatsApp importiert“). Wer niemandem zugeordnet ist, steht mit
+                seinem WhatsApp-Namen da. Zuordnen geht auch später: Chat-Info → WhatsApp-Import.
               </p>
             </fieldset>
             {fehler && (
@@ -228,6 +253,7 @@ export function WhatsappImportSheet({
                 type="button"
                 className="btn btn-primary"
                 style={{ flex: 1 }}
+                disabled={doppelt.size > 0}
                 onClick={() => void starten()}
               >
                 Importieren

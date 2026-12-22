@@ -38,6 +38,7 @@ import { FernsehSheet } from '../fernseher/FernsehSheet.js';
 import { BotsSheet } from '../bots/BotsSheet.js';
 import { AufgabenSheet } from '../aufgaben/AufgabenSheet.js';
 import { DienstplaeneEintrag } from '../dienste/DienstplaeneEintrag.js';
+import { WhatsappImporteEintrag } from './whatsapp/WhatsappImporteSheet.js';
 import { ChatExport, MedienUebersicht } from '../media/MedienUebersicht.js';
 
 /** Was addMembersSchema erlaubt (packages/shared/src/schemas/conversation.ts). */
@@ -371,6 +372,9 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
 
       {/* Dienstpläne im Wechsel: wer als Nächstes dran ist, Tauschen. */}
       <DienstplaeneEintrag conversationId={conversation.id} />
+
+      {/* Wer im importierten WhatsApp-Verlauf wer ist – auch später zuordnen. */}
+      <WhatsappImporteEintrag conversation={conversation} />
 
       <section className="stack">
         <FernseherKnopf chatId={conversation.id} onClick={() => setAufFernseher(true)} />

@@ -92,6 +92,15 @@ test('WhatsApp-Export mit Bild in eine neue Gruppe importieren', async ({ browse
   await expect(foto).toContainText('Max Mustermann');
   await expect(foto.locator('img').first()).toBeVisible();
   await expect(page.getByText('Max hat die Gruppe „Verein“ erstellt')).toBeVisible();
+  // Die Herkunft steht an der Datei (Max ist offen: niemandem zugeordnet).
+  await foto.locator('img').first().click();
+  await page.getByRole('button', { name: 'Mehr', exact: true }).click();
+  await expect(page.getByTestId('whatsapp-herkunft')).toContainText(
+    `Importiert aus WhatsApp von ${anna.displayName}`,
+  );
+  await expect(page.getByTestId('whatsapp-herkunft')).toContainText('nicht zugeordnet');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   await expect(
     page.locator('.msg-row').filter({ hasText: 'Medien nicht im Export' }),
   ).toBeVisible();

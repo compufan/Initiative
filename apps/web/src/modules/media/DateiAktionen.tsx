@@ -17,6 +17,7 @@ import { FernsehSheet } from '../fernseher/FernsehSheet.js';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
 import { DateiVerschluesseln } from '../files/DateiVerschluesseln.js';
 import { DateiUebersicht } from '../files/DateiUebersicht.js';
+import { WhatsappHerkunft } from '../messenger/whatsapp/WhatsappHerkunft.js';
 
 interface DateiAktionenProps {
   open: boolean;
@@ -212,6 +213,7 @@ export function DateiAktionen({
               </>
             )}
           </p>
+          {open && anzahl === 1 && anhaenge[0] && <WhatsappHerkunft anhangId={anhaenge[0].id} />}
 
           {/* --- Wo ist diese Datei? (nur die Besitzerin) --- */}
           {eigeneDatei && (

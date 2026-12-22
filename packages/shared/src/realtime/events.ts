@@ -124,6 +124,23 @@ export type ServerEvent =
    * denn die Antwort haengt davon ab, wer fragt.
    */
   | { type: 'verlauf.antrag'; payload: { conversationId: string } }
+  /**
+   * Ein WhatsApp-Name eines Imports ist neu zugeordnet (oder wieder offen):
+   * Seine Nachrichten zeigen jetzt `userId` – `null` heisst „nicht
+   * zugeordnet“. `durch` hat es getan (bei „Das bin ich nicht“ die Person
+   * selbst).
+   */
+  | {
+      type: 'whatsapp.zuordnung';
+      payload: {
+        conversationId: string;
+        importId: string;
+        name: string;
+        userId: string | null;
+        vorher: string | null;
+        durch: string;
+      };
+    }
   /** Die angehefteten Nachrichten eines Chats haben sich geändert – neu holen. */
   | { type: 'conversation.angeheftet'; payload: { conversationId: string } }
   /** Nur an die eigenen Geräte: die Liste „Geplant“ eines Chats hat sich geändert. */

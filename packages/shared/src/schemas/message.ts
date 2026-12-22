@@ -51,7 +51,8 @@ export interface MessageMetadata {
   /**
    * Aus einem WhatsApp-Export übernommen – nur der Server setzt das
    * (`modules/whatsapp_import.rs`). `name` ist der Name im Export; `gast`
-   * heisst: keinem Mitglied zugeordnet, der Name steht an der Blase.
+   * heisst: (noch) keinem Mitglied zugeordnet, der Name steht an der Blase.
+   * Die Zuordnung lässt sich später ändern (`whatsapp.zuordnung`).
    */
   importiert?: {
     quelle: 'whatsapp';

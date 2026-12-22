@@ -80,18 +80,29 @@ export async function importKennung(pruefsumme: string, conversationId: string):
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${v}-${variante}-${hex.slice(20, 32)}`;
 }
 
-/** Wer im Export wer ist: WhatsApp-Name → Mitglied (`userId`) oder `null` = Gast. */
+/**
+ * Wer im Export wer ist: WhatsApp-Name → Mitglied (`userId`) oder `null` =
+ * nicht zugeordnet. Gilt nur für Namen, die der Server noch nicht kennt –
+ * danach ändert man es in der Chat-Info unter „WhatsApp-Import“.
+ */
 export type Zuordnung = Record<string, string | null>;
 
-/** Vorschlag: gleicher Name (ohne Groß/klein und Leerzeichen) → dieses Mitglied. */
+/**
+ * Vorschlag: gleicher Name (ohne Groß/klein und Leerzeichen) → dieses Mitglied.
+ * Jede Person höchstens einmal – der erste passende Name bekommt sie.
+ */
 export function zuordnungVorschlagen(
   absender: string[],
   mitglieder: { userId: string; namen: string[] }[],
 ): Zuordnung {
   const einfach = (s: string) => s.toLocaleLowerCase('de').replace(/\s+/g, '');
   const ergebnis: Zuordnung = {};
+  const vergeben = new Set<string>();
   for (const name of absender) {
-    const treffer = mitglieder.find((m) => m.namen.some((n) => n && einfach(n) === einfach(name)));
+    const treffer = mitglieder.find(
+      (m) => !vergeben.has(m.userId) && m.namen.some((n) => n && einfach(n) === einfach(name)),
+    );
+    if (treffer) vergeben.add(treffer.userId);
     ergebnis[name] = treffer?.userId ?? null;
   }
   return ergebnis;
@@ -152,10 +163,13 @@ export function paketeBilden<T extends { text?: string }>(
 
 export const importApi = {
   stand: (conversationId: string, importId: string) =>
-    request<{ importId: string; anzahl: number; letzterIndex: number | null }>(
-      'GET',
-      `/conversations/${conversationId}/whatsapp-import/${importId}`,
-    ),
+    request<{
+      importId: string;
+      anzahl: number;
+      letzterIndex: number | null;
+      /** Wie die Namen eines schon begonnenen Imports jetzt zugeordnet sind. */
+      zuordnung?: Record<string, string | null>;
+    }>('GET', `/conversations/${conversationId}/whatsapp-import/${importId}`),
   paket: (conversationId: string, importId: string, nachrichten: ImportEintrag[]) =>
     request<{ angelegt: number; vorhanden: number; letzterIndex: number | null }>(
       'POST',
