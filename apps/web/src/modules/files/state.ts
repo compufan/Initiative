@@ -64,6 +64,11 @@ export const useFiles = create<FilesState>((set, get) => ({
     try {
       const { items } = await api.collections.items(collectionId);
       get().setItems(collectionId, items);
+      // Eine alte Störung nicht stehen lassen: Die Dateiansicht bleibt beim
+      // Ordnerwechsel dieselbe Instanz, und `error` zeigte sonst in jedem
+      // weiteren Ordner die Meldung von vorhin – und verdeckte dessen
+      // Ladeanzeige.
+      if (get().error) set({ error: null });
     } catch (error) {
       set({ error: fehlertext(error) });
     }

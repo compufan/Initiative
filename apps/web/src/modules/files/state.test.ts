@@ -111,3 +111,18 @@ describe('Zwischenspeicher', () => {
     expect(useFiles.getState().collections[0].name).toBe('Neu');
   });
 });
+
+describe('Inhalt eines Ordners laden', () => {
+  it('räumt eine alte Fehlermeldung ab, sobald es wieder klappt', async () => {
+    const { api } = await import('../../lib/api.js');
+    const items = vi.mocked(api.collections.items);
+    items.mockRejectedValueOnce(new Error('Netz weg'));
+    await useFiles.getState().loadItems('a');
+    expect(useFiles.getState().error).toBe('Netz weg');
+
+    items.mockResolvedValueOnce({ items: [] } as never);
+    await useFiles.getState().loadItems('b');
+    expect(useFiles.getState().error).toBeNull();
+    expect(useFiles.getState().loaded.b).toBe(true);
+  });
+});

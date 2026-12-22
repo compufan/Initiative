@@ -116,12 +116,15 @@ export function ShareSheet({ open, onClose, collection, personen, vorgewaehlt }:
     setGrants((liste) => [
       ...liste.filter(
         (eintrag) =>
-          !(eintrag.userId && neu.userId && eintrag.userId === neu.userId) &&
-          !(
-            eintrag.conversationId &&
-            neu.conversationId &&
-            eintrag.conversationId === neu.conversationId
-          ),
+          // Ein Recht auf eine einzelne Datei ist ein eigener Eintrag und
+          // bleibt stehen, wenn die ganze Sammlung freigegeben wird.
+          (eintrag.itemId ?? null) !== (neu.itemId ?? null) ||
+          (!(eintrag.userId && neu.userId && eintrag.userId === neu.userId) &&
+            !(
+              eintrag.conversationId &&
+              neu.conversationId &&
+              eintrag.conversationId === neu.conversationId
+            )),
       ),
       neu,
     ]);

@@ -41,8 +41,12 @@ export function AusSammlungSheet({ conversationId, onClose }: ComposerActionProp
   const medien: CollectionItemDto[] = (sammlung ? (alleItems[sammlung] ?? []) : []).filter(
     (item) =>
       (item.attachment.kind === 'image' || item.attachment.kind === 'video') &&
-      item.attachment.status === 'ready',
+      item.attachment.status === 'ready' &&
+      // Ohne eigene Freigabe gibt es nichts zu zeigen und nichts zu teilen –
+      // die Kachel bliebe leer, und der Server lehnte das Senden ab.
+      !item.attachment.freigabeFehlt,
   );
+  const geladen = useFiles((state) => (sammlung ? Boolean(state.loaded[sammlung]) : false));
   const name = collections.find((c) => c.id === sammlung)?.name;
 
   function umschalten(id: string) {
@@ -108,7 +112,9 @@ export function AusSammlungSheet({ conversationId, onClose }: ComposerActionProp
               Wird nur verlinkt, nicht kopiert. Wer im Chat keinen Zugriff auf das Bild hat, sieht
               statt der Vorschau nur „Freigabe fehlt“.
             </p>
-            {medien.length === 0 ? (
+            {!geladen ? (
+              <Spinner label="Inhalt wird geladen …" />
+            ) : medien.length === 0 ? (
               <p className="fil-hint">In dieser Sammlung liegen keine Fotos oder Videos.</p>
             ) : (
               <div className="fil-grid">

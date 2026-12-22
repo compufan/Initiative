@@ -54,7 +54,11 @@ export function FileViewer({
   /** Solange Editor oder Studio offen sind, deutet der Betrachter keine Tasten. */
   const [werkstattOffen, setWerkstattOffen] = useState(false);
   const [aktionenOffen, setAktionenOffen] = useState(false);
-  const datei = items[aktuell];
+  // Schrumpft die Liste unter dem Betrachter (neu geladen, etwas entfernt),
+  // bleibt er auf der letzten Datei stehen – statt unsichtbar offen zu
+  // bleiben und die Seite dahinter weiter zu sperren.
+  const stelle = Math.min(aktuell, items.length - 1);
+  const datei = items[stelle];
 
   // Die Seite dahinter bleibt gesperrt, solange der Betrachter offen ist –
   // auch waehrend Editor oder Studio darueber liegen.
@@ -103,8 +107,10 @@ export function FileViewer({
        */
       const ziel = event.target;
       if (ziel instanceof HTMLMediaElement || ziel instanceof HTMLObjectElement) return;
-      if (event.key === 'ArrowRight') setAktuell((wert) => (wert + 1) % items.length);
-      if (event.key === 'ArrowLeft') setAktuell((wert) => (wert - 1 + items.length) % items.length);
+      if (event.key === 'ArrowRight')
+        setAktuell((wert) => (Math.min(wert, items.length - 1) + 1) % items.length);
+      if (event.key === 'ArrowLeft')
+        setAktuell((wert) => (Math.min(wert, items.length - 1) - 1 + items.length) % items.length);
     };
     window.addEventListener('keydown', beiTaste);
     return () => window.removeEventListener('keydown', beiTaste);
@@ -174,17 +180,23 @@ export function FileViewer({
           <button
             type="button"
             className="btn btn-sm"
-            onClick={() => setAktuell((wert) => (wert - 1 + items.length) % items.length)}
+            onClick={() =>
+              setAktuell(
+                (wert) => (Math.min(wert, items.length - 1) - 1 + items.length) % items.length,
+              )
+            }
           >
             ‹ Zurück
           </button>
           <span className="fv-meta">
-            {aktuell + 1} von {items.length}
+            {stelle + 1} von {items.length}
           </span>
           <button
             type="button"
             className="btn btn-sm"
-            onClick={() => setAktuell((wert) => (wert + 1) % items.length)}
+            onClick={() =>
+              setAktuell((wert) => (Math.min(wert, items.length - 1) + 1) % items.length)
+            }
           >
             Weiter ›
           </button>
