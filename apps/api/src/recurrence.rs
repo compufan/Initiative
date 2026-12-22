@@ -160,6 +160,51 @@ fn advance(base: DateTime<Utc>, rule: &ParsedRule, steps: u32) -> Option<DateTim
     }
 }
 
+/**
+ * Wie viele Schritte ganz vor `window_start` liegen – mit einem Schritt
+ * Abstand, damit Rundungen (Monatsenden, die BYDAY-Woche) nie ein Vorkommen
+ * im Fenster verschlucken.
+ */
+fn skip_steps(
+    starts_at: DateTime<Utc>,
+    duration: Duration,
+    rule: &ParsedRule,
+    by_day: bool,
+    window_start: DateTime<Utc>,
+) -> u32 {
+    // Ein Vorkommen eines Schritts beginnt spätestens sechs Tage nach ihm
+    // (BYDAY) und endet `duration` danach.
+    let slack = duration
+        + if by_day {
+            Duration::days(7)
+        } else {
+            Duration::zero()
+        };
+    let Some(target) = window_start.checked_sub_signed(slack) else {
+        return 0;
+    };
+    if target <= starts_at {
+        return 0;
+    }
+    let interval = i64::from(rule.interval.max(1));
+    let steps = match rule.frequency {
+        Frequency::Daily => (target - starts_at).num_days() / interval,
+        Frequency::Weekly => (target - starts_at).num_days() / (7 * interval),
+        Frequency::Monthly | Frequency::Yearly => {
+            let months = i64::from(target.year() - starts_at.year()) * 12
+                + i64::from(target.month())
+                - i64::from(starts_at.month());
+            let per_step = if rule.frequency == Frequency::Yearly {
+                12 * interval
+            } else {
+                interval
+            };
+            months / per_step
+        }
+    };
+    u32::try_from((steps - 1).max(0)).unwrap_or(u32::MAX)
+}
+
 /// Materialises every occurrence overlapping `[window_start, window_end]`.
 pub fn expand_occurrences(
     starts_at: DateTime<Utc>,
@@ -190,21 +235,10 @@ pub fn expand_occurrences(
         _ => None,
     };
 
-    let mut result = Vec::new();
-    let mut emitted = 0u32;
-
-    for step in 0..MAX_STEPS {
-        let Some(base) = advance(starts_at, &rule, step) else {
-            break;
-        };
-        if base > window_end && emitted > 0 {
-            break;
-        }
-        if rule.until.is_some_and(|until| base > until) {
-            break;
-        }
-
-        let candidates: Vec<DateTime<Utc>> = match &weekly_days {
+    // Die Kandidaten eines Schritts: bei BYDAY die Tage seiner Woche, sonst
+    // der Schritt selbst.
+    let candidates_for = |base: DateTime<Utc>| -> Vec<DateTime<Utc>> {
+        match &weekly_days {
             Some(days) => {
                 // Anchor to the Sunday of that week, then pick the BYDAY offsets.
                 let offset = base.weekday().num_days_from_sunday() as i64;
@@ -222,9 +256,57 @@ pub fn expand_occurrences(
                     .collect()
             }
             None => vec![base],
-        };
+        }
+    };
 
-        for candidate in candidates {
+    /*
+     * Vorspringen bis kurz vor das Fenster.
+     *
+     * Ohne das zählte die Schleife immer ab dem ersten Vorkommen – und nach
+     * `MAX_STEPS` Schritten war Schluss: Ein täglicher Termin, der vor mehr
+     * als 500 Tagen begann, tauchte im Kalender schlicht nicht mehr auf, ein
+     * wöchentlicher nach knapp zehn Jahren. Übersprungene Schritte liegen
+     * sicher ganz vor dem Fenster; `emitted` wird so gesetzt, als wären sie
+     * gezählt worden, damit `index` und `COUNT` stimmen.
+     */
+    let skip = skip_steps(
+        starts_at,
+        duration,
+        &rule,
+        weekly_days.is_some(),
+        window_start,
+    );
+    let mut emitted = match (&weekly_days, skip) {
+        (_, 0) => 0u32,
+        (None, skip) => skip,
+        (Some(days), skip) => {
+            let first_week = candidates_for(starts_at).len() as u32;
+            first_week.saturating_add((skip - 1).saturating_mul(days.len() as u32))
+        }
+    };
+
+    let mut result = Vec::new();
+
+    for step in skip..skip.saturating_add(MAX_STEPS) {
+        let Some(base) = advance(starts_at, &rule, step) else {
+            break;
+        };
+        // Bei BYDAY liegen Kandidaten bis zu sechs Tage VOR dem Schritt (ab
+        // Sonntag seiner Woche). Abgebrochen wird deshalb erst, wenn auch der
+        // früheste hinter dem Fenster liegt – sonst fehlte etwa der Montag
+        // einer Woche, deren Mittwoch schon ausserhalb liegt.
+        let earliest = match &weekly_days {
+            Some(_) => base - Duration::days(base.weekday().num_days_from_sunday() as i64),
+            None => base,
+        };
+        if earliest > window_end && emitted > 0 {
+            break;
+        }
+        if rule.until.is_some_and(|until| earliest > until) {
+            break;
+        }
+
+        for candidate in candidates_for(base) {
             if rule.count.is_some_and(|count| emitted >= count) {
                 return result;
             }
@@ -245,7 +327,7 @@ pub fn expand_occurrences(
         if rule.count.is_some_and(|count| emitted >= count) {
             break;
         }
-        if base > window_end {
+        if earliest > window_end {
             break;
         }
     }
@@ -361,6 +443,55 @@ mod tests {
         );
         assert_eq!(occurrences.len(), 2);
         assert_eq!(occurrences[0].starts_at.month(), 6);
+    }
+
+    #[test]
+    fn alte_serien_erscheinen_auch_nach_vielen_schritten_noch() {
+        // Täglich seit 2020: Früher war nach 500 Schritten Schluss, und der
+        // Termin fehlte im Kalender von 2026 ganz.
+        let start = at(2020, 1, 1, 10);
+        let ende = start + Duration::hours(1);
+        let fenster = (at(2026, 12, 1, 0), at(2026, 12, 8, 0));
+        let taeglich = expand_occurrences(start, ende, Some("FREQ=DAILY"), fenster.0, fenster.1);
+        assert_eq!(taeglich.len(), 7);
+        assert_eq!(taeglich[0].starts_at, at(2026, 12, 1, 10));
+        let tage = (at(2026, 12, 1, 10) - start).num_days() as u32;
+        assert_eq!(
+            taeglich[0].index, tage,
+            "der Index zählt ab dem ersten Vorkommen"
+        );
+
+        // Mit COUNT: Was vor dem Fenster aufgebraucht ist, bleibt aufgebraucht.
+        let gezaehlt = expand_occurrences(
+            start,
+            ende,
+            Some("FREQ=DAILY;COUNT=2530"),
+            fenster.0,
+            fenster.1,
+        );
+        assert_eq!(gezaehlt.len(), (2530 - tage) as usize);
+
+        // Wöchentlich mit BYDAY: Index wie bei voller Zählung.
+        let wochen = Some("FREQ=WEEKLY;BYDAY=MO,WE");
+        let weit = expand_occurrences(start, ende, wochen, fenster.0, fenster.1);
+        let voll = expand_occurrences(start, ende, wochen, start, fenster.1);
+        assert_eq!(weit.len(), 2);
+        let erwartet: Vec<_> = voll
+            .iter()
+            .filter(|v| v.starts_at >= fenster.0 && v.starts_at <= fenster.1)
+            .copied()
+            .collect();
+        assert_eq!(weit, erwartet);
+
+        // Monatlich, kurz vor dem Fenster.
+        let monat = expand_occurrences(
+            at(2010, 3, 31, 8),
+            at(2010, 3, 31, 9),
+            Some("FREQ=MONTHLY"),
+            at(2026, 11, 1, 0),
+            at(2027, 1, 1, 0),
+        );
+        assert_eq!(monat.len(), 2);
     }
 
     #[test]
