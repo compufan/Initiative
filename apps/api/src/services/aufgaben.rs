@@ -198,6 +198,58 @@ pub async fn dto(pool: &PgPool, id: Uuid) -> AppResult<AufgabeDto> {
     Ok(zu_dtos(pool, &[zeile]).await?.remove(0))
 }
 
+/// Was statt des Titels steht, wenn man zum Termin nicht eingeladen ist.
+pub const TERMIN_NEUTRAL: &str = "Termin";
+
+/// Von diesen Terminen: die, zu denen `person` eingeladen ist (oder die sie
+/// angelegt hat) – wie `events::is_attendee`, für viele auf einmal.
+async fn eingeladen_zu(pool: &PgPool, termine: &[Uuid], person: Uuid) -> AppResult<HashSet<Uuid>> {
+    if termine.is_empty() {
+        return Ok(HashSet::new());
+    }
+    Ok(sqlx::query_scalar::<_, Uuid>(
+        "select e.id from calendar_events e
+          where e.id = any($1)
+            and (e.created_by = $2
+                 or exists (select 1 from event_attendees t
+                             where t.event_id = e.id and t.user_id = $2))",
+    )
+    .bind(termine)
+    .bind(person)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect())
+}
+
+/**
+ * Die Aufgaben so, wie `betrachter` sie sehen darf: Der Titel eines Termins
+ * steht nur da, wenn er zum Termin eingeladen ist – sonst neutral „Termin“.
+ * Ein Chat verleiht keinen Zugang zum Termin (`events::is_attendee`), auch
+ * nicht über eine Aufgabe, die jemand daran gebunden hat.
+ */
+pub async fn fuer(
+    pool: &PgPool,
+    mut aufgaben: Vec<AufgabeDto>,
+    betrachter: Uuid,
+) -> AppResult<Vec<AufgabeDto>> {
+    let termine: Vec<Uuid> = aufgaben.iter().filter_map(|a| a.event_id).collect();
+    let sieht = eingeladen_zu(pool, &termine, betrachter).await?;
+    for a in &mut aufgaben {
+        if a.event_id.is_some_and(|e| !sieht.contains(&e)) && a.event_titel.is_some() {
+            a.event_titel = Some(TERMIN_NEUTRAL.into());
+        }
+    }
+    Ok(aufgaben)
+}
+
+/// [`dto`] für einen Betrachter (siehe [`fuer`]).
+pub async fn dto_fuer(pool: &PgPool, id: Uuid, betrachter: Uuid) -> AppResult<AufgabeDto> {
+    Ok(fuer(pool, vec![dto(pool, id).await?], betrachter)
+        .await?
+        .remove(0))
+}
+
 /* ---------- Rechte --------------------------------------------------------- */
 
 /// Was eine Person an einer Aufgabe darf.
@@ -292,13 +344,36 @@ pub async fn melden(state: &AppState, a: &AufgabeDto) {
                 return;
             }
         };
+    // Wer zum Termin nicht eingeladen ist, bekommt die Fassung ohne dessen
+    // Titel (siehe [`fuer`]).
+    let eingeladen: HashSet<Uuid> = match a.event_id.filter(|_| a.event_titel.is_some()) {
+        None => mitglieder.iter().copied().collect(),
+        Some(termin) => match crate::services::fahrten::publikum(&state.pool, termin).await {
+            Ok(publikum) => publikum.into_iter().collect(),
+            Err(fehler) => {
+                // Im Zweifel niemandem den Titel.
+                tracing::warn!(%fehler, "Aufgabe: Eingeladene nicht geladen");
+                HashSet::new()
+            }
+        },
+    };
+    let (mit, ohne): (Vec<Uuid>, Vec<Uuid>) =
+        mitglieder.into_iter().partition(|p| eingeladen.contains(p));
     state
         .hub
-        .publish(
-            mitglieder,
-            Event::new("aufgabe.updated", json!({ "aufgabe": a })),
-        )
+        .publish(mit, Event::new("aufgabe.updated", json!({ "aufgabe": a })))
         .await;
+    if !ohne.is_empty() {
+        let mut neutral = a.clone();
+        neutral.event_titel = Some(TERMIN_NEUTRAL.into());
+        state
+            .hub
+            .publish(
+                ohne,
+                Event::new("aufgabe.updated", json!({ "aufgabe": neutral })),
+            )
+            .await;
+    }
 }
 
 pub async fn geloescht_melden(state: &AppState, chat: Uuid, id: Uuid) {

@@ -9,6 +9,7 @@ import {
   lokalNachIso,
   rechte,
 } from './helpers.js';
+import { nurGeaendert } from './aufgabenApi.js';
 
 function aufgabe(teil: Partial<AufgabeDto>): AufgabeDto {
   return {
@@ -95,5 +96,36 @@ describe('Aufgaben: Liste', () => {
     const liste = einsetzen([offenFrueh, offenOhne], neu);
     expect(liste).toHaveLength(2);
     expect(liste.find((a) => a.id === '2')?.titel).toBe('neu');
+  });
+});
+
+describe('nurGeaendert', () => {
+  const alt = aufgabe({
+    titel: 'Getränke',
+    zustaendig: ['a', 'b'],
+    frist: '2026-05-01T10:00:00Z',
+    updatedAt: '2026-04-01T08:00:00.123456Z',
+  });
+  const felder = {
+    titel: 'Getränke',
+    beschreibung: null,
+    zustaendig: ['b', 'a'],
+    werWill: false,
+    frist: '2026-05-01T10:00:00.000Z',
+    eventId: null,
+    erinnernMin: null,
+    prioritaet: null,
+  };
+
+  it('schickt Unverändertes nicht mit, aber immer den Stand', () => {
+    expect(nurGeaendert(alt, felder)).toEqual({ stand: '2026-04-01T08:00:00.123456Z' });
+  });
+
+  it('schickt nur die geänderten Felder', () => {
+    expect(nurGeaendert(alt, { ...felder, titel: 'Essen', zustaendig: ['a'] })).toEqual({
+      stand: '2026-04-01T08:00:00.123456Z',
+      titel: 'Essen',
+      zustaendig: ['a'],
+    });
   });
 });

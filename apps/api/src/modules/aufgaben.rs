@@ -161,7 +161,10 @@ async fn anlegen(
     let a = dienst::dto(&state.pool, id).await?;
     dienst::melden(&state, &a).await;
     dienst::zuweisung_melden(&state, &a, &a.zustaendig, ich).await;
-    Ok((StatusCode::CREATED, Json(a)))
+    Ok((
+        StatusCode::CREATED,
+        Json(dienst::fuer(&state.pool, vec![a], ich).await?.remove(0)),
+    ))
 }
 
 async fn sichtbar(state: &AppState, id: Uuid, person: Uuid) -> AppResult<AufgabeDto> {
@@ -175,7 +178,12 @@ async fn einzeln(
     user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<AufgabeDto>> {
-    Ok(Json(sichtbar(&state, id, user.id()).await?))
+    let a = sichtbar(&state, id, user.id()).await?;
+    Ok(Json(
+        dienst::fuer(&state.pool, vec![a], user.id())
+            .await?
+            .remove(0),
+    ))
 }
 
 #[derive(Debug, Deserialize)]
@@ -194,6 +202,10 @@ struct Aendern {
     erinnern_min: Option<Option<i32>>,
     #[serde(default, deserialize_with = "super::double_option")]
     prioritaet: Option<Option<i16>>,
+    /// `updatedAt` der Fassung, die bearbeitet wurde. Ist die Aufgabe
+    /// inzwischen geändert (auch übernommen oder abgehakt), gibt es 409 statt
+    /// stillschweigend fremde Änderungen zu überschreiben.
+    stand: Option<DateTime<Utc>>,
 }
 
 async fn aendern(
@@ -203,7 +215,22 @@ async fn aendern(
     Json(e): Json<Aendern>,
 ) -> AppResult<Json<AufgabeDto>> {
     let ich = user.id();
+    /*
+     * Die Zeile bleibt bis zum Ende gesperrt, und erst danach wird der Stand
+     * gelesen: Ein gleichzeitiges Ändern oder „Übernehmen“ (sperrt dieselbe
+     * Zeile) läuft so nacheinander statt mit veralteten Werten darüber.
+     */
+    let mut tx = state.pool.begin().await?;
+    sqlx::query("select 1 from aufgaben where id = $1 for update")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
     let alt = sichtbar(&state, id, ich).await?;
+    if e.stand.is_some_and(|stand| stand != alt.updated_at) {
+        return Err(AppError::conflict(
+            "Die Aufgabe wurde inzwischen geändert. Bitte neu öffnen und nochmal versuchen.",
+        ));
+    }
     if !dienst::rechte_von(&state.pool, &alt, ich).await?.bearbeiten {
         return Err(AppError::forbidden(
             "Ändern dürfen Ersteller, Zuständige und Admins.",
@@ -238,7 +265,6 @@ async fn aendern(
     let neu_zust = zustaendig.clone().unwrap_or_else(|| alt.zustaendig.clone());
     let wer_will = e.wer_will.unwrap_or(alt.wer_will) && neu_zust.is_empty();
 
-    let mut tx = state.pool.begin().await?;
     sqlx::query(
         "update aufgaben set titel = coalesce($2, titel), beschreibung = $3, wer_will = $4,
                 frist = $5, event_id = $6, erinnern_min = $7, prioritaet = $8, updated_at = now()
@@ -288,7 +314,9 @@ async fn aendern(
         .filter(|p| !alt.zustaendig.contains(p))
         .collect();
     dienst::zuweisung_melden(&state, &a, &hinzu, ich).await;
-    Ok(Json(a))
+    Ok(Json(
+        dienst::fuer(&state.pool, vec![a], ich).await?.remove(0),
+    ))
 }
 
 async fn loeschen(
@@ -361,7 +389,9 @@ async fn uebernehmen(
     tx.commit().await?;
     let a = dienst::dto(&state.pool, id).await?;
     dienst::melden(&state, &a).await;
-    Ok(Json(a))
+    Ok(Json(
+        dienst::fuer(&state.pool, vec![a], ich).await?.remove(0),
+    ))
 }
 
 async fn erledigt_setzen(
@@ -412,7 +442,7 @@ async fn erledigt_setzen(
             .await;
         }
     }
-    Ok(neu)
+    Ok(dienst::fuer(&state.pool, vec![neu], ich).await?.remove(0))
 }
 
 async fn abhaken(
@@ -467,7 +497,12 @@ async fn im_chat(
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(ListResult {
-        items: dienst::zu_dtos(&state.pool, &zeilen).await?,
+        items: dienst::fuer(
+            &state.pool,
+            dienst::zu_dtos(&state.pool, &zeilen).await?,
+            ich,
+        )
+        .await?,
         next_cursor: None,
     }))
 }
@@ -478,6 +513,7 @@ async fn meine(
     State(state): State<AppState>,
     user: AuthUser,
 ) -> AppResult<Json<ListResult<AufgabeDto>>> {
+    let ich = user.id();
     let zeilen = sqlx::query_as::<_, AufgabeRow>(
         "select a.* from aufgaben a
           join aufgabe_zustaendige z on z.aufgabe_id = a.id and z.user_id = $1
@@ -492,7 +528,12 @@ async fn meine(
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(ListResult {
-        items: dienst::zu_dtos(&state.pool, &zeilen).await?,
+        items: dienst::fuer(
+            &state.pool,
+            dienst::zu_dtos(&state.pool, &zeilen).await?,
+            ich,
+        )
+        .await?,
         next_cursor: None,
     }))
 }
@@ -520,7 +561,12 @@ async fn am_termin(
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(ListResult {
-        items: dienst::zu_dtos(&state.pool, &zeilen).await?,
+        items: dienst::fuer(
+            &state.pool,
+            dienst::zu_dtos(&state.pool, &zeilen).await?,
+            ich,
+        )
+        .await?,
         next_cursor: None,
     }))
 }

@@ -496,6 +496,25 @@ async fn aufgabe_am_termin_und_frist_vom_termin() {
         )
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    // c sieht die Aufgabe im Chat, den Titel des Termins aber nicht.
+    let id = aufgabe["id"].as_str().unwrap();
+    let (_, fuer_c) = p
+        .call("GET", &format!("/aufgaben/{id}"), &c.token, None)
+        .await;
+    assert_eq!(fuer_c["eventTitel"], "Termin");
+    let (_, liste_c) = p
+        .call(
+            "GET",
+            &format!("/conversations/{chat}/aufgaben"),
+            &c.token,
+            None,
+        )
+        .await;
+    assert_eq!(liste_c["items"][0]["eventTitel"], "Termin");
+    let (_, fuer_a) = p
+        .call("GET", &format!("/aufgaben/{id}"), &a.token, None)
+        .await;
+    assert_eq!(fuer_a["eventTitel"], "Ausflug");
     // Termin gelöscht: Aufgabe bleibt, Bindung weg.
     let (status, _) = p
         .call("DELETE", &format!("/calendar/events/{t}"), &a.token, None)
@@ -510,6 +529,80 @@ async fn aufgabe_am_termin_und_frist_vom_termin() {
         )
         .await;
     assert!(danach["eventId"].is_null());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn aendern_verliert_kein_uebernehmen() {
+    let Some(p) = aufbauen().await else { return };
+    let n = kurz();
+    let a = p.konto(&format!("la{n}")).await;
+    let b = p.konto(&format!("lb{n}")).await;
+    let c = p.konto(&format!("lc{n}")).await;
+    let chat = p.gruppe(&a, &[&b, &c]).await;
+    let neu = |titel: &str| json!({ "conversationId": chat, "titel": titel, "werWill": true });
+
+    // Gleichzeitig: a ändert nur den Titel, b übernimmt. Beides bleibt.
+    for runde in 0..8 {
+        let (_, x) = p
+            .call("POST", "/aufgaben", &a.token, Some(neu("Kuchen")))
+            .await;
+        let id = x["id"].as_str().unwrap().to_string();
+        let titel = format!("Kuchen {runde}");
+        let (pfad, uebernehmen) = (
+            format!("/aufgaben/{id}"),
+            format!("/aufgaben/{id}/uebernehmen"),
+        );
+        let ((s1, _), (s2, _)) = tokio::join!(
+            p.call("PATCH", &pfad, &a.token, Some(json!({ "titel": titel }))),
+            p.call("POST", &uebernehmen, &b.token, None),
+        );
+        assert_eq!((s1, s2), (StatusCode::OK, StatusCode::OK));
+        let (_, jetzt) = p
+            .call("GET", &format!("/aufgaben/{id}"), &a.token, None)
+            .await;
+        assert_eq!(jetzt["titel"], titel.as_str());
+        assert_eq!(jetzt["zustaendig"], json!([b.id]), "{jetzt}");
+        assert_eq!(jetzt["werWill"], false, "{jetzt}");
+    }
+
+    // Wer eine veraltete Fassung speichert, überschreibt nichts: 409.
+    let (_, x) = p
+        .call("POST", "/aufgaben", &a.token, Some(neu("Saal")))
+        .await;
+    let id = x["id"].as_str().unwrap().to_string();
+    let stand = x["updatedAt"].clone();
+    let (status, _) = p
+        .call(
+            "POST",
+            &format!("/aufgaben/{id}/uebernehmen"),
+            &b.token,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = p
+        .call(
+            "PATCH",
+            &format!("/aufgaben/{id}"),
+            &a.token,
+            Some(json!({ "zustaendig": [c.id], "stand": stand })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (_, jetzt) = p
+        .call("GET", &format!("/aufgaben/{id}"), &a.token, None)
+        .await;
+    assert_eq!(jetzt["zustaendig"], json!([b.id]));
+    // Mit dem aktuellen Stand geht es.
+    let (status, _) = p
+        .call(
+            "PATCH",
+            &format!("/aufgaben/{id}"),
+            &a.token,
+            Some(json!({ "zustaendig": [c.id], "stand": jetzt["updatedAt"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
 }
 
 #[tokio::test(flavor = "multi_thread")]

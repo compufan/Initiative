@@ -5,7 +5,7 @@ import { ApiError } from '../../lib/api.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { memberName, useMembers } from '../polls/usePoll.js';
-import { aufgabenApi } from './aufgabenApi.js';
+import { aufgabenApi, nurGeaendert } from './aufgabenApi.js';
 import {
   BESCHREIBUNG_MAX,
   ERINNERN_WAHL,
@@ -80,7 +80,7 @@ export function AufgabeSheet({ conversationId, aufgabe, termin, onClose, onSaved
     setSpeichert(true);
     try {
       const neu = aufgabe
-        ? await aufgabenApi.aendern(aufgabe.id, body)
+        ? await aufgabenApi.aendern(aufgabe.id, nurGeaendert(aufgabe, body))
         : await aufgabenApi.anlegen({ ...body, conversationId });
       onSaved?.(neu);
       onClose();
