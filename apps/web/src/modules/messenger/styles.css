@@ -1175,3 +1175,10 @@
   border: 0;
   background: none;
 }
+
+/* Aus WhatsApp importiert – ein leiser Hinweis an der Zeit (whatsapp/). */
+.msg-importiert {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-style: italic;
+}

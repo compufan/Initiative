@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   abgelaufen,
   hakenFuer,
@@ -12,7 +12,7 @@ import { AngeheftetBanner } from './AngeheftetBanner.js';
 import { BearbeitungsverlaufSheet } from './BearbeitungsverlaufSheet.js';
 import { GeplantListeSheet } from './GeplantSheet.js';
 import { SelbstloeschenSheet } from './SelbstloeschenSheet.js';
-import { darfInfoAendern } from './gruppenRechte.js';
+import { darfInfoAendern, darfModerieren } from './gruppenRechte.js';
 import { chatZusatzVerdrahten, geplantLaden, useChatZusatz } from '../../state/angeheftet.js';
 import { Avatar } from '../../components/Avatar.js';
 import { profilOeffnen } from './ProfilSheet.js';
@@ -36,6 +36,7 @@ import { AuswahlLeiste } from './AuswahlLeiste.js';
 import { ChatSuche } from './ChatSuche.js';
 import { ChatMenue } from './ChatMenue.js';
 import { EmojiPicker } from './EmojiPicker.js';
+import { WhatsappImportSheet } from './whatsapp/WhatsappImportSheet.js';
 import { suchbegriffSetzen } from './suchbegriff.js';
 import { chatOffenSetzen, untenSetzen } from '../../state/sichtbarkeit.js';
 import {
@@ -130,6 +131,15 @@ export function ChatScreen() {
   const [geplantOffen, setGeplantOffen] = useState(false);
   const [selbstloeschenOffen, setSelbstloeschenOffen] = useState(false);
   /** Welche ungelesene Erwähnung als nächste dran ist. */
+  const [whatsappOffen, setWhatsappOffen] = useState(false);
+  // „Erstellen und WhatsApp-Chat importieren“ (NewChatSheet) öffnet den Import hier.
+  const ort = useLocation();
+  useEffect(() => {
+    if ((ort.state as { whatsappImport?: boolean } | null)?.whatsappImport) {
+      setWhatsappOffen(true);
+      navigate(`${ort.pathname}${ort.search}`, { replace: true, state: null });
+    }
+  }, [ort, navigate]);
   const erwaehnungStelle = useRef(0);
   const loading = useChat((state) => state.loading[conversationId] ?? false);
   const hasMore = useChat((state) => state.hasMore[conversationId] ?? false);
@@ -1011,6 +1021,18 @@ export function ChatScreen() {
 
       <BearbeitungsverlaufSheet />
 
+        onWhatsappImport={
+          conversation != null &&
+          (conversation.type === 'direct' || darfModerieren(conversation, myId))
+            ? () => setWhatsappOffen(true)
+            : undefined
+        }
+      />
+
+      <WhatsappImportSheet
+        open={whatsappOffen}
+        conversation={conversation ?? null}
+        onClose={() => setWhatsappOffen(false)}
       <GeplantListeSheet
         conversationId={conversationId}
         open={geplantOffen}

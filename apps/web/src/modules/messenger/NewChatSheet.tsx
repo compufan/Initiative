@@ -79,7 +79,7 @@ export function NewChatSheet({ open, onClose }: NewChatSheetProps) {
     }
   }
 
-  async function createGroup() {
+  async function createGroup(mitImport = false) {
     if (picked.length === 0) return;
     if (picked.length > GRUPPE_MAX) {
       // Sonst kommt die Absage erst vom Server, nachdem man 200 Leute
@@ -96,7 +96,8 @@ export function NewChatSheet({ open, onClose }: NewChatSheetProps) {
       });
       useChat.getState().upsertConversation(conversation);
       onClose();
-      navigate(`/chats/${conversation.id}`);
+      // Mit Import: Der Chat öffnet gleich „WhatsApp-Chat importieren“.
+      navigate(`/chats/${conversation.id}`, mitImport ? { state: { whatsappImport: true } } : {});
     } catch {
       toast('Gruppe konnte nicht erstellt werden', 'error');
     } finally {
@@ -169,6 +170,16 @@ export function NewChatSheet({ open, onClose }: NewChatSheetProps) {
           onClick={() => void createGroup()}
         >
           Gruppe erstellen
+        </button>
+      )}
+      {mode === 'group' && (
+        <button
+          type="button"
+          className="btn btn-ghost btn-block"
+          disabled={busy || picked.length === 0}
+          onClick={() => void createGroup(true)}
+        >
+          Erstellen und WhatsApp-Chat importieren
         </button>
       )}
     </Sheet>

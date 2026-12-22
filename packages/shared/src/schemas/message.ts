@@ -44,6 +44,21 @@ export interface MessageMetadata {
   weitergeleitet?: { von?: string };
   /** System messages: machine readable event describing what happened. */
   system?: { kind: string; actorId?: string; targetIds?: string[]; value?: string };
+  /**
+   * Aus einem WhatsApp-Export übernommen – nur der Server setzt das
+   * (`modules/whatsapp_import.rs`). `name` ist der Name im Export; `gast`
+   * heisst: keinem Mitglied zugeordnet, der Name steht an der Blase.
+   */
+  importiert?: {
+    quelle: 'whatsapp';
+    id: string;
+    index: number;
+    zeit: string;
+    name?: string;
+    gast?: boolean;
+    bearbeitet?: boolean;
+    art?: 'geloescht' | 'medienFehlen';
+  };
   /** Free-form space reserved for feature modules. Never dropped by the server. */
   module?: Record<string, unknown>;
   /** Erwähnte Personen (Kennungen) – nur Mitglieder des Chats, höchstens 50. */

@@ -38,6 +38,7 @@ pub mod users;
 pub mod zweiter_faktor;
 
 use axum::Router;
+pub mod whatsapp_import;
 
 use crate::state::AppState;
 
@@ -63,6 +64,7 @@ pub fn router() -> Router<AppState> {
         .merge(uebersetzen::router())
         .merge(media::router())
         .merge(stuecke::router())
+        .merge(whatsapp_import::router())
         .merge(gifs::router())
         .merge(stickers::router())
         .merge(anhaenge::router())

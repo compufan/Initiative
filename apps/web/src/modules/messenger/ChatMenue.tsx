@@ -31,6 +31,7 @@ export function ChatMenue({
   onUnten,
   onSelbstloeschen,
   onGeplant,
+  onWhatsappImport,
 }: {
   open: boolean;
   conversationId: string;
@@ -43,6 +44,8 @@ export function ChatMenue({
   onSelbstloeschen?: () => void;
   /** Die Liste „Geplant“ dieses Chats. */
   onGeplant?: () => void;
+  /** WhatsApp-Verlauf importieren – nur, wer es darf (Admins, Direktchat). */
+  onWhatsappImport?: () => void;
 }) {
   const [datumOffen, setDatumOffen] = useState(false);
   const [datum, setDatum] = useState(heute());
@@ -161,6 +164,19 @@ export function ChatMenue({
             >
               <span aria-hidden="true">⏱</span>
               <span>Selbstlöschende Nachrichten</span>
+            </button>
+          )}
+          {onWhatsappImport && (
+            <button
+              type="button"
+              className="list-row"
+              onClick={() => {
+                schliessen();
+                onWhatsappImport();
+              }}
+            >
+              <span aria-hidden="true">📥</span>
+              <span>WhatsApp-Chat importieren</span>
             </button>
           )}
           <Link className="list-row" to="/gespeichert" onClick={schliessen}>

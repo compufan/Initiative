@@ -69,7 +69,15 @@ function MessageBubbleInnen({
   // Bot-Nachrichten haben keinen Absender – sie sind trotzdem nicht „meine“.
   const botMeta = message.metadata as BotMetadaten | undefined;
   const bot = botMeta?.bot;
-  const isMine = !bot && (message.senderId == null || message.senderId === myId);
+  // Aus WhatsApp importiert: Ohne Absender ist es ein Gast mit seinem
+  // WhatsApp-Namen – auch nicht „meine“.
+  const importiert = message.metadata?.importiert;
+  const gastName = importiert?.gast ? (importiert.name ?? 'Gast') : null;
+  const isMine =
+    !bot &&
+    (importiert
+      ? message.senderId === myId
+      : message.senderId == null || message.senderId === myId);
   const absender = bot ? undefined : mitgliedIn(conversation, message.senderId);
   // „🤖 Bot: …“ an der Blase – Standard an, abschaltbar in den Einstellungen.
   const botHinweis = useSession((state) => state.user?.settings?.botHinweis !== false);
@@ -120,7 +128,7 @@ function MessageBubbleInnen({
   }
 
   const isGroup = conversation?.type === 'group';
-  const showName = showSender && isGroup && !isMine;
+  const showName = showSender && (isGroup || gastName != null) && !isMine;
 
   async function retry() {
     if (!message.clientId) return;
@@ -222,7 +230,7 @@ function MessageBubbleInnen({
             <button
               type="button"
               className="avatar-tipp"
-              aria-label={`Profil von ${senderName(conversation, message.senderId)}`}
+              aria-label={`Profil von ${gastName ?? senderName(conversation, message.senderId)}`}
               data-testid="nachricht-avatar"
               disabled={!conversation || !message.senderId}
               onClick={(event) => {
@@ -233,7 +241,7 @@ function MessageBubbleInnen({
               }}
             >
               <Avatar
-                name={senderName(conversation, message.senderId)}
+                name={gastName ?? senderName(conversation, message.senderId)}
                 id={message.senderId ?? message.id}
                 url={absender?.user.avatarUrl ?? null}
                 size={30}
@@ -259,7 +267,7 @@ function MessageBubbleInnen({
         ) : (
           showName && (
             <span className="msg-sender">
-              {senderName(conversation, message.senderId)}
+              {gastName ?? senderName(conversation, message.senderId)}
               <NamensZusatz mitglied={absender} />
             </span>
           )
@@ -331,6 +339,14 @@ function MessageBubbleInnen({
               aria-label="Bearbeitet – Bearbeitungsverlauf zeigen"
               onClick={() => verlaufZeigen(message)}
             >
+          {importiert && (
+            <span
+              className="msg-importiert"
+              title={`Aus WhatsApp importiert${importiert.name ? ` – dort „${importiert.name}“` : ''}`}
+            >
+              importiert{importiert.bearbeitet ? ' · bearbeitet' : ''}
+            </span>
+          )}
               bearbeitet
             </button>
           )}
