@@ -139,6 +139,8 @@ Jede Regel hat einen Auslöser; im Knoten-Editor kannst du bis zu 5 Auslöser an
 | Umfrage beendet | Eine Umfrage im Chat endet. | – |
 | Ausgabe eingetragen | Jemand trägt eine Ausgabe ein. | – |
 | Spiel beendet | Eine Partie eines Mini-Spiels endet. | – |
+| Beitrag fällig | Ein Mitgliedsbeitrag der Kasse wird fällig (einmal je Zeitraum). Werte: `{beitrag.name}`, `{beitrag.zeitraum}`, `{beitrag.betrag}`, `{beitrag.faellig}`. | – |
+| Beitrag überfällig | Ein Zeitraum ist so viele Tage über der Fälligkeit, wie die Kasse zum Erinnern eingestellt hat (sonst einen Tag), und jemand hat noch nicht bezahlt. `{offene_beitraege}` nennt Namen nur, wenn die Gruppe zeigt, wer bezahlt hat – sonst nur Anzahl und Summe. | – |
 | Monatsende | Am letzten Tag jedes Monats. | Uhrzeit, Zeitzone. |
 | Geburtstag | An Tagen, an denen ein Mitglied Geburtstag hat (nur wer ihn im Profil eingetragen hat). | Uhrzeit, Zeitzone. |
 | Webhook (von außen) | Ein anderer Dienst ruft die geheime Webhook-Adresse des Bots auf (siehe Abschnitt „Webhook“). | – |
@@ -272,6 +274,15 @@ Platzhalter stehen in geschweiften Klammern und werden beim Senden ersetzt. Unbe
 | `{ausgabe.betrag}` | Betrag der Ausgabe |
 | `{ausgabe.von}` | wer bezahlt hat |
 | `{spiel.gewinner}` | Gewinner der Partie |
+| `{aufgabe.titel}` | Titel der Aufgabe |
+| `{aufgabe.frist}` | Frist der Aufgabe |
+| `{aufgabe.zustaendig}` | wer zuständig ist |
+| `{aufgabe.erledigt_von}` | wer sie abgehakt hat |
+| `{beitrag.name}` | Name des Mitgliedsbeitrags |
+| `{beitrag.zeitraum}` | Zeitraum des Beitrags, z. B. „Jan–Mär 2027“ |
+| `{beitrag.betrag}` | Betrag je Zeitraum |
+| `{beitrag.faellig}` | Fälligkeitsdatum |
+| `{offene_beitraege}` | wer noch offene Beiträge hat (Namen nur, wenn der Chat das zeigt) |
 | `{geburtstagskinder}` | wer heute Geburtstag hat |
 | `{summe}` | Summe der Ausgaben im Monat |
 | `{knopf}` | Beschriftung des gedrückten Knopfs |

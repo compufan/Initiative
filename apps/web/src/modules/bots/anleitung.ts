@@ -227,6 +227,16 @@ export const ANLEITUNG: AnleitungsAbschnitt[] = [
           ['Umfrage beendet', 'Eine Umfrage im Chat endet.', '–'],
           ['Ausgabe eingetragen', 'Jemand trägt eine Ausgabe ein.', '–'],
           ['Spiel beendet', 'Eine Partie eines Mini-Spiels endet.', '–'],
+          [
+            'Beitrag fällig',
+            'Ein Mitgliedsbeitrag der Kasse wird fällig (einmal je Zeitraum). Werte: `{beitrag.name}`, `{beitrag.zeitraum}`, `{beitrag.betrag}`, `{beitrag.faellig}`.',
+            '–',
+          ],
+          [
+            'Beitrag überfällig',
+            'Ein Zeitraum ist so viele Tage über der Fälligkeit, wie die Kasse zum Erinnern eingestellt hat (sonst einen Tag), und jemand hat noch nicht bezahlt. `{offene_beitraege}` nennt Namen nur, wenn die Gruppe zeigt, wer bezahlt hat – sonst nur Anzahl und Summe.',
+            '–',
+          ],
           ['Monatsende', 'Am letzten Tag jedes Monats.', 'Uhrzeit, Zeitzone.'],
           [
             'Geburtstag',
