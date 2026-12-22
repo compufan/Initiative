@@ -249,6 +249,13 @@ async fn update(
             .length("name", name.trim(), 1, COLLECTION_NAME_MAX)
             .finish()?;
     }
+    // Dieselbe Grenze wie beim Anlegen – sonst wäre das Ändern der Weg daran
+    // vorbei.
+    if let Some(Some(description)) = input.description.as_ref() {
+        Validator::new()
+            .length("description", description, 0, COLLECTION_DESCRIPTION_MAX)
+            .finish()?;
+    }
     // Wer nur ändern darf, darf nicht die Grundregel für alle im Chat kippen.
     if input.member_level.is_some() && !level.allows(Level::Own) {
         return Err(AppError::forbidden(
@@ -464,7 +471,13 @@ async fn items(
         };
         // Eine einzelne Datei kann mehr erlauben als der Ordner – etwa weil
         // sie jemandem gehört, der ihn selbst nur ansehen darf.
-        let eigen = item_level(&state.pool, item.id, user.id()).await?;
+        // Wer den Ordner besitzt, hat schon die höchste Stufe – dann braucht
+        // es die Abfrage je Datei nicht.
+        let eigen = if level.allows(Level::Own) {
+            level
+        } else {
+            item_level(&state.pool, item.id, user.id()).await?
+        };
         let my_level = if eigen.rank() > level.rank() {
             eigen
         } else {
@@ -589,7 +602,11 @@ async fn add_item(
     )
     .bind(item_id)
     .bind(id)
-    .bind(input.attachment_id)
+    // Das Original (siehe oben), nicht die übergebene Fassung: Hier stand
+    // `input.attachment_id` – der Eintrag zeigte auf die Kopie aus dem Chat,
+    // verschwand mit deren Nachricht und erkannte dasselbe Bild aus einem
+    // anderen Chat nicht als schon abgelegt.
+    .bind(attachment.id)
     .bind(user.id())
     .bind(clean(input.title))
     .bind(clean(input.note))
@@ -852,6 +869,20 @@ async fn update_item(
 ) -> AppResult<Json<serde_json::Value>> {
     require_collection(&state.pool, id, user.id(), Level::View).await?;
     require_item(&state.pool, item_id, user.id(), Level::Edit).await?;
+    // Der Eintrag muss in DIESER Sammlung liegen. Das Schreiben unten prüft
+    // es ohnehin – aber erst nach dem Verschieben-Zweig, der sonst Freigabe
+    // und Kreis eines Eintrags aus einer anderen Sammlung neu setzte.
+    let hier: bool = sqlx::query_scalar(
+        "select exists (select 1 from collection_items
+                         where id = $1 and collection_id = $2 and deleted_at is null)",
+    )
+    .bind(item_id)
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    if !hier {
+        return Err(AppError::not_found("Eintrag nicht gefunden"));
+    }
     if let Some(ziel) = input.collection_id {
         require_collection(&state.pool, ziel, user.id(), Level::Edit).await?;
         if ziel != id {

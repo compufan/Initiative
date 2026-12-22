@@ -676,6 +676,9 @@ async fn settle_up(
                 end
            from expenses e
           where s.expense_id = e.id
+            -- Gelöschte nicht: Sie zählen in keinem Saldo, und ihr Betrag
+            -- stand sonst in der Summe, die diese Antwort meldet.
+            and e.deleted_at is null
             and (
               -- Ich schulde: mein Anteil auf einer Ausgabe, die der andere
               -- ausgelegt hat.
@@ -911,6 +914,20 @@ async fn save_profile(
             ));
         }
     }
+
+    // Grenzen wie überall sonst: Die Angaben gehen an jeden mit gemeinsamem
+    // Chat (`profile_of`), ohne Grenze trüge ein Feld Megabytes dorthin.
+    let mut pruefer = Validator::new();
+    for (feld, wert, max) in [
+        ("paypalMe", &input.paypal_me, 200),
+        ("iban", &input.iban, 64),
+        ("bic", &input.bic, 32),
+        ("accountHolder", &input.account_holder, TITLE_MAX),
+        ("note", &input.note, NOTE_MAX),
+    ] {
+        pruefer.length(feld, wert.as_deref().unwrap_or_default().trim(), 0, max);
+    }
+    pruefer.finish()?;
 
     let row = sqlx::query_as::<_, PaymentProfileRow>(
         "insert into payment_profiles (user_id, paypal_me, iban, bic, account_holder, note)

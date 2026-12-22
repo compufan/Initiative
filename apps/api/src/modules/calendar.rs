@@ -1302,6 +1302,17 @@ async fn create_planning(
             input.slots.len() <= POLL_OPTIONS_MAX,
             "zu viele Vorschläge",
         )
+        // Wie beim Anlegen (`validate_event`): Der früheste Vorschlag wird der
+        // vorläufige Zeitpunkt des Termins, und ein Ende vor dem Beginn stünde
+        // so im Kalender und in jedem Abo.
+        .require(
+            "slots",
+            input
+                .slots
+                .iter()
+                .all(|slot| slot.ends_at.is_none_or(|ende| ende >= slot.starts_at)),
+            "Ende liegt vor dem Beginn",
+        )
         .finish()?;
     if let Some(description) = input.description.as_deref() {
         Validator::new()
@@ -1512,6 +1523,23 @@ async fn create_note(
         .one_of("checkScope", &input.check_scope, CHECK_SCOPES)
         .one_of("kind", &kind, NOTE_KINDS)
         .length("body", &input.body, 0, EVENT_DESCRIPTION_MAX)
+        .length(
+            "title",
+            input.title.as_deref().map(str::trim).unwrap_or_default(),
+            0,
+            EVENT_TITLE_MAX,
+        )
+        // Dieselbe Grenze wie beim einzelnen Hinzufügen (`add_item`) – sonst
+        // trüge der Weg über das Anlegen beliebig lange Punkte in die Liste
+        // aller Eingeladenen.
+        .require(
+            "items",
+            input
+                .items
+                .iter()
+                .all(|p| p.text.trim().chars().count() <= 500),
+            "Ein Punkt ist zu lang",
+        )
         .finish()?;
 
     // Notiz, Bearbeiter und Punkte in EINER Transaktion: Vorher stand jede
@@ -1662,6 +1690,11 @@ async fn update_note(
     if let Some(body) = input.body.as_deref() {
         Validator::new()
             .length("body", body, 0, EVENT_DESCRIPTION_MAX)
+            .finish()?;
+    }
+    if let Some(Some(titel)) = input.title.as_ref() {
+        Validator::new()
+            .length("title", titel.trim(), 0, EVENT_TITLE_MAX)
             .finish()?;
     }
 

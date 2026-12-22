@@ -108,6 +108,14 @@ async fn create(
     validator
         .one_of("kind", &input.kind, POLL_KINDS)
         .length("question", &question, 1, POLL_QUESTION_MAX)
+        // Die Beschreibung steht in der Karte jedes Chats, in dem die Umfrage
+        // steht – dieselbe Grenze wie bei einem Termin.
+        .length(
+            "description",
+            input.description.as_deref().unwrap_or_default(),
+            0,
+            crate::constants::EVENT_DESCRIPTION_MAX,
+        )
         .require(
             "options",
             input.options.len() >= 2,
@@ -343,6 +351,28 @@ async fn add_option(
             "Ein Terminvorschlag braucht ein Datum",
         ));
     }
+    // Dieselben Regeln wie beim Anlegen: Text oder Datum, und der Text in
+    // seiner Grenze. Hier fehlten beide – eine leere Option oder eine mit
+    // beliebig langem Text ging durch.
+    let label = input
+        .label
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_string);
+    Validator::new()
+        .require(
+            "label",
+            label.is_some() || input.starts_at.is_some(),
+            "Option braucht Text oder Datum",
+        )
+        .length(
+            "label",
+            label.as_deref().unwrap_or_default(),
+            0,
+            POLL_OPTION_MAX,
+        )
+        .finish()?;
 
     let (count,): (i64,) =
         sqlx::query_as("select count(*)::bigint from poll_options where poll_id = $1")
@@ -361,7 +391,7 @@ async fn add_option(
     )
     .bind(Uuid::now_v7())
     .bind(id)
-    .bind(input.label.map(|value| value.trim().to_string()))
+    .bind(&label)
     .bind(input.starts_at)
     .bind(input.ends_at)
     .bind(count as i32)
