@@ -163,6 +163,29 @@ async fn anlegen(
             require_collection(&state.pool, sammlung_id, user.id(), Level::Edit).await?;
         }
     }
+    // Dokumente liegen im Klartext beim Server (Yjs) – in verschlüsselten
+    // Chats und Sammlungen gibt es sie deshalb nicht.
+    if let Some(chat) = chat {
+        if crate::services::verschluesselung::chat_verschluesselt(&state.pool, chat).await? {
+            return Err(crate::services::verschluesselung::konflikt(
+                "e2e_dokument",
+                "In Ende-zu-Ende-verschlüsselten Chats gibt es keine Dokumente – der Server könnte sie lesen",
+            ));
+        }
+    }
+    if let Some(sammlung_id) = sammlung {
+        if crate::services::verschluesselung::dateien::sammlung_verschluesselt(
+            &state.pool,
+            sammlung_id,
+        )
+        .await?
+        {
+            return Err(crate::services::verschluesselung::konflikt(
+                "e2e_dokument",
+                "In Ende-zu-Ende-verschlüsselten Sammlungen gibt es keine Dokumente – der Server könnte sie lesen",
+            ));
+        }
+    }
     let id = Uuid::now_v7();
     if let Some(chat) = chat {
         // Eine Karte ist eine Nachricht: dieselben Gruppenrechte, Sperren und

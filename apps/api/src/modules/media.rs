@@ -1305,6 +1305,16 @@ struct TeilenInput {
     conversation_id: Uuid,
     #[serde(default)]
     body: Option<String>,
+    /// Verschlüsselter Chat: `{ "e2e": … }` – Text und Dateischlüssel im
+    /// Geheimtext, die Dateien selbst schon verschlüsselt (Stufe 3).
+    #[serde(default)]
+    metadata: Option<serde_json::Value>,
+    /// … und die Kennungen der neuen Fassungen, vom Gerät vergeben – der
+    /// Geheimtext nennt die Dateien bei diesen Kennungen.
+    #[serde(default)]
+    kopie_ids: Option<Vec<Uuid>>,
+    #[serde(default)]
+    suchindex: Option<Vec<String>>,
 }
 
 /**
@@ -1380,10 +1390,46 @@ async fn in_chat_teilen(
      * nicht. Die Bytes wanderten in den Müll, die Kopie zeigte ins Leere.
      * Mit der Sperre wartet das Löschen, bis die Kopie steht (oder nicht).
      */
+    // Verschlüsselter Chat: nur schon verschlüsselte Dateien, Text nur im
+    // Geheimtext – sonst stünde hier Klartext, wo alle Verschlüsselung erwarten.
+    let mut metadata = input.metadata.clone().unwrap_or_else(|| json!({}));
+    let e2e = crate::services::verschluesselung::e2e_herausnehmen(&mut metadata)?;
+    if metadata.as_object().is_some_and(|m| !m.is_empty()) {
+        return Err(AppError::bad_request("Unbekannte Zusatzangaben"));
+    }
+    if let Some(index) = input.suchindex.as_deref() {
+        crate::services::verschluesselung::suchindex_pruefen(index)?;
+    }
+    let body = input
+        .body
+        .as_deref()
+        .map(str::trim)
+        .filter(|b| !b.is_empty())
+        .map(str::to_string);
+    crate::services::verschluesselung::senden_pruefen(
+        &state.pool,
+        input.conversation_id,
+        body.as_deref(),
+        &input.ids,
+        &mut metadata,
+        e2e,
+    )
+    .await?;
+    let verschluesselt = metadata.get("e2e").is_some();
+    let kopie_ids = match (&input.kopie_ids, verschluesselt) {
+        (Some(k), _) if k.len() == input.ids.len() => Some(k.clone()),
+        (None, false) => None,
+        _ => {
+            return Err(AppError::bad_request(
+                "Für verschlüsselte Chats fehlen die Kennungen der neuen Fassungen",
+            ))
+        }
+    };
+
     let mut tx = state.pool.begin().await?;
     let mut neue: Vec<Uuid> = Vec::new();
     let mut arten: Vec<String> = Vec::new();
-    for id in &input.ids {
+    for (stelle, id) in input.ids.iter().enumerate() {
         if !darf_anhang_sehen(&state.pool, *id, user.id()).await? {
             return Err(AppError::forbidden(
                 "Auf mindestens eine dieser Dateien hast du keinen Zugriff",
@@ -1400,7 +1446,10 @@ async fn in_chat_teilen(
                 "Diese Datei ist noch nicht fertig hochgeladen",
             ));
         }
-        let neu = Uuid::now_v7();
+        let neu = kopie_ids
+            .as_ref()
+            .map(|k| k[stelle])
+            .unwrap_or_else(Uuid::now_v7);
         sqlx::query(
             "insert into attachments
                (id, message_id, uploader_id, kind, mime, size, file_name, storage_key,
@@ -1464,17 +1513,25 @@ async fn in_chat_teilen(
             conversation_id: input.conversation_id,
             sender_id: Some(user.id()),
             r#type: typ,
-            body: input.body,
+            body: if verschluesselt { None } else { input.body },
             attachment_ids: neue,
             reply_to_id: None,
             client_id: None,
-            metadata: serde_json::Value::Null,
+            metadata: if verschluesselt {
+                metadata
+            } else {
+                serde_json::Value::Null
+            },
             silent: false,
         },
     )
     .await?;
     tx.commit().await?;
     let nachricht = crate::services::messages::ausliefern(&state, angelegt).await?;
+    if let Some(index) = input.suchindex.as_deref() {
+        crate::services::verschluesselung::suchindex_nach_senden(&state.pool, &nachricht, index)
+            .await?;
+    }
     Ok(Json(nachricht))
 }
 

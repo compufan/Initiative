@@ -626,6 +626,13 @@ fn saetze(schluessel: &[&[u8]], q: &str) -> Value {
             }));
         }
     }
+    // Auffüllen mit Lockvögeln auf ein Vielfaches von 16 (wie das Gerät).
+    let mut i = 0u32;
+    while liste.is_empty() || liste.len() % 16 != 0 {
+        let lock = blind(b"lockvogel", &format!("{i}"));
+        liste.push(json!({"b": 0, "w": lock, "p": lock, "f": [lock]}));
+        i += 1;
+    }
     json!(liste)
 }
 
@@ -653,8 +660,16 @@ impl Probe {
         body["id"].as_str().unwrap().to_string()
     }
 
+    /// Die blinde Suche – ohne Klartext, nur Zahl der Begriffe und der längste.
     async fn suche(&self, k: &Konto, q: &str, blind: Value, extra: Value) -> Vec<String> {
-        let mut body = json!({"q": q, "blind": blind});
+        let begriffe = initiative_api::suche_token::anfrage(q);
+        let laengster = begriffe
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, b)| b.wort.chars().count())
+            .map(|(i, _)| i)
+            .unwrap();
+        let mut body = json!({"begriffe": begriffe.len(), "laengster": laengster, "blind": blind});
         for (k2, v) in extra.as_object().unwrap() {
             body[k2] = v.clone();
         }
@@ -725,12 +740,17 @@ async fn blinde_suche_wortteile_rang_und_zugriff() {
             .unwrap();
     assert!(!roh.is_empty() && roh.iter().all(|t| t.len() == 32 && !t.contains("geh")));
 
-    // „geh“: ganzes Wort (3) vor Wortanfang (2: gehen, geheim) vor Wortteil (1: ausgehen).
+    // „geh“: Wortanfang (2: gehen, geheim) vor Wortteil (1: ausgehen). Der
+    // Klartext-Treffer kommt aus der eigenen GET-Anfrage, nicht aus dieser.
     let treffer = p.suche(&a, "geh", saetze(&[k1], "geh"), json!({})).await;
-    assert_eq!(treffer[0], klar, "{treffer:?}");
-    assert_eq!(treffer.len(), 4, "{treffer:?}");
-    assert!(treffer[1..3].contains(&gehen) && treffer[1..3].contains(&geheimnis));
-    assert_eq!(treffer[3], ausgehen);
+    assert_eq!(treffer.len(), 3, "{treffer:?}");
+    assert!(treffer[0..2].contains(&gehen) && treffer[0..2].contains(&geheimnis));
+    assert_eq!(treffer[2], ausgehen);
+    let (_, klar_seite) = p
+        .call("GET", "/search/messages?q=geh", &a.token, None)
+        .await;
+    assert_eq!(klar_seite["items"][0]["id"], json!(klar));
+    assert_eq!(klar_seite["punkte"][0], json!(3));
     // Filter wie beim Klartext: Absender, Chat.
     let von_b = p
         .suche(&a, "geh", saetze(&[k1], "geh"), json!({"senderId": b.id}))
@@ -762,7 +782,7 @@ async fn blinde_suche_wortteile_rang_und_zugriff() {
             json!({}),
         )
         .await;
-    assert_eq!(falsch, vec![klar.clone()]);
+    assert!(falsch.is_empty(), "{falsch:?}");
     // Wer nicht Mitglied ist, findet auch mit dem richtigen Schlüssel nichts.
     let draussen = p
         .suche(&fremd, "geh", saetze(&[k1], "geh"), json!({}))
@@ -786,8 +806,26 @@ async fn blinde_suche_wortteile_rang_und_zugriff() {
             "POST",
             "/search/messages",
             &a.token,
-            Some(json!({"q": "geh", "blind": [{"b": 5, "w": "x", "p": "y", "f": []}]})),
+            Some(json!({"begriffe": 1, "laengster": 0, "blind": [{"b": 5, "w": "x", "p": "y", "f": []}]})),
         )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // Der Klartext darf NIE mit den HMAC zusammen kommen …
+    let mut mit_q =
+        json!({"q": "geh", "begriffe": 1, "laengster": 0, "blind": saetze(&[k1], "geh")});
+    let (status, _) = p
+        .call("POST", "/search/messages", &a.token, Some(mit_q.clone()))
+        .await;
+    // Unbekanntes Feld `q`: Axum lehnt den Körper als unverarbeitbar ab.
+    assert!(
+        status.is_client_error() && status != StatusCode::NOT_FOUND,
+        "{status}"
+    );
+    // … und ohne Auffüllen auf 16 lehnt der Server ab.
+    mit_q = json!({"begriffe": 1, "laengster": 0,
+                   "blind": [saetze(&[k1], "geh")[0].clone()]});
+    let (status, _) = p
+        .call("POST", "/search/messages", &a.token, Some(mit_q))
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 

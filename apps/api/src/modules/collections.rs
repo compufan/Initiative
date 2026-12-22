@@ -673,6 +673,8 @@ async fn add_item(
     .bind(freigegeben)
     .fetch_one(&state.pool)
     .await?;
+    // Verschlüsselte Sammlung: Die Datei soll es auch werden (Stufe 3).
+    crate::services::verschluesselung::dateien::nach_ablage(&state.pool, id, attachment.id).await?;
     if !item.freigegeben {
         // Ergänzen, nicht ersetzen: Ein schon liegender Eintrag behält seinen Kreis.
         sqlx::query(

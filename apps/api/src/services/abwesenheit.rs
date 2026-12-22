@@ -163,6 +163,25 @@ pub async fn antworten(state: &AppState, message: &MessageDto) -> AppResult<usiz
         if !neu {
             continue;
         }
+        // Verschlüsselter Chat: Der Server kann die Antwort nicht
+        // verschlüsseln – das Gerät der abwesenden Person schickt sie, wenn
+        // es online ist (Migration 0089). Bis dahin steht nichts im Chat.
+        if super::verschluesselung::chat_verschluesselt(&state.pool, message.conversation_id)
+            .await?
+        {
+            sqlx::query(
+                "insert into abwesenheit_e2e_offen (id, user_id, conversation_id, message_id, absender_id)
+                 values ($1, $2, $3, $4, $5)",
+            )
+            .bind(Uuid::now_v7())
+            .bind(k.id)
+            .bind(message.conversation_id)
+            .bind(message.id)
+            .bind(absender)
+            .execute(&state.pool)
+            .await?;
+            continue;
+        }
         let mut antwort =
             super::messages::NewMessage::text(message.conversation_id, k.id, k.antwort);
         antwort.reply_to_id = Some(message.id);

@@ -16,6 +16,7 @@ use uuid::Uuid;
 use crate::error::{AppError, AppResult};
 
 pub mod bots;
+pub mod dateien;
 
 /// Ein öffentlicher P-256-Schlüssel als SPKI (base64url) – sonst Fehler.
 pub fn spki_pruefen(text: &str) -> AppResult<Vec<u8>> {
@@ -43,6 +44,15 @@ pub async fn schluessel_gewechselt(
     user_id: Uuid,
 ) -> AppResult<()> {
     sqlx::query("delete from e2e_chat_schluessel where user_id = $1")
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
+    // Ebenso Sammlungs- und Dateipäckchen (Stufe 3) – die anderen reichen nach.
+    sqlx::query("delete from e2e_sammlung_schluessel where user_id = $1")
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query("delete from e2e_datei_schluessel where user_id = $1")
         .bind(user_id)
         .execute(&mut **tx)
         .await?;
@@ -78,7 +88,7 @@ pub async fn chat_verschluesselt(pool: &PgPool, chat: Uuid) -> AppResult<bool> {
 /// Zeichen, Link-Vorschau, Dateischlüssel und -angaben passen bequem hinein.
 pub const GEHEIMTEXT_MAX: usize = 96 * 1024;
 
-fn konflikt(code: &'static str, text: &str) -> AppError {
+pub(crate) fn konflikt(code: &'static str, text: &str) -> AppError {
     AppError::Api {
         status: StatusCode::CONFLICT,
         code,
