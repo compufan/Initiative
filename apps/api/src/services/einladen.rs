@@ -1012,6 +1012,8 @@ pub async fn aendern_vorbereiten(
             .bind(&entfernt)
             .execute(&mut **tx)
             .await?;
+        // Wer ausgeladen ist, fährt nicht mehr mit und nimmt niemanden mit.
+        super::fahrten::personen_entfernen(tx, termin.id, &entfernt).await?;
         let einzelkarten: Vec<EventPlacementRow> = sqlx::query_as(
             "select * from event_placements
               where event_id = $1 and art = 'einzel' and user_id = any($2)",
@@ -1090,6 +1092,9 @@ pub async fn termin_loeschen(
     // verschwinden mit ihm wie die Einladungskarte.
     geloescht.extend(super::erinnern::erinnerungen_entfernen(&mut tx, termin.id, None).await?);
     geloescht.extend(super::vorab::vorab_entfernen(&mut tx, termin.id, None).await?);
+    // Mitfahrgelegenheiten gehen mit, Aufgaben verlieren nur die Bindung.
+    super::fahrten::termin_entfaellt(&mut tx, termin.id).await?;
+    super::aufgaben::termin_geloescht(&mut tx, termin.id).await?;
     // Die Absage per Mail, solange die Teilnehmer noch dranstehen.
     let teilnehmer: Vec<Uuid> = sqlx::query_scalar(
         "select user_id from event_attendees where event_id = $1 and status <> 'no'",

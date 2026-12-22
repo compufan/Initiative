@@ -174,6 +174,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Klingeln über das Zeitlimit hinaus abschliessen, auch wenn die Instanz
     // mit dem Zeitgeber nicht mehr läuft.
     initiative_api::services::anrufe::starten(state.clone());
+    // Aufgaben: Erinnerung vor der Frist und „überfällig“ (`services::aufgaben`).
+    initiative_api::services::aufgaben::starten(state.clone());
     // Abwesenheit: Beginn/Ende melden, gesammelte Mitteilungen nachreichen.
     initiative_api::services::abwesenheit::starten(state.clone());
     // Mails aus der Warteschlange (`mail_ausgang`) – Brevo oder Senke.

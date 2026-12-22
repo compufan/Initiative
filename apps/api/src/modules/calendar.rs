@@ -725,6 +725,8 @@ async fn update(
     // Eine Absage nimmt die Karten der Erinnerung vor dem Termin zurück (der
     // Push ist ohnehin gesendet); bei der Wiederaufnahme beginnt es neu.
     let vorab_karten = if neuer_status.as_deref() == Some("cancelled") {
+        // Abgesagt: Mitfahrgelegenheiten sind hinfällig.
+        crate::services::fahrten::termin_entfaellt(&mut tx, id).await?;
         vorab::vorab_entfernen(&mut tx, id, None).await?
     } else {
         Vec::new()

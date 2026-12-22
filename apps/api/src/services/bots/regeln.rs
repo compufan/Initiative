@@ -373,6 +373,9 @@ pub enum Ausloeser {
     UmfrageBeendet,
     AusgabeAngelegt,
     SpielBeendet,
+    AufgabeErstellt,
+    AufgabeErledigt,
+    AufgabeUeberfaellig,
     Monatsende {
         uhrzeit: String,
         #[serde(default = "berlin")]
@@ -411,6 +414,9 @@ impl Ausloeser {
             Self::UmfrageBeendet => "umfrage_beendet",
             Self::AusgabeAngelegt => "ausgabe_angelegt",
             Self::SpielBeendet => "spiel_beendet",
+            Self::AufgabeErstellt => "aufgabe_erstellt",
+            Self::AufgabeErledigt => "aufgabe_erledigt",
+            Self::AufgabeUeberfaellig => "aufgabe_ueberfaellig",
             Self::Monatsende { .. } => "monatsende",
             Self::Geburtstag { .. } => "geburtstag",
             Self::Webhook => "webhook",

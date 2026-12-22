@@ -128,6 +128,9 @@ async fn nachsehen(state: &AppState) -> AppResult<usize> {
             "umfrage_beendet",
             "ausgabe_angelegt",
             "spiel_beendet",
+            "aufgabe_erstellt",
+            "aufgabe_erledigt",
+            "aufgabe_ueberfaellig",
         ],
     )
     .await?;
@@ -364,7 +367,72 @@ async fn funde(state: &AppState, bot: &BotRow, ausloeser: &Ausloeser) -> AppResu
                 aus.push((format!("spiel:{id}"), d));
             }
         }
+        Ausloeser::AufgabeErstellt
+        | Ausloeser::AufgabeErledigt
+        | Ausloeser::AufgabeUeberfaellig => {
+            aus.extend(aufgaben_funde(state, bot, ausloeser).await?);
+        }
         _ => {}
+    }
+    Ok(aus)
+}
+
+/// Aufgaben im Chat des Bots: angelegt, erledigt, überfällig. Der Schlüssel
+/// trägt bei „erledigt“ und „überfällig“ den Zeitpunkt – wer wieder öffnet und
+/// erneut abhakt oder die Frist verschiebt, löst erneut aus.
+async fn aufgaben_funde(
+    state: &AppState,
+    bot: &BotRow,
+    ausloeser: &Ausloeser,
+) -> AppResult<Vec<Fund>> {
+    let (praefix, bedingung, zeit) = match ausloeser {
+        Ausloeser::AufgabeErstellt => ("aufgabe", "a.created_at > $2", "a.created_at"),
+        Ausloeser::AufgabeErledigt => (
+            "aufgabe_erledigt",
+            "a.erledigt_at is not null and a.erledigt_at > $2",
+            "a.erledigt_at",
+        ),
+        _ => (
+            "aufgabe_ueberfaellig",
+            "a.erledigt_at is null and a.frist <= now() and a.frist > $2",
+            "a.frist",
+        ),
+    };
+    let sql = format!(
+        "select a.id, a.titel,
+                coalesce(to_char(a.frist at time zone 'Europe/Berlin', 'DD.MM.YYYY HH24:MI'), ''),
+                coalesce(u.display_name, ''),
+                '{praefix}:' || a.id || ':' || floor(extract(epoch from {zeit}))::bigint
+           from aufgaben a
+           left join users u on u.id = a.erledigt_von
+          where a.conversation_id = $1 and {bedingung}
+            and {zeit} > now() - interval '1 day'
+            and not exists (select 1 from bot_erledigt x
+                             where x.bot_id = $3
+                               and x.schluessel = '{praefix}:' || a.id || ':'
+                                                  || floor(extract(epoch from {zeit}))::bigint)
+          limit 20"
+    );
+    let zeilen: Vec<(Uuid, String, String, String, String)> = sqlx::query_as(&sql)
+        .bind(bot.conversation_id)
+        .bind(bot.created_at)
+        .bind(bot.id)
+        .fetch_all(&state.pool)
+        .await?;
+    let mut aus = Vec::new();
+    for (id, titel, frist, von, schluessel) in zeilen {
+        let mut d = std::collections::HashMap::new();
+        d.insert("aufgabe.titel".into(), titel);
+        d.insert("aufgabe.frist".into(), frist);
+        d.insert(
+            "aufgabe.zustaendig".into(),
+            crate::services::aufgaben::zustaendige_namen(&state.pool, id).await?,
+        );
+        if !von.is_empty() {
+            d.insert("aufgabe.erledigt_von".into(), von.clone());
+            d.insert("name".into(), von);
+        }
+        aus.push((schluessel, d));
     }
     Ok(aus)
 }
