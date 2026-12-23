@@ -14,6 +14,7 @@
  */
 
 import { API_BASE, validAccessToken } from '../api.js';
+import { dauerhaftAnfragen } from '../dauerhaft.js';
 
 export const PAKET_SPEICHER = 'sprachpakete-v1';
 const API_PREFIX = '/api/v1';
@@ -179,7 +180,9 @@ const ablageAdresse = (sha256: string) => `https://sprachpakete.invalid/${sha256
 
 async function speicher(): Promise<Cache | null> {
   try {
-    return typeof caches === 'undefined' ? null : await caches.open(PAKET_SPEICHER);
+    if (typeof caches === 'undefined') return null;
+    dauerhaftAnfragen();
+    return await caches.open(PAKET_SPEICHER);
   } catch {
     return null;
   }

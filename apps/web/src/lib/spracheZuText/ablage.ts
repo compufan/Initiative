@@ -7,6 +7,8 @@
  * Bewusst ohne Abhängigkeit zur API: Der Worker liest von hier.
  */
 
+import { dauerhaftAnfragen } from '../dauerhaft.js';
+
 export const MODELL_SPEICHER = 'sprachmodelle-v1';
 
 export interface ModellDatei {
@@ -55,7 +57,9 @@ export const TEIL_BYTES = 16 * 1024 * 1024;
 
 export async function speicher(): Promise<Cache | null> {
   try {
-    return typeof caches === 'undefined' ? null : await caches.open(MODELL_SPEICHER);
+    if (typeof caches === 'undefined') return null;
+    dauerhaftAnfragen();
+    return await caches.open(MODELL_SPEICHER);
   } catch {
     return null;
   }
