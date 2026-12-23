@@ -34,6 +34,7 @@ async function registrieren(browser: Browser, wer: Konto): Promise<Page> {
 async function anmelden(browser: Browser, wer: Konto): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByLabel('Benutzername').fill(wer.username);
   await page.getByLabel('Passwort', { exact: true }).fill(wer.password);
   await page.getByRole('button', { name: 'Anmelden' }).click();

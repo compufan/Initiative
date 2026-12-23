@@ -135,7 +135,8 @@ test('Verschlüsselte Sammlung: Klartext-Bild aus dem Chat liegt danach einmal v
 
   // … und legt das Bild aus „Meine Uploads“ hinein.
   await annaSeite.goto('/dateien');
-  await annaSeite.getByText('Meine Uploads').click();
+  // In der Liste – „Meine Uploads“ heisst auch der Filter darüber.
+  await annaSeite.getByRole('list', { name: 'Sammlungen' }).getByText('Meine Uploads').click();
   await langDruecken(annaSeite, 'gipfel.png');
   await expect(annaSeite.getByText('1 ausgewählt')).toBeVisible({ timeout: 10_000 });
   await annaSeite.getByRole('button', { name: 'Zu Sammlung' }).click();

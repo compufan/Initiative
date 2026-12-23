@@ -118,7 +118,8 @@ test('Chat-Sammlung, Meine Uploads und Ablegen ohne Kopie', async ({ browser, ba
   // ---- Anna: „Meine Uploads“ enthält das Foto, und es geht weiter ----------
   const annaSeite = await seiteFuer(browser, anna, wurzel);
   await annaSeite.goto(`${wurzel}/dateien`);
-  await annaSeite.getByText('Meine Uploads').click();
+  // In der Liste – „Meine Uploads“ heisst auch der Filter darüber.
+  await annaSeite.getByRole('list', { name: 'Sammlungen' }).getByText('Meine Uploads').click();
   await expect(annaSeite.getByText('probe.png').first()).toBeVisible({ timeout: 15_000 });
   await expect(annaSeite.getByText(/Nur du siehst diese Sammlung/)).toBeVisible();
 
