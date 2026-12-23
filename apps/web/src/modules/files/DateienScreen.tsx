@@ -392,7 +392,7 @@ export function DateienScreen() {
           <>
             {/* Der Weg, der bisher ganz fehlte: eine Datei direkt hierher
                 legen, ohne sie vorher durch einen Chat zu schicken. */}
-            {collectionId && !istChat && (
+            {collectionId && !istChat && aktuell?.art !== 'bearbeitet' && (
               <button
                 type="button"
                 className="icon-btn"
@@ -531,7 +531,8 @@ export function DateienScreen() {
         endlos dreht und nie sagt, was los ist.
       */}
       {/* Gemeinsam bearbeitete Dokumente dieser Sammlung (bzw. dieses Chats). */}
-      {aktuell && aktuell.myLevel !== 'none' && (
+      {/* „Bearbeitete Dateien“ füllt sich nur von selbst – auch keine Dokumente. */}
+      {aktuell && aktuell.myLevel !== 'none' && aktuell.art !== 'bearbeitet' && (
         <DokumenteListe collectionId={aktuell.id} darfAnlegen={istChat || darfAendern} />
       )}
       {fehler && (
@@ -554,7 +555,7 @@ export function DateienScreen() {
                 : 'Leg eine Sammlung an. Dateien kommen dann direkt hinein oder aus einem Chat dazu.'
           }
           action={
-            collectionId && darfAendern && !istChat ? (
+            collectionId && darfAendern && !istChat && aktuell?.art !== 'bearbeitet' ? (
               <button type="button" className="btn btn-primary" onClick={() => setHochladen(true)}>
                 Dateien hinzufügen
               </button>
