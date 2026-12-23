@@ -48,6 +48,42 @@ export interface AttachmentDto {
   zurueckgezogen?: boolean;
   /** Wem die Datei gehört. Fehlt, wo die Freigabe fehlt. */
   besitzerId?: string;
+  /**
+   * Eine bearbeitete Fassung: die Kennung der Datei, aus der sie entstand.
+   * Name und Sichtbarkeit der Ausgangsdatei sagt `/media/{id}/bearbeitung`.
+   */
+  bearbeitetAus?: string;
+  /**
+   * Nur in der Sammlung eines Chats, nur an bearbeiteten Fassungen: im Chat
+   * geteilt – oder bisher nur bei der Person, die bearbeitet hat.
+   */
+  imChatGeteilt?: boolean;
+  /** Nur in „Bearbeitete Dateien“: die Gruppe (Ausgangsdatei) … */
+  bearbeitungGruppe?: string;
+  /** … und die Rolle darin. */
+  bearbeitungRolle?: 'quelle' | 'version';
+}
+
+/** Antwort von `GET /media/{id}/bearbeitung`. */
+export interface BearbeitungDto {
+  /** Diese Datei ist eine bearbeitete Fassung – von dieser Datei. */
+  quelle: {
+    sichtbar: boolean;
+    anhang?: AttachmentDto;
+    /** Die Besitzerin der Ausgangsdatei hat sie gesperrt – nur du siehst diese Fassung. */
+    mitgesperrt: boolean;
+  } | null;
+  /** Bearbeitete Fassungen daraus, die ich sehen darf – älteste zuerst. */
+  versionen: {
+    anhang: AttachmentDto;
+    von: string | null;
+    vonName: string | null;
+    eigen: boolean;
+  }[];
+  /** Nur für die Besitzerin: weitere Fassungen, die sie nicht sieht. */
+  weitere: number;
+  darfBearbeiten: boolean;
+  grund?: string;
 }
 
 /** Der Hinweis an Stelle eines Bildes, dessen Freigabe fehlt. */
@@ -97,6 +133,10 @@ export const createUploadSchema = z.object({
   mime: z.string().min(3).max(160),
   size: z.number().int().min(1),
   fileName: z.string().max(256).optional(),
+  /** Eine bearbeitete Fassung: aus welcher Datei … */
+  bearbeitetAus: z.string().uuid().optional(),
+  /** … und in welchem Chat der Editor aufging. */
+  bearbeitetIm: z.string().uuid().optional(),
 });
 export type CreateUploadInput = z.infer<typeof createUploadSchema>;
 

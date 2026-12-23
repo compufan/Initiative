@@ -51,6 +51,13 @@ export interface MitStatus {
   status: number;
 }
 
+/** Woher eine bearbeitete Fassung stammt – geht mit dem Anlegen zum Server. */
+export interface Bearbeitungsherkunft {
+  bearbeitetAus: string;
+  /** Der Chat, in dem (oder in dessen Sammlung) der Editor aufging. */
+  bearbeitetIm?: string;
+}
+
 export interface StueckTransport {
   anlegen(eingabe: {
     kind: string;
@@ -58,6 +65,8 @@ export interface StueckTransport {
     size: number;
     fileName?: string;
     sha256?: string;
+    bearbeitetAus?: string;
+    bearbeitetIm?: string;
   }): Promise<StueckStand>;
   /** `null`, wenn es die Sitzung nicht (mehr) gibt. */
   stand(sitzungId: string): Promise<StueckStand | null>;
@@ -227,6 +236,8 @@ export interface StueckUploadOptionen {
   fileName?: string;
   metadaten: StueckMetadaten;
   transport: StueckTransport;
+  /** Eine bearbeitete Fassung: woher sie stammt (`lib/upload.ts`). */
+  bearbeitung?: Bearbeitungsherkunft;
   /** Eine Sitzung von früher – dann wird fortgesetzt statt neu angelegt. */
   sitzungId?: string | null;
   /** Wird gerufen, sobald eine (neue) Sitzung feststeht – zum Merken. */
@@ -332,6 +343,7 @@ export async function stueckweiseHochladen(
           mime: opt.mime,
           size: gesamt,
           fileName: opt.fileName,
+          ...opt.bearbeitung,
         }),
       maxVersuche,
       schlafen,

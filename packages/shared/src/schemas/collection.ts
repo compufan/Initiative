@@ -61,11 +61,13 @@ export interface CollectionDto {
   updatedAt: string;
 }
 
-export type CollectionArt = 'normal' | 'chat' | 'eigene';
+export type CollectionArt = 'normal' | 'chat' | 'eigene' | 'bearbeitet';
 
-/** Eine Sammlung, die von selbst entsteht (Chat-Sammlung, „Meine Uploads“)? */
+/** Eine Sammlung, die von selbst entsteht (Chat-Sammlung, „Meine Uploads“, „Bearbeitete Dateien“)? */
 export function istFesteSammlung(collection: Pick<CollectionDto, 'art'>): boolean {
-  return collection.art === 'chat' || collection.art === 'eigene';
+  return (
+    collection.art === 'chat' || collection.art === 'eigene' || collection.art === 'bearbeitet'
+  );
 }
 
 export interface CollectionItemDto {
@@ -93,7 +95,7 @@ export interface CollectionItemDto {
    * kommt und geht mit der Nachricht. `eigene`: selbst hochgeladen. Bei den
    * beiden letzten ist `id` die Kennung des Anhangs.
    */
-  herkunft?: 'eintrag' | 'chat' | 'eigene';
+  herkunft?: 'eintrag' | 'chat' | 'eigene' | 'bearbeitet';
   createdAt: string;
   updatedAt: string;
 }

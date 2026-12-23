@@ -2,6 +2,7 @@ import type { GrenzenAntwort } from './uploadGrenzen.js';
 import type {
   ApiErrorBody,
   AttachmentDto,
+  BearbeitungDto,
   AuthSession,
   AddCollectionItemInput,
   CalendarEventDto,
@@ -904,8 +905,16 @@ export const api = {
       ),
   },
   media: {
-    createUpload: (body: { kind: string; mime: string; size: number; fileName?: string }) =>
-      post<CreateUploadResult>('/media/uploads', body),
+    createUpload: (body: {
+      kind: string;
+      mime: string;
+      size: number;
+      fileName?: string;
+      bearbeitetAus?: string;
+      bearbeitetIm?: string;
+    }) => post<CreateUploadResult>('/media/uploads', body),
+    /** Herkunft und Fassungen einer Datei (`modules/bearbeitung.rs`). */
+    bearbeitung: (id: string) => get<BearbeitungDto>(`/media/${id}/bearbeitung`),
     completeUpload: (id: string, body: Record<string, unknown>) =>
       post<AttachmentDto>(`/media/uploads/${id}/complete`, body),
     uploadData: (id: string, file: Blob, fileName?: string) => {
@@ -928,6 +937,8 @@ export const api = {
       size: number;
       fileName?: string;
       sha256?: string;
+      bearbeitetAus?: string;
+      bearbeitetIm?: string;
     }) => post<StueckStand>('/media/stuecke', body),
     stueckeStand: (sitzungId: string) => get<StueckStand>(`/media/stuecke/${sitzungId}`),
     stueckSenden: (

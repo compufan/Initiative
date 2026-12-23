@@ -2,7 +2,12 @@ import { LIMITS, type AttachmentDto } from '@initiative/shared';
 import { flaeche2d } from '../modules/bild/farbraum.js';
 import { api, ApiError } from './api.js';
 import type { OutboxAttachment } from './db.js';
-import { stueckweiseHochladen, type Fortschritt, type StueckTransport } from './stueckUpload.js';
+import {
+  stueckweiseHochladen,
+  type Bearbeitungsherkunft,
+  type Fortschritt,
+  type StueckTransport,
+} from './stueckUpload.js';
 import { direktMaxFuer, grenzenLaden } from './uploadGrenzen.js';
 import { videoBereinigen } from './videoMetadaten.js';
 import { aufnahmeLesen, aufnahmeMerken, aufnahmeVon } from './aufnahme.js';
@@ -35,6 +40,8 @@ export interface UploadKontext {
   onSitzung?: (sitzungId: string) => void | Promise<void>;
   onFortschritt?: (fortschritt: Fortschritt) => void;
   signal?: AbortSignal;
+  /** Eine bearbeitete Fassung: woher sie stammt (Server prüft, Migration 0113). */
+  bearbeitung?: Bearbeitungsherkunft;
 }
 
 /** Der echte Transport für `stueckweiseHochladen` – die API. */
@@ -160,6 +167,7 @@ export async function uploadBlob(
         aufgenommenAt: aufnahmeVon(attachment.blob),
       },
       transport: apiTransport,
+      bearbeitung: kontext.bearbeitung,
       sitzungId: attachment.stueckSitzung ?? null,
       onSitzung: kontext.onSitzung,
       onFortschritt: kontext.onFortschritt,
@@ -167,12 +175,14 @@ export async function uploadBlob(
     });
   }
 
-  const target = await api.media.createUpload({
+  const anlage = {
     kind: attachment.kind,
     mime: attachment.mime,
     size: attachment.blob.size,
     fileName: attachment.fileName,
-  });
+    ...kontext.bearbeitung,
+  };
+  const target = await api.media.createUpload(anlage);
 
   if (target.strategy === 'presigned') {
     let response: Response;

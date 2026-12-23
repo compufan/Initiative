@@ -25,6 +25,7 @@
 import { suchToken, type AttachmentDto } from '@initiative/shared';
 import { request } from '../api.js';
 import { uploadBlob } from '../upload.js';
+import type { Bearbeitungsherkunft } from '../stueckUpload.js';
 import {
   e2eApi,
   type DateiAufgaben,
@@ -270,6 +271,8 @@ export async function inSammlungHochladen(
     previewDataUrl?: string;
   },
   titel: string | null,
+  /** Eine bearbeitete Fassung: woher sie stammt (Migration 0113). */
+  bearbeitung?: Bearbeitungsherkunft,
 ): Promise<AttachmentDto | null> {
   const bereit = await fuerAblage(collectionId);
   if (!bereit) return null;
@@ -289,12 +292,15 @@ export async function inSammlungHochladen(
     waveform: null,
     previewDataUrl: datei.previewDataUrl ?? null,
   };
-  const hoch = await uploadBlob({
-    kind: 'file',
-    mime: 'application/octet-stream',
-    fileName: E2E_DATEINAME,
-    blob: await dateiVerschluesseln(neu.schluessel, datei.blob),
-  });
+  const hoch = await uploadBlob(
+    {
+      kind: 'file',
+      mime: 'application/octet-stream',
+      fileName: E2E_DATEINAME,
+      blob: await dateiVerschluesseln(neu.schluessel, datei.blob),
+    },
+    { bearbeitung },
+  );
   const { api } = await import('../api.js');
   // Erst ablegen, dann anmelden: Das Päckchen gilt der Sammlung, in der sie liegt.
   // Titel bleibt leer – er läge sonst im Klartext beim Server.
@@ -304,6 +310,60 @@ export async function inSammlungHochladen(
   await e2eApi.dateiAnmelden(hoch.id, {
     schluessel: await direktPaeckchen(hoch.id, eigenes, inhalt),
     sammlungen: await sammlungsPaeckchen(hoch.id, [{ collectionId }], inhalt),
+  });
+  await merken(hoch.id, inhalt);
+  return hoch;
+}
+
+/**
+ * Eine eigene Datei verschlüsselt hochladen, ohne sie irgendwo abzulegen –
+ * für die bearbeitete Fassung einer verschlüsselten Datei (Migration 0113):
+ * Was verschlüsselt war, bleibt es. Der Schlüssel geht nur ans eigene Konto;
+ * wer die Fassung später bekommt (Chat, Sammlung), bekommt ihn wie jede
+ * andere verschlüsselte Datei nachgereicht.
+ */
+export async function eigenVerschluesseltHochladen(
+  datei: {
+    kind: AttachmentDto['kind'];
+    mime: string;
+    fileName: string;
+    blob: Blob;
+    width?: number;
+    height?: number;
+    durationMs?: number;
+    previewDataUrl?: string;
+  },
+  bearbeitung?: Bearbeitungsherkunft,
+): Promise<AttachmentDto> {
+  const ich = kennung();
+  const konto = await kontoschluessel();
+  if (!ich || !konto) throw new Error('Richte zuerst die Verschlüsselung ein');
+  const neu = await dateischluesselErzeugen();
+  const inhalt: DateiInhalt = {
+    k: b64(neu.roh),
+    kind: datei.kind,
+    mime: datei.mime,
+    name: datei.fileName,
+    size: datei.blob.size,
+    width: datei.width ?? null,
+    height: datei.height ?? null,
+    durationMs: datei.durationMs ?? null,
+    waveform: null,
+    previewDataUrl: datei.previewDataUrl ?? null,
+  };
+  const hoch = await uploadBlob(
+    {
+      kind: 'file',
+      mime: 'application/octet-stream',
+      fileName: E2E_DATEINAME,
+      blob: await dateiVerschluesseln(neu.schluessel, datei.blob),
+    },
+    { bearbeitung },
+  );
+  const eigenes = await e2eApi.schluessel([ich]);
+  await e2eApi.dateiAnmelden(hoch.id, {
+    schluessel: await direktPaeckchen(hoch.id, eigenes, inhalt),
+    sammlungen: [],
   });
   await merken(hoch.id, inhalt);
   return hoch;
