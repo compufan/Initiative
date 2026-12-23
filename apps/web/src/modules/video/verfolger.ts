@@ -1021,9 +1021,8 @@ export class Verfolger implements SpurQuelle {
     return frueheste;
   }
 
-  private kandidaten(): Kandidat[] {
+  private kandidaten(jetzt: number): Kandidat[] {
     const raus: Kandidat[] = [];
-    const jetzt = Date.now();
     const kopf = this.kopf;
     for (const job of this.jobs.values()) {
       if (this.angehalten.has(job.schluessel) || this.kettenFehler(job)) continue;
@@ -1105,8 +1104,8 @@ export class Verfolger implements SpurQuelle {
     return raus;
   }
 
-  private waehlen(): Kandidat | null {
-    const alle = this.kandidaten();
+  private waehlen(jetzt = Date.now()): Kandidat | null {
+    const alle = this.kandidaten(jetzt);
     if (alle.length === 0) return null;
     const stufe = Math.min(...alle.map((k) => k.stufe));
     const kopf = this.kopf;
@@ -1161,10 +1160,17 @@ export class Verfolger implements SpurQuelle {
         await this.tor.offen();
         if (!aktuell()) return;
         this.speicherPruefen();
-        const wahl = this.waehlen();
+        /*
+         * EIN Blick auf die Uhr für beide Fragen. Mit zweien lief das
+         * Entprellen manchmal genau dazwischen ab: Erst war nichts dran, dann
+         * wartete angeblich nichts mehr – und die Schleife schlief ohne
+         * Wecker ein, bis jemand die nächste Maske anfasste.
+         */
+        const jetzt = Date.now();
+        const wahl = this.waehlen(jetzt);
         if (!wahl) {
           this.wachLassen();
-          await this.warten(this.naechsteFreigabe(Date.now()));
+          await this.warten(this.naechsteFreigabe(jetzt));
           continue;
         }
         await this.ausfuehren(wahl);

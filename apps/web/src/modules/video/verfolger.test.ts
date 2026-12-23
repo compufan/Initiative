@@ -1,6 +1,6 @@
 import { getEventListeners } from 'node:events';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BEREICH_NEUTRAL, type Maskenteil } from '../bild/doc.js';
 import { AbbruchError, EngineError } from '../stickers/engines/index.js';
@@ -572,6 +572,28 @@ describe('Verfolger – veraltet nach vielen Nachbesserungen', () => {
     expect(v.kette(letzter.anker[0], 'vor', 20).stand).toBe('veraltet');
     await v.spurenFertig();
     expect(v.kette(letzter.anker[0], 'vor', 20).stand).toBe('fein');
+  });
+
+  it('schläft nicht ein, wenn das Entprellen zwischen zwei Blicken auf die Uhr abläuft', async () => {
+    /*
+     * Jeder Blick auf die Uhr kostet hier eine Millisekunde. Bei einer der
+     * Fristen endet das Entprellen damit genau zwischen „ist etwas dran?"
+     * und „wann ist etwas dran?" – dort wartete die Schleife einst ohne Wecker.
+     */
+    let uhr = 1_000_000;
+    const spion = vi.spyOn(Date, 'now').mockImplementation(() => (uhr += 1));
+    try {
+      for (let frist = 1; frist <= 24; frist += 1) {
+        const { v } = verfolger({ entprellMs: frist });
+        v.setzen([maske('A', [spur('t', 5, netz(5))])], [abschnitt('a', 0, 8)]);
+        const fertig = v.spurenFertig().then(() => true);
+        const rechtzeitig = await Promise.race([fertig, schlafen(1500).then(() => false)]);
+        expect(rechtzeitig, `Entprellfrist ${frist}`).toBe(true);
+        v.schliessen();
+      }
+    } finally {
+      spion.mockRestore();
+    }
   });
 });
 
