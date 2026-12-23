@@ -456,8 +456,16 @@ test.describe('Wischen aus dem Speicher – mit Bearbeitung', () => {
   });
 
   test('beim Wischen ist die Bearbeitung zu sehen, nicht das rohe Video', async () => {
-    test.setTimeout(240_000);
+    test.setTimeout(420_000);
     if (!aufbau) return;
+    /*
+     * Die Zeichenrate unten setzt den vollen Speicher voraus, wie oben bei
+     * „ohne Bearbeitung“: Mit Stufe 3 liegt nur jedes 2. Bild vor, beim
+     * langsamen Zug (46 Bilder/s) kommen also 23 neue Bilder je Sekunde –
+     * genau die Hälfte von 46 Ereignissen. Ob das reichte, entschied, wie weit
+     * Stufe 4 bis hierher zufällig gekommen war.
+     */
+    await speicherWarten(page, 4, 300_000);
     /*
      * Vorher: 0 % der Takte, 0,0 Zeichnungen je Sekunde – an jedem
      * Bildrückruf stand das Video im Sprung, der Anwender sah das ROHE Video.
