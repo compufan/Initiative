@@ -59,6 +59,7 @@ import { zuordnungAnwenden } from '../modules/messenger/whatsapp/zuordnung.js';
 import { anhaengeVorbereiten, alsKlartext, e2eDateienFuer } from '../lib/e2e/dateien.js';
 import { standImSpeicher, standLaden } from '../lib/e2e/chats.js';
 import { E2eAusFehler } from '../lib/e2eHaken.js';
+import { imVerlauf, strangZielFuer } from '../lib/straenge.js';
 import {
   entwurfErledigt,
   entwurfVomServer,
@@ -100,6 +101,9 @@ export interface Draft {
   attachments?: OutboxAttachment[];
   /** „Ohne Ton senden“: die Mitteilung kommt leise. */
   silent?: boolean;
+  /** Antwort im Strang (fehlt: der offene Strang, siehe `strangZielFuer`). */
+  strangId?: string;
+  auchImChat?: boolean;
 }
 
 interface TypingEntry {
@@ -228,7 +232,8 @@ function ohneSchatten(list: ChatMessage[]): ChatMessage[] {
  * hielt jede spätere Lesemeldung dieses Chats auf.
  */
 function vomServer(message: ChatMessage): boolean {
-  return !message.pending && !message.id.startsWith('local:');
+  // Was nur im Strang steht, ist kein Cursor des Verlaufs (und keine Lesemarke).
+  return !message.pending && !message.id.startsWith('local:') && imVerlauf(message);
 }
 
 /** Die neueste Nachricht, die beim Server steht (ohne `findLast`: iOS < 15.4). */
@@ -395,9 +400,14 @@ export const useChat = create<ChatState>((set, get) => ({
     const text = draft.type == null || draft.type === 'text';
     // Welcher Entwurf hier abgeschickt wird – `null`: keiner. Was danach
     // getippt wird, ist ein neuer und bleibt (siehe unten).
-    const entwurfStand = text
-      ? (useEntwuerfe.getState().entwuerfe[conversationId]?.stand ?? null)
-      : undefined;
+    // Im Strang: wohin die Nachricht gehört – der Entwurf des Chats bleibt.
+    const strang = draft.strangId
+      ? { wurzelId: draft.strangId, auchImChat: draft.auchImChat === true }
+      : strangZielFuer(conversationId);
+    const entwurfStand =
+      text && !strang
+        ? (useEntwuerfe.getState().entwuerfe[conversationId]?.stand ?? null)
+        : undefined;
     const entry: OutboxEntry = {
       clientId,
       conversationId,
@@ -411,6 +421,7 @@ export const useChat = create<ChatState>((set, get) => ({
       attempts: 0,
       lastError: null,
       ...(draft.silent ? { silent: true } : {}),
+      ...(strang ? { strangId: strang.wurzelId, auchImChat: strang.auchImChat } : {}),
       ...(standImSpeicher(conversationId)?.an ? { e2eGeschrieben: true } : {}),
     };
 
@@ -447,7 +458,7 @@ export const useChat = create<ChatState>((set, get) => ({
      * zurück in die Zeile (`Composer`), der gespeicherte Entwurf war aber
      * schon fort – nach einem Neuladen war die Nachricht verloren.
      */
-    if (text) entwurfErledigt(conversationId, entwurfStand);
+    if (text && !strang) entwurfErledigt(conversationId, entwurfStand);
     try {
       await get().flushOutbox();
     } catch {
@@ -736,6 +747,7 @@ export const useChat = create<ChatState>((set, get) => ({
       // Chat rutschte nach unten.
       conversations: state.conversations.map((conversation) =>
         conversation.id === message.conversationId &&
+        imVerlauf(message) &&
         (!conversation.lastMessage || conversation.lastMessage.id <= message.id)
           ? { ...conversation, lastMessage: message }
           : conversation,
@@ -872,6 +884,9 @@ async function eintragSenden(
       attachmentIds,
       clientId: entry.clientId,
       ...(entry.silent ? { silent: true } : {}),
+      ...(entry.strangId
+        ? { strangId: entry.strangId, auchImChat: entry.auchImChat === true }
+        : {}),
     };
     // Für einen verschlüsselten Chat geschrieben: nie still im Klartext (siehe `E2eAusFehler`).
     const message = entry.e2eGeschrieben
@@ -986,19 +1001,6 @@ function kartenKennungen(messages: Iterable<ChatMessage>): string[] {
   return [...ids];
 }
 
-function outboxToMessage(entry: OutboxEntry): ChatMessage {
-  return {
-    id: `local:${entry.clientId}`,
-    conversationId: entry.conversationId,
-    senderId: null,
-    type: entry.type,
-    body: entry.body,
-    attachments: [],
-    replyToId: entry.replyToId,
-    replyTo: null,
-    metadata: entry.metadata,
-    reactions: [],
-    clientId: entry.clientId,
 /** Eine Nachricht, die jemand anderes für alle gelöscht hat – ohne Inhalt. */
 export function alsFremdGeloescht(
   nachricht: ChatMessage,
@@ -1019,9 +1021,23 @@ export function alsFremdGeloescht(
   };
 }
 
+function outboxToMessage(entry: OutboxEntry): ChatMessage {
+  return {
+    id: `local:${entry.clientId}`,
+    conversationId: entry.conversationId,
+    senderId: null,
+    type: entry.type,
+    body: entry.body,
+    attachments: [],
+    replyToId: entry.replyToId,
+    replyTo: null,
+    metadata: entry.metadata,
+    reactions: [],
+    clientId: entry.clientId,
     createdAt: new Date(entry.createdAt).toISOString(),
     editedAt: null,
     deletedAt: null,
+    ...(entry.strangId ? { strangId: entry.strangId, nurImStrang: !entry.auchImChat } : {}),
     pending: true,
     failed: entry.attempts >= 3 || entry.e2eAus === true,
     dateiFehlt: dateiFehltVon(entry),
@@ -1330,6 +1346,8 @@ export function ungelesenAbgleichen(item: ConversationDto): ConversationDto {
 function ungelesenMitzaehlen(message: MessageDto): void {
   const ich = eigeneKennung();
   if (!ich || message.senderId === ich || message.deletedAt) return;
+  // Nur im Strang: zählt im Strang (`strang.stand`), nicht im Chat.
+  if (!imVerlauf(message)) return;
   const { conversations, messages } = useChat.getState();
   const gespraech = conversations.find((item) => item.id === message.conversationId);
   if (!gespraech) return;

@@ -18,6 +18,11 @@ import { JEDERZEIT, useNachrichtenSuche, type ZeitraumWahl } from './nachrichten
  * Zug). Sortierung nach Zeit oder Relevanz; Filter nach Art, Absender und
  * Zeitraum fragen den Server, mit Filter darf der Suchbegriff fehlen.
  */
+/** Der Strang eines Treffers, der nur dort steht (sonst springt der Verlauf). */
+function strangVon(treffer: { nurImStrang?: boolean; strangId?: string }): string | undefined {
+  return treffer.nurImStrang ? treffer.strangId : undefined;
+}
+
 export function ChatSuche({
   conversationId,
   conversation,
@@ -26,7 +31,8 @@ export function ChatSuche({
 }: {
   conversationId: string;
   conversation: ConversationDto | null;
-  onSprung: (messageId: string) => Promise<void> | void;
+  /** `strangId`: Der Treffer steht nur in diesem Strang (dann öffnet der ihn). */
+  onSprung: (messageId: string, strangId?: string) => Promise<void> | void;
   onSchliessen: () => void;
 }) {
   const myId = useMyId();
@@ -51,7 +57,7 @@ export function ChatSuche({
   const laeuft = suche.laeuft;
   suche.beiErsterSeite((items) => {
     setIndex(0);
-    if (items[0]) void onSprung(items[0].id);
+    if (items[0]) void onSprung(items[0].id, strangVon(items[0]));
   });
 
   useEffect(() => {
@@ -70,13 +76,13 @@ export function ChatSuche({
       const mehr = await suche.mehr();
       if (mehr && mehr.length > 0) {
         setIndex(neu);
-        void onSprung(mehr[0].id);
+        void onSprung(mehr[0].id, strangVon(mehr[0]));
         return;
       }
     }
     neu = (neu + treffer.length) % treffer.length;
     setIndex(neu);
-    void onSprung(treffer[neu].id);
+    void onSprung(treffer[neu].id, strangVon(treffer[neu]));
   }
 
   const zeitlich = sortierung !== 'relevanz';

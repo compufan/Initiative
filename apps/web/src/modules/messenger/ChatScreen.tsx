@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   abgelaufen,
@@ -38,6 +46,11 @@ import { ReaktionenSheet } from './ReaktionenSheet.js';
 import { AuswahlLeiste } from './AuswahlLeiste.js';
 import { ChatSuche } from './ChatSuche.js';
 import { ChatMenue } from './ChatMenue.js';
+import { StrangSheet } from './StrangSheet.js';
+import { StrangHinweis } from './StrangHinweis.js';
+import { RundmailSheet } from './RundmailSheet.js';
+import { useStrangStaende } from './strangStand.js';
+import { imVerlauf } from '../../lib/straenge.js';
 import { WhatsappImportSheet } from './whatsapp/WhatsappImportSheet.js';
 import { EmojiPicker } from './EmojiPicker.js';
 import { suchbegriffSetzen } from './suchbegriff.js';
@@ -116,6 +129,8 @@ export function ChatScreen() {
    */
   const [ablaufTakt, setAblaufTakt] = useState(() => Date.now());
   const hatAblauf = alleNachrichten.some((item) => item.expiresAt);
+  // Antworten nur im Strang stehen unter ihrer Wurzel, nicht im Verlauf.
+  const hatStrang = alleNachrichten.some((item) => item.nurImStrang);
   useEffect(() => {
     if (!hatAblauf) return undefined;
     const id = window.setInterval(() => setAblaufTakt(Date.now()), 15_000);
@@ -123,10 +138,12 @@ export function ChatScreen() {
   }, [hatAblauf]);
   const messages = useMemo(
     () =>
-      hatAblauf
-        ? alleNachrichten.filter((item) => !abgelaufen(item.expiresAt, ablaufTakt))
+      hatAblauf || hatStrang
+        ? alleNachrichten.filter(
+            (item) => imVerlauf(item) && !(hatAblauf && abgelaufen(item.expiresAt, ablaufTakt)),
+          )
         : alleNachrichten,
-    [alleNachrichten, hatAblauf, ablaufTakt],
+    [alleNachrichten, hatAblauf, hatStrang, ablaufTakt],
   );
   const geplantAnzahl = useChatZusatz(
     (state) => (state.geplant[conversationId] ?? KEINE_GEPLANTEN).length,
@@ -185,6 +202,12 @@ export function ChatScreen() {
   const [menueOffen, setMenueOffen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const sprungZiel = searchParams.get('m');
+  // Mitteilung oder Suchtreffer im Strang: `?strang=<Wurzel>` (mit `m`: die Antwort).
+  const strangZiel = searchParams.get('strang');
+  const [strangOffen, setStrangOffen] = useState<{ wurzelId: string; markiert?: string } | null>(
+    null,
+  );
+  const [rundmailOffen, setRundmailOffen] = useState(false);
   const staende = useChat((state) => state.staende[conversationId]);
   /*
    * Lesebestätigungen ausgeschaltet (Einstellungen → Privatsphäre): Im
@@ -212,6 +235,7 @@ export function ChatScreen() {
     setShowJump(false);
     setReplyTo(null);
     setActionsFor(null);
+    setStrangOffen(null);
     setInfoOpen(false);
     setBearbeiten(null);
     setAuswahl(null);
@@ -573,9 +597,44 @@ export function ChatScreen() {
     window.setTimeout(() => target.classList.remove('msg-row-flash'), 1400);
   }, []);
 
+  // Ein Strang aus Mitteilung oder Suche: öffnen, die Parameter entfernen.
+  useEffect(() => {
+    if (!strangZiel || !conversationId) return;
+    setStrangOffen({ wurzelId: strangZiel, markiert: searchParams.get('m') ?? undefined });
+    setSearchParams(
+      (vorher) => {
+        const neu = new URLSearchParams(vorher);
+        neu.delete('strang');
+        neu.delete('m');
+        return neu;
+      },
+      { replace: true },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [strangZiel, conversationId]);
+
+  // Mein Stand in den Strängen dieses Chats (Punkt an der Wurzel).
+  const istGruppenchat = conversation?.type === 'group';
+  useEffect(() => {
+    if (conversationId && istGruppenchat) void useStrangStaende.getState().laden(conversationId);
+  }, [conversationId, istGruppenchat]);
+
+  const strangOeffnen = useCallback((wurzelId: string) => setStrangOffen({ wurzelId }), []);
+  const trefferOeffnen = useCallback(
+    (messageId: string, strangId?: string) => {
+      if (strangId) {
+        setStrangOffen({ wurzelId: strangId, markiert: messageId });
+        return;
+      }
+      return jumpTo(messageId);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
   // Aus der globalen Suche oder den gespeicherten Nachrichten: `?m=<Kennung>`.
   useEffect(() => {
-    if (!sprungZiel || !conversationId) return;
+    if (!sprungZiel || !conversationId || strangZiel) return;
     // Den Parameter gleich entfernen: Zurück und Neuladen springen nicht erneut.
     setSearchParams(
       (vorher) => {
@@ -816,7 +875,7 @@ export function ChatScreen() {
         <ChatSuche
           conversationId={conversationId}
           conversation={conversation}
-          onSprung={jumpTo}
+          onSprung={trefferOeffnen}
           onSchliessen={() => {
             setSucheOffen(false);
             suchbegriffSetzen(null, null);
@@ -908,20 +967,29 @@ export function ChatScreen() {
                 );
               }
               return (
-                <MessageBubble
-                  key={item.key}
-                  message={item.message}
-                  conversation={conversation}
-                  showSender={item.showSender}
-                  showAvatar={item.showAvatar}
-                  onOpenActions={aktionenOeffnen}
-                  onJumpTo={jumpTo}
-                  haken={item.haken}
-                  auswahl={auswahl ? auswahl.has(item.message.id) : null}
-                  onAuswahl={auswahlUmschalten}
-                  onReply={antworten}
-                  onReaktionen={reaktionenZeigen}
-                />
+                <Fragment key={item.key}>
+                  <MessageBubble
+                    message={item.message}
+                    conversation={conversation}
+                    showSender={item.showSender}
+                    showAvatar={item.showAvatar}
+                    onOpenActions={aktionenOeffnen}
+                    onJumpTo={jumpTo}
+                    haken={item.haken}
+                    auswahl={auswahl ? auswahl.has(item.message.id) : null}
+                    onAuswahl={auswahlUmschalten}
+                    onReply={antworten}
+                    onReaktionen={reaktionenZeigen}
+                  />
+                  {(item.message.strang || item.message.strangId) && (
+                    <StrangHinweis
+                      message={item.message}
+                      conversation={conversation}
+                      mine={item.message.senderId === myId}
+                      onOeffnen={strangOeffnen}
+                    />
+                  )}
+                </Fragment>
               );
             })}
           </div>
@@ -1009,6 +1077,31 @@ export function ChatScreen() {
         onReaktionen={setReaktionenFuer}
         onAuswaehlen={(message) => setAuswahl(new Set([message.id]))}
         onEmojiWahl={setEmojiFuer}
+        onStrang={(message) => setStrangOffen({ wurzelId: message.strangId ?? message.id })}
+      />
+
+      <StrangSheet
+        conversationId={conversationId}
+        conversation={conversation}
+        wurzelId={strangOffen?.wurzelId ?? null}
+        markiert={strangOffen?.markiert}
+        onClose={() => setStrangOffen(null)}
+        onImChatZeigen={(id) => {
+          setStrangOffen(null);
+          void jumpTo(id);
+        }}
+        handlungen={{
+          onForward: (message) => setWeiterleiten([message]),
+          onInfo: setInfoFuer,
+          onReaktionen: reaktionenZeigen,
+          onEmojiWahl: setEmojiFuer,
+        }}
+      />
+
+      <RundmailSheet
+        open={rundmailOffen}
+        conversation={conversation}
+        onClose={() => setRundmailOffen(false)}
       />
 
       <EmojiPicker
@@ -1063,6 +1156,11 @@ export function ChatScreen() {
           conversation != null &&
           (conversation.type === 'direct' || darfModerieren(conversation, myId))
             ? () => setWhatsappOffen(true)
+            : undefined
+        }
+        onRundmail={
+          conversation != null && darfModerieren(conversation, myId)
+            ? () => setRundmailOffen(true)
             : undefined
         }
       />

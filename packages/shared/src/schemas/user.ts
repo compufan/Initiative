@@ -117,6 +117,8 @@ export interface MailEinstellungen {
   bots?: boolean;
   /** Kasse: offene Mitgliedsbeiträge und Wochenbericht (wenn der Chat Mails eingeschaltet hat). */
   beitraege?: boolean;
+  /** Rundmails der Gruppen-Admins (je Chat zusätzlich abbestellbar). */
+  rundmails?: boolean;
   /** IANA-Zeitzone für Uhrzeiten in Mails, z. B. `Europe/Berlin`. */
   zeitzone: string;
 }

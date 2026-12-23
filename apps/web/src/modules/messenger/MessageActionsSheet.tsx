@@ -40,6 +40,8 @@ export interface NachrichtenHandlungen {
    * innere mit.
    */
   onEmojiWahl: (message: ChatMessage) => void;
+  /** „Im Strang antworten“ – nur im Verlauf einer Gruppe (fehlt im Strang selbst). */
+  onStrang?: (message: ChatMessage) => void;
 }
 
 interface MessageActionsSheetProps extends NachrichtenHandlungen {
@@ -80,6 +82,7 @@ function Actions({
   onReaktionen,
   onAuswaehlen,
   onEmojiWahl,
+  onStrang,
 }: NachrichtenHandlungen & {
   message: ChatMessage;
   conversation: ConversationDto | null;
@@ -323,6 +326,19 @@ function Actions({
           >
             <span aria-hidden="true">↩️</span>
             <span>Antworten</span>
+          </button>
+        )}
+        {canReply && onStrang && message.type !== 'system' && conversation?.type === 'group' && (
+          <button
+            type="button"
+            className="list-row"
+            onClick={() => {
+              onStrang(message);
+              onClose();
+            }}
+          >
+            <span aria-hidden="true">💬</span>
+            <span>Im Strang antworten</span>
           </button>
         )}
         {canCopy && (

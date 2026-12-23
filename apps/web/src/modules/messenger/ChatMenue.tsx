@@ -32,6 +32,7 @@ export function ChatMenue({
   onSelbstloeschen,
   onGeplant,
   onWhatsappImport,
+  onRundmail,
 }: {
   open: boolean;
   conversationId: string;
@@ -46,6 +47,8 @@ export function ChatMenue({
   onGeplant?: () => void;
   /** WhatsApp-Verlauf importieren – nur, wer es darf (Admins, Direktchat). */
   onWhatsappImport?: () => void;
+  /** Rundmail an die Mitglieder – nur für Admins der Gruppe. */
+  onRundmail?: () => void;
 }) {
   const [datumOffen, setDatumOffen] = useState(false);
   const [datum, setDatum] = useState(heute());
@@ -151,6 +154,19 @@ export function ChatMenue({
             >
               <span aria-hidden="true">🕒</span>
               <span>Geplante Nachrichten</span>
+            </button>
+          )}
+          {onRundmail && (
+            <button
+              type="button"
+              className="list-row"
+              onClick={() => {
+                schliessen();
+                onRundmail();
+              }}
+            >
+              <span aria-hidden="true">📧</span>
+              <span>Rundmail an alle</span>
             </button>
           )}
           {onSelbstloeschen && (

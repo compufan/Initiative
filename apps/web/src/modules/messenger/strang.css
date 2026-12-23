@@ -1,0 +1,153 @@
+/* ---------- Antwortstränge ---------- */
+
+.strang-hinweis {
+  display: flex;
+  padding-left: 38px;
+  margin-top: 2px;
+}
+
+.strang-hinweis-mine {
+  justify-content: flex-end;
+  padding-left: 0;
+}
+
+.strang-knopf {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  color: var(--accent-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.strang-knopf:hover {
+  border-color: var(--accent);
+}
+
+.strang-knopf-klein {
+  min-height: 28px;
+  padding: 2px 8px;
+  font-weight: 500;
+  background: transparent;
+}
+
+.strang-avatare {
+  display: inline-flex;
+}
+
+.strang-avatare > span + span {
+  margin-left: -6px;
+}
+
+.strang-badge {
+  min-width: 18px;
+  height: 18px;
+}
+
+.strang {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.strang-kopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.strang-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.strang-wurzel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding-bottom: var(--space-2);
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.strang-hinweis-text {
+  font-size: 0.85rem;
+  margin: var(--space-2) 0;
+}
+
+/* Die Eingabe bleibt beim Blättern unten im Blatt stehen. */
+.strang-eingabe {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--bg-elevated);
+  margin-inline: calc(-1 * var(--space-4));
+}
+
+.strang-eingabe .msg-composer {
+  padding-bottom: var(--space-2);
+}
+
+.strang-auch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px var(--space-4) 0;
+  font-size: 0.85rem;
+  min-height: 32px;
+}
+
+/* ---------- Rundmail ---------- */
+
+.rundmail-vorschau {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.rundmail-text {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 0.9rem;
+}
+
+.rundmail-warnung {
+  border-color: var(--warning, #d97706);
+  font-size: 0.88rem;
+}
+
+.rundmail-bestaetigen {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.rundmail-titel {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.rundmail-eintrag {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.rundmail-eintrag-kopf {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+  width: 100%;
+}

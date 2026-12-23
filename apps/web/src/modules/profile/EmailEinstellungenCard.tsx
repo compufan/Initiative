@@ -206,6 +206,13 @@ export function EmailEinstellungenCard({ istAdmin, nutzer }: Props) {
           busy={pending === 'beitraege'}
           onChange={(next) => void speichern({ beitraege: next })}
         />
+        <Toggle
+          label="Rundmails aus Gruppen"
+          description="Ankündigungen, die Admins einer Gruppe per Mail schicken – je Gruppe auch in der Gruppenverwaltung abbestellbar"
+          checked={einstellungen.rundmails ?? true}
+          busy={pending === 'rundmails'}
+          onChange={(next) => void speichern({ rundmails: next })}
+        />
         {admin && (
           <Toggle
             label="Verwaltung"

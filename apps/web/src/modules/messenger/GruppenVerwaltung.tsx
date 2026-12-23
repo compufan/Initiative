@@ -30,6 +30,7 @@ import { verwaltung } from '../../lib/verwaltungApi.js';
 import { useChat } from '../../state/chat.js';
 import { toast } from '../../state/ui.js';
 import { Toggle } from '../profile/Toggle.js';
+import { RundmailAbo } from './RundmailSheet.js';
 import { istStumm, STUMM_VORGABEN, stummBis, stummText } from './chatliste.js';
 import { darfInfoAendern, langsamText, mitgliedAktionen } from './gruppenRechte.js';
 import { memberName, roleLabel } from './helpers.js';
@@ -329,6 +330,7 @@ export function ChatMitteilungen({ chat }: { chat: ConversationDto }) {
           )
         }
       />
+      {chat.type === 'group' && <RundmailAbo conversationId={chat.id} />}
     </section>
   );
 }

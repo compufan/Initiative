@@ -175,6 +175,28 @@ export interface MessageDto {
   event?: CalendarEventDto;
   game?: GameSessionDto;
   sticker?: StickerDto;
+  /** Antwort in einem Strang: die Kennung der Wurzel. */
+  strangId?: string;
+  /** Steht nur im Strang, nicht im Verlauf (ohne „Auch im Chat senden“). */
+  nurImStrang?: boolean;
+  /** An einer Wurzel mit Antworten: „💬 5 Antworten · zuletzt 14:03“. */
+  strang?: StrangDto;
+}
+
+/** Die Zusammenfassung eines Antwortstrangs an seiner Wurzel. */
+export interface StrangDto {
+  antworten: number;
+  zuletztAt: string | null;
+  /** Die zuletzt Antwortenden (höchstens drei, neueste zuerst). */
+  teilnehmer: string[];
+}
+
+/** Mein Stand in einem Strang: folge ich, wie viel ist ungelesen. */
+export interface StrangStandDto {
+  wurzelId: string;
+  folgt: boolean;
+  ungelesen: number;
+  zuletztAt: string | null;
 }
 
 /** Was „tippt …“ gerade tut: schreiben oder eine Sprachnachricht aufnehmen. */

@@ -121,6 +121,9 @@ export interface OutboxEntry {
   lastError: string | null;
   /** „Ohne Ton senden“ – reist bis zum Server mit. */
   silent?: boolean;
+  /** Antwort im Strang dieser Wurzel (`auchImChat`: zusätzlich im Verlauf). */
+  strangId?: string;
+  auchImChat?: boolean;
   /** Geschrieben, als der Chat verschlüsselt war: nie still im Klartext senden. */
   e2eGeschrieben?: boolean;
   /**

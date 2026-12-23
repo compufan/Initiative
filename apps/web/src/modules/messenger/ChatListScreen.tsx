@@ -403,7 +403,11 @@ export function ChatListScreen() {
                 onOeffnen={(hit) => {
                   closeSearch();
                   // Zum Treffer springen, nicht nur in den Chat.
-                  navigate(`/chats/${hit.conversationId}?m=${hit.id}`);
+                  navigate(
+                    hit.nurImStrang && hit.strangId
+                      ? `/chats/${hit.conversationId}?strang=${hit.strangId}&m=${hit.id}`
+                      : `/chats/${hit.conversationId}?m=${hit.id}`,
+                  );
                 }}
               />
             )}

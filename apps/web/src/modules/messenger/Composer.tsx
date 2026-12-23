@@ -47,6 +47,8 @@ interface ComposerProps {
   onBearbeitenEnde?: () => void;
   /** ↑ in der leeren Eingabe (Desktop): die letzte eigene Nachricht bearbeiten. */
   onLetzteBearbeiten?: () => void;
+  /** Im Strang: kein gemeinsamer Entwurf mit dem Chat, kein „Später senden“. */
+  imStrang?: boolean;
 }
 
 const FORMATE: { art: Umschliessen; zeichen: string; label: string; titel: string }[] = [
@@ -66,6 +68,7 @@ export function Composer({
   bearbeiten = null,
   onBearbeitenEnde,
   onLetzteBearbeiten,
+  imStrang = false,
 }: ComposerProps) {
   const [text, setText] = useState('');
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -170,7 +173,7 @@ export function Composer({
 
   // Ein anderer Chat: dessen Entwurf in die Zeile (oder leer).
   useEffect(() => {
-    setText(useEntwuerfe.getState().entwuerfe[conversationId]?.text ?? '');
+    setText(imStrang ? '' : (useEntwuerfe.getState().entwuerfe[conversationId]?.text ?? ''));
     setAuswahl(null);
     setAnfrage(null);
     setVorschau(null);
@@ -186,7 +189,7 @@ export function Composer({
    * veralteter Entwurf – das eigene Tippen gewinnt ohnehin (neuester Stand).
    */
   useEffect(() => {
-    if (bearbeiten || !entwurf) return;
+    if (imStrang || bearbeiten || !entwurf) return;
     if (document.activeElement === textareaRef.current) return;
     if (entwurf.text !== text) {
       setText(entwurf.text);
@@ -206,7 +209,7 @@ export function Composer({
     const id = replyTo?.id ?? null;
     const vorher = bisherigeAntwort.current;
     bisherigeAntwort.current = { chat: conversationId, id };
-    if (bearbeiten || vorher.chat !== conversationId || vorher.id === id) return;
+    if (imStrang || bearbeiten || vorher.chat !== conversationId || vorher.id === id) return;
     const textJetzt = useEntwuerfe.getState().entwuerfe[conversationId]?.text ?? '';
     entwurfSetzen(conversationId, textJetzt, id);
   }, [replyTo?.id, conversationId, bearbeiten]);
@@ -313,7 +316,7 @@ export function Composer({
     setText(value);
     resize();
     if (anfragePruefen) anfrageAktualisieren(value, textareaRef.current?.selectionStart ?? null);
-    if (!bearbeiten) entwurfSetzen(conversationId, value, replyTo?.id ?? null);
+    if (!bearbeiten && !imStrang) entwurfSetzen(conversationId, value, replyTo?.id ?? null);
     if (value.trim().length === 0 || bearbeiten) {
       stopTyping();
       return;
@@ -672,18 +675,20 @@ export function Composer({
                 <span aria-hidden="true">🔕</span>
                 <span>Ohne Ton senden</span>
               </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="list-row"
-                onClick={spaeterSenden}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') setLeiseMenue(false);
-                }}
-              >
-                <span aria-hidden="true">🕒</span>
-                <span>Später senden …</span>
-              </button>
+              {!imStrang && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="list-row"
+                  onClick={spaeterSenden}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') setLeiseMenue(false);
+                  }}
+                >
+                  <span aria-hidden="true">🕒</span>
+                  <span>Später senden …</span>
+                </button>
+              )}
               <button
                 type="button"
                 role="menuitem"

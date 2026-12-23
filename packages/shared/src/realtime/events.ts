@@ -6,7 +6,7 @@ import type { CalendarEventDto } from '../schemas/calendar.js';
 import type { GameSessionDto } from '../schemas/game.js';
 import type { AufgabeDto } from '../schemas/aufgabe.js';
 import type { UserDto } from '../schemas/user.js';
-import type { EntwurfDto, TippArt } from '../schemas/message.js';
+import type { EntwurfDto, StrangStandDto, TippArt } from '../schemas/message.js';
 import type { AnrufClientEreignis, AnrufServerEreignis } from '../schemas/anruf.js';
 import type { GruppenanrufServerEreignis } from '../schemas/gruppenanruf.js';
 
@@ -157,6 +157,8 @@ export type ServerEvent =
     }
   /** Die angehefteten Nachrichten eines Chats haben sich geändert – neu holen. */
   | { type: 'conversation.angeheftet'; payload: { conversationId: string } }
+  /** Mein Stand in einem Antwortstrang (an meine Geräte): folgen, ungelesen. */
+  | { type: 'strang.stand'; payload: { conversationId: string; stand: StrangStandDto } }
   /** Nur an die eigenen Geräte: die Liste „Geplant“ eines Chats hat sich geändert. */
   | { type: 'geplant.updated'; payload: { conversationId: string } }
   /** Die Bots eines Chats haben sich geändert (angelegt, pausiert, abgeschaltet) – neu holen. */
