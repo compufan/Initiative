@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLocation } from 'react-router-dom';
+import { dialogeBeobachten, dialogeOffen } from '../../lib/dialogVerlauf.js';
 import { useSession } from '../../state/session.js';
 import { ErsteSchritteSheet } from './ErsteSchritteSheet.js';
-import { gemerkt, merken, vonAlleinZeigen } from './ersteSchritte.js';
+import { gemerkt, merken, ruhigerMoment, vonAlleinZeigen } from './ersteSchritte.js';
 import { FehlerMeldenSheet, MeineFehlerSheet } from './FehlerMeldenSheet.js';
 import { useHilfe } from './hilfeStore.js';
 import { NeuigkeitenSheet } from './NeuigkeitenSheet.js';
@@ -15,6 +17,12 @@ import { alleNeuigkeiten, alsGesehenMerken, beimStart, type Neuigkeit } from './
  *   nicht gesehen hat.
  * * Für ein neues Konto (jünger als zwei Wochen) einmal „Erste Schritte“ –
  *   nicht, solange die App gerade nach der E-Mail-Adresse fragt.
+ *
+ * Beides nur in einem ruhigen Moment ({@link ruhigerMoment}): auf der
+ * Chatliste, ohne einen anderen offenen Dialog. Vorher ging es beim Start auf
+ * jeder Seite auf – über dem Chat aus einer Mitteilung, über der Verwaltung,
+ * über dem Profil, in dem man gerade „Abmelden“ tippen wollte. Wer mitten in
+ * etwas ist, bekommt es, sobald er auf der Chatliste ankommt.
  */
 export function HilfeHost() {
   const blatt = useHilfe((state) => state.blatt);
@@ -23,13 +31,21 @@ export function HilfeHost() {
   const user = useSession((state) => state.user);
   const userId = user?.id ?? null;
   const [neue, setNeue] = useState<Neuigkeit[] | null>(null);
+  const pfad = useLocation().pathname;
+  const offeneDialoge = useSyncExternalStore(dialogeBeobachten, dialogeOffen);
+  // Für wen schon etwas von allein aufging: höchstens eins je Start, und nicht
+  // gleich das nächste, sobald das erste zu ist.
+  const schonGezeigt = useRef<string | null>(null);
 
-  // Einmal je angemeldeter Person.
+  // Einmal je angemeldeter Person – im ersten ruhigen Moment.
   useEffect(() => {
     const jetzt = useSession.getState().user;
-    if (!jetzt) return;
+    if (!jetzt || schonGezeigt.current === jetzt.id) return;
+    if (useHilfe.getState().blatt) return;
+    if (!ruhigerMoment({ pfad, dialogeOffen: offeneDialoge })) return;
     const seitUpdate = beimStart();
     if (seitUpdate.length > 0) {
+      schonGezeigt.current = jetzt.id;
       setNeue(seitUpdate);
       oeffnen('neuigkeiten');
       return;
@@ -41,9 +57,10 @@ export function HilfeHost() {
         andererDialog: jetzt.emailNachfragen === true,
       })
     ) {
+      schonGezeigt.current = jetzt.id;
       oeffnen('ersteSchritte');
     }
-  }, [userId, oeffnen]);
+  }, [userId, pfad, offeneDialoge, oeffnen]);
 
   function neuigkeitenZu() {
     alsGesehenMerken();

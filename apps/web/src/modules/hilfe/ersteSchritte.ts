@@ -149,6 +149,31 @@ export function vonAlleinZeigen(e: StartEingabe): boolean {
   return (e.jetzt ?? Date.now()) - erstellt < NEU_TAGE * 24 * 60 * 60 * 1000;
 }
 
+/** Der Startbildschirm: die Chatliste (`/` leitet dorthin). */
+const STARTSEITEN = new Set(['/', '/chats']);
+
+export interface MomentEingabe {
+  /** `location.pathname` */
+  pfad: string;
+  /** Wie viele Dialoge gerade offen sind (`dialogeOffen()`). */
+  dialogeOffen: number;
+}
+
+/**
+ * Ist jetzt ein ruhiger Moment, damit ein Blatt von allein aufgehen darf?
+ *
+ * Nur auf der Chatliste und nur, wenn sonst nichts offen ist. Wer über einen
+ * Link in einen Chat, die Verwaltung oder eine Mail-Bestätigung springt, wer
+ * gerade das Profil zum Abmelden geöffnet hat oder in einem Dialog steckt, ist
+ * mitten in etwas – ein Blatt darüber verdeckt genau das, was er anfassen
+ * will. Kommt er später auf die Chatliste, geht es dort auf.
+ */
+export function ruhigerMoment(m: MomentEingabe): boolean {
+  if (m.dialogeOffen > 0) return false;
+  const pfad = m.pfad.length > 1 ? m.pfad.replace(/\/+$/, '') : m.pfad;
+  return STARTSEITEN.has(pfad);
+}
+
 const MERK_KEY = 'initiative.ersteSchritte';
 // Je Instanz: Dort ist man neu, mit eigenem Profil.
 const merkSchluessel = (userId: string) => imSpeicher(`${MERK_KEY}.${userId}`);

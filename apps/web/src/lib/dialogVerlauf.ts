@@ -36,6 +36,7 @@
 type Schliesser = () => void;
 
 const stapel: Schliesser[] = [];
+const beobachterListe = new Set<() => void>();
 let eintragLiegt = false;
 let abgleichGeplant = false;
 
@@ -105,6 +106,7 @@ function abgleichen(): void {
   // und es bleibt genau eine Änderung übrig statt eines Hin und Her.
   window.setTimeout(() => {
     abgleichGeplant = false;
+    for (const beobachter of beobachterListe) beobachter();
     const gebraucht = stapel.length > 0;
     if (gebraucht && !eintragLiegt) {
       window.history.pushState({ [KENNUNG]: true }, '');
@@ -138,6 +140,21 @@ function abgleichen(): void {
  */
 export function dialogeOffen(): number {
   return stapel.length;
+}
+
+/**
+ * Bescheid sagen, wenn sich die Zahl offener Dialoge geändert hat – nach dem
+ * Abgleich, also einmal je Wechsel und nicht für jedes Auf-und-Zu dazwischen.
+ *
+ * Für die Blätter, die von allein aufgehen („Erste Schritte“, „Neu in dieser
+ * Version“): Sie warten, bis nichts anderes mehr offen ist. Passt zu
+ * `useSyncExternalStore(dialogeBeobachten, dialogeOffen)`.
+ */
+export function dialogeBeobachten(beobachter: () => void): () => void {
+  beobachterListe.add(beobachter);
+  return () => {
+    beobachterListe.delete(beobachter);
+  };
 }
 
 /** Nur für Tests: den Buchführungsstand zurücksetzen. */

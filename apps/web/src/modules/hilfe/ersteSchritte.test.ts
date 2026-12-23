@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   fortschritt,
   geraetErkennen,
+  ruhigerMoment,
   schritteBewerten,
   vonAlleinZeigen,
   type FaktenEingabe,
@@ -112,5 +113,17 @@ describe('Erste Schritte', () => {
     expect(vonAlleinZeigen({ ...basis, andererDialog: true })).toBe(false);
     expect(vonAlleinZeigen({ ...basis, createdAt: '2026-10-01T12:00:00Z' })).toBe(false);
     expect(vonAlleinZeigen({ ...basis, createdAt: null })).toBe(false);
+  });
+
+  it('geht nur in einem ruhigen Moment auf: Chatliste, nichts anderes offen', () => {
+    expect(ruhigerMoment({ pfad: '/chats', dialogeOffen: 0 })).toBe(true);
+    expect(ruhigerMoment({ pfad: '/chats/', dialogeOffen: 0 })).toBe(true);
+    expect(ruhigerMoment({ pfad: '/', dialogeOffen: 0 })).toBe(true);
+    // Mitten in etwas: ein Dialog offen, ein Chat aus der Mitteilung, das
+    // Profil zum Abmelden, die Verwaltung.
+    expect(ruhigerMoment({ pfad: '/chats', dialogeOffen: 1 })).toBe(false);
+    expect(ruhigerMoment({ pfad: '/chats/0190a1b2-c3d4', dialogeOffen: 0 })).toBe(false);
+    expect(ruhigerMoment({ pfad: '/profil', dialogeOffen: 0 })).toBe(false);
+    expect(ruhigerMoment({ pfad: '/verwaltung', dialogeOffen: 0 })).toBe(false);
   });
 });

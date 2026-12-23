@@ -58,11 +58,19 @@ test('Erste Schritte: geht für ein neues Konto auf, hakt ab und lässt sich wie
   baseURL,
 }) => {
   const wurzel = baseURL ?? 'http://localhost:5173';
-  const { http, token } = await konto('neu');
+  const { http, token, name } = await konto('neu');
   await anmelden(page, wurzel, token);
-  await page.goto(`${wurzel}/chats`);
-
   const blatt = page.getByRole('dialog', { name: 'Erste Schritte' });
+
+  // Wer mitten in etwas ist – hier: im Profil, etwa um sich abzumelden –,
+  // bekommt das Blatt nicht darüber. Es ginge im selben Zug auf, in dem das
+  // Profil den Namen zeigt.
+  await page.goto(`${wurzel}/profil`);
+  await expect(page.locator('.prf-name')).toHaveText(name, { timeout: 15_000 });
+  await expect(blatt).toHaveCount(0);
+
+  // Auf der Chatliste geht es auf.
+  await page.getByRole('link', { name: /Chats/ }).click();
   await expect(blatt).toBeVisible({ timeout: 15_000 });
   // Ohne Profilbild und Adresse: offen; im Browser-Tab nicht installiert.
   await expect(blatt.locator('[data-schritt="profilbild"]')).toHaveAttribute(
@@ -91,8 +99,18 @@ test('Erste Schritte: geht für ein neues Konto auf, hakt ab und lässt sich wie
     );
   }
 
+  // Beim Schliessen nimmt das Blatt seinen Verlaufseintrag zurück
+  // (`lib/dialogVerlauf.ts`, aufgeschoben). Erst danach neu laden – kommt das
+  // Zurück erst während des Neuladens an, bricht es dieses ab.
+  const eintragWeg = page.evaluate(
+    () =>
+      new Promise<void>((fertig) => {
+        window.addEventListener('popstate', () => fertig(), { once: true });
+      }),
+  );
   await blatt.getByRole('button', { name: 'Später weitermachen' }).click();
   await expect(blatt).toBeHidden();
+  await eintragWeg;
 
   // Beim nächsten Start nicht mehr von allein …
   await page.reload();
