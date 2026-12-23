@@ -216,3 +216,32 @@
   white-space: nowrap;
   text-decoration: underline;
 }
+
+/* Änderungsprotokoll */
+.hlf-protokoll {
+  display: grid;
+  gap: 8px;
+}
+.hlf-tag summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 8px 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hlf-bereich h4 {
+  margin: 6px 0 2px;
+  font-size: 0.9rem;
+}
+.hlf-neu-marke {
+  font-size: 0.75rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.hlf-ist-neu {
+  font-weight: 600;
+}

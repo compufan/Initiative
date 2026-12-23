@@ -1096,7 +1096,7 @@ async fn stuecke_sammeln(
         // derselben Auswahl wie in „Dateien“ (Verlaufsgrenze, Platzhalter
         // bleiben draussen).
         let feste = sqlx::query_as::<_, crate::db::CollectionRow>(
-            "select * from collections where id = $1 and art in ('chat', 'eigene')",
+            "select * from collections where id = $1 and art in ('chat', 'eigene', 'bearbeitet')",
         )
         .bind(sammlung)
         .fetch_optional(&state.pool)

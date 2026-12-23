@@ -30,6 +30,10 @@ pub fn to_attachment_dto(row: &AttachmentRow, config: &Config) -> AttachmentDto 
         sammlung_name: None,
         zurueckgezogen: row.zurueckgezogen_at.is_some(),
         besitzer_id: row.besitzer_id,
+        bearbeitet_aus: row.bearbeitet_aus,
+        im_chat_geteilt: None,
+        bearbeitung_gruppe: None,
+        bearbeitung_rolle: None,
     }
 }
 
@@ -51,6 +55,7 @@ pub fn schwaerzen(dto: &mut AttachmentDto, sammlung: Option<String>) {
     dto.freigabe_fehlt = true;
     dto.sammlung_name = sammlung;
     dto.besitzer_id = None;
+    dto.bearbeitet_aus = None;
 }
 
 /**

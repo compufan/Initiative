@@ -1,4 +1,11 @@
+import { useEffect, useState } from 'react';
 import { Sheet } from '../../components/Sheet.js';
+import {
+  aenderungenLaden,
+  alsGesehenMerken,
+  neueCommits,
+  type AenderungsTag,
+} from './aenderungen.js';
 import { datumText, type Neuigkeit } from './neuigkeiten.js';
 import './hilfe.css';
 
@@ -36,10 +43,72 @@ export function NeuigkeitenSheet({
             </ul>
           </section>
         ))}
+        <Aenderungsprotokoll offen={open} />
         <button type="button" className="btn btn-primary btn-block" onClick={onClose}>
           Alles klar
         </button>
       </div>
     </Sheet>
+  );
+}
+
+/** Das ganze Protokoll: jedes Update mit Datum, aufklappbar. */
+function Aenderungsprotokoll({ offen }: { offen: boolean }) {
+  const [tage, setTage] = useState<AenderungsTag[] | null>(null);
+  const [neu, setNeu] = useState<Set<string>>(new Set());
+  const [aufgeklappt, setAufgeklappt] = useState(false);
+
+  useEffect(() => {
+    if (!offen) return;
+    let aktiv = true;
+    void aenderungenLaden().then((liste) => {
+      if (!aktiv) return;
+      setTage(liste);
+      setNeu(neueCommits(liste));
+      alsGesehenMerken(liste);
+    });
+    return () => {
+      aktiv = false;
+    };
+  }, [offen]);
+
+  if (!tage?.length) return null;
+  const anzahlNeu = neu.size;
+  return (
+    <section className="hlf-protokoll" aria-label="Änderungsprotokoll">
+      <button
+        type="button"
+        className="btn btn-block"
+        aria-expanded={aufgeklappt}
+        onClick={() => setAufgeklappt((a) => !a)}
+      >
+        {aufgeklappt ? 'Änderungsprotokoll zuklappen' : 'Alle Änderungen anzeigen'}
+        {anzahlNeu > 0 && !aufgeklappt && ` (${anzahlNeu} neu)`}
+      </button>
+      {aufgeklappt &&
+        tage.map((tag, i) => (
+          <details key={tag.datum} className="hlf-tag" open={i === 0}>
+            <summary>
+              {datumText(tag.datum)}
+              {tag.commits.some((c) => neu.has(c)) && <span className="hlf-neu-marke">neu</span>}
+            </summary>
+            {tag.bereiche.map((bereich) => (
+              <div key={bereich.name} className="hlf-bereich">
+                <h4>{bereich.name}</h4>
+                <ul className="hlf-neu-punkte">
+                  {bereich.punkte.map((punkt) => (
+                    <li
+                      key={punkt.commit}
+                      className={neu.has(punkt.commit) ? 'hlf-ist-neu' : undefined}
+                    >
+                      {punkt.text}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </details>
+        ))}
+    </section>
   );
 }

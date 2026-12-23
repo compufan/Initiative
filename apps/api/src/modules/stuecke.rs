@@ -212,6 +212,9 @@ struct AnlegenInput {
     size: i64,
     file_name: Option<String>,
     sha256: Option<String>,
+    /// Eine bearbeitete Fassung: aus welcher Datei, in welchem Chat (0113).
+    bearbeitet_aus: Option<Uuid>,
+    bearbeitet_im: Option<Uuid>,
 }
 
 async fn anlegen(
@@ -284,6 +287,13 @@ async fn anlegen(
     }
 
     platz_pruefen(&state, input.size).await?;
+    let herkunft = crate::services::bearbeitung::vorab(
+        &state.pool,
+        input.bearbeitet_aus,
+        input.bearbeitet_im,
+        user.id(),
+    )
+    .await?;
 
     let file_name = input
         .file_name
@@ -345,6 +355,16 @@ async fn anlegen(
         return Err(fehler);
     }
     tx.commit().await?;
+    if let Some((herkunft, chat)) = &herkunft {
+        crate::services::bearbeitung::eintragen(
+            &state.pool,
+            attachment_id,
+            user.id(),
+            herkunft,
+            *chat,
+        )
+        .await?;
+    }
 
     let sitzung = eigene_sitzung(&state, sitzung_id, user.id()).await?;
     Ok((StatusCode::CREATED, Json(stand(&state, &sitzung).await?)))

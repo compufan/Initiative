@@ -191,6 +191,9 @@ pub struct AttachmentRow {
     /// Die Freigabe dieser Fassung in ihrem Chat ist zurückgezogen (0090).
     #[sqlx(default)]
     pub zurueckgezogen_at: Option<DateTime<Utc>>,
+    /// Eine bearbeitete Fassung: aus welcher Datei sie entstand (0113).
+    #[sqlx(default)]
+    pub bearbeitet_aus: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, FromRow)]

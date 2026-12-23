@@ -617,7 +617,38 @@ async fn schutz_setzen(
     aufraeumen(&mut tx, wurzel).await?;
     tx.commit().await?;
     neu_ausspielen(&state, wurzel).await?;
+    // Bearbeitete Fassungen anderer sind mitgesperrt (Migration 0113).
+    if let Some(gesperrt) = input.gesperrt {
+        mitgesperrte_ausspielen(&state, wurzel, user.id(), gesperrt).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Die bearbeiteten Fassungen anderer folgen der Sperre der Ausgangsdatei
+/// (`datei_fremd_gesperrt`): neu ausspielen, und beim Sperren wie oben keine
+/// Schlüssel mehr an andere als die Bearbeiterin.
+async fn mitgesperrte_ausspielen(
+    state: &AppState,
+    wurzel: Uuid,
+    besitzer: Uuid,
+    gesperrt: bool,
+) -> AppResult<()> {
+    let fassungen =
+        crate::services::bearbeitung::fremde_fassungen(&state.pool, wurzel, besitzer).await?;
+    if gesperrt && !fassungen.is_empty() {
+        sqlx::query(
+            "delete from e2e_datei_schluessel k using datei_bearbeitung b
+              where b.wurzel_id = k.wurzel_id and k.wurzel_id = any($1)
+                and k.user_id is distinct from b.bearbeiter",
+        )
+        .bind(&fassungen)
+        .execute(&state.pool)
+        .await?;
+    }
+    for fassung in fassungen {
+        neu_ausspielen(state, fassung).await?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, Deserialize)]
@@ -977,6 +1008,9 @@ async fn ueberall_loeschen(
         .bind(wurzel)
         .execute(&mut *tx)
         .await?;
+    // Bearbeitete Fassungen anderer enthalten das Bild: Für sie bleibt die
+    // Datei gesperrt, auch wenn es sie nicht mehr gibt (Migration 0113).
+    crate::services::bearbeitung::nach_loeschen_sperren(&mut tx, wurzel, user.id()).await?;
     // Eine Nachricht, die nur aus dieser Datei bestand, ist jetzt leer: Sie
     // gilt als gelöscht (wie „für alle löschen“). Mit Text bleibt sie stehen.
     let leer: Vec<(Uuid, Uuid)> = sqlx::query_as(
@@ -1003,6 +1037,7 @@ async fn ueberall_loeschen(
     }
     let rest: Vec<Uuid> = ids.into_iter().filter(|m| !leer_ids.contains(m)).collect();
     nachrichten_ausspielen(&state, &rest).await?;
+    mitgesperrte_ausspielen(&state, wurzel, user.id(), true).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

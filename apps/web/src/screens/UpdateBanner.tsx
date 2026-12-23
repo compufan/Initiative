@@ -1,4 +1,5 @@
 import { useUi } from '../state/ui.js';
+import { hilfeOeffnen } from '../modules/hilfe/hilfeStore.js';
 
 /** Shown when a new service worker is waiting; the user decides when to reload. */
 export function UpdateBanner() {
@@ -16,6 +17,13 @@ export function UpdateBanner() {
       }}
     >
       <span>Neue Version verfügbar</span>
+      <button
+        type="button"
+        className="btn btn-sm btn-ghost"
+        onClick={() => hilfeOeffnen('neuigkeiten')}
+      >
+        Was ist neu?
+      </button>
       <button type="button" className="btn btn-sm btn-primary" onClick={apply}>
         Aktualisieren
       </button>

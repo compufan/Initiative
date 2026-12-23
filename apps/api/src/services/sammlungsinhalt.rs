@@ -32,6 +32,8 @@ use crate::db::{AttachmentRow, CollectionRow};
 use crate::dto::CollectionItemDto;
 use crate::error::{AppError, AppResult};
 use crate::services::attachments::{sammlungen_der_bilder, schwaerzen, to_attachment_dto};
+pub use crate::services::bearbeitung::ART_BEARBEITET;
+use crate::services::bearbeitung::{self as bearbeitung, chat_unverteilt};
 
 /// So viele abgeleitete Einträge kommen je Seite, wenn niemand etwas sagt –
 /// und höchstens so viele. Weitere Seiten über den Zeiger (`nextCursor`):
@@ -44,8 +46,8 @@ pub const ART_CHAT: &str = "chat";
 pub const ART_EIGENE: &str = "eigene";
 
 /// Satz für alles, was an einer Chat-Sammlung oder „Meine Uploads“ nicht geht.
-pub const FEST: &str = "Die Sammlung eines Chats und „Meine Uploads“ entstehen von selbst und \
-bestehen, solange es den Chat bzw. das Konto gibt – umbenennen, verschieben, löschen oder teilen \
+pub const FEST: &str = "Die Sammlung eines Chats, „Meine Uploads“ und „Bearbeitete Dateien“ \
+entstehen von selbst und bestehen, solange es den Chat bzw. das Konto gibt – umbenennen, verschieben, löschen oder teilen \
 geht hier nicht. Leg dafür eine eigene Sammlung an.";
 
 /// Satz, wenn jemand etwas direkt in eine Chat-Sammlung legen will.
@@ -56,9 +58,10 @@ im Chat teilst – dann gelten dieselben Regeln wie im Chat.";
 pub const EIGENE_NUR_EIGENES: &str = "In „Meine Uploads“ liegen nur Dateien, die du selbst \
 hochgeladen hast.";
 
-/// Ist das eine der beiden von selbst entstehenden Sammlungen?
+/// Ist das eine der von selbst entstehenden Sammlungen (Chat, „Meine
+/// Uploads“, „Bearbeitete Dateien“ – Migration 0113)?
 pub fn ist_fest(art: &str) -> bool {
-    art == ART_CHAT || art == ART_EIGENE
+    art == ART_CHAT || art == ART_EIGENE || art == ART_BEARBEITET
 }
 
 /// Wirft bei Umbenennen, Löschen, Teilen u. ä. einer festen Sammlung.
@@ -119,6 +122,10 @@ struct Zeile {
     von: Option<Uuid>,
     seit: DateTime<Utc>,
     verschlossen: bool,
+    /// Chat-Sammlung: aus einer Nachricht des Chats (`false`: eine bearbeitete
+    /// Fassung, die bisher nur bei der Bearbeiterin steht).
+    #[sqlx(default)]
+    im_chat: bool,
 }
 
 /**
@@ -156,7 +163,8 @@ pub(crate) fn chat_kandidat(a: &str, p: &str) -> String {
 
 /// „Meine Uploads“: Fassung `{a}` (mit ihrer Nachricht `{m}`, links
 /// verbunden) liegt noch irgendwo – in einer Nachricht, einer Sammlung, an
-/// einem Termin.
+/// einem Termin – oder ist eine bearbeitete Fassung (die liegt immer in
+/// „Bearbeitete Dateien“, Migration 0113).
 pub(crate) fn eigene_platziert(a: &str, m: &str) -> String {
     format!(
         "{a}.status = 'ready' and {a}.kind <> 'sticker'
@@ -165,7 +173,8 @@ pub(crate) fn eigene_platziert(a: &str, m: &str) -> String {
                            join collections c on c.id = i.collection_id
                           where i.attachment_id = {a}.id and i.deleted_at is null
                             and c.deleted_at is null)
-              or exists (select 1 from event_attachments ea where ea.attachment_id = {a}.id))"
+              or exists (select 1 from event_attachments ea where ea.attachment_id = {a}.id)
+              or exists (select 1 from datei_bearbeitung bb where bb.wurzel_id = {a}.wurzel_id))"
     )
 }
 
@@ -252,10 +261,16 @@ pub async fn abgeleitet_seite(
             let sicht_n = im_chat_sichtbar("n", "$2");
             let kandidat_a = chat_kandidat("a", "$2");
             let kandidat_b = chat_kandidat("b", "$2");
+            let unverteilt = chat_unverteilt("a", "b", "$1", "$2");
+            // Dazu, nur für die Bearbeiterin: bearbeitete Fassungen, deren
+            // Editor in diesem Chat aufging und die sie (noch) nicht geteilt
+            // hat. Jeder Zweig sortiert und begrenzt für sich, der Zeiger gilt
+            // für beide.
             let zeilen = sqlx::query_as::<_, Zeile>(&format!(
-                "select a.*, m.id as nachricht_id, m.sender_id as von, m.created_at as seit,
+                "(select a.*, m.id as nachricht_id, m.sender_id as von, m.created_at as seit,
                         case when a.gewaehrt or a.besitzer_id = $2 then false
-                             else not darf_anhang_sehen(a.id, $2) end as verschlossen
+                             else not darf_anhang_sehen(a.id, $2) end as verschlossen,
+                        true as im_chat
                    from conversation_members cm
                    join messages m on m.conversation_id = cm.conversation_id
                    join attachments a on a.message_id = m.id
@@ -273,7 +288,21 @@ pub async fn abgeleitet_seite(
                          and (b.gewaehrt, n.created_at, b.id) > (a.gewaehrt, m.created_at, a.id))
                     and ($4::timestamptz is null or (m.created_at, a.id) < ($4, $5))
                   order by m.created_at desc, a.id desc
-                  limit $6"
+                  limit $6)
+                 union all
+                 (select a.*, null::uuid as nachricht_id, a.uploader_id as von,
+                         a.created_at as seit, false as verschlossen, false as im_chat
+                    from datei_bearbeitung b
+                    join attachments a on a.id = b.wurzel_id
+                    join conversation_members cm on cm.conversation_id = $1 and cm.user_id = $2
+                   where {unverteilt}
+                     and a.wurzel_id not in (select f.wurzel_id from attachments f
+                                              where f.id = any($3) and f.wurzel_id is not null)
+                     and ($4::timestamptz is null or (a.created_at, a.id) < ($4, $5))
+                   order by a.created_at desc, a.id desc
+                   limit $6)
+                 order by seit desc, id desc
+                 limit $6"
             ))
             .bind(chat)
             .bind(betrachter)
@@ -325,6 +354,10 @@ pub async fn abgeleitet_seite(
             .await?;
             (zeilen, ART_EIGENE, "own")
         }
+        ART_BEARBEITET => {
+            return bearbeitung::sammlung_seite(pool, config, sammlung, betrachter, nach, anzahl)
+                .await
+        }
         _ => return Ok((Vec::new(), None)),
     };
     let weiter = if zeilen.len() as i64 > anzahl {
@@ -347,6 +380,8 @@ pub async fn abgeleitet_seite(
             let mut dto = to_attachment_dto(&z.anhang, config);
             if z.verschlossen {
                 schwaerzen(&mut dto, wo.remove(&z.anhang.id));
+            } else if herkunft == ART_CHAT && dto.bearbeitet_aus.is_some() {
+                dto.im_chat_geteilt = Some(z.im_chat);
             }
             CollectionItemDto {
                 id: z.anhang.id,
@@ -393,17 +428,29 @@ pub async fn zaehlen(
     if !chats.is_empty() {
         let sicht_m = im_chat_sichtbar("m", "$2");
         let kandidat_a = chat_kandidat("a", "$2");
+        let unverteilt = chat_unverteilt("a", "b", "c.conversation_id", "$2");
         let zeilen: Vec<(Uuid, i64)> = sqlx::query_as(&format!(
-            "select c.id, count(distinct a.wurzel_id)
-               from collections c
-               join conversation_members cm
-                 on cm.conversation_id = c.conversation_id and cm.user_id = $2
-               join messages m on m.conversation_id = c.conversation_id
-               join attachments a on a.message_id = m.id
-              where c.art = 'chat' and c.deleted_at is null and c.conversation_id = any($1)
-                and {sicht_m}
-                and {kandidat_a}
-              group by c.id"
+            "select x.id, count(distinct x.wurzel_id) from (
+               select c.id, a.wurzel_id
+                 from collections c
+                 join conversation_members cm
+                   on cm.conversation_id = c.conversation_id and cm.user_id = $2
+                 join messages m on m.conversation_id = c.conversation_id
+                 join attachments a on a.message_id = m.id
+                where c.art = 'chat' and c.deleted_at is null and c.conversation_id = any($1)
+                  and {sicht_m}
+                  and {kandidat_a}
+               union all
+               select c.id, a.wurzel_id
+                 from collections c
+                 join conversation_members cm
+                   on cm.conversation_id = c.conversation_id and cm.user_id = $2
+                 join datei_bearbeitung b on b.chat_id = c.conversation_id
+                 join attachments a on a.id = b.wurzel_id
+                where c.art = 'chat' and c.deleted_at is null and c.conversation_id = any($1)
+                  and {unverteilt}
+             ) x
+             group by x.id"
         ))
         .bind(&chats)
         .bind(betrachter)
@@ -427,6 +474,12 @@ pub async fn zaehlen(
         .fetch_one(pool)
         .await?;
         raus.insert(eigene.id, anzahl);
+    }
+    if let Some(bearbeitet) = sammlungen
+        .iter()
+        .find(|s| s.art == ART_BEARBEITET && s.created_by == Some(betrachter))
+    {
+        raus.insert(bearbeitet.id, bearbeitung::zaehlen(pool, betrachter).await?);
     }
     Ok(raus)
 }

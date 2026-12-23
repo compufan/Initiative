@@ -92,6 +92,10 @@ struct CreateUploadInput {
     mime: String,
     size: i64,
     file_name: Option<String>,
+    /// Eine bearbeitete Fassung: aus welcher Datei (Migration 0113).
+    bearbeitet_aus: Option<Uuid>,
+    /// … und in welchem Chat der Editor aufging.
+    bearbeitet_im: Option<Uuid>,
 }
 
 async fn create_upload(
@@ -135,6 +139,14 @@ async fn create_upload(
     let extension = extension_for(file_name.as_deref(), &input.mime);
     let storage_key = storage_key_for(&input.kind, &user.id(), &extension);
     let attachment_id = Uuid::now_v7();
+    // Vor dem ersten Byte: Darf diese Person daraus eine Fassung machen?
+    let herkunft = crate::services::bearbeitung::vorab(
+        &state.pool,
+        input.bearbeitet_aus,
+        input.bearbeitet_im,
+        user.id(),
+    )
+    .await?;
 
     sqlx::query(
         "insert into attachments (id, uploader_id, kind, mime, size, file_name, storage_key, status)
@@ -149,6 +161,16 @@ async fn create_upload(
     .bind(&storage_key)
     .execute(&state.pool)
     .await?;
+    if let Some((herkunft, chat)) = &herkunft {
+        crate::services::bearbeitung::eintragen(
+            &state.pool,
+            attachment_id,
+            user.id(),
+            herkunft,
+            *chat,
+        )
+        .await?;
+    }
 
     // Opportunistic housekeeping keeps abandoned uploads from piling up.
     let pool = state.pool.clone();

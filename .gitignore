@@ -47,3 +47,4 @@ apps/web/.marke/
 
 # Geheimnisse des Server-Stapels (deploy/vps/geheim: SSH-Schlüssel der Storage Box)
 geheim/
+apps/web/public/aenderungen.json

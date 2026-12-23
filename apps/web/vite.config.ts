@@ -273,6 +273,27 @@ export default defineConfig(({ mode }) => {
         },
       },
       /*
+       * Das Änderungsprotokoll (`src/modules/hilfe/aenderungen.ts`): Im
+       * Deploy schreibt es ein eigener Schritt vorab nach `public/` (der
+       * Bau-Kontext des Abbilds hat kein `.git`); sonst entsteht es hier.
+       * Wie `stand.txt` nicht im Precache – kein Update nur deswegen.
+       */
+      {
+        name: 'aenderungen-datei',
+        apply: 'build',
+        async generateBundle() {
+          if (existsSync(fileURLToPath(new URL('./public/aenderungen.json', import.meta.url)))) {
+            return;
+          }
+          const { commitsLesen } = await import('./scripts/aenderungen.mjs');
+          this.emitFile({
+            type: 'asset',
+            fileName: 'aenderungen.json',
+            source: JSON.stringify(commitsLesen()),
+          });
+        },
+      },
+      /*
        * Das Blatt für den Fernseher bekommt nach dem Bau ein älteres Ziel als
        * die App – `build.target` oben gilt für beide Einstiege zugleich. Die
        * Gründe und warum das der kleinste Eingriff ist, stehen im Stück selbst.

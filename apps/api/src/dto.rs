@@ -160,6 +160,20 @@ pub struct AttachmentDto {
     /// findet. Fehlt an geschwärzten Fassungen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub besitzer_id: Option<Uuid>,
+    /// Eine bearbeitete Fassung: die Datei, aus der sie entstand (0113).
+    /// Wie sie heisst und ob man sie sieht, sagt `/media/{id}/bearbeitung`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bearbeitet_aus: Option<Uuid>,
+    /// Nur in der Sammlung eines Chats, nur an bearbeiteten Fassungen: im
+    /// Chat geteilt (`true`) oder bisher nur bei der Bearbeiterin (`false`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub im_chat_geteilt: Option<bool>,
+    /// Nur in „Bearbeitete Dateien“: die Gruppe (Ausgangsdatei am Anfang der
+    /// Kette) und die Rolle darin – `quelle` oder `version`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bearbeitung_gruppe: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bearbeitung_rolle: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, Serialize)]

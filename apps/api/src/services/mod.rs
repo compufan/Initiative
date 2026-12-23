@@ -7,6 +7,7 @@ pub mod aufnahme;
 pub mod aufgaben;
 pub mod auslagern;
 pub mod ausleihe;
+pub mod bearbeitung;
 pub mod bierjunge;
 pub mod bots;
 pub mod calendar;

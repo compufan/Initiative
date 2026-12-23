@@ -111,6 +111,7 @@ async fn list(
     // „Meine Uploads“ gibt es für jede Person – auch für ein Konto, das vor
     // Migration 0074 entstand und dem der Eintrag fehlen sollte.
     inhalt::eigene_sammlung(&state.pool, user.id()).await?;
+    crate::services::bearbeitung::sammlung(&state.pool, user.id()).await?;
     let ids = visible_collection_ids(&state.pool, user.id()).await?;
     if ids.is_empty() {
         return Ok(Json(ListResult::new(Vec::new())));
@@ -813,6 +814,9 @@ async fn feste_ablage_pruefen(
         .await?;
     match art.as_str() {
         ART_CHAT => Err(AppError::forbidden(inhalt::CHAT_NUR_UEBER_CHAT)),
+        inhalt::ART_BEARBEITET => Err(AppError::forbidden(
+            crate::services::bearbeitung::NUR_VON_SELBST,
+        )),
         ART_EIGENE => {
             if crate::services::zugriff::besitzer(&state.pool, attachment_id).await?
                 != Some(user_id)

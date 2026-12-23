@@ -13,6 +13,7 @@ pub mod anrufe;
 pub mod aufgaben;
 pub mod ausleihe;
 pub mod auth;
+pub mod bearbeitung;
 pub mod beitritt;
 pub mod bots;
 pub mod calendar;
@@ -86,6 +87,7 @@ pub fn router() -> Router<AppState> {
         .merge(uebersetzen::router())
         .merge(media::router())
         .merge(dateischutz::router())
+        .merge(bearbeitung::router())
         .merge(stuecke::router())
         .merge(gifs::router())
         .merge(stickers::router())
