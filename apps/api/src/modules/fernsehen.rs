@@ -1621,15 +1621,14 @@ mod tests {
          * Gegen den schiefen Rest.
          *
          * Mit `byte % 24` kämen die ersten sechzehn Zeichen des Alphabets in
-         * 11 von 256 Fällen vor und die letzten acht nur in 10 – ein
-         * Unterschied von zehn Prozent, den man einer einzelnen Stichprobe
-         * nicht ansieht. Über zwanzigtausend Zeichen sieht man ihn: Der
-         * Erwartungswert je Zeichen ist dann 833, die Streuung rund 28, und
-         * ein Schiefstand von zehn Prozent verschöbe die beiden Gruppen um
-         * gut 40 auseinander – also weit über zwei Streuungen.
+         * 11 von 256 Fällen vor und die letzten acht nur in 10. Die letzten
+         * acht lägen damit gut sechs Prozent unter dem Erwartungswert. Bei
+         * 400 000 Zeichen streut die Zahl je Zeichen nur um 0,8 Prozent: Die
+         * Grenze von fünf Prozent findet den Schiefstand sicher und schlägt
+         * bei einem geraden Alphabet praktisch nie an.
          */
         let mut zaehler = std::collections::HashMap::new();
-        for _ in 0..2500 {
+        for _ in 0..50_000 {
             for zeichen in code_erzeugen().chars().filter(|c| *c != '-') {
                 *zaehler.entry(zeichen).or_insert(0usize) += 1;
             }
@@ -1639,11 +1638,11 @@ mod tests {
             CODE_ALPHABET.len(),
             "nicht jedes Zeichen kam vor"
         );
-        let erwartet = 20_000.0 / CODE_ALPHABET.len() as f64;
+        let erwartet = 400_000.0 / CODE_ALPHABET.len() as f64;
         for (zeichen, wie_oft) in &zaehler {
             let abweichung = (*wie_oft as f64 - erwartet).abs() / erwartet;
             assert!(
-                abweichung < 0.12,
+                abweichung < 0.05,
                 "{zeichen} kam {wie_oft}-mal statt {erwartet:.0} – das Alphabet ist schief"
             );
         }

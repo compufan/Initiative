@@ -197,3 +197,28 @@ jobs:
       - name: Unit- und Rauchtests
         working-directory: deploy/inhalt
         run: python3 -m unittest -v test_dienst.py
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: deploy/inhalt
+          push: false
+          load: true
+          tags: initiative-inhalt:ci
+      # Der Rauchtest oben läuft auf dem Runner. Ob dem schlanken Abbild eine
+      # Systembibliothek fehlt, zeigt nur der Container selbst – mit derselben
+      # Speichergrenze wie auf dem Server.
+      - name: Container startet und liest ein Bild
+        run: |
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont
+          bild = Image.new("RGB", (900, 160), "white")
+          schrift = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf", 48)
+          ImageDraw.Draw(bild).text((30, 45), "Übergabe der Wohnung", fill="black", font=schrift)
+          bild.save("/tmp/probe.png")
+          PY
+          docker run -d --name inhalt --memory 900m -p 5001:5001 initiative-inhalt:ci
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:5001/health
+          curl -sS --max-time 300 --data-binary @/tmp/probe.png -H 'Content-Type: image/png' \
+            http://127.0.0.1:5001/ocr | tee /tmp/ocr.json
+          docker logs inhalt
+          grep -q "Wohnung" /tmp/ocr.json
