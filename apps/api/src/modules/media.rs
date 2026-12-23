@@ -385,6 +385,10 @@ pub(crate) struct CompleteUploadInput {
     /// Wann das Foto/Video entstand – vom Gerät aus dem Original gelesen,
     /// bevor es für den Versand neu gerechnet wurde (`services::aufnahme`).
     aufgenommen_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Häkchen beim Hochladen: „Von der normalen Suche ausnehmen“ …
+    suche_aus: Option<bool>,
+    /// … und „Von der Kontextsuche ausnehmen“ (`modules::dateisuche`).
+    kontext_aus: Option<bool>,
 }
 
 async fn complete_upload(
@@ -437,6 +441,7 @@ pub(crate) async fn fertig_melden(
     id: Uuid,
     input: CompleteUploadInput,
 ) -> AppResult<AttachmentDto> {
+    let ausnehmen = (input.suche_aus, input.kontext_aus);
     let row = sqlx::query_as::<_, AttachmentRow>(
         "update attachments set
            status = 'ready',
@@ -463,8 +468,9 @@ pub(crate) async fn fertig_melden(
             .aufgenommen_at
             .filter(|zeit| crate::services::aufnahme::glaubhaft(*zeit)),
     )
-    .fetch_one(conn)
+    .fetch_one(&mut *conn)
     .await?;
+    crate::modules::dateisuche::beim_hochladen(conn, id, ausnehmen.0, ausnehmen.1).await?;
 
     Ok(to_attachment_dto(&row, config))
 }

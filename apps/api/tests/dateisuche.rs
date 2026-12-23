@@ -1036,7 +1036,10 @@ async fn von_der_suche_ausnehmen() {
             None,
         )
         .await;
-    assert_eq!(stand, json!({ "aus": true, "darf": true }));
+    assert_eq!(
+        stand,
+        json!({ "aus": true, "kontext": false, "darf": true })
+    );
     let (_, stand) = p
         .rufen(
             "GET",
@@ -1068,4 +1071,82 @@ async fn von_der_suche_ausnehmen() {
         .await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(p.namen(&gina, &q(&format!("kerze {k}"))).await, beide);
+
+    // Der zweite Schalter: Kontextsuche aus – die normale Suche findet weiter.
+    let (s, _) = p
+        .rufen(
+            "PUT",
+            "/api/v1/dateien/suche/aus",
+            &gina,
+            Some(json!({ "ids": [von_gina], "kontext": true })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(p.namen(&hans, &q(&format!("kerze {k}"))).await, beide);
+    let inhalt: Vec<bool> = sqlx::query_scalar(
+        "select inhalt_durchsuchbar(x) from unnest($1::uuid[]) with ordinality as t(x, n) order by n",
+    )
+    .bind(vec![
+        Uuid::parse_str(&von_gina).unwrap(),
+        Uuid::parse_str(&von_hans).unwrap(),
+    ])
+    .fetch_all(&p.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(inhalt, vec![false, true]);
+    let (_, stand) = p
+        .rufen(
+            "GET",
+            &format!("/api/v1/dateien/suche/aus?ids={von_gina}"),
+            &gina,
+            None,
+        )
+        .await;
+    assert_eq!(stand["kontextAus"], json!([von_gina]));
+    assert_eq!(stand["ausgenommen"], json!([]));
+    // Über die Sammlung, nur Kontext: Hans' Datei bleibt erschliessbar.
+    let (s, r) = p
+        .rufen(
+            "PUT",
+            &format!("/api/v1/collections/{gemischt}/suche-aus"),
+            &gina,
+            Some(json!({ "kontext": true })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(r, json!({ "aus": false, "kontext": true, "darf": true }));
+    assert_eq!(p.namen(&hans, &q(&format!("kerze {k}"))).await, beide);
+
+    // Häkchen beim Hochladen.
+    let (s, upload) = p
+        .rufen(
+            "POST",
+            "/api/v1/media/uploads",
+            &hans,
+            Some(json!({ "kind": "image", "mime": "image/png", "size": 10, "fileName": "x.png" })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{upload}");
+    let neu = p.bild(&hans, &format!("Kerze {k} Neu.png")).await;
+    let (s, r) = p
+        .rufen(
+            "POST",
+            &format!("/api/v1/media/uploads/{neu}/complete"),
+            &hans,
+            Some(json!({ "sucheAus": true, "kontextAus": true })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(p.ablegen(&hans, &gemischt, &neu).await, StatusCode::CREATED);
+    assert_eq!(p.namen(&hans, &q(&format!("kerze {k}"))).await, beide);
+    let (_, stand) = p
+        .rufen(
+            "GET",
+            &format!("/api/v1/dateien/suche/aus?ids={neu}"),
+            &hans,
+            None,
+        )
+        .await;
+    assert_eq!(stand["ausgenommen"], json!([neu]));
+    assert_eq!(stand["kontextAus"], json!([neu]));
 }

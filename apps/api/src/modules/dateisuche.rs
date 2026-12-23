@@ -52,7 +52,10 @@
 //! einzeln (`PUT /dateien/suche/aus`) oder als „meine Dateien in dieser
 //! Sammlung“ (`PUT /collections/{id}/suche-aus`, nur für ihre eigenen Dateien
 //! darin). Das gilt für jede Quelle und für alle, sie selbst eingeschlossen;
-//! die Regel steht einmal in SQL (`datei_durchsuchbar`, Migration 0112).
+//! die Regel steht einmal in SQL (`datei_durchsuchbar`, Migrationen 0112 und
+//! 0114). Ein zweiter, unabhängiger Schalter nimmt Dateien von der späteren
+//! Kontextsuche aus (`inhalt_durchsuchbar`); beide gibt es auch als Häkchen
+//! beim Hochladen (`complete`: `sucheAus`, `kontextAus`).
 //!
 //! Das Datum ist das der Aufnahme, wo es bekannt ist (`aufgenommen_at`,
 //! `services::aufnahme`), sonst das des Hochladens. Die Art einer
@@ -799,6 +802,11 @@ async fn dateien_suchen(
 }
 
 /* ---------- Von der Suche ausnehmen ---------- */
+//
+// Zwei unabhängige Schalter (Migration 0114): `normal` (diese Suche) und
+// `kontext` (Inhalte erschliessen und nach Bedeutung suchen – spätere Stufen,
+// Regel `inhalt_durchsuchbar`). Nur für eigene Dateien; Ansehen und Blättern
+// bleiben unberührt.
 
 #[derive(Debug, Deserialize)]
 struct AusFrage {
@@ -810,13 +818,20 @@ struct AusFrage {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AusStand {
-    /// Eigene Dateien, die ausdrücklich ausgenommen sind.
+    /// Eigene Dateien, ausdrücklich von der normalen Suche ausgenommen.
     ausgenommen: Vec<Uuid>,
-    /// Eigene Dateien, die über eine Sammlung ausgenommen sind.
+    /// … von der Kontextsuche ausgenommen.
+    kontext_aus: Vec<Uuid>,
+    /// Eigene Dateien, die über eine Sammlung ausgenommen sind (normal).
     ueber_sammlung: Vec<Uuid>,
+    /// … über eine Sammlung von der Kontextsuche.
+    kontext_ueber_sammlung: Vec<Uuid>,
     /// Eigene Dateien unter den gefragten (nur die lassen sich umstellen).
     eigene: Vec<Uuid>,
 }
+
+/// Kennung, ausdrücklich normal/kontext, über Regel normal/kontext.
+type AusZeile = (Uuid, bool, bool, bool, bool);
 
 fn kennungen(text: &str) -> AppResult<Vec<Uuid>> {
     let liste: Vec<Uuid> = text
@@ -838,22 +853,27 @@ async fn aus_stand(
     Query(frage): Query<AusFrage>,
 ) -> AppResult<Json<AusStand>> {
     let ids = kennungen(&frage.ids)?;
-    let zeilen: Vec<(Uuid, bool, bool)> = sqlx::query_as(
+    let zeilen: Vec<AusZeile> = sqlx::query_as(
         "select a.id,
-                exists (select 1 from datei_suche_aus d
-                         where d.wurzel_id = coalesce(a.wurzel_id, a.id)),
-                not datei_durchsuchbar(coalesce(a.wurzel_id, a.id), a.besitzer_id)
+                coalesce(d.normal, false), coalesce(d.kontext, false),
+                datei_ausgenommen(coalesce(a.wurzel_id, a.id), a.besitzer_id, false),
+                datei_ausgenommen(coalesce(a.wurzel_id, a.id), a.besitzer_id, true)
            from attachments a
+           left join datei_suche_aus d on d.wurzel_id = coalesce(a.wurzel_id, a.id)
           where a.id = any($1) and a.besitzer_id = $2",
     )
     .bind(&ids)
     .bind(user.id())
     .fetch_all(&state.pool)
     .await?;
+    let welche =
+        |f: &dyn Fn(&AusZeile) -> bool| zeilen.iter().filter(|z| f(z)).map(|z| z.0).collect();
     Ok(Json(AusStand {
-        ausgenommen: zeilen.iter().filter(|z| z.1).map(|z| z.0).collect(),
-        ueber_sammlung: zeilen.iter().filter(|z| !z.1 && z.2).map(|z| z.0).collect(),
-        eigene: zeilen.iter().map(|z| z.0).collect(),
+        ausgenommen: welche(&|z| z.1),
+        kontext_aus: welche(&|z| z.2),
+        ueber_sammlung: welche(&|z| !z.1 && z.3),
+        kontext_ueber_sammlung: welche(&|z| !z.2 && z.4),
+        eigene: welche(&|_| true),
     }))
 }
 
@@ -861,7 +881,69 @@ async fn aus_stand(
 #[serde(rename_all = "camelCase")]
 struct AusSetzen {
     ids: Vec<Uuid>,
-    aus: bool,
+    /// Normale Suche (früher `aus`).
+    #[serde(alias = "aus")]
+    normal: Option<bool>,
+    kontext: Option<bool>,
+}
+
+/// Die Schalter an eigenen Familien setzen; fehlt einer, bleibt er, wie er ist.
+async fn schalter_setzen(
+    conn: &mut sqlx::PgConnection,
+    besitzer: Uuid,
+    wurzeln: &[Uuid],
+    normal: Option<bool>,
+    kontext: Option<bool>,
+) -> AppResult<()> {
+    sqlx::query(
+        "insert into datei_suche_aus (wurzel_id, besitzer_id, normal, kontext)
+         select w, $2, coalesce($3, false), coalesce($4, false) from unnest($1::uuid[]) as w
+         on conflict (wurzel_id) do update
+           set normal = coalesce($3, datei_suche_aus.normal),
+               kontext = coalesce($4, datei_suche_aus.kontext)",
+    )
+    .bind(wurzeln)
+    .bind(besitzer)
+    .bind(normal)
+    .bind(kontext)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "delete from datei_suche_aus where wurzel_id = any($1) and not normal and not kontext",
+    )
+    .bind(wurzeln)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Beim Abschluss eines Uploads: die Häkchen „von der Suche ausnehmen“.
+pub(crate) async fn beim_hochladen(
+    conn: &mut sqlx::PgConnection,
+    anhang: Uuid,
+    normal: Option<bool>,
+    kontext: Option<bool>,
+) -> AppResult<()> {
+    if normal != Some(true) && kontext != Some(true) {
+        return Ok(());
+    }
+    let familie: Option<(Uuid, Option<Uuid>)> = sqlx::query_as(
+        "select coalesce(wurzel_id, id), besitzer_id from attachments where id = $1",
+    )
+    .bind(anhang)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some((wurzel, Some(besitzer))) = familie {
+        schalter_setzen(
+            conn,
+            besitzer,
+            &[wurzel],
+            normal.filter(|n| *n),
+            kontext.filter(|k| *k),
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 /// PUT /dateien/suche/aus – eigene Dateien aus der Suche nehmen (oder zurück).
@@ -874,42 +956,50 @@ async fn aus_setzen(
     if eingabe.ids.len() > 500 {
         return Err(AppError::bad_request("Höchstens 500 Dateien auf einmal"));
     }
-    let eigene: Vec<Uuid> = sqlx::query_scalar(
-        "select distinct coalesce(a.wurzel_id, a.id) from attachments a
-          where a.id = any($1) and a.besitzer_id = $2",
-    )
-    .bind(&eingabe.ids)
-    .bind(user.id())
-    .fetch_all(&state.pool)
-    .await?;
-    let eigene_anhaenge: i64 = sqlx::query_scalar(
-        "select count(*) from attachments where id = any($1) and besitzer_id = $2",
+    if eingabe.normal.is_none() && eingabe.kontext.is_none() {
+        return Err(AppError::bad_request("Welcher Schalter?"));
+    }
+    let (wurzeln, eigene_anhaenge): (Vec<Uuid>, i64) = sqlx::query_as(
+        "select coalesce(array_agg(distinct coalesce(a.wurzel_id, a.id)), '{}'), count(*)
+           from attachments a where a.id = any($1) and a.besitzer_id = $2",
     )
     .bind(&eingabe.ids)
     .bind(user.id())
     .fetch_one(&state.pool)
     .await?;
-    if eingabe.aus {
-        sqlx::query(
-            "insert into datei_suche_aus (wurzel_id, besitzer_id)
-             select w, $2 from unnest($1::uuid[]) as w
-             on conflict (wurzel_id) do nothing",
-        )
-        .bind(&eigene)
-        .bind(user.id())
-        .execute(&state.pool)
-        .await?;
-    } else {
-        sqlx::query("delete from datei_suche_aus where wurzel_id = any($1)")
-            .bind(&eigene)
-            .execute(&state.pool)
-            .await?;
-    }
+    let mut conn = state.pool.acquire().await?;
+    schalter_setzen(
+        &mut conn,
+        user.id(),
+        &wurzeln,
+        eingabe.normal,
+        eingabe.kontext,
+    )
+    .await?;
     let fremd = eingabe.ids.len() as i64 - eigene_anhaenge;
     Ok(Json(serde_json::json!({
         "geaendert": eigene_anhaenge,
         "fremd": fremd.max(0),
     })))
+}
+
+async fn sammlung_schalter(
+    pool: &sqlx::PgPool,
+    id: Uuid,
+    ich: Uuid,
+    darf: bool,
+) -> AppResult<Json<serde_json::Value>> {
+    let stand: Option<(bool, bool)> = sqlx::query_as(
+        "select normal, kontext from sammlung_suche_aus where collection_id = $1 and user_id = $2",
+    )
+    .bind(id)
+    .bind(ich)
+    .fetch_optional(pool)
+    .await?;
+    let (normal, kontext) = stand.unwrap_or((false, false));
+    Ok(Json(
+        serde_json::json!({ "aus": normal, "kontext": kontext, "darf": darf }),
+    ))
 }
 
 /// GET /collections/{id}/suche-aus – sind meine Dateien hier ausgenommen?
@@ -925,22 +1015,20 @@ async fn sammlung_aus_stand(
         crate::services::permissions::Level::View,
     )
     .await?;
-    let aus: bool = sqlx::query_scalar(
-        "select exists (select 1 from sammlung_suche_aus where collection_id = $1 and user_id = $2)",
+    sammlung_schalter(
+        &state.pool,
+        id,
+        user.id(),
+        stufe.allows(crate::services::permissions::Level::Own),
     )
-    .bind(id)
-    .bind(user.id())
-    .fetch_one(&state.pool)
-    .await?;
-    Ok(Json(serde_json::json!({
-        "aus": aus,
-        "darf": stufe.allows(crate::services::permissions::Level::Own),
-    })))
+    .await
 }
 
 #[derive(Debug, Deserialize)]
 struct SammlungAus {
-    aus: bool,
+    /// Normale Suche.
+    aus: Option<bool>,
+    kontext: Option<bool>,
 }
 
 /// PUT /collections/{id}/suche-aus – nur wem die Sammlung gehört; gilt nur
@@ -958,25 +1046,28 @@ async fn sammlung_aus_setzen(
         crate::services::permissions::Level::Own,
     )
     .await?;
-    if eingabe.aus {
-        sqlx::query(
-            "insert into sammlung_suche_aus (collection_id, user_id) values ($1, $2)
-             on conflict do nothing",
-        )
-        .bind(id)
-        .bind(user.id())
-        .execute(&state.pool)
-        .await?;
-    } else {
-        sqlx::query("delete from sammlung_suche_aus where collection_id = $1 and user_id = $2")
-            .bind(id)
-            .bind(user.id())
-            .execute(&state.pool)
-            .await?;
-    }
-    Ok(Json(
-        serde_json::json!({ "aus": eingabe.aus, "darf": true }),
-    ))
+    sqlx::query(
+        "insert into sammlung_suche_aus (collection_id, user_id, normal, kontext)
+         values ($1, $2, coalesce($3, false), coalesce($4, false))
+         on conflict (collection_id, user_id) do update
+           set normal = coalesce($3, sammlung_suche_aus.normal),
+               kontext = coalesce($4, sammlung_suche_aus.kontext)",
+    )
+    .bind(id)
+    .bind(user.id())
+    .bind(eingabe.aus)
+    .bind(eingabe.kontext)
+    .execute(&state.pool)
+    .await?;
+    sqlx::query(
+        "delete from sammlung_suche_aus
+          where collection_id = $1 and user_id = $2 and not normal and not kontext",
+    )
+    .bind(id)
+    .bind(user.id())
+    .execute(&state.pool)
+    .await?;
+    sammlung_schalter(&state.pool, id, user.id(), true).await
 }
 
 #[cfg(test)]
