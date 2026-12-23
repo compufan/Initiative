@@ -1290,7 +1290,8 @@ sudo ufw allow 7881/tcp
 sudo ufw allow 7882/udp
 sudo ufw allow from 172.16.0.0/12 to any port 7880 proto tcp
 # docker-compose.yml und Caddyfile aus deploy/vps übernehmen (Dienst `livekit`, Weg `/livekit`)
-cp docker-compose.yml docker-compose.yml.vorher && cp Caddyfile Caddyfile.vorher
+cp docker-compose.yml docker-compose.yml.vorher && sudo -v
+sudo cp Caddyfile Caddyfile.vorher
 curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/compufan/Initiative/main/deploy/vps/docker-compose.yml
 curl -fsSL -o Caddyfile https://raw.githubusercontent.com/compufan/Initiative/main/deploy/vps/Caddyfile
 docker compose pull livekit proxy
@@ -1567,10 +1568,11 @@ sie ohne Zutun.
 
 ```bash
 cd /opt/initiative
-setze() { if sudo grep -q "^$1=" .env; then sudo sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" | sudo tee -a .env >/dev/null; fi; }
+sudo -v
 setze INSTANZEN an
-docker compose up -d api
-curl -s "https://$(grep '^DOMAIN=' .env | cut -d= -f2)/api/v1/instanz"   # {"an":true,"id":1,"slug":"haupt",…}
+docker compose up -d --force-recreate api
+sleep 8
+curl -s "https://$(sudo grep '^DOMAIN=' .env | cut -d= -f2)/api/v1/instanz"; echo   # {"an":true,"id":1,"slug":"haupt",…}
 ```
 
 Angemeldete bleiben angemeldet. Danach in der App mit dem Admin-Passwort unter
