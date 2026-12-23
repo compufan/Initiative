@@ -11,6 +11,7 @@ import {
   type UserDto,
 } from '@initiative/shared';
 import { api } from '../../lib/api.js';
+import { useFreigegebeneSpiele } from './freigabe.js';
 import { useChat } from '../../state/chat.js';
 
 /** Shown when a session references a game this client does not know (yet). */
@@ -53,8 +54,6 @@ export function gameInfoFor(gameKey: string, catalog: GameInfoDto[] = []): GameI
   return { ...UNKNOWN_GAME, key: gameKey };
 }
 
-let catalogCache: GameInfoDto[] | null = null;
-
 export interface GameCatalogResult {
   games: GameInfoDto[];
   loading: boolean;
@@ -62,39 +61,15 @@ export interface GameCatalogResult {
 }
 
 /**
- * The catalog of the server (`/games`), cached for the session.
+ * The games this instance has switched on (`/games`, see `freigabe.ts`).
  *
- * Without a network the local copy of the rules answers instead, so a game can
- * always be picked – creating it still needs the server.
+ * Nur der Server weiss, was eingeschaltet ist – ohne Antwort bietet die App
+ * nichts an (die lokale Regelkopie kennt alle Spiele, auch ausgeschaltete).
+ * Bestehende Partien benennt `gameInfoFor` trotzdem über die lokale Kopie.
  */
 export function useGameCatalog(): GameCatalogResult {
-  const [games, setGames] = useState<GameInfoDto[]>(() => catalogCache ?? localCatalog());
-  const [loading, setLoading] = useState(catalogCache == null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    if (catalogCache) return undefined;
-    let cancelled = false;
-    api.games
-      .catalog()
-      .then(({ items }) => {
-        if (cancelled) return;
-        catalogCache = items;
-        setGames(items);
-        setFailed(false);
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  return { games, loading, failed };
+  const { games, geladen, laedt, fehler } = useFreigegebeneSpiele();
+  return { games, loading: laedt || (!geladen && !fehler), failed: fehler };
 }
 
 /* ---------- seats and players ---------- */

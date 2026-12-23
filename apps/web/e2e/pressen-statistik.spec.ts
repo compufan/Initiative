@@ -7,6 +7,10 @@ import {
   signUp,
   spiegelStarten,
 } from './pressenHilfen.js';
+import { alleSpieleAn } from './hilfen/spieleFreigabe.js';
+
+// Spiele sind je Instanz einzuschalten (Standard: aus).
+test.beforeAll(alleSpieleAn);
 
 /**
  * Pressen-Statistik im Browser:

@@ -94,6 +94,8 @@ export type ServerEvent =
       };
     }
   | { type: 'game.updated'; payload: { session: GameSessionDto } }
+  /** Ein Admin hat die Spiele dieser Instanz geändert – Katalog neu laden. */
+  | { type: 'spiele.freigabe'; payload: { spiele: string[] } }
   /** Aufgaben: neuer Stand an alle Mitglieder des Chats. */
   | { type: 'aufgabe.updated'; payload: { aufgabe: AufgabeDto } }
   | { type: 'aufgabe.deleted'; payload: { aufgabeId: string; conversationId: string } }

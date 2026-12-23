@@ -750,20 +750,14 @@ export function Composer({
       <Sheet open={actionsOpen} onClose={() => setActionsOpen(false)} title="Hinzufügen">
         <div className="msg-action-grid">
           {actions.map((action) => (
-            <button
+            <AktionsKachel
               key={action.key}
-              type="button"
-              className="msg-action-tile"
+              action={action}
               onClick={() => {
                 setActionsOpen(false);
                 setActiveAction(action);
               }}
-            >
-              <span className="msg-action-icon" aria-hidden="true">
-                {action.icon}
-              </span>
-              <span>{action.label}</span>
-            </button>
+            />
           ))}
         </div>
       </Sheet>
@@ -791,5 +785,19 @@ export function Composer({
         />
       )}
     </div>
+  );
+}
+
+/** Eine Kachel im ＋-Menü; `useSichtbar` blendet sie aus (etwa „Spiel“ ohne Freigabe). */
+function AktionsKachel({ action, onClick }: { action: ComposerAction; onClick: () => void }) {
+  const sichtbar = action.useSichtbar?.() ?? true;
+  if (!sichtbar) return null;
+  return (
+    <button type="button" className="msg-action-tile" onClick={onClick}>
+      <span className="msg-action-icon" aria-hidden="true">
+        {action.icon}
+      </span>
+      <span>{action.label}</span>
+    </button>
   );
 }

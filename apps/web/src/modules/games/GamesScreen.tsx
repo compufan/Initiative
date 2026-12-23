@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { GameSessionDto } from '@initiative/shared';
 import { EmptyState, Spinner } from '../../components/Feedback.js';
@@ -95,9 +95,11 @@ export function GamesScreen() {
     <Screen
       title="Spiele"
       actions={
-        <button type="button" className="btn btn-sm btn-primary" onClick={() => start(null)}>
-          Spiel starten
-        </button>
+        games.length > 0 ? (
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => start(null)}>
+            Spiel starten
+          </button>
+        ) : undefined
       }
     >
       {pressenDa && (
@@ -159,9 +161,11 @@ export function GamesScreen() {
             title="Keine laufende Partie"
             description="Fordere jemanden aus einem Chat heraus – die Einladung landet direkt im Chatverlauf."
             action={
-              <button type="button" className="btn btn-primary" onClick={() => start(null)}>
-                Spiel starten
-              </button>
+              games.length > 0 ? (
+                <button type="button" className="btn btn-primary" onClick={() => start(null)}>
+                  Spiel starten
+                </button>
+              ) : undefined
             }
           />
         ) : (
@@ -181,15 +185,19 @@ export function GamesScreen() {
         {loading && games.length === 0 && <Spinner label="Katalog wird geladen …" />}
         {failed && games.length > 0 && (
           <p className="game-note">
-            Der Katalog kam nicht durch – du siehst die Spiele, die deine App kennt.
+            Der Katalog kam nicht durch – du siehst den zuletzt bekannten Stand.
           </p>
         )}
         {games.length === 0 && !loading ? (
-          <EmptyState
-            emoji="🕹️"
-            title="Keine Spiele verfügbar"
-            description="Der Server hat gerade keinen Spielkatalog. Versuch es später noch einmal."
-          />
+          failed ? (
+            <EmptyState
+              emoji="🕹️"
+              title="Keine Spiele verfügbar"
+              description="Der Server hat gerade keinen Spielkatalog. Versuch es später noch einmal."
+            />
+          ) : (
+            <KeineSpiele />
+          )
         ) : (
           <div className="game-catalog">
             {games.map((game) => (
@@ -227,5 +235,37 @@ export function GamesScreen() {
         onCreated={(session) => navigate(`/spiele/${session.id}`)}
       />
     </Screen>
+  );
+}
+
+/**
+ * Diese Instanz hat kein Spiel eingeschaltet. Admins bekommen den Weg zur
+ * Einstellung; alle anderen nur den Hinweis.
+ */
+function KeineSpiele() {
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    let weg = false;
+    void api.admin
+      .status()
+      .then((status) => !weg && setAdmin(status.isAdmin))
+      .catch(() => undefined);
+    return () => {
+      weg = true;
+    };
+  }, []);
+  return (
+    <EmptyState
+      emoji="🕹️"
+      title="Keine Spiele eingeschaltet"
+      description="Für diese Gemeinschaft sind keine Spiele eingeschaltet."
+      action={
+        admin ? (
+          <Link className="btn btn-primary" to="/verwaltung#spiele-freigabe">
+            Spiele einschalten
+          </Link>
+        ) : undefined
+      }
+    />
   );
 }

@@ -9,6 +9,10 @@ import {
   spiegelStarten,
 } from './pressenHilfen.js';
 import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
+import { alleSpieleAn } from './hilfen/spieleFreigabe.js';
+
+// Spiele sind je Instanz einzuschalten (Standard: aus).
+test.beforeAll(alleSpieleAn);
 
 /**
  * Pressen im Browser:

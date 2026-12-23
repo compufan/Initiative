@@ -34,6 +34,7 @@ function BottomNav() {
           label={item.label}
           icon={item.icon}
           useBadge={item.useBadge}
+          useSichtbar={item.useSichtbar}
         />
       ))}
     </nav>
@@ -45,13 +46,18 @@ function NavItemLink({
   label,
   icon,
   useBadge,
+  useSichtbar,
 }: {
   path: string;
   label: string;
   icon: string;
   useBadge?: () => number;
+  useSichtbar?: () => boolean;
 }) {
   const badge = useBadge?.() ?? 0;
+  // Hook-Reihenfolge bleibt fest: Jeder Eintrag hat seinen Hook oder keinen.
+  const sichtbar = useSichtbar?.() ?? true;
+  if (!sichtbar) return null;
   return (
     <NavLink to={path} className={({ isActive }) => (isActive ? 'active' : undefined)}>
       <span className="nav-icon" aria-hidden="true">

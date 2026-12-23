@@ -15,6 +15,7 @@ import { FehlermeldungenVerwaltung } from '../hilfe/FehlermeldungenVerwaltung.js
 import { ZweiterFaktorAdmin } from './ZweiterFaktorAdmin.js';
 import { InstanzMarkeCard } from '../instanzen/InstanzMarkeCard.js';
 import { InstanzenVerwaltung } from '../instanzen/InstanzenVerwaltung.js';
+import { SpieleFreigabeCard } from '../games/SpieleFreigabeCard.js';
 import { errorMessage } from './helpers.js';
 
 /**
@@ -266,6 +267,7 @@ export function AdminScreen() {
 
       {global === true && <InstanzenVerwaltung />}
       {global !== undefined && <InstanzMarkeCard />}
+      <SpieleFreigabeCard />
 
       {sicherheit && (
         <section className="card stack" aria-labelledby="adm-storage-title">

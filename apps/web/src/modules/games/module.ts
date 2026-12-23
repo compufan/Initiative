@@ -4,6 +4,7 @@ import { nachladbar } from '../../components/Nachladen.js';
 import { GameBubble } from './GameBubble.js';
 import { GameStartSheet } from './GameStartSheet.js';
 import { GamesScreen } from './GamesScreen.js';
+import { useSpieleSichtbar, verdrahten } from './freigabe.js';
 
 /*
  * Das Spielfeld und die Statistik erst holen, wenn jemand dorthin geht.
@@ -39,7 +40,11 @@ export default defineWebModule({
   key: 'games',
   title: 'Spiele',
   description: 'Tic Tac Toe, Vier gewinnt und alles, was noch dazukommt – direkt im Chat.',
-  nav: [{ path: '/spiele', label: 'Spiele', icon: '🎮', order: 30 }],
+  // Nur, wenn diese Instanz mindestens ein Spiel eingeschaltet hat.
+  nav: [
+    { path: '/spiele', label: 'Spiele', icon: '🎮', order: 30, useSichtbar: useSpieleSichtbar },
+  ],
+  init: verdrahten,
   routes: [
     { path: '/spiele', element: createElement(GamesScreen) },
     { path: '/spiele/pressen/statistik', element: createElement(PressenStatistikScreen) },
@@ -49,5 +54,14 @@ export default defineWebModule({
   messageRenderers: {
     game: GameBubble,
   },
-  composerActions: [{ key: 'game', label: 'Spiel', icon: '🎮', order: 80, render: GameStartSheet }],
+  composerActions: [
+    {
+      key: 'game',
+      label: 'Spiel',
+      icon: '🎮',
+      order: 80,
+      useSichtbar: useSpieleSichtbar,
+      render: GameStartSheet,
+    },
+  ],
 });

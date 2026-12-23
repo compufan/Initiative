@@ -47,6 +47,8 @@ export interface ComposerAction {
    * Handyschirm das Textfeld besser gebrauchen kann.
    */
   pinned?: boolean;
+  /** Steht die Aktion gerade zur Verfügung? (Hook; fehlt er: immer.) */
+  useSichtbar?: () => boolean;
   /**
    * Ein eigener Knopf statt des gewöhnlichen (nur mit `pinned`) – für Gesten,
    * die mehr sind als ein Tipp: Die Sprachnachricht wird gedrückt gehalten.
@@ -85,6 +87,8 @@ export interface NavItem {
   order?: number;
   /** Optional badge count (unread chats, invitations …). */
   useBadge?: () => number;
+  /** Steht der Eintrag gerade zur Verfügung? (Hook; fehlt er: immer.) */
+  useSichtbar?: () => boolean;
 }
 
 /**
