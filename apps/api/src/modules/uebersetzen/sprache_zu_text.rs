@@ -678,10 +678,8 @@ mod tests {
                     let strom =
                         futures_util::stream::unfold(stuecke.into_iter(), |mut rest| async move {
                             tokio::time::sleep(Duration::from_millis(20)).await;
-                            match rest.next() {
-                                Some(stueck) => Some((Ok::<_, std::io::Error>(stueck), rest)),
-                                None => None,
-                            }
+                            rest.next()
+                                .map(|stueck| (Ok::<_, std::io::Error>(stueck), rest))
                         })
                         .chain(futures_util::stream::once(async {
                             tokio::time::sleep(Duration::from_millis(200)).await;
