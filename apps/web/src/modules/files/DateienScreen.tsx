@@ -49,6 +49,13 @@ const ART_TEXT: Record<AttachmentKind, string> = {
   sticker: 'Sticker',
 };
 
+/** „Mein Zugriff“ im Filter der Sammlungen. */
+const ZUGRIFF_TEXT: Record<'own' | 'edit' | 'view', string> = {
+  own: 'Gehört mir',
+  edit: 'Bearbeiten',
+  view: 'Ansehen',
+};
+
 /**
  * „Dateien“ – die Ordneransicht.
  *
@@ -118,12 +125,62 @@ export function DateienScreen() {
    */
   const fest = aktuell ? istFesteSammlung(aktuell) : false;
   const istChat = aktuell?.art === 'chat';
+  /*
+   * Filter und Suche für die oberste Ebene – wie in der Chatliste. Chats ohne
+   * Dateien stehen dort nie, also zählen sie auch hier nicht mit.
+   */
+  const obenBasis = useMemo(
+    () => (collectionId ? [] : ordner.filter((c) => c.art !== 'chat' || c.itemCount > 0)),
+    [collectionId, ordner],
+  );
+  const ordnerFacetten: Facette<CollectionDto>[] = useMemo(
+    () => [
+      {
+        key: 'art',
+        label: 'Art',
+        reihenfolge: ['eigene', 'angelegt', 'geteilt', 'chat'],
+        werte: (c) => [
+          c.art === 'eigene'
+            ? { id: 'eigene', label: 'Meine Uploads' }
+            : c.art === 'chat'
+              ? { id: 'chat', label: 'Chats' }
+              : c.createdBy === myId
+                ? { id: 'angelegt', label: 'Von mir angelegt' }
+                : { id: 'geteilt', label: 'Mit mir geteilt' },
+        ],
+      },
+      {
+        key: 'zugriff',
+        label: 'Mein Zugriff',
+        reihenfolge: ['own', 'edit', 'view'],
+        werte: (c) =>
+          istFesteSammlung(c) || c.myLevel === 'none'
+            ? []
+            : [{ id: c.myLevel, label: ZUGRIFF_TEXT[c.myLevel] }],
+      },
+      {
+        key: 'inhalt',
+        label: 'Inhalt',
+        reihenfolge: ['voll', 'leer'],
+        werte: (c) => [
+          c.itemCount > 0 ? { id: 'voll', label: 'Mit Dateien' } : { id: 'leer', label: 'Leer' },
+        ],
+      },
+    ],
+    [myId],
+  );
+  const ordnerFilter = useListenfilter(obenBasis, {
+    suchePlatzhalter: 'Sammlung suchen …',
+    suchtext: (c) => `${c.name} ${c.description ?? ''}`,
+    facetten: ordnerFacetten,
+  });
+  const obenSichtbar = ordnerFilter.gefiltert;
   const oben = collectionId
     ? { eigene: [], normale: ordner, chats: [] }
     : {
-        eigene: ordner.filter((c) => c.art === 'eigene'),
-        normale: ordner.filter((c) => !istFesteSammlung(c)),
-        chats: ordner.filter((c) => c.art === 'chat' && c.itemCount > 0),
+        eigene: obenSichtbar.filter((c) => c.art === 'eigene'),
+        normale: obenSichtbar.filter((c) => !istFesteSammlung(c)),
+        chats: obenSichtbar.filter((c) => c.art === 'chat'),
       };
   /** Nur abgelegte Einträge lassen sich herausnehmen; Chat und Uploads folgen ihrer Quelle. */
   const herausnehmbar = (item: CollectionItemDto) => (item.herkunft ?? 'eintrag') === 'eintrag';
@@ -499,6 +556,12 @@ export function DateienScreen() {
         />
       ) : (
         <div className="stack">
+          {!collectionId && obenBasis.length > 1 && ordnerFilter.steuerung}
+          {!collectionId && ordnerFilter.aktiv && obenSichtbar.length === 0 && (
+            <p className="fil-hint" role="status">
+              Keine Sammlung passt zu Suche und Filter.
+            </p>
+          )}
           {[...oben.eigene, ...oben.normale].length > 0 && (
             <ul className="list" aria-label="Sammlungen">
               {[...oben.eigene, ...oben.normale].map((eintrag) => (

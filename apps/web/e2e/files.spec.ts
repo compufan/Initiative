@@ -151,3 +151,43 @@ test('eine Datei aus dem Chat in eine Sammlung legen', async ({ browser, baseURL
 
   await http.dispose();
 });
+
+test('Sammlungen filtern und suchen wie die Chatliste', async ({ browser, baseURL }) => {
+  const wurzel = baseURL ?? 'http://localhost:5173';
+  const http = await request.newContext();
+  const anna = await registrieren(http, 'filt');
+  const kopf = { authorization: `Bearer ${anna.accessToken}` };
+  for (const name of ['Urlaub Sommer', 'Vereinsfeier']) {
+    const antwort = await http.post(`${API}/collections`, { headers: kopf, data: { name } });
+    expect(antwort.ok(), `Sammlung ${name}: ${antwort.status()}`).toBeTruthy();
+  }
+  const page = await seiteFuer(browser, anna, wurzel);
+  await page.goto(`${wurzel}/dateien`);
+  const liste = page.getByRole('list', { name: 'Sammlungen' });
+  await expect(liste.getByText('Urlaub Sommer')).toBeVisible({ timeout: 15_000 });
+  await expect(liste.getByText('Vereinsfeier')).toBeVisible();
+
+  // Suche nach dem Namen.
+  const suche = page.getByRole('searchbox', { name: 'Sammlung suchen …' });
+  await suche.fill('urlaub');
+  await expect(liste.getByText('Urlaub Sommer')).toBeVisible();
+  await expect(liste.getByText('Vereinsfeier')).toHaveCount(0);
+
+  // Nichts passt: ein Hinweis statt einer leeren Seite, Zurücksetzen holt alles zurück.
+  await suche.fill('gibt es nicht');
+  await expect(page.getByRole('status').filter({ hasText: 'Keine Sammlung passt' })).toBeVisible();
+  await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
+  await expect(liste.getByText('Vereinsfeier')).toBeVisible();
+
+  // Art: „Meine Uploads“ gegen „Von mir angelegt“.
+  const art = page.getByRole('group', { name: 'Art' });
+  await art.getByRole('button', { name: 'Meine Uploads' }).click();
+  await expect(liste.getByText('Urlaub Sommer')).toHaveCount(0);
+  await expect(liste.getByText('Meine Uploads')).toBeVisible();
+  await art.getByRole('button', { name: 'Meine Uploads' }).click();
+  await art.getByRole('button', { name: 'Von mir angelegt' }).click();
+  await expect(liste.getByText('Urlaub Sommer')).toBeVisible();
+  await expect(liste.getByText('Vereinsfeier')).toBeVisible();
+  await expect(liste.getByText('Meine Uploads')).toHaveCount(0);
+  await http.dispose();
+});
