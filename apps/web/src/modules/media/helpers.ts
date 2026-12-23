@@ -361,6 +361,8 @@ export function buildAttachment(input: OutboxAttachment): OutboxAttachment {
   if (input.previewDataUrl && input.previewDataUrl.length <= LIMITS.previewDataUrlMax) {
     attachment.previewDataUrl = input.previewDataUrl;
   }
+  if (input.sucheAus) attachment.sucheAus = true;
+  if (input.kontextAus) attachment.kontextAus = true;
   return attachment;
 }
 

@@ -139,7 +139,17 @@ test('Dateien in allen Sammlungen finden – Wortteil, Datum im Suchtext, Art', 
   await bereich.getByTestId('datei-suche-art-file').click();
   await expect(kacheln).toHaveCount(3, { timeout: 15_000 });
 
-  // Antippen öffnet den Betrachter.
+  // Antippen öffnet den Betrachter; dort „Von der normalen Suche ausnehmen“.
+  await bereich.getByTestId('datei-suche-art-file').click();
+  await expect(kacheln).toHaveCount(1, { timeout: 15_000 });
   await kacheln.first().click();
-  await expect(page.getByRole('dialog').first()).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Mehr' }).click();
+  await page.getByTestId('datei-suche-normal-aus').click();
+  await expect(page.getByTestId('datei-suche-normal-an')).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.goto('/dateien');
+  await feld.fill(`leuchtt ${k}`);
+  await expect(kacheln).toHaveCount(2, { timeout: 15_000 });
+  await expect(bereich.getByText(`Leuchtturm Plan ${k}`)).toHaveCount(0);
 });

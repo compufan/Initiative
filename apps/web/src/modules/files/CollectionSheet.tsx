@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SammlungVerschluesselung } from './SammlungVerschluesselung.js';
+import { SammlungSucheAus } from './SucheAusnehmen.js';
 import { LIMITS, MEMBER_LEVELS, type CollectionDto, type MemberLevel } from '@initiative/shared';
 import { Sheet } from '../../components/Sheet.js';
 import { api } from '../../lib/api.js';
@@ -155,6 +156,7 @@ export function CollectionSheet({
         )}
 
         {collection && <SammlungVerschluesselung collection={collection} />}
+        {collection && <SammlungSucheAus collectionId={collection.id} />}
 
         {!chat && !bearbeiten && (
           <p className="fil-hint">

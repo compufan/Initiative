@@ -44,6 +44,8 @@ export interface StueckMetadaten {
   previewDataUrl?: string;
   /** Wann das Foto entstand (aus dem Original, `lib/aufnahme.ts`). */
   aufgenommenAt?: string;
+  sucheAus?: boolean;
+  kontextAus?: boolean;
 }
 
 /** Ein Fehler mit HTTP-Status; 0 heisst „kein Netz / keine Antwort". */

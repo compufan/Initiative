@@ -17,6 +17,7 @@ import { FernsehSheet } from '../fernseher/FernsehSheet.js';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
 import { DateiVerschluesseln } from '../files/DateiVerschluesseln.js';
 import { DateiUebersicht } from '../files/DateiUebersicht.js';
+import { DateienSucheAus } from '../files/SucheAusnehmen.js';
 import { WhatsappHerkunft } from '../messenger/whatsapp/WhatsappHerkunft.js';
 
 interface DateiAktionenProps {
@@ -312,6 +313,9 @@ export function DateiAktionen({
               </div>
             )}
           </section>
+
+          {/* --- Von der Suche ausnehmen (eigene Dateien) --- */}
+          {open && <DateienSucheAus anhaenge={anhaenge} />}
 
           {/* --- Ende-zu-Ende (eine Datei) --- */}
           {anzahl === 1 && anhaenge[0] && (

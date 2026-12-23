@@ -34,6 +34,9 @@ export interface OutboxAttachment {
   blobFehlt?: boolean;
   /** Schon fertig hochgeladen (grosse Anhänge) – nicht noch einmal senden. */
   hochgeladenId?: string;
+  /** Häkchen beim Hochladen: von der normalen bzw. der Kontextsuche ausnehmen. */
+  sucheAus?: boolean;
+  kontextAus?: boolean;
 }
 
 /**

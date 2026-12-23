@@ -165,6 +165,8 @@ export async function uploadBlob(
         waveform: attachment.waveform,
         previewDataUrl: attachment.previewDataUrl,
         aufgenommenAt: aufnahmeVon(attachment.blob),
+        sucheAus: attachment.sucheAus,
+        kontextAus: attachment.kontextAus,
       },
       transport: apiTransport,
       bearbeitung: kontext.bearbeitung,
@@ -219,6 +221,8 @@ export async function uploadBlob(
       waveform: attachment.waveform,
       previewDataUrl: attachment.previewDataUrl,
       aufgenommenAt: aufnahmeVon(attachment.blob),
+      sucheAus: attachment.sucheAus,
+      kontextAus: attachment.kontextAus,
     });
   }
 
@@ -230,6 +234,8 @@ export async function uploadBlob(
     waveform: attachment.waveform,
     previewDataUrl: attachment.previewDataUrl,
     aufgenommenAt: aufnahmeVon(attachment.blob),
+    sucheAus: attachment.sucheAus,
+    kontextAus: attachment.kontextAus,
   });
 }
 

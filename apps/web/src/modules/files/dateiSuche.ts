@@ -226,22 +226,31 @@ export async function dateienSuchen(
 /* ---------- Von der Suche ausnehmen ---------- */
 
 export interface AusStand {
+  /** Von der normalen Suche ausgenommen (ausdrücklich). */
   ausgenommen: string[];
+  /** Von der Kontextsuche ausgenommen (ausdrücklich). */
+  kontextAus: string[];
   ueberSammlung: string[];
+  kontextUeberSammlung: string[];
   eigene: string[];
+}
+
+export interface SammlungAus {
+  /** Normale Suche. */
+  aus: boolean;
+  kontext: boolean;
+  darf: boolean;
 }
 
 export const sucheAus = {
   stand: (ids: string[]) =>
     request<AusStand>('GET', '/dateien/suche/aus', { query: { ids: ids.join(',') } }),
-  setzen: (ids: string[], aus: boolean) =>
+  /** `normal`/`kontext` weglassen: bleibt, wie es ist. */
+  setzen: (ids: string[], schalter: { normal?: boolean; kontext?: boolean }) =>
     request<{ geaendert: number; fremd: number }>('PUT', '/dateien/suche/aus', {
-      body: { ids, aus },
+      body: { ids, ...schalter },
     }),
-  sammlung: (id: string) =>
-    request<{ aus: boolean; darf: boolean }>('GET', `/collections/${id}/suche-aus`),
-  sammlungSetzen: (id: string, aus: boolean) =>
-    request<{ aus: boolean; darf: boolean }>('PUT', `/collections/${id}/suche-aus`, {
-      body: { aus },
-    }),
+  sammlung: (id: string) => request<SammlungAus>('GET', `/collections/${id}/suche-aus`),
+  sammlungSetzen: (id: string, schalter: { aus?: boolean; kontext?: boolean }) =>
+    request<SammlungAus>('PUT', `/collections/${id}/suche-aus`, { body: schalter }),
 };

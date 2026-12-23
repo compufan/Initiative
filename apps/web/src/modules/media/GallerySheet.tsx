@@ -4,6 +4,7 @@ import { Sheet } from '../../components/Sheet.js';
 import { EmptyState, Spinner } from '../../components/Feedback.js';
 import { prepareImage, videoPreview } from '../../lib/upload.js';
 import { BildBearbeiten } from '../bild/BildBearbeiten.js';
+import { useUploadHaekchen } from '../files/UploadHaekchen.js';
 import { rezeptSenden } from './RezeptBubble.js';
 import type { Anpassung } from '../bild/ton.js';
 import type { ComposerActionProps } from '../types.js';
@@ -65,6 +66,9 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
   const [caption, setCaption] = useState('');
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
+  /** Verschlüsseln / von der Kontext- bzw. normalen Suche ausnehmen. */
+  const haekchen = useUploadHaekchen({ conversationId });
+  const suchWahl = { sucheAus: haekchen.wahl.sucheAus, kontextAus: haekchen.wahl.kontextAus };
   /** HD: bis 4096 Punkte statt 1920 (`fotoQualitaet.ts`), je Gerät gemerkt. */
   const [hd, setHd] = useState(hdGemerkt);
   const [umrechnen, setUmrechnen] = useState(false);
@@ -230,6 +234,7 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
             mime: item.quelle.type || mimeForFile(item.quelle),
             fileName: item.quelle.name || item.fileName,
             blob: item.quelle,
+            ...suchWahl,
           }),
         ]);
         if (!ok) return;
@@ -391,6 +396,7 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
               width: item.width,
               height: item.height,
               previewDataUrl: item.previewDataUrl,
+              ...suchWahl,
             }),
           ),
         );
@@ -409,6 +415,7 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
             height: item.height,
             durationMs: item.durationMs,
             previewDataUrl: item.previewDataUrl,
+            ...suchWahl,
           }),
         ]);
         if (!ok) return;
@@ -579,6 +586,7 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
             placeholder="Bildunterschrift (optional)"
             aria-label="Bildunterschrift"
           />
+          {haekchen.steuerung}
 
           <button
             type="button"

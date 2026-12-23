@@ -6,6 +6,8 @@ import { prepareImage, uploadBlob, videoPreview } from '../../lib/upload.js';
 import { kindForFile, mimeForFile, withinUploadLimit } from '../media/helpers.js';
 import { toast } from '../../state/ui.js';
 import { useFiles } from './state.js';
+import { useUploadHaekchen } from './UploadHaekchen.js';
+import { sucheAus } from './dateiSuche.js';
 
 interface Props {
   open: boolean;
@@ -40,6 +42,7 @@ export function UploadToCollectionSheet({ open, onClose, collectionId }: Props) 
   const [posten, setPosten] = useState<Posten[]>([]);
   const [laeuft, setLaeuft] = useState(false);
   const feld = useRef<HTMLInputElement | null>(null);
+  const haekchen = useUploadHaekchen({ collectionId });
 
   /*
    * Die Liste gehört zu EINEM Öffnen und zu EINER Sammlung.
@@ -97,11 +100,26 @@ export function UploadToCollectionSheet({ open, onClose, collectionId }: Props) 
         // verlässt es nie (lib/e2e/dateiTausch.ts).
         const { inSammlungHochladen } = await import('../../lib/e2e/dateiTausch.js');
         const geheim = await inSammlungHochladen(collectionId, vorbereitet, datei.name);
-        if (!geheim) {
+        let neuId = geheim?.id ?? null;
+        if (!geheim && haekchen.wahl.verschluesseln) {
+          // Häkchen „Verschlüsseln“: eine einzelne verschlüsselte Datei, ohne Titel.
+          const { eigenVerschluesseltHochladen } = await import('../../lib/e2e/dateiTausch.js');
+          const eigen = await eigenVerschluesseltHochladen(vorbereitet);
+          await api.collections.addItem(collectionId, { attachmentId: eigen.id });
+          neuId = eigen.id;
+        } else if (!geheim) {
           const attachment = await uploadBlob(vorbereitet);
           await api.collections.addItem(collectionId, {
             attachmentId: attachment.id,
             title: datei.name,
+          });
+          neuId = attachment.id;
+        }
+        const { sucheAus: normalAus, kontextAus } = haekchen.wahl;
+        if (neuId && (normalAus || kontextAus)) {
+          await sucheAus.setzen([neuId], {
+            normal: normalAus || undefined,
+            kontext: kontextAus || undefined,
           });
         }
         geschafft += 1;
@@ -139,6 +157,7 @@ export function UploadToCollectionSheet({ open, onClose, collectionId }: Props) 
   return (
     <Sheet open={open} onClose={onClose} title="Dateien hinzufügen">
       <div className="stack">
+        {haekchen.steuerung}
         <button
           type="button"
           className="btn btn-primary btn-block"
