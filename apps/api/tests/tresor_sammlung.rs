@@ -669,7 +669,27 @@ async fn schloss_ohne_kontopaeckchen_und_gezaehlte_versuche() {
             "PUT",
             "/tresor-sammlung/schloss",
             &anna,
-            Some(json!({ "konto": { "verpackt": "AQIDBA", "signatur": "c2ln" } })),
+            Some(json!({
+                "konto": { "verpackt": "AQIDBA", "signatur": "c2ln" },
+                "passwortEntfernen": true,
+            })),
+        )
+        .await;
+    assert_eq!(
+        s,
+        StatusCode::BAD_REQUEST,
+        "Passkey hält das Schloss noch: {stand}"
+    );
+    let (s, stand) = p
+        .call(
+            "PUT",
+            "/tresor-sammlung/schloss",
+            &anna,
+            Some(json!({
+                "konto": { "verpackt": "AQIDBA", "signatur": "c2ln" },
+                "passwortEntfernen": true,
+                "passkeysEntfernen": ["Y3JlZA"],
+            })),
         )
         .await;
     assert_eq!(s, StatusCode::OK, "{stand}");

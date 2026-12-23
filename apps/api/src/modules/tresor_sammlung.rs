@@ -245,16 +245,25 @@ struct PasskeyHuelle {
     name: String,
 }
 
-/// Das ganze Schloss auf einmal – was fehlt, ist danach weg.
+/// Änderungen am Schloss: Was nicht genannt ist, bleibt. Ohne Schloss am
+/// Ende muss `konto` dabei sein (der Schlüssel fürs Konto verpackt), mit
+/// Schloss darf es nicht.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SchlossEingabe {
-    /// Ohne Schloss: der Schlüssel für das eigene Konto verpackt.
     konto: Option<KontoHuelle>,
+    /// Neues Passwort (ersetzt ein altes).
     passwort: Option<PasswortHuelle>,
+    #[serde(default)]
+    passwort_entfernen: bool,
     wiederherstellung: Option<WiederherstellungsHuelle>,
     #[serde(default)]
+    wiederherstellung_entfernen: bool,
+    /// Neue Passkeys.
+    #[serde(default)]
     passkeys: Vec<PasskeyHuelle>,
+    #[serde(default)]
+    passkeys_entfernen: Vec<String>,
 }
 
 fn salz_pruefen(feld: &'static str, wert: &str) -> AppResult<()> {
@@ -265,23 +274,9 @@ fn salz_pruefen(feld: &'static str, wert: &str) -> AppResult<()> {
     Ok(())
 }
 
-/// Passt das Schloss zusammen? Gibt zurück, ob abgeschlossen ist.
-fn schloss_pruefen(e: &SchlossEingabe) -> AppResult<bool> {
-    let zu = e.passwort.is_some() || !e.passkeys.is_empty();
-    if zu && e.konto.is_some() {
-        return Err(AppError::bad_request(
-            "Mit Schloss liegt der Tresorschlüssel nicht beim Konto",
-        ));
-    }
-    if !zu && e.konto.is_none() {
-        return Err(AppError::bad_request("Der Tresorschlüssel fehlt"));
-    }
-    if !zu && e.wiederherstellung.is_some() {
-        return Err(AppError::bad_request(
-            "Ohne Schloss holt ihn ohnehin das Konto zurück",
-        ));
-    }
-    if e.passkeys.len() > PASSKEYS_MAX {
+/// Form prüfen – ob das Ergebnis zusammenpasst, sagt [`schloss_schreiben`].
+fn schloss_pruefen(e: &SchlossEingabe) -> AppResult<()> {
+    if e.passkeys.len() > PASSKEYS_MAX || e.passkeys_entfernen.len() > PASSKEYS_MAX {
         return Err(AppError::bad_request("Zu viele Passkeys"));
     }
     if let Some(k) = &e.konto {
@@ -309,7 +304,7 @@ fn schloss_pruefen(e: &SchlossEingabe) -> AppResult<bool> {
             return Err(AppError::bad_request("Der Passkey braucht einen Namen"));
         }
     }
-    Ok(zu)
+    Ok(())
 }
 
 async fn gesperrt_pruefen(pool: &PgPool, ich: Uuid) -> AppResult<()> {
@@ -333,32 +328,41 @@ async fn schloss_schreiben(
     sammlung: Uuid,
     e: &SchlossEingabe,
 ) -> AppResult<()> {
-    sqlx::query(
-        "update tresor_sammlungen set
-           pw_salz = $2, pw_iterationen = $3, pw_huelle = $4,
-           wh_huelle = $5,
-           wh_sicherung = case when $5::text is null then null else
-             (select encode(sha256(convert_to(k.sicherung, 'UTF8')), 'hex')
-                from e2e_konten k where k.user_id = $1) end,
-           geaendert_at = now()
-         where user_id = $1",
-    )
-    .bind(ich)
-    .bind(e.passwort.as_ref().map(|p| p.salz.clone()))
-    .bind(e.passwort.as_ref().map(|p| p.iterationen))
-    .bind(e.passwort.as_ref().map(|p| p.huelle.clone()))
-    .bind(e.wiederherstellung.as_ref().map(|w| w.huelle.clone()))
-    .execute(&mut **tx)
-    .await?;
-    sqlx::query("delete from tresor_passkeys where user_id = $1")
+    if let Some(p) = &e.passwort {
+        sqlx::query(
+            "update tresor_sammlungen set pw_salz = $2, pw_iterationen = $3, pw_huelle = $4,
+                    geaendert_at = now()
+              where user_id = $1",
+        )
+        .bind(ich)
+        .bind(&p.salz)
+        .bind(p.iterationen)
+        .bind(&p.huelle)
+        .execute(&mut **tx)
+        .await?;
+    } else if e.passwort_entfernen {
+        sqlx::query(
+            "update tresor_sammlungen set pw_salz = null, pw_iterationen = null, pw_huelle = null,
+                    geaendert_at = now()
+              where user_id = $1",
+        )
         .bind(ich)
         .execute(&mut **tx)
         .await?;
+    }
+    if !e.passkeys_entfernen.is_empty() {
+        sqlx::query("delete from tresor_passkeys where user_id = $1 and credential_id = any($2)")
+            .bind(ich)
+            .bind(&e.passkeys_entfernen)
+            .execute(&mut **tx)
+            .await?;
+    }
     for p in &e.passkeys {
         sqlx::query(
             "insert into tresor_passkeys (id, user_id, credential_id, prf_salz, huelle, name)
              values ($1, $2, $3, $4, $5, $6)
-             on conflict (user_id, credential_id) do nothing",
+             on conflict (user_id, credential_id) do update
+               set prf_salz = excluded.prf_salz, huelle = excluded.huelle, name = excluded.name",
         )
         .bind(Uuid::now_v7())
         .bind(ich)
@@ -369,11 +373,60 @@ async fn schloss_schreiben(
         .execute(&mut **tx)
         .await?;
     }
-    sqlx::query("delete from e2e_sammlung_schluessel where collection_id = $1")
-        .bind(sammlung)
+    let (zu, passkeys): (bool, i64) = sqlx::query_as(
+        "select t.pw_huelle is not null,
+                (select count(*) from tresor_passkeys p where p.user_id = t.user_id)
+           from tresor_sammlungen t where t.user_id = $1",
+    )
+    .bind(ich)
+    .fetch_one(&mut **tx)
+    .await?;
+    let zu = zu || passkeys > 0;
+    if passkeys > PASSKEYS_MAX as i64 {
+        return Err(AppError::bad_request("Zu viele Passkeys"));
+    }
+    if zu && e.konto.is_some() {
+        return Err(AppError::bad_request(
+            "Mit Schloss liegt der Tresorschlüssel nicht beim Konto",
+        ));
+    }
+    if !zu && e.konto.is_none() {
+        return Err(AppError::bad_request("Der Tresorschlüssel fehlt"));
+    }
+    if !zu && e.wiederherstellung.is_some() {
+        return Err(AppError::bad_request(
+            "Ohne Schloss holt ihn ohnehin das Konto zurück",
+        ));
+    }
+    if let Some(w) = &e.wiederherstellung {
+        sqlx::query(
+            "update tresor_sammlungen set wh_huelle = $2,
+                    wh_sicherung = (select encode(sha256(convert_to(k.sicherung, 'UTF8')), 'hex')
+                                      from e2e_konten k where k.user_id = $1)
+              where user_id = $1",
+        )
+        .bind(ich)
+        .bind(&w.huelle)
         .execute(&mut **tx)
         .await?;
-    if let Some(k) = &e.konto {
+    } else if e.wiederherstellung_entfernen || !zu {
+        sqlx::query(
+            "update tresor_sammlungen set wh_huelle = null, wh_sicherung = null where user_id = $1",
+        )
+        .bind(ich)
+        .execute(&mut **tx)
+        .await?;
+    }
+    if zu {
+        sqlx::query("delete from e2e_sammlung_schluessel where collection_id = $1")
+            .bind(sammlung)
+            .execute(&mut **tx)
+            .await?;
+    } else if let Some(k) = &e.konto {
+        sqlx::query("delete from e2e_sammlung_schluessel where collection_id = $1")
+            .bind(sammlung)
+            .execute(&mut **tx)
+            .await?;
         sqlx::query(
             "insert into e2e_sammlung_schluessel
                (collection_id, epoche, user_id, verpackt, von_user_id, signatur)
@@ -681,7 +734,7 @@ async fn ersetzen(
     let titel = e
         .title
         .map(|t| t.trim().chars().take(200).collect::<String>());
-    let notiz = e.note.map(|n| n.chars().take(4000).collect::<String>());
+    let notiz = e.note.map(|n| n.chars().take(2000).collect::<String>());
     let mut tx = state.pool.begin().await?;
     sqlx::query(
         "update collection_items set attachment_id = $2,

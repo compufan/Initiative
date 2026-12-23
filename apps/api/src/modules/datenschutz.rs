@@ -747,6 +747,21 @@ Datenbank vorhanden – „anonym“ heisst hier <em>nicht sichtbar</em>, nicht
 <em>nicht gespeichert</em>.</li>
 </ul>
 
+<h2>Dein Tresor</h2>
+<p>Jede Person hat unter „Dateien“ einen <strong>Tresor</strong>. Was dort liegt, wird
+auf deinem Gerät verschlüsselt, bevor es hochgeht – auch Dateiname und Vorschaubild.
+Der Betreiber dieser Instanz speichert nur Geheimtext und kann ihn nicht lesen; auch die
+Verwaltung sieht weder Inhalte noch Dateinamen, nur wie viel Platz dein Tresor belegt.
+Der Tresor lässt sich nicht teilen, und keine Suche findet etwas darin. Setzt du ein
+Tresor-Passwort oder einen Passkey, liegt der Schlüssel nur noch in damit verschlossenen
+Hüllen auf dem Server; hinterlegst du dabei keinen Wiederherstellungsschlüssel, ist der
+Inhalt verloren, wenn du Passwort und Passkeys verlierst.</p>
+<p class="merk"><strong>Rechtswidrige Inhalte sind auch im Tresor verboten.</strong> Erhält
+der Betreiber einen begründeten Hinweis auf rechtswidrige Inhalte, kann die Verwaltung
+deinen Tresor sperren (kein Hoch- und Herunterladen) oder löschen – hineinsehen kann sie
+dabei nicht. Jede solche Maßnahme braucht einen Grund, wird protokolliert und dir per
+E-Mail und Mitteilung bekannt gegeben.</p>
+
 <h2>Bilder und Dateien: nur für die, die sie sehen dürfen</h2>
 <p>Ein Anhang ist nur für angemeldete Konten abrufbar, und zwar nur für die, die ihn
 sehen dürfen: die Mitglieder des Chats, in dem er liegt, bzw. wer Zugriff auf die
