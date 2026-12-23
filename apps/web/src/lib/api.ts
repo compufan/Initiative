@@ -57,6 +57,7 @@ import type { OrtTreffer } from './ortSuche.js';
 import type { StueckStand } from './stueckUpload.js';
 import type { Katalog } from './uebersetzen/pakete.js';
 import { e2eHaken, type SendeOptionen } from './e2eHaken.js';
+import { imSpeicher, instanzKoepfe, mitInstanz, wechselnNach } from './instanz.js';
 import { getrenntSuchen, type SuchSeite } from './e2e/sucheGetrennt.js';
 import {
   API_PREFIX,
@@ -105,7 +106,8 @@ export interface StoredTokens {
 
 type TokenListener = (tokens: StoredTokens | null) => void;
 
-const TOKEN_KEY = 'initiative.tokens';
+/** Je Instanz ein eigener Eintrag (`lib/instanz.ts`); ohne Instanz wie bisher. */
+const TOKEN_KEY = imSpeicher('initiative.tokens');
 
 /**
  * Der Kopf, mit dem der Client sagt „ich führe die Sitzung über den Keks“.
@@ -170,8 +172,17 @@ export function getTokens(): StoredTokens | null {
 }
 
 export function setTokens(
-  next: { accessToken: string; expiresIn: number; refreshToken?: string } | null,
+  next: {
+    accessToken: string;
+    expiresIn: number;
+    refreshToken?: string;
+    /** Mit Instanzen: für welche das Token gilt (siehe `wechselnNach`). */
+    instanz?: { slug: string } | null;
+  } | null,
 ): StoredTokens | null {
+  // Gilt das Token für eine andere Instanz als die gewählte (kein Mitglied
+  // hier, der Server nahm die zuletzt benutzte), dorthin wechseln.
+  if (next?.instanz?.slug && wechselnNach(next.instanz.slug, next)) return null;
   tokens = next
     ? {
         accessToken: next.accessToken,
@@ -289,7 +300,7 @@ function erneuerungAnfragen(): Promise<Response> {
   return fetch(`${API_BASE}${API_PREFIX}/auth/refresh`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'content-type': 'application/json', [SITZUNG_KOPF]: 'keks' },
+    headers: { 'content-type': 'application/json', [SITZUNG_KOPF]: 'keks', ...instanzKoepfe() },
     body: JSON.stringify(alt ? { refreshToken: alt } : {}),
     // Ohne Zeitlimit hielte eine hängende Erneuerung die Sperre – und
     // damit jede Anfrage aller Tabs – unbegrenzt fest.
@@ -374,7 +385,7 @@ export async function abmelden(): Promise<void> {
     fetch(`${API_BASE}${API_PREFIX}/auth/refresh`, {
       method: 'DELETE',
       credentials: 'include',
-      headers: { [SITZUNG_KOPF]: 'keks' },
+      headers: { [SITZUNG_KOPF]: 'keks', ...instanzKoepfe() },
       signal: withTimeout(),
     }).catch(() => undefined),
     alt
@@ -495,7 +506,7 @@ export async function request<T>(
   const send = async (accessToken: string | null): Promise<Response> => {
     // Ein Blob geht roh hinaus – ein Stück einer Datei ist kein JSON.
     const roh = options.body instanceof FormData || options.body instanceof Blob;
-    const headers: Record<string, string> = { ...options.kopfzeilen };
+    const headers: Record<string, string> = { ...instanzKoepfe(), ...options.kopfzeilen };
     if (options.body !== undefined && !roh) {
       headers['content-type'] = 'application/json';
     }
@@ -936,7 +947,7 @@ export const api = {
     stueckeAbbrechen: (sitzungId: string) => del<void>(`/media/stuecke/${sitzungId}`),
     /** Die vom Server wirklich geltenden Upload-Grenzen (`UPLOAD_MAX_BYTES` & Co.). */
     grenzen: () => get<GrenzenAntwort>('/media/grenzen'),
-    url: (attachmentId: string) => `${API_BASE}${API_PREFIX}/media/${attachmentId}`,
+    url: (attachmentId: string) => mitInstanz(`${API_BASE}${API_PREFIX}/media/${attachmentId}`),
     /**
      * Eine Adresse, die ein Fernseher selbst abrufen kann.
      *
@@ -1200,14 +1211,16 @@ export const api = {
     erinnerungen: (id: string) => get<ErinnernStandDto>(`/calendar/events/${id}/erinnerungen`),
     byId: (id: string) => get<CalendarEventDto>(`/calendar/events/${id}`),
     icsUrl: (calendarToken: string) =>
-      `${API_BASE}${API_PREFIX}/calendar/${calendarToken}/feed.ics`,
+      mitInstanz(`${API_BASE}${API_PREFIX}/calendar/${calendarToken}/feed.ics`),
     /**
      * Die `.ics`-Datei eines Termins. Ohne `token` nur mit Anmeldekopf; mit der
      * Karte aus `eventIcsLink` (sieben Tage gültig) auch ohne.
      */
     eventIcsUrl: (id: string, token?: string) =>
-      `${API_BASE}${API_PREFIX}/calendar/events/${id}/event.ics` +
-      (token ? `?k=${encodeURIComponent(token)}` : ''),
+      mitInstanz(
+        `${API_BASE}${API_PREFIX}/calendar/events/${id}/event.ics` +
+          (token ? `?k=${encodeURIComponent(token)}` : ''),
+      ),
     eventIcsLink: (id: string) =>
       post<{ token: string; expiresAt: string }>(`/calendar/events/${id}/ics-link`),
 
@@ -1506,6 +1519,11 @@ export interface AdminStatus {
   /** Ob auf dem Server überhaupt ein Admin-Passwort hinterlegt ist. */
   available: boolean;
   isAdmin: boolean;
+  /**
+   * Nur mit Instanzen: `true` mit Admin-Passwort (alles), `false` für einen
+   * ernannten Instanz-Admin (ohne das Sicherheitskritische).
+   */
+  global?: boolean;
 }
 
 export interface InviteDto {

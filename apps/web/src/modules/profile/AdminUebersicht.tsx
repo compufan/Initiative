@@ -93,7 +93,10 @@ export function AdminUebersicht() {
     };
   }, [laden]);
 
-  const offen = daten ? probleme(daten) : [];
+  // Mit Instanzen sieht ein Instanz-Admin nur die Zahlen seiner Instanz –
+  // Speicher, Dienste, Mail und Sicherung sind Sache der globalen Admins.
+  const nurInstanz = (daten as { nurInstanz?: boolean } | null)?.nurInstanz === true;
+  const offen = daten && !nurInstanz ? probleme(daten) : [];
 
   return (
     <section className="card stack" aria-labelledby="adm-ueb-title" data-testid="admin-uebersicht">
@@ -113,6 +116,15 @@ export function AdminUebersicht() {
       {fehler && <p className="prf-error">{fehler}</p>}
       {!daten ? (
         !fehler && <Spinner label="Übersicht wird geladen …" />
+      ) : nurInstanz ? (
+        <div className="ueb-zahlen">
+          <Zahl wert={daten.nutzer.aktiv24h} label="aktiv (24 h)" />
+          <Zahl wert={daten.nutzer.aktiv7d} label="aktiv (7 Tage)" />
+          <Zahl wert={daten.nutzer.aktiv30d} label="aktiv (30 Tage)" />
+          <Zahl wert={daten.nutzer.gesamt} label="Konten" />
+          <Zahl wert={daten.nutzer.neu7d} label="neu (7 Tage)" />
+          <Zahl wert={daten.nutzer.neu30d} label="neu (30 Tage)" />
+        </div>
       ) : (
         <>
           <p className="prf-hint" aria-live="polite">

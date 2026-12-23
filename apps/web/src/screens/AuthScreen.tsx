@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, API_BASE, api } from '../lib/api.js';
 import { loginWithPasskey, passkeysUsable } from '../lib/passkeys.js';
 import { useSession } from '../state/session.js';
+import { beitrittVormerken, useInstanz } from '../modules/instanzen/stand.js';
 
 /**
  * `vergessen`: Link zum Zurücksetzen per E-Mail anfordern (der Regelweg).
@@ -30,6 +31,13 @@ export function AuthScreen() {
   const [faktorCode, setFaktorCode] = useState('');
   /** Nach dem Einlösen zurück zur Anmeldung, mit diesem Satz darüber. */
   const [erfolg, setErfolg] = useState<string | null>(null);
+  /**
+   * „Anmelden und beitreten“: Die Adresse gehört schon zu einem Konto (in
+   * einer anderen Instanz). Statt eines zweiten Kontos meldet man sich an,
+   * und der Code bringt einen danach in die neue Instanz.
+   */
+  const [beitritt, setBeitritt] = useState<string | null>(null);
+  const instanz = useInstanz((zustand) => zustand.stand);
   const [error, setError] = useState<string | null>(null);
   /**
    * Hinweis und Fehler hängen am Feld (WCAG 3.3.1): Wer im Passwortfeld steht,
@@ -71,6 +79,7 @@ export function AuthScreen() {
     setBusy(true);
     setError(null);
     try {
+      if (beitritt) beitrittVormerken(beitritt);
       applySession(await loginWithPasskey(username.trim()));
     } catch (caught) {
       const name = caught instanceof DOMException ? caught.name : '';
@@ -92,6 +101,7 @@ export function AuthScreen() {
     setError(null);
     try {
       if (mode === 'login') {
+        if (beitritt) beitrittVormerken(beitritt);
         const offen = await login(username, password);
         if (offen) {
           setAnfrage(offen);
@@ -136,6 +146,17 @@ export function AuthScreen() {
         });
       }
     } catch (caught) {
+      if (caught instanceof ApiError && caught.code === 'konto_vorhanden' && inviteCode.trim()) {
+        setBeitritt(inviteCode.trim());
+        setUsername(email.trim());
+        setPassword('');
+        setMode('login');
+        setError(null);
+        setErfolg(
+          'Zu dieser E-Mail-Adresse gibt es schon ein Konto. Melde dich damit an – der Einladungscode macht dich danach Mitglied der neuen Instanz, ohne zweites Konto.',
+        );
+        return;
+      }
       setError(
         caught instanceof ApiError
           ? caught.message
@@ -164,9 +185,19 @@ export function AuthScreen() {
               boxShadow: 'var(--shadow)',
             }}
           >
-            ⚡
+            {instanz?.an && instanz.logo ? (
+              <img
+                src={`${instanz.logo}&kante=192`}
+                alt=""
+                style={{ width: 56, height: 56, objectFit: 'contain' }}
+              />
+            ) : (
+              '⚡'
+            )}
           </div>
-          <h1 style={{ margin: 0, fontSize: '1.5rem' }}>Initiative</h1>
+          <h1 style={{ margin: 0, fontSize: '1.5rem' }}>
+            {instanz?.an && !instanz.erste && instanz.name ? instanz.name : 'Initiative'}
+          </h1>
           <p className="muted" style={{ marginTop: 6 }}>
             Chatten, planen, spielen – alles an einem Ort.
           </p>
@@ -344,7 +375,9 @@ export function AuthScreen() {
             {busy
               ? '…'
               : mode === 'login'
-                ? 'Anmelden'
+                ? beitritt
+                  ? 'Anmelden und beitreten'
+                  : 'Anmelden'
                 : mode === 'faktor'
                   ? 'Bestätigen'
                   : mode === 'code'
@@ -374,6 +407,7 @@ export function AuthScreen() {
             setPassword('');
             setError(null);
             setErfolg(null);
+            setBeitritt(null);
           }}
         >
           {mode === 'login'

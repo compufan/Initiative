@@ -1,6 +1,7 @@
 import { API_BASE, echtzeitZugang } from '../../lib/api.js';
 import { ENDGUELTIG, wartezeit } from './protokoll.js';
 import type { DokSync } from './sync.js';
+import { aktiveInstanz } from '../../lib/instanz.js';
 
 export type LeitungsZustand = 'verbinde' | 'online' | 'offline' | 'ende';
 
@@ -73,6 +74,8 @@ export class DokVerbindung {
     const url = new URL(`/ws/dok/${this.id}`, API_BASE || window.location.origin);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     url.searchParams.set('ticket', ticket);
+    const instanz = aktiveInstanz();
+    if (instanz) url.searchParams.set('instanz', instanz);
     let socket: WebSocket;
     try {
       socket = new WebSocket(url.toString());

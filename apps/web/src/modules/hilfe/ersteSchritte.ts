@@ -7,6 +7,7 @@
  * jede Kombination ohne Browser prüfen.
  */
 import type { SelfUserDto } from '@initiative/shared';
+import { imSpeicher } from '../../lib/instanz.js';
 
 export type SchrittKey =
   'installieren' | 'mitteilungen' | 'profilbild' | 'spitzname' | 'email' | 'sicherheit';
@@ -149,10 +150,12 @@ export function vonAlleinZeigen(e: StartEingabe): boolean {
 }
 
 const MERK_KEY = 'initiative.ersteSchritte';
+// Je Instanz: Dort ist man neu, mit eigenem Profil.
+const merkSchluessel = (userId: string) => imSpeicher(`${MERK_KEY}.${userId}`);
 
 export function gemerkt(userId: string): boolean {
   try {
-    return localStorage.getItem(`${MERK_KEY}.${userId}`) != null;
+    return localStorage.getItem(merkSchluessel(userId)) != null;
   } catch {
     return true;
   }
@@ -160,7 +163,7 @@ export function gemerkt(userId: string): boolean {
 
 export function merken(userId: string): void {
   try {
-    localStorage.setItem(`${MERK_KEY}.${userId}`, new Date().toISOString());
+    localStorage.setItem(merkSchluessel(userId), new Date().toISOString());
   } catch {
     /* privater Modus – dann eben nächstes Mal wieder */
   }

@@ -10,6 +10,7 @@ import {
 import { API_BASE, echtzeitZugang, forceRefresh, getTokens, onTokenChange } from './api.js';
 import { beiRueckkehr } from './wiederaufnahme.js';
 import { e2eHaken } from './e2eHaken.js';
+import { aktiveInstanz } from './instanz.js';
 
 /** Ereignisse mit verschlüsselten Nachrichten warten aufs Entschlüsseln – in Reihenfolge. */
 let e2eKette: Promise<void> = Promise.resolve();
@@ -91,6 +92,9 @@ export class RealtimeClient {
     const url = new URL(REALTIME_PATH, base);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     url.searchParams.set('token', token);
+    // Mit Instanzen: das Ticket gilt nur in seiner (`lib/instanz.ts`).
+    const instanz = aktiveInstanz();
+    if (instanz) url.searchParams.set('instanz', instanz);
     return url.toString();
   }
 

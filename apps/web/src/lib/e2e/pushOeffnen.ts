@@ -65,12 +65,17 @@ export async function pushAbsenderEcht(t: {
   return false;
 }
 
-export async function pushText(body: string, conversationId: string | undefined): Promise<string> {
+export async function pushText(
+  body: string,
+  conversationId: string | undefined,
+  /** Mit Instanzen: deren Schlüsselbund (`bundFuer`). */
+  bund?: string,
+): Promise<string> {
   if (!body.startsWith('e2e1:')) return body;
   try {
     const [, epoche, sender, c, i, sig, bot] = body.split(':');
     if (!conversationId || !c) return PUSH_GESPERRT;
-    const roh = await geheimLesen(`epoche:${conversationId}:${Number(epoche)}`);
+    const roh = await geheimLesen(`epoche:${conversationId}:${Number(epoche)}`, bund);
     if (!roh) return PUSH_GESPERRT;
     const s = await epochenschluessel(roh);
     const inhalt = await textEntschluesseln<{
@@ -149,8 +154,9 @@ export async function e2eMedienOeffnen(
   id: string,
   geheim: Blob,
   typ: string,
+  bund?: string,
 ): Promise<Blob | null> {
-  const roh = await geheimLesen(`datei:${id}`);
+  const roh = await geheimLesen(`datei:${id}`, bund);
   if (!roh) return null;
   return dateiEntschluesseln(await dateischluessel(roh), geheim, typ);
 }

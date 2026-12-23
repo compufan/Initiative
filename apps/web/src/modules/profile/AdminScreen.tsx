@@ -13,6 +13,8 @@ import { AdminUebersicht } from './AdminUebersicht.js';
 import { MeldungenVerwaltung } from './MeldungenVerwaltung.js';
 import { FehlermeldungenVerwaltung } from '../hilfe/FehlermeldungenVerwaltung.js';
 import { ZweiterFaktorAdmin } from './ZweiterFaktorAdmin.js';
+import { InstanzMarkeCard } from '../instanzen/InstanzMarkeCard.js';
+import { InstanzenVerwaltung } from '../instanzen/InstanzenVerwaltung.js';
 import { errorMessage } from './helpers.js';
 
 /**
@@ -61,6 +63,20 @@ function inviteState(invite: InviteDto): { id: InviteZustand; label: string; usa
 export function AdminScreen() {
   const navigate = useNavigate();
   const myId = useSession((state) => state.user?.id ?? '');
+  /**
+   * Mit Instanzen: `false` für einen Instanz-Admin – dann bleibt das
+   * Sicherheitskritische (Speicher, Notfall-Codes, Pflicht zum zweiten
+   * Faktor, Instanzen) weg; der Server lehnt es ohnehin ab. Ohne Instanzen
+   * `undefined`: alles wie bisher.
+   */
+  const [global, setGlobal] = useState<boolean | undefined>(undefined);
+  useEffect(() => {
+    void api.admin
+      .status()
+      .then((status) => setGlobal(status.global))
+      .catch(() => undefined);
+  }, []);
+  const sicherheit = global !== false;
 
   const [invites, setInvites] = useState<InviteDto[] | null>(null);
   // `invites` ist null, solange geladen wird – der Haken braucht ein Feld.
@@ -248,58 +264,63 @@ export function AdminScreen() {
     <Screen title="Verwaltung" subtitle="Einladungen und Mitglieder" back="/profil/einstellungen">
       <AdminUebersicht />
 
-      <section className="card stack" aria-labelledby="adm-storage-title">
-        <h2 className="prf-block-title" id="adm-storage-title">
-          Speicher prüfen
-        </h2>
-        <p className="prf-hint">
-          Testet vom Server aus, ob Fotos, Sprachnachrichten und Sticker im Objektspeicher landen
-          können – Zugangsdaten, Bucket und die CORS-Regel, die der Browser zum Hochladen braucht.
-        </p>
-        <button
-          type="button"
-          className="btn"
-          disabled={checking}
-          onClick={() => void runStorageCheck()}
-        >
-          {checking ? 'Wird geprüft …' : 'Jetzt prüfen'}
-        </button>
+      {global === true && <InstanzenVerwaltung />}
+      {global !== undefined && <InstanzMarkeCard />}
 
-        {storage && (
-          <div className="stack" style={{ gap: 10 }}>
-            <div className={storage.steps.every((s) => s.ok) ? 'prf-note is-ok' : 'prf-note'}>
-              <strong>{storage.verdict}</strong>
+      {sicherheit && (
+        <section className="card stack" aria-labelledby="adm-storage-title">
+          <h2 className="prf-block-title" id="adm-storage-title">
+            Speicher prüfen
+          </h2>
+          <p className="prf-hint">
+            Testet vom Server aus, ob Fotos, Sprachnachrichten und Sticker im Objektspeicher landen
+            können – Zugangsdaten, Bucket und die CORS-Regel, die der Browser zum Hochladen braucht.
+          </p>
+          <button
+            type="button"
+            className="btn"
+            disabled={checking}
+            onClick={() => void runStorageCheck()}
+          >
+            {checking ? 'Wird geprüft …' : 'Jetzt prüfen'}
+          </button>
+
+          {storage && (
+            <div className="stack" style={{ gap: 10 }}>
+              <div className={storage.steps.every((s) => s.ok) ? 'prf-note is-ok' : 'prf-note'}>
+                <strong>{storage.verdict}</strong>
+              </div>
+              <p className="prf-hint" style={{ margin: 0 }}>
+                Treiber: <code>{storage.driver}</code>
+                {storage.bucket && (
+                  <>
+                    {' · '}Bucket: <code>{storage.bucket}</code>
+                  </>
+                )}
+                <br />
+                Erwarteter Browser-Origin: <code>{storage.browserOrigin}</code>
+              </p>
+              <ul className="stack" style={{ margin: 0, padding: 0, listStyle: 'none', gap: 10 }}>
+                {storage.steps.map((step) => (
+                  <li key={step.name} className="stack" style={{ gap: 2 }}>
+                    <strong>
+                      {step.ok ? '✓' : '✗'} {step.name}
+                    </strong>
+                    <span className="prf-hint">{step.detail}</span>
+                    {step.hint && (
+                      <span className="prf-hint" style={{ fontWeight: 600 }}>
+                        → {step.hint}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
             </div>
-            <p className="prf-hint" style={{ margin: 0 }}>
-              Treiber: <code>{storage.driver}</code>
-              {storage.bucket && (
-                <>
-                  {' · '}Bucket: <code>{storage.bucket}</code>
-                </>
-              )}
-              <br />
-              Erwarteter Browser-Origin: <code>{storage.browserOrigin}</code>
-            </p>
-            <ul className="stack" style={{ margin: 0, padding: 0, listStyle: 'none', gap: 10 }}>
-              {storage.steps.map((step) => (
-                <li key={step.name} className="stack" style={{ gap: 2 }}>
-                  <strong>
-                    {step.ok ? '✓' : '✗'} {step.name}
-                  </strong>
-                  <span className="prf-hint">{step.detail}</span>
-                  {step.hint && (
-                    <span className="prf-hint" style={{ fontWeight: 600 }}>
-                      → {step.hint}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
+      )}
 
-      <KaltablageCheck />
+      {sicherheit && <KaltablageCheck />}
 
       <section className="card stack" aria-labelledby="adm-invite-title">
         <h2 className="prf-block-title" id="adm-invite-title">
@@ -438,7 +459,7 @@ export function AdminScreen() {
       <MeldungenVerwaltung />
       <FehlermeldungenVerwaltung />
 
-      <ZweiterFaktorAdmin />
+      {sicherheit && <ZweiterFaktorAdmin />}
 
       <section className="card stack" aria-labelledby="adm-members-title">
         <h2 className="prf-block-title" id="adm-members-title">
@@ -492,6 +513,7 @@ export function AdminScreen() {
                   )}
                 </span>
                 {member.id !== myId &&
+                  sicherheit &&
                   (member.passwortCodeBis ? (
                     <button
                       type="button"

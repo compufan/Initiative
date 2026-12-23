@@ -24,6 +24,7 @@ import { KartenAppCard } from './KartenAppCard.js';
 import { InstallCard } from './InstallCard.js';
 import { NotificationsCard } from './NotificationsCard.js';
 import { HilfeCard } from '../hilfe/HilfeCard.js';
+import { InstanzenCard } from '../instanzen/InstanzenCard.js';
 
 /** `/profil/einstellungen` – one card per topic, in the order people need them. */
 export function SettingsScreen() {
@@ -46,6 +47,7 @@ export function SettingsScreen() {
 
   return (
     <Screen title="Einstellungen" back="/profil">
+      <InstanzenCard />
       <AppearanceCard />
       <NotificationsCard />
       <InstallCard />

@@ -18,6 +18,8 @@ import { useSession } from './state/session.js';
 import { sitzungsZustandLeeren } from './state/abmelden.js';
 import { useNavVisibility } from './state/ui.js';
 import { anhaengeEntzogen } from './state/medienEntzug.js';
+import { aktiveInstanz, ERSTE_INSTANZ, slugAusAdresse, wechseln } from './lib/instanz.js';
+import { instanzLaden } from './modules/instanzen/stand.js';
 
 function BottomNav() {
   const items = moduleNavItems();
@@ -82,7 +84,13 @@ function ServiceWorkerBridge() {
     if (!('serviceWorker' in navigator)) return undefined;
     const onMessage = (event: MessageEvent) => {
       const data = event.data as { type?: string; url?: string; ids?: string[] } | undefined;
-      if (data?.type === 'navigate' && data.url) navigate(data.url);
+      if (data?.type === 'navigate' && data.url) {
+        // Aus einer anderen Instanz (Push): dorthin wechseln, statt fremde
+        // Kennungen in dieser zu öffnen.
+        const ziel = slugAusAdresse(data.url);
+        if (ziel && ziel !== (aktiveInstanz() ?? ERSTE_INSTANZ)) wechseln(ziel, data.url);
+        else navigate(data.url);
+      }
       // Rechte entzogen: Der Arbeiter hat das Bild schon aus dem Speicher.
       if (data?.type === 'medien-entzogen' && Array.isArray(data.ids)) anhaengeEntzogen(data.ids);
     };
@@ -136,6 +144,8 @@ export function App() {
 
   useEffect(() => {
     void useSession.getState().bootstrap();
+    // Name und Marke der Instanz – auch schon auf der Anmeldeseite.
+    void instanzLaden();
   }, []);
 
   // Wer abgemeldet ist – ausdrücklich oder weil die Sitzung von aussen endete –,

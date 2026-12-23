@@ -52,9 +52,10 @@ import {
   formatListStamp,
   senderName,
 } from './helpers.js';
+import { imSpeicher } from '../../lib/instanz.js';
 
 /** Der zuletzt gewählte Filter – nur eine Bequemlichkeit dieses Geräts. */
-const FILTER_SPEICHER = 'initiative.chatliste.filter';
+const FILTER_SPEICHER = imSpeicher('initiative.chatliste.filter');
 
 function gemerkterFilter(): ListenFilter {
   try {

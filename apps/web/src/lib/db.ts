@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { andereInstanzenLeeren, imSpeicher } from './instanz.js';
 import type { ConversationDto, MessageDto } from '@initiative/shared';
 
 /**
@@ -183,7 +184,8 @@ function getDb(): Promise<IDBPDatabase<InitiativeDB>> {
      * nur den Aufruf hinzufügt, bekommt einen Speicher, den es in schon
      * geöffneten Datenbanken nie geben wird.
      */
-    dbPromise = openDB<InitiativeDB>('initiative', 2, {
+    // Je Instanz eine eigene Datenbank (`lib/instanz.ts`); ohne wie bisher.
+    dbPromise = openDB<InitiativeDB>(imSpeicher('initiative'), 2, {
       upgrade(db) {
         if (!db.objectStoreNames.contains('conversations')) {
           db.createObjectStore('conversations', { keyPath: 'id' });
@@ -396,6 +398,8 @@ export async function clearOfflineData(): Promise<void> {
   void import('./e2e/konto.js').then((m) => m.schluesselVergessen());
   // Gemeinsame Dokumente liegen in einer eigenen kleinen Datenbank.
   void import('../modules/dokumente/ablage.js').then((m) => m.alleLokalVergessen());
+  // Mit Instanzen: deren Ablagen auf diesem Gerät auch (eine Anmeldung für alle).
+  void andereInstanzenLeeren();
   await safe(async () => {
     const db = await getDb();
     // Eine Transaktion über alle Speicher: Scheitert eines, bleibt nicht die

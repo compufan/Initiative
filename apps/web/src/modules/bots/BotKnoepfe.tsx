@@ -8,8 +8,9 @@ import { useState } from 'react';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from '../profile/helpers.js';
 import { botsApi } from './botsApi.js';
+import { imSpeicher } from '../../lib/instanz.js';
 
-const merkSchluessel = (id: string) => `bot-knopf:${id}`;
+const merkSchluessel = (id: string) => imSpeicher(`bot-knopf:${id}`);
 
 function gemerkt(id: string): number | null {
   try {

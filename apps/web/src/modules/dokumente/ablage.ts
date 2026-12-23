@@ -1,11 +1,12 @@
 import { openDB, type IDBPDatabase } from 'idb';
+import { imSpeicher } from '../../lib/instanz.js';
 
 /**
  * Der lokale Stand eines Dokuments – damit es offline aufgeht und Änderungen
  * ohne Netz einen Neustart überstehen. Eigene kleine Datenbank (nicht die des
  * Chats), beim Abmelden gelöscht (`lib/db.ts`, `clearOfflineData`).
  */
-const NAME = 'initiative-dokumente';
+const NAME = imSpeicher('initiative-dokumente');
 
 let offen: Promise<IDBPDatabase> | null = null;
 

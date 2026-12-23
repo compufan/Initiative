@@ -16,36 +16,52 @@
  * die paar Zugriffe brauchen keine Bibliothek.
  */
 import { aesEntschluesseln, aesVerschluesseln } from './krypto.js';
+import { imSpeicher } from '../instanz.js';
 
-const NAME = 'initiative-e2e';
+/**
+ * Der Name des Bundes einer Instanz (`lib/instanz.ts`): Jede hat ihre eigenen
+ * Schlüssel. Der Service Worker kennt keine gewählte Instanz – er nimmt die
+ * aus der Push-Nachricht oder der Adresse.
+ */
+export function bundFuer(instanz: string | null | undefined): string {
+  return imSpeicher('initiative-e2e', instanz ?? null);
+}
+
+const NAME = imSpeicher('initiative-e2e');
 const STORE = 'kv';
 
-let offen: Promise<IDBDatabase> | null = null;
+const offen = new Map<string, Promise<IDBDatabase>>();
 
-function db(): Promise<IDBDatabase> {
-  if (!offen) {
-    offen = new Promise((resolve, reject) => {
-      const anfrage = indexedDB.open(NAME, 1);
+function db(name = NAME): Promise<IDBDatabase> {
+  let laeuft = offen.get(name);
+  if (!laeuft) {
+    laeuft = new Promise((resolve, reject) => {
+      const anfrage = indexedDB.open(name, 1);
       anfrage.onupgradeneeded = () => anfrage.result.createObjectStore(STORE);
       anfrage.onsuccess = () => {
         const d = anfrage.result;
         d.onversionchange = () => {
           d.close();
-          offen = null;
+          offen.delete(name);
         };
         resolve(d);
       };
       anfrage.onerror = () => {
-        offen = null;
+        offen.delete(name);
         reject(anfrage.error);
       };
     });
+    offen.set(name, laeuft);
   }
-  return offen;
+  return laeuft;
 }
 
-async function schritt<T>(modus: IDBTransactionMode, arbeit: (s: IDBObjectStore) => IDBRequest<T>) {
-  const d = await db();
+async function schritt<T>(
+  modus: IDBTransactionMode,
+  arbeit: (s: IDBObjectStore) => IDBRequest<T>,
+  name = NAME,
+) {
+  const d = await db(name);
   return new Promise<T>((resolve, reject) => {
     const tx = d.transaction(STORE, modus);
     const r = arbeit(tx.objectStore(STORE));
@@ -55,8 +71,8 @@ async function schritt<T>(modus: IDBTransactionMode, arbeit: (s: IDBObjectStore)
   });
 }
 
-export function lesen<T>(schluessel: string): Promise<T | undefined> {
-  return schritt('readonly', (s) => s.get(schluessel) as IDBRequest<T | undefined>);
+export function lesen<T>(schluessel: string, name = NAME): Promise<T | undefined> {
+  return schritt('readonly', (s) => s.get(schluessel) as IDBRequest<T | undefined>, name);
 }
 
 export async function schreiben(schluessel: string, wert: unknown): Promise<void> {
@@ -76,7 +92,7 @@ export async function allesLoeschen(): Promise<void> {
   } catch {
     /* nie geöffnet */
   }
-  offen = null;
+  offen.delete(NAME);
   geraetLaeuft = null;
   await new Promise<void>((resolve) => {
     const r = indexedDB.deleteDatabase(NAME);
@@ -133,10 +149,11 @@ export async function geheimAblegen(schluessel: string, bytes: Uint8Array): Prom
 /** … und wieder lesen. `undefined`, wenn nichts da ist oder es nicht passt. */
 export async function geheimLesen(
   schluessel: string,
+  bund = NAME,
 ): Promise<Uint8Array<ArrayBuffer> | undefined> {
-  const paket = await lesen<Uint8Array>(schluessel);
+  const paket = await lesen<Uint8Array>(schluessel, bund);
   if (!paket) return undefined;
-  const g = await lesen<CryptoKey>('geraet');
+  const g = await lesen<CryptoKey>('geraet', bund);
   if (!g) return undefined;
   try {
     return await aesEntschluesseln(g, paket, schluessel);

@@ -11,6 +11,8 @@ import {
 } from './lib/medienVorrat.js';
 import { anhangAusPfad, medienPruefer } from './lib/medienPruefung.js';
 import { e2eKopfzeilen, e2eMedienOeffnen, pushText } from './lib/e2e/pushOeffnen.js';
+import { bundFuer } from './lib/e2e/schluesselbund.js';
+import { mitInstanz, slugAusAdresse } from './lib/instanz.js';
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: { url: string; revision: string | null }[];
@@ -305,7 +307,9 @@ async function e2eMedienAusliefern(request: Request, url: URL): Promise<Response
     () => {},
   );
   if (!geheim.ok) return geheim;
-  let klar = await e2eMedienOeffnen(id, await geheim.blob(), typ).catch(() => null);
+  // Mit Instanzen trägt die Medienadresse ihre Instanz – und damit den Bund.
+  const bund = bundFuer(slugAusAdresse(quelle.href));
+  let klar = await e2eMedienOeffnen(id, await geheim.blob(), typ, bund).catch(() => null);
   if (!klar) {
     // Erst nachträglich verschlüsselt (Stufe 3): Unter derselben Adresse kann
     // im Cache noch der Klartext von vorher liegen. Weg damit, neu laden.
@@ -313,7 +317,9 @@ async function e2eMedienAusliefern(request: Request, url: URL): Promise<Response
     const frisch = await fetch(quelle.href, { credentials: 'include', cache: 'reload' }).catch(
       () => null,
     );
-    if (frisch?.ok) klar = await e2eMedienOeffnen(id, await frisch.blob(), typ).catch(() => null);
+    if (frisch?.ok) {
+      klar = await e2eMedienOeffnen(id, await frisch.blob(), typ, bund).catch(() => null);
+    }
   }
   if (!klar) return new Response('Schlüssel fehlt', { status: 403 });
   // Der Typ kommt vom Absender (Geheimtext) – nie ungeschützt im Ursprung der App.
@@ -608,7 +614,11 @@ self.addEventListener('push', (event) => {
 
       await self.registration.showNotification(payload.title, {
         // Verschlüsselte Chats: hier, auf dem Gerät, geöffnet.
-        body: await pushText(payload.body, payload.conversationId ?? undefined),
+        body: await pushText(
+          payload.body,
+          payload.conversationId ?? undefined,
+          bundFuer(instanzDerNachricht(payload)),
+        ),
         icon: payload.icon ?? SYMBOL_ICON,
         badge: payload.badge ?? SYMBOL_BADGE,
         tag,
@@ -616,7 +626,8 @@ self.addEventListener('push', (event) => {
         silent: still,
         requireInteraction: anruf && !appOffen,
         ...(anruf && !appOffen ? { vibrate: [400, 200, 400, 200, 400] } : {}),
-        data: { url: payload.url ?? '/' },
+        // Mit Instanzen: Der Tipp öffnet die Instanz, aus der die Nachricht kam.
+        data: { url: zielMitInstanz(payload.url ?? '/', instanzDerNachricht(payload)) },
       } as NotificationOptions);
 
       // Wer den Chat vor Augen hat, braucht die Meldung nicht: gezeigt (für
@@ -628,6 +639,16 @@ self.addEventListener('push', (event) => {
     })(),
   );
 });
+
+/** Die Instanz einer Push-Nachricht (`instanz`, nur mit `INSTANZEN=an`). */
+function instanzDerNachricht(payload: PushPayload): string | null {
+  const roh = (payload as PushPayload & { instanz?: unknown }).instanz;
+  return typeof roh === 'string' ? roh : null;
+}
+
+function zielMitInstanz(url: string, instanz: string | null): string {
+  return instanz ? mitInstanz(url, instanz) : url;
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
