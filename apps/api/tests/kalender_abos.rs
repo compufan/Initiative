@@ -448,6 +448,13 @@ async fn abonnieren_abrufen_grenzen_und_schutz() {
         .await;
     assert_eq!(status, StatusCode::OK);
     assert!(p.termine(&bodo).await.is_empty());
+    // Die Ebene bleibt in der Übersicht – zum Wiedereinblenden, ohne Adresse.
+    let (status, ebenen) = p.call("GET", "/kalender-abos", &bodo, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ebenen["items"][0]["ausgeblendet"], true);
+    assert_eq!(ebenen["items"][0]["url"], Value::Null);
+    let (_, ebenen) = p.call("GET", "/kalender-abos", &fremd, None).await;
+    assert_eq!(ebenen["items"], json!([]));
     assert_eq!(p.termine(&cleo).await.len(), 2);
     p.call(
         "PUT",

@@ -33,6 +33,7 @@ pub fn router() -> Router<AppState> {
             "/conversations/{id}/kalender-abos",
             get(liste).post(anlegen),
         )
+        .route("/kalender-abos", get(alle))
         .route("/kalender-abos/termine", get(termine))
         .route("/kalender-abos/{id}", patch(aendern).delete(loeschen))
         .route("/kalender-abos/{id}/aktualisieren", post(neu_abrufen))
@@ -150,6 +151,28 @@ async fn liste(
         max: ABOS_MAX,
         abos,
     }))
+}
+
+/// Alle abonnierten Kalender meiner Gruppen – für die Ebenen im Kalender,
+/// auch die ausgeblendeten (zum Wiedereinblenden). Ohne Adresse.
+async fn alle(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> AppResult<Json<ListResult<AboDto>>> {
+    let zeilen = sqlx::query_as::<_, AboRow>(&format!(
+        "select {ABO_SPALTEN} from kalender_abos
+          where conversation_id in (select conversation_id from conversation_members
+                                     where user_id = $1)
+          order by created_at"
+    ))
+    .bind(user.id())
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(zeilen.len());
+    for abo in &zeilen {
+        items.push(dto(&state, abo, false, user.id()).await?);
+    }
+    Ok(Json(ListResult::new(items)))
 }
 
 #[derive(Deserialize)]
