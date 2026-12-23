@@ -1,0 +1,1036 @@
+//! Dateisuche über alle Sammlungen, die jemand sehen darf.
+//!
+//! # Was gefunden wird
+//!
+//! Genau die Dateien, die die Person auch beim Öffnen der Sammlungen sähe –
+//! und von denen keine als 🔒 („Freigabe fehlt“): Die Suche verrät weder
+//! Namen noch Dasein einer Datei, die man nicht öffnen kann. Dieselben
+//! Bausteine wie die Sammlungen selbst, kein zweiter Regelsatz:
+//!
+//!   * welche Sammlungen: `sichtbare_sammlungen` ([`visible_collection_ids`]),
+//!   * abgelegte Einträge wie `collections::items` (Gesperrtes und
+//!     Ausgeschlossenes fehlt ganz, Nicht-Freigegebenes und Geschütztes nur
+//!     mit `darf_anhang_sehen`),
+//!   * Chat-Sammlungen und „Meine Uploads“ mit den Bausteinen aus
+//!     [`crate::services::sammlungsinhalt`] (Verlaufsgrenze, „für mich
+//!     gelöscht“, einmal ansehen, zurückgezogen, Verweise nur mit
+//!     `darf_anhang_sehen`).
+//!
+//! Jede Datei (Familie, `wurzel_id`) kommt einmal, mit allen sichtbaren
+//! Sammlungen, in denen sie liegt. Die Instanz trennt der Vorrat
+//! (`state.pool`), nicht diese Abfrage.
+//!
+//! # Wie gesucht wird – zwei Quellen, eine Pipeline
+//!
+//! **Klartext** (GET): auf der Suchform (`suchform()`, Migration 0078:
+//! klein, ä↔ae, ß↔ss, Akzente weg – besser als `unaccent`, das ä zu a
+//! machte). Jedes Wort muss irgendwo treffen (UND) – im Dateinamen, im Titel
+//! oder der Notiz des Eintrags, im Text der Nachricht, im Namen einer
+//! Sammlung oder im Namen der Person, der die Datei gehört. Ab 3 Zeichen auch
+//! mitten im Wort, 2 Zeichen nur als Wortanfang. Punkte wie bei der
+//! Nachrichtensuche: ganzes Wort 3, Wortanfang 2, Wortteil 1.
+//!
+//! **Blind** (POST, ohne Suchbegriff): für verschlüsselte Dateien. Der
+//! Server kennt ihre Namen nicht, wohl aber die HMAC-Token, die das Gerät
+//! beim Verschlüsseln abgelegt hat – den Dateinamen in verschlüsselten
+//! Sammlungen (`e2e_datei_suchindex`) und Text samt Dateinamen verschlüsselter
+//! Nachrichten (`e2e_suchindex`). Die Token sind dieselben wie bei der
+//! Nachrichtensuche (`suche_token`: ganze Wörter, Wortanfänge ab 2 Zeichen,
+//! Trigramme) – Wortteile finden sich also auch hier. Was das den Server
+//! sehen lässt: dass zwei Dateien desselben Schlüssels einen gleichen
+//! Wortanfang oder ein gleiches Trigramm haben, nicht welches. Das ist
+//! dieselbe Abwägung wie für Nachrichten (`apps/web/src/lib/e2e/suche.ts`).
+//! Die Anfrage kommt wie dort getrennt vom Klartext und aufgefüllt; das Gerät
+//! mischt beide Listen (`apps/web/src/modules/files/dateiSuche.ts`).
+//!
+//! Beide Quellen enden in derselben Menge `treffer (wurzel, punkte)`. Weitere
+//! Quellen – Inhaltssuche, Volltext, Gesichter – kommen dort als weiterer
+//! Zweig dazu; Zugriff, Zeitraum, Art, Sortierung und Blättern gelten dann
+//! ohne weiteres Zutun.
+//!
+//! **Von der Suche ausgenommen** ist, was die Besitzerin ausgenommen hat –
+//! einzeln (`PUT /dateien/suche/aus`) oder als „meine Dateien in dieser
+//! Sammlung“ (`PUT /collections/{id}/suche-aus`, nur für ihre eigenen Dateien
+//! darin). Das gilt für jede Quelle und für alle, sie selbst eingeschlossen;
+//! die Regel steht einmal in SQL (`datei_durchsuchbar`, Migration 0112).
+//!
+//! Das Datum ist das der Aufnahme, wo es bekannt ist (`aufgenommen_at`,
+//! `services::aufnahme`), sonst das des Hochladens. Die Art einer
+//! verschlüsselten Datei kennt der Server nicht (sie liegt als `file`): Der
+//! Artfilter lässt sie durch, das Gerät filtert nach dem Entschlüsseln.
+
+use std::collections::HashMap;
+
+use axum::extract::{Query, State};
+use axum::routing::get;
+use axum::{Json, Router};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::postgres::{PgArguments, Postgres};
+use sqlx::query::QueryAs;
+use uuid::Uuid;
+
+use crate::auth::AuthUser;
+use crate::constants::ATTACHMENT_KINDS;
+use crate::db::{AttachmentRow, CollectionRow};
+use crate::dto::AttachmentDto;
+use crate::error::{AppError, AppResult};
+use crate::modules::messages::suche::{Blind, BlinderSatz};
+use crate::services::attachments::to_attachment_dto;
+use crate::services::permissions::visible_collection_ids;
+use crate::services::sammlungsinhalt::{
+    self as inhalt, chat_kandidat, eigene_nachricht, eigene_platziert, im_chat_sichtbar, ART_CHAT,
+};
+use crate::state::AppState;
+use crate::suche_token;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/dateien/suche", get(suchen).post(suchen_blind))
+        .route("/dateien/suche/aus", get(aus_stand).put(aus_setzen))
+        .route(
+            "/collections/{id}/suche-aus",
+            get(sammlung_aus_stand).put(sammlung_aus_setzen),
+        )
+}
+
+/// So viele Treffer je Seite, wenn niemand etwas sagt – und höchstens so viele.
+pub const SEITE_VORGABE: i64 = 40;
+pub const SEITE_MAX: i64 = 100;
+
+/// Was beide Wege gemeinsam haben.
+#[derive(Debug, Default)]
+pub struct Filter {
+    /// Kommagetrennt: `image,video,audio,file,sticker`.
+    pub arten: Option<String>,
+    /// Ab diesem Zeitpunkt (einschliesslich) – Aufnahme, sonst Hochladen.
+    pub von: Option<DateTime<Utc>>,
+    /// Bis vor diesen Zeitpunkt.
+    pub bis: Option<DateTime<Utc>>,
+    /// Nur Dateien dieser Person (wem sie gehört).
+    pub person: Option<Uuid>,
+    pub cursor: Option<String>,
+    pub limit: Option<i64>,
+}
+
+/// Die Klartext-Anfrage. Die Felder von [`Filter`] stehen hier noch einmal
+/// statt `#[serde(flatten)]`: Abgeflacht kämen Zahlen aus der Adresse als
+/// Text an und scheiterten (`limit=2`).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Frage {
+    #[serde(default)]
+    pub q: String,
+    pub arten: Option<String>,
+    pub von: Option<DateTime<Utc>>,
+    pub bis: Option<DateTime<Utc>>,
+    pub person: Option<Uuid>,
+    pub cursor: Option<String>,
+    pub limit: Option<i64>,
+}
+
+/// Die blinde Anfrage – OHNE Suchbegriff (wie `POST /search/messages`).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BlindeFrage {
+    arten: Option<String>,
+    von: Option<DateTime<Utc>>,
+    bis: Option<DateTime<Utc>>,
+    person: Option<Uuid>,
+    cursor: Option<String>,
+    limit: Option<i64>,
+    begriffe: i32,
+    laengster: i32,
+    blind: Vec<BlinderSatz>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SammlungKurz {
+    pub id: Uuid,
+    pub name: String,
+    pub art: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DateiTreffer {
+    pub attachment: AttachmentDto,
+    /// Die Familie – daran mischt das Gerät Klartext- und blinde Treffer.
+    pub wurzel_id: Uuid,
+    /// Titel eines Sammlungseintrags, falls jemand einen vergeben hat.
+    pub titel: Option<String>,
+    /// Die sichtbaren Sammlungen, in denen die Datei liegt.
+    pub sammlungen: Vec<SammlungKurz>,
+    /// Wem die Datei gehört (sonst: wer sie hochgeladen hat).
+    pub person_id: Option<Uuid>,
+    /// Das Datum, nach dem gesucht und sortiert wurde …
+    pub datum: DateTime<Utc>,
+    /// … und woher es stammt: `aufgenommen` oder `hochgeladen`.
+    pub datum_art: &'static str,
+    pub aufgenommen_at: Option<DateTime<Utc>>,
+    pub hochgeladen_at: DateTime<Utc>,
+    /// Ende-zu-Ende verschlüsselt: Name und Art kennt nur das Gerät.
+    pub verschluesselt: bool,
+    pub punkte: i32,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonAnzahl {
+    pub id: Uuid,
+    pub anzahl: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SuchSeite {
+    pub items: Vec<DateiTreffer>,
+    pub next_cursor: Option<String>,
+    /// Nur auf der ersten Klartext-Seite: wem die Treffer gehören (ohne den
+    /// Personenfilter) – für die Auswahl „von Person“.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub personen: Option<Vec<PersonAnzahl>>,
+    /// Nur auf der ersten Klartext-Seite: wie viele sichtbare Sammlungen
+    /// verschlüsselt sind (ihre Dateinamen findet nur die blinde Suche).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verschluesselt: Option<i64>,
+}
+
+#[derive(sqlx::FromRow)]
+struct Zeile {
+    anhang_id: Uuid,
+    wurzel: Uuid,
+    sammlungen: Vec<Uuid>,
+    titel: Option<String>,
+    person: Option<Uuid>,
+    aufgenommen: Option<DateTime<Utc>>,
+    hochgeladen: DateTime<Utc>,
+    datum: DateTime<Utc>,
+    geheim: bool,
+    punkte: i32,
+}
+
+/// Woher die Treffer kommen. Jede Quelle liefert `vorauswahl` (billig, über
+/// Indizes) und `treffer (wurzel, punkte)` auf dem, was die Person sieht.
+enum Quelle {
+    /// Wörter in Suchform.
+    Klar { woerter: Vec<String> },
+    /// Die blinden Sätze, die Pflicht-Token des längsten Begriffs und die
+    /// Zahl der Begriffe.
+    Blind {
+        saetze: serde_json::Value,
+        vorfilter: Vec<String>,
+        begriffe: i64,
+    },
+}
+
+impl Quelle {
+    /// Wie viele Parameter die Quelle hinter `$6` belegt.
+    fn parameter(&self) -> usize {
+        match self {
+            Quelle::Klar { .. } => 1,
+            Quelle::Blind { .. } => 3,
+        }
+    }
+
+    fn vorauswahl(&self) -> String {
+        match self {
+            // Die Wörter auf ALLES, was zu einer Datei gehört – auch auf
+            // Zeilen, die die Person vielleicht nicht sieht; die genaue
+            // Bewertung unten zählt nur, was sie sieht.
+            Quelle::Klar { .. } => format!(
+                "select r.wurzel
+                   from (select z.wurzel, string_agg(z.text, '') as t,
+                                (array_agg(coalesce(z.besitzer_id, z.uploader_id)))[1] as person
+                           from zeilen z group by z.wurzel) r
+                   left join personen p on p.id = r.person
+                  where coalesce((select bool_and({TRIFFT})
+                                    from (select r.t || coalesce(p.sname, '') as t) x,
+                                         unnest($7::text[]) as w), true)"
+            ),
+            // Familien mit einem Pflicht-Token des längsten Begriffs – über
+            // die Token-Indizes beider blinder Tabellen.
+            Quelle::Blind { .. } => "select distinct z.wurzel from zeilen z
+                  where exists (select 1 from e2e_datei_suchindex d
+                                 where d.collection_id = z.sammlung_id
+                                   and d.wurzel_id = z.wurzel and d.token = any($8::text[]))
+                     or (z.nachricht_id is not null
+                         and exists (select 1 from e2e_suchindex i
+                                      where i.message_id = z.nachricht_id
+                                        and i.token = any($8::text[])))"
+                .to_string(),
+        }
+    }
+
+    fn treffer(&self) -> String {
+        match self {
+            Quelle::Klar { .. } => format!(
+                "select f.wurzel, b.punkte
+                   from fam f
+                   left join personen p on p.id = f.person
+                   cross join lateral (
+                     select coalesce(sum(case when x.t like '% ' || w || ' %' then 3
+                                              when x.t like '% ' || w || '%' then 2
+                                              else 1 end), 0)::int as punkte,
+                            coalesce(bool_and({TRIFFT}), true) as alle
+                       from (select f.t || coalesce(p.sname, '') as t) x,
+                            unnest($7::text[]) as w
+                   ) b
+                  where b.alle"
+            ),
+            // Wie `messages::suche` (blind): je Begriff der beste Satz, alle
+            // Begriffe müssen treffen. Token nur aus Zeilen, die die Person
+            // sieht (`offen`).
+            Quelle::Blind { .. } => "with tok as (
+                   select o.wurzel, array_agg(distinct t.token) as t
+                     from offen o
+                     cross join lateral (
+                       select d.token from e2e_datei_suchindex d
+                        where d.collection_id = o.sammlung_id and d.wurzel_id = o.wurzel
+                       union all
+                       select i.token from e2e_suchindex i where i.message_id = o.nachricht_id
+                     ) t
+                    group by o.wurzel
+                 ),
+                 blind as (
+                   select * from jsonb_to_recordset($7::jsonb) as s(b int, w text, p text, f text[])
+                 )
+                 select x.wurzel, sum(x.pkt)::int as punkte
+                   from (select t.wurzel, s.b,
+                                max(case when s.w = any(t.t) then 3
+                                         when s.p = any(t.t) then 2 else 1 end) as pkt
+                           from tok t join blind s on s.f <@ t.t
+                          group by t.wurzel, s.b) x
+                  group by x.wurzel
+                 having count(*) = $9"
+                .to_string(),
+        }
+    }
+}
+
+/// Ein Wort trifft: ab 3 Zeichen irgendwo, mit 2 nur am Wortanfang.
+const TRIFFT: &str =
+    "x.t like case when length(w) < 3 then '% ' || w || '%' else '%' || w || '%' end";
+
+/// Der Zeiger: `<punkte>_<datum>_<wurzel>`.
+fn zeiger_lesen(zeiger: &str) -> AppResult<(i32, DateTime<Utc>, Uuid)> {
+    let falsch = || AppError::bad_request("Ungültiger Zeiger");
+    let mut teile = zeiger.splitn(3, '_');
+    let punkte = teile
+        .next()
+        .and_then(|p| p.parse().ok())
+        .ok_or_else(falsch)?;
+    let datum = teile
+        .next()
+        .and_then(|d| DateTime::parse_from_rfc3339(d).ok())
+        .ok_or_else(falsch)?
+        .with_timezone(&Utc);
+    let wurzel = teile
+        .next()
+        .and_then(|w| Uuid::parse_str(w).ok())
+        .ok_or_else(falsch)?;
+    Ok((punkte, datum, wurzel))
+}
+
+fn zeiger_schreiben(zeile: &Zeile) -> String {
+    format!(
+        "{}_{}_{}",
+        zeile.punkte,
+        zeile
+            .datum
+            .to_rfc3339_opts(chrono::SecondsFormat::Micros, true),
+        zeile.wurzel
+    )
+}
+
+/**
+ * Die Abfrage bis zur bewerteten Menge `bewertet` – `ende` wählt daraus aus.
+ *
+ * `$1` Fragende, `$2`/`$3` sichtbare Sammlungen mit der Suchform ihres
+ * Namens (wie die Person ihn sieht), `$4` Arten, `$5`/`$6` Zeitraum, ab `$7`
+ * die Quelle. Alle Teile sind fest im Code – nichts aus der Anfrage landet
+ * im SQL-Text.
+ *
+ * Zweimal geprüft, aus Sparsamkeit: Erst wählt die Quelle billig vor
+ * (`vorauswahl`), dann zählt nur, was die Person wirklich sieht (`offen`) –
+ * `darf_anhang_sehen` läuft also nur für Kandidaten, und nichts aus einer
+ * Zeile, die sie nicht öffnen darf, trägt zu einem Treffer bei.
+ */
+fn abfrage(quelle: &Quelle, ende: &str) -> String {
+    let sicht_m = im_chat_sichtbar("m", "$1");
+    let kandidat_a = chat_kandidat("a", "$1");
+    let nachricht_m = eigene_nachricht("a", "m");
+    let platziert_a = eigene_platziert("a", "m");
+    // Eine verschlüsselte Fassung heisst beim Server nur `verschluesselt.bin`.
+    let geheim = "(exists (select 1 from e2e_dateien e where e.wurzel_id = a.wurzel_id)
+                   or (a.mime = 'application/octet-stream'
+                       and a.file_name = 'verschluesselt.bin'))";
+    let vorauswahl = quelle.vorauswahl();
+    let treffer = quelle.treffer();
+    format!(
+        "with sicht as materialized (
+           select s.id, s.sname, c.art, c.conversation_id, c.created_by
+             from unnest($2::uuid[], $3::text[]) as s(id, sname)
+             join collections c on c.id = s.id and c.deleted_at is null
+         ),
+         zeilen as materialized (
+           select y.*,
+                  case when y.geheim then '' else y.name end || y.rest as text
+             from (
+               -- Abgelegte Einträge (in jeder Art von Sammlung), wie `items`.
+               select a.id as anhang_id, coalesce(a.wurzel_id, a.id) as wurzel,
+                      s.id as sammlung_id, null::uuid as nachricht_id,
+                      a.besitzer_id, a.uploader_id, a.kind,
+                      i.title as titel, i.created_at as zeit, a.created_at as hochgeladen,
+                      {geheim} as geheim,
+                      coalesce(a.suchname, '') as name,
+                      coalesce(i.suchtext, '') || s.sname as rest,
+                      not (a.besitzer_id is not distinct from $1
+                           or (i.freigegeben
+                               and not exists (select 1 from datei_schutz ds
+                                                where ds.wurzel_id = a.wurzel_id))) as pruefen
+                 from sicht s
+                 join collection_items i on i.collection_id = s.id and i.deleted_at is null
+                 join attachments a on a.id = i.attachment_id
+                where a.status = 'ready'
+                  and (a.besitzer_id is not distinct from $1
+                       or not datei_verwehrt(a.wurzel_id, a.besitzer_id, $1))
+                  and not exists (select 1 from messages em
+                                   where em.id = a.message_id
+                                     and (em.metadata ->> 'einmalAnsehen') = 'true')
+               union all
+               -- Chat-Sammlungen: was die Person im Verlauf sieht.
+               select a.id, coalesce(a.wurzel_id, a.id), s.id, m.id,
+                      a.besitzer_id, a.uploader_id, a.kind,
+                      null, m.created_at, a.created_at,
+                      {geheim},
+                      coalesce(a.suchname, ''),
+                      coalesce(m.suchtext, '') || s.sname,
+                      not (a.gewaehrt or a.besitzer_id is not distinct from $1)
+                 from sicht s
+                 join conversation_members cm
+                   on cm.conversation_id = s.conversation_id and cm.user_id = $1
+                 join messages m on m.conversation_id = cm.conversation_id
+                 join attachments a on a.message_id = m.id
+                where s.art = 'chat'
+                  and {sicht_m}
+                  and {kandidat_a}
+               union all
+               -- „Meine Uploads“: was der Person gehört und noch irgendwo liegt.
+               select a.id, coalesce(a.wurzel_id, a.id), s.id, m.id,
+                      a.besitzer_id, a.uploader_id, a.kind,
+                      null, a.created_at, a.created_at,
+                      {geheim},
+                      coalesce(a.suchname, ''),
+                      coalesce(m.suchtext, '') || s.sname,
+                      false
+                 from sicht s
+                 join attachments a on a.besitzer_id = $1
+                 {nachricht_m}
+                where s.art = 'eigene' and s.created_by = $1
+                  and {platziert_a}
+             ) y
+         ),
+         personen as materialized (
+           select u.id, suchform(coalesce(u.display_name, '')) as sname
+             from users u
+            where u.id in (select coalesce(z.besitzer_id, z.uploader_id) from zeilen z)
+         ),
+         vorauswahl as ({vorauswahl}),
+         offen as (
+           select z.*
+             from zeilen z join vorauswahl v on v.wurzel = z.wurzel
+            where not z.pruefen or darf_anhang_sehen(z.anhang_id, $1)
+         ),
+         fam as (
+           select o.wurzel, string_agg(o.text, '') as t,
+                  (array_agg(o.anhang_id
+                             order by (o.besitzer_id is not distinct from $1) desc,
+                                      o.zeit desc, o.anhang_id desc))[1] as anhang_id,
+                  array_agg(distinct o.sammlung_id) as sammlungen,
+                  (array_agg(o.titel order by o.zeit desc)
+                     filter (where o.titel is not null))[1] as titel,
+                  (array_agg(coalesce(o.besitzer_id, o.uploader_id)))[1] as person,
+                  (array_agg(o.kind))[1] as kind,
+                  bool_or(o.geheim) as geheim,
+                  (array_agg(o.besitzer_id))[1] as besitzer,
+                  min(o.hochgeladen) as hochgeladen
+             from offen o
+            group by o.wurzel
+         ),
+         -- Hier kommen weitere Quellen als `union all` dazu (je Datei dann
+         -- die höchsten Punkte).
+         treffer as ({treffer}),
+         bewertet as (
+           select f.wurzel, f.anhang_id, f.sammlungen, f.titel, f.person, f.geheim,
+                  d.aufgenommen, f.hochgeladen,
+                  coalesce(d.aufgenommen, f.hochgeladen) as datum,
+                  tr.punkte
+             from fam f
+             join (select wurzel, max(punkte) as punkte from treffer group by wurzel) tr
+               on tr.wurzel = f.wurzel
+             cross join lateral (
+               select max(x.aufgenommen_at) as aufgenommen
+                 from attachments x where x.wurzel_id = f.wurzel
+             ) d
+            where datei_durchsuchbar(f.wurzel, f.besitzer)
+              and ($4::text[] is null or f.geheim or f.kind = any($4))
+              and ($5::timestamptz is null or coalesce(d.aufgenommen, f.hochgeladen) >= $5)
+              and ($6::timestamptz is null or coalesce(d.aufgenommen, f.hochgeladen) < $6)
+         )
+         {ende}"
+    )
+}
+
+/// Gemeinsame Parameter samt Quelle binden (`$1` … `$6 + quelle.parameter()`).
+fn binden<'q, O>(
+    abfrage: QueryAs<'q, Postgres, O, PgArguments>,
+    s: &Suche,
+) -> QueryAs<'q, Postgres, O, PgArguments> {
+    let abfrage = abfrage
+        .bind(s.ich)
+        .bind(s.sicht_ids.clone())
+        .bind(s.sicht_namen.clone())
+        .bind(s.arten.clone())
+        .bind(s.von)
+        .bind(s.bis);
+    match &s.quelle {
+        Quelle::Klar { woerter } => abfrage.bind(woerter.clone()),
+        Quelle::Blind {
+            saetze,
+            vorfilter,
+            begriffe,
+        } => abfrage
+            .bind(saetze.clone())
+            .bind(vorfilter.clone())
+            .bind(*begriffe),
+    }
+}
+
+/// Alles, was eine Suche braucht – einmal ausgerechnet.
+struct Suche {
+    ich: Uuid,
+    sicht_ids: Vec<Uuid>,
+    sicht_namen: Vec<String>,
+    arten: Option<Vec<String>>,
+    von: Option<DateTime<Utc>>,
+    bis: Option<DateTime<Utc>>,
+    quelle: Quelle,
+}
+
+/// GET /dateien/suche – Klartext (siehe Moduldoku).
+async fn suchen(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Query(frage): Query<Frage>,
+) -> AppResult<Json<SuchSeite>> {
+    let woerter: Vec<String> = suche_token::anfrage(&frage.q)
+        .into_iter()
+        .map(|b| b.wort)
+        .collect();
+    let filter = Filter {
+        arten: frage.arten,
+        von: frage.von,
+        bis: frage.bis,
+        person: frage.person,
+        cursor: frage.cursor,
+        limit: frage.limit,
+    };
+    Ok(Json(
+        dateien_suchen(&state, user.id(), Quelle::Klar { woerter }, filter).await?,
+    ))
+}
+
+/// POST /dateien/suche – blind, ohne Suchbegriff (siehe Moduldoku).
+async fn suchen_blind(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(frage): Json<BlindeFrage>,
+) -> AppResult<Json<SuchSeite>> {
+    let blind = Blind {
+        begriffe: frage.begriffe,
+        laengster: frage.laengster,
+        saetze: frage.blind,
+    };
+    blind.pruefen()?;
+    let vorfilter: Vec<String> = blind
+        .saetze
+        .iter()
+        .filter(|s| s.b == blind.laengster)
+        .flat_map(|s| s.f.iter().cloned())
+        .collect();
+    let quelle = Quelle::Blind {
+        saetze: serde_json::to_value(&blind.saetze)
+            .map_err(|fehler| AppError::internal(fehler.to_string()))?,
+        vorfilter,
+        begriffe: i64::from(blind.begriffe),
+    };
+    let filter = Filter {
+        arten: frage.arten,
+        von: frage.von,
+        bis: frage.bis,
+        person: frage.person,
+        cursor: frage.cursor,
+        limit: frage.limit,
+    };
+    Ok(Json(
+        dateien_suchen(&state, user.id(), quelle, filter).await?,
+    ))
+}
+
+fn arten_lesen(arten: Option<&str>) -> AppResult<Option<Vec<String>>> {
+    match arten.map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(text) => {
+            let liste: Vec<String> = text
+                .split(',')
+                .map(|a| a.trim().to_string())
+                .filter(|a| !a.is_empty())
+                .collect();
+            if let Some(falsch) = liste
+                .iter()
+                .find(|a| !ATTACHMENT_KINDS.contains(&a.as_str()))
+            {
+                return Err(AppError::bad_request(format!("Unbekannte Art: {falsch}")));
+            }
+            Ok(Some(liste))
+        }
+    }
+}
+
+async fn dateien_suchen(
+    state: &AppState,
+    ich: Uuid,
+    quelle: Quelle,
+    filter: Filter,
+) -> AppResult<SuchSeite> {
+    let arten = arten_lesen(filter.arten.as_deref())?;
+    if let (Some(von), Some(bis)) = (filter.von, filter.bis) {
+        if bis <= von {
+            return Err(AppError::bad_request("„bis“ muss nach „von“ liegen"));
+        }
+    }
+    let leer = SuchSeite {
+        items: Vec::new(),
+        next_cursor: None,
+        personen: None,
+        verschluesselt: None,
+    };
+    // Ohne Begriff und Filter gäbe es alles – das ist die Übersicht, keine Suche.
+    let gefiltert = arten.is_some() || filter.von.is_some() || filter.bis.is_some();
+    if matches!(&quelle, Quelle::Klar { woerter } if woerter.is_empty())
+        && !gefiltert
+        && filter.person.is_none()
+    {
+        return Ok(leer);
+    }
+    let limit = filter.limit.unwrap_or(SEITE_VORGABE).clamp(1, SEITE_MAX);
+    let zeiger = match filter.cursor.as_deref().filter(|z| !z.is_empty()) {
+        Some(z) => Some(zeiger_lesen(z)?),
+        None => None,
+    };
+
+    // Welche Sammlungen – und wie sie für DIESE Person heissen (ein
+    // Direktchat heisst wie die andere Person).
+    inhalt::eigene_sammlung(&state.pool, ich).await?;
+    let ids = visible_collection_ids(&state.pool, ich).await?;
+    if ids.is_empty() {
+        return Ok(leer);
+    }
+    let sammlungen = sqlx::query_as::<_, CollectionRow>(
+        "select * from collections where id = any($1) and deleted_at is null",
+    )
+    .bind(&ids)
+    .fetch_all(&state.pool)
+    .await?;
+    let chat_ids: Vec<Uuid> = sammlungen
+        .iter()
+        .filter(|s| s.art == ART_CHAT)
+        .map(|s| s.id)
+        .collect();
+    let mut chat_namen = inhalt::chat_namen(&state.pool, &chat_ids, ich).await?;
+    let mut kurz: HashMap<Uuid, SammlungKurz> = HashMap::with_capacity(sammlungen.len());
+    for s in sammlungen {
+        let name = chat_namen.remove(&s.id).unwrap_or(s.name);
+        kurz.insert(
+            s.id,
+            SammlungKurz {
+                id: s.id,
+                name,
+                art: s.art,
+            },
+        );
+    }
+    let sicht_ids: Vec<Uuid> = kurz.keys().copied().collect();
+    // Mit Leerzeichen an den Rändern wie `suchform()` in SQL.
+    let sicht_namen: Vec<String> = sicht_ids
+        .iter()
+        .map(|id| format!(" {} ", suche_token::suchform(&kurz[id].name)))
+        .collect();
+    let klar = matches!(quelle, Quelle::Klar { .. });
+    let suche = Suche {
+        ich,
+        sicht_ids,
+        sicht_namen,
+        arten,
+        von: filter.von,
+        bis: filter.bis,
+        quelle,
+    };
+
+    let n = 6 + suche.quelle.parameter();
+    let (p_person, p_punkte, p_datum, p_wurzel, p_limit) = (n + 1, n + 2, n + 3, n + 4, n + 5);
+    let seite = abfrage(
+        &suche.quelle,
+        &format!(
+            "select b.wurzel, b.anhang_id, b.sammlungen, b.titel, b.person, b.aufgenommen,
+                    b.hochgeladen, b.datum, b.geheim, b.punkte
+               from bewertet b
+              where (${p_person}::uuid is null or b.person = ${p_person})
+                and (${p_wurzel}::uuid is null
+                     or (b.punkte, b.datum, b.wurzel)
+                        < (${p_punkte}::int, ${p_datum}::timestamptz, ${p_wurzel}::uuid))
+              order by b.punkte desc, b.datum desc, b.wurzel desc
+              limit ${p_limit}"
+        ),
+    );
+    let mut zeilen: Vec<Zeile> = binden(sqlx::query_as(&seite), &suche)
+        .bind(filter.person)
+        .bind(zeiger.map(|z| z.0))
+        .bind(zeiger.map(|z| z.1))
+        .bind(zeiger.map(|z| z.2))
+        .bind(limit + 1)
+        .fetch_all(&state.pool)
+        .await?;
+    let weiter = if zeilen.len() as i64 > limit {
+        zeilen.truncate(limit as usize);
+        zeilen.last().map(zeiger_schreiben)
+    } else {
+        None
+    };
+
+    // Erste Klartext-Seite: wem die Treffer gehören (ohne Personenfilter) und
+    // wie viele Sammlungen verschlüsselt sind.
+    let (personen, verschluesselt) = if zeiger.is_none() && klar {
+        let facette = abfrage(
+            &suche.quelle,
+            "select b.person, count(*)::bigint from bewertet b
+              where b.person is not null
+              group by b.person order by count(*) desc, b.person limit 30",
+        );
+        let personen: Vec<(Uuid, i64)> = binden(sqlx::query_as(&facette), &suche)
+            .fetch_all(&state.pool)
+            .await?;
+        let verschluesselt: i64 = sqlx::query_scalar(
+            "select count(*) from e2e_sammlungen where collection_id = any($1) and an",
+        )
+        .bind(&suche.sicht_ids)
+        .fetch_one(&state.pool)
+        .await?;
+        (
+            Some(
+                personen
+                    .into_iter()
+                    .map(|(id, anzahl)| PersonAnzahl { id, anzahl })
+                    .collect(),
+            ),
+            Some(verschluesselt),
+        )
+    } else {
+        (None, None)
+    };
+
+    let anhang_ids: Vec<Uuid> = zeilen.iter().map(|z| z.anhang_id).collect();
+    let anhaenge: HashMap<Uuid, AttachmentRow> =
+        sqlx::query_as::<_, AttachmentRow>("select * from attachments where id = any($1)")
+            .bind(&anhang_ids)
+            .fetch_all(&state.pool)
+            .await?
+            .into_iter()
+            .map(|a| (a.id, a))
+            .collect();
+
+    let mut items = Vec::with_capacity(zeilen.len());
+    for z in zeilen {
+        let Some(anhang) = anhaenge.get(&z.anhang_id) else {
+            continue;
+        };
+        let mut liste: Vec<SammlungKurz> = z
+            .sammlungen
+            .iter()
+            .filter_map(|id| kurz.get(id))
+            .map(|s| SammlungKurz {
+                id: s.id,
+                name: s.name.clone(),
+                art: s.art.clone(),
+            })
+            .collect();
+        // Eigene Ordner vor Chats, dann nach Namen.
+        liste.sort_by(|a, b| {
+            (a.art == ART_CHAT)
+                .cmp(&(b.art == ART_CHAT))
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+        items.push(DateiTreffer {
+            attachment: to_attachment_dto(anhang, &state.config),
+            wurzel_id: z.wurzel,
+            titel: z.titel,
+            sammlungen: liste,
+            person_id: z.person,
+            datum: z.datum,
+            datum_art: if z.aufgenommen.is_some() {
+                "aufgenommen"
+            } else {
+                "hochgeladen"
+            },
+            aufgenommen_at: z.aufgenommen,
+            hochgeladen_at: z.hochgeladen,
+            verschluesselt: z.geheim,
+            punkte: z.punkte,
+        });
+    }
+    Ok(SuchSeite {
+        items,
+        next_cursor: weiter,
+        personen,
+        verschluesselt,
+    })
+}
+
+/* ---------- Von der Suche ausnehmen ---------- */
+
+#[derive(Debug, Deserialize)]
+struct AusFrage {
+    /// Kommagetrennte Kennungen von Anhängen.
+    #[serde(default)]
+    ids: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AusStand {
+    /// Eigene Dateien, die ausdrücklich ausgenommen sind.
+    ausgenommen: Vec<Uuid>,
+    /// Eigene Dateien, die über eine Sammlung ausgenommen sind.
+    ueber_sammlung: Vec<Uuid>,
+    /// Eigene Dateien unter den gefragten (nur die lassen sich umstellen).
+    eigene: Vec<Uuid>,
+}
+
+fn kennungen(text: &str) -> AppResult<Vec<Uuid>> {
+    let liste: Vec<Uuid> = text
+        .split(',')
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| Uuid::parse_str(t).map_err(|_| AppError::bad_request("Ungültige Kennung")))
+        .collect::<AppResult<_>>()?;
+    if liste.len() > 500 {
+        return Err(AppError::bad_request("Höchstens 500 Dateien auf einmal"));
+    }
+    Ok(liste)
+}
+
+/// GET /dateien/suche/aus?ids=… – wie es um die eigenen Dateien darunter steht.
+async fn aus_stand(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Query(frage): Query<AusFrage>,
+) -> AppResult<Json<AusStand>> {
+    let ids = kennungen(&frage.ids)?;
+    let zeilen: Vec<(Uuid, bool, bool)> = sqlx::query_as(
+        "select a.id,
+                exists (select 1 from datei_suche_aus d
+                         where d.wurzel_id = coalesce(a.wurzel_id, a.id)),
+                not datei_durchsuchbar(coalesce(a.wurzel_id, a.id), a.besitzer_id)
+           from attachments a
+          where a.id = any($1) and a.besitzer_id = $2",
+    )
+    .bind(&ids)
+    .bind(user.id())
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(AusStand {
+        ausgenommen: zeilen.iter().filter(|z| z.1).map(|z| z.0).collect(),
+        ueber_sammlung: zeilen.iter().filter(|z| !z.1 && z.2).map(|z| z.0).collect(),
+        eigene: zeilen.iter().map(|z| z.0).collect(),
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AusSetzen {
+    ids: Vec<Uuid>,
+    aus: bool,
+}
+
+/// PUT /dateien/suche/aus – eigene Dateien aus der Suche nehmen (oder zurück).
+/// Fremde Dateien unter den Kennungen bleiben unberührt und werden gezählt.
+async fn aus_setzen(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(eingabe): Json<AusSetzen>,
+) -> AppResult<Json<serde_json::Value>> {
+    if eingabe.ids.len() > 500 {
+        return Err(AppError::bad_request("Höchstens 500 Dateien auf einmal"));
+    }
+    let eigene: Vec<Uuid> = sqlx::query_scalar(
+        "select distinct coalesce(a.wurzel_id, a.id) from attachments a
+          where a.id = any($1) and a.besitzer_id = $2",
+    )
+    .bind(&eingabe.ids)
+    .bind(user.id())
+    .fetch_all(&state.pool)
+    .await?;
+    let eigene_anhaenge: i64 = sqlx::query_scalar(
+        "select count(*) from attachments where id = any($1) and besitzer_id = $2",
+    )
+    .bind(&eingabe.ids)
+    .bind(user.id())
+    .fetch_one(&state.pool)
+    .await?;
+    if eingabe.aus {
+        sqlx::query(
+            "insert into datei_suche_aus (wurzel_id, besitzer_id)
+             select w, $2 from unnest($1::uuid[]) as w
+             on conflict (wurzel_id) do nothing",
+        )
+        .bind(&eigene)
+        .bind(user.id())
+        .execute(&state.pool)
+        .await?;
+    } else {
+        sqlx::query("delete from datei_suche_aus where wurzel_id = any($1)")
+            .bind(&eigene)
+            .execute(&state.pool)
+            .await?;
+    }
+    let fremd = eingabe.ids.len() as i64 - eigene_anhaenge;
+    Ok(Json(serde_json::json!({
+        "geaendert": eigene_anhaenge,
+        "fremd": fremd.max(0),
+    })))
+}
+
+/// GET /collections/{id}/suche-aus – sind meine Dateien hier ausgenommen?
+async fn sammlung_aus_stand(
+    State(state): State<AppState>,
+    user: AuthUser,
+    axum::extract::Path(id): axum::extract::Path<Uuid>,
+) -> AppResult<Json<serde_json::Value>> {
+    let stufe = crate::services::permissions::require_collection(
+        &state.pool,
+        id,
+        user.id(),
+        crate::services::permissions::Level::View,
+    )
+    .await?;
+    let aus: bool = sqlx::query_scalar(
+        "select exists (select 1 from sammlung_suche_aus where collection_id = $1 and user_id = $2)",
+    )
+    .bind(id)
+    .bind(user.id())
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(serde_json::json!({
+        "aus": aus,
+        "darf": stufe.allows(crate::services::permissions::Level::Own),
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+struct SammlungAus {
+    aus: bool,
+}
+
+/// PUT /collections/{id}/suche-aus – nur wem die Sammlung gehört; gilt nur
+/// für die eigenen Dateien darin.
+async fn sammlung_aus_setzen(
+    State(state): State<AppState>,
+    user: AuthUser,
+    axum::extract::Path(id): axum::extract::Path<Uuid>,
+    Json(eingabe): Json<SammlungAus>,
+) -> AppResult<Json<serde_json::Value>> {
+    crate::services::permissions::require_collection(
+        &state.pool,
+        id,
+        user.id(),
+        crate::services::permissions::Level::Own,
+    )
+    .await?;
+    if eingabe.aus {
+        sqlx::query(
+            "insert into sammlung_suche_aus (collection_id, user_id) values ($1, $2)
+             on conflict do nothing",
+        )
+        .bind(id)
+        .bind(user.id())
+        .execute(&state.pool)
+        .await?;
+    } else {
+        sqlx::query("delete from sammlung_suche_aus where collection_id = $1 and user_id = $2")
+            .bind(id)
+            .bind(user.id())
+            .execute(&state.pool)
+            .await?;
+    }
+    Ok(Json(
+        serde_json::json!({ "aus": eingabe.aus, "darf": true }),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zeiger_hin_und_zurueck() {
+        let zeile = Zeile {
+            anhang_id: Uuid::now_v7(),
+            wurzel: Uuid::now_v7(),
+            sammlungen: Vec::new(),
+            titel: None,
+            person: None,
+            aufgenommen: None,
+            hochgeladen: Utc::now(),
+            datum: Utc::now(),
+            geheim: false,
+            punkte: 5,
+        };
+        let (p, d, w) = zeiger_lesen(&zeiger_schreiben(&zeile)).unwrap();
+        assert_eq!(p, 5);
+        assert_eq!(w, zeile.wurzel);
+        assert_eq!(d.timestamp_micros(), zeile.datum.timestamp_micros());
+        assert!(zeiger_lesen("kaputt").is_err());
+        assert!(zeiger_lesen("1_2025-01-01T00:00:00Z_keine-uuid").is_err());
+    }
+
+    #[test]
+    fn arten_nur_bekannte() {
+        assert_eq!(arten_lesen(None).unwrap(), None);
+        assert_eq!(arten_lesen(Some(" ")).unwrap(), None);
+        assert_eq!(
+            arten_lesen(Some("image, video")).unwrap(),
+            Some(vec!["image".to_string(), "video".to_string()])
+        );
+        assert!(arten_lesen(Some("image,exe")).is_err());
+    }
+
+    #[test]
+    fn parameter_passen_zur_quelle() {
+        // Jede Quelle belegt genau so viele Parameter, wie ihr SQL liest –
+        // sonst verschöbe sich alles dahinter.
+        let klar = Quelle::Klar { woerter: vec![] };
+        let sql = abfrage(&klar, "select 1");
+        assert!(sql.contains("$7") && !sql.contains("$8"));
+        let blind = Quelle::Blind {
+            saetze: serde_json::json!([]),
+            vorfilter: vec![],
+            begriffe: 1,
+        };
+        let sql = abfrage(&blind, "select 1");
+        assert!(sql.contains("$9") && !sql.contains("$10"));
+        assert_eq!(klar.parameter(), 1);
+        assert_eq!(blind.parameter(), 3);
+    }
+}

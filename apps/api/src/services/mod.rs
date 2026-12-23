@@ -3,6 +3,7 @@ pub mod aemter;
 pub mod anhaenge;
 pub mod anrufe;
 pub mod attachments;
+pub mod aufnahme;
 pub mod aufgaben;
 pub mod auslagern;
 pub mod ausleihe;

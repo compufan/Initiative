@@ -125,11 +125,11 @@ pub(super) async fn search(
 /// ganzes Wort, `p` Wortanfang, `f` die Token, die alle vorkommen müssen.
 /// Siehe `apps/web/src/lib/e2e/suche.ts`.
 #[derive(Debug, Deserialize, serde::Serialize)]
-pub(super) struct BlinderSatz {
-    b: i32,
-    w: String,
-    p: String,
-    f: Vec<String>,
+pub(crate) struct BlinderSatz {
+    pub(crate) b: i32,
+    pub(crate) w: String,
+    pub(crate) p: String,
+    pub(crate) f: Vec<String>,
 }
 
 /**
@@ -210,14 +210,15 @@ pub(super) async fn search_blind(
     suchen(state, user, query, Some(blind)).await
 }
 
-struct Blind {
-    begriffe: i32,
-    laengster: i32,
-    saetze: Vec<BlinderSatz>,
+/// Auch für die Dateisuche (`modules::dateisuche`): dieselbe Prüfung.
+pub(crate) struct Blind {
+    pub(crate) begriffe: i32,
+    pub(crate) laengster: i32,
+    pub(crate) saetze: Vec<BlinderSatz>,
 }
 
 impl Blind {
-    fn pruefen(&self) -> AppResult<()> {
+    pub(crate) fn pruefen(&self) -> AppResult<()> {
         let falsch = self.begriffe < 1
             || self.begriffe > BEGRIFFE_MAX
             || self.laengster < 0

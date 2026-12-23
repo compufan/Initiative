@@ -128,7 +128,7 @@ struct Zeile {
  * Namen der Nachricht: Die Auswahl „je Datei die beste Fassung“ fragt dieselbe
  * Regel für eine zweite Nachricht.
  */
-fn im_chat_sichtbar(m: &str, p: &str) -> String {
+pub(crate) fn im_chat_sichtbar(m: &str, p: &str) -> String {
     format!(
         "{m}.deleted_at is null
          and ({m}.expires_at is null or {m}.expires_at > now())
@@ -145,7 +145,7 @@ fn im_chat_sichtbar(m: &str, p: &str) -> String {
  * gesperrt noch für diese Person ausgeschlossen (Migration 0090). Was die
  * Besitzerin genommen hat, steht in der Sammlung nicht einmal als Platzhalter.
  */
-fn chat_kandidat(a: &str, p: &str) -> String {
+pub(crate) fn chat_kandidat(a: &str, p: &str) -> String {
     format!(
         "{a}.status = 'ready' and {a}.kind <> 'sticker'
          and ({a}.besitzer_id = {p}
@@ -157,7 +157,7 @@ fn chat_kandidat(a: &str, p: &str) -> String {
 /// „Meine Uploads“: Fassung `{a}` (mit ihrer Nachricht `{m}`, links
 /// verbunden) liegt noch irgendwo – in einer Nachricht, einer Sammlung, an
 /// einem Termin.
-fn eigene_platziert(a: &str, m: &str) -> String {
+pub(crate) fn eigene_platziert(a: &str, m: &str) -> String {
     format!(
         "{a}.status = 'ready' and {a}.kind <> 'sticker'
          and ({m}.id is not null
@@ -169,7 +169,7 @@ fn eigene_platziert(a: &str, m: &str) -> String {
     )
 }
 
-fn eigene_nachricht(a: &str, m: &str) -> String {
+pub(crate) fn eigene_nachricht(a: &str, m: &str) -> String {
     format!(
         "left join messages {m}
            on {m}.id = {a}.message_id and {m}.deleted_at is null

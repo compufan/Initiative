@@ -360,6 +360,9 @@ pub(crate) struct CompleteUploadInput {
     duration_ms: Option<i32>,
     waveform: Option<Vec<f32>>,
     preview_data_url: Option<String>,
+    /// Wann das Foto/Video entstand – vom Gerät aus dem Original gelesen,
+    /// bevor es für den Versand neu gerechnet wurde (`services::aufnahme`).
+    aufgenommen_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 async fn complete_upload(
@@ -371,9 +374,10 @@ async fn complete_upload(
     require_own(&state, id, user.id()).await?;
     metadaten_pruefen(&input)?;
     let mut conn = state.pool.acquire().await?;
-    Ok(Json(
-        fertig_melden(&mut conn, &state.config, id, input).await?,
-    ))
+    let dto = fertig_melden(&mut conn, &state.config, id, input).await?;
+    // Das Aufnahmedatum aus den Bytes – gleich, statt erst in der nächsten Runde.
+    crate::services::aufnahme::gleich(&state, id);
+    Ok(Json(dto))
 }
 
 /// Wellenform und Vorschau prüfen – für beide Upload-Wege dieselbe Regel.
@@ -418,7 +422,10 @@ pub(crate) async fn fertig_melden(
            height = coalesce($3, height),
            duration_ms = coalesce($4, duration_ms),
            waveform = coalesce($5, waveform),
-           preview_data_url = coalesce($6, preview_data_url)
+           preview_data_url = coalesce($6, preview_data_url),
+           aufgenommen_at = coalesce($7, aufgenommen_at),
+           aufnahme_geprueft = case when $7::timestamptz is null then aufnahme_geprueft
+                                    else true end
          where id = $1
          returning *",
     )
@@ -428,6 +435,12 @@ pub(crate) async fn fertig_melden(
     .bind(input.duration_ms)
     .bind(input.waveform.map(|values| serde_json::json!(values)))
     .bind(input.preview_data_url)
+    // Unglaubhaftes (Uhr der Kamera nie gestellt) fällt still weg.
+    .bind(
+        input
+            .aufgenommen_at
+            .filter(|zeit| crate::services::aufnahme::glaubhaft(*zeit)),
+    )
     .fetch_one(conn)
     .await?;
 

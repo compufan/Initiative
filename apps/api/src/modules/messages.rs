@@ -31,7 +31,7 @@ mod rundmail;
 mod selbstloeschen;
 mod standort;
 mod straenge;
-mod suche;
+pub(crate) mod suche;
 
 pub use funktionen::entwurf_nach_senden;
 
