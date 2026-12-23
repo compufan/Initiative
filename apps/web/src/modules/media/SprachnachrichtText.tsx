@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { formatBytes } from '@initiative/shared';
 import type { AttachmentDto } from '@initiative/shared';
 import {
+  absenderSprache,
   aktivesPaket,
   katalogLaden,
   nachrichtUmwandeln,
@@ -50,10 +51,13 @@ export function SprachnachrichtText({
   messageId,
   attachment,
   isMine,
+  absender,
 }: {
   messageId: string;
   attachment: AttachmentDto;
   isMine: boolean;
+  /** Wer sie geschickt hat – dessen Sprache merkt sich das Gerät. */
+  absender?: string | null;
 }) {
   const katalog = useSpracheZuText((s) => s.katalog);
   const installiert = useSpracheZuText((s) => s.installiert);
@@ -64,7 +68,9 @@ export function SprachnachrichtText({
   const wahl = useSpracheZuText((s) => !!s.wahl[messageId]);
   const laden = useSpracheZuText((s) => s.laden);
   const [versteckt, setVersteckt] = useState(false);
-  const [sprache, setSprache] = useState(einstellung.sprache);
+  const [sprache, setSprache] = useState(() => absenderSprache(absender) ?? einstellung.sprache);
+  /** Hat die Person die Sprache hier selbst gewählt? Dann gilt sie fest. */
+  const [gewaehlt, setGewaehlt] = useState(false);
 
   useEffect(() => {
     void katalogLaden();
@@ -78,16 +84,20 @@ export function SprachnachrichtText({
   const auto = moeglich && einstellung.auto && !!paket && !isMine;
   useEffect(() => {
     if (auto && !text && !lauf && !fehler) {
-      void nachrichtUmwandeln(messageId, () => tonHolen(attachment));
+      void nachrichtUmwandeln(messageId, () => tonHolen(attachment), { absender });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auto, messageId]);
 
   if (!moeglich) return null;
 
-  const starten = (code = sprache) => {
+  /** Ohne Sprache: Vorgabe bzw. gemerkte Sprache, mit Horchen. Mit: genau diese. */
+  const starten = (code?: string) => {
     setVersteckt(false);
-    void nachrichtUmwandeln(messageId, () => tonHolen(attachment), code);
+    void nachrichtUmwandeln(messageId, () => tonHolen(attachment), {
+      absender,
+      sprache: code,
+    });
   };
 
   if (lauf) {
@@ -140,7 +150,7 @@ export function SprachnachrichtText({
         wahlZeigen(messageId, false);
         return;
       }
-      if (aktivesPaket(useSpracheZuText.getState())) starten();
+      if (aktivesPaket(useSpracheZuText.getState())) starten(gewaehlt ? sprache : undefined);
     };
     return (
       <div className={surfaceClass('stt-feld', isMine)} data-testid="stt-wahl">
@@ -156,7 +166,14 @@ export function SprachnachrichtText({
             {warnung}
           </p>
         )}
-        <SttSprachWahl id={`stt-sprache-${messageId}`} wert={sprache} onWahl={setSprache} />
+        <SttSprachWahl
+          id={`stt-sprache-${messageId}`}
+          wert={sprache}
+          onWahl={(code) => {
+            setSprache(code);
+            setGewaehlt(true);
+          }}
+        />
         {ladend ? (
           <div className="stt-zeile" aria-live="polite">
             <span className="stt-hinweis">
@@ -175,7 +192,7 @@ export function SprachnachrichtText({
             <button
               type="button"
               className="stt-knopf is-haupt"
-              onClick={() => (paket ? starten() : void losLaden())}
+              onClick={() => (paket ? starten(gewaehlt ? sprache : undefined) : void losLaden())}
             >
               {paket ? 'Umwandeln' : 'Modell laden und umwandeln'}
             </button>
@@ -234,7 +251,7 @@ export function SprachnachrichtText({
         aria-label="Sprachnachricht als Text anzeigen"
         onClick={() => {
           if (text) setVersteckt(false);
-          else if (paket && !fehler) starten(einstellung.sprache);
+          else if (paket && !fehler) starten();
           else wahlZeigen(messageId, true);
         }}
       >

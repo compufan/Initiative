@@ -12,9 +12,12 @@ import { expect, request, test } from '@playwright/test';
  *   Aufnahme `tests/jfk.flac` aus github.com/openai/whisper, MIT).
  * Fehlt beides, überspringt sich der Test mit Grund.
  *
- * Geprüft: erst fragen (Name + Grösse), dann laden; Text erscheint; nichts
- * davon geht an den Server; nach dem Neuladen ist der Text noch da;
- * Einstellungen zeigen das Modell und können es entfernen.
+ * Geprüft: Einstellungen zeigen alle Modelle mit Grösse, Tempo und der
+ * Empfehlung für dieses Gerät; ein abgerissenes Herunterladen macht mit
+ * „Weiterladen“ an derselben Stelle weiter (`Range`); die Blase wandelt mit
+ * der Vorgabe „Deutsch“ eine englische Nachricht trotzdem richtig um (die
+ * Sprache wird erkannt und für den Absender gemerkt); nichts davon geht an
+ * den Server; nach dem Neuladen ist der Text noch da; entfernen geht.
  */
 const API_URL = process.env.E2E_API_URL ?? 'http://localhost:8080';
 const API = `${API_URL}/api/v1`;
@@ -101,46 +104,80 @@ test('Sprachnachricht auf dem Gerät als Text', async ({ page, baseURL }) => {
   });
 
   await page.goto(wurzel);
-  await page.evaluate((werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)), {
-    accessToken: bodo.accessToken,
-    expiresAt: Date.now() + 3_600_000,
+  await page.evaluate(
+    ({ werte, id }) => {
+      localStorage.setItem('initiative.tokens', JSON.stringify(werte));
+      // „Erste Schritte“ gilt als gesehen – hier geht es um Sprachnachrichten.
+      localStorage.setItem(`initiative.ersteSchritte.${id}`, 'gesehen');
+    },
+    {
+      werte: { accessToken: bodo.accessToken, expiresAt: Date.now() + 3_600_000 },
+      id: bodo.user.id,
+    },
+  );
+
+  // Einstellungen: alle Modelle mit Grösse und Tempo; ohne Grafikeinheit
+  // (Headless-Browser) ist Small die Empfehlung.
+  await page.goto(`${wurzel}/profil/einstellungen#sprache-zu-text`);
+  const zeile = (id: string) => page.locator(`[data-sprachmodell="${id}"]`);
+  for (const id of ['whisper-tiny', 'whisper-base', 'whisper-small', 'whisper-large-v3-turbo']) {
+    await expect(zeile(id)).toContainText(/MB/);
+  }
+  await expect(zeile('whisper-small').getByTestId('stt-empfohlen')).toBeVisible();
+  await expect(zeile('whisper-large-v3-turbo')).toContainText(/Grafikeinheit/);
+
+  // Tiny laden – die erste Antwort für den Decoder reisst nach 20 MB ab.
+  const tiny = zeile('whisper-tiny');
+  const bereiche: (string | null)[] = [];
+  let abgerissen = false;
+  await page.route('**/sprache-zu-text/datei/**', async (route) => {
+    const decoder = katalog.pakete
+      .find((p: { id: string }) => p.id === 'whisper-tiny')
+      .dateien.find((d: { typ: string }) => d.typ === 'decoder');
+    if (!route.request().url().endsWith(decoder.sha256)) return route.continue();
+    bereiche.push(route.request().headers().range ?? null);
+    if (abgerissen) return route.continue();
+    abgerissen = true;
+    const antwort = await route.fetch();
+    const teil = (await antwort.body()).subarray(0, 20_000_000);
+    await route.fulfill({
+      status: 200,
+      headers: { ...antwort.headers(), 'content-length': String(teil.length) },
+      body: teil,
+    });
   });
+  await tiny.getByRole('button', { name: /Whisper Tiny herunterladen/ }).click();
+  await expect(tiny).toContainText('halb geladen', { timeout: 60_000 });
+  await tiny.getByRole('button', { name: /Whisper Tiny weiterladen/ }).click();
+  await expect(tiny).toContainText('wird benutzt', { timeout: 60_000 });
+  expect(bereiche[0]).toBeNull();
+  expect(bereiche[1]).toMatch(/^bytes=(\d+)-$/);
+  expect(Number(bereiche[1]!.match(/\d+/)![0])).toBeGreaterThanOrEqual(16 * 1024 * 1024);
+  const nachLaden = modellAnfragen;
+
+  // Die Blase: Vorgabe Deutsch, die Nachricht ist Englisch – erkannt.
   await page.goto(`${wurzel}/chats/${chat.id}`);
   const blase = page.locator('.media-bubble-audio').last();
   await blase.getByRole('button', { name: 'Sprachnachricht als Text anzeigen' }).click();
-
-  // Erst fragen: Name und Grösse, noch nichts geladen.
-  const wahl = blase.getByTestId('stt-wahl');
-  await expect(wahl).toContainText('Whisper Tiny');
-  await expect(wahl).toContainText(/MB/);
-  await expect(wahl.getByLabel('Gesprochene Sprache')).toHaveValue('de');
-  expect(modellAnfragen).toBe(0);
-  await wahl.getByLabel('Gesprochene Sprache').selectOption('auto');
-  await wahl.getByRole('button', { name: 'Modell laden und umwandeln' }).click();
-
   const text = blase.getByTestId('stt-text');
   await expect(text).toContainText(new RegExp(ERWARTET, 'i'), { timeout: 150_000 });
   await expect(blase.getByText(/Auf diesem Gerät erkannt · Englisch/)).toBeVisible();
-  expect(modellAnfragen).toBe(3);
+  expect(modellAnfragen).toBe(nachLaden);
+  const gemerkt = await page.evaluate(() => localStorage.getItem('initiative.stt-absender'));
+  expect(JSON.parse(gemerkt ?? '{}')[anna.user.id]).toBe('en');
 
   // Gemerkt auf dem Gerät: nach dem Neuladen sofort da, ohne neu zu laden.
   await page.reload();
   await expect(page.locator('.media-bubble-audio').last().getByTestId('stt-text')).toContainText(
     new RegExp(ERWARTET, 'i'),
   );
-  expect(modellAnfragen).toBe(3);
+  expect(modellAnfragen).toBe(nachLaden);
   expect(fremd).toEqual([]);
-  expect(geschrieben.filter((rumpf) => /country/i.test(rumpf))).toEqual([]);
+  expect(geschrieben.filter((rumpf) => new RegExp(ERWARTET, 'i').test(rumpf))).toEqual([]);
 
-  // Einstellungen: das Modell ist da und wird benutzt; entfernen geht.
+  // Einstellungen: entfernen geht.
   await page.goto(`${wurzel}/profil/einstellungen#sprache-zu-text`);
-  const tiny = page.locator('[data-sprachmodell="whisper-tiny"]');
   await expect(tiny).toContainText('wird benutzt');
-  await page.getByRole('switch', { name: /automatisch umwandeln/ }).click();
-  await expect(page.getByRole('switch', { name: /automatisch umwandeln/ })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
   await tiny.getByRole('button', { name: 'Whisper Tiny entfernen' }).click();
   await expect(tiny.getByRole('button', { name: /Whisper Tiny herunterladen/ })).toBeVisible();
   await expect(page.getByRole('switch', { name: /automatisch umwandeln/ })).toBeDisabled();

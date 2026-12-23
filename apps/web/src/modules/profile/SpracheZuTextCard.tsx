@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { formatBytes } from '@initiative/shared';
 import {
   aktivesPaket,
+  empfohlenesPaket,
   einstellungSetzen,
   katalogLaden,
   paketEntfernen,
@@ -9,7 +10,13 @@ import {
   paketLadenAbbrechen,
   useSpracheZuText,
 } from '../../lib/spracheZuText.js';
-import { sttFaehigkeit } from '../../lib/spracheZuText/geraet.js';
+import {
+  geraeteKlasse,
+  grafikBekannt,
+  grafikPruefen,
+  sttFaehigkeit,
+} from '../../lib/spracheZuText/geraet.js';
+import type { WhisperPaket } from '../../lib/spracheZuText/ablage.js';
 import { SttSprachWahl } from '../media/SttSprachWahl.js';
 import { toast } from '../../state/ui.js';
 import { Toggle } from './Toggle.js';
@@ -20,12 +27,37 @@ import { Toggle } from './Toggle.js';
  * Steht direkt unter „Übersetzen“, weil es dieselbe Art Paket ist: einmal
  * vom eigenen Server geladen, danach rechnet das Gerät selbst.
  */
+/**
+ * Wie schnell es hier ungefähr geht – gemessen auf einem Prozessor ohne
+ * Grafikeinheit (siehe `auswertung.test.ts`): Tiny/Base brauchen einen
+ * Bruchteil der Nachrichtenlänge, Small etwa so lange wie die Nachricht,
+ * Turbo auf dem Prozessor ein Vielfaches – auf der Grafikeinheit geht es
+ * wieder zügig.
+ */
+export function sttTempo(paket: Pick<WhisperPaket, 'fuer'>, grafik: boolean | null): string {
+  if (paket.fuer === 'grafik') {
+    return grafik
+      ? 'mit der Grafikeinheit dieses Geräts zügig'
+      : 'ohne Grafikeinheit sehr langsam (ein Vielfaches der Nachrichtenlänge)';
+  }
+  if (paket.fuer === 'prozessor') {
+    return grafik ? 'zügig' : 'dauert etwa so lange wie die Nachricht';
+  }
+  return 'schnell';
+}
+
 export function SpracheZuTextCard() {
   const s = useSpracheZuText();
   const [stand, setStand] = useState<number | null>(null);
+  const [grafik, setGrafik] = useState<boolean | null>(grafikBekannt());
 
   useEffect(() => {
     void katalogLaden();
+    let aktiv = true;
+    void grafikPruefen().then((ja) => aktiv && setGrafik(ja));
+    return () => {
+      aktiv = false;
+    };
   }, []);
   useEffect(() => {
     let aktiv = true;
@@ -45,6 +77,7 @@ export function SpracheZuTextCard() {
   if (!s.katalog?.an || s.katalog.pakete.length === 0) return null;
   const faehig = sttFaehigkeit();
   const aktiv = aktivesPaket(s);
+  const empfohlen = empfohlenesPaket(s, geraeteKlasse(grafik));
 
   async function laden(id: string) {
     try {
@@ -83,6 +116,7 @@ export function SpracheZuTextCard() {
             <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
               {s.katalog.pakete.map((paket) => {
                 const da = s.installiert.has(paket.id);
+                const halb = !da && s.angefangen.has(paket.id);
                 const laeuft = s.laden[paket.id];
                 return (
                   <li
@@ -93,14 +127,22 @@ export function SpracheZuTextCard() {
                   >
                     <span style={{ flex: 1 }}>
                       {paket.name}
-                      <span className="prf-hint">
-                        {' '}
-                        · {formatBytes(paket.groesse)} · {paket.hinweis}
+                      {empfohlen?.id === paket.id && (
+                        <span className="prf-hint" data-testid="stt-empfohlen">
+                          {' '}
+                          · empfohlen für dieses Gerät
+                        </span>
+                      )}
+                      <span className="prf-hint" style={{ display: 'block' }}>
+                        {formatBytes(paket.groesse)} · {paket.hinweis}
+                        {paket.fuer ? ` · ${sttTempo(paket, grafik)}` : ''}
                         {da
                           ? aktiv?.id === paket.id
                             ? ' · wird benutzt'
                             : ' · auf dem Gerät'
-                          : ''}
+                          : halb
+                            ? ' · halb geladen'
+                            : ''}
                       </span>
                     </span>
                     {laeuft ? (
@@ -137,19 +179,38 @@ export function SpracheZuTextCard() {
                         </button>
                       </>
                     ) : (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        aria-label={`${paket.name} herunterladen (${formatBytes(paket.groesse)})`}
-                        onClick={() => void laden(paket.id)}
-                      >
-                        Herunterladen
-                      </button>
+                      <>
+                        {halb && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            aria-label={`Halb geladenes ${paket.name} verwerfen`}
+                            onClick={() => void paketEntfernen(paket.id)}
+                          >
+                            Verwerfen
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          aria-label={`${paket.name} ${halb ? 'weiterladen' : 'herunterladen'} (${formatBytes(paket.groesse)})`}
+                          onClick={() => void laden(paket.id)}
+                        >
+                          {halb ? 'Weiterladen' : 'Herunterladen'}
+                        </button>
+                      </>
                     )}
                   </li>
                 );
               })}
             </ul>
+            <p className="prf-hint">
+              Größere Modelle verstehen deutlich mehr, besonders auf Deutsch, brauchen aber mehr
+              Platz und Rechenzeit. Bricht das Herunterladen ab, geht es später an derselben Stelle
+              weiter.
+              {grafik === false &&
+                ' Dieser Browser bietet keine Grafikeinheit (WebGPU) an – gerechnet wird auf dem Prozessor.'}
+            </p>
             <p className="prf-hint">
               Die Modelle kommen von eurem eigenen Server, nicht von einem fremden Dienst.
               {stand !== null && ` Frei im Browser: ${formatBytes(stand)}.`} Lizenz:{' '}
@@ -159,10 +220,15 @@ export function SpracheZuTextCard() {
 
           <SttSprachWahl
             id="stt-sprache-vorgabe"
-            label="Gesprochene Sprache"
+            label="Sprache der Sprachnachrichten"
             wert={s.einstellung.sprache}
             onWahl={(sprache) => einstellungSetzen({ sprache })}
           />
+          <p className="prf-hint">
+            Mit fester Sprache wird am genauesten umgewandelt. Spricht jemand hörbar eine andere,
+            nimmt das Gerät diese – und merkt sie sich für diese Person. Unter einer Nachricht lässt
+            sich die Sprache jederzeit ändern.
+          </p>
           <Toggle
             label="Sprachnachrichten automatisch umwandeln"
             description={

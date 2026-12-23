@@ -165,7 +165,12 @@ export function AudioBubble({ message, isMine }: MessageRendererProps) {
           </button>
         </div>
       </div>
-      <SprachnachrichtText messageId={message.id} attachment={attachment} isMine={isMine} />
+      <SprachnachrichtText
+        messageId={message.id}
+        attachment={attachment}
+        isMine={isMine}
+        absender={message.senderId}
+      />
       <MediaCaption body={message.body} isMine={isMine} />
     </div>
   );
