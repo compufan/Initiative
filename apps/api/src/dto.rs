@@ -288,15 +288,29 @@ pub struct ConversationDto {
     pub notify_level: String,
     /// Ob Mitteilungen dieses Chats den Text zeigen.
     pub notify_preview: bool,
-    /// Hintergrund dieses Chats (Kennung aus einer kleinen festen Auswahl,
-    /// siehe `HINTERGRUENDE`); `None` heisst Standard. Je Betrachter.
+    /// Hintergrund dieses Chats als Vorlage (Kennung aus einer kleinen festen
+    /// Auswahl, siehe `HINTERGRUENDE`) – für alle im Chat gleich. Ohne Vorlage
+    /// und ohne Bild gilt das Hintergrundbild der Verwaltung (Migration 0111).
     pub hintergrund: Option<String>,
+    /// Eigenes Hintergrundbild des Chats – schliesst eine Vorlage aus.
+    pub hintergrund_bild: Option<HintergrundBildDto>,
     /// Selbstlöschende Nachrichten: Lebensdauer neuer Nachrichten in
     /// Sekunden; `None` heisst aus. Gilt für alle Mitglieder gleich.
     pub selbstloeschen_s: Option<i32>,
     /// Wie viele ungelesene Nachrichten mich erwähnen (auch „@alle“) – für das
     /// „@“ in der Chatliste. Je Betrachter.
     pub ungelesene_erwaehnungen: i64,
+}
+
+/// Das eigene Hintergrundbild eines Chats (Migration 0111).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HintergrundBildDto {
+    pub anhang_id: Uuid,
+    /// Ausgeliefert wie jeder Anhang – nur für die Mitglieder des Chats.
+    pub url: String,
+    /// Wie stark das Bild für die Lesbarkeit abgedunkelt wird, 0–80 Prozent.
+    pub abdunkeln: i16,
 }
 
 /// Die Schalter einer Gruppe, gespeichert in `conversations.settings`.

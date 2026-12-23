@@ -341,7 +341,9 @@ struct ConversationListRow {
     cleared_until: Option<chrono::DateTime<chrono::Utc>>,
     notify_level: String,
     notify_preview: bool,
-    mitglied_settings: serde_json::Value,
+    hintergrund: Option<String>,
+    hintergrund_anhang: Option<Uuid>,
+    hintergrund_abdunkeln: i16,
 }
 
 /// Assembles the chat list in a fixed number of queries, regardless of size.
@@ -355,7 +357,8 @@ pub async fn load_conversation_dtos(
                 c.updated_at, cm.archived, cm.muted_until, c.description,
                 c.settings as gruppen_settings, cm.pinned_at, cm.marked_unread,
                 cm.cleared_until, cm.notify_level, cm.notify_preview,
-                cm.settings as mitglied_settings, c.selbstloeschen_s
+                c.hintergrund, c.hintergrund_anhang, c.hintergrund_abdunkeln,
+                c.selbstloeschen_s
          from conversations c
          join conversation_members cm on cm.conversation_id = c.id and cm.user_id = $1
          where ($2::uuid[] is null or c.id = any($2))
@@ -596,7 +599,12 @@ pub async fn load_conversation_dtos(
             cleared_until: row.cleared_until,
             notify_level: row.notify_level,
             notify_preview: row.notify_preview,
-            hintergrund: hintergrund_aus(&row.mitglied_settings),
+            hintergrund: vorlage_aus(row.hintergrund.as_deref(), row.hintergrund_anhang),
+            hintergrund_bild: bild_aus(
+                &state.config,
+                row.hintergrund_anhang,
+                row.hintergrund_abdunkeln,
+            ),
         })
         .collect())
 }
@@ -629,19 +637,30 @@ fn mitglied_dto(
 }
 
 /// Die Hintergründe, die ein Chat haben kann – eine kleine feste Auswahl, damit
-/// kein Client eine beliebige Zeichenkette (oder ein CSS-Stück) bei anderen
-/// Geräten desselben Menschen unterbringt. Die Oberfläche kennt dieselben
-/// Kennungen (`chatHintergrund.ts`).
+/// kein Client eine beliebige Zeichenkette (oder ein CSS-Stück) bei den
+/// anderen im Chat unterbringt. Die Oberfläche kennt dieselben Kennungen
+/// (`HINTERGRUENDE` in `@initiative/shared`).
 pub const HINTERGRUENDE: &[&str] = &[
     "sand", "salbei", "himmel", "flieder", "nacht", "punkte", "wellen", "karo",
 ];
 
-fn hintergrund_aus(settings: &serde_json::Value) -> Option<String> {
-    settings
-        .get("hintergrund")
-        .and_then(serde_json::Value::as_str)
-        .filter(|wert| HINTERGRUENDE.contains(wert))
+/// Die Vorlage – nur eine bekannte, und nur ohne eigenes Bild (das gewinnt).
+fn vorlage_aus(vorlage: Option<&str>, bild: Option<Uuid>) -> Option<String> {
+    vorlage
+        .filter(|wert| bild.is_none() && HINTERGRUENDE.contains(wert))
         .map(str::to_string)
+}
+
+fn bild_aus(
+    config: &crate::config::Config,
+    anhang: Option<Uuid>,
+    abdunkeln: i16,
+) -> Option<crate::dto::HintergrundBildDto> {
+    anhang.map(|anhang_id| crate::dto::HintergrundBildDto {
+        anhang_id,
+        url: config.media_url(&anhang_id),
+        abdunkeln,
+    })
 }
 
 /// Was ein Betrachter von den anderen Mitgliedern sieht: Profile nach deren
@@ -802,6 +821,9 @@ struct GespraechKopf {
     description: Option<String>,
     settings: serde_json::Value,
     selbstloeschen_s: Option<i32>,
+    hintergrund: Option<String>,
+    hintergrund_anhang: Option<Uuid>,
+    hintergrund_abdunkeln: i16,
 }
 
 /**
@@ -839,7 +861,8 @@ pub async fn load_conversation_fuer_mitglieder(
     }
     let Some(kopf) = sqlx::query_as::<_, GespraechKopf>(
         "select id, type, title, avatar_attachment_id, created_by, created_at, updated_at,
-                description, settings, selbstloeschen_s
+                description, settings, selbstloeschen_s,
+                hintergrund, hintergrund_anhang, hintergrund_abdunkeln
            from conversations where id = $1",
     )
     .bind(conversation_id)
@@ -1107,7 +1130,12 @@ pub async fn load_conversation_fuer_mitglieder(
                 cleared_until: eigene.cleared_until,
                 notify_level: eigene.notify_level.clone(),
                 notify_preview: eigene.notify_preview,
-                hintergrund: hintergrund_aus(&eigene.settings),
+                hintergrund: vorlage_aus(kopf.hintergrund.as_deref(), kopf.hintergrund_anhang),
+                hintergrund_bild: bild_aus(
+                    &state.config,
+                    kopf.hintergrund_anhang,
+                    kopf.hintergrund_abdunkeln,
+                ),
             },
         );
     }

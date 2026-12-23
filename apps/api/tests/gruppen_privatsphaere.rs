@@ -809,7 +809,8 @@ async fn anheften_hoechstens_fuenf_und_ungelesen_faellt_beim_lesen() {
         "Ordner sind privat"
     );
 
-    // Hintergrund nur aus der Auswahl, je Person.
+    // Hintergrund nur aus der Auswahl – und seit 0111 für alle im Chat
+    // (Rechte, Bild und Aufräumen: `tests/chat_hintergrund.rs`).
     let (s, _) = p
         .aendern(&a, &chats[0], json!({"hintergrund": "url(evil)"}))
         .await;
@@ -818,7 +819,7 @@ async fn anheften_hoechstens_fuenf_und_ungelesen_faellt_beim_lesen() {
         .aendern(&a, &chats[0], json!({"hintergrund": "salbei"}))
         .await;
     assert_eq!(dto["hintergrund"], "salbei");
-    assert!(p.chat(&b, &chats[0]).await["hintergrund"].is_null());
+    assert_eq!(p.chat(&b, &chats[0]).await["hintergrund"], "salbei");
 }
 
 /* ---------- 5. Chat leeren, Direktchat löschen ---------- */

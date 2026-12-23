@@ -61,6 +61,8 @@ pub enum Grund {
     Kasse { gespraech: Uuid },
     /// Bild eines Gegenstands im Inventar eines Chats, in dem die Person ist.
     Inventar { gespraech: Uuid },
+    /// Hintergrundbild eines Chats, in dem die Person ist (Migration 0111).
+    Chathintergrund { gespraech: Uuid },
     /// Kein Recht.
     Keins,
 }
@@ -81,6 +83,7 @@ impl Grund {
             Grund::Termin { .. } => "Dokument an einem Termin mit Zugriff".into(),
             Grund::Kasse { .. } => "Beleg im Kassenbuch eines gemeinsamen Chats".into(),
             Grund::Inventar { .. } => "Bild im Inventar eines gemeinsamen Chats".into(),
+            Grund::Chathintergrund { .. } => "Hintergrund eines gemeinsamen Chats".into(),
             Grund::Keins => "kein Zugriff".into(),
         }
     }
@@ -123,6 +126,7 @@ fn zu_grund(zeile: GrundZeile) -> Grund {
         ("termin", Some(id)) => Grund::Termin { termin: id },
         ("kasse", Some(id)) => Grund::Kasse { gespraech: id },
         ("inventar", Some(id)) => Grund::Inventar { gespraech: id },
+        ("chathintergrund", Some(id)) => Grund::Chathintergrund { gespraech: id },
         _ => Grund::Keins,
     }
 }
@@ -354,6 +358,9 @@ pub(crate) const KANDIDATEN: &str = "
   select cm.user_id from fam f join conversations c on c.avatar_attachment_id = f.id
     join conversation_members cm on cm.conversation_id = c.id
   union
+  select cm.user_id from fam f join conversations c on c.hintergrund_anhang = f.id
+    join conversation_members cm on cm.conversation_id = c.id
+  union
   select p.owner_id from fam f, stickers s join sticker_packs p on p.id = s.pack_id
    where f.id in (s.attachment_id, s.ton_attachment_id)
   union
@@ -379,6 +386,7 @@ pub(crate) const ANKER: &str = "
           or exists (select 1 from kasse_buchungen b where b.beleg_id = f.id)
           or exists (select 1 from users u where u.avatar_attachment_id = f.id)
           or exists (select 1 from conversations c where c.avatar_attachment_id = f.id)
+          or exists (select 1 from conversations c where c.hintergrund_anhang = f.id)
           or exists (select 1 from stickers s where f.id in (s.attachment_id, s.ton_attachment_id)))
 ";
 

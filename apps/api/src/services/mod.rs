@@ -9,6 +9,7 @@ pub mod ausleihe;
 pub mod bierjunge;
 pub mod bots;
 pub mod calendar;
+pub mod chat_hintergrund;
 pub mod conversations;
 pub mod dienstplaene;
 pub mod dokumente;

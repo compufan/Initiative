@@ -16,7 +16,7 @@ use crate::services::conversations::{
     assert_can_moderate, assert_membership, besitz_nachfolgen, broadcast_conversation,
     einzelchats_sichern, gespraeche_sperren, get_membership, load_conversation_dto,
     load_conversation_dtos, member_ids, require_conversation, uebernahmen_eintragen,
-    uebernahmen_melden, ListOptions, HINTERGRUENDE,
+    uebernahmen_melden, ListOptions,
 };
 use crate::services::messages::{ausliefern, nachricht_anlegen, NewMessage};
 use crate::state::AppState;
@@ -302,8 +302,13 @@ struct UpdateInput {
     marked_unread: Option<bool>,
     notify_level: Option<String>,
     notify_preview: Option<bool>,
+    /// Hintergrund des Chats als Vorlage – für alle (das alte Feld; früher je
+    /// Person). `null` heisst Standard: das Bild aus der Verwaltung.
     #[serde(default, deserialize_with = "super::double_option")]
     hintergrund: Option<Option<String>>,
+    /// Eigenes Hintergrundbild; `null` heisst Standard.
+    #[serde(default, deserialize_with = "super::double_option")]
+    hintergrund_bild: Option<Option<crate::services::chat_hintergrund::BildEingabe>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -396,10 +401,12 @@ async fn update(
             .one_of("notifyLevel", stufe, &["alle", "erwaehnungen", "aus"])
             .finish()?;
     }
-    if let Some(Some(hintergrund)) = &input.hintergrund {
-        if !HINTERGRUENDE.contains(&hintergrund.as_str()) {
-            return Err(AppError::bad_request("Unbekannter Hintergrund"));
-        }
+    let hintergrund = crate::services::chat_hintergrund::wunsch_aus(
+        input.hintergrund.clone(),
+        input.hintergrund_bild.clone(),
+    )?;
+    if let Some(wunsch) = &hintergrund {
+        crate::services::chat_hintergrund::pruefen(&state, &chat, &membership, wunsch).await?;
     }
 
     // Alles in einer Transaktion samt Systemzeilen: Eine Anfrage, die Titel
@@ -489,13 +496,20 @@ async fn update(
             alle_melden = true;
         }
     }
+    if let Some(wunsch) = &hintergrund {
+        if let Some(art) =
+            crate::services::chat_hintergrund::setzen(&mut tx, id, user.id(), wunsch).await?
+        {
+            zeilen.push(systemzeile(id, user.id(), art, None));
+            alle_melden = true;
+        }
+    }
 
     if input.muted_until.is_some()
         || input.archived.is_some()
         || input.marked_unread.is_some()
         || input.notify_level.is_some()
         || input.notify_preview.is_some()
-        || input.hintergrund.is_some()
     {
         // `muted_until` in der Vergangenheit hiesse „nicht stumm“ – das ist
         // `null`. Nach oben begrenzt: „Immer“ schickt die Oberfläche als fernes
@@ -518,11 +532,7 @@ async fn update(
                pinned_at = case when $5 then null else pinned_at end,
                marked_unread = coalesce($6, marked_unread),
                notify_level = coalesce($7, notify_level),
-               notify_preview = coalesce($8, notify_preview),
-               settings = case when $9 then
-                            case when $10::text is null then settings - 'hintergrund'
-                                 else jsonb_set(settings, '{hintergrund}', to_jsonb($10::text)) end
-                          else settings end
+               notify_preview = coalesce($8, notify_preview)
              where conversation_id = $1 and user_id = $2",
         )
         .bind(id)
@@ -533,8 +543,6 @@ async fn update(
         .bind(input.marked_unread)
         .bind(&input.notify_level)
         .bind(input.notify_preview)
-        .bind(input.hintergrund.is_some())
-        .bind(input.hintergrund.clone().flatten())
         .execute(&mut *tx)
         .await?;
     }
