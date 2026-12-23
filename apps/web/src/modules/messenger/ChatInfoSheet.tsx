@@ -56,9 +56,11 @@ interface ChatInfoSheetProps {
   open: boolean;
   conversation: ConversationDto | null;
   onClose: () => void;
+  /** „Hintergrund ändern“ – der Chat schliesst dafür die Info und öffnet sein Blatt. */
+  onHintergrund?: () => void;
 }
 
-export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProps) {
+export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: ChatInfoSheetProps) {
   const navigate = useNavigate();
   const myId = useMyId();
   /*
@@ -462,7 +464,7 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
         </>
       )}
 
-      <HintergrundWahl chat={conversation} />
+      <HintergrundWahl chat={conversation} onOeffnen={onHintergrund} />
 
       {!isGroup && gegenueber && (
         <section className="stack" aria-label="Sicherheit">

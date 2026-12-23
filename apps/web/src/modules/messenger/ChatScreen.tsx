@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -46,6 +47,8 @@ import { ReaktionenSheet } from './ReaktionenSheet.js';
 import { AuswahlLeiste } from './AuswahlLeiste.js';
 import { ChatSuche } from './ChatSuche.js';
 import { ChatMenue } from './ChatMenue.js';
+import { ChatHintergrundSheet, hintergrundAdresse } from './ChatHintergrundSheet.js';
+import { hintergrundAnzeige } from './chatHintergrund.js';
 import { StrangSheet } from './StrangSheet.js';
 import { StrangHinweis } from './StrangHinweis.js';
 import { RundmailSheet } from './RundmailSheet.js';
@@ -121,6 +124,7 @@ export function ChatScreen() {
   const conversation = useChat(
     (state) => state.conversations.find((item) => item.id === conversationId) ?? null,
   );
+  const hintergrund = hintergrundAnzeige(conversation, hintergrundAdresse);
   const alleNachrichten = useChat((state) => state.messages[conversationId] ?? NO_MESSAGES);
   /*
    * Selbstlöschende Nachrichten verschwinden zur Ablaufzeit auch hier, ohne
@@ -208,6 +212,7 @@ export function ChatScreen() {
     null,
   );
   const [rundmailOffen, setRundmailOffen] = useState(false);
+  const [hintergrundOffen, setHintergrundOffen] = useState(false);
   const staende = useChat((state) => state.staende[conversationId]);
   /*
    * Lesebestätigungen ausgeschaltet (Einstellungen → Privatsphäre): Im
@@ -893,9 +898,12 @@ export function ChatScreen() {
         onSprung={(id) => void jumpTo(id)}
       />
 
-      {/* Hintergrund je Chat: die Klasse setzt `--hg` (verwaltung.css). */}
+      {/* Hintergrund des Chats (für alle): Vorlage über `--hg` (verwaltung.css),
+          eigenes Bild über `--hg-bild` (chatHintergrund.css); sonst scheint das
+          Bild aus der Verwaltung durch. */}
       <div
-        className={`msg-body${conversation?.hintergrund ? ` hg-${conversation.hintergrund} hat-hintergrund` : ''}`}
+        className={`msg-body${hintergrund.klasse}`}
+        style={hintergrund.stil as CSSProperties | undefined}
       >
         <NachrichtenAnsage conversation={conversation} messages={messages} myId={myId} />
         {/* Mit Namen und per Tastatur erreichbar: Pfeiltasten scrollen den
@@ -1152,6 +1160,7 @@ export function ChatScreen() {
         onUnten={() => scrollToBottom(true)}
         onGeplant={() => setGeplantOffen(true)}
         onSelbstloeschen={() => setSelbstloeschenOffen(true)}
+        onHintergrund={() => setHintergrundOffen(true)}
         onWhatsappImport={
           conversation != null &&
           (conversation.type === 'direct' || darfModerieren(conversation, myId))
@@ -1189,10 +1198,20 @@ export function ChatScreen() {
         onClose={() => setSelbstloeschenOffen(false)}
       />
 
+      <ChatHintergrundSheet
+        open={hintergrundOffen}
+        conversation={conversation}
+        onClose={() => setHintergrundOffen(false)}
+      />
+
       <ChatInfoSheet
         open={infoOpen}
         conversation={conversation}
         onClose={() => setInfoOpen(false)}
+        onHintergrund={() => {
+          setInfoOpen(false);
+          setHintergrundOffen(true);
+        }}
       />
     </div>
   );

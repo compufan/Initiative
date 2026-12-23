@@ -10,7 +10,6 @@ import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   BESCHREIBUNG_MAX,
-  HINTERGRUENDE,
   LANGSAM_STUFEN,
   LIMITS,
   MELDE_GRUENDE,
@@ -18,7 +17,6 @@ import {
   type ConversationDto,
   type ConversationMemberDto,
   type EinladungslinkDto,
-  type Hintergrund,
   type MeldeGrund,
   type NotifyLevel,
 } from '@initiative/shared';
@@ -28,6 +26,7 @@ import { api } from '../../lib/api.js';
 import { prepareImage, uploadBlob } from '../../lib/upload.js';
 import { verwaltung } from '../../lib/verwaltungApi.js';
 import { useChat } from '../../state/chat.js';
+import { hintergrundBeschreibung } from './chatHintergrund.js';
 import { toast } from '../../state/ui.js';
 import { Toggle } from '../profile/Toggle.js';
 import { RundmailAbo } from './RundmailSheet.js';
@@ -339,50 +338,30 @@ export function ChatMitteilungen({ chat }: { chat: ConversationDto }) {
 
 /* ---------- Hintergrund ---------- */
 
-const HINTERGRUND_NAMEN: Record<Hintergrund, string> = {
-  sand: 'Sand',
-  salbei: 'Salbei',
-  himmel: 'Himmel',
-  flieder: 'Flieder',
-  nacht: 'Nacht',
-  punkte: 'Punkte',
-  wellen: 'Wellen',
-  karo: 'Karo',
-};
-
-export function HintergrundWahl({ chat }: { chat: ConversationDto }) {
-  const [busy, setBusy] = useState(false);
-  async function waehlen(wert: Hintergrund | null) {
-    setBusy(true);
-    await aendern(chat, { hintergrund: wert }, 'Hintergrund geändert', 'Ändern fehlgeschlagen');
-    setBusy(false);
-  }
+/**
+ * Der Hintergrund in der Chat-Info: was gilt, und der Weg in dasselbe Blatt
+ * wie aus dem Chat-Menü (`ChatHintergrundSheet`) – für alle im Chat.
+ *
+ * Das Blatt öffnet der Chat, nicht die Info: Der Fotoeditor liegt unter den
+ * Blättern (`--ebene-werkstatt`), und die Info bliebe sonst über ihm stehen.
+ */
+export function HintergrundWahl({
+  chat,
+  onOeffnen,
+}: {
+  chat: ConversationDto;
+  onOeffnen?: () => void;
+}) {
   return (
     <section className="stack" aria-label="Hintergrund">
-      <span className="msg-info-label">Hintergrund (nur bei dir)</span>
-      <div className="gv-hintergruende" role="group" aria-label="Hintergrund wählen">
-        <button
-          type="button"
-          className="gv-hintergrund"
-          aria-pressed={chat.hintergrund == null}
-          disabled={busy}
-          onClick={() => void waehlen(null)}
-        >
-          Standard
-        </button>
-        {HINTERGRUENDE.map((wert) => (
-          <button
-            key={wert}
-            type="button"
-            className={`gv-hintergrund hg-${wert}`}
-            aria-pressed={chat.hintergrund === wert}
-            disabled={busy}
-            onClick={() => void waehlen(wert)}
-          >
-            {HINTERGRUND_NAMEN[wert]}
-          </button>
-        ))}
-      </div>
+      <span className="msg-info-label">Hintergrund (für alle im Chat)</span>
+      <button type="button" className="list-row" onClick={onOeffnen} disabled={!onOeffnen}>
+        <span aria-hidden="true">🖼️</span>
+        <span>{hintergrundBeschreibung(chat)}</span>
+        <span className="muted" style={{ marginLeft: 'auto' }}>
+          Ändern …
+        </span>
+      </button>
     </section>
   );
 }

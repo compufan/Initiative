@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { LIMITS, type CollectionItemDto } from '@initiative/shared';
+import { LIMITS, type AttachmentDto, type CollectionItemDto } from '@initiative/shared';
 import { Sheet } from '../../components/Sheet.js';
 import { Spinner } from '../../components/Feedback.js';
 import { api } from '../../lib/api.js';
@@ -17,7 +17,18 @@ import { useFiles } from './state.js';
  * anderem, sehen es nur die im Chat, die die Sammlung ohnehin sehen dürfen –
  * alle anderen bekommen „🔒 Freigabe fehlt“.
  */
-export function AusSammlungSheet({ conversationId, onClose }: ComposerActionProps) {
+export function AusSammlungSheet({
+  conversationId,
+  onClose,
+  onWaehlen,
+}: ComposerActionProps & {
+  /**
+   * Ein einzelnes Foto auswählen, statt zu senden – für den Hintergrund
+   * eines Chats. Dann zählen nur Fotos, die dieses Gerät lesen kann
+   * (verschlüsselte bleiben verschlüsselt und damit draussen).
+   */
+  onWaehlen?: (anhang: AttachmentDto) => void;
+}) {
   const collections = useFiles((state) => state.collections);
   const load = useFiles((state) => state.load);
   const status = useFiles((state) => state.status);
@@ -40,7 +51,11 @@ export function AusSammlungSheet({ conversationId, onClose }: ComposerActionProp
   );
   const medien: CollectionItemDto[] = (sammlung ? (alleItems[sammlung] ?? []) : []).filter(
     (item) =>
-      (item.attachment.kind === 'image' || item.attachment.kind === 'video') &&
+      (onWaehlen
+        ? item.attachment.kind === 'image' &&
+          !item.attachment.url.startsWith('/e2e-medien/') &&
+          !item.attachment.url.startsWith('blob:')
+        : item.attachment.kind === 'image' || item.attachment.kind === 'video') &&
       item.attachment.status === 'ready' &&
       // Ohne eigene Freigabe gibt es nichts zu zeigen und nichts zu teilen –
       // die Kachel bliebe leer, und der Server lehnte das Senden ab.
@@ -75,7 +90,11 @@ export function AusSammlungSheet({ conversationId, onClose }: ComposerActionProp
   }
 
   return (
-    <Sheet open onClose={onClose} title={name ? `Aus „${name}“` : 'Aus Sammlung'}>
+    <Sheet
+      open
+      onClose={onClose}
+      title={name ? `Aus „${name}“` : onWaehlen ? 'Foto aus Sammlung' : 'Aus Sammlung'}
+    >
       <div className="stack">
         {!sammlung ? (
           status === 'loading' && collections.length === 0 ? (
@@ -109,13 +128,18 @@ export function AusSammlungSheet({ conversationId, onClose }: ComposerActionProp
               <span>Andere Sammlung</span>
             </button>
             <p className="fil-hint">
-              Wird nur verlinkt, nicht kopiert. Wer im Chat keinen Zugriff auf das Bild hat, sieht
-              statt der Vorschau nur „Freigabe fehlt“.
+              {onWaehlen
+                ? 'Das Foto wird für den Hintergrund zugeschnitten und neu abgelegt – das Original bleibt, wie es ist.'
+                : 'Wird nur verlinkt, nicht kopiert. Wer im Chat keinen Zugriff auf das Bild hat, sieht statt der Vorschau nur „Freigabe fehlt“.'}
             </p>
             {!geladen ? (
               <Spinner label="Inhalt wird geladen …" />
             ) : medien.length === 0 ? (
-              <p className="fil-hint">In dieser Sammlung liegen keine Fotos oder Videos.</p>
+              <p className="fil-hint">
+                {onWaehlen
+                  ? 'In dieser Sammlung liegen keine Fotos.'
+                  : 'In dieser Sammlung liegen keine Fotos oder Videos.'}
+              </p>
             ) : (
               <div className="fil-grid">
                 {medien.map((item) => {
@@ -127,7 +151,9 @@ export function AusSammlungSheet({ conversationId, onClose }: ComposerActionProp
                       className="fil-tile"
                       aria-pressed={an}
                       aria-label={`${item.title ?? item.attachment.fileName ?? 'Foto'} auswählen`}
-                      onClick={() => umschalten(item.attachment.id)}
+                      onClick={() =>
+                        onWaehlen ? onWaehlen(item.attachment) : umschalten(item.attachment.id)
+                      }
                       style={{ outline: an ? '3px solid var(--accent, #2a7)' : undefined }}
                     >
                       {item.attachment.kind === 'image' ? (
@@ -141,14 +167,16 @@ export function AusSammlungSheet({ conversationId, onClose }: ComposerActionProp
                 })}
               </div>
             )}
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={gewaehlt.length === 0 || busy}
-              onClick={() => void senden()}
-            >
-              {gewaehlt.length > 0 ? `Senden (${gewaehlt.length})` : 'Senden'}
-            </button>
+            {!onWaehlen && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={gewaehlt.length === 0 || busy}
+                onClick={() => void senden()}
+              >
+                {gewaehlt.length > 0 ? `Senden (${gewaehlt.length})` : 'Senden'}
+              </button>
+            )}
           </>
         )}
       </div>

@@ -33,6 +33,7 @@ export function ChatMenue({
   onGeplant,
   onWhatsappImport,
   onRundmail,
+  onHintergrund,
 }: {
   open: boolean;
   conversationId: string;
@@ -49,6 +50,8 @@ export function ChatMenue({
   onWhatsappImport?: () => void;
   /** Rundmail an die Mitglieder – nur für Admins der Gruppe. */
   onRundmail?: () => void;
+  /** Hintergrund des Chats (für alle) – wer nicht darf, sieht ihn gesperrt. */
+  onHintergrund?: () => void;
 }) {
   const [datumOffen, setDatumOffen] = useState(false);
   const [datum, setDatum] = useState(heute());
@@ -180,6 +183,19 @@ export function ChatMenue({
             >
               <span aria-hidden="true">⏱</span>
               <span>Selbstlöschende Nachrichten</span>
+            </button>
+          )}
+          {onHintergrund && (
+            <button
+              type="button"
+              className="list-row"
+              onClick={() => {
+                schliessen();
+                onHintergrund();
+              }}
+            >
+              <span aria-hidden="true">🖼️</span>
+              <span>Hintergrund ändern</span>
             </button>
           )}
           {onWhatsappImport && (

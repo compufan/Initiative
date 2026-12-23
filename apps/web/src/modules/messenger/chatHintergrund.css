@@ -1,0 +1,75 @@
+/*
+ * Ein eigenes Hintergrundbild eines Chats – hinter dem Verlauf (`.msg-body`
+ * im ChatScreen), in der Vorschau und auf der Kachel der Auswahl.
+ *
+ * Darüber liegt ein Schleier in der Grundfarbe des Themas: Auf dem dunklen
+ * dunkelt er ab, auf dem hellen hellt er auf. Die Blasen und die
+ * Systemzeilen tragen ihre eigene, deckende Fläche (`--bubble-*`,
+ * `--surface-2`) – deren Kontrast hängt nicht am Bild. Der Schleier ist für
+ * das, was frei darauf steht.
+ *
+ * Die Variablen setzt `bildStil` (chatHintergrund.ts).
+ */
+.hat-hintergrundbild {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(
+      color-mix(in srgb, var(--bg) var(--hg-schleier, 25%), transparent),
+      color-mix(in srgb, var(--bg) var(--hg-schleier, 25%), transparent)
+    ),
+    var(--hg-bild);
+  background-size: cover, cover;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+}
+
+/* Der Absendername steht ohne Fläche auf dem Bild: ein Hof in der Grundfarbe. */
+.hat-hintergrundbild .msg-sender {
+  text-shadow:
+    0 0 2px var(--bg),
+    0 0 6px var(--bg);
+}
+
+/* Standard: das Bild aus der Verwaltung, so wie es hinter jedem Chat liegt. */
+.gv-hintergrund.chg-standard {
+  background:
+    var(--marke-bild) center / contain no-repeat,
+    var(--bg);
+}
+
+.gv-hintergrund.chg-eigenes,
+.gv-hintergrund.chg-standard {
+  text-shadow:
+    0 0 2px var(--bg),
+    0 0 6px var(--bg);
+}
+
+/* Hochkant wie ein Telefon – die Höhe führt, die Breite folgt. */
+.chg-vorschau {
+  align-self: center;
+  height: min(52vh, 460px);
+  aspect-ratio: 9 / 16;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  padding: var(--space-3) var(--space-2);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  font-size: 0.9rem;
+}
+
+.chg-vorschau .msg-col {
+  max-width: 82%;
+}
+
+.chg-knoepfe {
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.chg-knoepfe .btn-primary {
+  flex: 1;
+}

@@ -32,6 +32,16 @@ export function darfInfoAendern(chat: ConversationDto, myId: string): boolean {
   return darfModerieren(chat, myId) || !chat.settings.nurAdminsInfo;
 }
 
+/**
+ * Den Hintergrund des Chats (für alle) ändern: wie die Gruppeninfo – im
+ * Direktchat beide. Admin der Instanz zu sein, zählt nicht; wer nicht im
+ * Chat ist, darf nichts (Server: `chat_hintergrund::darf_aendern`).
+ */
+export function darfHintergrundAendern(chat: ConversationDto, myId: string): boolean {
+  if (!ich(chat, myId)) return false;
+  return !istGruppe(chat) || darfInfoAendern(chat, myId);
+}
+
 /** Darf ich in diese Gruppe schreiben? (Nur die Gruppenregel – Sperren prüft der Server.) */
 export function darfSchreiben(chat: ConversationDto, myId: string): boolean {
   if (!istGruppe(chat)) return true;

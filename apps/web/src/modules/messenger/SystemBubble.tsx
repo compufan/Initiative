@@ -72,6 +72,11 @@ export function describe(
       return `${actor} ${hat} das Gruppenbild entfernt`;
     case 'conversation.description':
       return `${actor} ${hat} die Beschreibung geändert`;
+    // Der Hintergrund gilt für alle im Chat (Migration 0111).
+    case 'conversation.hintergrund':
+      return `${actor} ${hat} den Hintergrund geändert`;
+    case 'conversation.hintergrund.standard':
+      return `${actor} ${hat} den Hintergrund auf Standard zurückgesetzt`;
     case 'conversation.settings':
       return text
         ? `${actor} ${hat} die Gruppeneinstellungen geändert: ${text}`

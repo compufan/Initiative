@@ -75,8 +75,14 @@ export interface ConversationDto {
   notifyLevel: NotifyLevel;
   /** Ob Mitteilungen dieses Chats den Text zeigen – je Betrachter. */
   notifyPreview: boolean;
-  /** Hintergrund dieses Chats (Kennung aus `HINTERGRUENDE`) – je Betrachter. */
+  /**
+   * Hintergrund dieses Chats als Vorlage (Kennung aus `HINTERGRUENDE`) – für
+   * alle im Chat gleich. Ohne Vorlage und ohne Bild gilt das Hintergrundbild
+   * aus der Verwaltung.
+   */
   hintergrund: Hintergrund | null;
+  /** Eigenes Hintergrundbild des Chats – schliesst eine Vorlage aus. */
+  hintergrundBild?: HintergrundBild | null;
   /** Selbstlöschende Nachrichten: Lebensdauer in Sekunden, `null` aus. */
   selbstloeschenS?: number | null;
   /** Ungelesene Nachrichten, die mich erwähnen (auch „@alle“) – je Betrachter. */
@@ -149,6 +155,20 @@ export const HINTERGRUENDE = [
 ] as const;
 export type Hintergrund = (typeof HINTERGRUENDE)[number];
 
+/** Höchster Schleier über einem eigenen Hintergrundbild, in Prozent (Server: `ABDUNKELN_MAX`). */
+export const HINTERGRUND_SCHLEIER_MAX = 80;
+
+/** Das eigene Hintergrundbild eines Chats – nur die Mitglieder laden es. */
+export interface HintergrundBild {
+  anhangId: string;
+  url: string;
+  /**
+   * Wie stark ein Schleier in der Grundfarbe über dem Bild liegt (0–80 %):
+   * Auf dem dunklen Thema dunkelt er ab, auf dem hellen hellt er auf.
+   */
+  abdunkeln: number;
+}
+
 /** Ein Einladungslink einer Gruppe (nur Admins sehen ihn). */
 export interface EinladungslinkDto {
   id: string;
@@ -218,6 +238,13 @@ export const updateConversationSchema = z.object({
   notifyLevel: z.enum(NOTIFY_LEVELS).optional(),
   notifyPreview: z.boolean().optional(),
   hintergrund: z.enum(HINTERGRUENDE).nullable().optional(),
+  hintergrundBild: z
+    .object({
+      anhangId: z.string().uuid(),
+      abdunkeln: z.number().int().min(0).max(80).optional(),
+    })
+    .nullable()
+    .optional(),
 });
 export type UpdateConversationInput = z.infer<typeof updateConversationSchema>;
 

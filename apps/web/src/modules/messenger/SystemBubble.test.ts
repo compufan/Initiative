@@ -18,6 +18,12 @@ gruppe('Systemzeilen der Gruppenverwaltung', () => {
     expect(describe('member.joined', 'Du', [], null)).toBe(
       'Du bist über einen Einladungslink beigetreten',
     );
+    expect(describe('conversation.hintergrund', 'Anna', [], null)).toBe(
+      'Anna hat den Hintergrund geändert',
+    );
+    expect(describe('conversation.hintergrund.standard', 'Du', [], null)).toBe(
+      'Du hast den Hintergrund auf Standard zurückgesetzt',
+    );
   });
 });
 
