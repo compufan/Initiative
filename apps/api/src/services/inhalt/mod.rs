@@ -177,8 +177,7 @@ type Gemerkt = (String, Vec<f32>);
 
 /// Für eine Suchanfrage: kurz warten, sonst ohne Bedeutung weitersuchen.
 pub async fn anfrage_einbetten(url: &str, text: &str) -> Option<Vec<f32>> {
-    static ZULETZT: LazyLock<std::sync::Mutex<Vec<Gemerkt>>> =
-        LazyLock::new(Default::default);
+    static ZULETZT: LazyLock<std::sync::Mutex<Vec<Gemerkt>>> = LazyLock::new(Default::default);
     if let Some(v) = ZULETZT
         .lock()
         .ok()

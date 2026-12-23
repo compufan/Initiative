@@ -59,20 +59,10 @@ const ZIEL = join(webDir, 'public', 'lizenzen.json');
  */
 const SCHRIFTEN_LIZENZ = [
   ['Anton', 'Anton Project Authors', 'https://github.com/googlefonts/AntonFont', 'Plakat'],
-  [
-    'Archivo Black',
-    'Omnibus-Type',
-    'https://github.com/Omnibus-Type/ArchivoBlack',
-    'Wucht',
-  ],
+  ['Archivo Black', 'Omnibus-Type', 'https://github.com/Omnibus-Type/ArchivoBlack', 'Wucht'],
   ['Caveat', 'Impallari Type', 'https://github.com/googlefonts/caveat', 'Handschrift'],
   ['Fredoka', 'Milena Brandao, Hafontia', 'https://github.com/hafontia/Fredoka', 'Rund'],
-  [
-    'JetBrains Mono',
-    'JetBrains s.r.o.',
-    'https://github.com/JetBrains/JetBrainsMono',
-    'Technisch',
-  ],
+  ['JetBrains Mono', 'JetBrains s.r.o.', 'https://github.com/JetBrains/JetBrainsMono', 'Technisch'],
   ['Lora', 'Cyreal', 'https://github.com/cyrealtype/Lora-Cyrillic', 'Serifen'],
   ['Oswald', 'Vernon Adams, Kalapi Gajjar', 'https://github.com/googlefonts/OswaldFont', 'Schmal'],
   [
@@ -155,7 +145,8 @@ const EINGEBAUT = [
     urheber: 'Marian-Autoren (Microsoft, Universität Edinburgh u. a.)',
     quelle: 'https://github.com/marian-nmt/marian-dev',
     teil: 'wasm',
-    beleg: 'Die Übersetzungsmaschine in bergamot-translator.wasm (Fassung der Bergamot-Abspaltung).',
+    beleg:
+      'Die Übersetzungsmaschine in bergamot-translator.wasm (Fassung der Bergamot-Abspaltung).',
   },
   {
     name: 'intgemm',
@@ -500,9 +491,24 @@ console.log(`Lizenzliste geschrieben: ${anzahl} Eintraege in ${ZIEL}`);
  * etwas hinzufügen will, soll begründen müssen, warum es hier hingehört.
  */
 const ERLAUBT = new Set([
-  'MIT', 'MIT-0', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'BSD-1-Clause',
-  '0BSD', 'ISC', 'Zlib', 'Unlicense', 'BSL-1.0', 'Unicode-3.0', 'Unicode-DFS-2016',
-  'CC0-1.0', 'CDLA-Permissive-2.0', 'OFL-1.1', 'NCSA', 'PSF-2.0',
+  'MIT',
+  'MIT-0',
+  'Apache-2.0',
+  'BSD-2-Clause',
+  'BSD-3-Clause',
+  'BSD-1-Clause',
+  '0BSD',
+  'ISC',
+  'Zlib',
+  'Unlicense',
+  'BSL-1.0',
+  'Unicode-3.0',
+  'Unicode-DFS-2016',
+  'CC0-1.0',
+  'CDLA-Permissive-2.0',
+  'OFL-1.1',
+  'NCSA',
+  'PSF-2.0',
 ]);
 
 /**
@@ -522,7 +528,7 @@ const GEDULDET = {
   'webauthn-rs-core': 'MPL-2.0 – gehört zu webauthn-rs.',
   'webauthn-rs-proto': 'MPL-2.0 – gehört zu webauthn-rs.',
   'webauthn-attestation-ca': 'MPL-2.0 – gehört zu webauthn-rs.',
-  'base64urlsafedata': 'MPL-2.0 – gehört zu webauthn-rs.',
+  base64urlsafedata: 'MPL-2.0 – gehört zu webauthn-rs.',
   Eigen: 'MPL-2.0 – fest in MediaPipe einkompiliert, unverändert.',
   'bergamot-translator.js':
     'MPL-2.0 – Übersetzen auf dem Gerät. Geändert nur in der .mjs daneben (`globalThis` statt `this` an einer Stelle, `export default` am Ende); beide Dateien liegen offen lesbar unter /models/, die Lizenz als MPL-2.0.txt daneben.',
@@ -531,6 +537,8 @@ const GEDULDET = {
     'MPL-2.0 – unverändert von Mozilla übernommen, geprüft per sha256 aus dem festen Katalog.',
   'Argos-Translate-Sprachpakete':
     'Keine eigene Lizenzangabe in den Paketen (Argos Translate selbst: MIT/CC0; Trainingsdaten aus OPUS, Namensnennung erbeten). Nur im optionalen Übersetzer-Dienst auf dem Server, nicht an Geräte ausgeliefert.',
+  'GeoNames (Städte ab 15 000 Einwohnern)':
+    'CC-BY-4.0 – kommerziell erlaubt, verlangt nur die Namensnennung; sie steht in der Lizenzliste und in der Datenschutzerklärung. Nur im optionalen Inhaltsdienst auf dem Server.',
 };
 
 /**
@@ -552,14 +560,20 @@ function lizenzOk(ausdruck) {
   if (!text) return false;
   // `MIT/Apache-2.0` ist die alte Schreibweise für ein ODER.
   const norm = text.replace(/\//g, ' OR ');
-  const ohneKlammern = (t) => t.trim().replace(/^\((.*)\)$/s, '$1').trim();
+  const ohneKlammern = (t) =>
+    t
+      .trim()
+      .replace(/^\((.*)\)$/s, '$1')
+      .trim();
 
   const oder = teilen(ohneKlammern(norm), 'OR');
   if (oder.length > 1) return oder.some((t) => lizenzOk(t));
   const und = teilen(ohneKlammern(norm), 'AND');
   if (und.length > 1) return und.every((t) => lizenzOk(t));
 
-  const nackt = ohneKlammern(norm).replace(/\s+WITH\s+.*$/i, '').trim();
+  const nackt = ohneKlammern(norm)
+    .replace(/\s+WITH\s+.*$/i, '')
+    .trim();
   return ERLAUBT.has(nackt);
 }
 
