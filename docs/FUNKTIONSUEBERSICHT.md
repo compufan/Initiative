@@ -35,9 +35,9 @@ Ausführlichere Beschreibungen stehen in [FEATURES.md](FEATURES.md), die Bots in
 - ✅ **Blockieren und Melden** – Meldungen landen bei den Admins.
 - ✅ **Privatsphäre** – Online-Status, „zuletzt online“, Lesebestätigungen und Profilangaben einzeln abschaltbar.
 - ✅ **Zeichen der Gruppe** – eigenes Logo und Akzentfarbe für die ganze App.
-- 🕒 **Antwortstränge (Threads)** – Nebengespräche in großen Gruppen aus dem Hauptverlauf heraushalten.
-- 🕒 **Rundmail** – Admins schicken wichtige Ankündigungen zusätzlich per Mail an Mitglieder, die selten in die App schauen.
-- 🕒 **Ämter und Rollen** – Kassenwart, Schriftführer, Fahrdienst usw. mit passenden Rechten; Kasse, Protokoll oder Dienstpläne lassen sich einem Amt zuweisen.
+- ✅ **Antwortstränge (Threads)** – Nebengespräche in großen Gruppen aus dem Hauptverlauf heraushalten.
+- ✅ **Rundmail** – Admins schicken wichtige Ankündigungen zusätzlich per Mail an Mitglieder, die selten in die App schauen.
+- ✅ **Ämter und Rollen** – Kassenwart, Schriftführer, Fahrdienst usw. mit passenden Rechten; Kasse, Protokoll oder Dienstpläne lassen sich einem Amt zuweisen.
 
 ## 3. Nachrichten
 
@@ -65,7 +65,7 @@ Ausführlichere Beschreibungen stehen in [FEATURES.md](FEATURES.md), die Bots in
 - ✅ **Sprachnachricht als Text** – Umwandlung mit Whisper direkt auf dem Handy; nichts verlässt das Gerät. (Bessere Modelle in Arbeit.)
 - ✅ **Eingabezeile** – oben Textfeld und Senden, darunter eine Fußleiste mit ＋, Mikrofon, Sticker und GIF.
 - ✅ **WhatsApp-Chat importieren** – Text und Medien eines WhatsApp-Exports zeitlich richtig in den Verlauf einsortiert; WhatsApp-Namen lassen sich Mitgliedern zuordnen, auch später, mit „Das bin ich nicht“ zum Ablehnen.
-- 🕒 **Zuordnung bestätigen** – „Ja, das bin ich“; danach kann nur noch die Person selbst die Zuordnung aufheben.
+- ✅ **Zuordnung bestätigen** – „Ja, das bin ich“; danach kann nur noch die Person selbst die Zuordnung aufheben.
 
 ## 4. Ende-zu-Ende-Verschlüsselung (optional)
 
@@ -76,7 +76,7 @@ Ausführlichere Beschreibungen stehen in [FEATURES.md](FEATURES.md), die Bots in
 - ✅ **Suche in verschlüsselten Chats** – über einen blinden Index, ohne dass der Server die Wörter kennt.
 - ✅ **Absender-Unterschrift** – 🔏 zeigt den bestätigten Absender, „⚠️ Absender nicht bestätigt“ warnt bei Fälschung.
 - ✅ **Bots im verschlüsselten Chat** – mit eigenen Schlüsseln, klar als Bot gekennzeichnet.
-- 🕒 **Nacharbeit (in Arbeit)** – kein stiller Rückfall auf Klartext, Standort/Kontakt/Sticker verschlüsselt, Link-Vorschau nur auf Wunsch, sichtbare Hinweise bei Mitgliederwechsel.
+- ✅ **Nacharbeit** – kein stiller Rückfall auf Klartext, Standort/Kontakt/Sticker verschlüsselt, Link-Vorschau nur auf Wunsch, sichtbare Hinweise bei Mitgliederwechsel.
 
 ## 5. Medien
 
@@ -84,6 +84,7 @@ Ausführlichere Beschreibungen stehen in [FEATURES.md](FEATURES.md), die Bots in
 - ✅ **Fotos und Videos aus der Galerie** – in HD oder „als Datei“ (Original); mehrere werden als Album zusammengefasst.
 - ✅ **Sprachnachrichten** – gedrückt halten zum Aufnehmen, Wischen zum Abbrechen, Einrasten zum freihändigen Sprechen, Wellenform, weiterhören beim Scrollen.
 - ✅ **Videonachricht im Kreis.**
+- 🕒 **Kamera deutlich ausbauen (vorgemerkt)** – beim direkten Aufnehmen im Chat und in Sammlungen; Umfang wird noch festgelegt.
 - ✅ **Dateien jeder Art** – auch mehrere Gigabyte, in Stücken hochgeladen und nach Abbruch fortsetzbar.
 - ✅ **Medienübersicht eines Chats** – Medien, Links und Dokumente gesammelt.
 - ✅ **Chat exportieren.**
@@ -117,6 +118,12 @@ Ausführlichere Beschreibungen stehen in [FEATURES.md](FEATURES.md), die Bots in
 - ✅ **Mehrere Bilder auf einmal** in eine Sammlung legen.
 - ✅ **Notizen und Listen** – auch direkt an einem Termin.
 - ✅ **Großer Speicher** – selten genutzte Dateien wandern automatisch auf die Storage Box und kommen bei Bedarf zurück.
+- 🕒 **Dateisuche über alle Sammlungen** – Teilbegriffe, Datumsangaben, Dateiart, nur Dateien mit Zugriff (in Arbeit).
+- 🕒 **Inhaltssuche** – nach Bildinhalt, PDF-Text, Tonspur und Personen (mit Einwilligung); verschlüsselte Dateien werden auf dem Gerät erfasst.
+- 🕒 **Von der Suche ausnehmen** – je Datei, mehrere markierte oder eigene Dateien einer Sammlung; Häkchen beim Hochladen (Verschlüsseln, Kontextsuche, normale Suche).
+- 🕒 **Bearbeitete Versionen** – Verweis auf die Ausgangsdatei, Sammlung „Bearbeitete Dateien“ mit Paaren (in Arbeit).
+- 🕒 **Tresor** – eigene, immer verschlüsselte Sammlung je Person, nicht teilbar, nie durchsuchbar, auf Wunsch mit eigenem Passwort oder Passkey.
+- 🕒 **Notizen, Sprachnotizen und Aufnahmen in Sammlungen** – kurze Texte, Sprachnotizen (auch zusammen), Foto und Video direkt aufnehmen.
 
 ## 9. Anrufe
 
@@ -139,7 +146,7 @@ Ausführlichere Beschreibungen stehen in [FEATURES.md](FEATURES.md), die Bots in
 - ✅ **Adresssuche mit Karte** – freie Eingabe („Willy“ → „Willy-Brandt-Platz, Darmstadt“), Karten-App mit genauer Adresse.
 - ✅ **Dateien und Notizen am Termin.**
 - ✅ **Mitfahrgelegenheiten** – „Ich fahre, 3 Plätze frei“ oder „Suche Mitfahrt“ am Termin.
-- 🕒 **Öffentliche Kalender abonnieren** – Feiertage, Ferien oder Spielpläne als ICS-Abo in einen Gruppenkalender.
+- ✅ **Öffentliche Kalender abonnieren** – Feiertage, Ferien oder Spielpläne als ICS-Abo in einen Gruppenkalender.
 
 ## 12. Umfragen und Terminfindung
 
@@ -200,7 +207,8 @@ Ausführlichere Beschreibungen stehen in [FEATURES.md](FEATURES.md), die Bots in
 - ✅ **Langes Drücken erklärt jeden Knopf** – ohne ihn auszulösen.
 - ✅ **Barrierefreiheit** – Screenreader, Schriftgröße bis „Sehr groß“, geprüfte Kontraste, Tastaturbedienung.
 - ✅ **„Neue Version“** – nur bei echten Änderungen der App.
-- 🕒 **„Fehler melden“** – Beschreibung, Screenshot, Gerät und App-Stand gehen direkt an die Admins.
-- 🕒 **„Was ist neu“** – kurze Übersicht nach jedem Update.
-- 🕒 **Erste Schritte** – Einführung für neue Mitglieder, mit Schritt-für-Schritt-Hilfe für Push auf dem iPhone.
+- ✅ **„Fehler melden“** – Beschreibung, Screenshot, Gerät und App-Stand gehen direkt an die Admins.
+- ✅ **„Was ist neu“** – kurze Übersicht nach jedem Update, Band über der Chatliste.
+- 🕒 **Vollständiges Änderungsprotokoll** – alle Updates mit Datum, aufklappbar unter „Was ist neu“.
+- ✅ **Erste Schritte** – Einführung für neue Mitglieder, mit Schritt-für-Schritt-Hilfe für Push auf dem iPhone.
 - 🕒 **Englische Oberfläche.**
