@@ -16,6 +16,7 @@ import { ZweiterFaktorAdmin } from './ZweiterFaktorAdmin.js';
 import { InstanzMarkeCard } from '../instanzen/InstanzMarkeCard.js';
 import { InstanzenVerwaltung } from '../instanzen/InstanzenVerwaltung.js';
 import { SpieleFreigabeCard } from '../games/SpieleFreigabeCard.js';
+import { TresorVerwaltungCard } from '../files/TresorVerwaltungCard.js';
 import { errorMessage } from './helpers.js';
 
 /**
@@ -268,6 +269,7 @@ export function AdminScreen() {
       {global === true && <InstanzenVerwaltung />}
       {global !== undefined && <InstanzMarkeCard />}
       <SpieleFreigabeCard />
+      <TresorVerwaltungCard />
 
       {sicherheit && (
         <section className="card stack" aria-labelledby="adm-storage-title">

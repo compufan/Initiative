@@ -1,0 +1,104 @@
+import { useState } from 'react';
+import { Sheet } from '../../components/Sheet.js';
+import { toast } from '../../state/ui.js';
+import { CameraSheet } from '../media/CameraSheet.js';
+import { supportsCapture, supportsRecorder } from '../media/helpers.js';
+import { NotizSheet } from './NotizSheet.js';
+import { inSammlungAblegen } from './sammlungAblegen.js';
+
+type Was = 'menue' | 'notiz' | 'sprachnotiz' | 'foto' | 'video' | null;
+
+/**
+ * „＋ Neu“ in einer Sammlung (und im Tresor): Notiz, Sprachnotiz, Foto oder
+ * Video gleich hier aufnehmen – dieselbe Kamera wie im Chat, nur dass das
+ * Ergebnis in der Sammlung landet statt in einer Nachricht.
+ */
+export function NeuInSammlung({
+  collectionId,
+  verschluesselt,
+  als = 'icon',
+}: {
+  collectionId: string;
+  verschluesselt?: boolean;
+  als?: 'icon' | 'knopf';
+}) {
+  const [was, setWas] = useState<Was>(null);
+  const kamera = supportsCapture();
+
+  return (
+    <>
+      <button
+        type="button"
+        className={als === 'icon' ? 'icon-btn' : 'btn'}
+        aria-label="Neu: Notiz, Sprachnotiz oder Aufnahme"
+        data-tipp="Notiz, Sprachnotiz, Foto oder Video hier anlegen"
+        onClick={() => setWas('menue')}
+      >
+        {als === 'icon' ? '📝' : '📝 Notiz oder Aufnahme'}
+      </button>
+      <Sheet open={was === 'menue'} onClose={() => setWas(null)} title="Neu in dieser Sammlung">
+        <div className="stack">
+          <button type="button" className="list-row" onClick={() => setWas('notiz')}>
+            <span aria-hidden="true">📝</span> Notiz
+          </button>
+          {supportsRecorder() && (
+            <button type="button" className="list-row" onClick={() => setWas('sprachnotiz')}>
+              <span aria-hidden="true">🎙️</span> Sprachnotiz
+            </button>
+          )}
+          {kamera && (
+            <button type="button" className="list-row" onClick={() => setWas('foto')}>
+              <span aria-hidden="true">📷</span> Foto aufnehmen
+            </button>
+          )}
+          {kamera && supportsRecorder() && (
+            <button type="button" className="list-row" onClick={() => setWas('video')}>
+              <span aria-hidden="true">🎥</span> Video aufnehmen
+            </button>
+          )}
+          <p className="fil-hint">
+            Eine Notiz kann auch beides sein: kurzer Text mit angehängter Sprachaufnahme.
+          </p>
+        </div>
+      </Sheet>
+      {(was === 'notiz' || was === 'sprachnotiz') && (
+        <NotizSheet
+          collectionId={collectionId}
+          mitTon={was === 'sprachnotiz'}
+          verschluesselt={verschluesselt}
+          onClose={() => setWas(null)}
+        />
+      )}
+      {(was === 'foto' || was === 'video') && (
+        <CameraSheet
+          conversationId=""
+          modus={was === 'video' ? 'video' : 'photo'}
+          onClose={() => setWas(null)}
+          ablegen={async (anhang, beschriftung) => {
+            try {
+              await inSammlungAblegen(
+                collectionId,
+                {
+                  kind: anhang.kind === 'video' ? 'video' : 'image',
+                  mime: anhang.mime,
+                  fileName: anhang.fileName,
+                  blob: anhang.blob,
+                  width: anhang.width,
+                  height: anhang.height,
+                  durationMs: anhang.durationMs,
+                  previewDataUrl: anhang.previewDataUrl,
+                },
+                { titel: beschriftung },
+              );
+              toast('Abgelegt.', 'success');
+              return true;
+            } catch (fehler) {
+              toast(fehler instanceof Error ? fehler.message : 'Ablegen fehlgeschlagen', 'error');
+              return false;
+            }
+          }}
+        />
+      )}
+    </>
+  );
+}

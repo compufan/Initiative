@@ -61,12 +61,15 @@ export interface CollectionDto {
   updatedAt: string;
 }
 
-export type CollectionArt = 'normal' | 'chat' | 'eigene' | 'bearbeitet';
+export type CollectionArt = 'normal' | 'chat' | 'eigene' | 'bearbeitet' | 'tresor';
 
-/** Eine Sammlung, die von selbst entsteht (Chat-Sammlung, „Meine Uploads“, „Bearbeitete Dateien“)? */
+/** Eine Sammlung, die von selbst entsteht (Chat-Sammlung, „Meine Uploads“, „Bearbeitete Dateien“, Tresor)? */
 export function istFesteSammlung(collection: Pick<CollectionDto, 'art'>): boolean {
   return (
-    collection.art === 'chat' || collection.art === 'eigene' || collection.art === 'bearbeitet'
+    collection.art === 'chat' ||
+    collection.art === 'eigene' ||
+    collection.art === 'bearbeitet' ||
+    collection.art === 'tresor'
   );
 }
 

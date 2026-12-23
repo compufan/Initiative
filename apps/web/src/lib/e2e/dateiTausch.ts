@@ -51,6 +51,7 @@ import {
 } from './krypto.js';
 import { fuerAblage, schluesselFuer } from './sammlungen.js';
 import { geheimAblegen, geheimLesen } from './schluesselbund.js';
+import { abonnieren, istTresor, tresorInhalt, tresorInhaltMerken } from './tresorSpeicher.js';
 
 /** Was ein Gerät zeigt, solange ihm der Schlüssel einer Datei fehlt. */
 export const SCHLUESSEL_FEHLT_TEXT = '🔐 Schlüssel wird noch übertragen';
@@ -98,6 +99,11 @@ async function direktPaeckchen(
   return liste;
 }
 
+/** Name, Titel und Text einer Notiz – für den blinden Index. */
+function suchtext(inhalt: DateiInhalt): string {
+  return [inhalt.name, inhalt.titel, inhalt.notiz].filter(Boolean).join(' ');
+}
+
 async function sammlungsPaeckchen(
   wurzelId: string,
   sammlungen: { collectionId: string }[],
@@ -107,6 +113,8 @@ async function sammlungsPaeckchen(
   for (const s of sammlungen) {
     const bereit = await fuerAblage(s.collectionId);
     if (!bereit) continue;
+    // Der Tresor wird nie durchsucht: keine blinden Token (Migration 0116).
+    const tresor = istTresor(s.collectionId);
     liste.push({
       collectionId: s.collectionId,
       epoche: bereit.epoche,
@@ -115,9 +123,11 @@ async function sammlungsPaeckchen(
         inhalt,
         sammlungDateiAad(s.collectionId, bereit.epoche, wurzelId),
       ),
-      suchindex: inhalt.name
-        ? await blindTokens(bereit.schluessel.suche, suchToken(inhalt.name).slice(0, 300))
-        : [],
+      suchindex: tresor
+        ? []
+        : suchtext(inhalt)
+          ? await blindTokens(bereit.schluessel.suche, suchToken(suchtext(inhalt)).slice(0, 300))
+          : [],
     });
   }
   return liste;
@@ -128,6 +138,13 @@ async function merken(id: string, inhalt: DateiInhalt): Promise<E2eDatei> {
   const datei: E2eDatei = { id, ...inhalt };
   await geheimAblegen(`datei:${id}`, unb64(inhalt.k)).catch(() => undefined);
   await geheimAblegen(`dateimeta:${id}`, enc.encode(JSON.stringify(datei))).catch(() => undefined);
+  return datei;
+}
+
+/** Eine Tresordatei: Schlüssel nur im Speicher, nie in der Ablage. */
+function imSpeicher(id: string, inhalt: DateiInhalt): E2eDatei {
+  const datei = { id, ...inhalt };
+  tresorInhaltMerken(id, datei);
   return datei;
 }
 
@@ -168,6 +185,8 @@ async function oeffnen(s: DateiSchluesselDto): Promise<DateiInhalt | null> {
 }
 
 const vergeblich = new Map<string, number>();
+// Sperren und Öffnen des Tresors ändern, was sich öffnen lässt.
+abonnieren(() => vergeblich.clear());
 
 /**
  * Die Schlüssel verschlüsselter Dateien vom Server holen und öffnen – für
@@ -178,13 +197,21 @@ const vergeblich = new Map<string, number>();
 export async function schluesselHolen(ids: string[]): Promise<Map<string, E2eDatei>> {
   const raus = new Map<string, E2eDatei>();
   const jetzt = Date.now();
-  const offen = [...new Set(ids)].filter((id) => (vergeblich.get(id) ?? 0) < jetzt);
+  // Tresordateien, die dieses Gerät gerade abgelegt oder geöffnet hat.
+  const alle = [...new Set(ids)];
+  for (const id of alle) {
+    const da = tresorInhalt<E2eDatei>(id);
+    if (da) raus.set(id, da);
+  }
+  const offen = alle.filter((id) => !raus.has(id) && (vergeblich.get(id) ?? 0) < jetzt);
   for (let i = 0; i < offen.length; i += 100) {
     const teil = offen.slice(i, i + 100);
     const liste = await e2eApi.dateiSchluessel(teil).catch(() => [] as DateiSchluesselDto[]);
     for (const s of liste) {
       const inhalt = await oeffnen(s).catch(() => null);
-      if (inhalt) raus.set(s.attachmentId, await merken(s.attachmentId, inhalt));
+      if (inhalt && s.sammlungen.some((p) => istTresor(p.collectionId))) {
+        raus.set(s.attachmentId, imSpeicher(s.attachmentId, inhalt));
+      } else if (inhalt) raus.set(s.attachmentId, await merken(s.attachmentId, inhalt));
     }
     for (const id of teil) if (!raus.has(id)) vergeblich.set(id, jetzt + 30_000);
   }
@@ -268,11 +295,17 @@ export async function inSammlungHochladen(
     width?: number;
     height?: number;
     durationMs?: number;
+    waveform?: number[];
     previewDataUrl?: string;
+    /** Notiz: Titel und Text – nur im verschlüsselten Päckchen. */
+    titel?: string | null;
+    notiz?: string | null;
   },
   titel: string | null,
   /** Eine bearbeitete Fassung: woher sie stammt (Migration 0113). */
   bearbeitung?: Bearbeitungsherkunft,
+  /** Neue Fassung für diesen Eintrag (Notiz bearbeiten) statt eines neuen. */
+  ersetzt?: string,
 ): Promise<AttachmentDto | null> {
   const bereit = await fuerAblage(collectionId);
   if (!bereit) return null;
@@ -289,8 +322,10 @@ export async function inSammlungHochladen(
     width: datei.width ?? null,
     height: datei.height ?? null,
     durationMs: datei.durationMs ?? null,
-    waveform: null,
+    waveform: datei.waveform ?? null,
     previewDataUrl: datei.previewDataUrl ?? null,
+    ...(datei.titel ? { titel: datei.titel } : {}),
+    ...(datei.notiz ? { notiz: datei.notiz } : {}),
   };
   const hoch = await uploadBlob(
     {
@@ -302,16 +337,25 @@ export async function inSammlungHochladen(
     { bearbeitung },
   );
   const { api } = await import('../api.js');
+  const tresor = istTresor(collectionId);
+  // Vor dem Ablegen merken: Die Liste lädt neu, bevor das Päckchen da ist.
+  if (tresor) imSpeicher(hoch.id, inhalt);
   // Erst ablegen, dann anmelden: Das Päckchen gilt der Sammlung, in der sie liegt.
   // Titel bleibt leer – er läge sonst im Klartext beim Server.
   void titel;
-  await api.collections.addItem(collectionId, { attachmentId: hoch.id });
-  const eigenes = await e2eApi.schluessel([ich]);
+  if (ersetzt) {
+    await api.collections.itemErsetzen(collectionId, ersetzt, { attachmentId: hoch.id });
+  } else {
+    await api.collections.addItem(collectionId, { attachmentId: hoch.id });
+  }
+  // Der Tresor: kein Kontopäckchen (es ginge am Schloss vorbei), nur das
+  // Päckchen der Sammlung, und der Schlüssel bleibt im Speicher.
+  const eigenes = tresor ? [] : await e2eApi.schluessel([ich]);
   await e2eApi.dateiAnmelden(hoch.id, {
-    schluessel: await direktPaeckchen(hoch.id, eigenes, inhalt),
+    schluessel: tresor ? [] : await direktPaeckchen(hoch.id, eigenes, inhalt),
     sammlungen: await sammlungsPaeckchen(hoch.id, [{ collectionId }], inhalt),
   });
-  await merken(hoch.id, inhalt);
+  if (!tresor) await merken(hoch.id, inhalt);
   return hoch;
 }
 

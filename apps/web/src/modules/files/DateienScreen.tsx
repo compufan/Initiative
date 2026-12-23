@@ -5,7 +5,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
   ATTACHMENT_KINDS,
   allowsLevel,
@@ -41,6 +41,9 @@ import { pfadZu, useFiles } from './state.js';
 import { WeiterLaden } from './WeiterLaden.js';
 import { DateiSuche } from './DateiSuche.js';
 import { DokumenteListe } from '../dokumente/DokumenteListe.js';
+import { NeuInSammlung } from './NeuInSammlung.js';
+import { NotizSheet } from './NotizSheet.js';
+import { dauerText, istNotiz, istTextnotiz, notizenErlaubt, notizInfo } from './notiz.js';
 
 const ART_TEXT: Record<AttachmentKind, string> = {
   image: 'Bilder',
@@ -94,6 +97,24 @@ export function DateienScreen() {
    * faellt.
    */
   const [betrachterId, setBetrachterId] = useState<string | null>(null);
+  /** Eine Notiz (Text, ggf. mit Ton) – sie öffnet im Notizblatt statt im Betrachter. */
+  const [notizItem, setNotizItem] = useState<CollectionItemDto | null>(null);
+  /** Ist diese Sammlung Ende-zu-Ende-verschlüsselt? (Für den Hinweis beim Anlegen.) */
+  const [e2eAn, setE2eAn] = useState(false);
+  useEffect(() => {
+    setE2eAn(false);
+    if (!collectionId) return undefined;
+    let aktiv = true;
+    void import('../../lib/e2e/sammlungen.js')
+      .then((m) => m.standLaden(collectionId))
+      .then((stand) => {
+        if (aktiv) setE2eAn(stand.an);
+      })
+      .catch(() => undefined);
+    return () => {
+      aktiv = false;
+    };
+  }, [collectionId]);
   /**
    * Die Mehrfachauswahl – als Kennungen der EINTRÄGE, nicht der Anhänge.
    *
@@ -145,7 +166,7 @@ export function DateienScreen() {
         label: 'Art',
         reihenfolge: ['eigene', 'angelegt', 'geteilt', 'chat'],
         werte: (c) => [
-          c.art === 'eigene' || c.art === 'bearbeitet'
+          c.art === 'eigene' || c.art === 'bearbeitet' || c.art === 'tresor'
             ? { id: 'eigene', label: 'Meine Uploads' }
             : c.art === 'chat'
               ? { id: 'chat', label: 'Chats' }
@@ -183,7 +204,9 @@ export function DateienScreen() {
   const oben = collectionId
     ? { eigene: [], normale: ordner, chats: [] }
     : {
-        eigene: obenSichtbar.filter((c) => c.art === 'eigene' || c.art === 'bearbeitet'),
+        eigene: obenSichtbar.filter(
+          (c) => c.art === 'eigene' || c.art === 'bearbeitet' || c.art === 'tresor',
+        ),
         normale: obenSichtbar.filter((c) => !istFesteSammlung(c)),
         chats: obenSichtbar.filter((c) => c.art === 'chat'),
       };
@@ -376,6 +399,8 @@ export function DateienScreen() {
   }
 
   const laedtNoch = status === 'loading' && collections.length === 0;
+  // Der Tresor hat seine eigene Ansicht (Schloss, Entschlüsseln im Speicher).
+  if (aktuell?.art === 'tresor') return <Navigate to="/tresor" replace />;
 
   return (
     <Screen
@@ -403,6 +428,9 @@ export function DateienScreen() {
               >
                 ⬆️
               </button>
+            )}
+            {collectionId && notizenErlaubt(aktuell) && (
+              <NeuInSammlung collectionId={collectionId} verschluesselt={e2eAn} />
             )}
             {!fest && (
               <button
@@ -671,7 +699,13 @@ export function DateienScreen() {
                   ausgewaehlt={auswahl.includes(item.id)}
                   auswahlAktiv={auswahlAktiv}
                   onWaehlen={() => auswahlUmschalten(item.id)}
-                  onOpen={() => setBetrachterId(item.id)}
+                  onOpen={() =>
+                    notizenErlaubt(aktuell) &&
+                    istNotiz(item) &&
+                    (istTextnotiz(item.attachment) || notizInfo(item).text)
+                      ? setNotizItem(item)
+                      : setBetrachterId(item.id)
+                  }
                   chatId={istChat ? (aktuell?.conversationId ?? undefined) : undefined}
                 />
               ))}
@@ -690,6 +724,14 @@ export function DateienScreen() {
         </div>
       )}
 
+      {collectionId && notizItem && (
+        <NotizSheet
+          collectionId={collectionId}
+          eintrag={notizItem}
+          verschluesselt={e2eAn}
+          onClose={() => setNotizItem(null)}
+        />
+      )}
       {collectionId && (
         <UploadToCollectionSheet
           open={hochladen}
@@ -814,10 +856,16 @@ function OrdnerZeile({ eintrag }: { eintrag: CollectionDto }) {
         ? '⬆️'
         : eintrag.art === 'bearbeitet'
           ? '✎'
-          : '📁';
+          : eintrag.art === 'tresor'
+            ? '🔐'
+            : '📁';
   return (
     <li>
-      <button type="button" className="list-row" onClick={() => navigate(`/dateien/${eintrag.id}`)}>
+      <button
+        type="button"
+        className="list-row"
+        onClick={() => navigate(eintrag.art === 'tresor' ? '/tresor' : `/dateien/${eintrag.id}`)}
+      >
         <span aria-hidden="true">{symbol}</span>
         <span className="truncate">{eintrag.name}</span>
         <span className="fil-meta">
@@ -867,7 +915,7 @@ function Kachelbild({ attachment }: { attachment: AttachmentDto }) {
   if (!attachment.previewDataUrl && !bildhaft) {
     return (
       <span className="fil-thumb fil-thumb-icon" aria-hidden="true">
-        {SYMBOLE[attachment.kind] ?? '📄'}
+        {istTextnotiz(attachment) ? '📝' : (SYMBOLE[attachment.kind] ?? '📄')}
       </span>
     );
   }
@@ -926,7 +974,12 @@ function DateiKachel({
   const [busy, setBusy] = useState(false);
   const [frage, setFrage] = useState(false);
   const darfAendern = allowsLevel(item.myLevel, 'edit');
-  const name = item.title ?? item.attachment.fileName ?? 'Datei';
+  const notiz = istNotiz(item) ? notizInfo(item) : null;
+  const name =
+    (notiz && (istTextnotiz(item.attachment) || notiz.text) ? notiz.titel : null) ??
+    item.title ??
+    item.attachment.fileName ??
+    'Datei';
   const meineId = useMyId();
   const fehlt = item.attachment.freigabeFehlt === true;
   // Ein Eintrag, den jemand anderes abgelegt hat, gilt nur für die, die das
@@ -1042,7 +1095,9 @@ function DateiKachel({
           </span>
         )}
         <span className="fil-meta">
-          {formatBytes(item.attachment.size)}
+          {notiz?.dauerMs != null
+            ? `▶ ${dauerText(notiz.dauerMs)}`
+            : formatBytes(item.attachment.size)}
           {/*
             Ein ausgelagertes Foto lädt beim ersten Mal länger. Das hier ist
             der Unterschied zwischen „langsam" und „langsam, weil es dort

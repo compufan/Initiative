@@ -229,7 +229,10 @@ pub async fn sammlungs_paeckchen_ablegen(
     }
     let hat: bool = sqlx::query_scalar(
         "select exists (select 1 from e2e_sammlung_schluessel
-                         where collection_id = $1 and epoche = $2 and user_id = $3)",
+                         where collection_id = $1 and epoche = $2 and user_id = $3)
+             -- Tresor mit Schloss (0116): Der Schlüssel liegt nur in Hüllen.
+             or exists (select 1 from tresor_sammlungen
+                         where collection_id = $1 and user_id = $3 and $2 = 1)",
     )
     .bind(p.collection_id)
     .bind(p.epoche)

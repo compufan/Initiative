@@ -27,6 +27,7 @@ import {
 } from './krypto.js';
 import { geheimAblegen, geheimLesen } from './schluesselbund.js';
 import { KeineSchluessel } from './chats.js';
+import { istTresor, tresorSchluessel } from './tresorSpeicher.js';
 
 const staende = new Map<string, SammlungE2eDto>();
 const schluessel = new Map<string, Promise<Epochenschluessel | null>>();
@@ -97,6 +98,8 @@ export function schluesselAusPaeckchen(
   },
   meineId: string,
 ): Promise<Epochenschluessel | null> {
+  // Der Tresor: nur aus dem Speicher, nie aus der Ablage (tresorSpeicher.ts).
+  if (istTresor(p.collectionId)) return Promise.resolve(tresorSchluessel());
   const k = `${p.collectionId}:${p.epoche}`;
   let s = schluessel.get(k);
   if (!s) {
@@ -114,6 +117,7 @@ export async function schluesselFuer(
   id: string,
   epoche: number,
 ): Promise<Epochenschluessel | null> {
+  if (istTresor(id)) return tresorSchluessel();
   const k = `${id}:${epoche}`;
   const da = schluessel.get(k);
   if (da) {
@@ -194,6 +198,12 @@ export async function ausschalten(id: string): Promise<SammlungE2eDto> {
 export async function fuerAblage(
   id: string,
 ): Promise<{ epoche: number; schluessel: Epochenschluessel } | null> {
+  if (istTresor(id)) {
+    // Eine Epoche, ein Kreis (die Besitzerin) – nie eine neue anlegen.
+    const s = tresorSchluessel();
+    if (!s) throw new Error('Der Tresor ist gesperrt – entsperre ihn zuerst.');
+    return { epoche: 1, schluessel: s };
+  }
   let stand = await standLaden(id);
   if (!stand.an) return null;
   for (let versuch = 0; versuch < 4; versuch += 1) {
@@ -218,7 +228,7 @@ export async function fuerAblage(
 
 /** Päckchen für Leute mit neuem Zugriff nachreichen. */
 async function nachreichen(id: string, stand: SammlungE2eDto): Promise<void> {
-  if (stand.fehlend.length === 0) return;
+  if (stand.fehlend.length === 0 || istTresor(id)) return;
   const konto = await kontoschluessel();
   if (!konto) return;
   const liste = [];

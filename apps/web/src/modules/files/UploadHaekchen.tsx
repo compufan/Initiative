@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { istTresor } from '../../lib/e2e/tresorSpeicher.js';
 import { useChatE2e } from '../messenger/VerschluesselungInfo.js';
 import { sucheAus } from './dateiSuche.js';
 
@@ -57,6 +58,19 @@ export function useUploadHaekchen(ziel: {
     };
   }, [ziel.collectionId]);
 
+  // Tresor (0116): immer verschlüsselt, nie durchsuchbar – nichts zu wählen.
+  if (ziel.collectionId && istTresor(ziel.collectionId)) {
+    return {
+      // Die Suche lässt den Tresor ohnehin aus (Server) – kein eigener Schalter nötig.
+      wahl: { verschluesseln: true, kontextAus: false, sucheAus: false },
+      gesperrt: true,
+      steuerung: (
+        <p className="fil-meta">
+          🔐 Im Tresor: immer verschlüsselt, in keiner Suche, nicht teilbar.
+        </p>
+      ),
+    };
+  }
   const erzwungen = chatE2e || sammlungE2e;
   // Im Chat folgt die Verschlüsselung dem Chat (einzelne Dateien danach im Menü).
   const gesperrt = erzwungen || !ziel.collectionId;

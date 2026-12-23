@@ -1164,6 +1164,12 @@ export const api = {
     updateItem: (id: string, itemId: string, body: UpdateCollectionItemInput) =>
       patch<void>(`/collections/${id}/items/${itemId}`, body),
     removeItem: (id: string, itemId: string) => del<void>(`/collections/${id}/items/${itemId}`),
+    /** Neue Fassung einer eigenen Notiz: der Eintrag zeigt danach auf `attachmentId`. */
+    itemErsetzen: (
+      id: string,
+      itemId: string,
+      body: { attachmentId: string; title?: string | null; note?: string | null },
+    ) => post<void>(`/collections/${id}/items/${itemId}/ersetzen`, body),
     /** „Für alle in dieser Sammlung freigeben“ – nur der Besitzer des Bildes. */
     freigeben: (id: string, itemId: string) =>
       post<{ ok: boolean }>(`/collections/${id}/items/${itemId}/freigeben`, {}),

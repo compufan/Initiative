@@ -46,7 +46,11 @@ export function AusSammlungSheet({
   }, [sammlung, loadItems]);
 
   const sortiert = useMemo(
-    () => [...collections].sort((a, b) => a.name.localeCompare(b.name, 'de')),
+    // Aus dem Tresor geht nichts in einen Chat (Migration 0116).
+    () =>
+      collections
+        .filter((c) => c.art !== 'tresor')
+        .sort((a, b) => a.name.localeCompare(b.name, 'de')),
     [collections],
   );
   const medien: CollectionItemDto[] = (sammlung ? (alleItems[sammlung] ?? []) : []).filter(

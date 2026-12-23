@@ -29,6 +29,7 @@ import {
 } from './krypto.js';
 import { e2eAnzeigbar } from './pushOeffnen.js';
 import { geheimAblegen, geheimLesen } from './schluesselbund.js';
+import { beimSperrenAufraeumen, istImTresor, tresorDateien } from './tresorSpeicher.js';
 
 /** Was im Geheimtext je Datei steht. */
 export interface E2eDatei {
@@ -44,6 +45,9 @@ export interface E2eDatei {
   durationMs?: number | null;
   waveform?: number[] | null;
   previewDataUrl?: string | null;
+  /** Notizen (Migration 0116): Titel und Text – nur hier, nie beim Server. */
+  titel?: string | null;
+  notiz?: string | null;
 }
 
 type MitE2e = OutboxAttachment & { e2e?: Omit<E2eDatei, 'id'> };
@@ -171,6 +175,17 @@ function blobAdresse(datei: E2eDatei, klar: Blob): string {
   return url;
 }
 
+/** Tresor gesperrt: seine Blob-Adressen freigeben – der Rest bleibt. */
+beimSperrenAufraeumen(() => {
+  const ids = tresorDateien();
+  for (const [k, url] of blobAdressen) {
+    if (ids.has(k.split('|')[0])) {
+      URL.revokeObjectURL(url);
+      blobAdressen.delete(k);
+    }
+  }
+});
+
 /** Abmelden: alle Blob-Adressen freigeben. */
 export function blobAdressenFreigeben(): void {
   for (const url of blobAdressen.values()) URL.revokeObjectURL(url);
@@ -185,11 +200,15 @@ export async function anhangOeffnen(anhang: AttachmentDto, datei: E2eDatei): Pro
   const quelle = anhang.url.startsWith('/e2e-medien/')
     ? (new URLSearchParams(anhang.url.split('?')[1]).get('q') ?? anhang.url)
     : anhang.url;
-  await geheimAblegen(`datei:${datei.id}`, unb64(datei.k)).catch(() => undefined);
-  await geheimAblegen(
-    `dateimeta:${datei.id}`,
-    new TextEncoder().encode(JSON.stringify(datei)),
-  ).catch(() => undefined);
+  // Tresordateien: nie in die Ablage, nie zum Service Worker (tresorSpeicher.ts).
+  const tresor = istImTresor(datei.id);
+  if (!tresor) {
+    await geheimAblegen(`datei:${datei.id}`, unb64(datei.k)).catch(() => undefined);
+    await geheimAblegen(
+      `dateimeta:${datei.id}`,
+      new TextEncoder().encode(JSON.stringify(datei)),
+    ).catch(() => undefined);
+  }
   anhang.kind = datei.kind;
   anhang.mime = datei.mime;
   anhang.fileName = datei.name;
@@ -200,13 +219,18 @@ export async function anhangOeffnen(anhang: AttachmentDto, datei: E2eDatei): Pro
   anhang.waveform = datei.waveform ?? null;
   anhang.previewDataUrl = datei.previewDataUrl ?? null;
   (anhang as AttachmentDto & { e2eVerschluesselt?: boolean }).e2eVerschluesselt = true;
+  if (datei.titel || datei.notiz) {
+    const mit = anhang as AttachmentDto & { e2eTitel?: string | null; e2eNotiz?: string | null };
+    mit.e2eTitel = datei.titel ?? null;
+    mit.e2eNotiz = datei.notiz ?? null;
+  }
   // Ohne Service Worker – oder die API liegt auf einem anderen Ursprung (dort
   // greift er nicht, siehe sw.ts `isMediaRequest`): auf der Seite entschlüsseln.
   const fremd =
     typeof location !== 'undefined' && new URL(quelle, location.origin).origin !== location.origin;
   const ohneSw =
     fremd || (typeof navigator !== 'undefined' && !navigator.serviceWorker?.controller);
-  if (ohneSw && datei.kind === 'image' && datei.size < 20 * 1024 * 1024) {
+  if ((ohneSw || tresor) && (tresor || (datei.kind === 'image' && datei.size < 20 * 1024 * 1024))) {
     const schon = blobAdressen.get(`${datei.id}|${datei.k}`);
     if (schon) {
       anhang.url = schon;

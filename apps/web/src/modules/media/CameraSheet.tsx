@@ -4,6 +4,7 @@ import { BildBearbeiten } from '../bild/BildBearbeiten.js';
 import { rezeptSenden } from './RezeptBubble.js';
 import { flaeche2d } from '../bild/farbraum.js';
 import type { ComposerActionProps } from '../types.js';
+import type { OutboxAttachment } from '../../lib/db.js';
 import { prepareImage, videoPreview } from '../../lib/upload.js';
 import { toast, useHideNav } from '../../state/ui.js';
 import { useDialogAnmeldung } from '../../lib/dialogAnmeldung.js';
@@ -57,7 +58,20 @@ const MAX_VIDEO_MS = 3 * 60 * 1000;
  * recording. Every exit path stops the tracks – otherwise the camera LED of the
  * phone stays on after the sheet is gone.
  */
-export function CameraSheet({ conversationId, onClose }: ComposerActionProps) {
+export function CameraSheet({
+  conversationId,
+  onClose,
+  ablegen,
+  modus,
+}: ComposerActionProps & {
+  /** Gleich im Foto- oder Videomodus öffnen. */
+  modus?: 'photo' | 'video';
+  /**
+   * Statt in den Chat zu schicken: selbst ablegen (Aufnahme direkt in eine
+   * Sammlung oder den Tresor). `true`, wenn es geklappt hat.
+   */
+  ablegen?: (anhang: OutboxAttachment, beschriftung: string | null) => Promise<boolean>;
+}) {
   useHideNav(true);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -68,7 +82,7 @@ export function CameraSheet({ conversationId, onClose }: ComposerActionProps) {
   const aliveRef = useRef(true);
 
   const [facing, setFacing] = useState<Facing>('environment');
-  const [mode, setMode] = useState<Mode>('photo');
+  const [mode, setMode] = useState<Mode>(modus ?? 'photo');
   const [ready, setReady] = useState(false);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [multipleCameras, setMultipleCameras] = useState(false);
@@ -346,7 +360,9 @@ export function CameraSheet({ conversationId, onClose }: ComposerActionProps) {
       durationMs: draft.kind === 'video' ? draft.durationMs : undefined,
       previewDataUrl: draft.previewDataUrl,
     });
-    const ok = await sendMedia(conversationId, draft.kind, caption, [attachment]);
+    const ok = ablegen
+      ? await ablegen(attachment, caption.trim() || null)
+      : await sendMedia(conversationId, draft.kind, caption, [attachment]);
     if (!aliveRef.current) return;
     setSending(false);
     if (ok) onClose();
@@ -561,8 +577,8 @@ export function CameraSheet({ conversationId, onClose }: ComposerActionProps) {
               className="input"
               value={caption}
               onChange={(event) => setCaption(event.target.value)}
-              placeholder="Bildunterschrift (optional)"
-              aria-label="Bildunterschrift"
+              placeholder={ablegen ? 'Titel (optional)' : 'Bildunterschrift (optional)'}
+              aria-label={ablegen ? 'Titel' : 'Bildunterschrift'}
             />
             <div className="row row-between">
               <button
@@ -581,21 +597,25 @@ export function CameraSheet({ conversationId, onClose }: ComposerActionProps) {
                   label="Bearbeiten"
                   tipp="Zuschneiden, geraderichten, Licht und Farbe – bevor du sendest"
                   onFertig={uebernehmen}
-                  alsRezept={async (original, rezept, rezeptName) => {
-                    setSending(true);
-                    const ok = await rezeptSenden(
-                      conversationId,
-                      original,
-                      rezept,
-                      rezeptName,
-                      draft,
-                      caption,
-                    );
-                    if (!aliveRef.current) return ok;
-                    setSending(false);
-                    if (ok) onClose();
-                    return ok;
-                  }}
+                  alsRezept={
+                    ablegen
+                      ? undefined
+                      : async (original, rezept, rezeptName) => {
+                          setSending(true);
+                          const ok = await rezeptSenden(
+                            conversationId,
+                            original,
+                            rezept,
+                            rezeptName,
+                            draft,
+                            caption,
+                          );
+                          if (!aliveRef.current) return ok;
+                          setSending(false);
+                          if (ok) onClose();
+                          return ok;
+                        }
+                  }
                 />
               )}
               <button
@@ -603,9 +623,15 @@ export function CameraSheet({ conversationId, onClose }: ComposerActionProps) {
                 className="btn btn-primary"
                 onClick={() => void send()}
                 disabled={sending}
-                data-tipp="An diesen Chat schicken"
+                data-tipp={ablegen ? 'In die Sammlung legen' : 'An diesen Chat schicken'}
               >
-                {sending ? 'Wird gesendet …' : 'Senden'}
+                {sending
+                  ? ablegen
+                    ? 'Wird abgelegt …'
+                    : 'Wird gesendet …'
+                  : ablegen
+                    ? 'Ablegen'
+                    : 'Senden'}
               </button>
             </div>
           </>
