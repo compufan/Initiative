@@ -79,6 +79,7 @@ Gelesen in `apps/api/src/config.rs`. Was hier nicht steht, wird nicht gelesen.
 | `REGISTRATION_MODE`      | `open`             | `open` \| `invite` \| `closed`.                                                                                                                              |
 | `INVITE_CODES`           | leer               | Kommaliste fest verdrahteter Codes, wirkt bei `REGISTRATION_MODE=invite`. Zusätzlich zu den Codes, die Admins in der App anlegen – gedacht als Notnagel.     |
 | `ADMIN_PASSWORD`         | leer               | Schaltet den Admin-Modus frei (mind. 8 Zeichen). Ohne gesetztes Passwort ist die Verwaltung komplett aus. Gehört als Secret gesetzt, **nie** ins Repository. |
+| `INSTANZEN`              | aus                | `an`: mehrere vollständig getrennte Instanzen auf diesem Server (siehe [Instanzen](#instanzen)). Aus: alles wie bisher.                                      |
 
 ### Anmelden ohne Passwort (Face ID / Fingerabdruck)
 
@@ -1542,6 +1543,85 @@ nächste echte `backup`-Meldung also frühestens 6 h später (zurücksetzen:
 `docker compose exec postgres psql -U initiative -c "select status, vorlage, versuche, fehler, created_at from mail_ausgang order by created_at desc limit 20"`.
 `fehlgeschlagen` mit `http_401` heisst: Schlüssel falsch; `http_400`: Absender
 oder Adresse ungültig.
+
+## Instanzen
+
+Mehrere vollständig getrennte Gemeinschaften auf einem Server: Jede Instanz hat
+eigene Chats, Sammlungen, Mitglieder, Einladungscodes, Marke (Name, Logo,
+Farbe, Hintergrund), App-Symbol, Push-Nachrichten und E-Mail-Absender. Wer in
+mehreren Mitglied ist, wechselt unter **Profil → Einstellungen → Instanzen**;
+aus der einen sieht man nichts von der anderen. Anmeldung, Passwort, Passkeys,
+zweiter Faktor und Sitzungen gelten für alle Instanzen gemeinsam, das Profil
+(Name, Bild, Über mich) ist je Instanz eigen.
+
+**Ohne Schalter (Vorgabe) ändert sich nichts** – dieselben Adressen, Daten,
+Token, Push und Mails. Die Migration `0109_instanzen.sql` legt nur ein kleines
+Verzeichnis (Schema `konten`) an und läuft mit jedem Deploy unbeaufsichtigt in
+Sekunden, auch wenn der Schalter aus bleibt. Die heutigen Daten sind die erste
+Instanz („haupt“) und bleiben, wo sie sind; jede weitere Instanz bekommt ein
+eigenes Schema in derselben Datenbank und den Speicherpräfix `i/<nr>/` – die
+nächtliche Sicherung (`pg_dump` der ganzen Datenbank, ganzer Speicher) erfasst
+sie ohne Zutun.
+
+**Einschalten** – jederzeit, auch Stunden nach dem Deploy, ohne Wartung:
+
+```bash
+cd /opt/initiative
+setze() { if sudo grep -q "^$1=" .env; then sudo sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" | sudo tee -a .env >/dev/null; fi; }
+setze INSTANZEN an
+docker compose up -d api
+curl -s "https://$(grep '^DOMAIN=' .env | cut -d= -f2)/api/v1/instanz"   # {"an":true,"id":1,"slug":"haupt",…}
+```
+
+Angemeldete bleiben angemeldet. Danach in der App mit dem Admin-Passwort unter
+**Profil → Verwaltung → Instanzen** eine neue Instanz anlegen (Name und
+Kennung, z. B. `verein`), dort umbenennen, abschalten und Instanz-Admins
+ernennen. Wer bisher Admin war, ist automatisch globaler Admin und Admin der
+ersten Instanz.
+
+| Darf                                                                                   | Globaler Admin (Admin-Passwort) | Instanz-Admin |
+| -------------------------------------------------------------------------------------- | :-----------------------------: | :-----------: |
+| Mitglieder, Einladungscodes, Marke, Moderation, Bots, Meldungen, Übersicht der Instanz |               ja                |   nur dort    |
+| Instanzen anlegen, umbenennen, abschalten, Instanz-Admins ernennen                     |               ja                |     nein      |
+| Notfall-Codes, Pflicht zum zweiten Faktor, Speicher- und Box-Prüfung, Serverzustand    |               ja                |     nein      |
+
+**Adresse und App-Symbol.** Alle Instanzen laufen unter derselben Adresse; die
+Instanz steht in der Adresse als `?instanz=<kennung>` (Links aus Mails und Push
+tragen sie mit). Eigenes Symbol: in die Instanz wechseln, dann „App
+installieren“ bzw. „Zum Startbildschirm“. Jede Instanz liefert ein eigenes
+Manifest mit eigener `id` und eigener Startadresse – auf **Android und am
+Rechner (Chrome, Edge)** sind das zwei getrennte Apps, die je ihre Instanz
+öffnen (im Browser-Test mit Chromium geprüft).
+
+**iPhone/iPad: einmal auf einem echten Gerät prüfen.** Safari nimmt für das
+Symbol die Adresse der Seite im Moment von „Zum Home-Bildschirm“ (die App hält
+`?instanz=` dafür in der Adresszeile). Prüfen: in Safari die zweite Instanz
+öffnen → Teilen → „Zum Home-Bildschirm“, ebenso die erste; beide Symbole
+schliessen und je einmal öffnen – jedes muss seinen Namen und seine Farbe
+zeigen. Die Symbole teilen sich auf dem iPhone die Anmeldung nicht immer mit
+Safari; einmal je Symbol anmelden ist normal.
+
+**Ausweg Subdomain** (nur falls das iPhone die Instanzen nicht trennt, oder
+wer eine eigene Adresse je Instanz möchte). Beim Domain-Anbieter einen A-/AAAA-
+Eintrag `verein.<DOMAIN>` auf diesen Server legen, dann:
+
+```bash
+cd /opt/initiative
+cp Caddyfile Caddyfile.vorher
+sudo sed -i 's|^{\$DOMAIN} {|{$DOMAIN}, verein.example.org {|' Caddyfile   # eigene Subdomain eintragen
+docker compose restart proxy
+```
+
+und in der App unter **Verwaltung → Instanzen → Bearbeiten → Eigene
+Subdomains** `verein.example.org` eintragen. Unter der Subdomain öffnet sich
+ohne Zusatz diese Instanz. Einschränkungen: Dort meldet man sich einmal eigens
+an (der Anmelde-Keks gilt je Adresse), Passkeys gelten nur unter der
+Hauptadresse (`WEBAUTHN_RP_ID`), Links in Mails zeigen weiter auf die
+Hauptadresse mit `?instanz=`.
+
+**Ausschalten:** `setze INSTANZEN aus` und `docker compose up -d api`. Die
+erste Instanz läuft wie vorher; die weiteren sind nicht mehr erreichbar, ihre
+Daten bleiben unangetastet und sind nach dem Wiedereinschalten wieder da.
 
 ## f) Nach dem Deploy
 
