@@ -1,5 +1,8 @@
 import { useMemo } from 'react';
 import { OccurrenceList } from './OccurrenceList.js';
+import { AboTerminListe } from '../kalenderAbos/AboTermine.js';
+import type { AboTerminDto } from '../kalenderAbos/kalenderAboApi.js';
+import { aboTerminSchluessel } from '../kalenderAbos/logik.js';
 import {
   addMonths,
   dayKey,
@@ -24,6 +27,8 @@ interface MonthViewProps {
   selectedDay: Date;
   onSelectDay: (day: Date) => void;
   byDay: Map<string, Occurrence[]>;
+  /** Abonnierte Kalender: eigene Ebene, als Ring statt Punkt. */
+  aboByDay?: Map<string, AboTerminDto[]>;
 }
 
 const MAX_DOTS = 3;
@@ -35,12 +40,14 @@ export function MonthView({
   selectedDay,
   onSelectDay,
   byDay,
+  aboByDay,
 }: MonthViewProps) {
   const days = useMemo(() => monthGridDays(month), [month]);
   const weekdays = useMemo(() => weekdayShortLabels(), []);
   const today = new Date();
   const selectedKey = dayKey(selectedDay);
   const selected = byDay.get(selectedKey) ?? [];
+  const selectedAbos = aboByDay?.get(selectedKey) ?? [];
 
   return (
     <section className="card cal-month" aria-label="Monatsansicht">
@@ -76,6 +83,8 @@ export function MonthView({
         {days.map((day) => {
           const key = dayKey(day);
           const events = byDay.get(key) ?? [];
+          const abos = aboByDay?.get(key) ?? [];
+          const aboPunkte = abos.slice(0, Math.max(0, MAX_DOTS - events.length));
           const outside = day.getMonth() !== month.getMonth();
           const isToday = isSameDay(day, today);
           const isSelected = key === selectedKey;
@@ -88,7 +97,7 @@ export function MonthView({
               // nicht, und der Name muss sie tragen (WCAG 2.5.3).
               aria-label={`${isToday ? 'Heute, ' : ''}${dayLabelFormat.format(day)}, ${
                 events.length === 1 ? '1 Termin' : `${events.length} Termine`
-              }`}
+              }${abos.length > 0 ? `, ${abos.length} aus abonnierten Kalendern` : ''}`}
               className={`cal-cell${outside ? ' is-outside' : ''}${isToday ? ' is-today' : ''}${
                 isSelected ? ' is-selected' : ''
               }`}
@@ -103,7 +112,14 @@ export function MonthView({
                     style={{ background: eventColor(occurrence.event) }}
                   />
                 ))}
-                {events.length > MAX_DOTS && <span className="cal-dot-more">+</span>}
+                {aboPunkte.map((t) => (
+                  <span
+                    key={aboTerminSchluessel(t)}
+                    className="cal-dot cal-dot-abo"
+                    style={{ color: t.farbe }}
+                  />
+                ))}
+                {events.length + abos.length > MAX_DOTS && <span className="cal-dot-more">+</span>}
               </span>
             </button>
           );
@@ -112,7 +128,11 @@ export function MonthView({
 
       <div className="cal-day-panel">
         <h2 className="cal-day-heading">{formatDayHeading(selectedDay)}</h2>
-        <OccurrenceList occurrences={selected} emptyText="Keine Termine an diesem Tag." />
+        <OccurrenceList
+          occurrences={selected}
+          emptyText={selectedAbos.length > 0 ? undefined : 'Keine Termine an diesem Tag.'}
+        />
+        <AboTerminListe termine={selectedAbos} />
       </div>
     </section>
   );

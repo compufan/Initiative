@@ -36,6 +36,8 @@ import { darfInfoAendern, langsamText, mitgliedAktionen } from './gruppenRechte.
 import { memberName, roleLabel } from './helpers.js';
 import { geburtstagText, NamensZusatz } from './profilAnzeige.js';
 import { AbwesendHinweis } from './AbwesendHinweis.js';
+import { AmtMarken } from '../aemter/AmtMarken.js';
+import { useAemter } from '../aemter/useAemter.js';
 
 function fehlertext(fehler: unknown, ersatz: string): string {
   return fehler instanceof Error && fehler.message ? fehler.message : ersatz;
@@ -726,6 +728,8 @@ export function MitgliedSheet({
   const navigate = useNavigate();
   const profil = mitglied.user;
   const darfNamen = darf.spitzname || darf.beiname || darf.titel;
+  // Ämter in diesem Chat (Kassenwart …) als Abzeichen unter dem Namen.
+  const { jePerson: aemterJe } = useAemter(chat.id, chat.type === 'group');
 
   /** Nur Felder, die ich ändern darf und die sich geändert haben. */
   function namenPatch(): Record<string, string | null> {
@@ -826,6 +830,7 @@ export function MitgliedSheet({
             {name !== profil.displayName ? `${profil.displayName} · ` : ''}@{profil.username}
             {chat.type === 'group' ? ` · ${roleLabel(mitglied.role)}` : ''}
           </span>
+          <AmtMarken aemter={aemterJe.get(mitglied.userId)} zeile />
           <AbwesendHinweis user={profil} />
         </div>
         {(profil.spitzname || profil.bio || profil.geburtstag) && (

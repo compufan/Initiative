@@ -19,6 +19,8 @@ import {
 import { FormatierterText } from '../messenger/TextBubble.js';
 import { STATUS_TEXT } from './SitzungBubble.js';
 import { lokal } from './SitzungAnlegenSheet.js';
+import { AmtOptionen, useAmtName } from '../aemter/AmtOptionen.js';
+import { zielAus, zielWert } from '../aemter/logik.js';
 import {
   datumText,
   ergebnis,
@@ -61,6 +63,7 @@ export function SitzungScreen() {
   const navigate = useNavigate();
   const { sitzung: s, fehlt, geloescht, ausfuehren } = useSitzung(sitzungId);
   const [kopfOffen, setKopfOffen] = useState(false);
+  const protokollAmt = useAmtName(s?.conversationId ?? '', s?.protokollAmtId ?? null);
 
   if (fehlt || geloescht) {
     return (
@@ -127,7 +130,11 @@ export function SitzungScreen() {
           <dt>Sitzungsleitung</dt>
           <dd>{nameVon(s, s.leitungId)}</dd>
           <dt>Protokollführung</dt>
-          <dd>{nameVon(s, s.protokollId)}</dd>
+          <dd>
+            {s.protokollAmtId
+              ? `${protokollAmt ?? 'Ein Amt'} – wer es gerade hat`
+              : nameVon(s, s.protokollId)}
+          </dd>
           <dt>Mehrheit</dt>
           <dd>{MEHRHEIT_TEXT[s.mehrheit]}</dd>
         </dl>
@@ -195,7 +202,7 @@ function KopfSheet({ s, ausfuehren, onClose }: Teil & { onClose: () => void }) {
   const [beginn, setBeginn] = useState(lokal(new Date(s.beginn)));
   const [ort, setOrt] = useState(s.ort ?? '');
   const [leitung, setLeitung] = useState(s.leitungId ?? '');
-  const [protokoll, setProtokoll] = useState(s.protokollId ?? '');
+  const [protokoll, setProtokoll] = useState(zielWert(s.protokollId, s.protokollAmtId));
   const [mehrheit, setMehrheit] = useState<Mehrheit>(s.mehrheit);
   const personen = s.teilnehmer;
 
@@ -206,7 +213,8 @@ function KopfSheet({ s, ausfuehren, onClose }: Teil & { onClose: () => void }) {
         beginn: new Date(beginn).toISOString(),
         ort: ort.trim() || null,
         leitungId: leitung || null,
-        protokollId: protokoll || null,
+        protokollId: zielAus(protokoll).person,
+        protokollAmtId: zielAus(protokoll).amt,
         mehrheit,
       }),
     );
@@ -289,6 +297,7 @@ function KopfSheet({ s, ausfuehren, onClose }: Teil & { onClose: () => void }) {
               {p.name}
             </option>
           ))}
+          <AmtOptionen chat={s.conversationId} />
         </select>
       </div>
       <div className="field">

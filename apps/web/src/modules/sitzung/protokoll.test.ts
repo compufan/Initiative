@@ -23,6 +23,7 @@ function sitzung(): SitzungDto {
     ort: 'Vereinsheim',
     leitungId: 'u1',
     protokollId: 'u2',
+    protokollAmtId: null,
     mehrheit: 'einfach',
     status: 'beendet',
     aktuellerTop: null,

@@ -7,6 +7,8 @@ import { useChat } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import type { ComposerActionProps } from '../types.js';
+import { amtText } from '../aemter/logik.js';
+import { useAemter } from '../aemter/useAemter.js';
 import { diensteApi } from './diensteApi.js';
 import {
   ERINNERN_OPTIONEN,
@@ -19,7 +21,7 @@ import {
   verschieben,
   type Formular,
 } from './hilfen.js';
-import type { DienstplanDto } from './typen.js';
+import type { DienstplanDto, DienstplanEingabe } from './typen.js';
 
 function geraeteZone(): string | undefined {
   try {
@@ -93,6 +95,8 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
           karte: true,
         },
   );
+  const [verwaltungAmt, setVerwaltungAmt] = useState(plan?.verwaltungAmtId ?? '');
+  const { aemter } = useAemter(conversationId);
   const [speichern, setSpeichern] = useState(false);
   const [serien, setSerien] = useState<CalendarEventDto[]>([]);
   const mitglieder = chat?.members ?? [];
@@ -129,7 +133,10 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
     }
     setSpeichern(true);
     try {
-      const eingabe = eingabeAus(f, plan?.zeitzone ?? geraeteZone());
+      const eingabe: DienstplanEingabe = eingabeAus(f, plan?.zeitzone ?? geraeteZone());
+      if (verwaltungAmt !== (plan?.verwaltungAmtId ?? '')) {
+        eingabe.verwaltungAmtId = verwaltungAmt || null;
+      }
       const gespeichert = plan
         ? await diensteApi.aendern(plan.id, eingabe)
         : await diensteApi.anlegen({ ...eingabe, conversationId });
@@ -387,6 +394,26 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
           onChange={(e) => setze({ karte: e.target.checked })}
         />
       </label>
+
+      {/* „An ein Amt statt an Personen“: Verwalten darf, wer es gerade hat. */}
+      {aemter.length > 0 && (
+        <div className="field">
+          <label htmlFor="dienst-verwaltung">Verwalten dürfen außerdem</label>
+          <select
+            id="dienst-verwaltung"
+            className="select"
+            value={verwaltungAmt}
+            onChange={(e) => setVerwaltungAmt(e.target.value)}
+          >
+            <option value="">– nur wer den Plan angelegt hat und Admins –</option>
+            {aemter.map((amt) => (
+              <option key={amt.id} value={amt.id}>
+                {amtText(amt)} – wer es gerade hat
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
     </Sheet>
   );
 }

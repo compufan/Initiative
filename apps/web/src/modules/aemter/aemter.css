@@ -1,0 +1,92 @@
+/* Ämter: Abzeichen neben dem Namen und das Blatt zum Vergeben. */
+.amt-marken {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-left: 0.35rem;
+  vertical-align: middle;
+  font-weight: 500;
+}
+
+.amt-marken-zeile {
+  display: flex;
+  margin: 0.15rem 0 0;
+}
+
+.amt-marke {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.amt-karte {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.amt-kopf {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.amt-kopf strong {
+  flex: 1;
+  min-width: 0;
+}
+
+.amt-emoji {
+  font-size: 1.4rem;
+}
+
+.amt-inhaber {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.amt-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.25rem 0.15rem 0.15rem;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  font-size: 0.85rem;
+}
+
+.amt-rechte {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.amt-recht {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.amt-recht small {
+  display: block;
+}
+
+.amt-vorlagen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* Im Profilkopf mittig unter dem Namen. */
+.profil-kopf .amt-marken-zeile {
+  justify-content: center;
+}

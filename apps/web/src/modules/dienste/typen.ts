@@ -64,6 +64,8 @@ export interface DienstplanDto {
   verlauf: DienstDto[];
   tausche: TauschDto[];
   darfBearbeiten: boolean;
+  /** Verwalten darf auch, wer dieses Amt gerade hat. */
+  verwaltungAmtId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -98,4 +100,5 @@ export interface DienstplanEingabe {
   plaetze?: number;
   erinnernStd?: number | null;
   karte?: boolean;
+  verwaltungAmtId?: string | null;
 }

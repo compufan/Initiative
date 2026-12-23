@@ -21,6 +21,14 @@ function joinNames(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}`;
 }
 
+/** „gibt Bodo / dir / sich das Amt“: die Ziele im Dativ. */
+function dativ(targets: string[], actor: string): string[] {
+  return targets.map((name) => {
+    if (name === actor) return actor === 'Du' ? 'dir' : 'sich';
+    return name === 'Du' ? 'dir' : name;
+  });
+}
+
 export function describe(
   kind: string,
   actor: string,
@@ -102,6 +110,21 @@ export function describe(
     // Gruppenanruf: Der Server schreibt Dauer und Teilnehmer in den Text.
     case 'gruppenanruf':
       return text ?? 'Gruppenanruf';
+    // Ämter: `text` ist „Emoji Name“ des Amts, so wie es damals hiess.
+    case 'amt.vergeben':
+      return `${actor} ${hat} ${joinNames(dativ(targets, actor))} das Amt „${text ?? ''}“ gegeben`;
+    case 'amt.entzogen':
+      return `${actor} ${hat} ${joinNames(dativ(targets, actor))} das Amt „${text ?? ''}“ entzogen`;
+    case 'amt.abgegeben':
+      return `${actor} ${hat} das Amt „${text ?? ''}“ abgegeben`;
+    case 'amt.rechte':
+      return `${actor} ${hat} die Rechte des Amts „${text ?? ''}“ geändert`;
+    case 'amt.aufgeloest':
+      return targets.length > 0
+        ? `${actor} ${hat} das Amt „${text ?? ''}“ aufgelöst – ${joinNames(targets)} ${
+            targets.length === 1 ? (targets[0] === 'Du' ? 'hast' : 'hat') : 'haben'
+          } es nicht mehr`
+        : `${actor} ${hat} das Amt „${text ?? ''}“ aufgelöst`;
     default:
       return '';
   }

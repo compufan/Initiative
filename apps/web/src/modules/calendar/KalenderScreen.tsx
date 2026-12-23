@@ -17,6 +17,9 @@ import { PlanningSheet } from './PlanningSheet.js';
 import { MonthView } from './MonthView.js';
 import { SubscribeCard } from './SubscribeCard.js';
 import { useCalendarEvents } from './useCalendarEvents.js';
+import { AboEbenen } from '../kalenderAbos/AboEbenen.js';
+import { aboNachTag } from '../kalenderAbos/logik.js';
+import { useAboEbenen, useAboTermine } from '../kalenderAbos/useKalenderAbos.js';
 import {
   AGENDA_DAYS,
   addDays,
@@ -74,6 +77,11 @@ export function KalenderScreen() {
     () => buildOccurrences(events, range.from, range.to),
     [events, range],
   );
+
+  // Abonnierte Kalender der Gruppen: eigene Ebene, nur lesend, je Person ausblendbar.
+  const { termine: aboTermine } = useAboTermine(range.from, range.to);
+  const { ebenen } = useAboEbenen();
+  const aboByDay = useMemo(() => aboNachTag(aboTermine), [aboTermine]);
 
   // Der Name eines Chats steht nicht am Termin, sondern nur seine Kennung.
   const chatNamen = useMemo(() => {
@@ -193,6 +201,7 @@ export function KalenderScreen() {
       {/* Die Leiste gilt fuer beide Ansichten. Sonst zeigte das Monatsraster
           nach dem Umschalten wieder alles, obwohl ein Filter gesetzt ist. */}
       {events.length > 0 && filter.steuerung}
+      <AboEbenen ebenen={ebenen} />
 
       {failed && (
         <div className="card cal-notice">
@@ -216,10 +225,12 @@ export function KalenderScreen() {
           selectedDay={selectedDay}
           onSelectDay={setSelectedDay}
           byDay={byDay}
+          aboByDay={aboByDay}
         />
       ) : (
         <AgendaView
           byDay={byDay}
+          aboByDay={aboByDay}
           gefiltert={filter.aktiv}
           onZuruecksetzen={filter.zuruecksetzen}
           onCreate={() => setEditorOpen(true)}

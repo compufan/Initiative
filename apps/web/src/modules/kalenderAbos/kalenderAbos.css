@@ -1,0 +1,97 @@
+/* Abonnierte Kalender: Karten in der Chat-Info, Ebenen und Zeilen im Kalender. */
+.abo-karte {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.abo-kopf {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.abo-punkt {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-full);
+}
+
+.abo-fehler {
+  color: var(--danger);
+  font-size: 0.8rem;
+}
+
+.abo-adresse {
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+/* Die Ebenen im Kalender: ein Knopf je abonniertem Kalender. */
+.abo-ebenen {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.abo-ebene {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.82rem;
+  min-height: 32px;
+}
+
+.abo-ebene[aria-pressed='false'] {
+  color: var(--text-faint);
+  background: transparent;
+}
+
+.abo-ebene[aria-pressed='false'] .abo-punkt {
+  background: transparent !important;
+  border: 2px solid var(--border-strong);
+}
+
+/* Punkt im Monatsraster: als Ring, damit er sich von eigenen Terminen abhebt. */
+.cal-dot-abo {
+  background: transparent !important;
+  border: 1.5px solid currentColor;
+  width: 6px;
+  height: 6px;
+}
+
+/* Zeile eines abonnierten Termins: kein Link, ein Knopf mit gestricheltem Balken. */
+.cal-row.cal-row-abo {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cal-row-abo .cal-row-bar {
+  background: transparent !important;
+  border-left: 4px dashed currentColor;
+  width: 0;
+}
+
+.abo-ebene-titel {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: 0.78rem;
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}

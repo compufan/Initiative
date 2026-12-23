@@ -39,6 +39,10 @@ import { BotsSheet } from '../bots/BotsSheet.js';
 import { AufgabenSheet } from '../aufgaben/AufgabenSheet.js';
 import { DienstplaeneEintrag } from '../dienste/DienstplaeneEintrag.js';
 import { InventarEintrag } from '../ausleihe/InventarEintrag.js';
+import { AemterEintrag } from '../aemter/AemterEintrag.js';
+import { AmtMarken } from '../aemter/AmtMarken.js';
+import { useAemter } from '../aemter/useAemter.js';
+import { KalenderAbosEintrag } from '../kalenderAbos/KalenderAbosEintrag.js';
 import { WhatsappImporteEintrag } from './whatsapp/WhatsappImporteSheet.js';
 import { GruppeLoeschen } from './GruppeLoeschen.js';
 import { ChatExport, MedienUebersicht } from '../media/MedienUebersicht.js';
@@ -100,6 +104,11 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
   const [melden, setMelden] = useState(false);
   /** Wen ich blockiert habe – für „Blockieren“/„Freigeben“. */
   const [gesperrt, setGesperrt] = useState<Set<string>>(new Set());
+  // Ämter als Abzeichen neben den Namen – nur in Gruppen, nur bei offenem Blatt.
+  const { jePerson: aemterJe } = useAemter(
+    conversation?.id ?? null,
+    open && conversation?.type === 'group',
+  );
 
   useEffect(() => {
     if (!open) {
@@ -378,6 +387,12 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
       {/* Ausleihe und Inventar: wer hat was bis wann, Reservierungen. */}
       <InventarEintrag conversationId={conversation.id} />
 
+      {/* Ämter: Kassenwart, Schriftführer … – Rechte ohne Admin-Rang. */}
+      {isGroup && <AemterEintrag chat={conversation} />}
+
+      {/* Öffentliche Kalender (Feiertage, Spielplan) als Ebene im Kalender. */}
+      {isGroup && <KalenderAbosEintrag chat={conversation} />}
+
       {/* Wer im importierten WhatsApp-Verlauf wer ist – auch später zuordnen. */}
       <WhatsappImporteEintrag conversation={conversation} />
 
@@ -420,6 +435,7 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
                     <NamensZusatz mitglied={member} />
                     <AbwesendHinweis user={member.user} kurz />
                   </span>
+                  <AmtMarken aemter={aemterJe.get(member.userId)} zeile />
                   <span className="muted truncate" style={{ display: 'block', fontSize: '0.8rem' }}>
                     {online ? 'online' : formatLastSeen(lastSeen)}
                   </span>

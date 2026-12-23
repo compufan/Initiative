@@ -59,6 +59,8 @@ export interface SitzungDto {
   ort: string | null;
   leitungId: string | null;
   protokollId: string | null;
+  /** Protokollführung an ein Amt: wer es gerade hat (statt einer Person). */
+  protokollAmtId: string | null;
   mehrheit: Mehrheit;
   status: SitzungStatus;
   aktuellerTop: string | null;
@@ -114,6 +116,7 @@ export interface SitzungAnlegen {
   ort?: string | null;
   leitungId?: string | null;
   protokollId?: string | null;
+  protokollAmtId?: string | null;
   mehrheit?: Mehrheit;
 }
 
@@ -145,6 +148,7 @@ export const sitzungApi = {
         | 'ort'
         | 'leitungId'
         | 'protokollId'
+        | 'protokollAmtId'
         | 'mehrheit'
         | 'aktuellerTop'
         | 'gaeste'

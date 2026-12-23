@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import { EmptyState } from '../../components/Feedback.js';
 import { OccurrenceList } from './OccurrenceList.js';
+import { AboTerminListe } from '../kalenderAbos/AboTermine.js';
+import type { AboTerminDto } from '../kalenderAbos/kalenderAboApi.js';
 import {
   AGENDA_DAYS,
   addDays,
@@ -13,6 +15,8 @@ import {
 
 interface AgendaViewProps {
   byDay: Map<string, Occurrence[]>;
+  /** Abonnierte Kalender (eigene Ebene) – stehen unter den eigenen Terminen. */
+  aboByDay?: Map<string, AboTerminDto[]>;
   onCreate: () => void;
   /** „Termin abstimmen“ – wenn der Zeitpunkt noch offen ist. */
   onPlan?: () => void;
@@ -24,6 +28,7 @@ interface AgendaViewProps {
 /** Flat list of the next ~60 days, grouped by day and skipping empty ones. */
 export function AgendaView({
   byDay,
+  aboByDay,
   onCreate,
   onPlan,
   gefiltert,
@@ -31,15 +36,23 @@ export function AgendaView({
 }: AgendaViewProps) {
   const days = useMemo(() => {
     const first = startOfDay(new Date());
-    const result: { key: string; date: Date; occurrences: Occurrence[] }[] = [];
+    const result: {
+      key: string;
+      date: Date;
+      occurrences: Occurrence[];
+      abos: AboTerminDto[];
+    }[] = [];
     for (let offset = 0; offset <= AGENDA_DAYS; offset += 1) {
       const date = addDays(first, offset);
       const key = dayKey(date);
-      const occurrences = byDay.get(key);
-      if (occurrences && occurrences.length > 0) result.push({ key, date, occurrences });
+      const occurrences = byDay.get(key) ?? [];
+      const abos = aboByDay?.get(key) ?? [];
+      if (occurrences.length > 0 || abos.length > 0) {
+        result.push({ key, date, occurrences, abos });
+      }
     }
     return result;
-  }, [byDay]);
+  }, [byDay, aboByDay]);
 
   // Zwei verschiedene Aussagen, die man nicht verwechseln darf: „da ist
   // nichts“ und „dein Filter lässt nichts übrig“. Die zweite mit dem Angebot
@@ -92,6 +105,7 @@ export function AgendaView({
             <span className="cal-agenda-date">{formatShortDate(day.date)}</span>
           </div>
           <OccurrenceList occurrences={day.occurrences} />
+          <AboTerminListe termine={day.abos} />
         </div>
       ))}
     </section>

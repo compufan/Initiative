@@ -30,6 +30,7 @@ function plan(teil: Partial<DienstplanDto>): DienstplanDto {
     id: 'p',
     conversationId: 'c',
     createdBy: 'a',
+    verwaltungAmtId: null,
     name: 'Putzdienst',
     art: 'woechentlich',
     rrule: 'FREQ=WEEKLY',

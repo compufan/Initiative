@@ -26,6 +26,7 @@ import { ErinnernStand } from './ErinnernStand.js';
 import { erinnernText } from './erinnern.js';
 import { ZustellungHinweis } from './ZustellungHinweis.js';
 import { useLiveEvent } from './useCalendarEvents.js';
+import { useAmtsrecht } from '../aemter/useAemter.js';
 import {
   absoluteUrl,
   conversationLabel,
@@ -69,6 +70,8 @@ export function EventDetailScreen() {
   const conversation = useChat(
     (state) => state.conversations.find((item) => item.id === event?.conversationId) ?? null,
   );
+  // Terminverwaltung (Amt): bearbeiten, absagen, Abstimmung festlegen – nicht löschen.
+  const termineAmt = useAmtsrecht(event?.conversationId ?? null, 'termine');
 
   /*
    * Wer neu eingeladen werden soll. Die Liste kommt aus den Kontakten (alle, mit
@@ -274,6 +277,10 @@ export function EventDetailScreen() {
   const occurrence = nextOccurrence(event);
   const repeat = recurrenceHint(event.rrule);
   const isCreator = event.createdBy === myId;
+  const gruppenRolle = conversation?.members.find((m) => m.userId === myId)?.role;
+  const gruppenAdmin =
+    conversation?.type === 'group' && (gruppenRolle === 'admin' || gruppenRolle === 'owner');
+  const darfPlanen = isCreator || gruppenAdmin || (conversation?.type === 'group' && termineAmt);
   const chatLabel = conversationLabel(conversation, myId);
   /*
    * Die `.ics`-Datei braucht eine Anmeldung. Ein einfacher Link schickt aber
@@ -309,7 +316,7 @@ export function EventDetailScreen() {
       subtitle={formatFullDate(occurrence.start)}
       back="/kalender"
       actions={
-        isCreator ? (
+        darfPlanen ? (
           <button
             type="button"
             className="icon-btn"
@@ -368,7 +375,7 @@ export function EventDetailScreen() {
       )}
 
       {event.status === 'planning' && (
-        <EventPollCard event={event} canManage={isCreator} onConfirmed={setEvent} />
+        <EventPollCard event={event} canManage={darfPlanen} onConfirmed={setEvent} />
       )}
 
       {isCreator && (
@@ -511,7 +518,7 @@ export function EventDetailScreen() {
         name={(id) => (id === myId ? 'Du' : (users[id]?.displayName ?? 'Unbekannt'))}
       />
 
-      <EventCollection event={event} canManage={isCreator} onChanged={setEvent} />
+      <EventCollection event={event} canManage={darfPlanen} onChanged={setEvent} />
 
       <section className="card cal-block" aria-label="Zum Kalender hinzufügen">
         <h2 className="cal-block-title">Zum Kalender hinzufügen</h2>
@@ -528,7 +535,7 @@ export function EventDetailScreen() {
         </a>
       </section>
 
-      {isCreator && (
+      {darfPlanen && (
         <section className="card cal-block" aria-label="Termin verwalten">
           <h2 className="cal-block-title">Verwalten</h2>
           <button type="button" className="btn btn-block" onClick={() => setEditorOpen(true)}>
@@ -552,13 +559,15 @@ export function EventDetailScreen() {
               </button>
             )
           )}
-          <button
-            type="button"
-            className="btn btn-danger btn-block"
-            onClick={() => setConfirmOpen(true)}
-          >
-            🗑️ Termin löschen
-          </button>
+          {(isCreator || gruppenAdmin) && (
+            <button
+              type="button"
+              className="btn btn-danger btn-block"
+              onClick={() => setConfirmOpen(true)}
+            >
+              🗑️ Termin löschen
+            </button>
+          )}
         </section>
       )}
 

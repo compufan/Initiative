@@ -33,3 +33,29 @@ gruppe('Systemzeilen der Anrufe', () => {
     expect(describe('anruf', 'Du', ['Bodo'], null, 'Anruf, 3:12')).toBe('Anruf, 3:12');
   });
 });
+
+gruppe('Systemzeilen der Ämter', () => {
+  it('nennen Amt, Handelnden und Betroffene', () => {
+    expect(describe('amt.vergeben', 'Anna', ['Bodo'], null, '💰 Kassenwart')).toBe(
+      'Anna hat Bodo das Amt „💰 Kassenwart“ gegeben',
+    );
+    expect(describe('amt.vergeben', 'Anna', ['Du'], null, '💰 Kassenwart')).toBe(
+      'Anna hat dir das Amt „💰 Kassenwart“ gegeben',
+    );
+    expect(describe('amt.vergeben', 'Du', ['Du'], null, '✍️ Schriftführer')).toBe(
+      'Du hast dir das Amt „✍️ Schriftführer“ gegeben',
+    );
+    expect(describe('amt.entzogen', 'Anna', ['Bodo', 'Cleo'], null, '📦 Inventarwart')).toBe(
+      'Anna hat Bodo und Cleo das Amt „📦 Inventarwart“ entzogen',
+    );
+    expect(describe('amt.abgegeben', 'Bodo', ['Bodo'], null, '📅 Terminverwaltung')).toBe(
+      'Bodo hat das Amt „📅 Terminverwaltung“ abgegeben',
+    );
+    expect(describe('amt.rechte', 'Anna', [], null, '🍺 Thekenwart')).toBe(
+      'Anna hat die Rechte des Amts „🍺 Thekenwart“ geändert',
+    );
+    expect(describe('amt.aufgeloest', 'Anna', ['Du'], null, '🎩 Vorsitz')).toBe(
+      'Anna hat das Amt „🎩 Vorsitz“ aufgelöst – Du hast es nicht mehr',
+    );
+  });
+});

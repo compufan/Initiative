@@ -5,6 +5,8 @@ import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { useMembers } from '../polls/usePoll.js';
 import type { ComposerActionProps } from '../types.js';
+import { AmtOptionen } from '../aemter/AmtOptionen.js';
+import { zielAus } from '../aemter/logik.js';
 import { MEHRHEIT_TEXT } from './protokoll.js';
 import { sitzungApi, type Mehrheit } from './sitzungApi.js';
 import { fehlertext } from './useSitzung.js';
@@ -72,7 +74,8 @@ export function SitzungAnlegenSheet({ conversationId, onClose, termin = null }: 
         eventId: termin?.id ?? null,
         ort: ort.trim() || null,
         leitungId: leitung || null,
-        protokollId: protokoll || null,
+        protokollId: zielAus(protokoll).person,
+        protokollAmtId: zielAus(protokoll).amt,
         mehrheit,
       });
       onClose();
@@ -164,6 +167,7 @@ export function SitzungAnlegenSheet({ conversationId, onClose, termin = null }: 
               {p.id === ich ? `${p.name} (du)` : p.name}
             </option>
           ))}
+          <AmtOptionen chat={conversationId} />
         </select>
       </div>
       <div className="field">

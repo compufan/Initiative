@@ -7,6 +7,7 @@ import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { kindForFile, mimeForFile, withinUploadLimit } from '../media/helpers.js';
 import { memberName, useMembers } from '../polls/usePoll.js';
+import { useAmtsrecht } from '../aemter/useAemter.js';
 import { ausleiheApi } from './ausleiheApi.js';
 import { KURZ_MAX, MENGE_MAX, NAME_MAX, TEXT_MAX } from './logik.js';
 import type { GegenstandDto, GegenstandEingabe } from './typen.js';
@@ -121,8 +122,11 @@ export function GegenstandFormular({ conversationId, gegenstand, onClose, onGesp
     }
   }
 
-  // Für die Gruppe oder andere eintragen dürfen nur Admins (wie im Server).
-  const besitzerWahl = admin || (gegenstand && gegenstand.besitzerId !== myId);
+  // Für die Gruppe oder andere eintragen dürfen nur Admins (wie im Server);
+  // der Inventarwart trägt Neues für die Gruppe oder für sich ein.
+  const inventarwart = useAmtsrecht(conversationId, 'inventar') && !admin;
+  const wartWaehlt = inventarwart && !gegenstand;
+  const besitzerWahl = admin || wartWaehlt || (gegenstand && gegenstand.besitzerId !== myId);
 
   return (
     <Sheet open onClose={onClose} title={gegenstand ? 'Gegenstand bearbeiten' : 'Neuer Gegenstand'}>
@@ -203,15 +207,17 @@ export function GegenstandFormular({ conversationId, gegenstand, onClose, onGesp
             id="inv-besitzer"
             className="input"
             value={besitzer}
-            disabled={!admin}
+            disabled={!admin && !wartWaehlt}
             onChange={(e) => setBesitzer(e.target.value)}
           >
-            <option value={GRUPPE}>der Gruppe (Admins verwalten)</option>
-            {personen.map((id) => (
-              <option key={id} value={id}>
-                {memberName(members, id, myId)}
-              </option>
-            ))}
+            <option value={GRUPPE}>der Gruppe (Admins und Inventarwart verwalten)</option>
+            {personen
+              .filter((id) => !wartWaehlt || id === myId)
+              .map((id) => (
+                <option key={id} value={id}>
+                  {memberName(members, id, myId)}
+                </option>
+              ))}
             {gegenstand?.besitzerId && !members[gegenstand.besitzerId] && (
               <option value={gegenstand.besitzerId}>
                 {gegenstand.besitzerName ?? 'Ehemaliges Mitglied'}
