@@ -28,7 +28,7 @@ docker compose up -d --remove-orphans
 # Der Besitzer kommt wie in docker-compose.yml aus der .env.
 BESITZER="$(sed -n 's/^GITHUB_REPOSITORY_OWNER=//p' .env | tail -n 1 | tr -d "\"' ")"
 BESITZER="${BESITZER:-compufan}"
-for name in initiative-api initiative-web initiative-uebersetzer; do
+for name in initiative-api initiative-web initiative-uebersetzer initiative-inhalt; do
 	abbild="ghcr.io/${BESITZER}/${name}"
 	docker image ls "$abbild" --format '{{.ID}}' | awk '!gesehen[$0]++' | tail -n +4 |
 		xargs -r docker image rm >/dev/null 2>&1 || true

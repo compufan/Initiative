@@ -154,6 +154,19 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # Der optionale Inhaltsdienst (Profil `inhaltssuche`).
+      - name: Inhaltsdienst
+        if: steps.guard.outputs.ready == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: deploy/inhalt
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/initiative-inhalt:${{ steps.tag.outputs.tag }}
+            ghcr.io/${{ github.repository_owner }}/initiative-inhalt:live
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
   ausrollen:
     name: Auf dem Server starten
     needs: bauen
@@ -240,6 +253,13 @@ jobs:
         continue-on-error: true
         with:
           package-name: initiative-uebersetzer
+          package-type: container
+          min-versions-to-keep: 10
+          delete-only-untagged-versions: false
+      - uses: actions/delete-package-versions@v5
+        continue-on-error: true
+        with:
+          package-name: initiative-inhalt
           package-type: container
           min-versions-to-keep: 10
           delete-only-untagged-versions: false

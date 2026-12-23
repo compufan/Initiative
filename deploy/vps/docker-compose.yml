@@ -232,6 +232,48 @@ services:
     mem_limit: ${UEBERSETZER_MEM_LIMIT:-1600m}
     cpus: ${UEBERSETZER_CPUS:-2}
 
+  # Inhaltssuche auf dem SERVER (optional): Text aus PDFs und Dokumenten (OCR
+  # für Scans), Bedeutung über ein kleines mehrsprachiges Modell, Orte aus
+  # GPS-Daten von Fotos. Ohne den Dienst sucht die App nach Namen und Datum
+  # (und im schon erfassten Volltext) weiter.
+  #
+  # Nur mit `inhaltssuche` in COMPOSE_PROFILES gestartet, dazu
+  # INHALT_URL=http://erschliesser:5001 für die API. Kein ports:-Eintrag.
+  #
+  # Arbeitsspeicher (gemessen): im Leerlauf rund 25 MB; mit geladenem
+  # Textmodell rund 450 MB, Ortsliste rund 25 MB, je OCR-Seite kurz bis zu
+  # 150 MB (Tesseract als eigener Prozess). Entladen wird nach
+  # INHALT_LEERLAUF_MIN ohne Nutzung; mem_limit fängt den Rest ab. Niedrige
+  # CPU-Priorität (nice 10), INHALT_PARALLEL Aufträge gleichzeitig.
+  erschliesser:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-compufan}/initiative-inhalt:${IMAGE_TAG:-live}
+    profiles: ["inhaltssuche"]
+    restart: unless-stopped
+    <<: [*logs, *haerten]
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    environment:
+      INHALT_PARALLEL: ${INHALT_PARALLEL:-1}
+      INHALT_THREADS: ${INHALT_THREADS:-1}
+      INHALT_LEERLAUF_MIN: ${INHALT_LEERLAUF_MIN:-10}
+      INHALT_MAX_MB: ${INHALT_MAX_MB:-50}
+      INHALT_OCR_SEITEN: ${INHALT_OCR_SEITEN:-30}
+      # `aus`: nur ein vorab geladenes Modell (`dienst.py laden`).
+      INHALT_HERUNTERLADEN: ${INHALT_HERUNTERLADEN:-an}
+    volumes:
+      - inhalt-modelle:/modelle
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    mem_limit: ${INHALT_MEM_LIMIT:-900m}
+    cpus: ${INHALT_CPUS:-1}
+
   # TURN-Server für Anrufe (optional) – coturn.
   #
   # Eingeschaltet allein über die .env: `anrufe` zu COMPOSE_PROFILES, dazu
@@ -362,3 +404,4 @@ volumes:
   caddy-config:
   caddy-logs:
   uebersetzer-modelle:
+  inhalt-modelle:

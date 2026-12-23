@@ -284,6 +284,17 @@ immer hinter einem NAT liegt – gehört ein TURN-Server dazu, siehe
 | `UEBERSETZEN_GERAET_DIR` | `<LOCAL_STORAGE_DIR>/.uebersetzen-geraet` | Ablage der geladenen Modelle (höchstens rund 3,4 GB, wenn jemand alle Sprachen lädt). |
 | `UEBERSETZEN_URL` | leer     | Server-Weg nur für Sprachen, die das Gerät nicht kann: der eigene Dienst `uebersetzer`, z. B. `http://uebersetzer:5000`. Leer: kein Server-Weg. Bewusst keine Vorgabe auf einen öffentlichen Dienst. Siehe [Übersetzen](#übersetzen-gerät-und-eigener-server). |
 
+### Inhaltssuche
+
+| Variable          | Standard | Bedeutung |
+| ----------------- | -------- | --------- |
+| `INHALT_URL` | leer | Der Inhaltsdienst `erschliesser` für „Nach Inhalt suchen“, z. B. `http://erschliesser:5001`. Leer: nichts wird erfasst, gesucht wird nach Namen, Datum und schon erfasstem Volltext. Siehe [Inhaltssuche](#inhaltssuche-nach-inhalt-suchen). |
+| `INHALT_PARALLEL` | `1` | Gleichzeitige Aufträge (1–8); gilt für API und Dienst. |
+| `INHALT_NACHT` | `1-6` | Stunden (Europe/Berlin), in denen ältere Dateien und Dateien von der Storage Box nachgeholt werden. Neue Uploads sofort. |
+| `INHALT_KALT_PAUSE_S` | `20` | Pause zwischen zwei Dateien von der Storage Box (dazu höchstens 4 MB/s). |
+| `INHALT_LEERLAUF_MIN` | `10` | Dienst: Modelle nach so vielen Minuten ohne Nutzung entladen. |
+| `INHALT_MEM_LIMIT` / `INHALT_CPUS` | `900m` / `1` | Dienst: Obergrenzen des Containers. |
+
 ### GIF-Suche (GIPHY)
 
 | Variable        | Standard | Bedeutung |
@@ -1439,6 +1450,61 @@ Translate selbst: MIT/CC0; Trainingsdaten aus OPUS, Namensnennung erbeten);
 sie werden nur auf dem Server benutzt, nicht an Geräte weitergegeben. Das
 Python-Paket `argostranslate` wird bewusst **nicht** benutzt: Es zieht
 stanza/torch und seit 1.10 `minisbd` (AGPL).
+
+## Inhaltssuche: „Nach Inhalt suchen“
+
+Die Dateisuche hat einen Schalter **„Nach Inhalt suchen“**. Stufe 1 findet
+dann auch Text in PDFs und Dokumenten (gescannte Seiten per OCR), sucht nach
+Bedeutung („Auto“ findet „Fahrzeugschein“), versteht Art-Wörter („pdf“,
+„Fotos“, „Tabelle“), Datumsangaben (wie bisher) und Orte aus den GPS-Daten
+von Fotos („Fotos München“). Die Arbeit macht der optionale Dienst
+`erschliesser` (`deploy/inhalt/`, Abbild `ghcr.io/<owner>/initiative-inhalt`).
+Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
+
+- **Was wann erfasst wird:** neue Uploads sofort, ältere Dateien nachts
+  (`INHALT_NACHT`). Dateien auf der Storage Box werden dafür einmal gestreamt
+  gelesen (gedrosselt, nicht zurückgeholt); neue Dateien wandern erst auf die
+  Box, wenn ihr Inhalt erfasst ist (höchstens 7 Tage, bei voller Platte sofort).
+- **Was nie erfasst wird:** verschlüsselte Dateien (nur über den Namen
+  auffindbar), Tresordateien, alles „von der Kontextsuche ausgenommene“ –
+  schon Erfasstes wird dann gelöscht.
+- **Wo es liegt:** im Schema der Instanz (`inhalt_auftraege`, `inhalt_stuecke`,
+  `inhalt_orte`, Migration 0117). Vektoren sucht die API im eigenen Speicher
+  (bis ~100 000 Stücke rund 40 MB); Postgres bleibt das Alpine-Abbild.
+- **Arbeitsspeicher (gemessen):** Dienst im Leerlauf ~25 MB, mit geladenem
+  Modell ~450 MB, Ortsliste ~25 MB, eine OCR-Seite kurz bis ~150 MB. Auf dem
+  VPS 1000 G12 (8 GB) passt das neben dem Stapel; `INHALT_MEM_LIMIT` (900m)
+  fängt Ausreisser ab. Modell einmalig ~130 MB im Volume `inhalt-modelle`.
+- **Lizenzen (geprüft):** Modell paraphrase-multilingual-MiniLM-L12-v2
+  (Apache-2.0, Modellkarte von sentence-transformers), onnxruntime (MIT),
+  tokenizers (Apache-2.0), pypdfium2/PDFium (Apache-2.0/BSD-3), Tesseract und
+  tessdata (Apache-2.0), GeoNames cities15000 (CC BY 4.0, genannt in der
+  Datenschutzerklärung und unter „Verwendete Software“).
+
+Einschalten:
+
+```bash
+cd /opt/initiative
+P=$(grep '^COMPOSE_PROFILES=' .env | cut -d= -f2); case ",$P," in *,inhaltssuche,*) ;; *) setze COMPOSE_PROFILES "${P:+$P,}inhaltssuche" ;; esac
+setze INHALT_URL http://erschliesser:5001
+docker compose pull erschliesser
+docker compose up -d
+docker compose ps erschliesser            # „healthy“ nach etwa 20 s
+docker compose exec erschliesser python dienst.py laden   # Modell vorab laden (optional)
+```
+
+Prüfen: Verwaltung → „Inhaltssuche“ (je Stufe erfasst/offen/fehlgeschlagen,
+Restzeit, Modell, Arbeitsspeicher; dieselbe Zeile in der Übersicht).
+
+```bash
+cd /opt/initiative
+docker stats --no-stream $(docker compose ps -q erschliesser)
+docker compose logs --tail 50 api | grep -i inhalt
+```
+
+**Ausschalten:** `setze INHALT_URL ""`, `inhaltssuche` aus `COMPOSE_PROFILES`
+nehmen, dann `docker compose up -d --remove-orphans`. Erfasstes bleibt in der
+Datenbank und wird weiter durchsucht (Volltext).
 
 ## GIF-Suche: GIPHY
 

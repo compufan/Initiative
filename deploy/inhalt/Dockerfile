@@ -1,0 +1,40 @@
+# Inhalte erschliessen für die Kontextsuche – siehe dienst.py und
+# docs/DEPLOYMENT.md, „Inhaltssuche“.
+#
+# Feste Versionen überall: Ein neues Abbild soll ein bewusster Schritt sein.
+FROM python:3.12.8-slim-bookworm
+
+# Tesseract 5 (Apache-2.0) mit den Sprachdaten Deutsch/Englisch (tessdata,
+# Apache-2.0) für gescannte PDF-Seiten. pypdfium2 (Apache-2.0/BSD-3) bringt
+# PDFium als fertiges Rad mit, onnxruntime (MIT) und tokenizers (Apache-2.0)
+# ebenso – kein Compiler im Abbild.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng unzip curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && pip install --no-cache-dir \
+      numpy==2.2.1 \
+      onnxruntime==1.20.1 \
+      tokenizers==0.21.0 \
+      pypdfium2==4.30.1 \
+ && useradd --system --uid 10002 --home-dir /modelle erschliesser \
+ && mkdir -p /modelle && chown erschliesser /modelle
+
+WORKDIR /app
+# Ortsliste für „Fotos aus München“: GeoNames, Städte ab 15 000 Einwohnern
+# (rund 3 MB, CC BY 4.0 – Namensnennung in Datenschutz/Über). Beim Bau
+# geholt, im Betrieb kein Netz dafür nötig.
+RUN curl -fsSL -o /tmp/staedte.zip https://download.geonames.org/export/dump/cities15000.zip \
+ && unzip -q /tmp/staedte.zip -d /app && rm /tmp/staedte.zip \
+ && apt-get purge -y unzip curl && apt-get autoremove -y
+COPY dienst.py ./
+
+ENV MALLOC_ARENA_MAX=2 \
+    PYTHONUNBUFFERED=1 \
+    OMP_THREAD_LIMIT=1 \
+    INHALT_MODELLE=/modelle
+
+USER erschliesser
+EXPOSE 5001
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/health', timeout=4)"]
+CMD ["python", "dienst.py", "dienen"]
