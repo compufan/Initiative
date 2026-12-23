@@ -999,6 +999,26 @@ function outboxToMessage(entry: OutboxEntry): ChatMessage {
     metadata: entry.metadata,
     reactions: [],
     clientId: entry.clientId,
+/** Eine Nachricht, die jemand anderes für alle gelöscht hat – ohne Inhalt. */
+export function alsFremdGeloescht(
+  nachricht: ChatMessage,
+  von: string,
+  rolle: 'owner' | 'admin' | undefined,
+): ChatMessage {
+  return {
+    ...nachricht,
+    body: null,
+    attachments: [],
+    reactions: [],
+    poll: undefined,
+    event: undefined,
+    game: undefined,
+    sticker: undefined,
+    metadata: { geloeschtVon: von, ...(rolle ? { geloeschtRolle: rolle } : {}) },
+    deletedAt: nachricht.deletedAt ?? new Date().toISOString(),
+  };
+}
+
     createdAt: new Date(entry.createdAt).toISOString(),
     editedAt: null,
     deletedAt: null,
@@ -1601,14 +1621,17 @@ export function connectChatRealtime(): void {
     }
   });
   realtime.on('message.updated', ({ message }) => useChat.getState().applyMessage(message));
-  realtime.on('message.deleted', ({ conversationId, messageId }) => {
+  realtime.on('message.deleted', ({ conversationId, messageId, geloeschtVon, geloeschtRolle }) => {
     void dropCachedMessage(messageId);
     useChat.setState((state) => ({
       messages: {
         ...state.messages,
-        [conversationId]: (state.messages[conversationId] ?? []).filter(
-          (item) => item.id !== messageId,
-        ),
+        [conversationId]: geloeschtVon
+          ? // Fremd gelöscht: als Platzhalter stehen lassen, der sagt, wer es war.
+            (state.messages[conversationId] ?? []).map((item) =>
+              item.id === messageId ? alsFremdGeloescht(item, geloeschtVon, geloeschtRolle) : item,
+            )
+          : (state.messages[conversationId] ?? []).filter((item) => item.id !== messageId),
       },
     }));
   });

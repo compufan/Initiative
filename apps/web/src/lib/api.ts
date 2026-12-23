@@ -690,6 +690,12 @@ export const api = {
     create: (body: { type: 'direct' | 'group'; memberIds: string[]; title?: string }) =>
       post<ConversationDto>('/conversations', body),
     byId: (id: string) => get<ConversationDto>(`/conversations/${id}`),
+    /** Gruppe für alle löschen – nur der Besitzer, mit dem Namen als Bestätigung. */
+    gruppeLoeschen: (id: string, titel: string) =>
+      post<void>(`/conversations/${id}/gruppe-loeschen`, { titel }),
+    /** Datei eines gelöschten Kontos aus diesem Chat entfernen (Admins der Gruppe). */
+    dateiEntfernen: (id: string, attachmentId: string) =>
+      del<void>(`/conversations/${id}/dateien/${attachmentId}`),
     update: (id: string, body: Record<string, unknown>) =>
       patch<ConversationDto>(`/conversations/${id}`, body),
     addMembers: (id: string, memberIds: string[]) =>
@@ -1271,6 +1277,8 @@ export const api = {
   polls: {
     create: (body: Record<string, unknown>) => post<PollDto>('/polls', body),
     byId: (id: string) => get<PollDto>(`/polls/${id}`),
+    /** Samt Stimmen – Ersteller oder Admins der Gruppe. */
+    remove: (id: string) => del<void>(`/polls/${id}`),
     vote: (id: string, votes: { optionId: string; value?: 'yes' | 'no' | 'maybe' }[]) =>
       post<PollDto>(`/polls/${id}/vote`, { votes }),
     addOption: (id: string, body: { label?: string; startsAt?: string; endsAt?: string }) =>

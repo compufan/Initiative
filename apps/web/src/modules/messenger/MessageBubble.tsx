@@ -35,6 +35,8 @@ import { verlaufZeigen } from '../../state/angeheftet.js';
 import { UebersetzungsZeile } from './Uebersetzung.js';
 import './abwesenheit.css';
 import { AbsenderMarke } from './AbsenderMarke.js';
+import { FremdGeloeschtBubble } from './FremdGeloescht.js';
+import { istGeloeschtesKonto, istLokal as lokal } from './loeschRechte.js';
 
 let rendererCache: Record<string, ComponentType<MessageRendererProps>> | null = null;
 
@@ -75,28 +77,34 @@ function MessageBubbleInnen({
   // zugeordnet und steht mit seinem WhatsApp-Namen da – auch nicht „meine“.
   // Zuordnen lässt er sich später (Chat-Info → WhatsApp-Import).
   const importiert = message.metadata?.importiert;
+  // Ein gelöschtes Konto hat keinen Absender mehr – die Nachricht bleibt und
+  // heisst „Gelöschtes Konto“. Ohne Absender „meine“ ist nur, was lokal ist.
   const gastName =
     importiert && message.type !== 'system' && message.senderId == null
       ? (importiert.name ?? 'Gast')
-      : null;
+      : istGeloeschtesKonto(message)
+        ? 'Gelöschtes Konto'
+        : null;
   const isMine =
     !bot &&
     (importiert
       ? message.senderId === myId
-      : message.senderId == null || message.senderId === myId);
+      : (message.senderId == null && lokal(message)) || message.senderId === myId);
   const absender = bot ? undefined : mitgliedIn(conversation, message.senderId);
   // „🤖 Bot: …“ an der Blase – Standard an, abschaltbar in den Einstellungen.
   const botHinweis = useSession((state) => state.user?.settings?.botHinweis !== false);
   // Einmal ansehbar: nie die gewöhnliche Medienblase (die zeigte Vorschau
   // und Bild) – eine eigene, die erst auf Tipp und genau einmal öffnet.
   const Renderer =
-    message.metadata?.einmalAnsehen && !message.deletedAt
-      ? EinmalBubble
-      : !message.deletedAt &&
-          message.attachments.length > 0 &&
-          message.attachments.every((anhang) => anhang.freigabeFehlt)
-        ? FreigabeFehltBubble
-        : rendererFor(message.type);
+    message.deletedAt && message.metadata?.geloeschtVon
+      ? FremdGeloeschtBubble
+      : message.metadata?.einmalAnsehen && !message.deletedAt
+        ? EinmalBubble
+        : !message.deletedAt &&
+            message.attachments.length > 0 &&
+            message.attachments.every((anhang) => anhang.freigabeFehlt)
+          ? FreigabeFehltBubble
+          : rendererFor(message.type);
   const istLokal = Boolean(message.pending || message.failed) || message.id.startsWith('local:');
   /*
    * Langes Drücken beginnt die Auswahl (wie bei WhatsApp); in der Auswahl

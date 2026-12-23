@@ -5,7 +5,8 @@ import { useChat, type ChatMessage } from '../../state/chat.js';
 import { useSterne } from '../../state/sterne.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
-import { canModerate, senderName } from './helpers.js';
+import { senderName } from './helpers.js';
+import { darfFremdLoeschen } from './loeschRechte.js';
 import { weiterleitbar } from './WeiterleitenSheet.js';
 import { SammlungAblegenSheet } from '../files/AddToCollectionSheet.js';
 
@@ -45,12 +46,13 @@ export function AuswahlLeiste({
           .filter((anhang) => !anhang.freigabeFehlt && anhang.status === 'ready')
           .map((anhang) => ({ anhang, messageId: item.id })),
   );
-  const darfModerieren = canModerate(conversation, myId);
   // „Für alle“ nur, wenn es für JEDE ausgewählte geht – sonst wäre unklar,
   // welche verschwinden und welche nicht.
   const kannFuerAlle =
     lebend.length === anzahl &&
-    nachrichten.every((item) => item.senderId === myId || darfModerieren);
+    nachrichten.every(
+      (item) => item.senderId === myId || darfFremdLoeschen(conversation, myId, item.senderId),
+    );
 
   async function kopieren() {
     const text = nachrichten

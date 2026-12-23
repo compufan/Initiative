@@ -9,6 +9,7 @@ import { SystemBubble } from './SystemBubble.js';
 import { TextBubble } from './TextBubble.js';
 import { BeitrittScreen } from './BeitrittScreen.js';
 import { MeldenAktion } from './MeldenAktion.js';
+import { DateiOhneBesitzAktion, dateiOhneBesitzMoeglich } from './DateiOhneBesitzAktion.js';
 import { reiterZahl } from './chatliste.js';
 import { leerenVerdrahten } from './leeren.js';
 import { KontaktBubble, KontaktTeilenAktion } from './Kontaktkarte.js';
@@ -58,6 +59,14 @@ export default defineWebModule({
       applies: (message) =>
         message.type !== 'system' && !message.deletedAt && message.senderId != null,
       render: MeldenAktion,
+    },
+    {
+      key: 'datei-ohne-besitz',
+      label: 'Datei eines gelöschten Kontos entfernen',
+      icon: '🧹',
+      order: 85,
+      applies: dateiOhneBesitzMoeglich,
+      render: DateiOhneBesitzAktion,
     },
   ],
   // Geleerte Chats auch im Gerät leeren – auf allen Geräten (siehe `leeren.ts`).

@@ -7,6 +7,7 @@ import {
   type GrantableLevel,
 } from '@initiative/shared';
 import { PersonenWahl, type Person } from '../../components/PersonenWahl.js';
+import { teilenVorschlaege } from './teilenVorschlaege.js';
 import { conversationTitle } from '../messenger/helpers.js';
 import { Sheet } from '../../components/Sheet.js';
 import { Spinner } from '../../components/Feedback.js';
@@ -93,16 +94,13 @@ export function ShareSheet({ open, onClose, collection, personen, vorgewaehlt }:
     return (id: string) => namen.get(id) ?? 'Chat';
   }, [chats, myId]);
 
-  // Die Mitglieder des zugehoerigen Chats stehen ohne Suchen zur Wahl. Das ist
-  // fast immer der gemeinte Kreis, und ihn abtippen zu muessen, obwohl er
-  // bekannt ist, war der eigentliche Umweg an dieser Stelle.
-  const ausChat = useMemo(() => {
-    const chat = chats.find((eintrag) => eintrag.id === collection.conversationId);
-    return (chat?.members ?? []).map((mitglied) => ({
-      id: mitglied.userId,
-      displayName: mitglied.user.displayName,
-    }));
-  }, [chats, collection.conversationId]);
+  // Alle, mit denen ich einen Chat teile, stehen ohne Suchen zur Wahl – die
+  // des zugehörigen Chats zuerst (`teilenVorschlaege`). Vorher waren es NUR
+  // diese; bei einer eigenen Sammlung blieb die Liste leer.
+  const ausChat = useMemo(
+    () => teilenVorschlaege(chats, myId, collection.conversationId),
+    [chats, myId, collection.conversationId],
+  );
   const vorschlaege = personen ?? ausChat;
 
   // Ein Recht stand bisher als nackte Kennung in der Liste – eine UUID, mit
@@ -249,6 +247,8 @@ export function ShareSheet({ open, onClose, collection, personen, vorgewaehlt }:
               <PersonenWahl
                 label="Wem die Sammlung freigegeben wird"
                 vorschlaege={vorschlaege}
+                filtern
+                suchePlatzhalter="Name eingeben – filtert die Liste und sucht weitere …"
                 gewaehlt={auswahl}
                 onChange={setAuswahl}
                 zusatz={(id) => {

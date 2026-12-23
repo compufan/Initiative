@@ -430,8 +430,8 @@ export function DateienScreen() {
           {fest && (
             <span className="fil-hint" role="note">
               {istChat
-                ? 'Alle im Chat haben Zugang. Du siehst die Dateien ab dem Zeitpunkt, ab dem du den Chat siehst; Bilder anderer ohne Freigabe stehen als 🔒.'
-                : 'Nur du siehst diese Sammlung. Alles, was du hochlädst, landet hier von selbst.'}
+                ? 'Alle im Chat haben Zugang. Du siehst die Dateien ab dem Zeitpunkt, ab dem du den Chat siehst; Bilder anderer ohne Freigabe stehen als 🔒. Diese Sammlung gehört zum Chat: Löschen, Umbenennen und Teilen gehen nicht, solange es den Chat gibt.'
+                : 'Nur du siehst diese Sammlung. Alles, was du hochlädst, landet hier von selbst. Sie gehört zu deinem Konto und lässt sich nicht löschen, umbenennen oder teilen.'}
             </span>
           )}
           {darfBesitzen && !fest && (

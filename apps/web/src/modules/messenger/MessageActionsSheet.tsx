@@ -15,6 +15,7 @@ import { useChat, type ChatMessage } from '../../state/chat.js';
 import { useSterne } from '../../state/sterne.js';
 import { useMyId } from '../../state/session.js';
 import { canModerate } from './helpers.js';
+import { darfFremdLoeschen, istLokal } from './loeschRechte.js';
 import { toast } from '../../state/ui.js';
 import { weiterleitbar } from './WeiterleitenSheet.js';
 import { UebersetzenWahlBlatt } from './UebersetzenWahl.js';
@@ -89,8 +90,10 @@ function Actions({
   const [busy, setBusy] = useState(false);
   const gespeichert = useSterne((state) => Boolean(state.ids[message.id]));
 
-  const isMine = message.senderId == null || message.senderId === myId;
   const isLocal = Boolean(message.pending || message.failed);
+  // Ohne Absender ist nur „meine“, was noch lokal ist – sonst ein gelöschtes
+  // Konto, ein Bot oder ein WhatsApp-Gast.
+  const isMine = message.senderId === myId || (message.senderId == null && istLokal(message));
   const einmal = message.metadata?.einmalAnsehen === true;
   const canReply = !isLocal && !message.deletedAt;
   /*
@@ -140,11 +143,14 @@ function Actions({
    * alle". Diese Unterscheidung bleibt, sie hat mit Moderation nichts zu tun.
    */
   const moderiert = !isLocal && canModerate(conversation, myId) && conversation?.type === 'group';
-  // Für alle löschen: eigene binnen 48 Stunden, Admins einer Gruppe ohne Frist.
+  // Für alle löschen: eigene binnen 48 Stunden, Admins einer Gruppe ohne Frist;
+  // fremde nur echt darunter (Besitzer > Admin > Mitglied, wie der Server).
   const canDelete =
     isLocal ||
     (!message.deletedAt &&
-      (moderiert || (isMine && fuerAlleLoeschenMoeglich(message.createdAt, false))));
+      (isMine
+        ? moderiert || fuerAlleLoeschenMoeglich(message.createdAt, false)
+        : moderiert && darfFremdLoeschen(conversation, myId, message.senderId)));
   const canCopy = Boolean(message.body?.trim());
   /*
    * Übersetzen nur, wenn es einen Weg gibt – Sprachpakete auf dem Gerät oder

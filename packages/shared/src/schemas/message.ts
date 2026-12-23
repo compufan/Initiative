@@ -74,6 +74,16 @@ export interface MessageMetadata {
   mentionsAlle?: boolean;
   /** Einmal ansehbares Foto/Video: keine Adresse, keine Vorschau. */
   einmalAnsehen?: boolean;
+  /**
+   * An einer gelöschten Nachricht: Wer sie für alle gelöscht hat, wenn es
+   * nicht ihr Absender war (Admin/Besitzer der Gruppe) – mit der Rolle von
+   * damals. Fehlt bei eigenen Löschungen.
+   */
+  geloeschtVon?: string;
+  geloeschtRolle?: 'owner' | 'admin';
+  /** An einer Umfragekarte: Die Umfrage wurde samt Stimmen gelöscht. */
+  umfrageGeloescht?: boolean;
+  umfrageGeloeschtVon?: string;
   /** Vom Server je Betrachter: ob ICH es geöffnet habe, wie viele andere. */
   einmalStatus?: { ichGeoeffnet: boolean; geoeffnet: number };
   /** Link-Vorschau – vom Absender erzeugt, Bild aus dem eigenen Speicher. */

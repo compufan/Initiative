@@ -12,6 +12,9 @@ import { DateMatrix } from './DateMatrix.js';
 import { PollVoters } from './PollVoters.js';
 import { closesInLabel, countLabel, isCreator, pollClosed } from './helpers.js';
 import { useLivePoll, useMembers } from './usePoll.js';
+import { useChat } from '../../state/chat.js';
+import { canModerate } from '../messenger/helpers.js';
+import { ConfirmDialog } from '../profile/ConfirmDialog.js';
 
 /**
  * Chat card of a poll and of a Terminfindung.
@@ -22,13 +25,27 @@ import { useLivePoll, useMembers } from './usePoll.js';
  */
 export function PollBubble({ message, isMine }: MessageRendererProps) {
   const myId = useMyId();
-  const pollId = message.metadata.pollId ?? message.poll?.id ?? null;
-  const { poll, loading, failed, busy, apply, submit } = useLivePoll(pollId, message.poll ?? null);
+  // Gelöscht (samt Stimmen): nichts mehr nachladen, nur noch der Hinweis.
+  const umfrageGeloescht = message.metadata.umfrageGeloescht === true;
+  const pollId = umfrageGeloescht ? null : (message.metadata.pollId ?? message.poll?.id ?? null);
+  const { poll, loading, failed, busy, apply, submit } = useLivePoll(
+    pollId,
+    umfrageGeloescht ? null : (message.poll ?? null),
+  );
   const members = useMembers(message.conversationId);
   const [addOpen, setAddOpen] = useState(false);
   const [eventOpen, setEventOpen] = useState(false);
   const [managing, setManaging] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [loeschFrage, setLoeschFrage] = useState(false);
+  // Löschen darf der Ersteller – und die Verwaltung der Gruppe, in der die
+  // Umfrage entstand (wie der Server; im Direktchat gibt es keine).
+  const ursprung = useChat(
+    (state) =>
+      state.conversations.find(
+        (chat) => chat.id === (poll?.conversationId ?? message.conversationId),
+      ) ?? null,
+  );
 
   const closesAt = poll?.closesAt ?? null;
   const closedAt = poll?.closedAt ?? null;
@@ -48,6 +65,16 @@ export function PollBubble({ message, isMine }: MessageRendererProps) {
         className={`msg-bubble ${isMine ? 'msg-bubble-mine' : 'msg-bubble-theirs'} msg-bubble-deleted`}
       >
         <em>Diese Nachricht wurde gelöscht</em>
+      </div>
+    );
+  }
+
+  if (umfrageGeloescht) {
+    return (
+      <div className={`poll-bubble${tone}`} data-testid="umfrage-geloescht">
+        <p className="poll-note">
+          <span aria-hidden="true">📊 </span>Umfrage gelöscht
+        </p>
       </div>
     );
   }
@@ -73,6 +100,21 @@ export function PollBubble({ message, isMine }: MessageRendererProps) {
   const best = isDate ? bestOption(poll.options, poll.tally) : null;
   const bestId = best && poll.voterCount > 0 && poll.tally[best.id]?.score > 0 ? best.id : null;
   const canAdd = !closed && (poll.allowAddOptions || mine);
+  const darfLoeschen = mine || (ursprung?.type === 'group' && canModerate(ursprung, myId));
+
+  async function loeschen(): Promise<void> {
+    if (!poll || managing) return;
+    setManaging(true);
+    try {
+      await api.polls.remove(poll.id);
+      setLoeschFrage(false);
+      toast('Umfrage gelöscht', 'success');
+    } catch (error) {
+      toast(error instanceof ApiError ? error.message : 'Löschen hat nicht geklappt', 'error');
+    } finally {
+      setManaging(false);
+    }
+  }
 
   async function toggleClosed(): Promise<void> {
     if (!poll || managing) return;
@@ -153,7 +195,7 @@ export function PollBubble({ message, isMine }: MessageRendererProps) {
         </Link>
       )}
 
-      {(canAdd || mine) && (
+      {(canAdd || mine || darfLoeschen) && (
         <div className="poll-actions">
           {canAdd && (
             <button type="button" className="btn btn-sm" onClick={() => setAddOpen(true)}>
@@ -179,8 +221,28 @@ export function PollBubble({ message, isMine }: MessageRendererProps) {
               {closed ? 'Wieder öffnen' : 'Umfrage beenden'}
             </button>
           )}
+          {darfLoeschen && (
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost poll-loeschen"
+              disabled={managing}
+              onClick={() => setLoeschFrage(true)}
+            >
+              Löschen
+            </button>
+          )}
         </div>
       )}
+      <ConfirmDialog
+        open={loeschFrage}
+        danger
+        busy={managing}
+        title="Umfrage löschen?"
+        description="Die Umfrage verschwindet samt allen Stimmen – in jedem Chat, in dem sie steht. Das lässt sich nicht rückgängig machen."
+        confirmLabel="Umfrage löschen"
+        onCancel={() => setLoeschFrage(false)}
+        onConfirm={() => void loeschen()}
+      />
 
       {addOpen && <AddOptionSheet poll={poll} onClose={() => setAddOpen(false)} onAdded={apply} />}
       {eventOpen && (

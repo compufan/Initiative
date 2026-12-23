@@ -63,6 +63,12 @@ interface Props {
   suchePlatzhalter?: string;
   /** Zusatz je Person, etwa der Anteil in Cent. */
   zusatz?: (id: string) => React.ReactNode;
+  /**
+   * Das Suchfeld filtert auch die Vorschläge (Teilwort im Namen). „Alle
+   * auswählen“ wählt dann genau die gerade gezeigten – erst „Anna“ tippen,
+   * dann alle Annas auf einmal.
+   */
+  filtern?: boolean;
 }
 
 export function PersonenWahl({
@@ -75,6 +81,7 @@ export function PersonenWahl({
   suchbar = true,
   suchePlatzhalter = 'Jemanden suchen (auch ausserhalb des Chats) …',
   zusatz,
+  filtern = false,
 }: Props) {
   const [suche, setSuche] = useState('');
   const [treffer, setTreffer] = useState<Person[]>([]);
@@ -187,12 +194,16 @@ export function PersonenWahl({
       nach.push(person);
     };
     for (const id of gewaehlt) anhaengen(gemerkt[id]);
-    for (const person of vorschlaege) anhaengen(person);
+    const begriff = filtern ? suche.trim().toLocaleLowerCase('de') : '';
+    for (const person of vorschlaege) {
+      if (begriff && !person.displayName.toLocaleLowerCase('de').includes(begriff)) continue;
+      anhaengen(person);
+    }
     // Auch Suchtreffer gehen durch denselben Filter – sonst fördert die Suche
     // genau die zutage, die hier nichts zu suchen haben.
     for (const person of treffer) anhaengen(person);
     return nach;
-  }, [gewaehlt, vorschlaege, treffer, gemerkt, ausschluss]);
+  }, [gewaehlt, vorschlaege, treffer, gemerkt, ausschluss, filtern, suche]);
 
   const waehlbar = liste.filter((person) => !fest.includes(person.id));
   const alleGewaehlt =
@@ -241,9 +252,13 @@ export function PersonenWahl({
       )}
 
       {sucht && <p className="pw-hinweis">Wird gesucht …</p>}
-      {suchbar && suche.trim().length >= 2 && !sucht && treffer.length === 0 && (
-        <p className="pw-hinweis">Niemand gefunden.</p>
-      )}
+      {suchbar &&
+        suche.trim().length >= 2 &&
+        !sucht &&
+        treffer.length === 0 &&
+        !(filtern && liste.some((person) => !gewaehlt.includes(person.id))) && (
+          <p className="pw-hinweis">Niemand gefunden.</p>
+        )}
 
       <div className="pw-liste">
         {liste.map((person) => {

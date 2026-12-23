@@ -40,6 +40,7 @@ import { AufgabenSheet } from '../aufgaben/AufgabenSheet.js';
 import { DienstplaeneEintrag } from '../dienste/DienstplaeneEintrag.js';
 import { InventarEintrag } from '../ausleihe/InventarEintrag.js';
 import { WhatsappImporteEintrag } from './whatsapp/WhatsappImporteSheet.js';
+import { GruppeLoeschen } from './GruppeLoeschen.js';
 import { ChatExport, MedienUebersicht } from '../media/MedienUebersicht.js';
 
 /** Was addMembersSchema erlaubt (packages/shared/src/schemas/conversation.ts). */
@@ -539,6 +540,7 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
         >
           {confirmLeave ? 'Wirklich verlassen?' : 'Chat verlassen'}
         </button>
+        <GruppeLoeschen conversation={conversation} onGeloescht={onClose} />
       </section>
 
       {mitgliedOffen && (

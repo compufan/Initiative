@@ -31,7 +31,16 @@ export type ServerEvent =
   | { type: 'pong'; payload: { ts: string } }
   | { type: 'message.new'; payload: { message: MessageDto } }
   | { type: 'message.updated'; payload: { message: MessageDto } }
-  | { type: 'message.deleted'; payload: { conversationId: string; messageId: string } }
+  | {
+      type: 'message.deleted';
+      payload: {
+        conversationId: string;
+        messageId: string;
+        /** Fremd gelöscht: Die Nachricht bleibt als Platzhalter mit dem Namen stehen. */
+        geloeschtVon?: string;
+        geloeschtRolle?: 'owner' | 'admin';
+      };
+    }
   | {
       type: 'message.reactions';
       payload: { conversationId: string; messageId: string; reactions: ReactionDto[] };

@@ -107,8 +107,14 @@ Startbildschirm legen und funktioniert auch ohne Netz weiter.
   bei dir**; die anderen behalten alles und erfahren nichts davon. Neues kommt
   wie gewohnt an.
 - **Direktchat löschen (für mich)**: geleert und aus deiner Liste, bis die
-  Person wieder schreibt (oder du sie neu anschreibst). Eine Gruppe „löscht“ man,
-  indem man sie verlässt.
+  Person wieder schreibt (oder du sie neu anschreibst). Eine Gruppe verlässt
+  man – oder ihr Besitzer löscht sie.
+- **Gruppe für alle löschen** (Chat-Info, nur der Besitzer): erst eine
+  Rückfrage, dann den Namen der Gruppe abtippen. Weg sind Nachrichten, Dateien
+  im Chat, Termine, Umfragen, Bots, Aufgaben, Dienstpläne, Kasse, Dokumente und
+  WhatsApp-Importe; Dateien in eigenen Sammlungen anderer bleiben. Alle
+  Mitglieder bekommen „Gruppe X wurde von Y gelöscht“. Chats ohne Mitglieder
+  löscht der Server nach 7 Tagen von selbst.
 - Technisch zieht das Leeren die eigene Verlaufsgrenze (`sieht_ab`) mit: Verlauf,
   Suche, Medien, Zähler, Vorschau, Zitate und Karten filtern alle schon daran.
   Ein Antrag auf den Verlauf holt Geleertes nicht zurück. Andere Geräte
@@ -197,7 +203,16 @@ Startbildschirm legen und funktioniert auch ohne Netz weiter.
   Senden („Nur für mich löschen“ geht immer). Statt einer Lücke bleibt „Diese
   Nachricht wurde gelöscht" stehen, damit der Verlauf nachvollziehbar bleibt;
   Text, Anhänge und Bearbeitungsverlauf sind weg. In Gruppen dürfen Besitzer
-  und Admins auch fremde Nachrichten löschen – ohne Frist (Moderation).
+  und Admins auch fremde Nachrichten löschen – ohne Frist (Moderation), aber
+  nur echt darunter: der Besitzer alles, ein Admin die von Mitgliedern,
+  Ausgetretenen und gelöschten Konten, nicht die anderer Admins oder des
+  Besitzers. Dann steht „Nachricht von Anna wurde von Ben (Admin) gelöscht“
+  da – bei allen sofort, auch im verschlüsselten Chat (nur Angaben, kein
+  Inhalt). Dateien der Nachricht verlassen nur den Chat; wer sie in eine
+  eigene Sammlung gelegt hat, behält sie.
+- **Gelöschte Konten**: Ihre Nachrichten bleiben als „Gelöschtes Konto“
+  stehen. Dateien ohne Besitzerin entfernen Admins einer Gruppe über das
+  Nachrichtenmenü („Datei eines gelöschten Kontos entfernen“) im ganzen Chat.
 - **Kopieren** über das Menü der Nachricht oder für mehrere in der Auswahl.
 - **Suchen** über alle Chats oder innerhalb eines Chats (siehe unten).
 - Lange Verläufe laden beim Hochscrollen **automatisch nach**.
@@ -1669,6 +1684,9 @@ weiter als Alarm enthält:
 - Balken zeigen den Stand in Echtzeit, während andere abstimmen.
 - Die eigene Stimme lässt sich ändern oder zurücknehmen.
 - Wer die Umfrage erstellt hat, kann sie **schließen** und wieder **öffnen**.
+- **Löschen** (Knopf „Löschen“ an der Karte, mit Rückfrage): wer sie erstellt
+  hat und die Admins der Gruppe, in der sie entstand. Weg sind Frage und alle
+  Stimmen; die Karte zeigt in jedem Chat „Umfrage gelöscht“.
 - **Quiz**: richtige Antwort(en) beim Anlegen markieren, optional eine
   **Erklärung**. Vor der eigenen Stimme sieht man weder Zahlen noch Lösung;
   danach ✓ richtig / ✗ falsch, Ergebnis und Erklärung. Im Quiz zählt die
