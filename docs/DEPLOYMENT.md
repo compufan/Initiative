@@ -1601,7 +1601,7 @@ ersten Instanz.
 | Darf                                                                                   | Globaler Admin (Admin-Passwort) | Instanz-Admin |
 | -------------------------------------------------------------------------------------- | :-----------------------------: | :-----------: |
 | Mitglieder, Einladungscodes, Marke, Moderation, Bots, Meldungen, Übersicht der Instanz |               ja                |   nur dort    |
-| Instanzen anlegen, umbenennen, abschalten, Instanz-Admins ernennen                     |               ja                |     nein      |
+| Instanzen anlegen, umbenennen, abschalten, löschen, Instanz-Admins ernennen            |               ja                |     nein      |
 | Notfall-Codes, Pflicht zum zweiten Faktor, Speicher- und Box-Prüfung, Serverzustand    |               ja                |     nein      |
 
 **Adresse und App-Symbol.** Alle Instanzen laufen unter derselben Adresse; die
@@ -1610,7 +1610,15 @@ tragen sie mit). Eigenes Symbol: in die Instanz wechseln, dann „App
 installieren“ bzw. „Zum Startbildschirm“. Jede Instanz liefert ein eigenes
 Manifest mit eigener `id` und eigener Startadresse – auf **Android und am
 Rechner (Chrome, Edge)** sind das zwei getrennte Apps, die je ihre Instanz
-öffnen (im Browser-Test mit Chromium geprüft).
+öffnen (im Browser-Test mit Chromium geprüft). Die Adresse zum Installieren
+steht unter **Verwaltung → Instanzen** und unter **Einstellungen → App
+installieren** (mit Knopf zum Kopieren und dem Weg je Browser). Samsung Internet
+hat keinen Installieren-Knopf: ⋮ → „Seite hinzufügen zu“ → „Startbildschirm“ –
+das Symbol stimmt, weil die Seite schon beim Laden Manifest und Symbol der
+gewählten Instanz trägt. Ohne eigenes Logo bekommt jede weitere Instanz ein
+erzeugtes Buchstaben-Symbol in ihrer Farbe; das Symbol der ersten bleibt nur
+bei der ersten. „Symbol für Mitteilungen“ (die kleine Silhouette in der
+Statusleiste) lässt sich je Instanz getrennt vom App-Symbol setzen.
 
 **iPhone/iPad: einmal auf einem echten Gerät prüfen.** Safari nimmt für das
 Symbol die Adresse der Seite im Moment von „Zum Home-Bildschirm“ (die App hält
@@ -1637,6 +1645,16 @@ ohne Zusatz diese Instanz. Einschränkungen: Dort meldet man sich einmal eigens
 an (der Anmelde-Keks gilt je Adresse), Passkeys gelten nur unter der
 Hauptadresse (`WEBAUTHN_RP_ID`), Links in Mails zeigen weiter auf die
 Hauptadresse mit `?instanz=`.
+
+**Löschen** (nur globaler Admin, **Verwaltung → Instanzen → Bearbeiten →
+Instanz löschen …**, Kennung eintippen und noch einmal bestätigen): Eine leere
+Instanz (ausser dem eigenen Profil nichts) sofort, eine mit Inhalt erst, wenn
+sie 30 Tage abgeschaltet war (die Resttage stehen dort). Weg sind danach ihr
+Schema, alle Dateien unter `i/<id>/` (warm und kalt), Mitgliedschaften,
+Sitzungen, Push-Abos und wartende Mails. Konten bleiben: Wer noch woanders
+Mitglied ist, landet dort; wer nirgends mehr Mitglied ist, meldet sich mit dem
+Einladungscode einer anderen Instanz wieder an. Die erste Instanz lässt sich
+nie löschen; jeder Schritt steht im Instanzen-Protokoll.
 
 **Ausschalten:** `setze INSTANZEN aus` und `docker compose up -d api`. Die
 erste Instanz läuft wie vorher; die weiteren sind nicht mehr erreichbar, ihre
