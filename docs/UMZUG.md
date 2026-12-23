@@ -774,7 +774,7 @@ Danach kommt der Stapel von allein hoch (`restart: unless-stopped`).
 Erst, wenn ein paar Tage nichts mehr über die alte API kam.
 
 - [ ] Fly-App abschalten: `flyctl apps destroy initiative-api`
-- [ ] `deploy.yml` (Fly) aus dem Repository entfernen
+- [x] `deploy.yml` (Fly) aus dem Repository entfernen (auch `wartung.yml` und `apps/api/fly.toml`)
 - [ ] `wartung.yml` auf SSH umschreiben. **Dabei nicht die Protokolle in die
       GitHub-Zusammenfassung schreiben** – dort landen sonst Produktionsprotokolle
       mit möglichem Personenbezug in einem US-System, und du hättest vier

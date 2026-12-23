@@ -131,7 +131,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Baut genau das Image, das spaeter auf Fly.io landet. Ohne diesen
+      # Baut genau das Image, das spaeter auf dem Server laeuft. Ohne diesen
       # Schritt faellt ein Fehler in der Build-Umgebung (fehlende
       # Systembibliothek, kaputtes Dockerfile) erst beim Deploy auf – und
       # dann steht die Live-App.

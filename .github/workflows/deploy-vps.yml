@@ -14,8 +14,8 @@
 # „nimm wieder den Stand von gestern" hiesse sonst „baue zwölf Minuten neu".
 #
 # **Der Prüfschritt am Ende ist der eigentliche Punkt.** Ein Deploy, nach dem
-# die App nicht antwortet, darf nicht grün sein. Genau das ist bei Fly.io
-# dreimal hintereinander passiert – siehe die Begründung in deploy.yml.
+# die App nicht antwortet, darf nicht grün sein. Genau das ist beim früheren
+# Betrieb auf Fly.io dreimal hintereinander passiert.
 #
 # Ohne hinterlegte Zugangsdaten überspringt sich der Ablauf stillschweigend,
 # statt bei jedem Push rot zu werden. So können der alte und der neue Weg

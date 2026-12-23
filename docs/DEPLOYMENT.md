@@ -900,7 +900,7 @@ curl http://localhost:8080/healthz
 ```
 
 **Was `/healthz` öffentlich zeigt.** Ohne Anmeldung nur `{ status, version }`
-– `status` ist `ok` oder `degraded`, danach richten sich Fly, Docker und die
+– `status` ist `ok` oder `degraded`, danach richten sich Docker und die
 Deploy-Abläufe, und `version` zeigt die App unter „Über“. Den ganzen Befund
 (`error` mit dem Grund, `database`, `startupProblem`, `storage`, `bus`,
 `busConnected`, `push`, `connections`) sieht, wer als Admin angemeldet ist
@@ -951,138 +951,10 @@ systemd-Timer.
 
 ### Gehostete Anbieter
 
-Die Konfigurationsdateien dafür liegen weiterhin im Repository
-(`apps/api/fly.toml`, `apps/api/koyeb.yaml`) – das Projekt selbst läuft aber
-nicht mehr dort. Die Abschnitte bleiben für den Fall, dass jemand diesen Weg
-geht oder von ihm herunter muss.
-
-#### Fly.io
-
-Die `fly`-CLI installieren – der Befehl unterscheidet sich nach Betriebssystem:
-
-**macOS/Linux** (Terminal-App bzw. `Terminal.app`):
-
-```bash
-curl -L https://fly.io/install.sh | sh
-```
-
-**Windows** (PowerShell, nicht die Eingabeaufforderung/`cmd` öffnen):
-
-```powershell
-pwsh -Command "iwr https://fly.io/install.ps1 -useb | iex"
-```
-
-> `sh` gibt es unter Windows nicht – der Unix-Befehl oben schlägt dort immer
-> fehl. Nach der Installation das PowerShell-Fenster einmal schließen und neu
-> öffnen, damit `fly` im PATH steht.
-
-Danach auf allen Systemen gleich, im selben Fenster (PowerShell unter
-Windows, Terminal unter macOS/Linux):
-
-```bash
-fly auth login
-```
-
-```bash
-cd /pfad/zu/Initiative
-fly apps create initiative-api
-```
-
-Eine passende `fly.toml` liegt bereits im Repository unter `apps/api/fly.toml`
-– `fly launch` ist hier **nicht** nötig, das würde nur eine zweite,
-überflüssige Konfiguration anlegen. Die mitgelieferte Datei zeigt auf das
-API-Dockerfile und kennt den internen Port:
-
-```toml
-app = "initiative-api"
-primary_region = "fra"
-
-[build]
-  dockerfile = "Dockerfile"
-
-[env]
-  NODE_ENV = "production"
-  HOST = "0.0.0.0"
-  PORT = "8080"
-  REALTIME_BUS = "postgres"
-  STORAGE_DRIVER = "r2"
-
-[http_service]
-  internal_port = 8080
-  force_https = true
-  auto_stop_machines = "suspend"
-  auto_start_machines = true
-  min_machines_running = 1        # bleibt wach – WebSockets vertragen kein Einschlafen
-
-  [[http_service.checks]]
-    path = "/healthz"
-    interval = "30s"
-    timeout = "5s"
-```
-
-> `dockerfile = "Dockerfile"` ist **relativ zum Ordner dieser `fly.toml`**
-> gemeint (also `apps/api`) – das entscheidet flyctl anhand des Pfads der
-> Config-Datei, unabhängig davon, aus welchem Verzeichnis `fly deploy`
-> aufgerufen wird. Der **Build-Context** (das Verzeichnis, aus dem `COPY` in
-> der Dockerfile liest) folgt dagegen einer eigenen, unabhängigen Regel:
-> Standardmäßig das Verzeichnis, in dem der Befehl läuft – **außer**, `fly
-deploy` bekommt ein Verzeichnis als erstes Argument übergeben, wie im
-> nächsten Schritt. Deshalb unten unbedingt `fly deploy apps/api …` verwenden
-> (nicht `fly deploy --config apps/api/fly.toml …` ohne das Verzeichnis) –
-> sonst sucht `COPY` die Dateien im falschen Ordner und der Build bricht mit
-> `"/migrations": not found` (oder `Cargo.toml`/`src`) ab.
-
-Zuerst ein zufälliges `JWT_SECRET` erzeugen – der Befehl unterscheidet sich
-nach Betriebssystem, das Ergebnis einfach für den nächsten Schritt kopieren.
-
-**macOS/Linux** (Terminal):
-
-```bash
-openssl rand -base64 48
-```
-
-**Windows** (PowerShell):
-
-```powershell
--join ((48..57) + (65..90) + (97..122) | Get-Random -Count 48 | ForEach-Object { [char]$_ })
-```
-
-Geheimnisse setzen (sie landen nicht in der `fly.toml`). Der Befehl ist
-bewusst **eine einzige Zeile** ohne `\`-Zeilenumbrüche – die funktionieren in
-PowerShell und `cmd` nicht wie in Bash und reißen den Befehl sonst
-mittendrin ab. Platzhalter wie `‹…›` vorher durch die echten Werte ersetzen
-(am einfachsten in einem Texteditor vorbereiten und dann als Ganzes
-einfügen), egal in welchem Terminal:
-
-```bash
-fly secrets set --app initiative-api DATABASE_URL="postgres://…-pooler…/initiative?sslmode=require" JWT_SECRET="‹Wert von eben›" PUBLIC_APP_URL="https://initiative.example.com" PUBLIC_API_URL="https://initiative-api.fly.dev" CORS_ORIGINS="https://initiative.example.com" S3_ENDPOINT="https://<account-id>.r2.cloudflarestorage.com" S3_BUCKET="initiative-media" S3_ACCESS_KEY_ID="…" S3_SECRET_ACCESS_KEY="…" VAPID_PUBLIC_KEY="…" VAPID_PRIVATE_KEY="…" VAPID_SUBJECT="mailto:du@example.com"
-```
-
-Deploy **mit `apps/api` als erstem Argument**, von der Repo-Wurzel aus. Das
-Argument setzt gleichzeitig den Build-Context **und** findet die dortige
-`fly.toml` automatisch – kein `--config` nötig, und genau das vermeidet den
-Ordner-Mismatch von oben:
-
-```bash
-fly deploy apps/api --app initiative-api
-```
-
-```bash
-fly logs --app initiative-api
-```
-
-Danach reicht es, `https://initiative-api.fly.dev/healthz` in einem
-Browser-Tab zu öffnen – kein Terminal nötig. Wer lieber im Terminal prüft:
-Unter Windows PowerShell den Befehl explizit als `curl.exe` schreiben (nicht
-nur `curl`), sonst greift PowerShells eigener `curl`-Alias
-(`Invoke-WebRequest`), der andere Optionen erwartet.
-
-```bash
-curl.exe https://initiative-api.fly.dev/healthz
-```
-
-`min_machines_running = 1` ist kein Luxus: Ohne eine dauerhaft laufende Instanz
-trennt jede eingeschlafene Maschine alle WebSockets und verzögert Push-Zustellungen.
+Die Konfigurationsdatei dafür liegt weiterhin im Repository
+(`apps/api/koyeb.yaml`) – das Projekt selbst läuft aber nicht mehr dort. Der
+Abschnitt bleibt für den Fall, dass jemand diesen Weg geht oder von ihm
+herunter muss.
 
 #### Koyeb (Docker-Deploy)
 
@@ -1175,7 +1047,7 @@ in `CORS_ORIGINS`.
 3. **Environment Variables** (für Production _und_ Preview):
 
    ```
-   VITE_API_URL=https://initiative-api.fly.dev
+   VITE_API_URL=https://api.example.org
    ```
 
 4. Nichts weiter zu tun: `apps/web/vercel.json` liegt bereits im Repository und
@@ -1200,7 +1072,7 @@ in `CORS_ORIGINS`.
 3. **Environment variables**:
 
    ```
-   VITE_API_URL=https://initiative-api.fly.dev
+   VITE_API_URL=https://api.example.org
    NODE_VERSION=22
    ```
 
@@ -1249,7 +1121,11 @@ Wieder als eine einzige Zeile, egal ob in PowerShell (Windows) oder Terminal
 (macOS/Linux):
 
 ```bash
-fly secrets set --app initiative-api VAPID_PUBLIC_KEY="BEl…" VAPID_PRIVATE_KEY="k9…" VAPID_SUBJECT="mailto:du@example.com"
+cd /opt/initiative
+setze VAPID_PUBLIC_KEY "BEl…"
+setze VAPID_PRIVATE_KEY "k9…"
+setze VAPID_SUBJECT "mailto:du@example.com"
+docker compose up -d --force-recreate api
 ```
 
 Die PWA holt den öffentlichen Schlüssel zur Laufzeit über
@@ -1268,7 +1144,7 @@ im Terminal (unter Windows-PowerShell explizit `curl.exe`, sonst greift der
 `curl`-Alias von PowerShell und die Optionen unten funktionieren nicht):
 
 ```bash
-curl.exe -X POST https://initiative-api.fly.dev/api/v1/push/test -H "authorization: Bearer <access-token>"
+curl.exe -X POST https://example.org/api/v1/push/test -H "authorization: Bearer <access-token>"
 # → { "delivered": 1 }
 ```
 
@@ -1403,7 +1279,7 @@ Server; wer dort eine eingerichtet hat, gibt dieselben Ports frei.
 
 ```bash
 cd /opt/initiative
-setze() { grep -q "^$1=" .env && sed -i "s|^$1=.*|$1=$2|" .env || echo "$1=$2" >> .env; }
+setze() { if sudo grep -q "^$1=" .env; then sudo sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" | sudo tee -a .env >/dev/null; fi; }
 setze LIVEKIT_API_KEY APIinitiative
 setze LIVEKIT_API_SECRET "$(openssl rand -hex 32)"
 setze LIVEKIT_URL "wss://$(grep '^DOMAIN=' .env | cut -d= -f2)/livekit"
@@ -1671,12 +1547,12 @@ oder Adresse ungültig.
 
 ### Healthcheck
 
-Einfach `https://initiative-api.fly.dev/healthz` in einem Browser-Tab öffnen
+Einfach `https://example.org/healthz` in einem Browser-Tab öffnen
 – kein Terminal nötig. Alternativ im Terminal (unter Windows-PowerShell als
 `curl.exe`, siehe oben):
 
 ```bash
-curl.exe https://initiative-api.fly.dev/healthz
+curl.exe https://example.org/healthz
 ```
 
 ```json
@@ -1822,11 +1698,12 @@ was fehlt, ist in Minuten repariert; eine, die sich auflöst, kostet Stunden.
 
 ```bash
 cd /opt/initiative
-echo 'MIGRATIONS_REPAIR=1' >> .env
-docker compose up -d api            # Migrationen laufen durch
+sudo -v
+setze MIGRATIONS_REPAIR 1
+docker compose up -d --force-recreate api   # Migrationen laufen durch
 docker compose logs api | grep -i 'prüfsumme\|pruefsumme'
-sed -i '/^MIGRATIONS_REPAIR=/d' .env
-docker compose up -d api            # ohne den Schalter weiter
+sudo sed -i '/^MIGRATIONS_REPAIR=/d' .env
+docker compose up -d --force-recreate api   # ohne den Schalter weiter
 ```
 
 Der Schalter gehört **nicht** stehengelassen – sonst würde er künftige
@@ -1834,19 +1711,6 @@ Der Schalter gehört **nicht** stehengelassen – sonst würde er künftige
 statt sie zu melden. Beide Compose-Dateien reichen die Variable ausdrücklich
 durch; `environment:` ist eine Liste und keine Durchreiche, ein Eintrag in der
 `.env` allein käme im Container nie an.
-
-**Lösen bei einem Fly.io-Betrieb – ohne Rechner, vom Handy aus:**
-
-GitHub-App oder github.com im Browser → Repository → **Actions** →
-**API-Wartung** → **Run workflow** → Aufgabe **`migration-reparieren`** →
-starten. Der Ablauf setzt `MIGRATIONS_REPAIR=1`, wartet, bis die Migrationen
-durch sind, und entfernt den Schalter wieder.
-
-Was genau angeglichen wurde, steht anschliessend im Protokoll (Aufgabe
-`protokoll`, dort nach „Prüfsumme“ suchen).
-
-> `wartung.yml` spricht ausschließlich mit Fly.io. Wer auf dem eigenen Server
-> betreibt, nimmt den Weg darüber.
 
 > Der Schalter gleicht nur die Prüfsumme an. Er kann nicht wissen, ob die Datei
 > um _neues_ SQL gewachsen ist – das käme dann nie in der Datenbank an. Wenn
@@ -1862,13 +1726,17 @@ Solange `REGISTRATION_MODE=open` gilt, einfach in der PWA registrieren.
 Nachdem alle drin sind – sonst legt sich jeder ein Konto an, der die URL kennt:
 
 ```bash
-fly secrets set --app initiative-api REGISTRATION_MODE=invite INVITE_CODES="wandergruppe-2026,familie-xy"
+cd /opt/initiative
+setze REGISTRATION_MODE invite
+docker compose up -d --force-recreate api
 ```
 
 Ab dann laufen Einladungen am bequemsten über den **Admin-Modus** in der App:
 
 ```bash
-fly secrets set --app initiative-api ADMIN_PASSWORD="dein-admin-passwort"
+cd /opt/initiative
+setze ADMIN_PASSWORD "dein-admin-passwort"
+docker compose up -d --force-recreate api
 ```
 
 Danach in der App unter **Profil → Einstellungen → Verwaltung** mit diesem
