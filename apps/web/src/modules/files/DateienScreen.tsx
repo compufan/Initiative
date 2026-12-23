@@ -38,6 +38,7 @@ import { FreigabeFehltKachel } from '../media/FreigabeFehlt.js';
 import { useLongPress } from '../messenger/useLongPress.js';
 import { pfadZu, useFiles } from './state.js';
 import { WeiterLaden } from './WeiterLaden.js';
+import { DateiSuche } from './DateiSuche.js';
 import { MAX_KANTE } from '../bild/kennwerte.js';
 import { DokumenteListe } from '../dokumente/DokumenteListe.js';
 
@@ -170,7 +171,7 @@ export function DateienScreen() {
     [myId],
   );
   const ordnerFilter = useListenfilter(obenBasis, {
-    suchePlatzhalter: 'Sammlung suchen …',
+    suchePlatzhalter: 'Sammlungen und Dateien suchen …',
     suchtext: (c) => `${c.name} ${c.description ?? ''}`,
     facetten: ordnerFacetten,
   });
@@ -556,7 +557,7 @@ export function DateienScreen() {
         />
       ) : (
         <div className="stack">
-          {!collectionId && obenBasis.length > 1 && ordnerFilter.steuerung}
+          {!collectionId && obenBasis.length > 0 && ordnerFilter.steuerung}
           {!collectionId && ordnerFilter.aktiv && obenSichtbar.length === 0 && (
             <p className="fil-hint" role="status">
               Keine Sammlung passt zu Suche und Filter.
@@ -578,6 +579,12 @@ export function DateienScreen() {
                 ))}
               </ul>
             </section>
+          )}
+          {!collectionId && (
+            <DateiSuche
+              suche={ordnerFilter.suche}
+              bild={(anhang) => <Kachelbild attachment={anhang} />}
+            />
           )}
 
           {collectionId && !inhaltGeladen && !fehler && <Spinner label="Inhalt wird geladen …" />}

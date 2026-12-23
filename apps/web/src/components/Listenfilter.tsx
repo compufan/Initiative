@@ -55,6 +55,8 @@ interface Ergebnis<T> {
   steuerung: ReactNode;
   /** Ob überhaupt gefiltert wird (für einen ehrlichen Leerzustand). */
   aktiv: boolean;
+  /** Der Suchtext, wie eingegeben (etwa für eine Suche auf dem Server). */
+  suche: string;
   zuruecksetzen: () => void;
 }
 
@@ -170,6 +172,7 @@ export function useListenfilter<T>(items: T[], optionen: Optionen<T>): Ergebnis<
     gefiltert,
     steuerung,
     aktiv,
+    suche,
     zuruecksetzen: () => {
       setSuche('');
       setGewaehlt({});

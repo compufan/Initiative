@@ -299,6 +299,19 @@ function hatGeheimes(body: Record<string, unknown>): boolean {
   );
 }
 
+/**
+ * Text und Dateinamen für den blinden Suchindex – damit die Dateisuche
+ * (`/dateien/suche`, blind) verschlüsselte Chat-Dateien auch über ihren
+ * Namen findet. Der Server sieht wie beim Text nur HMAC-Token.
+ */
+function mitDateinamen(text: string | null, dateien: unknown): string | null {
+  const namen = Array.isArray(dateien)
+    ? (dateien as E2eDatei[]).map((d) => d.name ?? '').filter(Boolean)
+    : [];
+  const teile = [text ?? '', ...namen].filter((t) => t.trim() !== '');
+  return teile.length > 0 ? teile.join(' ') : null;
+}
+
 /** Den Klartext eines Sendeauftrags in Geheimtext verwandeln. */
 async function einpacken(
   conversationId: string,
@@ -330,7 +343,8 @@ async function einpacken(
     inhalt,
     typeof body.clientId === 'string' ? body.clientId : null,
   );
-  const suchindex = text ? await suchindexFuer(bereit.schluessel, text) : [];
+  const suchtext = mitDateinamen(text, meta.e2eDateien);
+  const suchindex = suchtext ? await suchindexFuer(bereit.schluessel, suchtext) : [];
   return { ...body, body: null, metadata, suchindex };
 }
 
@@ -487,7 +501,7 @@ async function teilen(
           conversationId,
           metadata: { e2e },
           kopieIds: dateien.map((d) => d.id),
-          suchindex: text ? await suchindexFuer(bereit.schluessel, text) : [],
+          suchindex: await suchindexFuer(bereit.schluessel, mitDateinamen(text, dateien) ?? ''),
         },
       });
     } catch (fehler) {

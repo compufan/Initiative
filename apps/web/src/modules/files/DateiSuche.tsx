@@ -1,0 +1,331 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { datumAusSuche, type AttachmentDto } from '@initiative/shared';
+import { Spinner } from '../../components/Feedback.js';
+import { useNamen } from '../../state/leute.js';
+import { useMyId } from '../../state/session.js';
+import { FileViewer } from './FileViewer.js';
+import { WeiterMarke } from './WeiterLaden.js';
+import { dateienSuchen, type DateiArt, type DateiTreffer } from './dateiSuche.js';
+
+const ARTEN: { id: DateiArt; label: string }[] = [
+  { id: 'image', label: 'Bilder' },
+  { id: 'video', label: 'Videos' },
+  { id: 'audio', label: 'Ton' },
+  { id: 'file', label: 'Dokumente/PDF' },
+  { id: 'sticker', label: 'Sticker' },
+];
+
+const WARTEN_MS = 300;
+const SEITE = 40;
+
+function tagText(iso: string): string {
+  return new Date(iso).toLocaleDateString('de-DE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
+/** „2025-12-01“ aus einem Datumsfeld → Ortszeit-Mitternacht (bzw. Tag danach). */
+function feldZeit(wert: string, tagDanach: boolean): Date | null {
+  const teile = /^(\d{4})-(\d{2})-(\d{2})$/.exec(wert);
+  if (!teile) return null;
+  return new Date(+teile[1], +teile[2] - 1, +teile[3] + (tagDanach ? 1 : 0));
+}
+
+function spaeter(a: Date | null, b: Date | null): Date | null {
+  if (!a) return b;
+  if (!b) return a;
+  return a > b ? a : b;
+}
+
+function frueher(a: Date | null, b: Date | null): Date | null {
+  if (!a) return b;
+  if (!b) return a;
+  return a < b ? a : b;
+}
+
+/**
+ * „Dateien in allen Sammlungen“ – unter dem Suchfeld der Dateien-Übersicht.
+ *
+ * Derselbe Text wie für die Sammlungen; eine Datumsangabe darin („Dezember
+ * 2025“, „gestern“, „Sommer 2024“) wird zum Zeitraum (`datumAusSuche`) und
+ * lässt sich mit einem Tipp wieder als Wort nehmen. Was der Server liefert,
+ * darf man öffnen – gesperrte, ausgeschlossene und 🔒-Dateien kommen gar
+ * nicht erst mit.
+ */
+export function DateiSuche({
+  suche,
+  bild,
+}: {
+  suche: string;
+  /** Das Vorschaubild einer Kachel – dasselbe wie in den Sammlungen. */
+  bild: (anhang: AttachmentDto) => ReactNode;
+}) {
+  const myId = useMyId();
+  const [text, setText] = useState(suche.trim());
+  const [arten, setArten] = useState<DateiArt[]>([]);
+  const [person, setPerson] = useState<string | null>(null);
+  const [vonFeld, setVonFeld] = useState('');
+  const [bisFeld, setBisFeld] = useState('');
+  const [zeitraumOffen, setZeitraumOffen] = useState(false);
+  /** Diese Stelle ist ein Wort, kein Datum („nicht als Datum“). */
+  const [keinDatum, setKeinDatum] = useState<string | null>(null);
+
+  const [treffer, setTreffer] = useState<DateiTreffer[]>([]);
+  const [weiter, setWeiter] = useState<string | null>(null);
+  const [laedt, setLaedt] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [personen, setPersonen] = useState<{ id: string; anzahl: number }[]>([]);
+  const [verschluesselt, setVerschluesselt] = useState(0);
+  const [blindAktiv, setBlindAktiv] = useState(false);
+  const [offen, setOffen] = useState<number>(-1);
+  const lauf = useRef(0);
+
+  // Erst suchen, wenn die Eingabe kurz ruht.
+  useEffect(() => {
+    const t = setTimeout(() => setText(suche.trim()), WARTEN_MS);
+    return () => clearTimeout(t);
+  }, [suche]);
+
+  const datum = useMemo(() => {
+    const erkannt = text ? datumAusSuche(text) : null;
+    return erkannt && erkannt.text !== keinDatum ? erkannt : null;
+  }, [text, keinDatum]);
+  const rest = datum ? datum.rest : text;
+  const von = spaeter(datum?.von ?? null, feldZeit(vonFeld, false));
+  const bis = frueher(datum?.bis ?? null, feldZeit(bisFeld, true));
+  const vonIso = von?.toISOString() ?? null;
+  const bisIso = bis?.toISOString() ?? null;
+  const aktiv = text.length >= 2 && (rest.length > 0 || vonIso != null || bisIso != null);
+  const filter = useMemo(
+    () => ({ arten, person, von: vonIso, bis: bisIso, limit: SEITE }),
+    [arten, person, vonIso, bisIso],
+  );
+
+  async function laden(neu: boolean) {
+    const nummer = neu ? ++lauf.current : lauf.current;
+    setLaedt(true);
+    setFehler(null);
+    try {
+      const bisher = neu ? [] : treffer;
+      const seite = await dateienSuchen(
+        rest,
+        filter,
+        neu ? null : weiter,
+        new Set(bisher.map((t) => t.wurzelId)),
+      );
+      if (nummer !== lauf.current) return;
+      setTreffer([...bisher, ...seite.items]);
+      setWeiter(seite.nextCursor);
+      setBlindAktiv(seite.blindAktiv);
+      if (seite.personen) setPersonen(seite.personen);
+      if (seite.verschluesselt !== undefined) setVerschluesselt(seite.verschluesselt);
+    } catch (e) {
+      if (nummer !== lauf.current) return;
+      setFehler(e instanceof Error ? e.message : 'Die Suche hat nicht geklappt.');
+    } finally {
+      if (nummer === lauf.current) setLaedt(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!aktiv) {
+      lauf.current += 1;
+      setTreffer([]);
+      setWeiter(null);
+      setLaedt(false);
+      return;
+    }
+    void laden(true);
+    // `laden` liest den Stand frisch; neu gesucht wird nur, wenn sich die Frage ändert.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aktiv, rest, filter]);
+
+  const name = useNamen(
+    personen.map((p) => p.id),
+    myId ?? undefined,
+  );
+
+  if (text.length < 2) return null;
+
+  const umschalten = (art: DateiArt) =>
+    setArten((vorher) =>
+      vorher.includes(art) ? vorher.filter((a) => a !== art) : [...vorher, art],
+    );
+
+  return (
+    <section className="stack" aria-label="Dateien in allen Sammlungen" data-testid="datei-suche">
+      <h2 className="fil-abschnitt">Dateien in allen Sammlungen</h2>
+
+      <div className="lf">
+        <div className="lf-zeile">
+          <span className="lf-label">Dateiart</span>
+          <div className="lf-chips" role="group" aria-label="Dateiart">
+            {ARTEN.map((art) => {
+              const an = arten.includes(art.id);
+              return (
+                <button
+                  key={art.id}
+                  type="button"
+                  className={an ? 'lf-chip is-an' : 'lf-chip'}
+                  aria-pressed={an}
+                  data-testid={`datei-suche-art-${art.id}`}
+                  onClick={() => umschalten(art.id)}
+                >
+                  {art.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {personen.length > 1 || person ? (
+          <div className="lf-zeile">
+            <span className="lf-label">Von Person</span>
+            <div className="lf-chips" role="group" aria-label="Von Person">
+              {personen.map((p) => {
+                const an = person === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={an ? 'lf-chip is-an' : 'lf-chip'}
+                    aria-pressed={an}
+                    onClick={() => setPerson(an ? null : p.id)}
+                  >
+                    {name(p.id)} · {p.anzahl}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        <div className="lf-zeile">
+          <span className="lf-label">Zeitraum</span>
+          <div className="lf-chips">
+            {datum && (
+              <button
+                type="button"
+                className="lf-chip is-an"
+                data-testid="datei-suche-datum"
+                data-tipp="Als Datum erkannt – tippen, um es als Wort zu suchen"
+                onClick={() => setKeinDatum(datum.text)}
+              >
+                📅 {datum.beschreibung} ✕
+              </button>
+            )}
+            {keinDatum && !datum && (
+              <button type="button" className="lf-chip" onClick={() => setKeinDatum(null)}>
+                „{keinDatum}“ als Datum nehmen
+              </button>
+            )}
+            <button
+              type="button"
+              className={vonFeld || bisFeld ? 'lf-chip is-an' : 'lf-chip'}
+              aria-expanded={zeitraumOffen}
+              onClick={() => setZeitraumOffen(!zeitraumOffen)}
+            >
+              {vonFeld || bisFeld
+                ? `${vonFeld ? tagText(vonFeld) : '…'} – ${bisFeld ? tagText(bisFeld) : '…'}`
+                : 'Von … bis …'}
+            </button>
+          </div>
+        </div>
+        {zeitraumOffen && (
+          <div className="lf-zeile">
+            <label className="fil-meta">
+              von{' '}
+              <input
+                type="date"
+                className="input"
+                value={vonFeld}
+                data-testid="datei-suche-von"
+                onChange={(e) => setVonFeld(e.target.value)}
+              />
+            </label>
+            <label className="fil-meta">
+              bis{' '}
+              <input
+                type="date"
+                className="input"
+                value={bisFeld}
+                data-testid="datei-suche-bis"
+                onChange={(e) => setBisFeld(e.target.value)}
+              />
+            </label>
+          </div>
+        )}
+      </div>
+
+      {fehler && (
+        <p className="fil-hint" role="alert">
+          {fehler}
+        </p>
+      )}
+      {!laedt && !fehler && aktiv && treffer.length === 0 && (
+        <p className="fil-hint" role="status">
+          Keine Datei passt.
+        </p>
+      )}
+
+      {treffer.length > 0 && (
+        <ul className="fil-grid" aria-label="Gefundene Dateien">
+          {treffer.map((t, i) => (
+            <li key={t.wurzelId} className="fil-tile" data-testid="datei-suche-treffer">
+              <button
+                type="button"
+                className="fil-tile-open"
+                onClick={() => setOffen(i)}
+                title={t.sammlungen.map((s) => s.name).join(', ')}
+              >
+                {bild(t.attachment)}
+                <span className="fil-tile-name truncate">
+                  {t.verschluesselt ? '🔐 ' : ''}
+                  {t.titel || t.attachment.fileName || 'Datei'}
+                </span>
+                <span
+                  className="fil-meta"
+                  data-tipp={t.datumArt === 'aufgenommen' ? 'Aufgenommen am' : 'Hochgeladen am'}
+                >
+                  {t.datumArt === 'aufgenommen' ? '📷' : '⬆️'} {tagText(t.datum)}
+                </span>
+                {t.sammlungen.length > 0 && (
+                  <span className="fil-meta truncate">
+                    {t.sammlungen.map((s) => s.name).join(' · ')}
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {laedt && treffer.length === 0 && <Spinner label="Dateien werden gesucht …" />}
+      <WeiterMarke
+        mehr={weiter != null}
+        laedt={laedt}
+        onWeiter={() => void laden(false)}
+        testId="datei-suche-weiter"
+      />
+
+      <p className="fil-hint">
+        Gesucht wird in Namen, Titeln, Notizen, Nachrichtentexten, Sammlungs- und Personennamen; das
+        Datum ist das der Aufnahme (📷), sonst das des Hochladens (⬆️).
+        {verschluesselt > 0 &&
+          (blindAktiv
+            ? ' Verschlüsselte Dateien findet die Suche über ganze Wörter, Wortanfänge und Wortteile ihres Namens – getrennt von den übrigen Angaben.'
+            : ` In ${verschluesselt === 1 ? 'einer verschlüsselten Sammlung' : `${verschluesselt} verschlüsselten Sammlungen`} findet die Suche Dateinamen erst, wenn dieses Gerät ihre Schlüssel hat.`)}
+      </p>
+
+      {offen >= 0 && offen < treffer.length && (
+        <FileViewer
+          items={treffer.map((t) => t.attachment)}
+          index={offen}
+          onClose={() => setOffen(-1)}
+          aktionen={{ onGeaendert: () => void laden(true) }}
+        />
+      )}
+    </section>
+  );
+}

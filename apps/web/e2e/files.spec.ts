@@ -168,7 +168,7 @@ test('Sammlungen filtern und suchen wie die Chatliste', async ({ browser, baseUR
   await expect(liste.getByText('Vereinsfeier')).toBeVisible();
 
   // Suche nach dem Namen.
-  const suche = page.getByRole('searchbox', { name: 'Sammlung suchen …' });
+  const suche = page.getByRole('searchbox', { name: 'Sammlungen und Dateien suchen …' });
   await suche.fill('urlaub');
   await expect(liste.getByText('Urlaub Sommer')).toBeVisible();
   await expect(liste.getByText('Vereinsfeier')).toHaveCount(0);

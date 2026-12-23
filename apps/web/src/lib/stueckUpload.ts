@@ -42,6 +42,8 @@ export interface StueckMetadaten {
   durationMs?: number;
   waveform?: number[];
   previewDataUrl?: string;
+  /** Wann das Foto entstand (aus dem Original, `lib/aufnahme.ts`). */
+  aufgenommenAt?: string;
 }
 
 /** Ein Fehler mit HTTP-Status; 0 heisst „kein Netz / keine Antwort". */

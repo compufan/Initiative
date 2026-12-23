@@ -5,6 +5,7 @@ import type { OutboxAttachment } from './db.js';
 import { stueckweiseHochladen, type Fortschritt, type StueckTransport } from './stueckUpload.js';
 import { direktMaxFuer, grenzenLaden } from './uploadGrenzen.js';
 import { videoBereinigen } from './videoMetadaten.js';
+import { aufnahmeLesen, aufnahmeMerken, aufnahmeVon } from './aufnahme.js';
 
 /**
  * Geht diese Datei in Stücken hoch?
@@ -156,6 +157,7 @@ export async function uploadBlob(
         durationMs: attachment.durationMs,
         waveform: attachment.waveform,
         previewDataUrl: attachment.previewDataUrl,
+        aufgenommenAt: aufnahmeVon(attachment.blob),
       },
       transport: apiTransport,
       sitzungId: attachment.stueckSitzung ?? null,
@@ -206,6 +208,7 @@ export async function uploadBlob(
       durationMs: attachment.durationMs,
       waveform: attachment.waveform,
       previewDataUrl: attachment.previewDataUrl,
+      aufgenommenAt: aufnahmeVon(attachment.blob),
     });
   }
 
@@ -216,6 +219,7 @@ export async function uploadBlob(
     durationMs: attachment.durationMs,
     waveform: attachment.waveform,
     previewDataUrl: attachment.previewDataUrl,
+    aufgenommenAt: aufnahmeVon(attachment.blob),
   });
 }
 
@@ -313,9 +317,13 @@ export async function prepareImage(
   /** Güte der Neukodierung (HD: höher, siehe `media/fotoQualitaet.ts`). */
   guete = 0.82,
 ): Promise<PreparedImage> {
+  // Das Aufnahmedatum aus dem Original – die neue Fassung hat kein EXIF mehr.
+  const aufnahme = aufnahmeLesen(file);
   const source = await loadBitmap(file);
   try {
-    return await bildVorbereiten(source, file, maxDimension, fertig, guete);
+    const bild = await bildVorbereiten(source, file, maxDimension, fertig, guete);
+    aufnahmeMerken(bild.blob, await aufnahme);
+    return bild;
   } finally {
     // Auch wenn Zeichnen oder Kodieren scheitert: Ein offenes ImageBitmap
     // hält den dekodierten Speicher (bei 12 MP rund 48 MB) bis zur nächsten

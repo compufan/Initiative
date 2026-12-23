@@ -11,28 +11,52 @@ export function WeiterLaden({ collectionId }: { collectionId: string }) {
   const weiter = useFiles((state) => state.weiter[collectionId] ?? null);
   const laedt = useFiles((state) => Boolean(state.laedtWeiter[collectionId]));
   const loadMore = useFiles((state) => state.loadMore);
+  return (
+    <WeiterMarke
+      mehr={Boolean(weiter)}
+      laedt={laedt}
+      onWeiter={() => void loadMore(collectionId)}
+      testId="dateien-weiter"
+    />
+  );
+}
+
+/** Dasselbe für jede Liste mit Seiten – etwa die Dateisuche. */
+export function WeiterMarke({
+  mehr,
+  laedt,
+  onWeiter,
+  testId,
+}: {
+  mehr: boolean;
+  laedt: boolean;
+  onWeiter: () => void;
+  testId?: string;
+}) {
   const marke = useRef<HTMLDivElement | null>(null);
+  const rueckruf = useRef(onWeiter);
+  rueckruf.current = onWeiter;
 
   useEffect(() => {
     const ziel = marke.current;
-    if (!weiter || !ziel || typeof IntersectionObserver === 'undefined') return undefined;
+    if (!mehr || laedt || !ziel || typeof IntersectionObserver === 'undefined') return undefined;
     const beobachter = new IntersectionObserver(
       (eintraege) => {
-        if (eintraege.some((eintrag) => eintrag.isIntersecting)) void loadMore(collectionId);
+        if (eintraege.some((eintrag) => eintrag.isIntersecting)) rueckruf.current();
       },
       { rootMargin: '600px 0px' },
     );
     beobachter.observe(ziel);
     return () => beobachter.disconnect();
-  }, [weiter, collectionId, loadMore]);
+  }, [mehr, laedt]);
 
-  if (!weiter) return null;
+  if (!mehr) return null;
   return (
-    <div ref={marke} className="fil-weiter" data-testid="dateien-weiter">
+    <div ref={marke} className="fil-weiter" data-testid={testId}>
       {laedt ? (
         <Spinner label="Weitere Dateien werden geladen …" />
       ) : (
-        <button type="button" className="btn btn-sm" onClick={() => void loadMore(collectionId)}>
+        <button type="button" className="btn btn-sm" onClick={onWeiter}>
           Weitere laden
         </button>
       )}
