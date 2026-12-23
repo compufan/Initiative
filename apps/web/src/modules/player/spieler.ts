@@ -27,6 +27,7 @@
 import { create } from 'zustand';
 import { mediaSrc, claimPlayback } from '../media/helpers.js';
 import { useChat } from '../../state/chat.js';
+import { appName } from '../../lib/instanz.js';
 import { useSession } from '../../state/session.js';
 import { conversationTitle, senderName } from '../messenger/helpers.js';
 import {
@@ -157,7 +158,7 @@ function sitzungEinrichten(titel: Titel): void {
       sitzung.metadata = new MediaMetadata({
         title: titel.absender,
         artist: titel.chat,
-        album: 'Sprachnachricht · Initiative',
+        album: `Sprachnachricht · ${appName()}`,
         artwork: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
       });
     }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Sheet } from '../../components/Sheet.js';
 import { api } from '../../lib/api.js';
+import { appName } from '../../lib/instanz.js';
 import {
   aboVorhanden,
   enablePush,
@@ -90,7 +91,7 @@ export function ErsteSchritteSheet({ open, onClose }: { open: boolean; onClose: 
       const { outcome } = await installPrompt.userChoice;
       setInstallPrompt(null);
       if (outcome === 'accepted') {
-        toast('Initiative wird hinzugefügt – öffne die App danach über ihr Symbol.', 'success');
+        toast(`${appName()} wird hinzugefügt – öffne die App danach über ihr Symbol.`, 'success');
       }
     } catch (error) {
       toast(errorMessage(error, 'Installation fehlgeschlagen'), 'error');
@@ -268,11 +269,11 @@ function InstallAnleitung({
     return (
       <div className="stack" style={{ gap: 6 }}>
         <p className="prf-note is-warn" data-testid="iphone-push-hinweis">
-          <strong>Wichtig auf dem iPhone:</strong> Mitteilungen kommen nur an, wenn du Initiative
+          <strong>Wichtig auf dem iPhone:</strong> Mitteilungen kommen nur an, wenn du {appName()}
           zum Home-Bildschirm hinzufügst und von dort öffnest. Im Safari-Tab geht das nicht.
         </p>
         <ol className="prf-steps">
-          <li>Initiative in Safari öffnen (in anderen Browsern geht es auf dem iPhone nicht).</li>
+          <li>{appName()} in Safari öffnen (in anderen Browsern geht es auf dem iPhone nicht).</li>
           <li>
             Unten in der Leiste auf das Teilen-Symbol tippen – das Quadrat mit dem Pfeil nach oben.
             Auf dem iPad sitzt es oben rechts.
@@ -280,7 +281,7 @@ function InstallAnleitung({
           <li>Nach unten scrollen und „Zum Home-Bildschirm“ wählen.</li>
           <li>Oben rechts „Hinzufügen“ tippen.</li>
           <li>
-            Safari schließen und Initiative über das neue Symbol öffnen. Dann einmal neu anmelden
+            Safari schließen und {appName()} über das neue Symbol öffnen. Dann einmal neu anmelden
             und hier mit „Mitteilungen erlauben“ weitermachen.
           </li>
         </ol>
@@ -302,7 +303,7 @@ function InstallAnleitung({
   if (geraet === 'android') {
     return (
       <ol className="prf-steps">
-        <li>Initiative in Chrome öffnen.</li>
+        <li>{appName()} in Chrome öffnen.</li>
         <li>Oben rechts auf die drei Punkte ⋮ tippen.</li>
         <li>„App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen und bestätigen.</li>
         <li>Die App danach über ihr Symbol öffnen.</li>
@@ -313,7 +314,7 @@ function InstallAnleitung({
     <ol className="prf-steps">
       <li>
         In Chrome oder Edge: rechts in der Adressleiste auf das Symbol „App installieren“ (ein
-        Bildschirm mit Pfeil) klicken – oder im Menü ⋮ „Initiative installieren“ wählen.
+        Bildschirm mit Pfeil) klicken – oder im Menü ⋮ „{appName()} installieren“ wählen.
       </li>
       <li>In Safari auf dem Mac: Menü „Ablage“ → „Zum Dock hinzufügen“.</li>
       <li>Firefox kann keine Apps installieren – dort einfach als Lesezeichen behalten.</li>

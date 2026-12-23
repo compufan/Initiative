@@ -1,3 +1,5 @@
+import { appName } from '../lib/instanz.js';
+
 export function SplashScreen() {
   return (
     <div
@@ -19,7 +21,7 @@ export function SplashScreen() {
       >
         ⚡
       </div>
-      <strong style={{ fontSize: '1.2rem', letterSpacing: '-0.01em' }}>Initiative</strong>
+      <strong style={{ fontSize: '1.2rem', letterSpacing: '-0.01em' }}>{appName()}</strong>
       <span className="spinner" role="status" aria-label="Lädt" />
     </div>
   );

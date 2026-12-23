@@ -75,14 +75,24 @@ export function InstanzenCard() {
             const aktuell = instanz.slug === hier;
             return (
               <li key={instanz.id} className="row" style={{ gap: 10, alignItems: 'center' }}>
-                <span
+                {/* Ihr eigenes Symbol – die erste ohne eigenes ihr eingebautes. */}
+                <img
                   aria-hidden="true"
+                  alt=""
+                  src={
+                    instanz.symbol ??
+                    document
+                      .querySelector<HTMLLinkElement>('link[rel="icon"][sizes="64x64"]')
+                      ?.getAttribute('href') ??
+                    '/icons/favicon-64.png'
+                  }
                   style={{
-                    width: 12,
-                    height: 12,
-                    borderRadius: 6,
-                    background: instanz.branding.akzent ?? 'var(--accent)',
+                    width: 28,
+                    height: 28,
+                    borderRadius: 8,
+                    objectFit: 'cover',
                     flex: '0 0 auto',
+                    outline: `2px solid ${instanz.branding.akzent ?? 'transparent'}`,
                   }}
                 />
                 <span className="stack" style={{ gap: 0, flex: 1 }}>
@@ -97,7 +107,12 @@ export function InstanzenCard() {
                     type="button"
                     className="btn"
                     data-testid={`instanz-wechseln-${instanz.slug}`}
-                    onClick={() => wechseln(instanz.slug)}
+                    onClick={() =>
+                      wechseln(instanz.slug, '/', {
+                        name: instanz.name,
+                        symbol: instanz.symbol ?? null,
+                      })
+                    }
                   >
                     Wechseln
                   </button>
@@ -109,8 +124,8 @@ export function InstanzenCard() {
       )}
       {meine && meine.length > 1 && (
         <p className="prf-hint">
-          Eigenes App-Symbol je Instanz: in die Instanz wechseln, dann „Zum Startbildschirm
-          hinzufügen“ bzw. „App installieren“. Das Symbol öffnet später genau diese Instanz.
+          Eigenes App-Symbol je Instanz: in die Instanz wechseln, dann unter „App installieren“
+          (weiter unten) installieren. Das Symbol öffnet später genau diese Instanz.
         </p>
       )}
 

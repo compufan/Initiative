@@ -597,6 +597,15 @@ interface ListResult<T> {
  * Typed client for the whole API. Feature modules import `api` instead of
  * hand-rolling fetch calls, which keeps the contract in exactly one place.
  */
+/**
+ * Ein Konto, das zu keiner Instanz (mehr) gehört (`keine_mitgliedschaft`),
+ * tritt bei der Anmeldung mit diesem Code bei (`auth::BEITRITT_KOPF`).
+ */
+function beitrittKopf(code?: string | null): Record<string, string> | undefined {
+  const sauber = code?.trim();
+  return sauber ? { 'x-initiative-beitritt': sauber } : undefined;
+}
+
 export const api = {
   /** Zustand der API samt Commit-Kennung des laufenden Stands. */
   health: () => request<HealthDto>('GET', '/healthz', { anonymous: true, root: true }),
@@ -609,14 +618,19 @@ export const api = {
       email?: string;
     }) => post<AuthSession>('/auth/register', body, { anonymous: true, sitzung: true }),
     /** Mit eingeschaltetem zweiten Faktor kommt statt der Sitzung eine Anfrage. */
-    login: (body: { username: string; password: string }) =>
+    login: (body: { username: string; password: string }, beitritt?: string | null) =>
       post<AuthSession | ZweiterFaktorAnfrage>('/auth/login', body, {
         anonymous: true,
         sitzung: true,
+        kopfzeilen: beitrittKopf(beitritt),
       }),
     /** Zweiter Schritt: Code aus der App oder Ersatzcode zur Anfrage. */
-    loginZweiterFaktor: (body: { anfrage: string; code: string }) =>
-      post<AuthSession>('/auth/login/zweiter-faktor', body, { anonymous: true, sitzung: true }),
+    loginZweiterFaktor: (body: { anfrage: string; code: string }, beitritt?: string | null) =>
+      post<AuthSession>('/auth/login/zweiter-faktor', body, {
+        anonymous: true,
+        sitzung: true,
+        kopfzeilen: beitrittKopf(beitritt),
+      }),
     /** Was die Registrierung verlangt (Pflichtfelder). */
     registrierung: () =>
       get<{ mailPflicht: boolean; einladung: boolean }>('/auth/registrierung', {

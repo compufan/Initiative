@@ -179,8 +179,8 @@ export function KartenBlatt({ open, onClose, ziel, offen, ausloeser, ersatz }: K
         </div>
 
         <p className="fil-hint">
-          Beim Öffnen geht die Adresse an die gewählte Karten-App und deren Anbieter. Initiative
-          selbst lädt keine Karte und schickt nichts, bevor du tippst.
+          Beim Öffnen geht die Adresse an die gewählte Karten-App und deren Anbieter. Die App selbst
+          lädt keine Karte und schickt nichts, bevor du tippst.
         </p>
         <Link
           className="karten-aendern"

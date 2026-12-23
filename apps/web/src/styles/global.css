@@ -1136,8 +1136,10 @@ body {
      */
     radial-gradient(circle closest-side, var(--marke-scheibe) 92%, transparent 100%);
   background-repeat: no-repeat, no-repeat, no-repeat;
-  background-position: center, center, center;
-  background-size: cover, min(58vmin, 400px), min(66vmin, 456px);
+  /* `--marke-groesse`/`--marke-lage`: ein füllender Hintergrund der Instanz
+     (`hintergrundRegel` in `lib/instanz.ts`) mit gewähltem Bildpunkt. */
+  background-position: center, var(--marke-lage, center), center;
+  background-size: cover, var(--marke-groesse, min(58vmin, 400px)), min(66vmin, 456px);
   /*
    * `fixed`, damit das Herz nicht durch den Chat wandert, wenn gescrollt
    * wird. Die App scrollt ohnehin in ihren eigenen Bereichen, aber der

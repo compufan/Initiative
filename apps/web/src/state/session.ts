@@ -18,7 +18,8 @@ interface SessionState {
    * Mit eingeschaltetem zweiten Faktor kommt keine Sitzung, sondern die
    * Kennung der Anfrage – der Anmeldebildschirm fragt dann nach dem Code.
    */
-  login: (username: string, password: string) => Promise<string | null>;
+  /** `beitritt`: Einladungscode für ein Konto ohne Instanz (`keine_mitgliedschaft`). */
+  login: (username: string, password: string, beitritt?: string | null) => Promise<string | null>;
   register: (input: {
     username: string;
     password: string;
@@ -79,9 +80,9 @@ export const useSession = create<SessionState>((set, get) => ({
     }
   },
 
-  async login(username, password) {
+  async login(username, password, beitritt) {
     set({ error: null });
-    const antwort = await api.auth.login({ username, password });
+    const antwort = await api.auth.login({ username, password }, beitritt);
     if ('zweiterFaktor' in antwort) return antwort.zweiterFaktor.anfrage;
     get().applySession(antwort);
     return null;

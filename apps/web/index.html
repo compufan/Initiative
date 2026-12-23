@@ -32,6 +32,13 @@
     <link rel="icon" href="/icons/favicon-64.png" sizes="64x64" type="image/png" />
     <link rel="icon" href="/icons/icon-192.png" sizes="192x192" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <!--
+      Instanzen: Manifest, Symbole und Titel der gewählten Instanz, bevor ein
+      Browser sie liest (Installieren, „Zum Startbildschirm“). Ein eigenes
+      Skript statt eines eingebetteten – die Sicherheitsregel erlaubt nur
+      solche von hier. Ohne gewählte Instanz tut es nichts.
+    -->
+    <script src="/instanz-kopf.js"></script>
 
     <style>
       /* Painted before the bundle boots so the launch screen never flashes white. */

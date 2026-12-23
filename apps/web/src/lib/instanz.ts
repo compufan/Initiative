@@ -147,7 +147,16 @@ export function _setzenFuerTests(slug: string | null): void {
  * In eine andere Instanz wechseln: merken und neu laden. Das Token für sie
  * holt die App beim Start mit dem gemeinsamen Erneuerungs-Keks.
  */
-export function wechseln(slug: string, pfad = '/'): void {
+export function wechseln(slug: string, pfad = '/', kopf?: KopfAngaben): void {
+  // Was der Kopf der Ziel-Instanz braucht, schon vor dem Laden ablegen –
+  // `instanz-kopf.js` stellt damit Manifest und Symbol ein, bevor ein Browser
+  // sie liest (Installieren, „Zum Startbildschirm“).
+  if (kopf) {
+    const manifest =
+      kopf.manifest ??
+      (kopf.symbol ? manifestNeben(kopf.symbol, slug) : (kopfLesen(slug)?.manifest ?? null));
+    kopfMerken(slug, { ...kopf, manifest });
+  }
   // Noch kein Token für die Ziel-Instanz auf diesem Gerät: einen abgelaufenen
   // Platzhalter hinlegen. Dann meldet die App sich dort nicht ab, sondern
   // erneuert vor der ersten Anfrage – mit dem gemeinsamen Keks, für die Ziel-
@@ -209,8 +218,20 @@ export interface InstanzStand {
   name?: string;
   erste?: boolean;
   akzent?: string | null;
+  /** Hochgeladenes Logo (null: keins – die erste zeigt ihr eingebautes). */
   logo?: string | null;
+  /** Hochgeladener Hintergrund (null: der eingebaute der App). */
   hintergrund?: string | null;
+  /** Hochgeladenes Symbol für Mitteilungen (Statusleiste). */
+  abzeichen?: string | null;
+  /** Das App-Symbol, wie es gilt (192 px); null: das eingebaute der ersten. */
+  symbol?: string | null;
+  /** Das Abzeichen, wie es gilt; null: das eingebaute der ersten. */
+  symbolAbzeichen?: string | null;
+  /** Hintergrund füllend (Foto) statt als Zeichen in der Mitte. */
+  hintergrundFuellen?: boolean;
+  /** Bildpunkt, der beim Füllen sichtbar bleibt, etwa `50% 30%`. */
+  hintergrundFokus?: string | null;
   manifest?: string;
 }
 
@@ -222,15 +243,151 @@ export interface Mitgliedschaft {
   rolle: 'mitglied' | 'admin';
   branding: { akzent?: string; logoStand?: number; hintergrundStand?: number };
   aktuell: boolean;
+  /** Ihr App-Symbol (96 px); null: das eingebaute der ersten. */
+  symbol?: string | null;
+  /** Öffnet und installiert genau diese Instanz. */
+  adresse?: string;
+}
+
+/** Der Name, den die App trägt, solange sie keinen anderen kennt. */
+export const SOFTWARE_NAME = 'Initiative';
+
+/**
+ * Was der Kopf der Seite für eine Instanz braucht – gemerkt, damit
+ * `public/instanz-kopf.js` ihn beim nächsten Laden schon vor dem ersten Bild
+ * richtig setzt (Manifest, App-Symbol, Titel). Manche Browser lesen das nur
+ * beim Laden: Chromes Installieren, „Zum Startbildschirm“ in Samsung
+ * Internet. Unter `initiative.kopf` (erste) bzw. `initiative.kopf@<slug>`.
+ */
+export interface KopfAngaben {
+  name?: string;
+  /** Manifest der Instanz (absolute Adresse). */
+  manifest?: string | null;
+  /** App-Symbol, 192 px (absolute Adresse); null: eingebautes. */
+  symbol?: string | null;
+}
+
+const KOPF_SCHLUESSEL = 'initiative.kopf';
+
+export function kopfMerken(slug: string, angaben: KopfAngaben): void {
+  try {
+    const schluessel = imSpeicher(KOPF_SCHLUESSEL, slug);
+    const alt = JSON.parse(globalThis.localStorage?.getItem(schluessel) ?? '{}') as KopfAngaben;
+    globalThis.localStorage?.setItem(schluessel, JSON.stringify({ ...alt, ...angaben }));
+  } catch {
+    /* privater Modus – dann richtet `markeAnwenden` den Kopf nach dem Laden */
+  }
+}
+
+export function kopfLesen(slug: string | null = aktiv): KopfAngaben | null {
+  try {
+    const roh = globalThis.localStorage?.getItem(imSpeicher(KOPF_SCHLUESSEL, slug));
+    return roh ? (JSON.parse(roh) as KopfAngaben) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Das Manifest einer Instanz neben ihrer Symboladresse (gleiche API). */
+export function manifestNeben(symbol: string, slug: string): string | null {
+  try {
+    const basis = new URL(symbol, globalThis.location?.href ?? 'http://localhost/');
+    return `${basis.origin}/api/v1/instanz/manifest.webmanifest?instanz=${encodeURIComponent(slug)}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Ein Symbol in einer anderen Kantenlänge (`kante=` der Symboladresse). */
+export function symbolInGroesse(adresse: string, kante: number): string {
+  return /[?&]kante=\d+/.test(adresse)
+    ? adresse.replace(/([?&]kante=)\d+/, `$1${kante}`)
+    : `${adresse}${adresse.includes('?') ? '&' : '?'}kante=${kante}`;
+}
+
+/**
+ * Die Regel für das Hintergrundbild der Instanz.
+ *
+ * Eigenes Element mit eigener Kennung: Vorher hiess es `instanz-marke` – wie
+ * der Abschnitt „Marke von …“ in der Verwaltung. Nach dem Speichern fand
+ * `getElementById` den Abschnitt statt der Regel und schrieb die CSS-Regel
+ * als Text hinein (oder entfernte ihn ganz), bis die Seite neu geladen wurde.
+ */
+export const STIL_KENNUNG = 'instanz-marke-stil';
+
+export function hintergrundRegel(stand: InstanzStand): string | null {
+  // Ohne eigenes Bild zeigt nur die erste ihr eingebautes Zeichen – eine
+  // weitere Instanz trägt nie das Zeichen der ersten, sie bleibt schlicht.
+  if (!stand.hintergrund) {
+    return stand.erste ? null : `html:not([data-marke='aus']) { --marke-bild: none; }`;
+  }
+  const teile = [`--marke-bild: url(${JSON.stringify(stand.hintergrund)});`];
+  if (stand.hintergrundFuellen) {
+    // Füllend: das ganze Fenster, der gewählte Bildpunkt bleibt sichtbar.
+    const lage = /^\d{1,3}% \d{1,3}%$/.test(stand.hintergrundFokus ?? '')
+      ? stand.hintergrundFokus
+      : 'center';
+    teile.push(`--marke-groesse: cover; --marke-lage: ${lage}; --marke-scheibe: transparent;`);
+  }
+  return `html:not([data-marke='aus']) { ${teile.join(' ')} }`;
+}
+
+function metaSetzen(name: string, inhalt: string): void {
+  let meta = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
+  if (!meta) {
+    meta = document.createElement('meta');
+    meta.name = name;
+    document.head.appendChild(meta);
+  }
+  meta.content = inhalt;
+}
+
+/** Manifest und Symbole im Kopf auf die Instanz stellen. */
+function kopfSetzen(manifest: string | null, symbol: string | null): void {
+  if (manifest) {
+    const links = document.querySelectorAll<HTMLLinkElement>('link[rel="manifest"]');
+    if (links.length === 0) {
+      document.head.appendChild(
+        Object.assign(document.createElement('link'), { rel: 'manifest', href: manifest }),
+      );
+    }
+    for (const link of links) if (link.href !== manifest) link.href = manifest;
+  }
+  if (!symbol) return;
+  let apple = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+  if (!apple) {
+    apple = document.createElement('link');
+    apple.rel = 'apple-touch-icon';
+    document.head.appendChild(apple);
+  }
+  apple.href = symbolInGroesse(symbol, 180);
+  for (const link of document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]')) {
+    const kante = Number.parseInt(link.sizes?.value ?? link.getAttribute('sizes') ?? '', 10);
+    link.href = symbolInGroesse(symbol, Number.isFinite(kante) && kante > 0 ? kante : 64);
+  }
+}
+
+/** Der Name der Gemeinschaft, solange die Seite lebt (siehe {@link appName}). */
+let anzeigeName: string | null = null;
+
+/**
+ * Der Name, unter dem die App gerade auftritt: der der Instanz, sonst
+ * „Initiative“. Für Texte ausserhalb von React (Mitteilungen, Teilen).
+ */
+export function appName(): string {
+  return anzeigeName ?? kopfLesen()?.name ?? SOFTWARE_NAME;
 }
 
 /**
  * Die Marke der Instanz auf die Seite legen: Akzentfarbe, Hintergrundbild,
- * Titel, Manifest (eigenes App-Symbol je Instanz) und Apple-Symbol.
+ * Titel, Manifest (eigenes App-Symbol je Instanz) und Symbole.
  *
  * `basisSymbole`: die Symbole der App aus ihrem eigenen Manifest – das
- * Manifest einer Instanz ohne Logo nimmt sie (der Server kennt ihre Namen
- * mit Inhaltskennung nicht).
+ * Manifest einer umbenannten ersten Instanz ohne eigenes Logo nimmt sie (der
+ * Server kennt ihre Namen mit Inhaltskennung nicht).
+ *
+ * Die erste Instanz behält ohne eigenes Logo ihre eingebauten Symbole –
+ * genau die Dateien, die sie schon immer hatte.
  */
 export function markeAnwenden(stand: InstanzStand, basisSymbole: string[] = []): void {
   if (!stand.an || typeof document === 'undefined') return;
@@ -244,34 +401,34 @@ export function markeAnwenden(stand: InstanzStand, basisSymbole: string[] = []):
   }
   // Das Hintergrundbild ersetzt das Zeichen hinter der App – aber nur, wo
   // es nicht abgeschaltet ist (Darstellung → Hintergrund „aus“).
-  let regel = document.getElementById('instanz-marke');
-  if (stand.hintergrund) {
+  let regel = document.getElementById(STIL_KENNUNG);
+  const text = hintergrundRegel(stand);
+  if (text) {
     if (!regel) {
       regel = document.createElement('style');
-      regel.id = 'instanz-marke';
+      regel.id = STIL_KENNUNG;
       document.head.appendChild(regel);
     }
-    regel.textContent = `html:not([data-marke='aus']) { --marke-bild: url(${JSON.stringify(stand.hintergrund)}); }`;
+    regel.textContent = text;
   } else {
     regel?.remove();
   }
   wurzel.dataset.instanz = stand.slug ?? '';
-  if (stand.name && !stand.erste) document.title = stand.name;
-  if (stand.manifest) {
-    const link =
-      document.querySelector<HTMLLinkElement>('link[rel="manifest"]') ??
-      document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'manifest' }));
-    const basis = basisSymbole.length ? `&basis=${encodeURIComponent(basisSymbole.join(','))}` : '';
-    link.href = `${stand.manifest}${basis}`;
+  if (stand.name) {
+    anzeigeName = stand.name;
+    document.title = stand.name;
+    metaSetzen('apple-mobile-web-app-title', stand.name);
+    metaSetzen('application-name', stand.name);
   }
-  if (stand.logo) {
-    let apple = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
-    if (!apple) {
-      apple = document.createElement('link');
-      apple.rel = 'apple-touch-icon';
-      document.head.appendChild(apple);
-    }
-    apple.href = `${stand.logo}&kante=180&maskierbar=1`;
+  // Auch die erste nimmt ihr Manifest vom Server: Dessen `start_url` trägt
+  // `?instanz=haupt` – ihr App-Symbol öffnet dann immer sie, auch wenn auf
+  // dem Gerät zuletzt eine andere gewählt war. `id` und Symbole bleiben die
+  // eingebauten (`basis`), es entsteht keine zweite App.
+  const basis = basisSymbole.length ? `&basis=${encodeURIComponent(basisSymbole.join(','))}` : '';
+  const manifest = stand.manifest ? `${stand.manifest}${basis}` : null;
+  kopfSetzen(manifest, stand.symbol ?? null);
+  if (stand.slug) {
+    kopfMerken(stand.slug, { name: stand.name, manifest, symbol: stand.symbol ?? null });
   }
   // iPhone: „Zum Home-Bildschirm“ nimmt die Adresse der Seite. Mit der
   // Marke darin öffnet das Symbol später diese Instanz.
@@ -294,4 +451,17 @@ export async function basisSymboleLesen(): Promise<string[]> {
   } catch {
     return [];
   }
+}
+
+/*
+ * Der Service Worker fragt beim Tipp auf eine Mitteilung jedes offene
+ * Fenster, in welcher Instanz es ist (`sw.ts`, `notificationclick`): Eine
+ * Mitteilung aus A soll ein Fenster in A nach vorn holen, nicht eines in B.
+ */
+if (typeof window !== 'undefined' && typeof navigator !== 'undefined') {
+  navigator.serviceWorker?.addEventListener('message', (event: MessageEvent) => {
+    const daten = event.data as { type?: string } | undefined;
+    if (daten?.type !== 'instanz-frage') return;
+    event.ports[0]?.postMessage({ instanz: aktiv ?? ERSTE_INSTANZ });
+  });
 }

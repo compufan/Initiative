@@ -38,7 +38,7 @@
 		root * /srv
 
 		# Der Service Worker darf nie aus dem Cache kommen.
-		@sw path /sw.js /manifest.webmanifest /index.html /stand.txt
+		@sw path /sw.js /manifest.webmanifest /index.html /stand.txt /instanz-kopf.js
 		header @sw Cache-Control "no-cache"
 
 		# Ebenso die Schale unter jedem App-Pfad (/chats, /kalender, /tv …):

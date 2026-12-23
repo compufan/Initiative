@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
+import { useAppName } from '../instanzen/stand.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { absoluteUrl, copyText, errorMessage } from './helpers.js';
 
@@ -14,6 +15,7 @@ import { absoluteUrl, copyText, errorMessage } from './helpers.js';
  * hands.
  */
 export function CalendarCard() {
+  const appName = useAppName();
   const navigate = useNavigate();
   const user = useSession((state) => state.user);
   const [busy, setBusy] = useState(false);
@@ -49,7 +51,7 @@ export function CalendarCard() {
       </h2>
       <p className="prf-hint">
         Diese Adresse trägst du einmal in deiner Kalender-App ein – danach stehen alle Termine aus
-        Initiative automatisch dort drin.
+        {` ${appName} `}automatisch dort drin.
       </p>
 
       {url ? (

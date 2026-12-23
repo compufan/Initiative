@@ -11,6 +11,7 @@ import {
 } from '../../lib/push.js';
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
+import { useAppName } from '../instanzen/stand.js';
 import { Toggle } from './Toggle.js';
 import { errorMessage, notificationSettings, patchMe } from './helpers.js';
 
@@ -24,6 +25,7 @@ type Pending = 'push' | 'sound' | 'previews' | 'test' | null;
  * API to an installed PWA, which is what the hints below explain.
  */
 export function NotificationsCard() {
+  const appName = useAppName();
   const user = useSession((state) => state.user);
   const settings = notificationSettings(user);
   const [status, setStatus] = useState<PushStatus>(() => pushStatus());
@@ -124,7 +126,7 @@ export function NotificationsCard() {
         Benachrichtigungen
       </h2>
       <p className="prf-hint">
-        Damit erfährst du von neuen Nachrichten, auch wenn Initiative gerade nicht offen ist.
+        Damit erfährst du von neuen Nachrichten, auch wenn {appName} gerade nicht offen ist.
       </p>
 
       <div className="prf-toggles">
@@ -156,9 +158,9 @@ export function NotificationsCard() {
         <div className="prf-note">
           <strong>Auf dem iPhone nur als installierte App</strong>
           <p className="prf-hint">
-            Safari darf Benachrichtigungen erst schicken, wenn Initiative auf dem Home-Bildschirm
+            Safari darf Benachrichtigungen erst schicken, wenn {appName} auf dem Home-Bildschirm
             liegt: unten auf das Teilen-Symbol tippen → „Zum Home-Bildschirm“ → „Hinzufügen“. Danach
-            Initiative über das neue Symbol öffnen und den Schalter hier erneut umlegen.
+            {appName} über das neue Symbol öffnen und den Schalter hier erneut umlegen.
           </p>
         </div>
       )}
@@ -167,7 +169,7 @@ export function NotificationsCard() {
         <div className="prf-note is-warn">
           <strong>Im Browser blockiert</strong>
           <p className="prf-hint">
-            iPhone: Einstellungen → Mitteilungen → Initiative → „Mitteilungen erlauben“. Android
+            iPhone: Einstellungen → Mitteilungen → {appName} → „Mitteilungen erlauben“. Android
             (Chrome): auf das Schloss-Symbol neben der Adresse tippen → Berechtigungen →
             Benachrichtigungen zulassen. Danach die Seite neu laden.
           </p>

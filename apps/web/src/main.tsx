@@ -8,6 +8,7 @@ import {
   neueFassungAnwenden,
 } from './lib/aktualisieren.js';
 import { useUi } from './state/ui.js';
+import { appName } from './lib/instanz.js';
 import { fehlerProtokollStarten } from './modules/hilfe/fehlerProtokoll.js';
 // Ende-zu-Ende-Verschlüsselung in API und Echtzeit einhängen.
 import './lib/e2e/einbinden.js';
@@ -34,7 +35,7 @@ registerSW({
     useUi.getState().setSwUpdate(() => neueFassungAnwenden());
   },
   onOfflineReady() {
-    useUi.getState().toast('Initiative ist offline verfügbar', 'success');
+    useUi.getState().toast(`${appName()} ist offline verfügbar`, 'success');
   },
   onRegisteredSW(_url, registration) {
     if (registration) {

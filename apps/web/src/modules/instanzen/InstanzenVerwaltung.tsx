@@ -1,13 +1,46 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Sheet } from '../../components/Sheet.js';
 import { ApiError } from '../../lib/api.js';
-import { wechseln } from '../../lib/instanz.js';
+import { mitInstanz, wechseln } from '../../lib/instanz.js';
 import { toast } from '../../state/ui.js';
+import { copyText } from '../profile/helpers.js';
 import {
   instanzApi,
   useInstanz,
   type InstanzMitgliedDto,
   type InstanzVerwaltungDto,
+  type LoeschPruefung,
 } from './stand.js';
+import './instanzen.css';
+
+/** Die Adresse, unter der man genau diese Instanz öffnet und installiert. */
+export function installAdresse(slug: string, adresse?: string): string {
+  return adresse ?? mitInstanz(`${window.location.origin}/`, slug);
+}
+
+/** Kennung und Adresse zum Kopieren – nach dem Anlegen und in der Liste. */
+export function AdresseZeile({ slug, adresse }: { slug: string; adresse?: string }) {
+  const ziel = installAdresse(slug, adresse);
+  return (
+    <span className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+      <span className="prf-hint" style={{ wordBreak: 'break-all' }}>
+        Kennung <span className="mrk-kennung">{slug}</span> · <span>{ziel}</span>
+      </span>
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        aria-label={`Adresse von „${slug}“ kopieren`}
+        onClick={() =>
+          void copyText(ziel).then((ok) =>
+            toast(ok ? 'Adresse kopiert' : 'Kopieren ging nicht', ok ? 'success' : 'error'),
+          )
+        }
+      >
+        Adresse kopieren
+      </button>
+    </span>
+  );
+}
 
 function meldung(error: unknown, sonst: string): string {
   return error instanceof ApiError ? error.message : sonst;
@@ -26,6 +59,8 @@ export function InstanzenVerwaltung() {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [offen, setOffen] = useState<number | null>(null);
+  /** Gerade angelegt: Kennung und Adresse gross zeigen. */
+  const [neuAngelegt, setNeuAngelegt] = useState<InstanzVerwaltungDto | null>(null);
 
   async function laden() {
     try {
@@ -47,6 +82,7 @@ export function InstanzenVerwaltung() {
     try {
       const neu = await instanzApi.anlegen(slug.trim().toLowerCase(), name.trim());
       toast(`„${neu.name}“ ist angelegt – du bist dort Admin`, 'success');
+      setNeuAngelegt(neu);
       setSlug('');
       setName('');
       await laden();
@@ -75,15 +111,16 @@ export function InstanzenVerwaltung() {
           {liste.map((instanz) => (
             <li key={instanz.id} className="stack" style={{ gap: 6 }}>
               <div className="row" style={{ gap: 10, alignItems: 'center' }}>
-                <span className="stack" style={{ gap: 0, flex: 1 }}>
+                <span className="stack" style={{ gap: 2, flex: 1 }}>
                   <strong>
                     {instanz.name}
                     {instanz.aktiv ? '' : ' (abgeschaltet)'}
                   </strong>
                   <span className="prf-hint">
-                    {instanz.slug} · {instanz.mitglieder} Mitglied(er) · {instanz.admins} Admin(s)
+                    {instanz.mitglieder} Mitglied(er) · {instanz.admins} Admin(s)
                     {instanz.hosts.length ? ` · ${instanz.hosts.join(', ')}` : ''}
                   </span>
+                  <AdresseZeile slug={instanz.slug} adresse={instanz.adresse} />
                 </span>
                 {instanz.slug !== stand.slug && instanz.aktiv && (
                   <button
@@ -103,10 +140,48 @@ export function InstanzenVerwaltung() {
                   Bearbeiten
                 </button>
               </div>
-              {offen === instanz.id && <InstanzBearbeiten instanz={instanz} neuLaden={laden} />}
+              {offen === instanz.id && (
+                <InstanzBearbeiten
+                  instanz={instanz}
+                  neuLaden={laden}
+                  hier={instanz.slug === stand.slug}
+                />
+              )}
             </li>
           ))}
         </ul>
+      )}
+
+      {neuAngelegt && (
+        <div
+          className="card stack"
+          role="status"
+          aria-live="polite"
+          data-testid="instanz-neu-kennung"
+        >
+          <strong>„{neuAngelegt.name}“ ist angelegt.</strong>
+          <span>
+            Ihre Kennung: <span className="mrk-kennung">{neuAngelegt.slug}</span>
+          </span>
+          <span className="prf-hint">
+            Unter dieser Adresse öffnet und installiert man genau diese Instanz – als eigene App mit
+            eigenem Symbol. Einladungscodes erstellst du in der Instanz selbst (Öffnen →
+            Verwaltung).
+          </span>
+          <AdresseZeile slug={neuAngelegt.slug} adresse={neuAngelegt.adresse} />
+          <div className="row" style={{ gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => wechseln(neuAngelegt.slug, '/verwaltung')}
+            >
+              Jetzt öffnen
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setNeuAngelegt(null)}>
+              Schliessen
+            </button>
+          </div>
+        </div>
       )}
 
       <form className="stack" onSubmit={(event) => void anlegen(event)}>
@@ -155,10 +230,14 @@ export function InstanzenVerwaltung() {
 function InstanzBearbeiten({
   instanz,
   neuLaden,
+  hier,
 }: {
   instanz: InstanzVerwaltungDto;
   neuLaden: () => Promise<void>;
+  /** Die Instanz, in der man gerade ist – löschen nur von einer anderen aus. */
+  hier: boolean;
 }) {
+  const [loeschen, setLoeschen] = useState(false);
   const [name, setName] = useState(instanz.name);
   const [hosts, setHosts] = useState(instanz.hosts.join(', '));
   const [mitglieder, setMitglieder] = useState<InstanzMitgliedDto[] | null>(null);
@@ -281,6 +360,44 @@ function InstanzBearbeiten({
           {instanz.aktiv ? 'Instanz abschalten' : 'Instanz wieder einschalten'}
         </button>
       )}
+      {instanz.id !== 1 && instanz.loeschen && (
+        <div className="stack" style={{ gap: 6 }}>
+          <p className="prf-hint" style={{ margin: 0 }} id={`instanz-loeschen-${instanz.id}`}>
+            {instanz.loeschen.darf
+              ? instanz.loeschen.leer
+                ? 'Diese Instanz ist leer und lässt sich sofort löschen.'
+                : 'Seit mindestens 30 Tagen abgeschaltet – sie lässt sich löschen.'
+              : instanz.loeschen.grund}
+            {!instanz.loeschen.darf && !instanz.aktiv && instanz.loeschen.tageOffen > 0
+              ? ` (noch ${instanz.loeschen.tageOffen} ${instanz.loeschen.tageOffen === 1 ? 'Tag' : 'Tage'})`
+              : ''}
+          </p>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={busy || !instanz.loeschen.darf || hier}
+            aria-describedby={`instanz-loeschen-${instanz.id}`}
+            onClick={() => setLoeschen(true)}
+          >
+            Instanz löschen …
+          </button>
+          {hier && instanz.loeschen.darf && (
+            <p className="prf-hint" style={{ margin: 0 }}>
+              Du bist gerade in dieser Instanz – lösche sie aus einer anderen heraus.
+            </p>
+          )}
+        </div>
+      )}
+      {loeschen && (
+        <LoeschenDialog
+          instanz={instanz}
+          onClose={() => setLoeschen(false)}
+          fertig={async () => {
+            setLoeschen(false);
+            await neuLaden();
+          }}
+        />
+      )}
 
       <h4 style={{ margin: 0 }}>Admins dieser Instanz</h4>
       <p className="prf-hint" style={{ margin: 0 }}>
@@ -317,5 +434,141 @@ function InstanzBearbeiten({
         </ul>
       )}
     </div>
+  );
+}
+
+/**
+ * Zweimal bestätigen: erst lesen, was geschieht, und die Kennung eintippen,
+ * dann noch einmal „Endgültig löschen“.
+ */
+function LoeschenDialog({
+  instanz,
+  onClose,
+  fertig,
+}: {
+  instanz: InstanzVerwaltungDto;
+  onClose: () => void;
+  fertig: () => Promise<void>;
+}) {
+  const [pruefung, setPruefung] = useState<LoeschPruefung | null>(null);
+  const [kennung, setKennung] = useState('');
+  const [schritt, setSchritt] = useState<1 | 2>(1);
+  const [busy, setBusy] = useState(false);
+  const schliessen = useRef(onClose);
+  schliessen.current = onClose;
+
+  useEffect(() => {
+    let aus = false;
+    void instanzApi
+      .loeschenPruefen(instanz.id)
+      .then((p) => {
+        if (!aus) setPruefung(p);
+      })
+      .catch((error: unknown) => {
+        toast(meldung(error, 'Prüfen hat nicht geklappt'), 'error');
+        schliessen.current();
+      });
+    return () => {
+      aus = true;
+    };
+  }, [instanz.id]);
+
+  const passt = kennung.trim().toLowerCase() === instanz.slug;
+
+  async function ausfuehren() {
+    setBusy(true);
+    try {
+      const bericht = await instanzApi.loeschen(instanz.id, kennung.trim());
+      toast(
+        `„${instanz.name}“ ist gelöscht.${
+          bericht.geparkt > 0
+            ? ` ${bericht.geparkt} Konto/Konten ohne andere Instanz bleiben bestehen.`
+            : ''
+        }`,
+        'success',
+      );
+      await fertig();
+    } catch (error) {
+      toast(meldung(error, 'Löschen hat nicht geklappt'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const inhalt = pruefung?.inhalt;
+  return (
+    <Sheet open onClose={onClose} title={`„${instanz.name}“ löschen`} variant="modal">
+      {!pruefung ? (
+        <p className="prf-hint">Wird geprüft …</p>
+      ) : schritt === 1 ? (
+        <div className="stack" style={{ gap: 10 }}>
+          <p style={{ margin: 0 }}>Das wird endgültig gelöscht – es gibt kein Zurück:</p>
+          <ul style={{ margin: 0, paddingLeft: '1.2em' }}>
+            <li>
+              alle Chats und Nachrichten ({inhalt?.chats ?? 0} Chats, {inhalt?.nachrichten ?? 0}{' '}
+              Nachrichten), Termine, Sammlungen und Dateien ({inhalt?.anhaenge ?? 0}) – auch in der
+              Auslagerung (Storage Box)
+            </li>
+            <li>Mitgliedschaften, Einladungscodes, Anmeldungen und Push-Abos dieser Instanz</li>
+            <li>wartende E-Mails, Marke und Symbole der Instanz</li>
+          </ul>
+          <p style={{ margin: 0 }}>
+            <strong>Konten bleiben bestehen.</strong> {pruefung.auchWoanders} Mitglied(er) gehören
+            auch zu einer anderen Instanz und melden sich künftig dort an.{' '}
+            {pruefung.nurHier > 0
+              ? `${pruefung.nurHier} Konto/Konten gehören nur hierher: Sie behalten Benutzername und Passwort und treten bei der nächsten Anmeldung mit einem Einladungscode einer anderen Instanz bei.`
+              : ''}
+          </p>
+          <div className="field">
+            <label htmlFor="instanz-loeschen-kennung">
+              Zur Bestätigung die Kennung „{instanz.slug}“ eintippen
+            </label>
+            <input
+              id="instanz-loeschen-kennung"
+              className="input"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoComplete="off"
+              value={kennung}
+              onChange={(event) => setKennung(event.target.value)}
+            />
+          </div>
+          <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              Abbrechen
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              disabled={!passt || !pruefung.darf}
+              onClick={() => setSchritt(2)}
+            >
+              Weiter
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="stack" style={{ gap: 10 }} role="alert">
+          <p style={{ margin: 0 }}>
+            Wirklich <strong>„{instanz.name}“</strong> mit allem Inhalt löschen? Das lässt sich
+            nicht rückgängig machen.
+          </p>
+          <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={onClose}>
+              Abbrechen
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              disabled={busy}
+              onClick={() => void ausfuehren()}
+            >
+              {busy ? 'Löscht …' : 'Endgültig löschen'}
+            </button>
+          </div>
+        </div>
+      )}
+    </Sheet>
   );
 }

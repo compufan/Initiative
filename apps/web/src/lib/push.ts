@@ -1,4 +1,5 @@
 import { ApiError, api } from './api.js';
+import { appName } from './instanz.js';
 
 /**
  * Web Push registration.
@@ -80,7 +81,7 @@ export function pushMeldung(ergebnis: Extract<PushErgebnis, { ok: false }>): str
     case 'ios-installieren':
       return 'Auf dem iPhone gehen Benachrichtigungen nur in der installierten App (Zum Home-Bildschirm)';
     case 'blockiert':
-      return 'Benachrichtigungen sind für Initiative blockiert – in den Einstellungen des Geräts erlauben';
+      return `Benachrichtigungen sind für ${appName()} blockiert – in den Einstellungen des Geräts erlauben`;
     case 'nicht-erlaubt':
       return 'Benachrichtigungen wurden nicht erlaubt';
     case 'server-ohne-schluessel':

@@ -1,20 +1,37 @@
 import { useState } from 'react';
+import { aktiveInstanz, ERSTE_INSTANZ, mitInstanz } from '../../lib/instanz.js';
 import { isIos, isStandalone } from '../../lib/push.js';
 import { toast, useUi } from '../../state/ui.js';
-import { errorMessage } from './helpers.js';
+import { useAppName, useInstanz } from '../instanzen/stand.js';
+import { copyText, errorMessage } from './helpers.js';
+import { browserErkennen, installWege } from './installWeg.js';
 
 /**
  * Home-screen installation.
  *
  * Chrome and Edge hand us a `beforeinstallprompt` event we can trigger from a
- * button; Safari has no such API, so the iPhone gets the manual three steps.
+ * button; alle anderen (Samsung Internet, Firefox auf Android, Safari) nur
+ * ihren Menüweg – der steht hier je Browser.
+ *
+ * Mit Instanzen ist jede Instanz eine eigene App mit eigenem Symbol. Was
+ * installiert wird, entscheidet der Kopf der Seite beim Laden
+ * (`public/instanz-kopf.js`): Nach einem Wechsel ist das die neue Instanz.
+ * Die Adresse der Instanz steht zum Kopieren da – in einer schon
+ * installierten App öffnet man sie im Browser, um die andere zu installieren.
  */
 export function InstallCard() {
   const installPrompt = useUi((state) => state.installPrompt);
   const setInstallPrompt = useUi((state) => state.setInstallPrompt);
+  const stand = useInstanz((zustand) => zustand.stand);
+  const appName = useAppName();
   const [standalone] = useState(() => isStandalone());
   const [busy, setBusy] = useState(false);
   const ios = isIos();
+  const browser = browserErkennen(navigator.userAgent, ios);
+  const wege = installWege(appName);
+  const meiner = wege.find((weg) => weg.browser === browser);
+  const slug = stand?.an ? (stand.slug ?? aktiveInstanz() ?? ERSTE_INSTANZ) : null;
+  const adresse = slug ? mitInstanz(`${window.location.origin}/`, slug) : null;
 
   async function install() {
     if (!installPrompt) return;
@@ -23,7 +40,7 @@ export function InstallCard() {
       await installPrompt.prompt();
       const { outcome } = await installPrompt.userChoice;
       setInstallPrompt(null);
-      if (outcome === 'accepted') toast('Initiative wird hinzugefügt', 'success');
+      if (outcome === 'accepted') toast(`${appName} wird hinzugefügt`, 'success');
       else toast('Du kannst die App später jederzeit hinzufügen', 'info');
     } catch (error) {
       toast(errorMessage(error, 'Installation fehlgeschlagen'), 'error');
@@ -31,6 +48,38 @@ export function InstallCard() {
       setBusy(false);
     }
   }
+
+  const adressZeile = adresse && (
+    <div className="stack" style={{ gap: 6 }}>
+      <span className="prf-hint">
+        Adresse von „{appName}“ – öffnet und installiert genau diese Instanz:
+      </span>
+      <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <code style={{ wordBreak: 'break-all', flex: '1 1 200px' }} data-testid="install-adresse">
+          {adresse}
+        </code>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={() =>
+            void copyText(adresse).then((ok) =>
+              toast(ok ? 'Adresse kopiert' : 'Kopieren ging nicht', ok ? 'success' : 'error'),
+            )
+          }
+        >
+          Adresse kopieren
+        </button>
+      </div>
+    </div>
+  );
+
+  const anleitung = (schritte: string[]) => (
+    <ol className="prf-steps">
+      {schritte.map((schritt) => (
+        <li key={schritt}>{schritt}</li>
+      ))}
+    </ol>
+  );
 
   return (
     <section className="card stack" aria-labelledby="prf-install-title">
@@ -41,12 +90,20 @@ export function InstallCard() {
       {standalone ? (
         <>
           <div className="prf-note is-ok">
-            <strong>✅ Initiative ist installiert</strong>
+            <strong>✅ Die App ist installiert</strong>
             <p className="prf-hint">
               Du hast die App vom Startbildschirm geöffnet – Vollbild, eigenes Symbol und
               Benachrichtigungen sind damit möglich.
             </p>
           </div>
+          {stand?.an && (
+            <p className="prf-hint">
+              Jede Instanz ist eine eigene App. Um „{appName}“ zusätzlich als eigene App zu
+              installieren: Adresse kopieren, im Browser öffnen (nicht in dieser App) und dort
+              installieren.
+            </p>
+          )}
+          {adressZeile}
           {/*
               Was das Betriebssystem selbst entscheidet, steht hier als Satz
               und nicht als Versprechen.
@@ -76,36 +133,45 @@ export function InstallCard() {
       ) : (
         <>
           <p className="prf-hint">
-            Als installierte App startet Initiative im Vollbild, ohne Adressleiste – und nur so kann
+            Als installierte App startet {appName} im Vollbild, ohne Adressleiste – und nur so kann
             das iPhone Benachrichtigungen schicken.
           </p>
-          {installPrompt ? (
+          {installPrompt && (
             <button
               type="button"
               className="btn btn-primary btn-block"
               disabled={busy}
               onClick={() => void install()}
             >
-              ＋ Zum Startbildschirm hinzufügen
+              ＋ {appName} installieren
             </button>
-          ) : ios ? (
-            <ol className="prf-steps">
-              <li>
-                Initiative in Safari öffnen (in anderen Browsern geht es auf dem iPhone nicht).
-              </li>
-              <li>
-                Unten in der Leiste auf das Teilen-Symbol tippen – das Quadrat mit dem Pfeil nach
-                oben.
-              </li>
-              <li>In der Liste „Zum Home-Bildschirm“ auswählen.</li>
-              <li>Oben rechts „Hinzufügen“ bestätigen und die App über das neue Symbol öffnen.</li>
-            </ol>
-          ) : (
+          )}
+          {!installPrompt && meiner && (
+            <>
+              <p className="prf-hint" style={{ margin: 0 }}>
+                So geht es in deinem Browser ({meiner.name}):
+              </p>
+              {anleitung(meiner.schritte)}
+            </>
+          )}
+          {!installPrompt && !meiner && (
             <p className="prf-hint">
               Dein Browser bietet die Installation gerade nicht an. Im Menü des Browsers (die drei
               Punkte) findest du meist „App installieren“ oder „Zum Startbildschirm hinzufügen“.
             </p>
           )}
+          {adressZeile}
+          <details>
+            <summary>Anleitung für andere Browser</summary>
+            {wege
+              .filter((weg) => weg.browser !== browser)
+              .map((weg) => (
+                <div key={weg.browser}>
+                  <strong>{weg.name}</strong>
+                  {anleitung(weg.schritte)}
+                </div>
+              ))}
+          </details>
         </>
       )}
     </section>

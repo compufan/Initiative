@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { ApiError, request } from '../../lib/api.js';
 import {
   aktiveInstanz,
+  appName,
   basisSymboleLesen,
   markeAnwenden,
   vergessen,
@@ -42,7 +43,19 @@ async function beitrittAusfuehren(): Promise<void> {
     toast(`Willkommen in „${instanz.name}“`, 'success');
     wechseln(instanz.slug);
   } catch (error) {
+    // Schon Mitglied – etwa weil die Anmeldung den Code gleich mitgenommen
+    // hat (Konto ohne Instanz): nichts mehr zu tun.
+    if (error instanceof ApiError && error.status === 409) return;
     toast(error instanceof Error ? error.message : 'Beitreten hat nicht geklappt', 'error');
+  }
+}
+
+/** Der vorgemerkte Code, ohne ihn zu verbrauchen (für die Anmeldung). */
+export function beitrittVorgemerkt(): string | null {
+  try {
+    return sessionStorage.getItem(BEITRITT_SCHLUESSEL);
+  } catch {
+    return null;
   }
 }
 
@@ -67,6 +80,16 @@ interface InstanzZustand {
 }
 
 export const useInstanz = create<InstanzZustand>(() => ({ stand: null }));
+
+/**
+ * Der Name, unter dem die App auftritt: der der Instanz (auch einer
+ * umbenannten ersten), sonst „Initiative“. „Initiative“ als Name der
+ * Software (Versionszeile, Lizenzen) bleibt davon unberührt.
+ */
+export function useAppName(): string {
+  const name = useInstanz((zustand) => (zustand.stand?.an ? zustand.stand.name : undefined));
+  return name || appName();
+}
 
 /** Sind Instanzen auf diesem Server an? */
 export function instanzenAn(): boolean {
@@ -104,13 +127,17 @@ export const instanzApi = {
     request<{ id: number; slug: string; name: string }>('POST', '/instanzen/beitreten', {
       body: { code },
     }),
-  markeSetzen: (akzent: string | null) => request<void>('PATCH', '/instanz', { body: { akzent } }),
-  bildSetzen: (art: 'logo' | 'hintergrund', datei: Blob) =>
+  markeSetzen: (body: {
+    akzent?: string | null;
+    hintergrundFuellen?: boolean;
+    hintergrundFokus?: string | null;
+  }) => request<void>('PATCH', '/instanz', { body }),
+  bildSetzen: (art: BildArt, datei: Blob) =>
     request<void>('PUT', `/instanz/bild/${art}`, {
       body: datei,
       kopfzeilen: { 'content-type': datei.type || 'application/octet-stream' },
     }),
-  bildLoeschen: (art: 'logo' | 'hintergrund') => request<void>('DELETE', `/instanz/bild/${art}`),
+  bildLoeschen: (art: BildArt) => request<void>('DELETE', `/instanz/bild/${art}`),
   /* Nur globale Admins (Admin-Passwort). */
   alle: () =>
     request<{ items: InstanzVerwaltungDto[] }>('GET', '/admin/instanzen').then((r) => r.items),
@@ -124,7 +151,58 @@ export const instanzApi = {
     ),
   adminSetzen: (id: number, konto: string, admin: boolean) =>
     request<void>(admin ? 'PUT' : 'DELETE', `/admin/instanzen/${id}/admins/${konto}`),
+  /** Was beim Löschen geschieht – und ob es schon geht. */
+  loeschenPruefen: (id: number) =>
+    request<LoeschPruefung>('GET', `/admin/instanzen/${id}/loeschen`),
+  loeschen: (id: number, kennung: string) =>
+    request<LoeschBericht>('DELETE', `/admin/instanzen/${id}`, { body: { kennung } }),
+  verlauf: () =>
+    request<{ items: VerlaufEintrag[] }>('GET', '/admin/instanzen/protokoll').then((r) => r.items),
 };
+
+/** Die Bilder einer Instanz: Logo (App-Symbol), Hintergrund, Symbol für Mitteilungen. */
+export type BildArt = 'logo' | 'hintergrund' | 'abzeichen';
+
+export interface LoeschPruefung {
+  id: number;
+  slug: string;
+  name: string;
+  aktiv: boolean;
+  leer: boolean;
+  inhalt: {
+    mitglieder: number;
+    chats: number;
+    nachrichten: number;
+    anhaenge: number;
+    sammlungen: number;
+    termine: number;
+  };
+  abgeschaltetAt: string | null;
+  /** Tage, bis eine abgeschaltete Instanz mit Inhalt gelöscht werden darf. */
+  tageOffen: number;
+  darf: boolean;
+  grund: string | null;
+  /** Konten, die nur hier Mitglied sind (sie behalten ihr Konto). */
+  nurHier: number;
+  auchWoanders: number;
+  wirdGeloescht: boolean;
+}
+
+export interface LoeschBericht {
+  umgezogen: number;
+  geparkt: number;
+  dateien: number;
+}
+
+export interface VerlaufEintrag {
+  instanzId: number;
+  slug: string;
+  name: string;
+  aktion: string;
+  von: string | null;
+  angaben: Record<string, unknown>;
+  at: string;
+}
 
 export interface InstanzVerwaltungDto {
   id: number;
@@ -136,6 +214,12 @@ export interface InstanzVerwaltungDto {
   mitglieder: number;
   admins: number;
   createdAt: string;
+  abgeschaltetAt?: string | null;
+  loeschenAb?: string | null;
+  /** `https://<app>/?instanz=<slug>` – öffnet und installiert genau sie. */
+  adresse?: string;
+  /** Ob und wann sie sich löschen lässt (nicht für die erste). */
+  loeschen?: LoeschPruefung | null;
 }
 
 export interface InstanzMitgliedDto {

@@ -1,0 +1,265 @@
+/* Verwaltung → „Marke von …“: Vorschau vor dem Speichern. */
+
+.mrk-vorschau {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3, 12px);
+  align-items: flex-start;
+}
+
+/* Ein Telefon (9 : 19,5) oder ein Fenster (16 : 10) mit dem Beispielchat. */
+.mrk-geraet {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  border: 3px solid color-mix(in srgb, var(--text) 25%, transparent);
+  background-color: var(--bg);
+  background-repeat: no-repeat;
+  display: flex;
+  flex-direction: column;
+  width: 220px;
+  aspect-ratio: 9 / 19.5;
+  font-size: 0.72rem;
+}
+
+.mrk-geraet.is-rechner {
+  width: min(100%, 420px);
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+}
+
+/* Der Schleier über dem Bild – wie `body` in global.css. */
+.mrk-geraet::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) var(--marke-schleier, 60%), transparent);
+  pointer-events: none;
+}
+
+.mrk-geraet > * {
+  position: relative;
+}
+
+.mrk-kopf {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  font-weight: 600;
+}
+
+.mrk-kopf img {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.mrk-verlauf {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 10px;
+}
+
+.mrk-blase {
+  max-width: 78%;
+  padding: 6px 9px;
+  border-radius: 12px;
+  background: var(--bubble-theirs);
+  color: var(--bubble-theirs-text);
+  line-height: 1.35;
+}
+
+.mrk-blase small {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 2px;
+  color: var(--accent);
+}
+
+.mrk-blase.is-ich {
+  align-self: flex-end;
+  background: var(--bubble-mine);
+  color: var(--bubble-mine-text);
+}
+
+.mrk-eingabe {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+}
+
+.mrk-eingabe span {
+  flex: 1;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--text) 20%, transparent);
+  color: var(--text-muted);
+}
+
+.mrk-eingabe b {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* Startbildschirm: das Symbol in den Masken der Systeme. */
+.mrk-start {
+  display: grid;
+  grid-template-columns: repeat(2, 84px);
+  gap: 14px 18px;
+  padding: 16px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #24345c, #0d1426);
+  color: #fff;
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.mrk-kachel {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 4px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.mrk-kachel img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mrk-kachel.is-rund {
+  border-radius: 50%;
+}
+
+.mrk-kachel.is-ios {
+  border-radius: 22%;
+}
+
+/* Die sichere Zone maskierbarer Symbole: Kreis mit 80 % des Durchmessers. */
+.mrk-kachel.is-zone::after {
+  content: '';
+  position: absolute;
+  inset: 10%;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+.mrk-start-name {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Statusleiste mit dem Symbol für Mitteilungen – und die Mitteilung selbst. */
+.mrk-leiste {
+  width: min(100%, 300px);
+  border-radius: 14px;
+  overflow: hidden;
+  background: #111318;
+  color: #e8eaf0;
+  font-size: 0.75rem;
+}
+
+.mrk-leiste-oben {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #000;
+}
+
+.mrk-leiste-oben img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.mrk-leiste-oben img.is-silhouette {
+  filter: brightness(0) invert(1);
+}
+
+.mrk-mitteilung {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+}
+
+.mrk-mitteilung > img {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.mrk-bild-zeile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.mrk-bild-zeile > span {
+  flex: 1 1 160px;
+}
+
+.mrk-bild-klein {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+/* Bildpunkt wählen: ein Klick ins Bild setzt ihn. */
+.mrk-fokus {
+  position: relative;
+  width: min(100%, 300px);
+  cursor: crosshair;
+  border-radius: 10px;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.mrk-fokus img {
+  display: block;
+  width: 100%;
+}
+
+.mrk-fokus-punkt {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.mrk-kennung {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.05rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}

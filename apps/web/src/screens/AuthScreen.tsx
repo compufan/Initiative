@@ -2,7 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, API_BASE, api } from '../lib/api.js';
 import { loginWithPasskey, passkeysUsable } from '../lib/passkeys.js';
 import { useSession } from '../state/session.js';
-import { beitrittVormerken, useInstanz } from '../modules/instanzen/stand.js';
+import {
+  beitrittVorgemerkt,
+  beitrittVormerken,
+  useAppName,
+  useInstanz,
+} from '../modules/instanzen/stand.js';
 
 /**
  * `vergessen`: Link zum Zurücksetzen per E-Mail anfordern (der Regelweg).
@@ -37,7 +42,14 @@ export function AuthScreen() {
    * und der Code bringt einen danach in die neue Instanz.
    */
   const [beitritt, setBeitritt] = useState<string | null>(null);
+  /**
+   * Das Konto gehört zu keiner Instanz mehr (seine wurde gelöscht): Es
+   * bleibt bestehen und tritt mit einem Einladungscode einer anderen bei.
+   */
+  const [ohneInstanz, setOhneInstanz] = useState(false);
+  const [ohneCode, setOhneCode] = useState('');
   const instanz = useInstanz((zustand) => zustand.stand);
+  const appName = useAppName();
   const [error, setError] = useState<string | null>(null);
   /**
    * Hinweis und Fehler hängen am Feld (WCAG 3.3.1): Wer im Passwortfeld steht,
@@ -102,7 +114,8 @@ export function AuthScreen() {
     try {
       if (mode === 'login') {
         if (beitritt) beitrittVormerken(beitritt);
-        const offen = await login(username, password);
+        const code = (ohneInstanz ? ohneCode : null) || beitritt || beitrittVorgemerkt();
+        const offen = await login(username, password, code);
         if (offen) {
           setAnfrage(offen);
           setFaktorCode('');
@@ -110,7 +123,12 @@ export function AuthScreen() {
         }
       } else if (mode === 'faktor' && anfrage) {
         try {
-          applySession(await api.auth.loginZweiterFaktor({ anfrage, code: faktorCode }));
+          applySession(
+            await api.auth.loginZweiterFaktor(
+              { anfrage, code: faktorCode },
+              (ohneInstanz ? ohneCode : null) || beitritt || beitrittVorgemerkt(),
+            ),
+          );
         } catch (caught) {
           // Abgelaufen oder zu oft vertippt: zurück zum Passwort.
           if (caught instanceof ApiError && /abgelaufen/.test(caught.message)) {
@@ -146,6 +164,16 @@ export function AuthScreen() {
         });
       }
     } catch (caught) {
+      if (caught instanceof ApiError && caught.code === 'keine_mitgliedschaft') {
+        setOhneInstanz(true);
+        if (mode === 'faktor') setMode('login');
+        setError(
+          ohneCode.trim()
+            ? caught.message
+            : 'Dein Konto gibt es noch, aber es gehört zu keiner Instanz mehr. Gib einen Einladungscode ein, um einer beizutreten.',
+        );
+        return;
+      }
       if (caught instanceof ApiError && caught.code === 'konto_vorhanden' && inviteCode.trim()) {
         setBeitritt(inviteCode.trim());
         setUsername(email.trim());
@@ -195,9 +223,7 @@ export function AuthScreen() {
               '⚡'
             )}
           </div>
-          <h1 style={{ margin: 0, fontSize: '1.5rem' }}>
-            {instanz?.an && !instanz.erste && instanz.name ? instanz.name : 'Initiative'}
-          </h1>
+          <h1 style={{ margin: 0, fontSize: '1.5rem' }}>{appName}</h1>
           <p className="muted" style={{ marginTop: 6 }}>
             Chatten, planen, spielen – alles an einem Ort.
           </p>
@@ -334,6 +360,24 @@ export function AuthScreen() {
                 aria-invalid={error ? true : undefined}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
+              />
+            </div>
+          )}
+
+          {mode === 'login' && ohneInstanz && (
+            <div className="field">
+              <label htmlFor="ohne-instanz-code">Einladungscode einer Instanz</label>
+              <input
+                id="ohne-instanz-code"
+                className="input"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                required
+                placeholder="XXXX-XXXX-XXXX"
+                aria-describedby={beschrieben()}
+                value={ohneCode}
+                onChange={(event) => setOhneCode(event.target.value)}
               />
             </div>
           )}

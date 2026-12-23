@@ -12,7 +12,8 @@ import {
 import { anhangAusPfad, medienPruefer } from './lib/medienPruefung.js';
 import { e2eKopfzeilen, e2eMedienOeffnen, pushText } from './lib/e2e/pushOeffnen.js';
 import { bundFuer } from './lib/e2e/schluesselbund.js';
-import { mitInstanz, slugAusAdresse } from './lib/instanz.js';
+import { mitInstanz, slugAusAdresse, SOFTWARE_NAME } from './lib/instanz.js';
+import { fensterFuer, irgendeinFenster } from './lib/pushFenster.js';
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: { url: string; revision: string | null }[];
@@ -544,7 +545,7 @@ const SYMBOL_BADGE =
 /** Liest die Nutzlast – auch eine leere oder kaputte ergibt eine Mitteilung. */
 function nutzlastLesen(data: PushMessageData | null): PushPayload {
   const rueckfall: PushPayload = {
-    title: 'Initiative',
+    title: SOFTWARE_NAME,
     body: 'Neue Nachricht',
     url: '/',
     kind: 'system',
@@ -650,25 +651,65 @@ function zielMitInstanz(url: string, instanz: string | null): string {
   return instanz ? mitInstanz(url, instanz) : url;
 }
 
+/**
+ * In welcher Instanz ein Fenster gerade ist: Es antwortet selbst
+ * (`lib/instanz.ts`); schweigt es (eingefroren im Hintergrund), gilt die
+ * Adresse – weitere Instanzen tragen `?instanz=` darin, die erste nicht.
+ */
+function instanzDesFensters(client: WindowClient): Promise<string> {
+  const ausAdresse = slugAusAdresse(client.url) ?? 'haupt';
+  return new Promise((fertig) => {
+    const kanal = new MessageChannel();
+    const frist = setTimeout(() => fertig(ausAdresse), 300);
+    kanal.port1.onmessage = (antwort: MessageEvent) => {
+      clearTimeout(frist);
+      const instanz = (antwort.data as { instanz?: unknown } | undefined)?.instanz;
+      fertig(typeof instanz === 'string' ? instanz : ausAdresse);
+    };
+    try {
+      client.postMessage({ type: 'instanz-frage' }, [kanal.port2]);
+    } catch {
+      clearTimeout(frist);
+      fertig(ausAdresse);
+    }
+  });
+}
+
+async function vorholen(client: WindowClient | null, ziel: string): Promise<boolean> {
+  if (!client) return false;
+  try {
+    const vorn = await client.focus();
+    vorn.postMessage({ type: 'navigate', url: ziel });
+    return true;
+  } catch {
+    // `focus` ist ohne Nutzergeste verboten oder das Fenster ist weg.
+    return false;
+  }
+}
+
+/*
+ * Der Tipp auf eine Mitteilung: zum Grund (Chat und Nachricht, Termin …) und
+ * in die Instanz, aus der sie kam (`lib/pushFenster.ts`).
+ */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = (event.notification.data as { url?: string } | undefined)?.url ?? '/';
+  const instanz = slugAusAdresse(target);
   event.waitUntil(
     (async () => {
       const fenster = await fensterHolen();
-      // Lieber ein Fenster dieser App als irgendeines – und das sichtbare zuerst.
-      const passend = fenster.find((client) => client.visibilityState === 'visible') ?? fenster[0];
-      if (passend) {
-        try {
-          const vorn = await passend.focus();
-          vorn.postMessage({ type: 'navigate', url: target });
-          return;
-        } catch {
-          // `focus` ist ohne Nutzergeste verboten oder das Fenster ist weg –
-          // dann ein neues öffnen.
-        }
-      }
-      await self.clients.openWindow(target);
+      const lagen = await Promise.all(
+        fenster.map(async (client) => ({
+          fenster: client,
+          instanz: instanz ? await instanzDesFensters(client) : null,
+          sichtbar: client.visibilityState === 'visible',
+        })),
+      );
+      if (await vorholen(fensterFuer(lagen, instanz), target)) return;
+      const neu = await self.clients.openWindow(target).catch(() => null);
+      if (neu) return;
+      // Kein neues Fenster möglich: ein anderes nimmt und wechselt dorthin.
+      await vorholen(irgendeinFenster(lagen), target);
     })(),
   );
 });
