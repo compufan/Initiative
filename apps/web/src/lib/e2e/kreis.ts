@@ -33,6 +33,7 @@ const geladen = new Map<string, KreisAenderung[]>();
 const hoerer = new Set<(conversationId: string) => void>();
 /** Je Chat nacheinander – gleichzeitige Stände schrieben sonst denselben Hinweis zweimal. */
 const reihe = new Map<string, Promise<void>>();
+let letzteHinweisZeit = 0;
 
 export function aufKreisHoeren(f: (conversationId: string) => void): () => void {
   hoerer.add(f);
@@ -61,9 +62,17 @@ async function vergleichen(conversationId: string, stand: ChatE2eDto): Promise<v
   const neu = ids.filter((id) => !alt.ids.includes(id));
   const weg = alt.ids.filter((id) => !ids.includes(id));
   if (neu.length === 0 && weg.length === 0) return;
+  // Zwei Hinweise in derselben Millisekunde müssen trotzdem in Reihenfolge sortieren.
+  letzteHinweisZeit = Math.max(Date.now(), letzteHinweisZeit + 1);
   const liste = [
     ...(await kreisAenderungen(conversationId)),
-    { id: uuidv7(), zeit: new Date().toISOString(), epoche: stand.epoche, neu, weg },
+    {
+      id: uuidv7(letzteHinweisZeit),
+      zeit: new Date().toISOString(),
+      epoche: stand.epoche,
+      neu,
+      weg,
+    },
   ].slice(-HINWEISE_MAX);
   geladen.set(conversationId, liste);
   await schreiben(`kreis-hinweise:${conversationId}`, liste);

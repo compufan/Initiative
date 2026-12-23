@@ -396,8 +396,13 @@ async fn nur_admins_und_der_meldende_sehen_eine_fehlermeldung() {
 
     // Die Mail ging an den Admin, nicht an den Meldenden.
     let mails: Vec<Option<Uuid>> = sqlx::query_scalar(
-        "select user_id from mail_ausgang where vorlage = 'verwaltung_fehlermeldung'",
+        "select user_id from mail_ausgang where vorlage = 'verwaltung_fehlermeldung' \
+         and user_id = any($1)",
     )
+    .bind(vec![
+        anna_id.parse::<Uuid>().unwrap(),
+        admin_id.parse::<Uuid>().unwrap(),
+    ])
     .fetch_all(&p.state.pool)
     .await
     .unwrap();
