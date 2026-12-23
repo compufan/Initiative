@@ -135,6 +135,26 @@ pub struct MessageRow {
     /// sie weg. `default`, damit Abfragen mit eigener Spaltenliste weiter passen.
     #[sqlx(default)]
     pub expires_at: Option<DateTime<Utc>>,
+    /// Antwortstrang (Migration 0106): die Wurzel, zu der diese Antwort gehört.
+    #[sqlx(default)]
+    pub strang_id: Option<Uuid>,
+    /// `false`: nur im Strang, nicht im Hauptverlauf. `Option`, damit eine
+    /// Abfrage mit eigener Spaltenliste (ohne die Spalte) nicht „nur im
+    /// Strang“ meldet – siehe [`MessageRow::im_verlauf`].
+    #[sqlx(default, rename = "im_verlauf")]
+    pub im_verlauf_spalte: Option<bool>,
+}
+
+impl MessageRow {
+    /// Steht die Nachricht im Hauptverlauf? Ohne Angabe: ja.
+    pub fn im_verlauf(&self) -> bool {
+        self.im_verlauf_spalte.unwrap_or(true)
+    }
+
+    /// Eine Antwort, die nur im Strang steht.
+    pub fn nur_im_strang(&self) -> bool {
+        self.strang_id.is_some() && !self.im_verlauf()
+    }
 }
 
 #[derive(Debug, Clone, FromRow)]

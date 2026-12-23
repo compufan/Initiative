@@ -17,6 +17,7 @@ pub mod geplant;
 pub mod linkvorschau;
 pub mod regeln;
 pub mod selbstloeschen;
+pub mod strang;
 pub mod weiterleiten;
 pub mod zustellung;
 
@@ -67,6 +68,9 @@ fn base_dto(row: &MessageRow) -> MessageDto {
         event: None,
         game: None,
         sticker: None,
+        strang_id: row.strang_id,
+        nur_im_strang: row.nur_im_strang(),
+        strang: None,
     }
 }
 
@@ -161,6 +165,15 @@ pub async fn hydrate_messages(
 
     let mut expansions = super::expanders::run(state, viewer_id, &rows).await;
     let mut attachments = attachments;
+    // Antwortstränge: die Zusammenfassung an jeder Wurzel der Seite (eine
+    // Abfrage). Antworten liegen nach der Wurzel, wer sie sieht, sieht also
+    // auch, was darunter steht – die Zahl ist für alle Betrachter dieselbe.
+    let wurzeln: Vec<Uuid> = rows
+        .iter()
+        .filter(|row| row.strang_id.is_none())
+        .map(|row| row.id)
+        .collect();
+    let mut straenge = strang::zusammenfassungen(&state.pool, &wurzeln).await?;
 
     let mut fertig: Vec<MessageDto> = rows
         .into_iter()
@@ -185,6 +198,7 @@ pub async fn hydrate_messages(
                 }
             }
             dto.reply_to = row.reply_to_id.and_then(|id| replies.get(&id).cloned());
+            dto.strang = straenge.remove(&row.id);
             dto.reactions = reactions_by_message
                 .remove(&row.id)
                 .map(|rows| to_reaction_dtos(&rows))
@@ -559,6 +573,20 @@ pub async fn nachricht_anlegen(
     conn: &mut sqlx::PgConnection,
     input: NewMessage,
 ) -> AppResult<Angelegt> {
+    nachricht_anlegen_im_strang(conn, input, None).await
+}
+
+/// Wie [`nachricht_anlegen`], als Antwort in einem Strang (`strang`).
+///
+/// Ohne Strang erbt eine Nachricht ihn von dem, worauf sie antwortet, wenn das
+/// NUR im Strang steht: Die Antwort eines Bots oder die Abwesenheitsnotiz auf
+/// eine Strang-Antwort gehört in denselben Strang und nicht in den Verlauf.
+/// Die Wurzel prüft der Aufrufer (`strang::wurzel_pruefen`).
+pub async fn nachricht_anlegen_im_strang(
+    conn: &mut sqlx::PgConnection,
+    input: NewMessage,
+    strang: Option<strang::StrangZiel>,
+) -> AppResult<Angelegt> {
     let body = input
         .body
         .as_ref()
@@ -614,17 +642,26 @@ pub async fn nachricht_anlegen(
         None
     };
 
+    let mut strang_id = strang.map(|ziel| ziel.wurzel);
+    let mut im_verlauf = strang.is_none_or(|ziel| ziel.auch_im_chat);
     if let Some(reply_to_id) = input.reply_to_id {
-        let exists: Option<(Uuid,)> =
-            sqlx::query_as("select id from messages where id = $1 and conversation_id = $2")
-                .bind(reply_to_id)
-                .bind(input.conversation_id)
-                .fetch_optional(&mut *conn)
-                .await?;
-        if exists.is_none() {
+        let exists: Option<(Uuid, Option<Uuid>, bool)> = sqlx::query_as(
+            "select id, strang_id, im_verlauf from messages where id = $1 and conversation_id = $2",
+        )
+        .bind(reply_to_id)
+        .bind(input.conversation_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+        let Some((_, zitat_strang, zitat_im_verlauf)) = exists else {
             return Err(AppError::bad_request(
                 "Antwort bezieht sich auf eine unbekannte Nachricht",
             ));
+        };
+        if strang.is_none() && !zitat_im_verlauf {
+            if let Some(wurzel) = zitat_strang {
+                strang_id = Some(wurzel);
+                im_verlauf = false;
+            }
         }
     }
 
@@ -649,11 +686,12 @@ pub async fn nachricht_anlegen(
      */
     let row = sqlx::query_as::<_, MessageRow>(
         "insert into messages (id, conversation_id, sender_id, type, body, reply_to_id, metadata,
-                               client_id, expires_at)
+                               client_id, expires_at, strang_id, im_verlauf)
          values ($1, $2, $3, $4, $5, $6, $7, $8,
                  (select case when $4 <> 'system' and c.selbstloeschen_s is not null
                               then now() + make_interval(secs => c.selbstloeschen_s) end
-                    from conversations c where c.id = $2))
+                    from conversations c where c.id = $2),
+                 $9, $10)
          on conflict (conversation_id, sender_id, client_id) where client_id is not null
            do nothing
          returning *",
@@ -666,6 +704,8 @@ pub async fn nachricht_anlegen(
     .bind(input.reply_to_id)
     .bind(&metadata)
     .bind(&input.client_id)
+    .bind(strang_id)
+    .bind(im_verlauf)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(row) = row else {
@@ -721,7 +761,15 @@ pub async fn nachricht_anlegen(
         }
     }
 
-    super::conversations::touch_conversation(&mut *conn, input.conversation_id).await?;
+    // Was nur im Strang steht, rückt den Chat in der Liste nicht nach oben –
+    // seine Vorschauzeile zeigt es ja auch nicht.
+    if im_verlauf {
+        super::conversations::touch_conversation(&mut *conn, input.conversation_id).await?;
+    }
+    if let Some(wurzel) = strang_id {
+        strang::teilnahme_nach_schreiben(&mut *conn, wurzel, input.sender_id, id, &metadata)
+            .await?;
+    }
 
     Ok(Angelegt {
         row,
@@ -775,7 +823,21 @@ pub async fn ausliefern(state: &AppState, angelegt: Angelegt) -> AppResult<Messa
     let members = ausspielen(state, &message, Event::message_new).await?;
 
     if !silent {
-        super::notify::notify_new_message_mit(state, &message, &members, ohne_ton).await;
+        match message.strang_id.filter(|_| message.nur_im_strang) {
+            // Nur im Strang: Mitteilung an die, die folgen oder erwähnt sind.
+            Some(wurzel) => {
+                let ziele = strang::mitteilung_an(&state.pool, &message, &members).await?;
+                super::notify::notify_strang_nachricht(state, &message, &ziele, ohne_ton, wurzel)
+                    .await;
+            }
+            None => {
+                super::notify::notify_new_message_mit(state, &message, &members, ohne_ton).await
+            }
+        }
+    }
+    // Die Zusammenfassung an der Wurzel („5 Antworten · zuletzt 14:03“).
+    if let Some(wurzel) = message.strang_id {
+        strang::wurzel_melden(state, wurzel).await;
     }
     // Eine automatische Abwesenheitsantwort löst nichts weiter aus – weder
     // Pressen, Bots noch eine Antwort darauf (zwei Abwesende antworten sich nicht
@@ -785,7 +847,8 @@ pub async fn ausliefern(state: &AppState, angelegt: Angelegt) -> AppResult<Messa
     }
     // „Bierjunge“ / „hängt“ im Text startet ein Pressen-Spiel (erst NACH dem
     // Ausspielen: Die Nachricht steht im Chat, bevor die Spielkarte folgt).
-    if message.r#type == "text" {
+    // Nicht aus einem Strang heraus: Die Spielkarte stünde im Verlauf.
+    if message.r#type == "text" && !message.nur_im_strang {
         super::bierjunge::nach_nachricht(state, &message).await;
     }
     // Bots (Befehle, Muster, Beitritte …) – im Hintergrund und nur für

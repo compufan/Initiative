@@ -410,6 +410,7 @@ pub async fn load_conversation_dtos(
              select * from messages m
               where m.conversation_id = cm.conversation_id
                 and m.deleted_at is null
+                and m.im_verlauf
                 and (cm.sieht_ab is null or m.created_at >= cm.sieht_ab)
               order by m.id desc
               limit 1
@@ -446,6 +447,8 @@ pub async fn load_conversation_dtos(
           -- Aus WhatsApp Importiertes ist nie „neu“, auch wenn es zeitlich
           -- hinter dem Lesezeichen liegt (`modules/whatsapp_import.rs`).
           and not (m.metadata ? 'importiert')
+          -- Was nur im Strang steht, zählt der Strang (`messages::strang`).
+          and m.im_verlauf
          where cm.user_id = $1 and cm.conversation_id = any($2)
          group by cm.conversation_id",
     )
@@ -875,6 +878,7 @@ pub async fn load_conversation_fuer_mitglieder(
              select m.id from messages m
               where m.conversation_id = cm.conversation_id
                 and m.deleted_at is null
+                and m.im_verlauf
                 and (cm.sieht_ab is null or m.created_at >= cm.sieht_ab)
               order by m.id desc
               limit 1
@@ -899,6 +903,7 @@ pub async fn load_conversation_fuer_mitglieder(
                               '00000000-0000-0000-0000-000000000000'::uuid)
           and (cm.sieht_ab is null or m.created_at >= cm.sieht_ab)
           and not (m.metadata ? 'importiert')
+          and m.im_verlauf
          where cm.conversation_id = $1 and cm.user_id = any($2)
          group by cm.user_id",
     )

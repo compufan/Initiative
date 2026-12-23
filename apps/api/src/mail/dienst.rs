@@ -297,8 +297,14 @@ async fn brevo_senden(
             klasse: "kein_schluessel".into(),
         });
     };
+    // Eine Rundmail kommt unter dem Namen der Gruppe (Adresse wie immer die
+    // eingestellte) – ohne eigene Antwortadresse.
+    let name = zeile.werte["absender_name"]
+        .as_str()
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or(&einstellungen.absender_name);
     let mut rumpf = json!({
-        "sender": { "email": einstellungen.absender, "name": einstellungen.absender_name },
+        "sender": { "email": einstellungen.absender, "name": name },
         "to": [{ "email": zeile.empfaenger }],
         "subject": mail.betreff,
         "htmlContent": mail.html,
@@ -310,6 +316,13 @@ async fn brevo_senden(
     if vorlagen::abschaltbar(&zeile.vorlage) {
         rumpf["headers"] = json!({
             "List-Unsubscribe": format!("<{}/profil/einstellungen#emails>", state.config.public_app_url)
+        });
+    }
+    // Mit eigenem Abmelde-Link (Rundmail): Abbestellen mit einem Klick (RFC 8058).
+    if let Some(abmelden) = zeile.werte["abmelden_url"].as_str() {
+        rumpf["headers"] = json!({
+            "List-Unsubscribe": format!("<{abmelden}>"),
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         });
     }
     // Brevo erwartet Anhänge als `{name, content}` mit base64-Inhalt – genau

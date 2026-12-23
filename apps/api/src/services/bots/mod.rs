@@ -480,6 +480,7 @@ async fn nach_nachricht_innen(state: &AppState, message: &MessageDto) -> AppResu
         ereignis
             .daten
             .insert(format!("antwort:{variable}"), body.clone());
+        strang_merken(message, &mut ereignis);
         // WARUM immer `Some`: War das Warten der letzte Knoten, ist `knoten`
         // leer – dann ist nach dem Merken der Antwort Schluss. `None` hiesse
         // „von vorn“ und stellte dieselbe Frage erneut.
@@ -526,6 +527,7 @@ async fn nach_nachricht_innen(state: &AppState, message: &MessageDto) -> AppResu
                     text: Some(body.clone()),
                     ..Default::default()
                 };
+                strang_merken(message, &mut ereignis);
                 let mut vorab = Vorab::Nichts;
                 let passt = match ausloeser {
                     Ausloeser::Befehl { befehl: b } => match &befehl {
@@ -570,6 +572,24 @@ async fn nach_nachricht_innen(state: &AppState, message: &MessageDto) -> AppResu
         }
     }
     Ok(())
+}
+
+/// Kam die Nachricht aus einem Antwortstrang, merkt sich das Ereignis dessen
+/// Wurzel (`strang`, auch als Platzhalter `{strang}`). Was der Bot dann
+/// sendet, geht in denselben Strang (`bot_senden_mit`) – nicht in den Verlauf.
+fn strang_merken(message: &MessageDto, ereignis: &mut Ereignis) {
+    if let Some(wurzel) = message.strang_id.filter(|_| message.nur_im_strang) {
+        ereignis.daten.insert("strang".into(), wurzel.to_string());
+    }
+}
+
+/// Die Wurzel, in deren Strang ein Lauf antwortet (siehe [`strang_merken`]).
+fn strang_des_laufs(lauf: &Lauf<'_>) -> Option<crate::services::messages::strang::StrangZiel> {
+    let wurzel = Uuid::parse_str(lauf.ereignis.daten.get("strang")?).ok()?;
+    Some(crate::services::messages::strang::StrangZiel {
+        wurzel,
+        auch_im_chat: false,
+    })
 }
 
 /// Die aktiven Regeln eines Bots, die auf diese Art hören.
@@ -1806,7 +1826,8 @@ async fn bot_senden_mit(
         &mut metadata,
     )
     .await?;
-    let angelegt = nachricht_anlegen(
+    let strang = strang_des_laufs(lauf);
+    let angelegt = crate::services::messages::nachricht_anlegen_im_strang(
         tx,
         NewMessage {
             conversation_id: lauf.bot.conversation_id,
@@ -1819,6 +1840,7 @@ async fn bot_senden_mit(
             metadata,
             silent: false,
         },
+        strang,
     )
     .await
     .map_err(text_fehler)?;

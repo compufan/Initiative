@@ -16,8 +16,8 @@ use crate::error::{AppError, AppResult};
 use crate::realtime::Event;
 use crate::services::conversations::assert_membership;
 use crate::services::messages::{
-    ausliefern, hydrate_messages, load_message, nachricht_anlegen, publish_message_update, regeln,
-    require_message, to_reaction_dtos, NewMessage,
+    ausliefern, hydrate_messages, load_message, nachricht_anlegen_im_strang,
+    publish_message_update, regeln, require_message, strang, to_reaction_dtos, NewMessage,
 };
 use crate::state::AppState;
 use crate::validate::Validator;
@@ -27,8 +27,10 @@ mod einmal;
 mod funktionen;
 mod geplant;
 mod linkvorschau;
+mod rundmail;
 mod selbstloeschen;
 mod standort;
+mod straenge;
 mod suche;
 
 pub use funktionen::entwurf_nach_senden;
@@ -42,6 +44,8 @@ pub fn router() -> Router<AppState> {
         .merge(linkvorschau::router())
         .merge(selbstloeschen::router())
         .merge(standort::router())
+        .merge(straenge::router())
+        .merge(rundmail::router())
         .route("/messages/{id}/bearbeitungen", get(bearbeitungen))
         .route(
             "/conversations/{id}/erwaehnungen",
@@ -103,7 +107,10 @@ async fn list_messages(
      * Mitgliedschaften da, die es vor dieser Regel schon gab, und so sieht es
      * aus, wenn der Verlauf nachträglich freigegeben wurde.
      */
-    const AB_BEITRITT: &str = "and exists (
+    // Antworten, die nur im Strang stehen, gehören nicht in den Verlauf
+    // (`GET /messages/{id}/strang` liefert sie).
+    const AB_BEITRITT: &str = "and m.im_verlauf
+                and exists (
                   select 1 from conversation_members cm
                    where cm.conversation_id = m.conversation_id
                      and cm.user_id = $4
@@ -243,6 +250,7 @@ pub const DUENNE_SEITE_SQL: &str = "select * from (
         limit $3
      ) m
      where ($4::uuid is null or m.id < $4)
+       and m.im_verlauf
        and not exists (
          select 1 from message_hidden h
           where h.message_id = m.id and h.user_id = $5
@@ -327,6 +335,12 @@ struct SendInput {
     /// Verschlüsselter Chat: der blinde Suchindex (HMAC der Such-Token).
     #[serde(default)]
     suchindex: Option<Vec<String>>,
+    /// Antwort im Strang dieser Nachricht (Gruppen).
+    #[serde(default)]
+    strang_id: Option<Uuid>,
+    /// Mit `strang_id`: zusätzlich im Hauptverlauf („Auch im Chat senden“).
+    #[serde(default)]
+    auch_im_chat: bool,
 }
 
 fn default_message_type() -> String {
@@ -454,8 +468,18 @@ async fn send_message(
         )
         .finish()?;
 
+    // Antwort im Strang: dieselbe Nachricht, nur mit Wurzel – samt allem, was
+    // oben geprüft wurde (Verschlüsselung, Anhänge, Erwähnungen).
+    let strang = match input.strang_id {
+        Some(gewuenscht) => Some(strang::StrangZiel {
+            wurzel: strang::wurzel_pruefen(&state.pool, id, user.id(), gewuenscht).await?,
+            auch_im_chat: input.auch_im_chat,
+        }),
+        None => None,
+    };
+
     let mut tx = state.pool.begin().await?;
-    let angelegt = nachricht_anlegen(
+    let angelegt = nachricht_anlegen_im_strang(
         &mut tx,
         NewMessage {
             conversation_id: id,
@@ -468,6 +492,7 @@ async fn send_message(
             metadata,
             silent: false,
         },
+        strang,
     )
     .await?;
     tx.commit().await?;
@@ -480,7 +505,8 @@ async fn send_message(
     // Der Entwurf dieses Chats ist mit dem Senden erledigt – auch auf den
     // anderen Geräten. Nicht bei einer Wiederholung: Da ist inzwischen
     // womöglich schon ein neuer Entwurf getippt.
-    if neu {
+    // Eine Antwort im Strang erledigt den Entwurf des Chats nicht.
+    if neu && strang.is_none() {
         entwurf_nach_senden(&state, id, user.id()).await;
     }
 
@@ -1130,6 +1156,8 @@ async fn ungelesene_erwaehnungen(
             and m.id > coalesce(cm.last_read_message_id,
                                 '00000000-0000-0000-0000-000000000000'::uuid)
             and (cm.sieht_ab is null or m.created_at >= cm.sieht_ab)
+            -- Erwähnungen im Strang zeigt der Strang selbst.
+            and m.im_verlauf
           where cm.conversation_id = $1 and cm.user_id = $2
             and ((m.metadata -> 'mentions') ? cm.user_id::text
                  or m.metadata ->> 'mentionsAlle' = 'true')
@@ -1275,6 +1303,10 @@ async fn remove(
         .await;
     if war_angeheftet {
         anheften::angeheftet_melden(&state, row.conversation_id).await;
+    }
+    // Eine Antwort weniger im Strang: die Zahl an der Wurzel neu.
+    if let Some(wurzel) = row.strang_id {
+        strang::wurzel_melden(&state, wurzel).await;
     }
     Ok(StatusCode::NO_CONTENT)
 }

@@ -745,7 +745,8 @@ async fn mail_einstellungen_pruefen(state: &AppState, mail: &Value) -> AppResult
             | "ausgaben"
             | "beitraege"
             | "verwaltung"
-            | "bots" => {
+            | "bots"
+            | "rundmails" => {
                 if !wert.is_boolean() {
                     return Err(fehler("Schalter müssen wahr oder falsch sein"));
                 }

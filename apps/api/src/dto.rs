@@ -205,6 +205,27 @@ pub struct MessageDto {
     pub game: Option<GameSessionDto>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sticker: Option<StickerDto>,
+    /// Antwort in einem Strang: die Wurzel (siehe Migration 0106).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strang_id: Option<Uuid>,
+    /// `false`: nur im Strang. Fehlt bei allem, was im Verlauf steht.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub nur_im_strang: bool,
+    /// An einer Wurzel: Antworten, letzte Antwort, die letzten Antwortenden.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strang: Option<StrangDto>,
+}
+
+/// Was an der Wurzel eines Strangs steht – für alle Betrachter gleich.
+/// Ungelesenes und „folge ich?“ hängen an der Person und kommen gesondert
+/// (`GET /conversations/{id}/straenge`).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StrangDto {
+    pub antworten: i64,
+    pub zuletzt_at: Option<DateTime<Utc>>,
+    /// Die zuletzt Antwortenden, neueste zuerst, höchstens drei.
+    pub teilnehmer: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize)]

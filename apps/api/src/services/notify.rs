@@ -40,6 +40,32 @@ pub async fn notify_new_message_mit(
     member_ids: &[Uuid],
     ohne_ton: bool,
 ) {
+    let adresse = format!("/chats/{}", message.conversation_id);
+    nachricht_melden(state, message, member_ids, ohne_ton, adresse).await;
+}
+
+/// Eine Antwort, die nur im Strang steht: an `empfaenger` (wer folgt oder
+/// erwähnt ist, siehe `messages::strang::mitteilung_an`) – mit denselben
+/// Regeln wie jede Nachricht (stumm, Stufe, Einstellungen). Ein Tipp darauf
+/// öffnet den Strang.
+pub async fn notify_strang_nachricht(
+    state: &AppState,
+    message: &MessageDto,
+    empfaenger: &[Uuid],
+    ohne_ton: bool,
+    wurzel: Uuid,
+) {
+    let adresse = format!("/chats/{}?strang={wurzel}", message.conversation_id);
+    nachricht_melden(state, message, empfaenger, ohne_ton, adresse).await;
+}
+
+async fn nachricht_melden(
+    state: &AppState,
+    message: &MessageDto,
+    member_ids: &[Uuid],
+    ohne_ton: bool,
+    adresse: String,
+) {
     let art = if ohne_ton { "message-leise" } else { "message" };
     if !state.push.enabled() {
         return;
@@ -224,7 +250,7 @@ pub async fn notify_new_message_mit(
                     title: title.clone(),
                     body: preview.clone(),
                     tag: Some(format!("conversation:{}", message.conversation_id)),
-                    url: format!("/chats/{}", message.conversation_id),
+                    url: adresse.clone(),
                     conversation_id: Some(message.conversation_id),
                     message_id: Some(message.id),
                     kind: art.to_string(),
@@ -242,7 +268,7 @@ pub async fn notify_new_message_mit(
             },
             body: preview,
             tag: Some(format!("conversation:{}", message.conversation_id)),
-            url: format!("/chats/{}", message.conversation_id),
+            url: adresse.clone(),
             conversation_id: Some(message.conversation_id),
             message_id: Some(message.id),
             kind: art.to_string(),
@@ -255,7 +281,7 @@ pub async fn notify_new_message_mit(
             title: "Initiative".to_string(),
             body: "Neue Nachricht".to_string(),
             tag: Some(format!("conversation:{}", message.conversation_id)),
-            url: format!("/chats/{}", message.conversation_id),
+            url: adresse.clone(),
             conversation_id: Some(message.conversation_id),
             message_id: None,
             kind: art.to_string(),

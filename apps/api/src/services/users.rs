@@ -60,6 +60,9 @@ pub fn merge_settings(stored: &Value) -> Value {
             // Bot-Aktion „E-Mail senden“: an, weil der Chat sie bewusst
             // eingerichtet hat; abschaltbar in Einstellungen → E-Mails.
             "bots": true,
+            // Rundmails der Gruppen (Admins an die Mitglieder): an – je Chat
+            // und hier für alle abbestellbar.
+            "rundmails": true,
             "zeitzone": crate::mail::arten::ZEITZONE_VORGABE
         },
         // Wer was von mir sieht. Voreinstellung: alles offen wie bisher – wer

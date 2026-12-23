@@ -98,6 +98,7 @@ pub const ALLE: &[&str] = &[
     "datenexport",
     "konto_geloescht",
     "bot_nachricht",
+    "rundmail",
     "ausleihe_erinnerung",
 ];
 
@@ -414,6 +415,15 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Diese Adresse speichern wir danach nicht weiter – dies ist die letzte Mail. Warst du das nicht, melde dich bitte bei einem Admin.",
             Wunsch,
         ),
+        // Rundmail der Gruppe (`modules::messages::rundmail`): Betreff und Text
+        // vom Admin, maskiert wie jeder Wert; unten der Link zum Abbestellen.
+        "rundmail" => v(
+            "{{betreff}}",
+            &["Hallo {{name}},", "{{text}}", "– {{absender}} für „{{gruppe}}“"],
+            Some("In der App öffnen"),
+            "Du bekommst diese Rundmail als Mitglied von „{{gruppe}}“. Keine Rundmails mehr aus dieser Gruppe: {{abmelden}}",
+            Abschaltbar,
+        ),
         // Bot-Aktion „E-Mail senden“: Betreff und Text kommen aus der Regel
         // (Platzhalter schon gefüllt), maskiert wie jeder Wert.
         "bot_nachricht" => v(
@@ -475,7 +485,8 @@ fn fuellen(vorlage: &str, werte: &Map<String, Value>, html: bool) -> String {
             Some(anderes) => anderes.to_string(),
         };
         if html {
-            aus.push_str(&maskieren(&wert));
+            // Zeilen eines freien Texts (Rundmail, Bot) bleiben Zeilen.
+            aus.push_str(&maskieren(&wert).replace('\n', "<br>"));
         } else {
             aus.push_str(&wert);
         }
