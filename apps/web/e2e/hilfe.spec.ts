@@ -1,4 +1,5 @@
 import { expect, request, test, type Page } from '@playwright/test';
+import { NEUIGKEITEN } from '../src/modules/hilfe/neuigkeiten.js';
 
 /**
  * Hilfe: „Fehler melden“ mit Bildschirmfoto bis in die Verwaltung, und
@@ -222,4 +223,73 @@ test('Fehler melden: mit Bildschirmfoto senden, der Admin sieht und erledigt es'
   await adminSeite.close();
   await melder.http.dispose();
   await admin.http.dispose();
+});
+
+test('Was ist neu: Band über der Chatliste, Karte ganz oben in den Einstellungen', async ({
+  page,
+  baseURL,
+}) => {
+  const wurzel = baseURL ?? 'http://localhost:5173';
+  const neueste = [...NEUIGKEITEN].sort((a, b) => b.nr - a.nr)[0]!;
+  // Mittag am Tag des neuesten Eintrags – das Band gilt zwei Wochen, der Test
+  // hängt so nicht am heutigen Datum.
+  const [jahr, monat, tag] = neueste.datum.split('-').map(Number);
+  const zeit = Date.UTC(jahr!, monat! - 1, tag!, 12);
+  await page.clock.setFixedTime(zeit);
+  const { http, token, id } = await konto('neuig');
+  await page.goto(wurzel);
+  await page.evaluate(
+    ({ werte, kennung }) => {
+      localStorage.setItem('initiative.tokens', JSON.stringify(werte));
+      localStorage.setItem(`initiative.ersteSchritte.${kennung}`, 'gesehen');
+    },
+    // Die Uhr der Seite steht womöglich vor der echten – die Sitzung muss
+    // auch dann noch gelten.
+    {
+      werte: { accessToken: token, expiresAt: Math.max(Date.now(), zeit) + 3_600_000 },
+      kennung: id,
+    },
+  );
+  await page.reload();
+
+  const band = page.getByRole('region', { name: 'Neu in der App' });
+  await expect(band).toContainText(neueste.titel, { timeout: 15_000 });
+
+  // Ein Tipp öffnet „Was ist neu“; gelesen, ist das Band weg – auch nach dem Neuladen.
+  const blatt = page.getByRole('dialog', { name: 'Was ist neu' });
+  await band.getByRole('button', { name: /Ansehen/ }).click();
+  await expect(blatt).toContainText(neueste.punkte[0]!);
+  const eintragWeg = page.evaluate(
+    () =>
+      new Promise<void>((fertig) => {
+        window.addEventListener('popstate', () => fertig(), { once: true });
+      }),
+  );
+  await blatt.getByRole('button', { name: 'Alles klar' }).click();
+  await expect(blatt).toBeHidden();
+  await eintragWeg;
+  await expect(band).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 15_000 });
+  await expect(band).toHaveCount(0);
+
+  // ✕ blendet es ebenso aus.
+  await page.evaluate(() => localStorage.removeItem('initiative.neuigkeiten.band'));
+  await page.reload();
+  await expect(band).toBeVisible({ timeout: 15_000 });
+  await band.getByRole('button', { name: 'Hinweis ausblenden' }).click();
+  await expect(band).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 15_000 });
+  await expect(band).toHaveCount(0);
+
+  // In den Einstellungen steht „Was ist neu“ ganz oben – unabhängig vom Band.
+  await page.goto(`${wurzel}/profil/einstellungen`);
+  const karte = page.locator('#neuigkeiten');
+  await expect(karte).toContainText(neueste.titel, { timeout: 15_000 });
+  const ersteKarte = page.locator('.page-body > section.card').first();
+  await expect(ersteKarte).toHaveAttribute('id', 'neuigkeiten');
+  await karte.getByRole('button', { name: 'Alle Neuigkeiten' }).click();
+  await expect(blatt).toBeVisible();
+  await http.dispose();
 });

@@ -4,6 +4,9 @@ import {
   NEUIGKEITEN,
   alleNeuigkeiten,
   alsGesehenMerken,
+  bandAusblenden,
+  bandEintrag,
+  BAND_TAGE,
   beimStart,
   datumText,
   neuSeit,
@@ -74,5 +77,27 @@ describe('Was ist neu', () => {
   it('schreibt das Datum aus', () => {
     expect(datumText('2026-12-22')).toBe('22. Dezember 2026');
     expect(datumText('kaputt')).toBe('kaputt');
+  });
+
+  it('zeigt das Band zwei Wochen lang für den neuesten Eintrag, bis er gelesen oder weggetippt ist', () => {
+    const a = ablage();
+    const am15 = Date.UTC(2026, 11, 15, 12);
+    expect(bandEintrag(LISTE, a, am15)?.nr).toBe(3);
+    // Auch auf einem Gerät, das die Fassung zum ersten Mal sieht.
+    beimStart(LISTE, a);
+    expect(bandEintrag(LISTE, a, am15)?.nr).toBe(3);
+    // Nach Ablauf der Frist nicht mehr.
+    const spaeter = Date.UTC(2026, 11, 15) + (BAND_TAGE + 1) * 24 * 60 * 60 * 1000;
+    expect(bandEintrag(LISTE, a, spaeter)).toBeNull();
+    // Weggetippt: weg, bis ein neuerer Eintrag kommt.
+    bandAusblenden(3, a);
+    expect(bandEintrag(LISTE, a, am15)).toBeNull();
+    const mitNeuem = [...LISTE, { nr: 4, datum: '2026-12-16', titel: 'Vier', punkte: ['d'] }];
+    expect(bandEintrag(mitNeuem, a, am15 + 24 * 60 * 60 * 1000)?.nr).toBe(4);
+  });
+
+  it('zeigt kein Band ohne Einträge oder mit kaputtem Datum', () => {
+    expect(bandEintrag([], ablage())).toBeNull();
+    expect(bandEintrag([{ nr: 1, datum: 'bald', titel: 'x', punkte: [] }], ablage())).toBeNull();
   });
 });

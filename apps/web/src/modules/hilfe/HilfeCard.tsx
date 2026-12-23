@@ -1,6 +1,6 @@
 import { hilfeOeffnen } from './hilfeStore.js';
 
-/** Einstellungen → Hilfe: Erste Schritte, Was ist neu, Fehler melden. */
+/** Einstellungen → Hilfe: Erste Schritte, Fehler melden. „Was ist neu“ steht ganz oben. */
 export function HilfeCard() {
   return (
     <section className="card stack" id="hilfe" aria-labelledby="hlf-karte-titel">
@@ -14,14 +14,6 @@ export function HilfeCard() {
         onClick={() => hilfeOeffnen('ersteSchritte')}
       >
         🧭 Erste Schritte
-      </button>
-      <button
-        type="button"
-        className="btn btn-block"
-        data-tipp="Was sich in den letzten Versionen geändert hat"
-        onClick={() => hilfeOeffnen('neuigkeiten')}
-      >
-        ✨ Was ist neu
       </button>
       <button
         type="button"

@@ -53,6 +53,7 @@ import {
   senderName,
 } from './helpers.js';
 import { imSpeicher } from '../../lib/instanz.js';
+import { NeuigkeitenBand } from '../hilfe/NeuigkeitenHinweise.js';
 
 /** Der zuletzt gewählte Filter – nur eine Bequemlichkeit dieses Geräts. */
 const FILTER_SPEICHER = imSpeicher('initiative.chatliste.filter');
@@ -315,6 +316,7 @@ export function ChatListScreen() {
           </>
         ) : (
           <>
+            {!searchOpen && <NeuigkeitenBand />}
             {searchOpen && (
               <div className="chat-search">
                 <input

@@ -4,7 +4,8 @@
  * Die Liste wird mit der App ausgeliefert (kein Server, keine Datenbank). Nach
  * einem Tipp auf „Aktualisieren“ zeigt die frisch geladene App einmal die
  * Einträge, die dieses Gerät noch nicht gesehen hat; jederzeit nachzulesen
- * unter Einstellungen → Über → „Was ist neu“.
+ * oben in den Einstellungen; ein Band oben in der Chatliste weist zwei Wochen
+ * lang auf den neuesten Eintrag hin.
  *
  * # So kommt ein Eintrag dazu
  *
@@ -28,6 +29,18 @@ export interface Neuigkeit {
 }
 
 export const NEUIGKEITEN: Neuigkeit[] = [
+  {
+    nr: 5,
+    datum: '2026-12-23',
+    titel: 'Mehr Platz für Gruppen',
+    punkte: [
+      'Gruppenanrufe mit Video: Tipp in einer Gruppe auf 📞 oder 🎥 – das Bild passt sich deinem Netz an und ruckelt nicht.',
+      'Antworten im Strang: Halte Nebengespräche aus dem Hauptverlauf heraus, über „Im Strang antworten“ im Menü einer Nachricht.',
+      'Ausleihe: Wer hat den Beamer, die Bierbänke, den Schlüssel? Mit Rückgabedatum und Erinnerung.',
+      'Ämter wie Kassenwart oder Schriftführer und abonnierte Kalender (etwa Feiertage oder Schulferien) für Gruppen.',
+      'Mit einem Einladungscode trittst du einer weiteren Gemeinschaft bei – mit demselben Konto.',
+    ],
+  },
   {
     nr: 4,
     datum: '2026-12-22',
@@ -107,6 +120,41 @@ export function zuletztGesehen(speicher: Ablage | null = ablage()): number | nul
 
 export function alsGesehenMerken(nr = NEUESTE_NR, speicher: Ablage | null = ablage()): void {
   speicher?.setItem(GESEHEN_KEY, String(nr));
+}
+
+const BAND_KEY = 'initiative.neuigkeiten.band';
+
+/** So lange weist das Band oben in der Chatliste auf den neuesten Eintrag hin. */
+export const BAND_TAGE = 14;
+
+const TAG_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Der Eintrag für das Band oben in der Chatliste – oder nichts.
+ *
+ * Gezeigt wird der neueste Eintrag, solange er höchstens {@link BAND_TAGE}
+ * alt ist und auf diesem Gerät weder gelesen noch weggetippt wurde. Anders als
+ * das Blatt nach einem Update sieht man das Band auch auf einem Gerät, das die
+ * neue Fassung zum ersten Mal lädt.
+ */
+export function bandEintrag(
+  liste: readonly Neuigkeit[] = NEUIGKEITEN,
+  speicher: Ablage | null = ablage(),
+  jetzt: number = Date.now(),
+): Neuigkeit | null {
+  const neueste = alleNeuigkeiten(liste)[0];
+  if (!neueste) return null;
+  const weg = Number.parseInt(speicher?.getItem(BAND_KEY) ?? '', 10);
+  if (Number.isFinite(weg) && weg >= neueste.nr) return null;
+  const [jahr, monat, tag] = neueste.datum.split('-').map((teil) => Number.parseInt(teil, 10));
+  if (!jahr || !monat || !tag) return null;
+  const alter = jetzt - Date.UTC(jahr, monat - 1, tag);
+  return alter <= BAND_TAGE * TAG_MS ? neueste : null;
+}
+
+/** Band ausblenden – nach dem Lesen oder per ✕ –, bis ein neuerer Eintrag kommt. */
+export function bandAusblenden(nr = NEUESTE_NR, speicher: Ablage | null = ablage()): void {
+  speicher?.setItem(BAND_KEY, String(nr));
 }
 
 /**

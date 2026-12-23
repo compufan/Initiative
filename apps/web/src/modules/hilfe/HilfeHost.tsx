@@ -7,7 +7,13 @@ import { gemerkt, merken, ruhigerMoment, vonAlleinZeigen } from './ersteSchritte
 import { FehlerMeldenSheet, MeineFehlerSheet } from './FehlerMeldenSheet.js';
 import { useHilfe } from './hilfeStore.js';
 import { NeuigkeitenSheet } from './NeuigkeitenSheet.js';
-import { alleNeuigkeiten, alsGesehenMerken, beimStart, type Neuigkeit } from './neuigkeiten.js';
+import {
+  alleNeuigkeiten,
+  alsGesehenMerken,
+  bandAusblenden,
+  beimStart,
+  type Neuigkeit,
+} from './neuigkeiten.js';
 
 /**
  * Die Hilfe-Blätter, einmal für die ganze App – und was beim Start von allein
@@ -64,6 +70,7 @@ export function HilfeHost() {
 
   function neuigkeitenZu() {
     alsGesehenMerken();
+    bandAusblenden();
     setNeue(null);
     schliessen();
   }
