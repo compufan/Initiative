@@ -145,7 +145,7 @@ async fn liefert_nur_gepruefte_whisper_modelle() {
     };
     let anna = p.konto().await;
 
-    // Katalog: Tiny und Base, mit Form für den Decoder, ohne Pfade beim Dienst.
+    // Katalog: Tiny bis Turbo, mit Form für den Decoder, ohne Pfade beim Dienst.
     let (status, katalog, _) = p.get("/sprache-zu-text/katalog", &anna).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(katalog["an"], true);
@@ -155,6 +155,14 @@ async fn liefert_nur_gepruefte_whisper_modelle() {
         .find(|p| p["id"] == "whisper-tiny")
         .expect("Tiny im Katalog");
     assert!(pakete.iter().any(|p| p["id"] == "whisper-base"));
+    let turbo = pakete
+        .iter()
+        .find(|p| p["id"] == "whisper-large-v3-turbo")
+        .expect("Turbo im Katalog");
+    assert_eq!(turbo["mel"], 128);
+    assert_eq!(turbo["sprachen"], 100);
+    assert_eq!(turbo["fuer"], "grafik");
+    assert_eq!(tiny["mel"], 80);
     assert_eq!(tiny["schichten"], 4);
     assert_eq!(tiny["koepfe"], 6);
     let dateien = tiny["dateien"].as_array().unwrap();
@@ -205,6 +213,43 @@ async fn liefert_nur_gepruefte_whisper_modelle() {
         .unwrap()
         .contains("immutable"));
     assert_eq!(anfragen.load(Ordering::SeqCst), 2);
+    assert_eq!(kopf["accept-ranges"], "bytes");
+
+    // Weiterladen nach einem Abbruch: ein Ausschnitt mit 206.
+    let antwort = p
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/v1/sprache-zu-text/datei/{sha}"))
+                .header("authorization", format!("Bearer {anna}"))
+                .header("range", "bytes=1000-")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(antwort.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        antwort.headers()["content-range"],
+        format!("bytes 1000-{}/{groesse}", groesse - 1).as_str()
+    );
+    let rest = antwort.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(rest.len() as u64, groesse - 1000);
+    let antwort = p
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/v1/sprache-zu-text/datei/{sha}"))
+                .header("authorization", format!("Bearer {anna}"))
+                .header("range", format!("bytes={groesse}-"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(antwort.status(), StatusCode::RANGE_NOT_SATISFIABLE);
 
     // Ohne Anmeldung: nichts.
     let (status, _, _) = p.get("/sprache-zu-text/katalog", "kaputt").await;
