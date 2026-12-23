@@ -9,6 +9,7 @@ import {
   type Page,
   type Route,
 } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Die drei Wege auf den Fernseher – an den Stellen, an denen sie kaputt waren.
@@ -198,6 +199,7 @@ async function seiteFuer(
   if (vorher) await page.addInitScript(vorher);
   if (einrichten) await einrichten(page);
   await page.goto(wurzel);
+  await ersteSchritteGesehen(page);
   await page.evaluate(async (anmeldung) => {
     const antwort = await fetch('/api/v1/auth/login', {
       method: 'POST',

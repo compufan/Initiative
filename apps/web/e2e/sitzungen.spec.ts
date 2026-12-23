@@ -6,6 +6,7 @@ import {
   type Browser,
   type Page,
 } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Sitzungen: Anna legt über „＋ → Sitzung“ eine Sitzung mit Ben als
@@ -40,6 +41,7 @@ async function registrieren(http: APIRequestContext, prefix: string): Promise<Ko
 async function seiteFuer(browser: Browser, konto: Konto, wurzel: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto(wurzel);
+  await ersteSchritteGesehen(page);
   await page.evaluate((werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)), {
     accessToken: konto.accessToken,
     refreshToken: konto.refreshToken,

@@ -8,6 +8,7 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Der Ort eines Termins als Adresse.
@@ -87,6 +88,7 @@ async function zugang(
   );
   const page = await context.newPage();
   await page.goto(wurzel);
+  await ersteSchritteGesehen(page);
   await page.evaluate((werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)), {
     accessToken: sitzung.accessToken,
     refreshToken: sitzung.refreshToken,

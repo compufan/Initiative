@@ -1,4 +1,5 @@
 import { expect, request, test, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * GIF-Suche über GIPHY: suchen, senden, der Empfänger sieht das GIF mit
@@ -82,6 +83,7 @@ test('GIF suchen, senden – Empfänger sieht es mit GIPHY-Hinweis', async ({ pa
   const wurzel = baseURL ?? 'http://localhost:5173';
   const anmelden = async (page: Page, wer: { accessToken: string }) => {
     await page.goto(wurzel);
+    await ersteSchritteGesehen(page);
     await page.evaluate(
       (werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)),
       { accessToken: wer.accessToken, expiresAt: Date.now() + 3_600_000 },

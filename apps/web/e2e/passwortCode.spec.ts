@@ -1,4 +1,5 @@
 import { expect, request, test } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Passwort vergessen: Admin erzeugt einen Einmal-Code, das Mitglied löst ihn
@@ -37,6 +38,7 @@ test('Passwort per Admin-Code zurücksetzen', async ({ page, baseURL }) => {
   // Admin: Code in der Verwaltung erzeugen.
   const wurzel = baseURL ?? 'http://localhost:5173';
   await page.goto(wurzel);
+  await ersteSchritteGesehen(page);
   await page.evaluate((werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)), {
     accessToken: admin.accessToken,
     expiresAt: Date.now() + 3_600_000,

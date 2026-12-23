@@ -6,6 +6,7 @@ import {
   type Browser,
   type Page,
 } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Die gemeinsame Welt der Einlade-Tests: Konten, ein Gruppenchat, Browser.
@@ -86,6 +87,7 @@ export async function seiteFuer(
     });
   }
   await page.goto(wurzel);
+  await ersteSchritteGesehen(page);
   await page.evaluate((werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)), {
     accessToken: sitzung.accessToken,
     refreshToken: sitzung.refreshToken,

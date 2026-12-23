@@ -7,6 +7,7 @@ import {
   type BrowserContext,
   type Page,
 } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Gemeinsam Dokumente bearbeiten.
@@ -49,6 +50,7 @@ async function seiteFuer(
   const kontext = await browser.newContext();
   const page = await kontext.newPage();
   await page.goto(wurzel);
+  await ersteSchritteGesehen(page);
   await page.evaluate((werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)), {
     accessToken: sitzung.accessToken,
     refreshToken: sitzung.refreshToken,

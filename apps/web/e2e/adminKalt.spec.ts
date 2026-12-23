@@ -1,4 +1,5 @@
 import { expect, request, test, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Verwaltung → „Kalte Ablage (Storage Box)“: die zwei Knöpfe.
@@ -73,6 +74,7 @@ async function admin(page: Page, baseURL: string) {
   });
   expect(auf.ok(), `Aufschliessen: ${auf.status()}`).toBeTruthy();
   await page.goto(baseURL);
+  await ersteSchritteGesehen(page);
   await page.evaluate(
     (werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)),
     { accessToken: sitzung.accessToken, expiresAt: Date.now() + 3_600_000 },
@@ -129,6 +131,7 @@ test('Verwaltung: Wer kein Admin ist, bekommt die Knöpfe nicht zu sehen', async
   });
   expect(direkt.status()).toBe(403);
   await page.goto(wurzel);
+  await ersteSchritteGesehen(page);
   await page.evaluate(
     (werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)),
     { accessToken: sitzung.accessToken, expiresAt: Date.now() + 3_600_000 },

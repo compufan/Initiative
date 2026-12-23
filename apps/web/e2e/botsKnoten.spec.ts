@@ -7,6 +7,7 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Bots, Stufe 2: Knoten-Editor. Eine Verzweigung „wenn die Nachricht
@@ -41,6 +42,7 @@ async function registrieren(http: APIRequestContext, prefix: string): Promise<Si
 async function seiteFuer(browser: Browser, sitzung: Sitzung, pfad: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/chats');
+  await ersteSchritteGesehen(page);
   await page.evaluate((werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)), {
     accessToken: sitzung.accessToken,
     refreshToken: sitzung.refreshToken,

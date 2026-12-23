@@ -1,5 +1,6 @@
 import { expect, request, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Bots mit zwei Browsern gegen den echten Server: Begrüßungs-Bot, /würfeln,
@@ -29,6 +30,7 @@ async function registrieren(http: APIRequestContext, prefix: string): Promise<Si
 async function seiteFuer(browser: Browser, sitzung: Sitzung, pfad: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/chats');
+  await ersteSchritteGesehen(page);
   await page.evaluate((werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)), {
     accessToken: sitzung.accessToken,
     refreshToken: sitzung.refreshToken,

@@ -1,4 +1,5 @@
 import { expect, request, test, type APIRequestContext, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Benachrichtigungen und Rückkehr aus dem Hintergrund – gegen einen Server
@@ -38,6 +39,7 @@ async function registrieren(http: APIRequestContext, prefix: string): Promise<Si
 
 async function anmelden(page: Page, sitzung: Sitzung, wurzel: string) {
   await page.goto(wurzel);
+  await ersteSchritteGesehen(page);
   await page.evaluate((werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)), {
     accessToken: sitzung.accessToken,
     refreshToken: sitzung.refreshToken,

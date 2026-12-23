@@ -6,6 +6,7 @@ import {
   type Browser,
   type Page,
 } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Alben, „Zur Sammlung hinzufügen“ (Betrachter und Auswahl), „+ → Aus
@@ -59,6 +60,7 @@ async function hochladen(http: APIRequestContext, s: Sitzung, name: string): Pro
 async function seiteFuer(browser: Browser, s: Sitzung, baseURL: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto(baseURL);
+  await ersteSchritteGesehen(page);
   await page.evaluate((werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)), {
     accessToken: s.accessToken,
     refreshToken: s.refreshToken,

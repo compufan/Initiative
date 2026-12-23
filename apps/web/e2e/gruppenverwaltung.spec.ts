@@ -6,6 +6,7 @@ import {
   type Browser,
   type Page,
 } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Gruppenverwaltung, Einladungslinks, Chatliste je Person, Sperren,
@@ -59,6 +60,7 @@ async function anmelden(http: APIRequestContext, wer: Sitzung): Promise<Sitzung>
 async function seiteFuer(browser: Browser, sitzung: Sitzung, pfad = '/chats'): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/chats');
+  await ersteSchritteGesehen(page);
   await page.evaluate((werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)), {
     accessToken: sitzung.accessToken,
     refreshToken: sitzung.refreshToken,

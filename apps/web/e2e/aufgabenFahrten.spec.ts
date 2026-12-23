@@ -6,6 +6,7 @@ import {
   type Browser,
   type Page,
 } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Aufgaben und Mitfahrgelegenheiten.
@@ -41,6 +42,7 @@ async function registrieren(http: APIRequestContext, prefix: string): Promise<Si
 async function seiteFuer(browser: Browser, sitzung: Sitzung, wurzel: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto(wurzel);
+  await ersteSchritteGesehen(page);
   await page.evaluate((werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)), {
     accessToken: sitzung.accessToken,
     refreshToken: sitzung.refreshToken,

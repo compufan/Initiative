@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { expect, request, test, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Übersetzen auf zwei Wegen:
@@ -131,6 +132,7 @@ test('Gerät zuerst, Server nur für Irisch; Sprachpakete verwalten', async ({ p
   const zaehler = await geraetNachahmen(page);
   const wurzel = baseURL ?? 'http://localhost:5173';
   await page.goto(wurzel);
+  await ersteSchritteGesehen(page);
   await page.evaluate(
     (werte) => {
       localStorage.setItem('initiative.tokens', JSON.stringify(werte));

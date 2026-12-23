@@ -1,4 +1,5 @@
 import { expect, request, test, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Die Ortssuche beim Tippen im Terminblatt.
@@ -40,6 +41,7 @@ async function anmelden(page: Page, wurzel: string) {
   const sitzung = await antwort.json();
   await http.dispose();
   await page.goto(wurzel);
+  await ersteSchritteGesehen(page);
   await page.evaluate(
     (werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)),
     {

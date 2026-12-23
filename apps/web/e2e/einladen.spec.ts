@@ -1,5 +1,6 @@
 import { type Page } from '@playwright/test';
 import { API, als, expect, registrieren, test, type Sitzung, type Welt } from './einladenWelt.js';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Termine einladen – mit mehreren Nutzern, wie es im Alltag läuft.
@@ -929,6 +930,7 @@ test.describe('Termine einladen', () => {
     const seite = await kontext.newPage();
     try {
       await seite.goto(welt.wurzel);
+      await ersteSchritteGesehen(seite);
       await seite.evaluate(
         (werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)),
         {

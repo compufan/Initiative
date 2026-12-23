@@ -12,6 +12,7 @@ import {
   type Page,
   type Request,
 } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Eine grosse Datei durch die echte Oberfläche – in Stücken, mit Abriss.
@@ -88,6 +89,7 @@ async function registrieren(http: APIRequestContext, prefix: string): Promise<Si
 async function seiteFuer(browser: Browser, sitzung: Sitzung, wurzel: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto(wurzel);
+  await ersteSchritteGesehen(page);
   await page.evaluate((werte) => localStorage.setItem('initiative.tokens', JSON.stringify(werte)), {
     accessToken: sitzung.accessToken,
     expiresAt: Date.now() + 3_600_000,
