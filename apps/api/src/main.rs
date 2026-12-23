@@ -197,6 +197,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     initiative_api::services::mail_dienste::starten(state.clone());
     // Alarme „Sicherung fehlt“ und „Fehlerhäufung“ (`services::uebersicht`).
     initiative_api::services::uebersicht::starten(state.clone());
+    // Weitere Instanzen (`INSTANZEN=an`): Kontenverzeichnis angleichen, ihre
+    // Schemata migrieren, ihre Dienste starten (`instanzen::dienste` – wer
+    // oben einen Dienst hinzufügt, trägt ihn dort mit ein). Im Hintergrund:
+    // Die erste Instanz antwortet schon, und eine Anfrage an eine noch nicht
+    // fertige Instanz wartet einfach, bis sie steht.
+    if state.instanzen.an {
+        let instanzen = state.instanzen.clone();
+        tokio::spawn(async move { instanzen.alle_hochfahren().await });
+    }
 
     let router = app::build(state.clone());
     let listener = tokio::net::TcpListener::bind(addr).await?;

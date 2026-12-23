@@ -48,9 +48,19 @@ pub struct PushService {
     verzoegerung_ms: AtomicU64,
     /// Das Paar, mit dem gerade signiert wird: aus der Umgebung, sonst aus
     /// der Datenbank (siehe [`PushService::bereit`]). Leer, bis eines da ist.
-    schluessel: RwLock<Option<Arc<VapidConfig>>>,
+    schluessel: Arc<RwLock<Option<Arc<VapidConfig>>>>,
     /// Damit gleichzeitige Anfragen nicht jede für sich ein Paar anlegen.
-    laden: tokio::sync::Mutex<()>,
+    laden: Arc<tokio::sync::Mutex<()>>,
+    /// Die Instanz, deren Mitteilungen dieser Dienst schickt – steht als
+    /// `instanz` in jeder Nutzlast, damit der Dienst-Arbeiter beim Tippen die
+    /// richtige Instanz öffnet. `None` bei der ersten (Nutzlast wie bisher).
+    instanz: Option<String>,
+    /// Wo das Schlüsselpaar liegt. Alle Instanzen teilen EIN Paar: Ein
+    /// Browser hat je Herkunft genau ein Push-Abo mit genau einem
+    /// Schlüssel – zwei Paare hiessen, dass jede Instanz das Abo der
+    /// anderen ungültig macht. Gesetzt bei weiteren Instanzen (der Vorrat
+    /// der ersten); `None`: der Vorrat, der beim Senden übergeben wird.
+    schluessel_vorrat: Option<PgPool>,
 }
 
 impl PushService {
@@ -74,8 +84,10 @@ impl PushService {
             );
         }
         Self {
-            schluessel: RwLock::new(aus_umgebung.map(Arc::new)),
-            laden: tokio::sync::Mutex::new(()),
+            schluessel: Arc::new(RwLock::new(aus_umgebung.map(Arc::new))),
+            laden: Arc::new(tokio::sync::Mutex::new(())),
+            instanz: None,
+            schluessel_vorrat: None,
             config,
             // Kein `unwrap_or_default`: Ein Standard-Client hätte weder die
             // Namensauflösung mit Filter noch das Umleitungsverbot – und beides
@@ -88,6 +100,24 @@ impl PushService {
                 .expect("HTTP-Client für Push lässt sich bauen"),
             mitschnitt: OnceLock::new(),
             verzoegerung_ms: AtomicU64::new(VERZOEGERUNG_MS),
+        }
+    }
+
+    /**
+     * Der Dienst einer weiteren Instanz: dasselbe Schlüsselpaar (aus dem
+     * Vorrat der ersten), derselbe HTTP-Client, aber eigene Nutzlast-Marke
+     * und ein eigener Mitschnitt für Tests.
+     */
+    pub fn fuer_instanz(&self, slug: &str, erste: PgPool) -> Self {
+        Self {
+            config: self.config.clone(),
+            http: self.http.clone(),
+            mitschnitt: OnceLock::new(),
+            verzoegerung_ms: AtomicU64::new(self.verzoegerung_ms.load(Ordering::Relaxed)),
+            schluessel: self.schluessel.clone(),
+            laden: self.laden.clone(),
+            instanz: Some(slug.to_string()),
+            schluessel_vorrat: Some(erste),
         }
     }
 
@@ -120,6 +150,7 @@ impl PushService {
         if self.enabled() {
             return true;
         }
+        let pool = self.schluessel_vorrat.as_ref().unwrap_or(pool);
         match schluessel_aus_datenbank(pool).await {
             Ok((public_key, private_key)) => {
                 if let Err(grund) = vapid::paar_pruefen(&public_key, &private_key) {
@@ -249,7 +280,16 @@ impl PushService {
             return 0;
         }
 
-        let body = match serde_json::to_vec(payload) {
+        let body = match &self.instanz {
+            None => serde_json::to_vec(payload),
+            Some(slug) => serde_json::to_value(payload).and_then(|mut wert| {
+                if let Some(feld) = wert.as_object_mut() {
+                    feld.insert("instanz".into(), serde_json::Value::String(slug.clone()));
+                }
+                serde_json::to_vec(&wert)
+            }),
+        };
+        let body = match body {
             Ok(body) => body,
             Err(error) => {
                 tracing::warn!(%error, "push payload not serialisable");

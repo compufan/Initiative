@@ -399,6 +399,11 @@ fn gib(bytes: u64) -> String {
 }
 
 async fn platte_pruefen(state: &AppState) -> AppResult<usize> {
+    // Die Platte gehört dem Server, nicht einer Instanz: Nur die erste
+    // meldet sie (an die globalen Admins, siehe `mail::arten`).
+    if !state.instanz.ist_erste() {
+        return Ok(0);
+    }
     let schwelle = state.config.platte_warnung_prozent;
     let mut schlimmste: Option<(u8, u64)> = None;
     for pfad in [

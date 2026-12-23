@@ -145,6 +145,10 @@ async fn adresse_setzen(
         return Err(zu_schnell());
     }
     let adresse = email_normalisieren(&input.email)?;
+    // Die Adresse ist Anmeldedatum und gilt für alle Instanzen – sie liegt in
+    // der Heimat des Kontos; zurück kommt das Profil dieser Instanz.
+    let ort = state.clone();
+    let state = state.heimat(user.id()).await?;
     let konto = load_user(&state.pool, user.id()).await?;
     let bestaetigt = konto.email.is_some() && konto.email_bestaetigt_at.is_some();
 
@@ -155,10 +159,7 @@ async fn adresse_setzen(
             .bind(konto.id)
             .execute(&state.pool)
             .await?;
-        return Ok(Json(to_self_user_dto(
-            &load_user(&state.pool, konto.id).await?,
-            &state.config,
-        )));
+        return Ok(Json(selbst(&ort, &state, konto.id).await?));
     }
 
     // Das Passwort VOR der Transaktion prüfen: Argon2 rechnet eine halbe
@@ -175,7 +176,9 @@ async fn adresse_setzen(
             sqlx::query_scalar("select exists (select 1 from users where email = $1)")
                 .bind(&adresse)
                 .fetch_one(&mut *tx)
-                .await?;
+                .await?
+                || (state.instanzen.an
+                    && crate::instanzen::konten::adresse_vergeben(&state.pool, &adresse).await?);
         if vergeben {
             return Err(AppError::conflict(
                 "Diese E-Mail-Adresse gehört schon zu einem anderen Konto.",
@@ -224,13 +227,29 @@ async fn adresse_setzen(
                 other?;
             }
         }
+        if state.instanzen.an {
+            crate::instanzen::konten::adresse_eintragen(&mut tx, konto.id, Some(&adresse)).await?;
+        }
         bestaetigung_einreihen(&mut tx, &state, konto.id, &konto.display_name, &adresse).await?;
     }
     tx.commit().await?;
-    Ok(Json(to_self_user_dto(
-        &load_user(&state.pool, konto.id).await?,
-        &state.config,
-    )))
+    crate::instanzen::konten::adresse_spiegeln(&state, konto.id).await;
+    Ok(Json(selbst(&ort, &state, konto.id).await?))
+}
+
+/// Das eigene Profil aus der Instanz `ort`, die Adressfelder aus der Heimat
+/// (dort ändern sie sich zuerst). Ohne Schalter ist beides dasselbe.
+async fn selbst(ort: &AppState, heimat: &AppState, konto: Uuid) -> AppResult<SelfUserDto> {
+    let aus_heimat = load_user(&heimat.pool, konto).await?;
+    if ort.instanz.id == heimat.instanz.id {
+        return Ok(to_self_user_dto(&aus_heimat, &ort.config));
+    }
+    let mut hier = load_user(&ort.pool, konto).await?;
+    hier.email = aus_heimat.email;
+    hier.email_neu = aus_heimat.email_neu;
+    hier.email_bestaetigt_at = aus_heimat.email_bestaetigt_at;
+    hier.email_erinnern_ab = aus_heimat.email_erinnern_ab;
+    Ok(to_self_user_dto(&hier, &ort.config))
 }
 
 async fn erneut_senden(State(state): State<AppState>, user: AuthUser) -> AppResult<StatusCode> {
@@ -240,6 +259,7 @@ async fn erneut_senden(State(state): State<AppState>, user: AuthUser) -> AppResu
     {
         return Err(zu_schnell());
     }
+    let state = state.heimat(user.id()).await?;
     let konto = load_user(&state.pool, user.id()).await?;
     let offen = konto.email_neu.clone().or_else(|| {
         konto
@@ -262,21 +282,22 @@ async fn spaeter_erinnern(
     State(state): State<AppState>,
     user: AuthUser,
 ) -> AppResult<Json<SelfUserDto>> {
+    let ort = state.clone();
+    let state = state.heimat(user.id()).await?;
     // Eine Woche Ruhe; der Hinweis in den Einstellungen bleibt trotzdem.
     sqlx::query("update users set email_erinnern_ab = now() + interval '7 days' where id = $1")
         .bind(user.id())
         .execute(&state.pool)
         .await?;
-    Ok(Json(to_self_user_dto(
-        &load_user(&state.pool, user.id()).await?,
-        &state.config,
-    )))
+    Ok(Json(selbst(&ort, &state, user.id()).await?))
 }
 
 async fn aenderung_verwerfen(
     State(state): State<AppState>,
     user: AuthUser,
 ) -> AppResult<Json<SelfUserDto>> {
+    let ort = state.clone();
+    let state = state.heimat(user.id()).await?;
     let mut tx = state.pool.begin().await?;
     sqlx::query("update users set email_neu = null where id = $1")
         .bind(user.id())
@@ -292,10 +313,7 @@ async fn aenderung_verwerfen(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(to_self_user_dto(
-        &load_user(&state.pool, user.id()).await?,
-        &state.config,
-    )))
+    Ok(Json(selbst(&ort, &state, user.id()).await?))
 }
 
 #[derive(Deserialize)]
@@ -314,6 +332,13 @@ async fn bestaetigen(
     {
         return Err(zu_schnell());
     }
+    // Der Link gehört zur Heimat des Kontos – mit Instanzen dort suchen.
+    let state = crate::instanzen::konten::zustand_mit(
+        &state,
+        "select exists (select 1 from email_tokens where token_hash = $1)",
+        sha256_hex(input.token.trim()),
+    )
+    .await?;
     let mut tx = state.pool.begin().await?;
     // Prüfen und verbrauchen in EINER Anweisung: Zwei gleichzeitige Klicks
     // auf denselben Link bestätigen nicht zweimal.
@@ -379,11 +404,15 @@ async fn bestaetigen(
                 other?;
             }
         }
+        if state.instanzen.an {
+            crate::instanzen::konten::adresse_eintragen(&mut tx, user_id, Some(&adresse)).await?;
+        }
     } else {
         // Die Adresse wurde seitdem geändert – der Link gehört zu nichts mehr.
         return Err(link_ungueltig());
     }
     tx.commit().await?;
+    crate::instanzen::konten::adresse_spiegeln(&state, user_id).await;
     tracing::info!(user = %user_id, "E-Mail-Adresse bestätigt");
     Ok(Json(json!({ "email": adresse })))
 }
@@ -419,6 +448,8 @@ async fn passwort_vergessen(
     {
         return Err(zu_schnell());
     }
+    // Mit Instanzen: das Konto in seiner Heimat (das Verzeichnis weiss sie).
+    let state = crate::instanzen::konten::heimat_fuer_name(&state, &adresse).await?;
     let konto: Option<(Uuid, String)> = sqlx::query_as(
         "select id, display_name from users where email = $1 and email_bestaetigt_at is not null",
     )
@@ -475,6 +506,12 @@ async fn passwort_neu(
     }
     check_password(&input.new_password)?;
     let hash = sha256_hex(input.token.trim());
+    let state = crate::instanzen::konten::zustand_mit(
+        &state,
+        "select exists (select 1 from email_tokens where token_hash = $1)",
+        hash.clone(),
+    )
+    .await?;
     let gueltig: Option<Uuid> = sqlx::query_scalar(
         "select user_id from email_tokens
           where token_hash = $1 and zweck = 'zuruecksetzen'

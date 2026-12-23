@@ -117,6 +117,46 @@ fn gleiche_stelle(a: &str, b: &str) -> bool {
             .ends_with(&format!(".{}", kurz.to_ascii_lowercase()))
 }
 
+/// Der Name des Kekses – je Instanz ein eigener, damit zwei Tabs in zwei
+/// Instanzen sich nicht gegenseitig die Bilder nehmen. Die erste behält
+/// `initiative_medien`.
+pub fn name_fuer(config: &Config) -> String {
+    match &config.instanz_marke {
+        None => NAME.to_string(),
+        Some(slug) => format!(
+            "{NAME}_{}",
+            slug.replace(|z: char| !z.is_ascii_alphanumeric(), "_")
+        ),
+    }
+}
+
+/// Wie [`betrachter`], mit dem Keks-Namen und dem Geheimnis der Instanz.
+pub fn betrachter_in(headers: &HeaderMap, config: &Config) -> Option<Uuid> {
+    let name = name_fuer(config);
+    if name == NAME {
+        return betrachter(headers, &config.jwt_secret);
+    }
+    let wert = keks_lesen(headers, &name)?;
+    let claims = jwt::decode(&wert, &config.jwt_secret)?;
+    if claims.typ != TYP {
+        return None;
+    }
+    Uuid::parse_str(&claims.sub).ok()
+}
+
+fn keks_lesen(headers: &HeaderMap, name: &str) -> Option<String> {
+    let praefix = format!("{name}=");
+    headers
+        .get_all(axum::http::header::COOKIE)
+        .iter()
+        .filter_map(|kopf| kopf.to_str().ok())
+        .flat_map(|kopf| kopf.split(';'))
+        .map(str::trim)
+        .find_map(|stueck| stueck.strip_prefix(&praefix))
+        .filter(|wert| !wert.is_empty())
+        .map(str::to_string)
+}
+
 /// Der `Set-Cookie`-Wert, der eine Sitzung eröffnet.
 pub fn setzen(config: &Config, user_id: Uuid) -> Option<String> {
     let beiwerk = beiwerk(&config.public_app_url, &config.public_api_url)?;
@@ -127,18 +167,18 @@ pub fn setzen(config: &Config, user_id: Uuid) -> Option<String> {
         &config.jwt_secret,
         sekunden as i64,
     );
-    Some(bauen(&token, sekunden, beiwerk))
+    Some(bauen(&name_fuer(config), &token, sekunden, beiwerk))
 }
 
 /// Der `Set-Cookie`-Wert, der ihn wieder wegnimmt.
 pub fn loeschen(config: &Config) -> Option<String> {
     let beiwerk = beiwerk(&config.public_app_url, &config.public_api_url)?;
-    Some(bauen("", 0, beiwerk))
+    Some(bauen(&name_fuer(config), "", 0, beiwerk))
 }
 
-fn bauen(wert: &str, sekunden: u64, beiwerk: Beiwerk) -> String {
+fn bauen(name: &str, wert: &str, sekunden: u64, beiwerk: Beiwerk) -> String {
     let mut teile = vec![
-        format!("{NAME}={wert}"),
+        format!("{name}={wert}"),
         format!("Path={PFAD}"),
         format!("Max-Age={sekunden}"),
         "HttpOnly".to_string(),
@@ -234,14 +274,14 @@ mod tests {
         let b = beiwerk("https://example.com", "https://example.com").expect("möglich");
         assert!(b.gleiche_stelle);
         assert!(b.sicher);
-        assert!(bauen("t", 60, b).contains("SameSite=Lax"));
-        assert!(bauen("t", 60, b).contains("Secure"));
+        assert!(bauen(NAME, "t", 60, b).contains("SameSite=Lax"));
+        assert!(bauen(NAME, "t", 60, b).contains("Secure"));
     }
 
     #[test]
     fn entwicklung_ohne_tls_bekommt_lax_ohne_secure() {
         let b = beiwerk("http://localhost:5173", "http://localhost:8080").expect("möglich");
-        let keks = bauen("t", 60, b);
+        let keks = bauen(NAME, "t", 60, b);
         assert!(keks.contains("SameSite=Lax"));
         assert!(
             !keks.contains("Secure"),
@@ -252,7 +292,7 @@ mod tests {
     #[test]
     fn fremde_stelle_ueber_https_bekommt_none_und_secure() {
         let b = beiwerk("https://app.example.com", "https://medien.woanders.de").expect("möglich");
-        let keks = bauen("t", 60, b);
+        let keks = bauen(NAME, "t", 60, b);
         assert!(keks.contains("SameSite=None"));
         assert!(keks.contains("Secure"));
     }
@@ -270,7 +310,7 @@ mod tests {
     #[test]
     fn der_keks_traegt_pfad_und_httponly() {
         let b = beiwerk("https://example.com", "https://example.com").expect("möglich");
-        let keks = bauen("t", 3600, b);
+        let keks = bauen(NAME, "t", 3600, b);
         assert!(keks.contains("Path=/api/v1/media"));
         assert!(keks.contains("HttpOnly"));
         assert!(keks.contains("Max-Age=3600"));

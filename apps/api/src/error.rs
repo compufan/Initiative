@@ -139,6 +139,12 @@ impl AppError {
     pub fn internal(message: impl Into<String>) -> Self {
         Self::Internal(message.into())
     }
+
+    /// Eine Antwort mit eigenem Code, auf den die App gezielt reagiert
+    /// (etwa `keine_mitgliedschaft` beim Wechsel der Instanz).
+    pub fn mit_code(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
+        Self::api(status, code, message)
+    }
 }
 
 impl IntoResponse for AppError {

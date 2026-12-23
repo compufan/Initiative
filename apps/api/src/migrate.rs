@@ -85,6 +85,26 @@ pub async fn hochfahren(
     ergebnis
 }
 
+/**
+ * [`hochfahren`] als `Send`-Zukunft – für das Anlegen einer Instanz mitten
+ * im Betrieb (`crate::instanzen`), also aus einem Anfrage-Handler heraus.
+ *
+ * `Migrator::run` ist über `Acquire` so allgemein gehalten, dass der
+ * Übersetzer seine Zukunft nicht für jede Lebensdauer als `Send` beweisen
+ * kann. Beim Start in `main` fällt das nicht auf, in einem Handler schon.
+ * Deshalb läuft sie hier auf einem eigenen, blockierenden Faden.
+ */
+pub async fn hochfahren_im_faden(
+    pool: PgPool,
+    migrator: &'static Migrator,
+    reparieren: bool,
+) -> Result<Bericht, String> {
+    let handle = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || handle.block_on(hochfahren(&pool, migrator, reparieren)))
+        .await
+        .map_err(|_| "Migration abgebrochen".to_string())?
+}
+
 async fn auf_verbindung(
     conn: &mut PgConnection,
     migrator: &Migrator,

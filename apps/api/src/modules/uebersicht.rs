@@ -182,8 +182,9 @@ struct Fehler {
 
 async fn uebersicht(
     State(state): State<AppState>,
-    _admin: AdminUser,
-) -> AppResult<Json<Uebersicht>> {
+    admin: AdminUser,
+) -> AppResult<axum::response::Response> {
+    use axum::response::IntoResponse;
     let pool = &state.pool;
     let mut nutzer: Nutzer = sqlx::query_as(
         "select count(*) as gesamt,
@@ -201,6 +202,18 @@ async fn uebersicht(
         // Dieselbe Auswahl wie beim Versand der Betriebsmeldungen.
         let mut conn = pool.acquire().await?;
         nutzer.alarm_empfaenger = crate::mail::arten::admins(&mut conn).await?.len() as i64;
+    }
+    // Mit Instanzen sieht ein Instanz-Admin nur die Zahlen seiner Instanz –
+    // Speicher, Dienste, Mail, Sicherung und Fehler sind Sache des Servers.
+    if state.instanzen.an
+        && !crate::instanzen::konten::ist_global_admin(&state.pool, admin.id()).await
+    {
+        return Ok(Json(serde_json::json!({
+            "nurInstanz": true,
+            "erstelltAt": Utc::now(),
+            "nutzer": nutzer,
+        }))
+        .into_response());
     }
 
     let ablage: Vec<(String, String, i64, i64)> = sqlx::query_as(
@@ -431,7 +444,8 @@ async fn uebersicht(
         },
         sicherung,
         fehler,
-    }))
+    })
+    .into_response())
 }
 
 fn dienst(name: &'static str, eingerichtet: bool, warum_aus: &str, frist: Duration) -> Dienst {

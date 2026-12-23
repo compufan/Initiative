@@ -71,12 +71,12 @@ pub struct BotDto {
 }
 
 fn webhook_url(state: &AppState, bot: &BotRow) -> String {
-    format!(
+    state.config.mit_instanz(format!(
         "{}/api/v1/bot-webhook/{}/{}",
         state.config.public_api_url.trim_end_matches('/'),
         bot.id,
         bot.webhook_geheimnis
-    )
+    ))
 }
 
 fn dto(state: &AppState, bot: BotRow, verwalten: bool) -> BotDto {

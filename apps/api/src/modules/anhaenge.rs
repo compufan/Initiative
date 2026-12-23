@@ -103,12 +103,12 @@ async fn export_ausstellen(
         &state.config.jwt_secret,
         EXPORT_KARTE_S,
     );
-    let url = format!(
+    let url = state.config.mit_instanz(format!(
         "{}/api/v1/chat-export/{karte}?medien={}&tz={}",
         state.config.public_api_url,
         if eingabe.mit_medien { 1 } else { 0 },
         eingabe.zeitzone_versatz.clamp(-14 * 60, 14 * 60),
-    );
+    ));
     Ok(Json(json!({
         "url": url,
         "gueltigBis": chrono::Utc::now() + chrono::Duration::seconds(EXPORT_KARTE_S),

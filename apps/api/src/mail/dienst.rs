@@ -173,7 +173,11 @@ async fn zustellen(state: &AppState, zeile: Beansprucht) -> AppResult<bool> {
         // Im Fragment (`#`), nicht in der Abfrage: Das Fragment schickt der
         // Browser nie an einen Server – der Token steht so in keinem
         // Zugriffsprotokoll und in keinem `Referer`.
-        link = Some(format!("{}/{pfad}#t={token}", state.config.public_app_url));
+        link = Some(
+            state
+                .config
+                .mit_instanz(format!("{}/{pfad}#t={token}", state.config.public_app_url)),
+        );
     }
 
     // Ohne Token: ein gewöhnlicher Link in die App (`pfad`, etwa die
@@ -183,7 +187,7 @@ async fn zustellen(state: &AppState, zeile: Beansprucht) -> AppResult<bool> {
             .as_str()
             .filter(|p| p.starts_with('/') && !p.starts_with("//"))
         {
-            link = Some(format!("{}{pfad}", state.config.public_app_url));
+            link = Some(state.config.app_link(pfad));
         }
     }
     let mut werte = zeile.werte.clone();
@@ -192,6 +196,9 @@ async fn zustellen(state: &AppState, zeile: Beansprucht) -> AppResult<bool> {
             "app_url".into(),
             Value::String(state.config.public_app_url.clone()),
         );
+        if let Some(slug) = &state.config.instanz_marke {
+            karte.insert("instanz".into(), Value::String(slug.clone()));
+        }
     }
     let Some(mail) = vorlagen::rendern(&zeile.vorlage, &werte, link.as_deref()) else {
         abschliessen(
@@ -315,7 +322,7 @@ async fn brevo_senden(
     // eigenen „Abbestellen“-Knopf, der zu Einstellungen → E-Mails führt.
     if vorlagen::abschaltbar(&zeile.vorlage) {
         rumpf["headers"] = json!({
-            "List-Unsubscribe": format!("<{}/profil/einstellungen#emails>", state.config.public_app_url)
+            "List-Unsubscribe": format!("<{}>", state.config.mit_instanz(format!("{}/profil/einstellungen#emails", state.config.public_app_url)))
         });
     }
     // Mit eigenem Abmelde-Link (Rundmail): Abbestellen mit einem Klick (RFC 8058).

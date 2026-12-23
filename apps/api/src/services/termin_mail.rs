@@ -179,7 +179,8 @@ pub async fn einreihen(
 
     let app_url = state.config.public_app_url.clone();
     let domain = domain_of(&app_url);
-    let ics = ics_termin(&termin, &app_url);
+    let mut ics = ics_termin(&termin, &app_url);
+    ics.url = ics.url.map(|url| state.config.mit_instanz(url));
     let (vorlage, methode, datei) = match anlass {
         Anlass::Einladung => ("termin_einladung", Methode::Anfrage, "einladung.ics"),
         Anlass::Aenderung => ("termin_aenderung", Methode::Anfrage, "einladung.ics"),

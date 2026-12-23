@@ -181,10 +181,10 @@ async fn create_upload(
         json!({
             "attachmentId": attachment_id,
             "strategy": "direct",
-            "uploadUrl": format!(
+            "uploadUrl": state.config.mit_instanz(format!(
                 "{}/api/v1/media/uploads/{}/data",
                 state.config.public_api_url, attachment_id
-            ),
+            )),
             "headers": {},
             "expiresAt": chrono::Utc::now() + chrono::Duration::hours(1),
         })
@@ -513,7 +513,7 @@ async fn serve(
      */
     let wer = betrachter
         .map(|user| user.id())
-        .or_else(|| medienkeks::betrachter(&headers, &state.config.jwt_secret))
+        .or_else(|| medienkeks::betrachter_in(&headers, &state.config))
         /*
          * Und der dritte Weg: die Eintrittskarte in der Adresse.
          *
@@ -870,7 +870,7 @@ async fn entzogen_pruefen(
 ) -> AppResult<Json<serde_json::Value>> {
     let Some(wer) = betrachter
         .map(|user| user.id())
-        .or_else(|| medienkeks::betrachter(&headers, &state.config.jwt_secret))
+        .or_else(|| medienkeks::betrachter_in(&headers, &state.config))
     else {
         return Err(AppError::unauthorized("Nicht angemeldet"));
     };
@@ -947,7 +947,7 @@ async fn fernsehticket_ausstellen(
     let karte = fernsehticket::ausstellen(user.id(), attachment.id, &state.config.jwt_secret);
     let basis = state.config.public_api_url.trim_end_matches('/');
     Ok(Json(json!({
-        "url": format!("{basis}/api/v1/media/{id}?{}={karte}", fernsehticket::FELD),
+        "url": state.config.mit_instanz(format!("{basis}/api/v1/media/{id}?{}={karte}", fernsehticket::FELD)),
         /*
          * Die Karte auch einzeln.
          *
@@ -1031,7 +1031,7 @@ async fn miniatur(
 
     let wer = betrachter
         .map(|user| user.id())
-        .or_else(|| medienkeks::betrachter(&headers, &state.config.jwt_secret))
+        .or_else(|| medienkeks::betrachter_in(&headers, &state.config))
         .or_else(|| {
             let karte = fernsehticket::aus_abfrage(abfrage.as_deref())?;
             fernsehticket::betrachter(&karte, id, &state.config.jwt_secret)

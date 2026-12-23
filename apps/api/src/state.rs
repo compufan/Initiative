@@ -9,6 +9,7 @@ use sqlx::PgPool;
 use crate::config::Config;
 use crate::drossel::Drossel;
 use crate::error::AppResult;
+use crate::instanzen::{InstanzInfo, Instanzen};
 use crate::push::PushService;
 use crate::realtime::bus::RealtimeBus;
 use crate::realtime::hub::Hub;
@@ -45,6 +46,13 @@ pub struct AppState {
     /// einen ganzen Ausfall unsichtbar gemacht. Wer stattdessen antwortet und
     /// sagt, was fehlt, ist in einer Minute repariert statt in einer Stunde.
     startup_problem: Arc<RwLock<Option<String>>>,
+    /// Die Instanz dieses Zustands (`crate::instanzen`). Ohne Schalter immer
+    /// die erste.
+    pub instanz: Arc<InstanzInfo>,
+    /// Alle Instanzen des Prozesses – für das, was über eine Instanz hinaus
+    /// reicht: die Anmeldung in der Heimat eines Kontos, das Wechseln, das
+    /// Beitreten mit Code und die Verwaltung der Instanzen.
+    pub instanzen: Arc<Instanzen>,
 }
 
 impl AppState {
@@ -63,23 +71,97 @@ impl AppState {
     }
 
     pub async fn from_pool(pool: PgPool, config: Arc<Config>) -> AppResult<Self> {
-        let speicher = create_storage(&config, &pool)?;
+        let mut speicher = create_storage(&config, &pool)?;
+        // Die rohen Treiber, die weitere Instanzen mit ihrem Präfix benutzen.
+        let (roh_warm, roh_kalt) = (speicher.warm.clone(), speicher.kalt.clone());
+        if config.instanzen {
+            // Die erste Instanz liest und schreibt wie bisher; nur ihr
+            // Auflisten übersieht die Dateien der anderen (`i/…`).
+            use crate::storage::praefix::OhneFremde;
+            let warm: Arc<dyn Storage> = Arc::new(OhneFremde::neu(roh_warm.clone()));
+            let kalt = roh_kalt
+                .clone()
+                .map(|kalt| Arc::new(OhneFremde::neu(kalt)) as Arc<dyn Storage>);
+            speicher = crate::storage::zusammensetzen(&config, &pool, warm, kalt);
+        }
         let storage = speicher.aussen.clone();
         let bus = Arc::new(RealtimeBus::new(config.realtime_bus, pool.clone()));
         let hub = Arc::new(Hub::new(bus.clone()));
         bus.attach_hub(hub.clone());
+        let push = Arc::new(PushService::new(config.clone()));
+        let drossel = Arc::new(Drossel::neu(config.rate_limit));
+        let instanzen = Arc::new(Instanzen::neu(
+            config.clone(),
+            roh_warm,
+            roh_kalt,
+            push.clone(),
+            drossel.clone(),
+        ));
 
-        Ok(Self {
+        let state = Self {
             pool,
-            push: Arc::new(PushService::new(config.clone())),
-            drossel: Arc::new(Drossel::neu(config.rate_limit)),
+            push,
+            drossel,
             config,
             storage,
             speicher: Arc::new(speicher),
             hub,
             bus,
             startup_problem: Arc::new(RwLock::new(None)),
-        })
+            instanz: Arc::new(InstanzInfo::erste()),
+            instanzen: instanzen.clone(),
+        };
+        instanzen.erste_setzen(state.clone());
+        Ok(state)
+    }
+
+    /// Der Zustand einer weiteren Instanz – nur `instanzen::Instanzen::bauen`
+    /// legt ihn an. Eigener Vorrat, eigener Kanal, eigene Leitungen.
+    pub(crate) fn fuer_instanz(
+        pool: PgPool,
+        config: Arc<Config>,
+        speicher: crate::storage::Speicher,
+        push: Arc<PushService>,
+        drossel: Arc<Drossel>,
+        instanz: Arc<InstanzInfo>,
+        instanzen: Arc<Instanzen>,
+    ) -> Self {
+        let bus = Arc::new(RealtimeBus::mit_kanal(
+            config.realtime_bus,
+            pool.clone(),
+            format!("initiative_realtime_i{}", instanz.id),
+        ));
+        let hub = Arc::new(Hub::new(bus.clone()));
+        bus.attach_hub(hub.clone());
+        Self {
+            pool,
+            push,
+            drossel,
+            config,
+            storage: speicher.aussen.clone(),
+            speicher: Arc::new(speicher),
+            hub,
+            bus,
+            startup_problem: Arc::new(RwLock::new(None)),
+            instanz,
+            instanzen,
+        }
+    }
+
+    /**
+     * Der Zustand der Heimat eines Kontos – dort liegen Passwort, Passkeys,
+     * zweiter Faktor und Sitzungen. Ohne Schalter (und für jedes Konto der
+     * ersten Instanz) ist das dieser Zustand selbst.
+     */
+    pub async fn heimat(&self, konto: uuid::Uuid) -> AppResult<AppState> {
+        if !self.instanzen.an {
+            return Ok(self.clone());
+        }
+        let heimat = crate::instanzen::konten::heimat_von(self, konto).await?;
+        if heimat == self.instanz.id {
+            return Ok(self.clone());
+        }
+        self.instanzen.zustand(heimat).await
     }
 
     /// Hält fest, was beim Hochfahren schiefging. `/healthz` nennt es dann.

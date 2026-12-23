@@ -98,6 +98,11 @@ pub struct AuthSession {
     /// nur bei der ersten Anmeldung danach (`passwort_code::hinweis_abholen`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub passwort_hinweis: Option<chrono::DateTime<chrono::Utc>>,
+    /// Die Instanz, für die das Zugriffstoken gilt – nur mit `INSTANZEN=an`
+    /// (`{ id, slug, name }`). Die App wechselt dorthin, wenn sie in einer
+    /// anderen war.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instanz: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize)]

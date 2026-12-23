@@ -725,7 +725,12 @@ async fn leitung(
     let wer = crate::realtime::ws::wer_verbindet(&state, query).await;
     let wer = match wer {
         Some((user, sitzung))
-            if crate::realtime::ws::sitzung_lebt_fuer(&state.pool, user, sitzung).await =>
+            if crate::realtime::ws::sitzung_lebt_fuer(
+                &crate::realtime::ws::sitzungs_vorrat(&state, user).await,
+                user,
+                sitzung,
+            )
+            .await =>
         {
             Some((user, sitzung))
         }
@@ -842,6 +847,7 @@ async fn verbunden(
     let mut pruefung =
         tokio::time::interval_at(tokio::time::Instant::now() + ZUGANG_PRUEFEN, ZUGANG_PRUEFEN);
     let frist = Duration::from_secs(2 * HEARTBEAT_INTERVAL_SECS);
+    let sitzungs_vorrat = crate::realtime::ws::sitzungs_vorrat(&state, user).await;
 
     let leser = async {
         loop {
@@ -861,7 +867,7 @@ async fn verbunden(
                 }
                 _ = pruefung.tick() => {
                     // Sitzung beendet (auch auf einem anderen Server)?
-                    if !crate::realtime::ws::sitzung_lebt_fuer(&state.pool, user, sitzung).await {
+                    if !crate::realtime::ws::sitzung_lebt_fuer(&sitzungs_vorrat, user, sitzung).await {
                         let _ = aus.send(schluss(4401, "abgemeldet")).await;
                         return;
                     }

@@ -30,6 +30,7 @@ pub mod fernsehen;
 pub mod games;
 pub mod gifs;
 pub mod gruppenanrufe;
+pub mod instanzen;
 pub mod kalender_abos;
 pub mod kasse;
 pub mod loeschen;
@@ -106,6 +107,7 @@ pub fn router() -> Router<AppState> {
         .merge(meetings::router())
         .merge(games::router())
         .merge(push::router())
+        .merge(instanzen::router())
         // Das Einmal-Ticket für die Echtzeit-Leitung; die Leitung selbst
         // hängt ausserhalb von `/api/v1` (`realtime::ws::router`).
         .merge(crate::realtime::ws::api_router())

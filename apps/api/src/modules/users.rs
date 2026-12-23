@@ -414,7 +414,13 @@ async fn loeschen(
         .await?
         .ok_or_else(|| AppError::not_found("Konto nicht gefunden"))?;
 
-    if !verify_password_async(input.password, konto.password_hash.clone()).await {
+    // Mit Instanzen liegt das Passwort in der Heimat des Kontos.
+    let hash = if state.instanzen.an {
+        crate::instanzen::austritt::passwort_hash(&state, user.id()).await?
+    } else {
+        konto.password_hash.clone()
+    };
+    if !verify_password_async(input.password, hash).await {
         return Err(AppError::unauthorized("Das Passwort stimmt nicht."));
     }
 
@@ -467,6 +473,9 @@ async fn loeschen(
     };
 
     crate::services::conversations::konto_loeschen(&state, user.id()).await?;
+    // Mit Instanzen: auch die Profile in den anderen Instanzen und der
+    // Eintrag im Verzeichnis – das Konto ist danach überall weg.
+    crate::instanzen::austritt::ueberall_loeschen(&state, user.id()).await?;
 
     if let Some((adresse, name, zeit)) = abschied {
         let eingereiht: AppResult<()> = async {

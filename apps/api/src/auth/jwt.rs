@@ -20,6 +20,10 @@ pub struct Claims {
     /// keine Anmeldung sind (Medienkeks, Fernsehticket).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sid: Option<String>,
+    /// Die Instanz, für die ein Zugriffstoken gilt (`crate::instanzen`).
+    /// Fehlt bei der ersten Instanz – solche Tokens sehen aus wie bisher.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ins: Option<i32>,
 }
 
 fn sign(data: &str, secret: &str) -> String {
@@ -40,6 +44,19 @@ pub fn encode_mit_sitzung(
     ttl_seconds: i64,
     sitzung: Option<&str>,
 ) -> String {
+    encode_fuer_instanz(subject, token_type, secret, ttl_seconds, sitzung, None)
+}
+
+/// Wie [`encode_mit_sitzung`], mit der Instanz (`ins`). `None` (erste
+/// Instanz) ergibt genau dasselbe Token wie bisher.
+pub fn encode_fuer_instanz(
+    subject: &str,
+    token_type: &str,
+    secret: &str,
+    ttl_seconds: i64,
+    sitzung: Option<&str>,
+    instanz: Option<i32>,
+) -> String {
     let issued_at = chrono::Utc::now().timestamp();
     let claims = Claims {
         sub: subject.to_string(),
@@ -47,6 +64,7 @@ pub fn encode_mit_sitzung(
         iat: issued_at,
         exp: issued_at + ttl_seconds,
         sid: sitzung.map(str::to_string),
+        ins: instanz,
     };
     let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"HS256","typ":"JWT"}"#);
     let payload = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&claims).expect("claims serialise"));
@@ -83,6 +101,26 @@ pub fn decode(token: &str, secret: &str) -> Option<Claims> {
         return None;
     }
     Some(claims)
+}
+
+/**
+ * Die Instanz aus einem Token lesen, OHNE die Unterschrift zu prüfen.
+ *
+ * Nur für den Verteiler (`instanzen::verteiler`): Er muss wissen, an welche
+ * Instanz eine Anfrage geht, bevor die Instanz mit IHREM Geheimnis prüft.
+ * Ein gefälschtes `ins` führt damit nur in eine Instanz, deren Geheimnis
+ * nicht passt – dort scheitert das Token.
+ */
+pub fn instanz_ungeprueft(token: &str) -> Option<Option<i32>> {
+    let mut parts = token.split('.');
+    let _header = parts.next()?;
+    let payload = parts.next()?;
+    parts.next()?;
+    let claims: Claims = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
+    if claims.typ != "access" {
+        return None;
+    }
+    Some(claims.ins)
 }
 
 /// Vergleicht ohne frühen Abbruch, damit sich ein Geheimnis nicht über die
@@ -133,6 +171,7 @@ mod tests {
                 iat: 0,
                 exp: chrono::Utc::now().timestamp() + 600,
                 sid: None,
+                ins: None,
             })
             .unwrap(),
         );

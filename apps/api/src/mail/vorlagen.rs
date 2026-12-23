@@ -550,6 +550,10 @@ pub fn rendern(name: &str, werte: &Value, link: Option<&str>) -> Option<Gerender
         "{}/profil/einstellungen#emails",
         werte.get("app_url").and_then(Value::as_str).unwrap_or("")
     );
+    let einstellungen = match werte.get("instanz").and_then(Value::as_str) {
+        Some(slug) => crate::instanzen::marke_anhaengen(&einstellungen, slug),
+        None => einstellungen,
+    };
     let fuss = match vorlage.fuss {
         Fuss::Keine => None,
         Fuss::Sicherheit => Some(

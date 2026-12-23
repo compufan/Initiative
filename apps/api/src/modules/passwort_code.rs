@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::password::{hash_password_async, random_bytes, sha256_hex};
-use crate::auth::{jwt::constant_time_eq, sitzungen, AdminUser};
+use crate::auth::{jwt::constant_time_eq, sitzungen, GlobalAdmin};
 use crate::drossel::{regeln, Absender};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
@@ -122,7 +122,7 @@ struct ErzeugenInput {
 
 async fn erzeugen(
     State(state): State<AppState>,
-    admin: AdminUser,
+    admin: GlobalAdmin,
     Path(id): Path<Uuid>,
     Json(input): Json<ErzeugenInput>,
 ) -> AppResult<Json<ErzeugtDto>> {
@@ -153,6 +153,8 @@ async fn erzeugen(
     }
     let code = neuer_code();
     let gueltig_bis = Utc::now() + Duration::hours(GUELTIG_STUNDEN);
+    // Das Passwort gilt für alle Instanzen – der Code liegt in der Heimat.
+    let state = state.heimat(id).await?;
 
     let mut tx = state.pool.begin().await?;
     let konto: Option<(Option<String>, String)> =
@@ -202,9 +204,10 @@ async fn erzeugen(
 
 async fn zurueckziehen(
     State(state): State<AppState>,
-    admin: AdminUser,
+    admin: GlobalAdmin,
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
+    let state = state.heimat(id).await?;
     let mut tx = state.pool.begin().await?;
     let weg = sqlx::query("delete from passwort_codes where user_id = $1")
         .bind(id)
@@ -253,6 +256,8 @@ async fn einloesen(
     }
     // Vor dem Nachschlagen: verrät nichts über das Konto.
     check_password(&input.new_password)?;
+    // Mit Instanzen: das Konto in seiner Heimat (das Verzeichnis weiss sie).
+    let state = crate::instanzen::konten::heimat_fuer_name(&state, &username).await?;
 
     let gespeichert: Option<(Uuid, String)> = sqlx::query_as(
         "select c.user_id, c.code_hash

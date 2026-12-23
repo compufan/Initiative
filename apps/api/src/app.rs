@@ -14,6 +14,20 @@ use crate::constants::API_PREFIX;
 use crate::state::AppState;
 
 pub fn build(state: AppState) -> Router {
+    // Mit `INSTANZEN=an` steht der Verteiler davor: Er wählt je Anfrage den
+    // Router der richtigen Instanz (`instanzen::verteiler`). Ohne Schalter
+    // ist es genau der Router von bisher.
+    if state.instanzen.an {
+        let instanzen = state.instanzen.clone();
+        return Router::new().fallback(move |anfrage: axum::extract::Request| {
+            crate::instanzen::verteiler::weiterleiten(instanzen.clone(), anfrage)
+        });
+    }
+    build_einzeln(state)
+}
+
+/// Der Router EINER Instanz – mit ihrem Zustand, also ihrem Vorrat.
+pub fn build_einzeln(state: AppState) -> Router {
     let cors = cors_layer(&state);
 
     Router::new()
@@ -62,6 +76,8 @@ fn cors_layer(state: &AppState) -> CorsLayer {
             header::CONTENT_RANGE,
             header::HeaderName::from_static(crate::modules::stuecke::STUECK_SHA256_KOPF),
             header::HeaderName::from_static(crate::auth::erneuerungskeks::KOPF),
+            // Mit Instanzen nennt die App ihre Instanz in diesem Kopf.
+            header::HeaderName::from_static(crate::instanzen::KOPF),
         ])
         .expose_headers([header::CONTENT_RANGE, header::CONTENT_LENGTH])
         .allow_credentials(!allow_any)
@@ -172,6 +188,10 @@ async fn fuer_betrachter(
             .ok()
             .flatten()
             .unwrap_or(false);
+        // Mit Instanzen ist der Befund des Servers Sache der globalen Admins.
+        let admin = admin
+            && (!state.instanzen.an
+                || crate::instanzen::konten::ist_global_admin(&state.pool, user.id()).await);
         if admin {
             return bericht;
         }

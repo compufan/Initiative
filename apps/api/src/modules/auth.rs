@@ -101,7 +101,10 @@ pub(crate) async fn issue_session(
     user: &UserRow,
     kopf: &HeaderMap,
 ) -> AppResult<AuthSession> {
-    let refresh_token = random_token(48);
+    // Die Sitzung liegt in der Heimat des Kontos (`crate::instanzen`) – sie
+    // gilt für alle seine Instanzen. Ohne Schalter ist das `state` selbst.
+    let heimat = state.heimat(user.id).await?;
+    let refresh_token = crate::instanzen::konten::mit_heimat(random_token(48), &heimat);
     let sitzung = Uuid::now_v7();
     let geraet = kopf
         .get(header::USER_AGENT)
@@ -120,14 +123,14 @@ pub(crate) async fn issue_session(
     .bind(expires_at)
     .bind(sitzung)
     .bind(&geraet)
-    .execute(&state.pool)
+    .execute(&heimat.pool)
     .await?;
     // Sicherheitshinweis bei unbekanntem Gerät. Scheitert er, scheitert nicht
     // die Anmeldung – ein ausgefallener Hinweis ist das kleinere Übel als ein
     // ausgesperrtes Mitglied.
     if let Err(fehler) = crate::mail::arten::anmeldung_pruefen(
-        &state.pool,
-        &state.config.mail,
+        &heimat.pool,
+        &heimat.config.mail,
         user.id,
         geraet.as_deref(),
     )
@@ -178,12 +181,13 @@ fn sitzung_mit(
     refresh_token: String,
     sitzung: Uuid,
 ) -> AuthSession {
-    let access_token = jwt::encode_mit_sitzung(
+    let access_token = jwt::encode_fuer_instanz(
         &user.id.to_string(),
         "access",
         &state.config.jwt_secret,
         state.config.access_token_ttl.as_secs() as i64,
         Some(&sitzung.to_string()),
+        state.instanz.im_token(),
     );
     AuthSession {
         access_token,
@@ -191,6 +195,13 @@ fn sitzung_mit(
         refresh_token: Some(refresh_token),
         user: to_self_user_dto(user, &state.config),
         passwort_hinweis: None,
+        instanz: state.instanzen.an.then(|| {
+            json!({
+                "id": state.instanz.id,
+                "slug": state.instanz.slug,
+                "name": state.instanz.name,
+            })
+        }),
     }
 }
 
@@ -241,7 +252,10 @@ async fn nachfolger_in_frist(
     // Mehr Glieder in dreissig Sekunden erzeugt kein Gerät; die Grenze hält
     // die Schleife endlich.
     for _ in 0..8 {
-        let naechster = nachfolger(&state.config.jwt_secret, &aktuell);
+        let naechster = crate::instanzen::konten::mit_heimat(
+            nachfolger(&state.config.jwt_secret, &aktuell),
+            state,
+        );
         let zeile = sqlx::query_as::<_, (Uuid, bool, Option<bool>, bool)>(
             "select user_id,
                     revoked_at is null,
@@ -330,6 +344,15 @@ async fn register(
         .as_deref()
         .map(|roh| roh.trim().to_uppercase())
         .unwrap_or_default();
+    // Mit Instanzen gehört ein Code zu genau einer Instanz – dort wird das
+    // Konto angelegt, ganz gleich, in welcher die App gerade steht.
+    let state = if state.instanzen.an && !code.is_empty() {
+        crate::instanzen::konten::instanz_fuer_code(&state, &code)
+            .await?
+            .unwrap_or(state)
+    } else {
+        state
+    };
     let mut code_aus_umgebung = false;
     match state.config.registration_mode {
         RegistrationMode::Closed => {
@@ -380,6 +403,27 @@ async fn register(
         None => None,
     };
 
+    // Mit Instanzen: Name und Adresse gelten über alle Instanzen. Gehört die
+    // Adresse schon einem Konto und kam ein Code mit, ist der Weg „Anmelden
+    // und beitreten“ – kein zweites Konto für denselben Menschen.
+    if state.instanzen.an {
+        if let Some(email) = &email {
+            if crate::instanzen::konten::adresse_vergeben(&state.pool, email).await? {
+                return Err(if code.is_empty() {
+                    AppError::conflict("Diese E-Mail-Adresse gehört schon zu einem anderen Konto.")
+                } else {
+                    AppError::mit_code(
+                        StatusCode::CONFLICT,
+                        "konto_vorhanden",
+                        "Zu dieser E-Mail-Adresse gibt es schon ein Konto. Melde dich an – der Code bringt dich dann in die neue Instanz.",
+                    )
+                });
+            }
+        }
+        if crate::instanzen::konten::name_vergeben(&state.pool, &username).await? {
+            return Err(AppError::conflict("Benutzername ist bereits vergeben"));
+        }
+    }
     let existing: Option<(Uuid,)> = sqlx::query_as("select id from users where username = $1")
         .bind(&username)
         .fetch_optional(&state.pool)
@@ -427,6 +471,17 @@ async fn register(
         }
     })?;
 
+    if state.instanzen.an {
+        crate::instanzen::konten::eintragen(
+            &mut tx,
+            user.id,
+            state.instanz.id,
+            &username,
+            email.as_deref(),
+        )
+        .await?;
+    }
+
     if state.config.registration_mode == RegistrationMode::Invite
         && !redeem_invite_code(&mut tx, &code, user.id).await?
         && !code_aus_umgebung
@@ -455,7 +510,7 @@ async fn register(
 }
 
 /// Prüft, ob ein von einem Admin angelegter Code noch eingelöst werden darf.
-async fn invite_code_is_valid(state: &AppState, code: &str) -> AppResult<bool> {
+pub(crate) async fn invite_code_is_valid(state: &AppState, code: &str) -> AppResult<bool> {
     if code.is_empty() {
         return Ok(false);
     }
@@ -476,7 +531,7 @@ async fn invite_code_is_valid(state: &AppState, code: &str) -> AppResult<bool> {
 /// wiederholt die Bedingungen: Die zweite von zwei gleichzeitigen
 /// Registrierungen wartet an der Zeilensperre, prüft danach neu und findet
 /// das Limit erreicht. `false` heisst: nichts eingelöst.
-async fn redeem_invite_code(
+pub(crate) async fn redeem_invite_code(
     conn: &mut sqlx::PgConnection,
     code: &str,
     user_id: Uuid,
@@ -534,9 +589,12 @@ async fn login(
     } else {
         "username"
     };
+    // Mit Instanzen steht die Anmeldung in der Heimat des Kontos – das
+    // Verzeichnis sagt, wo. Ohne Eintrag (oder ohne Schalter) wie bisher hier.
+    let heimat = crate::instanzen::konten::heimat_fuer_name(&state, &username).await?;
     let user = sqlx::query_as::<_, UserRow>(&format!("select * from users where {spalte} = $1"))
         .bind(&username)
-        .fetch_optional(&state.pool)
+        .fetch_optional(&heimat.pool)
         .await?;
 
     // Auch ohne Konto einmal richtig rechnen, damit die Antwortzeit nicht
@@ -564,24 +622,70 @@ async fn login(
 
     let _ = sqlx::query("update users set last_seen_at = now() where id = $1")
         .bind(user.id)
-        .execute(&state.pool)
+        .execute(&heimat.pool)
         .await;
     let _ = sqlx::query("delete from refresh_tokens where expires_at < now() - interval '7 days'")
-        .execute(&state.pool)
+        .execute(&heimat.pool)
         .await;
 
     // Zweiter Faktor eingeschaltet: noch keine Sitzung, nur eine kurzlebige
     // Anfrage, die erst der Code einlöst (`zweiter_faktor::anmelden`).
     if let Some(anfrage) =
-        crate::modules::zweiter_faktor::anfrage_falls_noetig(&state, user.id).await?
+        crate::modules::zweiter_faktor::anfrage_falls_noetig(&heimat, user.id).await?
     {
         return Ok(anfrage);
     }
 
-    let mut sitzung = issue_session(&state, &user, &kopf).await?;
+    anmeldung_abschliessen(&state, &heimat, user, &kopf).await
+}
+
+/**
+ * Nach geprüfter Anmeldung (Passwort, zweiter Faktor, Passkey): die Sitzung
+ * ausstellen – für die Instanz, in der die App steht, wenn das Konto dort
+ * Mitglied ist, sonst für seine zuletzt benutzte. Ohne Schalter ist das alles
+ * `state`, so wie bisher.
+ */
+pub(crate) async fn anmeldung_abschliessen(
+    state: &AppState,
+    heimat: &AppState,
+    user: UserRow,
+    kopf: &HeaderMap,
+) -> AppResult<Response> {
+    let ziel = ziel_fuer(state, user.id).await?;
+    crate::instanzen::konten::benutzt(&ziel, user.id).await;
+    let user = if ziel.instanz.id == heimat.instanz.id {
+        user
+    } else {
+        load_user(&ziel.pool, user.id).await?
+    };
+    let mut sitzung = issue_session(&ziel, &user, kopf).await?;
     sitzung.passwort_hinweis =
-        crate::modules::passwort_code::hinweis_abholen(&state.pool, user.id).await;
-    Ok(ausliefern(&state.config, &kopf, user.id, sitzung))
+        crate::modules::passwort_code::hinweis_abholen(&heimat.pool, user.id).await;
+    Ok(ausliefern(&ziel.config, kopf, user.id, sitzung))
+}
+
+/// Die Instanz, für die eine neue Sitzung gilt: die angefragte, wenn das
+/// Konto dort Mitglied ist, sonst die zuletzt benutzte. Ohne Mitgliedschaft
+/// irgendwo: `keine_mitgliedschaft`.
+pub(crate) async fn ziel_fuer(state: &AppState, konto: Uuid) -> AppResult<AppState> {
+    if !state.instanzen.an {
+        return Ok(state.clone());
+    }
+    use crate::instanzen::konten;
+    if konten::ist_mitglied(&state.pool, konto, state.instanz.id).await?
+        || (state.instanz.ist_erste() && load_user(&state.pool, konto).await.is_ok())
+    {
+        return Ok(state.clone());
+    }
+    let meine = konten::meine(&state.pool, konto).await?;
+    match meine.first() {
+        Some(erste) => state.instanzen.zustand(erste.id).await,
+        None => Err(AppError::mit_code(
+            StatusCode::FORBIDDEN,
+            "keine_mitgliedschaft",
+            "Dieses Konto gehört zu keiner Instanz (mehr).",
+        )),
+    }
 }
 
 /**
@@ -627,6 +731,24 @@ async fn refresh(
     }
     let token = vorgelegter_token(&state.config, &kopf, rumpf.map(|Json(rumpf)| rumpf))?;
     let hash = sha256_hex(&token);
+    // Mit Instanzen: Die Sitzung liegt in der Heimat des Kontos (sie steht im
+    // Token), das neue Zugriffstoken gilt für die Instanz dieser Anfrage
+    // (`ziel`). Ohne Schalter sind beide `state`.
+    let ziel = state.clone();
+    let state = if state.instanzen.an {
+        let heimat = crate::instanzen::konten::heimat_aus_token(&token);
+        if heimat == state.instanz.id {
+            state
+        } else {
+            state
+                .instanzen
+                .zustand(heimat)
+                .await
+                .map_err(|_| AppError::unauthorized("Sitzung abgelaufen, bitte neu anmelden"))?
+        }
+    } else {
+        state
+    };
 
     let row = sqlx::query_as::<_, crate::db::RefreshTokenRow>(
         "select id, user_id, token_hash, expires_at, revoked_at, sitzung_id
@@ -646,6 +768,31 @@ async fn refresh(
             "Sitzung abgelaufen, bitte neu anmelden",
         ));
     }
+    // Ein Zugriffstoken nur für eine Instanz, in der das Konto ein Profil
+    // hat – und das VOR dem Rotieren, sonst ginge der Nachfolger verloren.
+    // Ohne ausdrückliche Wahl (Kopf oder Subdomain) nimmt der Server dann die
+    // zuletzt benutzte Instanz, wie bei der Anmeldung.
+    let ziel = if ziel.instanz.id != state.instanz.id
+        && load_user(&ziel.pool, row.user_id).await.is_err()
+    {
+        let ausdruecklich = kopf.contains_key(crate::instanzen::KOPF)
+            || kopf
+                .get(axum::http::header::HOST)
+                .and_then(|wert| wert.to_str().ok())
+                .and_then(|host| ziel.instanzen.wirt(host))
+                .is_some();
+        if ausdruecklich {
+            return Err(AppError::mit_code(
+                StatusCode::FORBIDDEN,
+                "keine_mitgliedschaft",
+                "In dieser Instanz bist du (noch) kein Mitglied.",
+            ));
+        }
+        ziel_fuer(&ziel, row.user_id).await?
+    } else {
+        ziel
+    };
+    crate::instanzen::konten::benutzt(&ziel, row.user_id).await;
 
     // Rotation: Der vorgelegte Token wird verbrannt, bevor es einen neuen
     // gibt. Nur wer ihn hier wirklich verbrennt, rotiert – ein zweiter,
@@ -655,7 +802,8 @@ async fn refresh(
     // gleichzeitiger Aufruf wartet an der Zeilensperre, bis beides steht, und
     // findet danach den Nachfolger. Getrennt sah er den Token verbrannt, aber
     // noch keinen Nachfolger – und hielt das für Diebstahl.
-    let naechster = nachfolger(&state.config.jwt_secret, &token);
+    let naechster =
+        crate::instanzen::konten::mit_heimat(nachfolger(&state.config.jwt_secret, &token), &state);
     let verbrannt = if row.revoked_at.is_none() {
         let mut tx = state.pool.begin().await?;
         let verbrannt = sqlx::query(
@@ -689,9 +837,9 @@ async fn refresh(
             None
         };
         if let Some(naechster) = naechster {
-            let user = load_user(&state.pool, row.user_id).await?;
-            let sitzung = sitzung_mit(&state, &user, naechster, row.sitzung_id.unwrap_or(row.id));
-            return Ok(ausliefern(&state.config, &kopf, user.id, sitzung));
+            let user = load_user(&ziel.pool, row.user_id).await?;
+            let sitzung = sitzung_mit(&ziel, &user, naechster, row.sitzung_id.unwrap_or(row.id));
+            return Ok(ausliefern(&ziel.config, &kopf, user.id, sitzung));
         }
 
         // Ein schon eingeloester, aber noch nicht abgelaufener Token, der
@@ -732,9 +880,9 @@ async fn refresh(
     .execute(&state.pool)
     .await;
 
-    let user = load_user(&state.pool, row.user_id).await?;
-    let sitzung = sitzung_mit(&state, &user, naechster, row.sitzung_id.unwrap_or(row.id));
-    Ok(ausliefern(&state.config, &kopf, user.id, sitzung))
+    let user = load_user(&ziel.pool, row.user_id).await?;
+    let sitzung = sitzung_mit(&ziel, &user, naechster, row.sitzung_id.unwrap_or(row.id));
+    Ok(ausliefern(&ziel.config, &kopf, user.id, sitzung))
 }
 
 async fn logout(
@@ -744,7 +892,7 @@ async fn logout(
     if let Some(token) = input.refresh_token {
         sqlx::query("update refresh_tokens set revoked_at = now() where token_hash = $1")
             .bind(sha256_hex(&token))
-            .execute(&state.pool)
+            .execute(&sitzungs_vorrat(&state, &token).await)
             .await?;
     }
     Ok(kekse_weg(&state.config))
@@ -763,10 +911,22 @@ async fn abmelden_keks(State(state): State<AppState>, kopf: HeaderMap) -> AppRes
         }
         sqlx::query("update refresh_tokens set revoked_at = now() where token_hash = $1")
             .bind(sha256_hex(&token))
-            .execute(&state.pool)
+            .execute(&sitzungs_vorrat(&state, &token).await)
             .await?;
     }
     Ok(kekse_weg(&state.config))
+}
+
+/// Wo die Sitzung zu einem Erneuerungs-Token liegt (seine Heimat).
+async fn sitzungs_vorrat(state: &AppState, token: &str) -> sqlx::PgPool {
+    let heimat = crate::instanzen::konten::heimat_aus_token(token);
+    if !state.instanzen.an || heimat == state.instanz.id {
+        return state.pool.clone();
+    }
+    match state.instanzen.zustand(heimat).await {
+        Ok(heimat) => heimat.pool,
+        Err(_) => state.pool.clone(),
+    }
 }
 
 /// Beide Kekse gehen mit. Sonst bliebe auf einem geteilten Gerät ein Ausweis
@@ -806,6 +966,8 @@ async fn change_password(
     user: AuthUser,
     Json(input): Json<ChangePasswordInput>,
 ) -> AppResult<StatusCode> {
+    // Das Passwort gilt für alle Instanzen – es liegt in der Heimat.
+    let state = state.heimat(user.id()).await?;
     // Angemeldet, aber ein bequemer Weg, das alte Passwort zu erraten – etwa
     // an einem Geraet, das jemand kurz unbeaufsichtigt liess.
     if !state

@@ -1292,8 +1292,10 @@ async fn event_ics(
     assert_visible(&state, &row, user_id).await?;
     let event = load_event_dto(&state, id).await?;
     let domain = domain_of(&state.config.public_app_url);
+    let mut eintrag = to_ics_event(&event, &state.config.public_app_url);
+    eintrag.url = eintrag.url.map(|url| state.config.mit_instanz(url));
     let body = build_calendar(
-        &[to_ics_event(&event, &state.config.public_app_url)],
+        &[eintrag],
         &IcsCalendar {
             name: event.title.clone(),
             description: None,
@@ -1342,7 +1344,11 @@ async fn feed_ics(State(state): State<AppState>, Path(token): Path<String>) -> A
     let body = build_calendar(
         &events
             .iter()
-            .map(|event| to_ics_event(event, &state.config.public_app_url))
+            .map(|event| {
+                let mut eintrag = to_ics_event(event, &state.config.public_app_url);
+                eintrag.url = eintrag.url.map(|url| state.config.mit_instanz(url));
+                eintrag
+            })
             .collect::<Vec<_>>(),
         &IcsCalendar {
             name: format!("Initiative – {}", user.display_name),

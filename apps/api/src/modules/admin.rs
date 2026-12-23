@@ -38,6 +38,21 @@ struct AdminStatus {
     /// Ob überhaupt ein Admin-Passwort hinterlegt ist.
     available: bool,
     is_admin: bool,
+    /// Nur mit Instanzen: Admin mit dem Admin-Passwort (alles) oder nur
+    /// Admin dieser Instanz (ohne das Sicherheitskritische).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    global: Option<bool>,
+}
+
+/// Mit Instanzen: ist das Konto globaler Admin? Ohne Schalter `None` – die
+/// Antwort sieht dann aus wie bisher.
+async fn global_feld(state: &AppState, konto: uuid::Uuid) -> AppResult<Option<bool>> {
+    if !state.instanzen.an {
+        return Ok(None);
+    }
+    Ok(Some(
+        crate::instanzen::konten::ist_global_admin(&state.pool, konto).await,
+    ))
 }
 
 async fn status(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<AdminStatus>> {
@@ -46,10 +61,12 @@ async fn status(State(state): State<AppState>, user: AuthUser) -> AppResult<Json
         .fetch_optional(&state.pool)
         .await?
         .unwrap_or(false);
+    let global = global_feld(&state, user.id()).await?;
 
     Ok(Json(AdminStatus {
         available: state.config.admin_password.is_some(),
-        is_admin,
+        is_admin: is_admin || global == Some(true),
+        global,
     }))
 }
 
@@ -96,11 +113,15 @@ async fn unlock(
         .bind(user.id())
         .execute(&state.pool)
         .await?;
+    // Wer das Admin-Passwort kennt, ist globaler Admin – auch schon ohne
+    // Schalter vermerkt, damit es beim Einschalten der Instanzen stimmt.
+    crate::instanzen::konten::global_setzen(&state, user.id(), true).await?;
 
     tracing::info!(user_id = %user.id(), "admin mode unlocked");
     Ok(Json(AdminStatus {
         available: true,
         is_admin: true,
+        global: global_feld(&state, user.id()).await?,
     }))
 }
 
@@ -109,10 +130,12 @@ async fn lock(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<A
         .bind(user.id())
         .execute(&state.pool)
         .await?;
+    crate::instanzen::konten::global_setzen(&state, user.id(), false).await?;
 
     Ok(Json(AdminStatus {
         available: state.config.admin_password.is_some(),
         is_admin: false,
+        global: global_feld(&state, user.id()).await?,
     }))
 }
 
@@ -318,7 +341,9 @@ async fn remove_member(
     }
 
     // Mit Besitzübergabe in den Gruppen, die dabei ihren Besitzer verlieren.
-    crate::services::conversations::konto_loeschen(&state, id).await?;
+    // Mit Instanzen nur aus DIESER Instanz – ist das Konto noch woanders
+    // Mitglied, bleibt es dort bestehen (`instanzen::austritt`).
+    crate::instanzen::austritt::aus_instanz_entfernen(&state, id).await?;
 
     tracing::info!(by = %admin.id(), removed = %id, "member removed");
     Ok(Json(json!({ "removed": true })))

@@ -6,6 +6,7 @@
 
 pub mod local;
 pub mod muell;
+pub mod praefix;
 pub mod s3;
 pub mod sftp;
 pub mod tresor;
@@ -231,7 +232,23 @@ pub fn create_storage(config: &Config, pool: &sqlx::PgPool) -> AppResult<Speiche
         StorageDriver::R2 | StorageDriver::S3 => Arc::new(s3::S3Storage::new(config)?),
     };
     let kalt = kalte_ablage(config)?;
+    Ok(zusammensetzen(config, pool, warm, kalt))
+}
 
+/**
+ * Weiche und Tresor um fertige Treiber legen.
+ *
+ * Getrennt von [`create_storage`], damit eine weitere Instanz
+ * (`crate::instanzen`) dieselben Treiber – dieselbe Platte, dieselbe
+ * Storage-Box-Verbindung – mit ihrem eigenen Präfix (`storage::praefix`) und
+ * ihrer eigenen Weiche (die in IHRER Datenbank nachsieht) benutzt.
+ */
+pub fn zusammensetzen(
+    config: &Config,
+    pool: &sqlx::PgPool,
+    warm: Arc<dyn Storage>,
+    kalt: Option<Arc<dyn Storage>>,
+) -> Speicher {
     let mit_weiche: Arc<dyn Storage> = match &kalt {
         Some(kalt) => Arc::new(weiche::Weiche::neu(
             warm.clone(),
@@ -248,7 +265,7 @@ pub fn create_storage(config: &Config, pool: &sqlx::PgPool) -> AppResult<Speiche
         Some(schluessel) => Arc::new(tresor::Tresor::neu(mit_weiche, schluessel)),
         None => mit_weiche,
     };
-    Ok(Speicher { aussen, warm, kalt })
+    Speicher { aussen, warm, kalt }
 }
 
 /// Die kalte Ablage – oder `None`, wenn keine eingerichtet ist.

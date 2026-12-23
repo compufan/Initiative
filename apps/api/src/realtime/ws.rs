@@ -53,7 +53,13 @@ async fn ticket_ausstellen(
     State(state): State<AppState>,
     ich: crate::auth::AktuelleSitzung,
 ) -> crate::error::AppResult<axum::Json<serde_json::Value>> {
-    if !sitzung_lebt_fuer(&state.pool, ich.user, ich.sitzung).await {
+    if !sitzung_lebt_fuer(
+        &sitzungs_vorrat(&state, ich.user).await,
+        ich.user,
+        ich.sitzung,
+    )
+    .await
+    {
         return Err(crate::error::AppError::unauthorized("Sitzung beendet"));
     }
     // Die Sitzung reist im Ticket mit (hinter `~`, das im Zufallsteil nie
@@ -141,6 +147,15 @@ where
  * Ein Fehler der Datenbank zählt als „besteht": Ein kurzer Aussetzer soll
  * nicht jede offene Leitung auf einmal trennen.
  */
+/// Wo die Sitzungen eines Kontos liegen: in seiner Heimat (`crate::instanzen`),
+/// ohne Schalter also hier.
+pub async fn sitzungs_vorrat(state: &AppState, user_id: Uuid) -> sqlx::PgPool {
+    match state.heimat(user_id).await {
+        Ok(heimat) => heimat.pool,
+        Err(_) => state.pool.clone(),
+    }
+}
+
 pub async fn sitzung_lebt(pool: &sqlx::PgPool, user_id: Uuid) -> bool {
     sitzung_lebt_fuer(pool, user_id, None).await
 }
@@ -249,7 +264,10 @@ async fn upgrade(
     // Ein noch nicht abgelaufenes Token einer widerrufenen Sitzung verbindet
     // nicht mehr – siehe `sitzung_lebt`.
     let user_id = match user_id {
-        Some((user_id, sitzung)) if sitzung_lebt_fuer(&state.pool, user_id, sitzung).await => {
+        Some((user_id, sitzung))
+            if sitzung_lebt_fuer(&sitzungs_vorrat(&state, user_id).await, user_id, sitzung)
+                .await =>
+        {
             Some((user_id, sitzung))
         }
         _ => None,
@@ -297,7 +315,7 @@ async fn handle(socket: WebSocket, state: AppState, user_id: Uuid, sitzung: Opti
 
     // Outbound pump: hub frames plus a heartbeat that detects dead sockets,
     // plus the periodic check that the session behind the socket still exists.
-    let pool = state.pool.clone();
+    let pool = sitzungs_vorrat(&state, user_id).await;
     let abmelde_zeichen = abgemeldet.clone();
     let mut writer = tokio::spawn(async move {
         let mut heartbeat = tokio::time::interval(Duration::from_secs(HEARTBEAT_INTERVAL_SECS));

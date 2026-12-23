@@ -156,6 +156,8 @@ struct PasskeyDto {
 }
 
 async fn list(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<Vec<PasskeyDto>>> {
+    // Passkeys gelten für alle Instanzen – sie liegen in der Heimat.
+    let state = state.heimat(user.id()).await?;
     let rows = sqlx::query_as::<_, PasskeyDto>(
         "select id, label, last_used_at, created_at from passkeys
           where user_id = $1 order by created_at desc",
@@ -171,6 +173,8 @@ async fn remove(
     user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<serde_json::Value>> {
+    // Passkeys gelten für alle Instanzen – sie liegen in der Heimat.
+    let state = state.heimat(user.id()).await?;
     let mut tx = state.pool.begin().await?;
     let label: Option<String> =
         sqlx::query_scalar("delete from passkeys where id = $1 and user_id = $2 returning label")
@@ -207,6 +211,8 @@ async fn umbenennen(
     Path(id): Path<Uuid>,
     Json(input): Json<UmbenennenInput>,
 ) -> AppResult<Json<PasskeyDto>> {
+    // Passkeys gelten für alle Instanzen – sie liegen in der Heimat.
+    let state = state.heimat(user.id()).await?;
     let label = bezeichnung(Some(input.label));
     sqlx::query_as::<_, PasskeyDto>(
         "update passkeys set label = $3 where id = $1 and user_id = $2
@@ -233,6 +239,8 @@ async fn register_start(
     State(state): State<AppState>,
     user: AuthUser,
 ) -> AppResult<Json<StartResponse>> {
+    // Passkeys gelten für alle Instanzen – sie liegen in der Heimat.
+    let state = state.heimat(user.id()).await?;
     let webauthn = webauthn(&state)?;
     let account = sqlx::query_as::<_, UserRow>("select * from users where id = $1")
         .bind(user.id())
@@ -313,6 +321,8 @@ async fn register_finish(
     user: AuthUser,
     Json(input): Json<RegisterFinishInput>,
 ) -> AppResult<Json<PasskeyDto>> {
+    // Passkeys gelten für alle Instanzen – sie liegen in der Heimat.
+    let state = state.heimat(user.id()).await?;
     let webauthn = webauthn(&state)?;
     let (owner, value) = take_state(&state, input.request_id, "register").await?;
     if owner != Some(user.id()) {
@@ -382,6 +392,8 @@ async fn login_start(
     }
     let webauthn = webauthn(&state)?;
     let username = input.username.trim().to_lowercase();
+    // Mit Instanzen: Schlüssel und Herausforderung in der Heimat des Kontos.
+    let state = crate::instanzen::konten::heimat_fuer_name(&state, &username).await?;
 
     // Benutzername ODER E-Mail, wie bei der Passwort-Anmeldung – das Feld
     // heisst dort „Benutzername oder E-Mail“. Bisher wurde nur nach dem Namen
@@ -476,6 +488,14 @@ async fn login_finish(
     Json(input): Json<LoginFinishInput>,
 ) -> AppResult<axum::response::Response> {
     let webauthn = webauthn(&state)?;
+    // Die Herausforderung liegt in der Heimat des Kontos (`login_start`).
+    let router_state = state.clone();
+    let state = crate::instanzen::konten::zustand_mit(
+        &state,
+        "select exists (select 1 from webauthn_states where id = $1)",
+        input.request_id,
+    )
+    .await?;
     let (_, value) = take_state(&state, input.request_id, "login").await?;
 
     let authentication: PasskeyAuthentication = serde_json::from_value(value)
@@ -535,15 +555,7 @@ async fn login_finish(
     // Dieselbe Auslieferung wie bei Passwort-Anmeldung: Medien-Keks und
     // Erneuerungs-Keks. Bisher kam hier nur der Rumpf – wer sich mit einem
     // Passkey anmeldete, sah bis zur ersten Erneuerung keine Bilder.
-    let mut sitzung = crate::modules::auth::issue_session(&state, &user, &kopf).await?;
-    sitzung.passwort_hinweis =
-        crate::modules::passwort_code::hinweis_abholen(&state.pool, user.id).await;
-    Ok(crate::modules::auth::ausliefern(
-        &state.config,
-        &kopf,
-        user.id,
-        sitzung,
-    ))
+    crate::modules::auth::anmeldung_abschliessen(&router_state, &state, user, &kopf).await
 }
 
 #[cfg(test)]

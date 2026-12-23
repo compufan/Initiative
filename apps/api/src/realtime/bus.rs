@@ -45,6 +45,9 @@ struct WireMessage {
 pub struct RealtimeBus {
     kind: BusKind,
     pool: PgPool,
+    /// Der LISTEN/NOTIFY-Kanal – je Instanz ein eigener (`crate::instanzen`),
+    /// die erste behält `initiative_realtime`.
+    kanal: String,
     hub: OnceCell<Arc<Hub>>,
     /// Ob der LISTEN-Kanal gerade wirklich steht. Ohne das meldet `/healthz`
     /// „bus: postgres“ auch dann, wenn überhaupt nichts zugestellt wird.
@@ -53,9 +56,15 @@ pub struct RealtimeBus {
 
 impl RealtimeBus {
     pub fn new(kind: BusKind, pool: PgPool) -> Self {
+        Self::mit_kanal(kind, pool, CHANNEL.to_string())
+    }
+
+    /// Wie [`RealtimeBus::new`], auf einem eigenen Kanal (eine weitere Instanz).
+    pub fn mit_kanal(kind: BusKind, pool: PgPool, kanal: String) -> Self {
         Self {
             kind,
             pool,
+            kanal,
             hub: OnceCell::new(),
             listening: AtomicBool::new(false),
         }
@@ -102,7 +111,7 @@ impl RealtimeBus {
 
     async fn notify(&self, payload: &str) {
         if let Err(error) = sqlx::query("select pg_notify($1, $2)")
-            .bind(CHANNEL)
+            .bind(&self.kanal)
             .bind(payload)
             .execute(&self.pool)
             .await
@@ -134,13 +143,13 @@ impl RealtimeBus {
         loop {
             match PgListener::connect(&database_url).await {
                 Ok(mut listener) => {
-                    if let Err(error) = listener.listen(CHANNEL).await {
+                    if let Err(error) = listener.listen(&self.kanal).await {
                         tracing::warn!(%error, "realtime listen failed, retrying");
                         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                         continue;
                     }
                     self.listening.store(true, Ordering::Relaxed);
-                    tracing::info!("realtime bus listening on {CHANNEL}");
+                    tracing::info!("realtime bus listening on {}", self.kanal);
                     if schon_einmal {
                         self.wieder_verbunden();
                     }

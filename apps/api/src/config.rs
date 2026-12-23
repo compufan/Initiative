@@ -455,6 +455,22 @@ pub struct Config {
     /// Höchste Altersfreigabe der Treffer (`GIPHY_RATING`: g, pg, pg-13, r).
     /// Ohne Angabe liefert GIPHY alles – deshalb hier die Vorgabe `pg-13`.
     pub giphy_rating: String,
+    /**
+     * Mehrere getrennte Instanzen auf einem Server (`INSTANZEN=an`, Vorgabe
+     * aus). Aus heisst: alles genau wie bisher – eine Instanz, keine
+     * Auswahl, keine zusätzlichen Kopfzeilen. Siehe `crate::instanzen`.
+     */
+    pub instanzen: bool,
+    /**
+     * Die Kennung (Slug) der Instanz, zu der DIESE Fassung der Einstellungen
+     * gehört – `None` bei der ersten Instanz und bei ausgeschaltetem Schalter.
+     *
+     * Jede Instanz bekommt eine eigene Kopie der Einstellungen
+     * (`instanzen::Instanzen::bauen`). Links, die der Server baut (Mails,
+     * Medien, Kalender-Abo, Bot-Adressen), tragen damit `?instanz=<slug>` und
+     * führen in die richtige Instanz; bei der ersten bleiben sie wie bisher.
+     */
+    pub instanz_marke: Option<String>,
 }
 
 fn var(key: &str) -> Option<String> {
@@ -902,6 +918,14 @@ impl Config {
                     "pg-13".to_string()
                 }
             },
+            instanzen: matches!(
+                var("INSTANZEN")
+                    .unwrap_or_default()
+                    .to_ascii_lowercase()
+                    .as_str(),
+                "an" | "1" | "true" | "yes" | "ja" | "on"
+            ),
+            instanz_marke: None,
             geo_bevorzugt: {
                 let eintraege = list("GEO_BEVORZUGT");
                 if eintraege.is_empty() {
@@ -925,7 +949,35 @@ impl Config {
 
     /// Absolute URL of an attachment, used in every DTO.
     pub fn media_url(&self, attachment_id: &uuid::Uuid) -> String {
-        format!("{}/api/v1/media/{attachment_id}", self.public_api_url)
+        self.mit_instanz(format!(
+            "{}/api/v1/media/{attachment_id}",
+            self.public_api_url
+        ))
+    }
+
+    /**
+     * Ein Link in die App (`PUBLIC_APP_URL` + Pfad), bei einer weiteren
+     * Instanz mit `?instanz=<slug>`. `pfad` beginnt mit `/` oder ist leer.
+     */
+    pub fn app_link(&self, pfad: &str) -> String {
+        self.mit_instanz(format!("{}{pfad}", self.public_app_url))
+    }
+
+    /// Wie [`Config::app_link`], für Adressen der API (`PUBLIC_API_URL`).
+    pub fn api_link(&self, pfad: &str) -> String {
+        self.mit_instanz(format!("{}{pfad}", self.public_api_url))
+    }
+
+    /**
+     * Hängt die Instanz an eine fertige Adresse – vor einem `#…`, mit `?`
+     * oder `&`, je nachdem, ob schon eine Abfrage dasteht. Ohne Instanz
+     * (erste Instanz, Schalter aus) kommt die Adresse unverändert zurück.
+     */
+    pub fn mit_instanz(&self, adresse: String) -> String {
+        match &self.instanz_marke {
+            None => adresse,
+            Some(slug) => crate::instanzen::marke_anhaengen(&adresse, slug),
+        }
     }
 }
 

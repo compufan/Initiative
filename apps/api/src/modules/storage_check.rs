@@ -11,7 +11,7 @@ use axum::{Json, Router};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::auth::AdminUser;
+use crate::auth::GlobalAdmin;
 use crate::config::StorageDriver;
 use crate::error::AppResult;
 use crate::state::AppState;
@@ -48,7 +48,7 @@ struct CheckResult {
 
 async fn storage_check(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    _admin: GlobalAdmin,
 ) -> AppResult<Json<CheckResult>> {
     let s3 = state.config.s3.as_ref();
     let origin = state.config.public_app_url.clone();
@@ -574,7 +574,7 @@ fn schritte_falsch(name: &str, bekommen: usize, wieviel: u64) -> Step {
 
 async fn kalt_check(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    _admin: GlobalAdmin,
     Query(frage): Query<KaltFrage>,
 ) -> AppResult<Json<CheckResult>> {
     let origin = state.config.public_app_url.clone();
@@ -643,7 +643,7 @@ struct KonsistenzFrage {
  */
 async fn konsistenz_check(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    _admin: GlobalAdmin,
     Query(frage): Query<KonsistenzFrage>,
 ) -> AppResult<Json<serde_json::Value>> {
     use crate::services::konsistenz::{self, Optionen};

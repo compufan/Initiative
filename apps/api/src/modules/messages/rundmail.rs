@@ -267,11 +267,11 @@ fn werte_fuer(
     person: Option<Uuid>,
 ) -> Value {
     let abmelden = match person {
-        Some(person) => format!(
+        Some(person) => state.config.mit_instanz(format!(
             "{}/api/v1/rundmail/abbestellen?t={}",
             state.config.public_api_url,
             abmelde_token(&state.config.jwt_secret, person, chat)
-        ),
+        )),
         None => format!(
             "{}/api/v1/rundmail/abbestellen?t=…",
             state.config.public_api_url
@@ -325,7 +325,10 @@ async fn vorschau(
     let mut werte = werte_fuer(&state, &gruppe, &ich, &betreff, &text, id, None);
     werte["name"] = json!("Vorname");
     werte["app_url"] = json!(state.config.public_app_url);
-    let link = format!("{}/chats/{id}", state.config.public_app_url);
+    if let Some(slug) = &state.config.instanz_marke {
+        werte["instanz"] = json!(slug);
+    }
+    let link = state.config.app_link(&format!("/chats/{id}"));
     let mail = crate::mail::vorlagen::rendern("rundmail", &werte, Some(&link))
         .ok_or_else(|| AppError::internal("Vorlage „rundmail“ fehlt"))?;
     let mut conn = state.pool.acquire().await?;
@@ -619,10 +622,10 @@ async fn abbestellen_seite(
         return ungueltig();
     };
     let gruppe = crate::mail::vorlagen::maskieren(&gruppenname(&state, chat).await);
-    let ziel = crate::mail::vorlagen::maskieren(&format!(
+    let ziel = crate::mail::vorlagen::maskieren(&state.config.mit_instanz(format!(
         "{}/api/v1/rundmail/abbestellen?t={token}",
         state.config.public_api_url
-    ));
+    )));
     seite(
         "Rundmails abbestellen",
         &format!(

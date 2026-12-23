@@ -46,7 +46,7 @@ use uuid::Uuid;
 
 use crate::auth::jwt::constant_time_eq;
 use crate::auth::password::{hash_password_async, random_bytes, verify_password_async};
-use crate::auth::{AdminUser, AuthUser};
+use crate::auth::{AdminUser, AuthUser, GlobalAdmin};
 use crate::db::UserRow;
 use crate::drossel::{Absender, Regel};
 use crate::error::{AppError, AppResult};
@@ -449,6 +449,15 @@ async fn anmelden(
     ) {
         return Err(zu_schnell());
     }
+    // Die Anfrage liegt in der Heimat des Kontos – mit Instanzen also
+    // vielleicht nicht in der, an die diese Anfrage ging.
+    let router_state = state.clone();
+    let state = crate::instanzen::konten::zustand_mit(
+        &state,
+        "select exists (select 1 from zweiter_faktor_anfragen where id = $1)",
+        input.anfrage,
+    )
+    .await?;
     // Ein Versuch wird gezählt, bevor geprüft wird – auch der richtige.
     let zeile: Option<(Uuid, i32)> = sqlx::query_as(
         "update zweiter_faktor_anfragen set versuche = versuche + 1
@@ -498,15 +507,7 @@ async fn anmelden(
         .bind(user.id)
         .execute(&state.pool)
         .await;
-    let mut sitzung = crate::modules::auth::issue_session(&state, &user, &kopf).await?;
-    sitzung.passwort_hinweis =
-        crate::modules::passwort_code::hinweis_abholen(&state.pool, user.id).await;
-    Ok(crate::modules::auth::ausliefern(
-        &state.config,
-        &kopf,
-        user.id,
-        sitzung,
-    ))
+    crate::modules::auth::anmeldung_abschliessen(&router_state, &state, user, &kopf).await
 }
 
 // ---------------------------------------------------------------------------
@@ -533,6 +534,8 @@ async fn admins_pflicht(pool: &sqlx::PgPool) -> AppResult<bool> {
 }
 
 async fn stand(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<StandDto>> {
+    // Der zweite Faktor gilt für alle Instanzen – er liegt in der Heimat.
+    let state = state.heimat(user.id()).await?;
     let aktiv_seit: Option<DateTime<Utc>> = sqlx::query_scalar(
         "select aktiv_seit from zweiter_faktor where user_id = $1 and aktiv_seit is not null",
     )
@@ -610,6 +613,8 @@ async fn einrichten(
     user: AuthUser,
     Json(input): Json<PasswortInput>,
 ) -> AppResult<Json<EinrichtenDto>> {
+    // Der zweite Faktor gilt für alle Instanzen – er liegt in der Heimat.
+    let state = state.heimat(user.id()).await?;
     let row = passwort_pruefen(&state, user.id(), &input.passwort).await?;
     if ist_aktiv(&state.pool, user.id()).await? {
         return Err(AppError::conflict(
@@ -671,6 +676,8 @@ async fn aktivieren(
     user: AuthUser,
     Json(input): Json<CodeInput>,
 ) -> AppResult<Json<ErsatzcodesDto>> {
+    // Der zweite Faktor gilt für alle Instanzen – er liegt in der Heimat.
+    let state = state.heimat(user.id()).await?;
     if !state
         .drossel
         .erlaubt(&format!("2fa:verwalten:{}", user.id()), REGEL_VERWALTEN)
@@ -758,6 +765,8 @@ async fn ersatzcodes_neu(
     user: AuthUser,
     Json(input): Json<PasswortCodeInput>,
 ) -> AppResult<Json<ErsatzcodesDto>> {
+    // Der zweite Faktor gilt für alle Instanzen – er liegt in der Heimat.
+    let state = state.heimat(user.id()).await?;
     beides_pruefen(&state, user.id(), &input).await?;
     let mut tx = state.pool.begin().await?;
     let ersatzcodes = ersatzcodes_anlegen(&mut tx, user.id()).await?;
@@ -779,6 +788,8 @@ async fn abschalten(
     user: AuthUser,
     Json(input): Json<PasswortCodeInput>,
 ) -> AppResult<StatusCode> {
+    // Der zweite Faktor gilt für alle Instanzen – er liegt in der Heimat.
+    let state = state.heimat(user.id()).await?;
     beides_pruefen(&state, user.id(), &input).await?;
     let mut tx = state.pool.begin().await?;
     if zuruecksetzen(&mut tx, user.id()).await? {
@@ -837,7 +848,7 @@ async fn admin_lesen(
 
 async fn admin_setzen(
     State(state): State<AppState>,
-    admin: AdminUser,
+    admin: GlobalAdmin,
     Json(input): Json<AdminEinstellung>,
 ) -> AppResult<Json<AdminEinstellung>> {
     sqlx::query(

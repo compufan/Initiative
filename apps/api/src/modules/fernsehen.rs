@@ -498,7 +498,7 @@ async fn programm(
                 "hoehe": stueck.hoehe,
                 "dauerMs": stueck.dauer_ms,
                 "vorschau": stueck.vorschau,
-                "url": format!("{basis}/api/v1/media/{}?{}={karte}", stueck.id, fernsehticket::FELD),
+                "url": state.config.mit_instanz(format!("{basis}/api/v1/media/{}?{}={karte}", stueck.id, fernsehticket::FELD)),
             })
         })
         .collect();
@@ -772,11 +772,11 @@ async fn chat_programm(
                         "art": a.kind,
                         "breite": a.width,
                         "hoehe": a.height,
-                        "url": format!(
+                        "url": state.config.mit_instanz(format!(
                             "{basis}/api/v1/media/{}?{}={karte}",
                             a.id,
                             fernsehticket::FELD
-                        ),
+                        )),
                     })
                 })
                 .collect();

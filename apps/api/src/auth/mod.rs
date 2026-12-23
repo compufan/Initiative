@@ -63,6 +63,12 @@ where
         if claims.typ != "access" {
             return Err(AppError::unauthorized("Ungültiges Token"));
         }
+        // Ein Token gilt nur in seiner Instanz. Mit dem eigenen Geheimnis je
+        // Instanz scheitert ein fremdes schon oben an der Unterschrift; das
+        // hier ist die zweite Tür (`crate::instanzen`).
+        if claims.ins.unwrap_or(crate::instanzen::ERSTE) != app_state.instanz.id {
+            return Err(AppError::unauthorized("Ungültiges Token"));
+        }
         let id =
             Uuid::parse_str(&claims.sub).map_err(|_| AppError::unauthorized("Ungültiges Token"))?;
         if claims
@@ -234,7 +240,59 @@ where
 
         match is_admin {
             Some(true) => Ok(AdminUser(id)),
+            // Mit Instanzen verwaltet ein globaler Admin (Admin-Passwort)
+            // jede Instanz, in der er ein Profil hat.
+            Some(false)
+                if app_state.instanzen.an
+                    && crate::instanzen::konten::ist_global_admin(&app_state.pool, id).await =>
+            {
+                Ok(AdminUser(id))
+            }
             _ => Err(AppError::forbidden("Adminrechte erforderlich")),
+        }
+    }
+}
+
+/// Ein Admin für das Sicherheitskritische: Speicher und Sicherung prüfen,
+/// Notfall-Codes, Pflicht zum zweiten Faktor, Instanzen anlegen und
+/// Instanz-Admins ernennen, der volle Server-Befund.
+///
+/// Ohne Instanzen ist das genau [`AdminUser`] – wie bisher kennt jeder Admin
+/// das Admin-Passwort. Mit Instanzen nur, wer es eingegeben hat
+/// (`konten.globale_admins`); ein ernannter Instanz-Admin bekommt hier 403.
+#[derive(Debug, Clone, Copy)]
+pub struct GlobalAdmin(pub Uuid);
+
+impl GlobalAdmin {
+    pub fn id(&self) -> Uuid {
+        self.0
+    }
+}
+
+impl<S> FromRequestParts<S> for GlobalAdmin
+where
+    AppState: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let app_state = AppState::from_ref(state);
+        if !app_state.instanzen.an {
+            let AdminUser(id) =
+                <AdminUser as FromRequestParts<S>>::from_request_parts(parts, state).await?;
+            return Ok(GlobalAdmin(id));
+        }
+        let AuthUser(id) =
+            <AuthUser as FromRequestParts<S>>::from_request_parts(parts, state).await?;
+        if crate::instanzen::konten::ist_global_admin(&app_state.pool, id).await {
+            Ok(GlobalAdmin(id))
+        } else {
+            Err(AppError::mit_code(
+                axum::http::StatusCode::FORBIDDEN,
+                "nur_global",
+                "Das dürfen nur Admins mit dem Admin-Passwort.",
+            ))
         }
     }
 }

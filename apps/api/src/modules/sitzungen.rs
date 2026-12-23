@@ -45,6 +45,8 @@ async fn liste(
     State(state): State<AppState>,
     ich: AktuelleSitzung,
 ) -> AppResult<Json<ListResult<SitzungDto>>> {
+    // Die Geräteliste gilt für alle Instanzen – sie liegt in der Heimat.
+    let state = state.heimat(ich.user).await?;
     let mut liste = sqlx::query_as::<_, SitzungDto>(
         "select coalesce(sitzung_id, id) as id,
                 max(user_agent) as user_agent,
@@ -100,6 +102,8 @@ async fn beenden(
     ich: AktuelleSitzung,
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
+    // Die Geräteliste gilt für alle Instanzen – sie liegt in der Heimat.
+    let state = state.heimat(ich.user).await?;
     // Nur eigene: Die Abfrage in `widerrufen` hängt am Konto, eine fremde
     // Kennung trifft nichts. Damit die Antwort das nicht verschleiert, erst
     // nachsehen.
@@ -124,6 +128,8 @@ async fn andere_beenden(
     State(state): State<AppState>,
     ich: AktuelleSitzung,
 ) -> AppResult<Json<serde_json::Value>> {
+    // Die Geräteliste gilt für alle Instanzen – sie liegt in der Heimat.
+    let state = state.heimat(ich.user).await?;
     let Some(aktuell) = ich.sitzung else {
         // Ein Token von vor der Geräteliste kennt seine Sitzung nicht – und
         // ohne sie würde „alle anderen“ auch dieses Gerät abmelden.

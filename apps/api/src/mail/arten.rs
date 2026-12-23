@@ -100,6 +100,28 @@ pub async fn admins(conn: &mut sqlx::PgConnection) -> AppResult<Vec<Empfaenger>>
         .collect())
 }
 
+/**
+ * Wer Betriebsmeldungen bekommt (Platte, Sicherung, Storage Box): die Admins,
+ * die das Admin-Passwort kennen. Gibt es weitere Instanzen, sind Admins der
+ * ersten, die nur für sie ernannt wurden, nicht dabei – der Server geht sie
+ * nichts an. Ohne weitere Instanzen ist das dieselbe Liste wie [`admins`].
+ */
+pub async fn betriebs_admins(conn: &mut sqlx::PgConnection) -> AppResult<Vec<Empfaenger>> {
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "select u.id from users u
+          where u.is_admin
+            and (not exists (select 1 from konten.instanzen where id <> 1)
+                 or exists (select 1 from konten.globale_admins g where g.konto_id = u.id))",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(empfaenger(conn, &ids)
+        .await?
+        .into_iter()
+        .filter(|e| e.schalter("verwaltung"))
+        .collect())
+}
+
 const WOCHENTAGE: [&str; 7] = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
 /// „Mo, 24.08.2026, 10:00 Uhr“ in der Zeitzone des Empfängers. In der
@@ -242,7 +264,7 @@ pub async fn betrieb_melden(
         return Ok(0);
     }
     let mut anzahl = 0;
-    for admin in admins(&mut tx).await? {
+    for admin in betriebs_admins(&mut tx).await? {
         if an(&mut tx, einstellungen, &admin, vorlage, werte.clone(), None).await? {
             anzahl += 1;
         }
