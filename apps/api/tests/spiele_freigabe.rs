@@ -204,10 +204,12 @@ async fn spiele_sind_je_instanz_ausdruecklich_freizugeben() {
     let (_, katalog) = p.rufen("GET", "/api/v1/games", &bob, None).await;
     assert_eq!(schluessel(&katalog), vec!["tic-tac-toe", "pressen"]);
     assert_eq!(
-        p.zahl(
+        p.zahl(&format!(
             "select count(*) from konten.instanzen_protokoll
-              where aktion = 'spiele_freigabe' and angaben -> 'eingeschaltet' ? 'pressen'"
-        )
+                  where aktion = 'spiele_freigabe' and von = '{}'
+                    and angaben -> 'eingeschaltet' ? 'pressen'",
+            alice.id
+        ))
         .await,
         1
     );
