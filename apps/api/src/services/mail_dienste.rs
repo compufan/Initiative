@@ -433,6 +433,10 @@ async fn platte_pruefen(state: &AppState) -> AppResult<usize> {
 pub async fn exporte_erzeugen(state: &AppState) -> usize {
     let mut fertig = 0;
     loop {
+        // Welcher Export gerade dran ist – scheitert er, wird nur er als
+        // fehlgeschlagen markiert, statt alle späteren dauerhaft zu blockieren
+        // (der älteste offene käme sonst bei jedem Durchgang wieder zuerst).
+        let mut beansprucht: Option<Uuid> = None;
         let ergebnis: AppResult<bool> = async {
             let mut tx = state.pool.begin().await?;
             let Some((id, user)): Option<(Uuid, Uuid)> = sqlx::query_as(
@@ -444,6 +448,7 @@ pub async fn exporte_erzeugen(state: &AppState) -> usize {
             else {
                 return Ok(false);
             };
+            beansprucht = Some(id);
             let Some(ziel) = empfaenger(&mut tx, &[user]).await?.pop() else {
                 sqlx::query("update datenexporte set status = 'fehlgeschlagen' where id = $1")
                     .bind(id)
@@ -497,7 +502,17 @@ pub async fn exporte_erzeugen(state: &AppState) -> usize {
             Ok(false) => break,
             Err(fehler) => {
                 tracing::warn!(%fehler, "Datenexport nicht erzeugt");
-                break;
+                let Some(id) = beansprucht else { break };
+                let markiert = sqlx::query(
+                    "update datenexporte set status = 'fehlgeschlagen'
+                      where id = $1 and status = 'offen'",
+                )
+                .bind(id)
+                .execute(&state.pool)
+                .await;
+                if markiert.is_err() {
+                    break;
+                }
             }
         }
     }

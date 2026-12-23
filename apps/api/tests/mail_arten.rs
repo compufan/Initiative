@@ -900,7 +900,23 @@ async fn datenexport_per_link_und_loeschbestaetigung() {
         )
         .await;
     assert_eq!(status, StatusCode::ACCEPTED);
-    initiative_api::services::mail_dienste::exporte_erzeugen(&p.state).await;
+    // Ein paralleler Test kann den Export gerade selbst beansprucht haben
+    // (gleiche Datenbank): warten, bis er für Anna fertig ist.
+    let anna_uuid: Uuid = anna.id.parse().unwrap();
+    for _ in 0..100 {
+        initiative_api::services::mail_dienste::exporte_erzeugen(&p.state).await;
+        let offen: i64 = sqlx::query_scalar(
+            "select count(*) from datenexporte where user_id = $1 and status = 'offen'",
+        )
+        .bind(anna_uuid)
+        .fetch_one(&p.state.pool)
+        .await
+        .unwrap();
+        if offen == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
     let mail = p
         .mails_von(&anna.email, "datenexport")
         .await
