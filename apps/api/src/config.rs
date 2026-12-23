@@ -137,6 +137,50 @@ pub struct VapidConfig {
     pub subject: String,
 }
 
+/// Gruppenanrufe über einen LiveKit-Medienserver (siehe `services::gruppenanrufe`).
+#[derive(Debug, Clone)]
+pub struct LivekitConfig {
+    /// Wohin sich die Geräte verbinden (`wss://domain/livekit`).
+    pub url: String,
+    /// Wohin die API selbst spricht (Stummschalten, Entfernen). Vorgabe:
+    /// dieselbe Adresse über Caddy (`https://domain/livekit`).
+    pub api_url: String,
+    pub api_key: String,
+    pub api_secret: String,
+}
+
+impl LivekitConfig {
+    /// Nur vollständig: Ohne Adresse, Schlüssel UND Geheimnis gibt es keine
+    /// Gruppenanrufe – die App zeigt dann einen Hinweis statt eines Knopfs,
+    /// der ins Leere führt.
+    pub fn aus(
+        url: Option<String>,
+        api_url: Option<String>,
+        api_key: Option<String>,
+        api_secret: Option<String>,
+    ) -> Option<Self> {
+        let leer = |wert: Option<String>| {
+            wert.map(|w| w.trim().to_string())
+                .filter(|w| !w.is_empty() && !ist_platzhalter(w))
+        };
+        let url = leer(url)?.trim_end_matches('/').to_string();
+        let api_key = leer(api_key)?;
+        let api_secret = leer(api_secret)?;
+        let api_url = leer(api_url)
+            .map(|w| w.trim_end_matches('/').to_string())
+            .unwrap_or_else(|| {
+                url.replacen("wss://", "https://", 1)
+                    .replacen("ws://", "http://", 1)
+            });
+        Some(Self {
+            url,
+            api_url,
+            api_key,
+            api_secret,
+        })
+    }
+}
+
 /// Betreiberangaben für die Datenschutzerklärung.
 #[derive(Debug, Clone)]
 pub struct Operator {
@@ -260,6 +304,13 @@ pub struct Config {
     pub stun_urls: Vec<String>,
     pub turn_urls: Vec<String>,
     pub turn_secret: Option<String>,
+    /**
+     * Gruppenanrufe (LiveKit): `LIVEKIT_URL` (öffentlich, `wss://…/livekit`),
+     * `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, optional `LIVEKIT_API_URL`
+     * (intern, Vorgabe aus `LIVEKIT_URL`). Fehlt etwas: keine Gruppenanrufe,
+     * 1:1-Anrufe bleiben unberührt. Siehe docs/DEPLOYMENT.md.
+     */
+    pub livekit: Option<LivekitConfig>,
     /**
      * Der Name, an den Passkeys gebunden werden – die „Relying Party ID“.
      *
@@ -756,6 +807,12 @@ impl Config {
             stun_urls: list("STUN_URLS"),
             turn_urls: list("TURN_URLS"),
             turn_secret: var("TURN_SECRET").filter(|geheim| !geheim.trim().is_empty()),
+            livekit: LivekitConfig::aus(
+                var("LIVEKIT_URL"),
+                var("LIVEKIT_API_URL"),
+                var("LIVEKIT_API_KEY"),
+                var("LIVEKIT_API_SECRET"),
+            ),
             webauthn_rp_id: var("WEBAUTHN_RP_ID"),
 
             // Ein unbekannter Wert ist ein harter Startfehler, kein stiller

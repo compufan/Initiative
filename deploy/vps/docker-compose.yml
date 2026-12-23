@@ -176,6 +176,10 @@ services:
       - caddy-data:/data
       - caddy-config:/config
       - caddy-logs:/var/log/caddy
+    # Für `/livekit` (Gruppenanrufe): LiveKit läuft im Netz des Rechners
+    # (network_mode host), Caddy erreicht ihn über diesen Namen.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - web
       - api
@@ -287,6 +291,69 @@ services:
           --denied-peer-ip=::1 \
           --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff \
           --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+
+  # Gruppenanrufe (optional) – LiveKit-Medienserver (SFU), Apache-2.0.
+  #
+  # Ab drei Personen schickt jedes Gerät sein Bild einmal hierher, und LiveKit
+  # verteilt es – je Empfänger in der Stufe, die dessen Netz trägt
+  # (Simulcast). Ohne diesen Dienst gibt es keine Gruppenanrufe; die App zeigt
+  # dann einen Hinweis, 1:1-Anrufe gehen weiter wie bisher.
+  #
+  # Eingeschaltet allein über die .env: `gruppenanrufe` zu COMPOSE_PROFILES,
+  # dazu LIVEKIT_API_KEY, LIVEKIT_API_SECRET und LIVEKIT_URL
+  # (`wss://<DOMAIN>/livekit`). Siehe docs/DEPLOYMENT.md, „Gruppenanrufe“.
+  #
+  # network_mode host wie bei coturn: Medien über UDP brauchen keine
+  # Docker-Portweiterleitung (und die DOCKER-USER-Regeln aus haerten.sh
+  # greifen hier nicht) – die Ports öffnet ufw:
+  #   7881/tcp  Medien über TCP (Rückfall, wenn UDP gesperrt ist)
+  #   7882/udp  Medien (alle Teilnehmer über EINEN Port)
+  #   7880/tcp  Signalisierung – NUR aus den Docker-Netzen (Caddy reicht
+  #             `/livekit` weiter), nie aus dem Internet.
+  #
+  # Im Leerlauf (kein Anruf) braucht der Dienst rund 30–50 MB und keine
+  # Rechenzeit. Medien sind DTLS-SRTP-verschlüsselt; in Ende-zu-Ende-
+  # verschlüsselten Chats verschlüsseln die Geräte zusätzlich selbst, dann
+  # sieht LiveKit nur Rauschen.
+  livekit:
+    # Feste Version: Ein neues LiveKit kann Vorgaben ändern.
+    image: livekit/livekit-server:v1.9.11
+    profiles: ["gruppenanrufe"]
+    restart: unless-stopped
+    <<: [*logs, *haerten]
+    network_mode: host
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    environment:
+      # „Schlüssel: Geheimnis“ – dieselben Werte liest die API aus der .env
+      # und unterschreibt damit die Zugangsschlüssel. Fehlen sie, startet
+      # LiveKit nicht (statt offen zu laufen).
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-}: ${LIVEKIT_API_SECRET:-}"
+      # Die öffentliche Adresse, die LiveKit den Geräten nennt. Leer: selbst
+      # ermitteln (auf einem netcup-VPS liegt sie direkt an eth0).
+      NODE_IP: ${LIVEKIT_EXTERNE_IP:-${TURN_EXTERNE_IP:-}}
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: false
+          # Reicht die Bandbreite eines Empfängers nicht einmal für die
+          # kleinste Stufe, pausiert LiveKit sein Video – der Ton bleibt.
+          congestion_control:
+            enabled: true
+            allow_pause: true
+        room:
+          empty_timeout: 60
+          departure_timeout: 20
+          max_participants: ${LIVEKIT_MAX_TEILNEHMER:-25}
+        logging:
+          level: info
+    mem_limit: ${LIVEKIT_MEM_LIMIT:-1g}
+    cpus: ${LIVEKIT_CPUS:-2}
 
 volumes:
   postgres-data:

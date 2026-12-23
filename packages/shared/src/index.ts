@@ -25,6 +25,7 @@ export * from './schemas/pressen-statistik.js';
 export * from './schemas/push.js';
 export * from './schemas/anhaenge.js';
 export * from './schemas/anruf.js';
+export * from './schemas/gruppenanruf.js';
 export * from './schemas/aufgabe.js';
 
 export * from './realtime/events.js';

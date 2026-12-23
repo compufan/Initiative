@@ -2,6 +2,7 @@ import type { ConversationDto } from '@initiative/shared';
 import type { MessageRendererProps } from '../types.js';
 import { useMyId } from '../../state/session.js';
 import { memberName } from './helpers.js';
+import { GruppenanrufKarte } from '../gruppenanruf/GruppenanrufKarte.js';
 
 export function nameOf(
   conversation: ConversationDto | null,
@@ -98,6 +99,9 @@ export function describe(
         return text.includes('Video') ? 'Videoanruf nicht angenommen' : 'Anruf nicht angenommen';
       }
       return text ?? 'Anruf';
+    // Gruppenanruf: Der Server schreibt Dauer und Teilnehmer in den Text.
+    case 'gruppenanruf':
+      return text ?? 'Gruppenanruf';
     default:
       return '';
   }
@@ -123,6 +127,9 @@ export function systemText(
 export function SystemBubble({ message, conversation }: MessageRendererProps) {
   const myId = useMyId();
   const system = message.metadata.system;
+  if (system?.kind === 'gruppenanruf') {
+    return <GruppenanrufKarte message={message} conversation={conversation} isMine={false} />;
+  }
   const actor = nameOf(conversation, system?.actorId ?? message.senderId, myId);
   const targets = (system?.targetIds ?? []).map((id) => nameOf(conversation, id, myId));
   const text =

@@ -13,6 +13,7 @@ import games from './games/module.js';
 import profile from './profile/module.js';
 import player from './player/module.js';
 import anruf from './anruf/module.js';
+import gruppenanruf from './gruppenanruf/module.js';
 import dokumente from './dokumente/module.js';
 import sitzung from './sitzung/module.js';
 import aufgaben from './aufgaben/module.js';
@@ -46,6 +47,7 @@ export const appModules: AppModuleDefinition[] = [
   profile,
   player,
   anruf,
+  gruppenanruf,
   dokumente,
   sitzung,
   aufgaben,

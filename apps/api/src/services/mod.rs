@@ -18,6 +18,7 @@ pub mod expanders;
 pub mod expenses;
 pub mod fahrten;
 pub mod games;
+pub mod gruppenanrufe;
 pub mod kasse;
 pub mod konsistenz;
 pub mod lesen;

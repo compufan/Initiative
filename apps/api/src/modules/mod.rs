@@ -28,6 +28,7 @@ pub mod fehlermeldungen;
 pub mod fernsehen;
 pub mod games;
 pub mod gifs;
+pub mod gruppenanrufe;
 pub mod kasse;
 pub mod media;
 pub mod meetings;
@@ -84,6 +85,7 @@ pub fn router() -> Router<AppState> {
         .merge(stickers::router())
         .merge(anhaenge::router())
         .merge(anrufe::router())
+        .merge(gruppenanrufe::router())
         .merge(collections::router())
         .merge(dokumente::router())
         .merge(fernsehen::router())

@@ -247,6 +247,17 @@ WLAN). Für Anrufe über das Internet – vor allem aus dem Mobilfunknetz, das f
 immer hinter einem NAT liegt – gehört ein TURN-Server dazu, siehe
 [Anrufe: coturn](#anrufe-coturn-turn-server).
 
+### Gruppenanrufe (LiveKit)
+
+| Variable             | Standard              | Bedeutung |
+| -------------------- | --------------------- | --------- |
+| `LIVEKIT_URL`        | leer                  | Wohin sich die Geräte verbinden, z. B. `wss://example.org/livekit` (Caddy reicht `/livekit` an LiveKit weiter). Leer: keine Gruppenanrufe, die App zeigt einen Hinweis; 1:1-Anrufe bleiben unberührt. |
+| `LIVEKIT_API_KEY`    | leer                  | Schlüsselname, z. B. `APIinitiative`. Dieselben zwei Werte liest der Dienst `livekit` aus der `.env`. |
+| `LIVEKIT_API_SECRET` | leer                  | Das Geheimnis (mindestens 32 Zeichen, `openssl rand -hex 32`). Die API unterschreibt damit kurzlebige Zugangsschlüssel (5 Minuten, nur für Mitglieder des Chats); es verlässt den Server nie. |
+| `LIVEKIT_API_URL`    | aus `LIVEKIT_URL`     | Für Stummschalten/Entfernen durch Admins; Vorgabe `https://example.org/livekit`. |
+| `LIVEKIT_EXTERNE_IP` | `TURN_EXTERNE_IP`     | Die öffentliche IPv4, die LiveKit den Geräten nennt. Leer: selbst ermitteln. |
+| `LIVEKIT_MAX_TEILNEHMER` | `25`              | Höchstzahl je Anruf. |
+
 ### Übersetzen
 
 | Variable          | Standard | Bedeutung |
@@ -1350,9 +1361,8 @@ diesen Werten zeigt die „Trickle ICE“-Seite von WebRTC (samples) einen
 
 **Grenzen, ehrlich:**
 
-- **Nur 1:1.** Gruppenanrufe bräuchten einen Medienserver (SFU, etwa
-  LiveKit oder Janus), der Ströme verteilt; Vollvermaschung trägt ab drei
-  Personen kein Telefon. Das ist ein eigener Dienst und nicht eingebaut.
+- **Nur 1:1.** Gruppenanrufe laufen über einen Medienserver, siehe
+  [Gruppenanrufe: LiveKit](#gruppenanrufe-livekit-medienserver).
 - **iPhone (iOS):** Kein CallKit – eine Web-App kann sich nicht als Telefon
   anmelden. Bei geschlossener App kommt nur die **Mitteilung** „Anruf von …“
   (Web Push, installierte App ab iOS 16.4); erst ein Tipp darauf öffnet die
@@ -1363,6 +1373,67 @@ diesen Werten zeigt die „Trickle ICE“-Seite von WebRTC (samples) einen
   dauerhaftes Klingeln wie beim Telefon gibt es auch hier nicht.
 - Wechselt das Gerät mitten im Gespräch das Netz (WLAN → Mobilfunk), bricht
   die Verbindung meist ab und muss neu aufgebaut werden.
+
+
+## Gruppenanrufe: LiveKit (Medienserver)
+
+Ab drei Personen kann nicht mehr jedes Gerät jedem anderen sein Bild
+schicken. Dafür steht **LiveKit** (Apache-2.0) als Dienst `livekit` im Profil
+`gruppenanrufe` in `deploy/vps/docker-compose.yml`: Jedes Gerät schickt sein
+Bild einmal dorthin, LiveKit verteilt es – je Empfänger in der Stufe, die
+dessen Netz trägt (Simulcast/SVC, `adaptiveStream`, `dynacast`). Läuft auf
+demselben Server, eingeschaltet **nur über die `.env`**. Ohne LiveKit zeigt
+die App „noch nicht eingerichtet“; 1:1-Anrufe sind unabhängig davon.
+
+**Ports** (`network_mode: host` wie coturn, also direkt am Server – die
+DOCKER-USER-Regeln aus `haerten.sh` greifen hier nicht, es zählt ufw):
+
+| Port | Protokoll | Wofür |
+| ---- | --------- | ----- |
+| 7882 | UDP       | Medien, alle Teilnehmer über einen Port |
+| 7881 | TCP       | Medien über TCP, wenn UDP gesperrt ist |
+| 7880 | TCP       | Signalisierung – **nur** aus den Docker-Netzen (Caddy, `/livekit`), nie aus dem Internet |
+
+Wo selbst TCP 7881 gesperrt ist, nehmen die Geräte den eigenen TURN-Server
+(coturn, Profil `anrufe`) – die API gibt dieselben Zugangsdaten wie für
+1:1-Anrufe mit. netcup hat von sich aus keine zusätzliche Firewall vor dem
+Server; wer dort eine eingerichtet hat, gibt dieselben Ports frei.
+
+**Einschalten** – im Terminal auf dem Server:
+
+```bash
+cd /opt/initiative
+setze() { grep -q "^$1=" .env && sed -i "s|^$1=.*|$1=$2|" .env || echo "$1=$2" >> .env; }
+setze LIVEKIT_API_KEY APIinitiative
+setze LIVEKIT_API_SECRET "$(openssl rand -hex 32)"
+setze LIVEKIT_URL "wss://$(grep '^DOMAIN=' .env | cut -d= -f2)/livekit"
+# Profil anhängen, nicht überschreiben (z. B. uebersetzen,anrufe → uebersetzen,anrufe,gruppenanrufe)
+P=$(grep '^COMPOSE_PROFILES=' .env | cut -d= -f2); case ",$P," in *,gruppenanrufe,*) ;; *) setze COMPOSE_PROFILES "${P:+$P,}gruppenanrufe" ;; esac
+sudo ufw allow 7881/tcp
+sudo ufw allow 7882/udp
+sudo ufw allow from 172.16.0.0/12 to any port 7880 proto tcp
+# docker-compose.yml und Caddyfile aus deploy/vps übernehmen (Dienst `livekit`, Weg `/livekit`)
+cp docker-compose.yml docker-compose.yml.vorher && cp Caddyfile Caddyfile.vorher
+curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/compufan/Initiative/main/deploy/vps/docker-compose.yml
+curl -fsSL -o Caddyfile https://raw.githubusercontent.com/compufan/Initiative/main/deploy/vps/Caddyfile
+docker compose pull livekit proxy
+docker compose up -d
+docker compose logs --tail 20 livekit     # „starting LiveKit server … nodeIP: <öffentliche IP>“
+```
+
+**Prüfen:** `curl -s https://<DOMAIN>/livekit/` antwortet `OK`; in einer
+Gruppe zeigt der Kopf 📞/🎥, ein Tipp startet den Anruf.
+
+**Last** (Richtwerte nach LiveKits Angaben, nicht hier gemessen; 4 vCPU/8 GB): im Leerlauf
+30–50 MB, keine Rechenzeit. Zehn Teilnehmer mit Video: rund 0,5–1 vCPU
+(LiveKit leitet nur weiter, es kodiert nichts um), 200–400 MB, etwa 15–25
+Mbit/s ab Server. `mem_limit`/`cpus` (`LIVEKIT_MEM_LIMIT`, `LIVEKIT_CPUS`)
+begrenzen den Dienst.
+
+**Ende-zu-Ende:** In einem verschlüsselten Chat verschlüsseln die Geräte Bild
+und Ton zusätzlich selbst (Insertable Streams, Schlüssel aus dem
+Epochenschlüssel des Chats) – LiveKit sieht nur Rauschen. Ein Browser ohne
+diese Fähigkeit bekommt einen Hinweis statt eines unverschlüsselten Anrufs.
 
 ## Übersetzen: Gerät und eigener Server
 

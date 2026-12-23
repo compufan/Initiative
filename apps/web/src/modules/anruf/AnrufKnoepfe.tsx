@@ -2,13 +2,14 @@ import type { ConversationDto } from '@initiative/shared';
 import { counterpartOf } from '../messenger/helpers.js';
 import { anrufen, useAnruf } from './anruf.js';
 import { istBelegt } from './klingelZustand.js';
+import { GruppenanrufKnopf } from '../gruppenanruf/GruppenanrufKnopf.js';
 
 /**
  * „Anrufen“ und „Videoanruf“ im Kopf eines Direktchats.
  *
- * Nur im Direktchat: Gruppenanrufe bräuchten einen Medienserver (SFU) und
- * gibt es nicht (siehe `docs/FEATURES.md`). Ohne WebRTC im Browser fehlen die
- * Knöpfe ganz, statt auf einen Fehler zu führen.
+ * Nur im Direktchat; in Gruppen stehen hier die Knöpfe des Gruppenanrufs
+ * (über einen Medienserver, `modules/gruppenanruf`). Ohne WebRTC im Browser
+ * fehlen die Knöpfe ganz, statt auf einen Fehler zu führen.
  */
 export function AnrufKnoepfe({
   conversation,
@@ -18,7 +19,7 @@ export function AnrufKnoepfe({
   myId: string;
 }) {
   const belegt = useAnruf((zustand) => istBelegt(zustand));
-  if (conversation.type !== 'direct') return null;
+  if (conversation.type !== 'direct') return <GruppenanrufKnopf conversation={conversation} />;
   if (typeof RTCPeerConnection === 'undefined' || !navigator.mediaDevices?.getUserMedia)
     return null;
   const gegenueber = counterpartOf(conversation, myId);

@@ -37,6 +37,14 @@
 	handle /ws* {
 		reverse_proxy api:8080
 	}
+	# Gruppenanrufe: LiveKit (Signalisierung per WebSocket und Server-API),
+	# nur mit dem Profil `gruppenanrufe` (docker-compose.yml). Ohne LiveKit
+	# antwortet hier 502 – die App fragt vorher die API und zeigt dann einen
+	# Hinweis. Der Zugangsschlüssel steht in `?access_token=`; das Protokoll
+	# schwärzt alles nach `?` (siehe unten).
+	handle_path /livekit/* {
+		reverse_proxy host.docker.internal:7880
+	}
 	handle {
 		reverse_proxy web:8080
 	}

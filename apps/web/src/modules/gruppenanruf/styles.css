@@ -1,0 +1,355 @@
+/* Gruppenanrufe – baut auf `.anruf` (1:1-Anruf) auf: gleiche Knöpfe, gleiche Farben. */
+.ganruf {
+  justify-content: flex-start;
+  gap: var(--space-2);
+  padding: calc(var(--safe-top) + var(--space-2)) var(--space-2)
+    calc(env(safe-area-inset-bottom, 0px) + var(--space-3));
+}
+
+.ganruf-kopf {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.ganruf-kopf .icon-btn {
+  color: #fff;
+}
+
+.ganruf-kopf-text {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+.ganruf-titel {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ganruf-status {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+.ganruf-hinweis {
+  max-width: 40rem;
+  text-align: center;
+}
+
+.ganruf-raster {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.ganruf-sprecher {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ganruf-buehne {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.ganruf-buehne > .ganruf-kachel {
+  flex: 1;
+}
+
+.ganruf-streifen {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  flex: none;
+  height: 96px;
+}
+
+.ganruf-streifen > .ganruf-kachel {
+  flex: none;
+  width: 140px;
+}
+
+.ganruf-kachel {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border-radius: var(--radius-md, 12px);
+  overflow: hidden;
+  background: #1f1f23;
+  outline: 3px solid transparent;
+  outline-offset: -3px;
+  transition: outline-color 0.15s ease;
+}
+
+/* Wer spricht, bekommt einen Rahmen – gut zu sehen, ohne zu blinken. */
+.ganruf-spricht {
+  outline-color: #22c55e;
+}
+
+.ganruf-flaeche {
+  all: unset;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ganruf-flaeche:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.ganruf-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+/* Ein geteilter Bildschirm ganz (eingepasst), nie beschnitten. */
+.ganruf-video.ganruf-ganz {
+  object-fit: contain;
+}
+
+.ganruf-schild {
+  position: absolute;
+  left: var(--space-1);
+  bottom: var(--space-1);
+  max-width: calc(100% - 2 * var(--space-1));
+  padding: 1px var(--space-2);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 0.78rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.ganruf-gute-mittel {
+  color: #eab308;
+}
+.ganruf-gute-schlecht,
+.ganruf-gute-weg {
+  color: #ef4444;
+}
+
+.ganruf-mehr {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  cursor: pointer;
+}
+
+.ganruf-menue {
+  position: absolute;
+  z-index: 5;
+  top: 40px;
+  right: var(--space-1);
+  display: flex;
+  flex-direction: column;
+  min-width: 12rem;
+  padding: var(--space-1);
+  border-radius: var(--radius-md, 12px);
+  background: var(--surface, #fff);
+  color: var(--text, #111);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+
+.ganruf-menue button {
+  all: unset;
+  padding: var(--space-2) var(--space-3);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.ganruf-menue button:hover,
+.ganruf-menue button:focus-visible {
+  background: var(--surface-2, #eee);
+}
+
+.ganruf-gefahr {
+  color: #dc2626;
+}
+
+.ganruf-mehr-halter {
+  position: relative;
+}
+
+.ganruf-menue-oben {
+  top: auto;
+  bottom: 72px;
+  right: 50%;
+  transform: translateX(50%);
+}
+
+.ganruf-knoepfe {
+  flex: none;
+}
+
+/* Verkleinert: eine Leiste über der Navigation, der Anruf läuft weiter. */
+.ganruf-leiste {
+  position: fixed;
+  z-index: 190;
+  left: var(--space-2);
+  right: var(--space-2);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 72px);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: 999px;
+  background: #16a34a;
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.ganruf-leiste .icon-btn {
+  color: #fff;
+}
+
+.ganruf-leiste-zurueck {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.ganruf-an {
+  background: rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+}
+
+.ganruf-rot {
+  background: #dc2626;
+  border-radius: 999px;
+}
+
+/* „Gruppenanruf läuft – beitreten“ oben über der App. */
+.ganruf-banner {
+  position: fixed;
+  z-index: 190;
+  top: calc(var(--safe-top) + var(--space-2));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(36rem, calc(100% - 2 * var(--space-2)));
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md, 12px);
+  background: var(--surface, #fff);
+  color: var(--text, #111);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+
+.ganruf-banner-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.ganruf-banner-knopf {
+  flex: none;
+}
+
+/* Im Kopf des Chats: Ein laufender Anruf ist grün und sagt es. */
+.ganruf-kopfknopf-laeuft {
+  width: auto;
+  padding: 0 var(--space-2);
+  gap: 4px;
+  border-radius: 999px;
+  background: #16a34a;
+  color: #fff;
+}
+
+.ganruf-kopfknopf-text {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* Die Karte im Chat. */
+.ganruf-karte-halter {
+  justify-content: center;
+}
+
+.ganruf-karte {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 14rem;
+  max-width: 22rem;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md, 12px);
+  background: var(--surface, #fff);
+  color: var(--text, #111);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  text-align: left;
+}
+
+.ganruf-karte-laeuft {
+  border-color: #16a34a;
+}
+
+.ganruf-karte-kopf {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.ganruf-karte-zeile {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.ganruf-karte-personen {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.82rem;
+}
+
+.ganruf-karte-gesichter {
+  display: inline-flex;
+}
+
+.ganruf-karte-gesichter > * + * {
+  margin-left: -6px;
+}
+
+.ganruf-karte-knopf {
+  align-self: flex-start;
+  margin-top: var(--space-1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ganruf-kachel {
+    transition: none;
+  }
+}

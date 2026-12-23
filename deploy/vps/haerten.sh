@@ -113,6 +113,15 @@ ufw default allow outgoing >/dev/null
 ufw allow OpenSSH >/dev/null
 ufw allow 80/tcp >/dev/null
 ufw allow 443/tcp >/dev/null
+# Gruppenanrufe (LiveKit, Profil `gruppenanrufe`, network_mode host): Medien
+# über 7882/udp und 7881/tcp, die Signalisierung 7880 nur aus den
+# Docker-Netzen (Caddy). Nur wenn eingeschaltet – sonst bleibt alles zu.
+if grep -qE '^COMPOSE_PROFILES=.*gruppenanrufe' /opt/initiative/.env 2>/dev/null; then
+	ufw allow 7881/tcp >/dev/null
+	ufw allow 7882/udp >/dev/null
+	ufw allow from 172.16.0.0/12 to any port 7880 proto tcp >/dev/null
+	echo "Firewall: Gruppenanrufe (7881/tcp, 7882/udp) offen."
+fi
 ufw --force enable >/dev/null
 echo "Firewall: nur 22, 80 und 443 offen."
 

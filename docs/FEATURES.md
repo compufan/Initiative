@@ -784,8 +784,21 @@ Bis zu 10 Anhänge pro Nachricht.
   Für Anrufe übers Internet braucht der Betreiber einen TURN-Server: coturn
   liegt als Profil `anrufe` im Compose-Stapel und wird allein über die `.env`
   eingeschaltet ([DEPLOYMENT.md](DEPLOYMENT.md#anrufe-coturn-turn-server)).
-- **Grenzen, ehrlich:** nur zu zweit (Gruppenanrufe bräuchten einen
-  Medienserver); auf dem **iPhone** kein Klingeln wie beim Telefon (kein
+- **Gruppenanrufe:** Im Kopf einer **Gruppe** 📞 **Gruppenanruf** und 🎥
+  **Gruppen-Videoanruf**. Läuft schon einer, steht dort grün **Beitreten**;
+  die anderen bekommen „Gruppenanruf läuft – beitreten“ als Banner und als
+  Mitteilung. Raster- oder Sprecheransicht (wer spricht, groß und grün
+  umrandet; antippen heftet an), Stumm, Kamera, Kamera wechseln, Bildschirm
+  teilen (am Rechner), Verbindungsanzeige je Person, verkleinern zur Leiste.
+  Admins können jemanden stummschalten oder entfernen und den Anruf für alle
+  beenden. Im Chat steht eine Karte mit Dauer und Teilnehmern. Bei
+  schlechtem Netz sinkt die Auflösung, nicht die Bildrate; bricht das Netz
+  kurz ab, verbindet der Anruf von selbst neu. In verschlüsselten Chats sind
+  auch Bild und Ton Ende-zu-Ende verschlüsselt (🔒). Braucht den
+  Medienserver LiveKit auf dem Server
+  ([DEPLOYMENT.md](DEPLOYMENT.md#gruppenanrufe-livekit-medienserver)); ohne
+  ihn sagt die App, dass ein Admin ihn erst einrichten muss.
+- **Grenzen, ehrlich:** auf dem **iPhone** kein Klingeln wie beim Telefon (kein
   CallKit) – bei geschlossener App nur die Mitteilung, erst ein Tipp öffnet
   den Anruf; kein Umschalten zwischen Hörmuschel und Lautsprecher in Safari.
   Ein Klingelton braucht eine Berührung der Seite; frisch aus der Mitteilung
@@ -1988,7 +2001,7 @@ Am Rechner genügt es, mit der Maus darauf zu zeigen.
 
 Ehrlichkeitshalber:
 
-- **Anrufe nur zu zweit** – keine Gruppenanrufe (siehe [Anrufe](#anrufe)).
+- **Gruppenanrufe nur mit Medienserver** – ohne LiveKit auf dem Server nur zu zweit (siehe [Anrufe](#anrufe)).
 - Keine **Ende-zu-Ende-Verschlüsselung** – der Server kann Inhalte lesen.
   Transport und Speicherung sind gesichert, aber das ist etwas anderes.
 - Keine **Statusmeldungen/Stories**.

@@ -8,6 +8,7 @@ import type { AufgabeDto } from '../schemas/aufgabe.js';
 import type { UserDto } from '../schemas/user.js';
 import type { EntwurfDto, TippArt } from '../schemas/message.js';
 import type { AnrufClientEreignis, AnrufServerEreignis } from '../schemas/anruf.js';
+import type { GruppenanrufServerEreignis } from '../schemas/gruppenanruf.js';
 
 /**
  * Realtime protocol.
@@ -172,7 +173,9 @@ export type ServerEvent =
     }
   | { type: 'error'; payload: { code: string; message: string } }
   /** 1:1-Anrufe (`schemas/anruf.ts`). */
-  | AnrufServerEreignis;
+  | AnrufServerEreignis
+  /** Gruppenanrufe (`schemas/gruppenanruf.ts`). */
+  | GruppenanrufServerEreignis;
 
 export type ServerEventType = ServerEvent['type'];
 
