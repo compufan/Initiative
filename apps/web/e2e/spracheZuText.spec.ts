@@ -14,10 +14,16 @@ import { expect, request, test } from '@playwright/test';
  *
  * Geprüft: Einstellungen zeigen alle Modelle mit Grösse, Tempo und der
  * Empfehlung für dieses Gerät; ein abgerissenes Herunterladen macht mit
- * „Weiterladen“ an derselben Stelle weiter (`Range`); die Blase wandelt mit
- * der Vorgabe „Deutsch“ eine englische Nachricht trotzdem richtig um (die
- * Sprache wird erkannt und für den Absender gemerkt); nichts davon geht an
- * den Server; nach dem Neuladen ist der Text noch da; entfernen geht.
+ * „Weiterladen“ an derselben Stelle weiter (`Range`); die Blase wandelt bei
+ * der Vorgabe „Deutsch“ eine englische Nachricht richtig um, wenn im Blatt
+ * „Automatisch erkennen“ gewählt ist (die Sprache wird erkannt und für den
+ * Absender gemerkt); nichts davon geht an den Server; nach dem Neuladen ist
+ * der Text noch da; entfernen geht.
+ *
+ * Warum die Sprache im Blatt gewählt wird: Ohne Wahl gilt die Vorgabe mit
+ * Horchen – gewechselt wird erst ab 0,9 Sicherheit (`SICHER_GENUG`). Tiny ist
+ * sich bei dieser Aufnahme nur zu 0,84 sicher, dass es Englisch ist, und
+ * bleibt daher bei Deutsch. Das war schon vor dem Wahlblatt so.
  */
 const API_URL = process.env.E2E_API_URL ?? 'http://localhost:8080';
 const API = `${API_URL}/api/v1`;
@@ -155,13 +161,19 @@ test('Sprachnachricht auf dem Gerät als Text', async ({ page, baseURL }) => {
   expect(Number(bereiche[1]!.match(/\d+/)![0])).toBeGreaterThanOrEqual(16 * 1024 * 1024);
   const nachLaden = modellAnfragen;
 
-  // Die Blase: Vorgabe Deutsch, die Nachricht ist Englisch – erkannt.
+  // Die Blase: Vorgabe Deutsch, die Nachricht ist Englisch – im Blatt
+  // „Automatisch erkennen“ gewählt, also erkannt.
   await page.goto(`${wurzel}/chats/${chat.id}`);
   const blase = page.locator('.media-bubble-audio').last();
   await blase.getByRole('button', { name: 'Sprachnachricht als Text anzeigen' }).click();
-  // Das Blatt schlägt das geladene Modell vor, die Sprache bleibt „wie eingestellt“.
+  // Das Blatt schlägt das geladene Modell vor; ohne Wahl gälte „Deutsch (wie
+  // eingestellt)“.
   const blatt = page.getByRole('dialog', { name: 'Sprachnachricht als Text' });
   await expect(blatt.getByRole('radio', { name: /Whisper Tiny/ })).toBeChecked();
+  const sprache = blatt.getByLabel('Gesprochene Sprache');
+  await expect(sprache).toHaveValue('');
+  await expect(sprache.locator('option:checked')).toHaveText('Deutsch (wie eingestellt)');
+  await sprache.selectOption('auto');
   await blatt.getByRole('button', { name: 'Umwandeln' }).click();
   const text = blase.getByTestId('stt-text');
   await expect(text).toContainText(new RegExp(ERWARTET, 'i'), { timeout: 150_000 });
