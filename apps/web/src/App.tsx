@@ -20,6 +20,11 @@ import { useNavVisibility } from './state/ui.js';
 import { anhaengeEntzogen } from './state/medienEntzug.js';
 import { aktiveInstanz, ERSTE_INSTANZ, slugAusAdresse, wechseln } from './lib/instanz.js';
 import { instanzLaden } from './modules/instanzen/stand.js';
+import { OfflineBanner } from './components/OfflineBanner.js';
+import { vorratKonto } from './lib/lesevorrat.js';
+import { hinweisSetzen, warteschlangeVerdrahten } from './lib/warteschlange.js';
+import { realtime } from './lib/realtime.js';
+import { toast } from './state/ui.js';
 
 function BottomNav() {
   const items = moduleNavItems();
@@ -115,7 +120,17 @@ function AuthedApp() {
     connectVerlaufRealtime(() => useSession.getState().user?.id ?? '');
     void useChat.getState().hydrate();
     const teardown = initModules();
-    return teardown;
+    // Offline geänderte Kleinigkeiten nachspielen (lib/warteschlange.ts).
+    hinweisSetzen(toast);
+    const schlangeAus = warteschlangeVerdrahten((los) =>
+      realtime.onStateChange((zustand) => {
+        if (zustand === 'online') los();
+      }),
+    );
+    return () => {
+      schlangeAus();
+      teardown();
+    };
   }, []);
 
   return (
@@ -127,6 +142,7 @@ function AuthedApp() {
       </a>
       <ServiceWorkerBridge />
       <UpdateBanner />
+      <OfflineBanner />
       <main id="inhalt" className="app-inhalt" tabIndex={-1}>
         <AppRoutes />
       </main>
@@ -149,9 +165,14 @@ export function App() {
   const [emailLink, setEmailLink] = useState<EmailLink | null>(() => emailLinkErkennen());
 
   useEffect(() => {
+    // Lesevorrat je Konto (lib/lesevorrat.ts) – vor dem Start gesetzt, damit
+    // schon die ersten Anfragen aus dem gespeicherten Profil das Konto kennen.
+    const kontoAus = useSession.subscribe((jetzt) => vorratKonto(jetzt.user?.id ?? null));
+    vorratKonto(useSession.getState().user?.id ?? null);
     void useSession.getState().bootstrap();
     // Name und Marke der Instanz – auch schon auf der Anmeldeseite.
     void instanzLaden();
+    return kontoAus;
   }, []);
 
   // Wer abgemeldet ist – ausdrücklich oder weil die Sitzung von aussen endete –,

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { AufgabeDto } from '@initiative/shared';
 import { ApiError } from '../../lib/api.js';
+import { sofortOderSpaeter } from '../../lib/warteschlange.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { memberName, useMembers } from '../polls/usePoll.js';
@@ -24,6 +25,29 @@ interface Props {
  * Eine Aufgabe als Karte – im Chat, in der Liste des Chats, am Termin und
  * unter „Meine Aufgaben“. Was man darf, rechnet `rechte` wie der Server.
  */
+/**
+ * Abhaken/Öffnen – offline wartet es (`lib/warteschlange.ts`). Der Stand, den
+ * man sah, geht mit: Hat jemand die Aufgabe inzwischen geändert, lehnt der
+ * Server ab (409), und es gilt sein Stand.
+ */
+function haken(aufgabe: AufgabeDto, erledigt: boolean, myId: string): Promise<AufgabeDto> {
+  return sofortOderSpaeter<AufgabeDto>(
+    {
+      schluessel: `aufgabe:${aufgabe.id}:erledigt`,
+      art: 'aufgabe',
+      methode: 'POST',
+      pfad: `/aufgaben/${aufgabe.id}/${erledigt ? 'erledigt' : 'oeffnen'}`,
+      kopfzeilen: { 'x-initiative-stand': aufgabe.updatedAt },
+      bezeichnung: `„${aufgabe.titel}“ ${erledigt ? 'abhaken' : 'wieder öffnen'}`,
+    },
+    {
+      ...aufgabe,
+      erledigtAt: erledigt ? new Date().toISOString() : null,
+      erledigtVon: erledigt ? myId : null,
+    },
+  );
+}
+
 export function AufgabeKarte({ aufgabe, onAenderung, onGeloescht, kompakt, chatName }: Props) {
   const myId = useMyId();
   const admin = useIchAdmin(aufgabe.conversationId);
@@ -67,10 +91,7 @@ export function AufgabeKarte({ aufgabe, onAenderung, onGeloescht, kompakt, chatN
           aria-label={erledigt ? 'Wieder öffnen' : 'Abhaken'}
           disabled={!r.abhaken || busy}
           onClick={() =>
-            void ausfuehren(
-              () => (erledigt ? aufgabenApi.oeffnen(aufgabe.id) : aufgabenApi.abhaken(aufgabe.id)),
-              'Nicht gespeichert',
-            )
+            void ausfuehren(() => haken(aufgabe, !erledigt, myId), 'Nicht gespeichert')
           }
         >
           {erledigt ? '✓' : ''}

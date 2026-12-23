@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CalendarEventDto, RsvpStatus } from '@initiative/shared';
-import { api } from '../../lib/api.js';
+import { sofortOderSpaeter } from '../../lib/warteschlange.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { myRsvp } from './helpers.js';
@@ -32,7 +32,23 @@ export function RsvpButtons({ event, onChanged, compact, gesperrt }: RsvpButtons
     setBusy(true);
     setPending(status);
     try {
-      onChanged(await api.calendar.rsvp(event.id, status));
+      // Offline wartet die Antwort auf dem Gerät (lib/warteschlange.ts).
+      onChanged(
+        await sofortOderSpaeter<CalendarEventDto>(
+          {
+            schluessel: `termin:${event.id}:rsvp`,
+            art: 'rsvp',
+            methode: 'POST',
+            pfad: `/calendar/events/${event.id}/rsvp`,
+            body: { status },
+            bezeichnung: `Deine Antwort zu „${event.title}“`,
+          },
+          {
+            ...event,
+            attendees: event.attendees.map((a) => (a.userId === myId ? { ...a, status } : a)),
+          },
+        ),
+      );
     } catch {
       toast('Deine Antwort konnte nicht gespeichert werden', 'error');
     } finally {

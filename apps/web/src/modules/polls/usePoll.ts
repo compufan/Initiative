@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PollDto, VoteValue } from '@initiative/shared';
 import { ApiError, api } from '../../lib/api.js';
 import { realtime } from '../../lib/realtime.js';
+import { useVerbindung } from '../../lib/verbindung.js';
+import { sofortOderSpaeter } from '../../lib/warteschlange.js';
 import { useChat } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
@@ -68,6 +70,8 @@ export function useLivePoll(pollId: string | null, initial?: PollDto | null): Li
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(0);
+  // Eine offline abgegebene Stimme wurde abgelehnt: neu laden.
+  const abgelehnt = useVerbindung((s) => s.abgelehnt);
 
   useEffect(() => {
     if (!initial) return;
@@ -77,7 +81,7 @@ export function useLivePoll(pollId: string | null, initial?: PollDto | null): Li
   }, [initial]);
 
   useEffect(() => {
-    if (!pollId || (initial && initial.id === pollId)) {
+    if (!pollId || (initial && initial.id === pollId && abgelehnt === 0)) {
       setLoading(false);
       return undefined;
     }
@@ -98,7 +102,7 @@ export function useLivePoll(pollId: string | null, initial?: PollDto | null): Li
     return () => {
       cancelled = true;
     };
-  }, [pollId, initial]);
+  }, [pollId, initial, abgelehnt]);
 
   useEffect(() => {
     if (!pollId) return undefined;
@@ -122,7 +126,24 @@ export function useLivePoll(pollId: string | null, initial?: PollDto | null): Li
       setBusy(true);
       inFlight.current += 1;
       try {
-        setPoll(await api.polls.vote(current.id, votes));
+        // Offline wartet die Stimme auf dem Gerät (lib/warteschlange.ts) –
+        // nicht im Quiz: Dort zählt die erste Antwort, ein Nachspielen nach
+        // verlorener Antwort hiesse „schon abgestimmt“.
+        setPoll(
+          current.quiz
+            ? await api.polls.vote(current.id, votes)
+            : await sofortOderSpaeter<PollDto>(
+                {
+                  schluessel: `umfrage:${current.id}`,
+                  art: 'umfrage',
+                  methode: 'POST',
+                  pfad: `/polls/${current.id}/vote`,
+                  body: { votes },
+                  bezeichnung: 'Deine Stimme',
+                },
+                applyMyVotes(current, myId, votes),
+              ),
+        );
       } catch (error) {
         setPoll(current);
         toast(

@@ -60,6 +60,8 @@ import type { Katalog } from './uebersetzen/pakete.js';
 import { e2eHaken, type SendeOptionen } from './e2eHaken.js';
 import { imSpeicher, instanzKoepfe, mitInstanz, wechselnNach } from './instanz.js';
 import { getrenntSuchen, type SuchSeite } from './e2e/sucheGetrennt.js';
+import { vorratAblegen, vorratLesen, vorratsfaehig, vorratStattFehler } from './lesevorrat.js';
+import { ausVorratGemeldet, verbindungMelden } from './verbindung.js';
 import {
   API_PREFIX,
   pressenLaeufeSeiteSchema,
@@ -80,8 +82,13 @@ export class ApiError extends Error {
     this.details = details;
   }
 
+  /**
+   * Keine Verbindung – auch, wenn ein Vorschalt-Server (Caddy, nginx) für die
+   * API antwortet, die gerade nicht läuft (502/503/504). Für die App ist das
+   * dasselbe: später noch einmal versuchen, statt „Fehler“ zu melden.
+   */
   get isOffline(): boolean {
-    return this.status === 0;
+    return this.status === 0 || this.status === 502 || this.status === 503 || this.status === 504;
   }
 }
 
@@ -499,10 +506,39 @@ function buildUrl(path: string, query?: RequestOptions['query'], root = false): 
   return qs ? `${url}?${qs}` : url;
 }
 
+/** Der letzte Stand aus dem Lesevorrat, entschlüsselt wie eine frische Antwort. */
+async function ausDemVorrat<T>(adresse: string): Promise<{ daten: T } | null> {
+  const text = await vorratLesen(adresse);
+  if (text === null) return null;
+  ausVorratGemeldet();
+  const daten = JSON.parse(text) as T;
+  return { daten: (e2eHaken.antwort ? await e2eHaken.antwort(daten) : daten) as T };
+}
+
 export async function request<T>(
   method: string,
   path: string,
   options: RequestOptions = {},
+): Promise<T> {
+  // Offline-Lesevorrat (lib/lesevorrat.ts): nur ausgewählte GETs mit Konto.
+  const vorrat = !options.anonymous && !options.raw && vorratsfaehig(method, path);
+  const adresse = vorrat ? buildUrl(path, options.query, options.root) : '';
+  try {
+    return await anfragen<T>(method, path, options, vorrat ? adresse : null);
+  } catch (error) {
+    if (vorrat && error instanceof ApiError && vorratStattFehler(error.status)) {
+      const alt = await ausDemVorrat<T>(adresse).catch(() => null);
+      if (alt) return alt.daten;
+    }
+    throw error;
+  }
+}
+
+async function anfragen<T>(
+  method: string,
+  path: string,
+  options: RequestOptions,
+  vorratAdresse: string | null,
 ): Promise<T> {
   const send = async (accessToken: string | null): Promise<Response> => {
     // Ein Blob geht roh hinaus – ein Stück einer Datei ist kein JSON.
@@ -539,6 +575,8 @@ export async function request<T>(
     response = await send(accessToken);
   } catch (error) {
     const timedOut = error instanceof DOMException && error.name === 'TimeoutError';
+    // Ein Abbruch durch den Aufrufer sagt nichts über die Verbindung.
+    if (!(error instanceof DOMException && error.name === 'AbortError')) verbindungMelden(false);
     throw new ApiError(
       0,
       'offline',
@@ -553,10 +591,16 @@ export async function request<T>(
       try {
         response = await send(refreshed.accessToken);
       } catch (error) {
+        verbindungMelden(false);
         throw new ApiError(0, 'offline', 'Keine Verbindung zum Server', error);
       }
     }
   }
+
+  // 502/503/504 kommen vom Vorschalt-Server: Die API selbst ist nicht da.
+  verbindungMelden(
+    !(response.status === 502 || response.status === 503 || response.status === 504),
+  );
 
   if (!response.ok) {
     let payload: ApiErrorBody | null = null;
@@ -568,14 +612,26 @@ export async function request<T>(
     throw new ApiError(
       response.status,
       payload?.error?.code ?? 'request_failed',
-      payload?.error?.message ?? `Anfrage fehlgeschlagen (${response.status})`,
+      payload?.error?.message ??
+        (response.status >= 502 && response.status <= 504
+          ? 'Der Server ist gerade nicht erreichbar'
+          : `Anfrage fehlgeschlagen (${response.status})`),
       payload?.error?.details,
     );
   }
 
   if (response.status === 204) return undefined as T;
   if (options.raw) return (await response.blob()) as T;
-  const daten = (await response.json()) as T;
+  let daten: T;
+  if (vorratAdresse) {
+    // Als Text, damit genau das abgelegt wird, was der Server schickte – vor
+    // dem Entschlüsseln unten (kein Klartext aus E2E-Chats auf der Platte).
+    const text = await response.text();
+    daten = JSON.parse(text) as T;
+    void vorratAblegen(vorratAdresse, text).catch(() => {});
+  } else {
+    daten = (await response.json()) as T;
+  }
   // Verschlüsselte Nachrichten darin entschlüsseln (lib/e2e/einbinden.ts).
   return (e2eHaken.antwort ? ((await e2eHaken.antwort(daten)) as T) : daten) as T;
 }

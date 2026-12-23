@@ -1,5 +1,6 @@
 import { DEFAULT_USER_SETTINGS, type SelfUserDto, type UserSettings } from '@initiative/shared';
 import { api } from '../../lib/api.js';
+import { beiNachspielen, sofortOderSpaeter, tiefMischen } from '../../lib/warteschlange.js';
 import type { ConnectionState } from '../../lib/realtime.js';
 import { useSession } from '../../state/session.js';
 import { useUi, type ThemePreference } from '../../state/ui.js';
@@ -52,12 +53,44 @@ export function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-/** Patch the own account and keep the session store in sync. */
+/**
+ * Patch the own account and keep the session store in sync.
+ *
+ * Offline wartet die Änderung auf dem Gerät (`lib/warteschlange.ts`) und gilt
+ * hier schon: Mehrere Änderungen werden zu einer gemischt; der Server mischt
+ * sie unter Zeilensperre in den aktuellen Stand (`users::update_me`).
+ */
 export async function patchMe(patch: Record<string, unknown>): Promise<SelfUserDto> {
-  const user = await api.users.updateMe(patch);
+  const vorher = useSession.getState().user;
+  const optimistisch = (vorher ? tiefMischen(vorher, patch) : null) as SelfUserDto | null;
+  const user = optimistisch
+    ? await sofortOderSpaeter<SelfUserDto>(
+        {
+          schluessel: 'profil',
+          art: 'profil',
+          methode: 'PATCH',
+          pfad: '/users/me',
+          body: patch,
+          bezeichnung: 'Einstellung',
+          zusammenfuehren: 'tief',
+        },
+        optimistisch,
+      )
+    : await api.users.updateMe(patch);
   useSession.getState().setUser(user);
   return user;
 }
+
+beiNachspielen('profil', {
+  ok: (_auftrag, antwort) => useSession.getState().setUser(antwort as SelfUserDto),
+  // Abgelehnt: den Stand des Servers holen.
+  abgelehnt: () => {
+    void api.auth.me().then(
+      (user) => useSession.getState().setUser(user),
+      () => {},
+    );
+  },
+});
 
 /** Notification flags with the defaults filled in for older accounts. */
 export function notificationSettings(user: SelfUserDto | null): UserSettings['notifications'] {

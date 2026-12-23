@@ -2,7 +2,7 @@
 //! [`crate::services::aufgaben`].
 
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
@@ -394,11 +394,35 @@ async fn uebernehmen(
     ))
 }
 
+/// Der Stand, den der Client sah (`updatedAt`), als Kopfzeile – von Änderungen,
+/// die offline entstanden und jetzt nachgespielt werden (`lib/warteschlange.ts`).
+pub const STAND_KOPF: &str = "x-initiative-stand";
+
+fn gesehener_stand(kopf: &HeaderMap) -> AppResult<Option<DateTime<Utc>>> {
+    let Some(wert) = kopf.get(STAND_KOPF) else {
+        return Ok(None);
+    };
+    wert.to_str()
+        .ok()
+        .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
+        .map(|t| Some(t.with_timezone(&Utc)))
+        .ok_or_else(|| AppError::bad_request("Ungültiger Stand"))
+}
+
+/// Abhaken oder wieder öffnen – genau einmal wirksam.
+///
+/// Die Änderung ist EINE bedingte Anweisung: Sie trifft nur, wenn die Aufgabe
+/// nicht schon so steht (und, mit `stand`, seither niemand sie geändert hat).
+/// Ein zweites Nachspielen derselben Absicht – Antwort verloren, App
+/// abgestürzt – trifft nichts mehr: kein zweites `erledigt_at`, keine zweite
+/// Mitteilung. Ob sie traf, sagt die Anweisung selbst (`rows_affected`), nicht
+/// ein Lesen davor, das ein gleichzeitiger Aufruf überholen könnte.
 async fn erledigt_setzen(
     state: &AppState,
     id: Uuid,
     ich: Uuid,
     erledigt: bool,
+    stand: Option<DateTime<Utc>>,
 ) -> AppResult<AufgabeDto> {
     let a = sichtbar(state, id, ich).await?;
     if !dienst::rechte_von(&state.pool, &a, ich).await?.abhaken {
@@ -406,27 +430,46 @@ async fn erledigt_setzen(
             "Abhaken dürfen Zuständige, Ersteller und Admins.",
         ));
     }
-    if erledigt {
-        sqlx::query(
-            "update aufgaben set erledigt_at = now(), erledigt_von = $2, updated_at = now()
-              where id = $1 and erledigt_at is null",
-        )
-        .bind(id)
-        .bind(ich)
-        .execute(&state.pool)
-        .await?;
-    } else {
-        sqlx::query(
-            "update aufgaben set erledigt_at = null, erledigt_von = null, updated_at = now()
-              where id = $1",
-        )
-        .bind(id)
-        .execute(&state.pool)
-        .await?;
+    // Millisekunden: So genau trägt der Client den Stand zurück.
+    let getroffen = sqlx::query(
+        "update aufgaben
+            set erledigt_at = case when $2 then now() end,
+                erledigt_von = case when $2 then $3 end,
+                updated_at = now()
+          where id = $1
+            and (erledigt_at is not null) <> $2
+            and ($4::timestamptz is null
+                 or date_trunc('milliseconds', updated_at) <= date_trunc('milliseconds', $4))",
+    )
+    .bind(id)
+    .bind(erledigt)
+    .bind(ich)
+    .bind(stand)
+    .execute(&state.pool)
+    .await?
+    .rows_affected()
+        == 1;
+    if !getroffen {
+        // Steht sie schon so, ist das kein Fehler (Wiederholung). Sonst hat
+        // jemand sie inzwischen geändert – dessen Stand gilt.
+        let jetzt: Option<bool> =
+            sqlx::query_scalar("select erledigt_at is not null from aufgaben where id = $1")
+                .bind(id)
+                .fetch_optional(&state.pool)
+                .await?;
+        match jetzt {
+            None => return Err(AppError::not_found("Aufgabe nicht gefunden")),
+            Some(steht) if steht != erledigt => {
+                return Err(AppError::conflict("Die Aufgabe wurde inzwischen geändert"))
+            }
+            Some(_) => {}
+        }
     }
     let neu = dienst::dto(&state.pool, id).await?;
-    dienst::melden(state, &neu).await;
-    if erledigt && a.erledigt_at.is_none() {
+    if getroffen {
+        dienst::melden(state, &neu).await;
+    }
+    if erledigt && getroffen {
         // Der Ersteller erfährt, dass seine Aufgabe erledigt ist.
         if let Some(ersteller) = neu.created_by.filter(|e| *e != ich) {
             let name = dienst::anzeigename(&state.pool, ich).await;
@@ -449,16 +492,24 @@ async fn abhaken(
     State(state): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
+    kopf: HeaderMap,
 ) -> AppResult<Json<AufgabeDto>> {
-    Ok(Json(erledigt_setzen(&state, id, user.id(), true).await?))
+    let stand = gesehener_stand(&kopf)?;
+    Ok(Json(
+        erledigt_setzen(&state, id, user.id(), true, stand).await?,
+    ))
 }
 
 async fn oeffnen(
     State(state): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
+    kopf: HeaderMap,
 ) -> AppResult<Json<AufgabeDto>> {
-    Ok(Json(erledigt_setzen(&state, id, user.id(), false).await?))
+    let stand = gesehener_stand(&kopf)?;
+    Ok(Json(
+        erledigt_setzen(&state, id, user.id(), false, stand).await?,
+    ))
 }
 
 #[derive(Debug, Deserialize)]

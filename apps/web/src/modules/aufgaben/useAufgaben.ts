@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AufgabeDto } from '@initiative/shared';
 import { ApiError } from '../../lib/api.js';
 import { realtime } from '../../lib/realtime.js';
+import { useVerbindung } from '../../lib/verbindung.js';
 import { useChat } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
 import { aufgabenApi } from './aufgabenApi.js';
@@ -17,6 +18,8 @@ export function useAufgabe(id: string | null): {
   const [aufgabe, setAufgabe] = useState<AufgabeDto | null>(null);
   const [laedt, setLaedt] = useState(Boolean(id));
   const [weg, setWeg] = useState(false);
+  // Eine offline gemachte Änderung wurde abgelehnt: den Serverstand neu holen.
+  const abgelehnt = useVerbindung((s) => s.abgelehnt);
 
   useEffect(() => {
     if (!id) return undefined;
@@ -44,7 +47,7 @@ export function useAufgabe(id: string | null): {
       aus1();
       aus2();
     };
-  }, [id]);
+  }, [id, abgelehnt]);
 
   return { aufgabe, laedt, weg, setzen: setAufgabe };
 }
@@ -67,6 +70,7 @@ export function useAufgabenListe(
   const [laedt, setLaedt] = useState(true);
   const [fehler, setFehler] = useState(false);
   const [runde, setRunde] = useState(0);
+  const abgelehnt = useVerbindung((s) => s.abgelehnt);
 
   useEffect(() => {
     if (!laden) return undefined;
@@ -88,7 +92,7 @@ export function useAufgabenListe(
     return () => {
       abgebrochen = true;
     };
-  }, [laden, runde]);
+  }, [laden, runde, abgelehnt]);
 
   const setzen = useCallback(
     (a: AufgabeDto) =>

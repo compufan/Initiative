@@ -393,6 +393,50 @@ export async function writeMeta(key: string, value: unknown): Promise<void> {
   }, undefined);
 }
 
+/** Alle Schlüssel in `meta` mit diesem Anfang (Lesevorrat, Warteschlange). */
+export async function metaSchluessel(anfang: string): Promise<string[]> {
+  return safe(async () => {
+    const db = await getDb();
+    const bereich = IDBKeyRange.bound(anfang, `${anfang}\uffff`);
+    return (await db.getAllKeys('meta', bereich)).map(String);
+  }, []);
+}
+
+/** Löscht mehrere `meta`-Einträge in EINER Transaktion. */
+export async function metaLoeschen(schluessel: string[]): Promise<void> {
+  if (schluessel.length === 0) return;
+  await safe(async () => {
+    const db = await getDb();
+    const tx = db.transaction('meta', 'readwrite');
+    await Promise.all(schluessel.map((s) => tx.store.delete(s)));
+    await tx.done;
+  }, undefined);
+}
+
+/**
+ * Liest, ändert und schreibt einen `meta`-Eintrag in EINER Transaktion.
+ *
+ * Für die Warteschlange: Zwei Tabs, die gleichzeitig einreihen, verlören
+ * sonst eine der beiden Änderungen (beide lesen den alten Stand, der zweite
+ * überschreibt den ersten). IndexedDB reiht `readwrite`-Transaktionen auf
+ * demselben Speicher hintereinander.
+ */
+export async function metaAendern<T>(
+  key: string,
+  aendern: (alt: T | null) => T | null,
+): Promise<T | null> {
+  return safe(async () => {
+    const db = await getDb();
+    const tx = db.transaction('meta', 'readwrite');
+    const alt = ((await tx.store.get(key)) as T | undefined) ?? null;
+    const neu = aendern(alt);
+    if (neu === null) await tx.store.delete(key);
+    else await tx.store.put(neu, key);
+    await tx.done;
+    return neu;
+  }, null);
+}
+
 /** Called on logout so no chat data survives for the next account. */
 export async function clearOfflineData(): Promise<void> {
   nurImSpeicher.clear();

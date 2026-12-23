@@ -79,6 +79,10 @@ fn cors_layer(state: &AppState) -> CorsLayer {
             // Mit Instanzen nennt die App ihre Instanz in diesem Kopf.
             header::HeaderName::from_static(crate::instanzen::KOPF),
             header::HeaderName::from_static(crate::modules::auth::BEITRITT_KOPF),
+            // Offline nachgespielte Änderungen: Kennung und gesehener Stand
+            // (`aufgaben::STAND_KOPF`, Web: `lib/warteschlange.ts`).
+            header::HeaderName::from_static("x-client-id"),
+            header::HeaderName::from_static(crate::modules::aufgaben::STAND_KOPF),
         ])
         .expose_headers([header::CONTENT_RANGE, header::CONTENT_LENGTH])
         .allow_credentials(!allow_any)

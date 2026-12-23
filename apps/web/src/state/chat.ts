@@ -14,6 +14,7 @@ import {
   type TippArt,
 } from '@initiative/shared';
 import { ApiError, api, getTokens } from '../lib/api.js';
+import { spaeterSenden } from '../lib/warteschlange.js';
 import { aboAuffrischen } from '../lib/push.js';
 import { realtime } from '../lib/realtime.js';
 import {
@@ -696,7 +697,20 @@ export const useChat = create<ChatState>((set, get) => ({
     // Leitung (iPhone) verschluckte die Lesemarke – die Liste zeigte die
     // Nachricht beim nächsten Laden wieder als neu. Scheitert die Anfrage,
     // wird beim nächsten Mal erneut gemeldet.
-    void api.conversations.markRead(conversationId, last.id).catch(() => {
+    void api.conversations.markRead(conversationId, last.id).catch((error: unknown) => {
+      // Offline wartet die Lesemarke (lib/warteschlange.ts) – der Server rückt
+      // sie nur vor, nie zurück; ein Nachspielen ändert nichts.
+      if (error instanceof ApiError && error.isOffline) {
+        void spaeterSenden({
+          schluessel: `gelesen:${conversationId}`,
+          art: 'gelesen',
+          methode: 'POST',
+          pfad: `/conversations/${conversationId}/read`,
+          body: { messageId: last.id },
+          bezeichnung: null,
+        });
+        return;
+      }
       if (gemeldet.get(conversationId) === last.id) gemeldet.delete(conversationId);
     });
   },

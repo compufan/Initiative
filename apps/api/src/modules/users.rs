@@ -546,7 +546,8 @@ async fn update_me(
     user: AuthUser,
     Json(input): Json<UpdateProfileInput>,
 ) -> AppResult<Json<SelfUserDto>> {
-    let current = load_user(&state.pool, user.id()).await?;
+    // Gibt es das Konto noch? (`not_found` statt eines Fehlers in der Transaktion.)
+    load_user(&state.pool, user.id()).await?;
 
     let display_name = clean(input.display_name);
     if let Some(name) = &display_name {
@@ -590,6 +591,11 @@ async fn update_me(
             .finish()?;
     }
 
+    // Lesen, Mischen und Schreiben der Einstellungen in EINER Transaktion,
+    // die Zeile gesperrt: Zwei gleichzeitige Änderungen (zweites Gerät, offline
+    // nachgespielt) lasen sonst beide den alten Stand, und die zweite schrieb
+    // die erste weg. Ein Nachspielen derselben Änderung ändert nichts mehr.
+    let mut tx = state.pool.begin().await?;
     let settings = match input.settings {
         Some(patch) => {
             // Das Strichmännchen für Pressen liegt in den Modul-Einstellungen,
@@ -616,7 +622,12 @@ async fn update_me(
             if let Some(mail) = patch.get("mail") {
                 mail_einstellungen_pruefen(&state, mail).await?;
             }
-            let mut merged = merge_settings(&current.settings);
+            let gesperrt: Value =
+                sqlx::query_scalar("select settings from users where id = $1 for update")
+                    .bind(user.id())
+                    .fetch_one(&mut *tx)
+                    .await?;
+            let mut merged = merge_settings(&gesperrt);
             if let (Some(target), Some(source)) = (merged.as_object_mut(), patch.as_object()) {
                 for (key, value) in source {
                     if key == "notifications"
@@ -665,12 +676,13 @@ async fn update_me(
     .bind(geburtstag.flatten())
     .bind(spitzname.is_some())
     .bind(spitzname.flatten())
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|error| match error {
         sqlx::Error::RowNotFound => AppError::not_found("Benutzer nicht gefunden"),
         other => AppError::from(other),
     })?;
+    tx.commit().await?;
 
     // Everyone sharing a chat sees the new profile instantly – jeder in der
     // Fassung, die ihm zusteht: Kontakte sind sie alle (sie teilen einen
