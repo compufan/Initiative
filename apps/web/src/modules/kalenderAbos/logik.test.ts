@@ -67,10 +67,11 @@ describe('Tage eines abonnierten Termins', () => {
 });
 
 describe('Adresse eines Kalenders', () => {
-  it('lässt https und webcal zu, sonst nichts', () => {
+  it('lässt Web-Adressen und webcal zu, sonst nichts', () => {
     expect(adresseFehler('https://example.org/feiertage.ics')).toBeNull();
     expect(adresseFehler('webcal://example.org/feiertage.ics')).toBeNull();
-    expect(adresseFehler('http://example.org/feiertage.ics')).toMatch(/https/);
+    // http lehnt erst der Server ab (Testserver mit eingetragenem Namen gehen dort).
+    expect(adresseFehler('http://example.org/feiertage.ics')).toBeNull();
     expect(adresseFehler('ftp://example.org/x.ics')).toMatch(/https/);
     expect(adresseFehler('https://nutzer:pw@example.org/x.ics')).toMatch(/nicht erlaubt/);
     expect(adresseFehler('kein link')).toMatch(/gültige/);

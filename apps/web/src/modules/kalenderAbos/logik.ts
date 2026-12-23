@@ -76,9 +76,9 @@ export function aboTerminSchluessel(t: Pick<AboTerminDto, 'aboId' | 'uid' | 'beg
 }
 
 /**
- * Prüft eine eingegebene Adresse vorab wie der Server: nur https oder webcal
- * (wird zu https). `null` heisst: passt. Den Rest (interne Netze, Umleitungen)
- * prüft ohnehin der Server.
+ * Prüft eine eingegebene Adresse vorab: eine Web-Adresse oder webcal (wird zu
+ * https). `null` heisst: passt. Den Rest – nur https, keine internen Netze,
+ * Umleitungen – entscheidet der Server und sagt es mit derselben Meldung.
  */
 export function adresseFehler(roh: string): string | null {
   const text = roh.trim();
@@ -89,7 +89,9 @@ export function adresseFehler(roh: string): string | null {
   } catch {
     return 'Das ist keine gültige Adresse';
   }
-  if (url.protocol !== 'https:') return 'Nur https- oder webcal-Adressen';
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    return 'Nur https- oder webcal-Adressen';
+  }
   if (url.username || url.password) return 'Diese Adresse ist nicht erlaubt';
   return null;
 }

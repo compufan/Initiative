@@ -108,7 +108,14 @@ export default defineConfig({
       // `apps/api/tests/bremse.rs`, dort ist sie an. `process.env` steht
       // dahinter, damit man sie für einen gezielten Versuch wieder anschalten
       // kann.
-      env: { RATE_LIMIT: 'false', ...rootEnv(), ...process.env } as Record<string, string>,
+      // `abo.test` zeigt auf den kleinen Kalender-Server aus
+      // `aemterKalenderAbos.spec.ts` (in Produktion wirkt die Angabe nie).
+      env: {
+        RATE_LIMIT: 'false',
+        KALENDER_ABO_TESTNAMEN: 'abo.test=127.0.0.1',
+        ...rootEnv(),
+        ...process.env,
+      } as Record<string, string>,
       reuseExistingServer: true,
       timeout: 300_000,
       stdout: 'pipe',
