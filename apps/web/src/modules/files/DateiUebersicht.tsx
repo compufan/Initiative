@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BearbeitungsAbschnitt } from './BearbeitungsZeile.js';
 import {
   ORT_ZURUECK,
   formatBytes,
@@ -242,6 +243,8 @@ export function DateiUebersicht({
                 </ul>
               )}
             </section>
+
+            <BearbeitungsAbschnitt attachmentId={attachmentId} />
 
             {/* --- Wer sie sieht --- */}
             <section className="stack" aria-label="Wer sie sieht">

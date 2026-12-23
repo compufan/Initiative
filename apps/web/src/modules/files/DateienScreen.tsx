@@ -19,7 +19,8 @@ import {
 import { EmptyState, Spinner } from '../../components/Feedback.js';
 import { Screen } from '../../components/Screen.js';
 import { api } from '../../lib/api.js';
-import { bearbeitetSpeichern } from './bearbeitetSpeichern.js';
+import { bearbeitetSpeichern, imChatTeilen } from './bearbeitetSpeichern.js';
+import { gruppenWort, gruppieren } from './bearbeitetZiel.js';
 import { useListenfilter, type Facette } from '../../components/Listenfilter.js';
 import { useNamen } from '../../state/leute.js';
 import { useMyId } from '../../state/session.js';
@@ -130,7 +131,11 @@ export function DateienScreen() {
    * Dateien stehen dort nie, also zählen sie auch hier nicht mit.
    */
   const obenBasis = useMemo(
-    () => (collectionId ? [] : ordner.filter((c) => c.art !== 'chat' || c.itemCount > 0)),
+    () =>
+      collectionId
+        ? []
+        : // „Bearbeitete Dateien“ erst, wenn es etwas darin gibt.
+          ordner.filter((c) => (c.art !== 'chat' && c.art !== 'bearbeitet') || c.itemCount > 0),
     [collectionId, ordner],
   );
   const ordnerFacetten: Facette<CollectionDto>[] = useMemo(
@@ -140,7 +145,7 @@ export function DateienScreen() {
         label: 'Art',
         reihenfolge: ['eigene', 'angelegt', 'geteilt', 'chat'],
         werte: (c) => [
-          c.art === 'eigene'
+          c.art === 'eigene' || c.art === 'bearbeitet'
             ? { id: 'eigene', label: 'Meine Uploads' }
             : c.art === 'chat'
               ? { id: 'chat', label: 'Chats' }
@@ -178,7 +183,7 @@ export function DateienScreen() {
   const oben = collectionId
     ? { eigene: [], normale: ordner, chats: [] }
     : {
-        eigene: obenSichtbar.filter((c) => c.art === 'eigene'),
+        eigene: obenSichtbar.filter((c) => c.art === 'eigene' || c.art === 'bearbeitet'),
         normale: obenSichtbar.filter((c) => !istFesteSammlung(c)),
         chats: obenSichtbar.filter((c) => c.art === 'chat'),
       };
@@ -486,9 +491,11 @@ export function DateienScreen() {
           )}
           {fest && (
             <span className="fil-hint" role="note">
-              {istChat
-                ? 'Alle im Chat haben Zugang. Du siehst die Dateien ab dem Zeitpunkt, ab dem du den Chat siehst; Bilder anderer ohne Freigabe stehen als 🔒. Diese Sammlung gehört zum Chat: Löschen, Umbenennen und Teilen gehen nicht, solange es den Chat gibt.'
-                : 'Nur du siehst diese Sammlung. Alles, was du hochlädst, landet hier von selbst. Sie gehört zu deinem Konto und lässt sich nicht löschen, umbenennen oder teilen.'}
+              {aktuell?.art === 'bearbeitet'
+                ? 'Nur du siehst diese Sammlung. Hier steht jede Datei, die du bearbeitet hast, zusammen mit ihren bearbeiteten Versionen – als Paar, Triplett, Quartett … Sie füllt sich von selbst; von Hand lässt sich nichts hinzufügen.'
+                : istChat
+                  ? 'Alle im Chat haben Zugang. Du siehst die Dateien ab dem Zeitpunkt, ab dem du den Chat siehst; Bilder anderer ohne Freigabe stehen als 🔒. Diese Sammlung gehört zum Chat: Löschen, Umbenennen und Teilen gehen nicht, solange es den Chat gibt.'
+                  : 'Nur du siehst diese Sammlung. Alles, was du hochlädst, landet hier von selbst. Sie gehört zu deinem Konto und lässt sich nicht löschen, umbenennen oder teilen.'}
             </span>
           )}
           {darfBesitzen && !fest && (
@@ -627,7 +634,33 @@ export function DateienScreen() {
             </div>
           )}
 
-          {sichtbar.length > 0 && (
+          {sichtbar.length > 0 && aktuell?.art === 'bearbeitet' && (
+            <div className="fil-gruppen">
+              {gruppieren(sichtbar).map(({ gruppe, eintraege }) => (
+                <section
+                  key={gruppe}
+                  className="fil-gruppe"
+                  aria-label={gruppenWort(eintraege.length)}
+                >
+                  <span className="fil-gruppe-wort">{gruppenWort(eintraege.length)}</span>
+                  <ul className="fil-grid fil-gruppe-reihe">
+                    {eintraege.map((item) => (
+                      <DateiKachel
+                        key={item.id}
+                        item={item}
+                        collectionId={collectionId!}
+                        ausgewaehlt={auswahl.includes(item.id)}
+                        auswahlAktiv={auswahlAktiv}
+                        onWaehlen={() => auswahlUmschalten(item.id)}
+                        onOpen={() => setBetrachterId(item.id)}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          )}
+          {sichtbar.length > 0 && aktuell?.art !== 'bearbeitet' && (
             <ul className="fil-grid">
               {sichtbar.map((item) => (
                 <DateiKachel
@@ -638,6 +671,7 @@ export function DateienScreen() {
                   auswahlAktiv={auswahlAktiv}
                   onWaehlen={() => auswahlUmschalten(item.id)}
                   onOpen={() => setBetrachterId(item.id)}
+                  chatId={istChat ? (aktuell?.conversationId ?? undefined) : undefined}
                 />
               ))}
             </ul>
@@ -772,7 +806,14 @@ export function DateienScreen() {
 /** Eine Zeile in der Ordnerliste – mit dem Symbol ihrer Art. */
 function OrdnerZeile({ eintrag }: { eintrag: CollectionDto }) {
   const navigate = useNavigate();
-  const symbol = eintrag.art === 'chat' ? '💬' : eintrag.art === 'eigene' ? '⬆️' : '📁';
+  const symbol =
+    eintrag.art === 'chat'
+      ? '💬'
+      : eintrag.art === 'eigene'
+        ? '⬆️'
+        : eintrag.art === 'bearbeitet'
+          ? '✎'
+          : '📁';
   return (
     <li>
       <button type="button" className="list-row" onClick={() => navigate(`/dateien/${eintrag.id}`)}>
@@ -870,6 +911,7 @@ function DateiKachel({
   auswahlAktiv,
   onWaehlen,
   onOpen,
+  chatId,
 }: {
   item: CollectionItemDto;
   collectionId: string;
@@ -877,6 +919,8 @@ function DateiKachel({
   auswahlAktiv: boolean;
   onWaehlen: () => void;
   onOpen: () => void;
+  /** In der Sammlung eines Chats: dessen Kennung („Im Chat teilen“). */
+  chatId?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [frage, setFrage] = useState(false);
@@ -977,7 +1021,25 @@ function DateiKachel({
         ) : (
           <Kachelbild attachment={item.attachment} />
         )}
-        <span className="fil-tile-name truncate">{name}</span>
+        <span className="fil-tile-name truncate">
+          {item.attachment.bearbeitetAus && (
+            <span
+              className="fil-badge-bearbeitet"
+              title="Bearbeitete Version"
+              aria-label="Bearbeitete Version"
+            >
+              ✎{' '}
+            </span>
+          )}
+          {name}
+        </span>
+        {item.attachment.imChatGeteilt !== undefined && (
+          <span
+            className={item.attachment.imChatGeteilt ? 'fil-chatstand' : 'fil-chatstand is-offen'}
+          >
+            {item.attachment.imChatGeteilt ? 'Im Chat geteilt' : 'Nicht im Chat geteilt'}
+          </span>
+        )}
         <span className="fil-meta">
           {formatBytes(item.attachment.size)}
           {/*
@@ -1016,6 +1078,25 @@ function DateiKachel({
           onClick={() => void freigeben()}
         >
           Für alle in dieser Sammlung freigeben
+        </button>
+      )}
+      {chatId && item.attachment.imChatGeteilt === false && !auswahlAktiv && (
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={busy}
+          data-tipp="Bisher siehst nur du diese bearbeitete Version. Teilen schickt sie als Nachricht in den Chat."
+          onClick={() => {
+            setBusy(true);
+            imChatTeilen(item.attachment.id, chatId)
+              .then(() => useFiles.getState().loadItems(collectionId, true))
+              .catch((fehler: unknown) =>
+                toast(fehler instanceof Error ? fehler.message : 'Teilen fehlgeschlagen', 'error'),
+              )
+              .finally(() => setBusy(false));
+          }}
+        >
+          Im Chat teilen
         </button>
       )}
       {darfAendern && !auswahlAktiv && (

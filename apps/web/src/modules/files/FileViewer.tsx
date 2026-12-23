@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatBytes, formatDuration, type AttachmentDto } from '@initiative/shared';
+import { BearbeitungsZeile } from './BearbeitungsZeile.js';
 import { FotoWerkstatt } from '../media/FotoWerkstatt.js';
 import { VideoWerkstatt } from '../video/VideoWerkstatt.js';
 import { dialogeOffen } from '../../lib/dialogVerlauf.js';
@@ -185,6 +186,7 @@ export function FileViewer({
           </button>
         )}
       </header>
+      <BearbeitungsZeile datei={datei} onOffen={setWerkstattOffen} />
 
       <div className="fv-body">
         <Inhalt datei={datei} />
