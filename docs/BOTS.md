@@ -144,6 +144,7 @@ Jede Regel hat einen Auslöser; im Knoten-Editor kannst du bis zu 5 Auslöser an
 | Aufgabe angelegt | Jemand legt im Chat eine Aufgabe an. Werte: `{aufgabe.titel}`, `{aufgabe.frist}`, `{aufgabe.zustaendig}`. | – |
 | Aufgabe erledigt | Eine Aufgabe wird abgehakt. Zusätzlich `{aufgabe.erledigt_von}`. | – |
 | Aufgabe überfällig | Die Frist einer offenen Aufgabe ist verstrichen (einmal je Frist). | – |
+| Ausleihe überfällig | Ein ausgeliehener Gegenstand aus dem Inventar ist über sein Rückgabedatum (einmal je Datum). Werte: `{ausleihe.gegenstand}`, `{ausleihe.menge}`, `{ausleihe.bis}`, `{ausleihe.entleiher}`. | – |
 | Monatsende | Am letzten Tag jedes Monats. | Uhrzeit, Zeitzone. |
 | Geburtstag | An Tagen, an denen ein Mitglied Geburtstag hat (nur wer ihn im Profil eingetragen hat). | Uhrzeit, Zeitzone. |
 | Webhook (von außen) | Ein anderer Dienst ruft die geheime Webhook-Adresse des Bots auf (siehe Abschnitt „Webhook“). | – |
@@ -281,6 +282,10 @@ Platzhalter stehen in geschweiften Klammern und werden beim Senden ersetzt. Unbe
 | `{aufgabe.frist}` | Frist der Aufgabe |
 | `{aufgabe.zustaendig}` | wer zuständig ist |
 | `{aufgabe.erledigt_von}` | wer sie abgehakt hat |
+| `{ausleihe.gegenstand}` | was ausgeliehen ist |
+| `{ausleihe.menge}` | wie viele Stück |
+| `{ausleihe.bis}` | Rückgabedatum |
+| `{ausleihe.entleiher}` | wer es hat |
 | `{beitrag.name}` | Name des Mitgliedsbeitrags |
 | `{beitrag.zeitraum}` | Zeitraum des Beitrags, z. B. „Jan–Mär 2027“ |
 | `{beitrag.betrag}` | Betrag je Zeitraum |

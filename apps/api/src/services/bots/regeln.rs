@@ -376,6 +376,8 @@ pub enum Ausloeser {
     AufgabeErstellt,
     AufgabeErledigt,
     AufgabeUeberfaellig,
+    /// Eine Ausleihe aus dem Inventar ist über ihr Rückgabedatum.
+    AusleiheUeberfaellig,
     BeitragFaellig,
     BeitragUeberfaellig,
     Monatsende {
@@ -419,6 +421,7 @@ impl Ausloeser {
             Self::AufgabeErstellt => "aufgabe_erstellt",
             Self::AufgabeErledigt => "aufgabe_erledigt",
             Self::AufgabeUeberfaellig => "aufgabe_ueberfaellig",
+            Self::AusleiheUeberfaellig => "ausleihe_ueberfaellig",
             Self::BeitragFaellig => "beitrag_faellig",
             Self::BeitragUeberfaellig => "beitrag_ueberfaellig",
             Self::Monatsende { .. } => "monatsende",

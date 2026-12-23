@@ -252,6 +252,11 @@ export const ANLEITUNG: AnleitungsAbschnitt[] = [
             'Die Frist einer offenen Aufgabe ist verstrichen (einmal je Frist).',
             '–',
           ],
+          [
+            'Ausleihe überfällig',
+            'Ein ausgeliehener Gegenstand aus dem Inventar ist über sein Rückgabedatum (einmal je Datum). Werte: `{ausleihe.gegenstand}`, `{ausleihe.menge}`, `{ausleihe.bis}`, `{ausleihe.entleiher}`.',
+            '–',
+          ],
           ['Monatsende', 'Am letzten Tag jedes Monats.', 'Uhrzeit, Zeitzone.'],
           [
             'Geburtstag',

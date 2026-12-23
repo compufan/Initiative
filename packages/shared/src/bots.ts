@@ -102,6 +102,7 @@ export type Ausloeser =
   | { art: 'aufgabe_erstellt' }
   | { art: 'aufgabe_erledigt' }
   | { art: 'aufgabe_ueberfaellig' }
+  | { art: 'ausleihe_ueberfaellig' }
   | { art: 'beitrag_faellig' }
   | { art: 'beitrag_ueberfaellig' }
   | { art: 'monatsende'; uhrzeit: string; zeitzone?: string }
@@ -569,6 +570,7 @@ export const ausloeserSchema = z
     z.object({ art: z.literal('aufgabe_erstellt') }),
     z.object({ art: z.literal('aufgabe_erledigt') }),
     z.object({ art: z.literal('aufgabe_ueberfaellig') }),
+    z.object({ art: z.literal('ausleihe_ueberfaellig') }),
     z.object({ art: z.literal('beitrag_faellig') }),
     z.object({ art: z.literal('beitrag_ueberfaellig') }),
     z.object({ art: z.literal('monatsende'), uhrzeit, zeitzone: zeitzone.optional() }),
@@ -1220,6 +1222,10 @@ export const PLATZHALTER: { name: string; erklaerung: string }[] = [
   { name: '{aufgabe.frist}', erklaerung: 'Frist der Aufgabe' },
   { name: '{aufgabe.zustaendig}', erklaerung: 'wer zuständig ist' },
   { name: '{aufgabe.erledigt_von}', erklaerung: 'wer sie abgehakt hat' },
+  { name: '{ausleihe.gegenstand}', erklaerung: 'was ausgeliehen ist' },
+  { name: '{ausleihe.menge}', erklaerung: 'wie viele Stück' },
+  { name: '{ausleihe.bis}', erklaerung: 'Rückgabedatum' },
+  { name: '{ausleihe.entleiher}', erklaerung: 'wer es hat' },
   { name: '{beitrag.name}', erklaerung: 'Name des Mitgliedsbeitrags' },
   { name: '{beitrag.zeitraum}', erklaerung: 'Zeitraum des Beitrags, z. B. „Jan–Mär 2027“' },
   { name: '{beitrag.betrag}', erklaerung: 'Betrag je Zeitraum' },
@@ -1303,6 +1309,10 @@ export function beispielWerte(name: string): Record<string, string> {
     'aufgabe.frist': '24.12.2026 18:00',
     'aufgabe.zustaendig': name,
     'aufgabe.erledigt_von': name,
+    'ausleihe.gegenstand': 'Beamer',
+    'ausleihe.menge': '1',
+    'ausleihe.bis': '24.12.2026 18:00',
+    'ausleihe.entleiher': name,
     'beitrag.name': 'Mitgliedsbeitrag',
     'beitrag.zeitraum': 'Jan 2027',
     'beitrag.betrag': '10,00 €',
@@ -1385,6 +1395,8 @@ export function ausloeserText(a: Ausloeser): string {
       return 'Wenn eine Aufgabe erledigt wird';
     case 'aufgabe_ueberfaellig':
       return 'Wenn eine Aufgabe überfällig wird';
+    case 'ausleihe_ueberfaellig':
+      return 'Wenn eine Ausleihe überfällig wird';
     case 'beitrag_faellig':
       return 'Wenn ein Mitgliedsbeitrag fällig wird';
     case 'beitrag_ueberfaellig':
@@ -1719,6 +1731,11 @@ export const AUSLOESER_AUSWAHL: { art: AusloeserArt; label: string; neu: () => A
     art: 'aufgabe_ueberfaellig',
     label: 'Aufgabe überfällig',
     neu: () => ({ art: 'aufgabe_ueberfaellig' }),
+  },
+  {
+    art: 'ausleihe_ueberfaellig',
+    label: 'Ausleihe überfällig',
+    neu: () => ({ art: 'ausleihe_ueberfaellig' }),
   },
   {
     art: 'beitrag_faellig',
