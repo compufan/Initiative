@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Eine Nachricht mit Anhang kommt genau einmal an – auch wenn mittendrin das
@@ -37,6 +38,7 @@ async function signUp(browser: Browser, user: ReturnType<typeof credentials>): P
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(user.username);
   await page.getByLabel('Anzeigename').fill(user.displayName);
@@ -82,6 +84,11 @@ test('Netz reisst nach dem Festschreiben: genau eine Nachricht', async ({ browse
   // Die Anfrage geht durch, der Server schreibt fest – die Antwort aber
   // kommt nie an, und das Gerät ist danach offline.
   let durchgelassen = 0;
+  // Erst wenn der Abbruch durch ist, steht das Gerät offline. Gewartet wird
+  // darauf und nicht auf den Zähler oben: Der steht schon, während die Anfrage
+  // noch läuft – und ein `setOffline(true)` NACH dem `setOffline(false)`
+  // unten liesse die neu geladene Seite ohne Netz.
+  let abgebrochen = false;
   await alicePage.route('**/api/v1/conversations/*/messages', async (route) => {
     if (route.request().method() !== 'POST' || durchgelassen > 0) return route.fallback();
     durchgelassen += 1;
@@ -89,10 +96,12 @@ test('Netz reisst nach dem Festschreiben: genau eine Nachricht', async ({ browse
     expect(antwort.status()).toBe(201);
     await alicePage.context().setOffline(true);
     await route.abort('internetdisconnected');
+    abgebrochen = true;
   });
 
   await fotoSenden(alicePage, 'einmal.png');
-  await expect.poll(() => durchgelassen, { timeout: 30_000 }).toBe(1);
+  await expect.poll(() => abgebrochen, { timeout: 30_000 }).toBe(true);
+  expect(durchgelassen).toBe(1);
 
   // Neu laden, sobald das Netz wieder da ist – die Outbox sendet erneut.
   await alicePage.context().setOffline(false);
