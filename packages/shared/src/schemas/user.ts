@@ -68,6 +68,12 @@ export interface UserSettings {
     push: boolean;
     sound: boolean;
     previews: boolean;
+    /**
+     * Wie viel eine Mitteilung verrät: `voll` (Absender und Text), `name`
+     * (nur Absender) oder `nichts` („Es gibt neue Nachrichten“, zusammen-
+     * gefasst). Fehlt es, gilt `previews` (aus = `nichts`).
+     */
+    inhalt?: MitteilungsInhalt;
   };
   /** Per-module preferences; unknown keys are preserved so new modules can extend. */
   modules: Record<string, unknown>;
@@ -215,12 +221,19 @@ export const privacySettingsSchema = z
   })
   .partial();
 
+export type MitteilungsInhalt = 'voll' | 'name' | 'nichts';
+
 export const userSettingsSchema = z.object({
   theme: z.enum(['system', 'light', 'dark']).optional(),
   marke: z.enum(['aus', 'dezent', 'deutlich']).optional(),
   locale: z.string().min(2).max(16).optional(),
   notifications: z
-    .object({ push: z.boolean(), sound: z.boolean(), previews: z.boolean() })
+    .object({
+      push: z.boolean(),
+      sound: z.boolean(),
+      previews: z.boolean(),
+      inhalt: z.enum(['voll', 'name', 'nichts']),
+    })
     .partial()
     .optional(),
   modules: z.record(z.unknown()).optional(),

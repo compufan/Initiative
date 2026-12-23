@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useHilfe, hilfeOeffnen } from './hilfeStore.js';
 import { alleNeuigkeiten, bandAusblenden, bandEintrag, datumText } from './neuigkeiten.js';
+import { aenderungenLaden, type AenderungsTag } from './aenderungen.js';
 import './hilfe.css';
 
 /**
@@ -49,7 +50,24 @@ export function NeuigkeitenBand() {
 
 /** Ganz oben in den Einstellungen: der neueste Eintrag und der Weg zu allen. */
 export function NeuigkeitenKarte() {
-  const neueste = alleNeuigkeiten()[0];
+  const [protokoll, setProtokoll] = useState<AenderungsTag | null>(null);
+  useEffect(() => {
+    let aktiv = true;
+    void aenderungenLaden().then((tage) => aktiv && setProtokoll(tage[0] ?? null));
+    return () => {
+      aktiv = false;
+    };
+  }, []);
+  const hoehepunkt = alleNeuigkeiten()[0];
+  // Ist das Protokoll neuer als der letzte Höhepunkt, steht es vorn.
+  const neueste =
+    protokoll && (!hoehepunkt || protokoll.datum > hoehepunkt.datum)
+      ? {
+          titel: 'Neueste Änderungen',
+          datum: protokoll.datum,
+          punkte: protokoll.bereiche.flatMap((b) => b.punkte.map((p) => `${b.name}: ${p.text}`)),
+        }
+      : hoehepunkt;
   if (!neueste) return null;
   return (
     <section className="card stack" id="neuigkeiten" aria-labelledby="hlf-neu-karte-titel">

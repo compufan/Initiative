@@ -13,9 +13,19 @@ import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { useAppName } from '../instanzen/stand.js';
 import { Toggle } from './Toggle.js';
-import { errorMessage, notificationSettings, patchMe } from './helpers.js';
+import { errorMessage, mitteilungsInhalt, notificationSettings, patchMe } from './helpers.js';
 
-type Pending = 'push' | 'sound' | 'previews' | 'test' | null;
+type Pending = 'push' | 'sound' | 'inhalt' | 'test' | null;
+
+const INHALT_STUFEN = [
+  { wert: 'voll', label: 'Name und Text', beispiel: '„Anna: Treffen um 8?“' },
+  { wert: 'name', label: 'Nur der Name', beispiel: '„Anna – Neue Nachricht“' },
+  {
+    wert: 'nichts',
+    label: 'Nichts',
+    beispiel: '„Es gibt neue Nachrichten (4)“ – alles in einer Mitteilung',
+  },
+] as const;
 
 /**
  * Push, sound and previews.
@@ -90,10 +100,23 @@ export function NotificationsCard() {
     }
   }
 
-  async function toggleFlag(key: 'sound' | 'previews', next: boolean) {
+  async function inhaltWaehlen(inhalt: (typeof INHALT_STUFEN)[number]['wert']) {
+    setPending('inhalt');
+    try {
+      // `previews` bleibt passend gesetzt – ältere Teile (Mail, Dienste)
+      // lesen noch diesen Schalter.
+      await save({ inhalt, previews: inhalt !== 'nichts' });
+    } catch (error) {
+      toast(errorMessage(error, 'Einstellung konnte nicht gespeichert werden'), 'error');
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function toggleFlag(key: 'sound', next: boolean) {
     setPending(key);
     try {
-      await save(key === 'sound' ? { sound: next } : { previews: next });
+      await save({ sound: next });
     } catch (error) {
       toast(errorMessage(error, 'Einstellung konnte nicht gespeichert werden'), 'error');
     } finally {
@@ -145,14 +168,31 @@ export function NotificationsCard() {
           busy={pending === 'sound'}
           onChange={(next) => void toggleFlag('sound', next)}
         />
-        <Toggle
-          label="Vorschau"
-          description="Absender und Text in der Meldung anzeigen"
-          checked={settings.previews}
-          busy={pending === 'previews'}
-          onChange={(next) => void toggleFlag('previews', next)}
-        />
       </div>
+
+      <fieldset className="prf-inhalt" disabled={pending === 'inhalt'}>
+        <legend className="prf-block-title">Inhalt in Mitteilungen</legend>
+        <p className="prf-hint">
+          Was auf dem Sperrbildschirm steht. Bei „Nichts“ schickt der Server weder Namen noch Text
+          an den Push-Dienst von Apple oder Google. Je Chat lässt sich der Text zusätzlich in der
+          Chat-Info abschalten.
+        </p>
+        {INHALT_STUFEN.map((stufe) => (
+          <label key={stufe.wert} className="prf-inhalt-wahl">
+            <input
+              type="radio"
+              name="mitteilungs-inhalt"
+              value={stufe.wert}
+              checked={mitteilungsInhalt(settings) === stufe.wert}
+              onChange={() => void inhaltWaehlen(stufe.wert)}
+            />
+            <span>
+              <strong>{stufe.label}</strong>
+              <span className="prf-hint">{stufe.beispiel}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
 
       {status === 'needs-install' && (
         <div className="prf-note">

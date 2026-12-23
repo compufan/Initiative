@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PRIVACY, type SelfUserDto } from '@initiative/shared';
 import {
+  mitteilungsInhalt,
   connectionInfo,
   errorMessage,
   memberSince,
@@ -98,5 +99,14 @@ describe('stand', () => {
     // Die SPA-Weiche liefert index.html, wenn stand.txt fehlt.
     expect(stand('<!doctype html><html lang="de">')).toBe('dev');
     expect(stand('')).toBe('dev');
+  });
+});
+
+describe('mitteilungsInhalt', () => {
+  const basis = { push: true, sound: true, previews: true };
+  it('nimmt die eigene Wahl, sonst die alte Vorschau', () => {
+    expect(mitteilungsInhalt(basis)).toBe('voll');
+    expect(mitteilungsInhalt({ ...basis, previews: false })).toBe('nichts');
+    expect(mitteilungsInhalt({ ...basis, previews: false, inhalt: 'name' })).toBe('name');
   });
 });

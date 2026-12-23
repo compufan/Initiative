@@ -480,7 +480,12 @@ fn benachrichtigungen(settings: &serde_json::Value) -> (bool, bool) {
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(true)
     };
-    (schalter("push"), schalter("previews"))
+    // Absender und Text braucht nur, wer nicht „nichts“ gewählt hat; „nur
+    // der Name“ kürzt den Text später beim Versand (`push::inhalt`).
+    (
+        schalter("push"),
+        crate::push::inhalt::stufe(&settings) != crate::push::inhalt::Stufe::Nichts,
+    )
 }
 
 /* ---------- Termine --------------------------------------------------------- */

@@ -64,6 +64,13 @@ export function notificationSettings(user: SelfUserDto | null): UserSettings['no
   return { ...DEFAULT_USER_SETTINGS.notifications, ...(user?.settings?.notifications ?? {}) };
 }
 
+/** Wie viel Mitteilungen verraten – ohne eigene Wahl gilt die alte Vorschau. */
+export function mitteilungsInhalt(
+  settings: UserSettings['notifications'],
+): NonNullable<UserSettings['notifications']['inhalt']> {
+  return settings.inhalt ?? (settings.previews ? 'voll' : 'nichts');
+}
+
 export interface ConnectionInfo {
   label: string;
   description: string;

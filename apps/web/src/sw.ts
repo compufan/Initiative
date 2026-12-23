@@ -580,6 +580,9 @@ async function fensterHolen(): Promise<readonly WindowClient[]> {
  * Botschaft wartet, bis das Fenster wieder läuft, und löst dort das Nachholen
  * aus (`state/chat.ts`).
  */
+/** Siehe `push/inhalt.rs` (`ZUSAMMEN_TAG`). */
+const ZUSAMMEN_TAG = 'neu-zusammen';
+
 self.addEventListener('push', (event) => {
   const payload = nutzlastLesen(event.data);
 
@@ -613,13 +616,29 @@ self.addEventListener('push', (event) => {
       const appOffen = fenster.some((client) => client.visibilityState === 'visible');
       const still = imChat || leise || anrufVorbei || (anruf && appOffen);
 
+      // „Inhalt in Mitteilungen: Nichts“ (`push/inhalt.rs`): alle teilen sich
+      // einen `tag` – eine Mitteilung, die mitzählt, statt einer je Nachricht.
+      let zusammenBody: string | null = null;
+      let zusammenAnzahl = 1;
+      if (tag === ZUSAMMEN_TAG) {
+        const offen = await self.registration.getNotifications({ tag: ZUSAMMEN_TAG });
+        const bisher = offen.reduce(
+          (n, m) => Math.max(n, Number((m.data as { anzahl?: number } | null)?.anzahl) || 1),
+          offen.length ? 1 : 0,
+        );
+        zusammenAnzahl = bisher + 1;
+        zusammenBody = zusammenAnzahl > 1 ? `${payload.body} (${zusammenAnzahl})` : payload.body;
+      }
+
       await self.registration.showNotification(payload.title, {
         // Verschlüsselte Chats: hier, auf dem Gerät, geöffnet.
-        body: await pushText(
-          payload.body,
-          payload.conversationId ?? undefined,
-          bundFuer(instanzDerNachricht(payload)),
-        ),
+        body:
+          zusammenBody ??
+          (await pushText(
+            payload.body,
+            payload.conversationId ?? undefined,
+            bundFuer(instanzDerNachricht(payload)),
+          )),
         icon: payload.icon ?? SYMBOL_ICON,
         badge: payload.badge ?? SYMBOL_BADGE,
         tag,
@@ -628,7 +647,10 @@ self.addEventListener('push', (event) => {
         requireInteraction: anruf && !appOffen,
         ...(anruf && !appOffen ? { vibrate: [400, 200, 400, 200, 400] } : {}),
         // Mit Instanzen: Der Tipp öffnet die Instanz, aus der die Nachricht kam.
-        data: { url: zielMitInstanz(payload.url ?? '/', instanzDerNachricht(payload)) },
+        data: {
+          url: zielMitInstanz(payload.url ?? '/', instanzDerNachricht(payload)),
+          anzahl: zusammenAnzahl,
+        },
       } as NotificationOptions);
 
       // Wer den Chat vor Augen hat, braucht die Meldung nicht: gezeigt (für

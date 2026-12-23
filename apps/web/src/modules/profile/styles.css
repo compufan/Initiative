@@ -524,3 +524,30 @@
   font-size: 0.8rem;
   color: var(--text-muted);
 }
+
+/* Inhalt in Mitteilungen */
+.prf-inhalt {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.prf-inhalt-wahl {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.prf-inhalt-wahl input {
+  margin-top: 3px;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+.prf-inhalt-wahl > span {
+  display: grid;
+  gap: 2px;
+}

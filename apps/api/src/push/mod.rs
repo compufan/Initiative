@@ -4,6 +4,7 @@
 //! has been added to the home screen.
 
 pub mod ece;
+pub mod inhalt;
 pub mod vapid;
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -343,17 +344,44 @@ impl PushService {
             return 0;
         }
 
-        let body = match self.instanz.get() {
-            None => serde_json::to_vec(payload),
-            Some(_) => serde_json::to_vec(&self.nutzlast(payload)),
-        };
-        let body = match body {
-            Ok(body) => body,
-            Err(error) => {
-                tracing::warn!(%error, "push payload not serialisable");
-                return 0;
+        // „Inhalt in Mitteilungen“ je Konto (`inhalt.rs`): bis zu drei
+        // Fassungen derselben Mitteilung, jede Person bekommt ihre.
+        let stufen: std::collections::HashMap<Uuid, inhalt::Stufe> =
+            sqlx::query_as::<_, (Uuid, serde_json::Value)>(
+                "select id, settings from users where id = any($1)",
+            )
+            .bind(user_ids)
+            .fetch_all(pool)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(id, settings)| (id, inhalt::stufe(&settings)))
+            .collect();
+        let mut fassungen: std::collections::HashMap<inhalt::Stufe, Vec<u8>> =
+            std::collections::HashMap::new();
+        for stufe in [
+            inhalt::Stufe::Voll,
+            inhalt::Stufe::Name,
+            inhalt::Stufe::Nichts,
+        ] {
+            if stufe != inhalt::Stufe::Voll && !stufen.values().any(|s| *s == stufe) {
+                continue;
             }
-        };
+            let fassung = inhalt::fuer_stufe(payload, stufe);
+            let body = match self.instanz.get() {
+                None => serde_json::to_vec(&fassung),
+                Some(_) => serde_json::to_vec(&self.nutzlast(&fassung)),
+            };
+            match body {
+                Ok(body) => {
+                    fassungen.insert(stufe, body);
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "push payload not serialisable");
+                    return 0;
+                }
+            }
+        }
 
         let mut delivered = 0usize;
         let mut dead: Vec<Uuid> = Vec::new();
@@ -365,9 +393,19 @@ impl PushService {
         // auf. Die Grenze schont den Rechner (Verschlüsseln, Signieren) und
         // die Push-Dienste.
         use futures_util::stream::{self, StreamExt};
-        let body = &body;
+        let fassungen = &fassungen;
+        let stufen = &stufen;
         let mut ergebnisse = stream::iter(subscriptions)
             .map(|subscription| async move {
+                let stufe = stufen
+                    .get(&subscription.user_id)
+                    .copied()
+                    .unwrap_or(inhalt::Stufe::Voll);
+                let body = fassungen
+                    .get(&stufe)
+                    .or_else(|| fassungen.get(&inhalt::Stufe::Voll))
+                    .map(Vec::as_slice)
+                    .unwrap_or_default();
                 let ausgang = self.send_one(vapid, &subscription, body).await;
                 (subscription.id, ausgang)
             })

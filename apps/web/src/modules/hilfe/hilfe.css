@@ -245,3 +245,10 @@
 .hlf-ist-neu {
   font-weight: 600;
 }
+.hlf-zwischentitel {
+  margin: 4px 0 0;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
