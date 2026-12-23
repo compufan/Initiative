@@ -222,6 +222,14 @@ async fn sicherung_erfolg_ohne_mail_und_warnung_wenn_sie_fehlt() {
         admin.id
     ))
     .await;
+    // Wie beim Freischalten mit dem Admin-Passwort: auch globaler Admin – nur
+    // die bekommen Betriebsmeldungen, sobald es weitere Instanzen gibt (siehe
+    // `mail::arten::betriebs_admins`), etwa aus `tests/instanzen.rs`.
+    p.sql(&format!(
+        "insert into konten.globale_admins (konto_id) values ('{}') on conflict do nothing",
+        admin.id
+    ))
+    .await;
     p.sql("delete from betrieb_ereignisse").await;
     p.sql("delete from mail_drossel where schluessel = 'sicherung_fehlt'")
         .await;

@@ -740,6 +740,14 @@ async fn verwaltung_meldung_beitritt_und_betrieb() {
         admin.id, admin_still.id
     ))
     .await;
+    // Wie beim Freischalten mit dem Admin-Passwort: auch globaler Admin. Nur
+    // die bekommen Betriebsmeldungen, sobald es weitere Instanzen gibt – und
+    // die kann ein früheres Testprogramm in derselben Datenbank angelegt haben.
+    p.sql(&format!(
+        "insert into konten.globale_admins (konto_id) values ('{}'), ('{}') on conflict do nothing",
+        admin.id, admin_still.id
+    ))
+    .await;
     p.mail_einstellen(&admin_still, json!({ "verwaltung": false }))
         .await;
 
