@@ -96,4 +96,14 @@ describe('Instanz je Fenster', () => {
     const { aktiveInstanz } = await import('./instanz.js');
     expect(aktiveInstanz()).toBe('verein');
   });
+
+  it('als installierte App nie die eines anderen App-Symbols vom Gerät', async () => {
+    vi.stubGlobal('localStorage', speicher({ 'initiative.instanz': 'orden' }));
+    vi.stubGlobal('sessionStorage', speicher());
+    vi.stubGlobal('window', { location: { href: 'https://app.example/' } });
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(display-mode: standalone)' }));
+    vi.resetModules();
+    const { aktiveInstanz } = await import('./instanz.js');
+    expect(aktiveInstanz()).toBeNull();
+  });
 });

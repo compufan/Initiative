@@ -46,7 +46,19 @@
       slug = null;
     }
   }
-  if (!slug && speicher) {
+  // Installierte Apps teilen sich den Gerätespeicher – dort gilt die zuletzt
+  // gewählte Instanz womöglich für eine ANDERE App (siehe `lib/instanz.ts`).
+  var installiert = false;
+  try {
+    installiert =
+      window.navigator.standalone === true ||
+      ['standalone', 'window-controls-overlay', 'minimal-ui', 'fullscreen'].some(function (m) {
+        return window.matchMedia && window.matchMedia('(display-mode: ' + m + ')').matches;
+      });
+  } catch (e) {
+    installiert = false;
+  }
+  if (!slug && speicher && !installiert) {
     try {
       slug = gueltig(speicher.getItem('initiative.instanz'));
     } catch (e) {

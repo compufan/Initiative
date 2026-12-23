@@ -50,8 +50,32 @@ export function slugAusAdresse(adresse: string): string | null {
   }
 }
 
+/**
+ * Läuft die Seite als installierte App (eigenes Fenster statt Browser-Tab)?
+ *
+ * Alle installierten Apps derselben Adresse teilen sich den Gerätespeicher.
+ * Die zuletzt auf dem Gerät gewählte Instanz gehört dort also womöglich zu
+ * einer ANDEREN App – App 1 sprang so immer wieder in Instanz 2. Eine
+ * installierte App nimmt deshalb nur ihre Adresse (das App-Symbol) oder ihr
+ * eigenes Fenster; ohne beides ist es die erste Instanz.
+ */
+export function alsAppInstalliert(): boolean {
+  try {
+    const nav = globalThis.navigator as (Navigator & { standalone?: boolean }) | undefined;
+    if (nav?.standalone) return true;
+    return ['standalone', 'window-controls-overlay', 'minimal-ui', 'fullscreen'].some(
+      (modus) => globalThis.matchMedia?.(`(display-mode: ${modus})`).matches === true,
+    );
+  } catch {
+    return false;
+  }
+}
+
 function lesen(): string | null {
-  for (const speicher of [() => globalThis.sessionStorage, () => globalThis.localStorage]) {
+  const speicherListe = alsAppInstalliert()
+    ? [() => globalThis.sessionStorage]
+    : [() => globalThis.sessionStorage, () => globalThis.localStorage];
+  for (const speicher of speicherListe) {
     try {
       const slug = gueltigerSlug(speicher()?.getItem(AKTIV_SCHLUESSEL));
       if (slug) return slug;
