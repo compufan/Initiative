@@ -3,7 +3,8 @@
 //! # Die Regeln
 //!
 //! * **Verwalten** (Regeln, Ausnahmen, Zahlungen erfassen und bestätigen,
-//!   Kassenbuch, Einstellungen): Admins des Chats und die Kassenwarte.
+//!   Kassenbuch, Einstellungen): Admins des Chats und die Kassenwarte – wer
+//!   ein Amt mit dem Bündel „kasse“ hat (`services::aemter`).
 //!   **Kassenwarte ernennen**: nur Admins.
 //! * **Sehen**: Jedes Mitglied sieht sein eigenes Konto. Fremde Konten, die
 //!   Übersicht und die Summen je Zeitraum nur, wer verwaltet – oder alle, wenn
@@ -772,9 +773,9 @@ pub fn zugang_aus(rolle: &str, kassenwart: bool, e: &Einstellungen) -> Zugang {
 /// Mitglied eines Gruppenchats – sonst 403 bzw. 400.
 pub async fn zugang(conn: &mut PgConnection, chat: Uuid, person: Uuid) -> AppResult<Zugang> {
     let zeile: Option<(String, String, bool)> = sqlx::query_as(
-        "select c.type, cm.role,
-                exists (select 1 from kasse_kassenwarte k
-                         where k.conversation_id = c.id and k.user_id = cm.user_id)
+        // Kassenwart ist, wer ein Amt mit dem Bündel „kasse“ hat
+        // (`services::aemter`, Migration 0108).
+        "select c.type, cm.role, hat_amtsrecht(c.id, cm.user_id, 'kasse')
            from conversations c
            join conversation_members cm on cm.conversation_id = c.id and cm.user_id = $2
           where c.id = $1",
@@ -795,13 +796,16 @@ pub async fn zugang(conn: &mut PgConnection, chat: Uuid, person: Uuid) -> AppRes
     Ok(zugang_aus(&rolle, kassenwart, &e))
 }
 
-/// Wer die Kasse führt: Kassenwarte, sonst die Admins des Chats.
+/// Wer die Kasse führt: wer gerade ein Amt mit dem Bündel „kasse“ hat
+/// (Kassenwart oder ein eigenes Amt), sonst die Admins des Chats. Meldungen
+/// und Wochenbericht gehen damit ans Amt, nicht an eine feste Person.
 pub async fn verwalter(conn: &mut PgConnection, chat: Uuid) -> AppResult<Vec<Uuid>> {
-    let warte: Vec<Uuid> =
-        sqlx::query_scalar("select user_id from kasse_kassenwarte where conversation_id = $1")
-            .bind(chat)
-            .fetch_all(&mut *conn)
-            .await?;
+    let warte = crate::services::aemter::inhaber_mit_recht(
+        &mut *conn,
+        chat,
+        crate::services::aemter::Recht::Kasse,
+    )
+    .await?;
     if !warte.is_empty() {
         return Ok(warte);
     }

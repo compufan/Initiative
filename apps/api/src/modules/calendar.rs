@@ -465,6 +465,27 @@ async fn assert_editable(
     event: &CalendarEventRow,
     user_id: Uuid,
 ) -> AppResult<()> {
+    bearbeiten_pruefen(state, event, user_id, false).await
+}
+
+/// Wie [`assert_editable`] – zusätzlich darf die Terminverwaltung eines der
+/// Gruppenchats (Amt mit dem Bündel „termine“, `services::aemter`): Inhalt und
+/// Zeit ändern, eine Abstimmung bestätigen, eine Sammlung anhängen. Löschen
+/// (Termin, fremde Notizen und Unterlagen) bleibt bei Ersteller und Admins.
+async fn assert_planbar(
+    state: &AppState,
+    event: &CalendarEventRow,
+    user_id: Uuid,
+) -> AppResult<()> {
+    bearbeiten_pruefen(state, event, user_id, true).await
+}
+
+async fn bearbeiten_pruefen(
+    state: &AppState,
+    event: &CalendarEventRow,
+    user_id: Uuid,
+    amt_zaehlt: bool,
+) -> AppResult<()> {
     if event.created_by == Some(user_id) {
         return Ok(());
     }
@@ -479,7 +500,9 @@ async fn assert_editable(
                 select 1
                   from conversation_members cm
                   join conversations c on c.id = cm.conversation_id
-                 where cm.user_id = $2 and cm.role <> 'member' and c.type = 'group'
+                 where cm.user_id = $2 and c.type = 'group'
+                   and (cm.role <> 'member'
+                        or ($4 and hat_amtsrecht(cm.conversation_id, cm.user_id, 'termine')))
                    and (cm.conversation_id = $3
                         or cm.conversation_id in (
                              select conversation_id from event_placements
@@ -490,6 +513,7 @@ async fn assert_editable(
     .bind(event.id)
     .bind(user_id)
     .bind(event.conversation_id)
+    .bind(amt_zaehlt)
     .fetch_one(&state.pool)
     .await?;
     if darf {
@@ -567,7 +591,7 @@ async fn update(
     if input.erinnern.is_some() {
         nur_ersteller_sagt(&state, &row, user.id(), NUR_ERSTELLER_ERINNERT).await?;
     }
-    assert_editable(&state, &row, user.id()).await?;
+    assert_planbar(&state, &row, user.id()).await?;
 
     let aendert_einladungen = input.attendee_ids.is_some() || input.zustellung.is_some();
     if aendert_einladungen {
@@ -2296,7 +2320,7 @@ async fn link_collection(
     Json(input): Json<LinkCollectionInput>,
 ) -> AppResult<Json<CalendarEventDto>> {
     let event = require_event(&state, id).await?;
-    assert_editable(&state, &event, user.id()).await?;
+    assert_planbar(&state, &event, user.id()).await?;
 
     if let Some(Some(collection_id)) = input.collection_id {
         // Nur eine Sammlung, in die man selbst etwas legen darf – sonst
@@ -2356,7 +2380,7 @@ async fn confirm_event(
     Json(input): Json<ConfirmInput>,
 ) -> AppResult<Json<CalendarEventDto>> {
     let event = require_event(&state, id).await?;
-    assert_editable(&state, &event, user.id()).await?;
+    assert_planbar(&state, &event, user.id()).await?;
 
     let Some(poll_id) = event.poll_id else {
         return Err(AppError::bad_request(

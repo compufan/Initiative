@@ -187,11 +187,24 @@ pub struct GegenstandDto {
 /// Rein, damit sich die Regeln ohne Datenbank prüfen lassen. `besitzer_im_chat`
 /// zählt nur, wenn es einen Besitzer gibt.
 pub fn rechte(person: Uuid, besitzer: Option<Uuid>, besitzer_im_chat: bool, admin: bool) -> Rechte {
+    rechte_mit_amt(person, besitzer, besitzer_im_chat, admin, false)
+}
+
+/// Wie [`rechte`], mit dem Amt: Wer das Bündel „inventar“ hat (Inventarwart,
+/// `services::aemter`), verwaltet, was der Gruppe gehört – wie ein Admin, aber
+/// nie das Eigentum eines Mitglieds.
+pub fn rechte_mit_amt(
+    person: Uuid,
+    besitzer: Option<Uuid>,
+    besitzer_im_chat: bool,
+    admin: bool,
+    inventarwart: bool,
+) -> Rechte {
     let der_gruppe = besitzer.is_none() || !besitzer_im_chat;
     let ist_besitzer = besitzer == Some(person) && besitzer_im_chat;
     Rechte {
-        verwalten: ist_besitzer || admin,
-        zurueckfordern: ist_besitzer || (admin && der_gruppe),
+        verwalten: ist_besitzer || admin || (inventarwart && der_gruppe),
+        zurueckfordern: ist_besitzer || ((admin || inventarwart) && der_gruppe),
     }
 }
 
@@ -319,16 +332,39 @@ pub async fn rechte_von(pool: &PgPool, g: &GegenstandRow, person: Uuid) -> AppRe
         Some(b) => ist_mitglied(pool, g.conversation_id, b).await?,
         None => false,
     };
-    Ok(rechte(person, g.besitzer_id, besitzer_da, admin))
+    let inventarwart = inventarwart(pool, g.conversation_id, person).await?;
+    Ok(rechte_mit_amt(
+        person,
+        g.besitzer_id,
+        besitzer_da,
+        admin,
+        inventarwart,
+    ))
+}
+
+/// Hat die Person ein Amt mit dem Bündel „inventar“?
+pub async fn inventarwart(pool: &PgPool, chat: Uuid, person: Uuid) -> AppResult<bool> {
+    crate::services::aemter::hat_recht(pool, chat, person, crate::services::aemter::Recht::Inventar)
+        .await
 }
 
 /// Wer über Anfragen und Rückgaben Bescheid bekommt: der Besitzer, wenn er
-/// noch im Chat ist – sonst die Admins.
+/// noch im Chat ist – sonst der Inventarwart (wer das Amt gerade hat), und
+/// gibt es keinen, die Admins.
 pub async fn verantwortliche(pool: &PgPool, g: &GegenstandRow) -> AppResult<Vec<Uuid>> {
     if let Some(b) = g.besitzer_id {
         if ist_mitglied(pool, g.conversation_id, b).await? {
             return Ok(vec![b]);
         }
+    }
+    let warte = crate::services::aemter::inhaber_mit_recht(
+        pool,
+        g.conversation_id,
+        crate::services::aemter::Recht::Inventar,
+    )
+    .await?;
+    if !warte.is_empty() {
+        return Ok(warte);
     }
     Ok(sqlx::query_scalar(
         "select user_id from conversation_members
@@ -512,6 +548,15 @@ pub async fn zu_dtos(
     .into_iter()
     .map(|(c, u, r)| ((c, u), r))
     .collect();
+    let warte: HashSet<(Uuid, Uuid)> = sqlx::query_as::<_, (Uuid, Uuid)>(
+        "select i.conversation_id, i.user_id from amt_inhaber i join aemter a on a.id = i.amt_id
+          where i.conversation_id = any($1) and 'inventar' = any (a.rechte)",
+    )
+    .bind(&chats)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect();
     let besitzer: Vec<Uuid> = zeilen.iter().filter_map(|g| g.besitzer_id).collect();
     let namen: HashMap<Uuid, String> = sqlx::query_as::<_, (Uuid, String)>(
         "select id, display_name from users where id = any($1)",
@@ -574,7 +619,13 @@ pub async fn zu_dtos(
                 created_by: g.created_by,
                 verfuegbar: (g.menge - jetzt_belegt).max(0),
                 ausleihen,
-                rechte: rechte(ich, g.besitzer_id, besitzer_da, admin),
+                rechte: rechte_mit_amt(
+                    ich,
+                    g.besitzer_id,
+                    besitzer_da,
+                    admin,
+                    warte.contains(&(g.conversation_id, ich)),
+                ),
                 created_at: g.created_at,
                 updated_at: g.updated_at,
             }
@@ -906,6 +957,16 @@ mod tests {
         assert!(rechte(admin, Some(besitzer), false, true).zurueckfordern);
         // Gruppe: Mitglieder dürfen nichts verwalten.
         assert_eq!(rechte(andere, None, false, false), Rechte::default());
+        // Der Inventarwart verwaltet und fordert zurück, was der Gruppe gehört
+        // (auch das von Ausgetretenen) – fremdes Eigentum nicht.
+        let wart = u(4);
+        let r = rechte_mit_amt(wart, None, false, false, true);
+        assert!(r.verwalten && r.zurueckfordern);
+        assert!(rechte_mit_amt(wart, Some(besitzer), false, false, true).verwalten);
+        assert_eq!(
+            rechte_mit_amt(wart, Some(besitzer), true, false, true),
+            Rechte::default()
+        );
     }
 
     #[test]

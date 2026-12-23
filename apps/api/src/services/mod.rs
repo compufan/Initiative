@@ -1,4 +1,5 @@
 pub mod abwesenheit;
+pub mod aemter;
 pub mod anhaenge;
 pub mod anrufe;
 pub mod attachments;
@@ -19,6 +20,7 @@ pub mod expenses;
 pub mod fahrten;
 pub mod games;
 pub mod gruppenanrufe;
+pub mod kalender_abos;
 pub mod kasse;
 pub mod konsistenz;
 pub mod lesen;

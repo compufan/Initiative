@@ -126,7 +126,8 @@ async fn foto_pruefen(state: &AppState, foto: Uuid, ich: Uuid) -> AppResult<()> 
 }
 
 /// Wem der Gegenstand gehören soll. Sich selbst darf jedes Mitglied eintragen;
-/// die Gruppe oder ein anderes Mitglied nur Admins.
+/// die Gruppe auch der Inventarwart (Amt mit dem Bündel „inventar“), ein
+/// anderes Mitglied nur Admins.
 async fn besitzer_pruefen(
     state: &AppState,
     chat: Uuid,
@@ -135,6 +136,9 @@ async fn besitzer_pruefen(
     besitzer: Option<Uuid>,
 ) -> AppResult<()> {
     if besitzer == Some(ich) {
+        return Ok(());
+    }
+    if besitzer.is_none() && dienst::inventarwart(&state.pool, chat, ich).await? {
         return Ok(());
     }
     if !admin {
@@ -296,6 +300,13 @@ async fn aendern(
     })?;
     if let Some(neu) = e.besitzer_id {
         if neu != alt.besitzer_id {
+            // Der Inventarwart verwaltet Gruppeneigentum, verschenkt es aber
+            // nicht – auch nicht an sich selbst.
+            if !admin && alt.besitzer_id != Some(ich) && neu.is_some() {
+                return Err(AppError::forbidden(
+                    "Eigentum der Gruppe übertragen dürfen nur Admins.",
+                ));
+            }
             // Eigentum übertragen (an andere oder an die Gruppe) nur Admins.
             besitzer_pruefen(&state, alt.conversation_id, ich, admin, neu).await?;
         }

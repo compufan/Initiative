@@ -4,8 +4,8 @@
 //!
 //! * **Sehen** darf einen Plan, wer Mitglied seines Chats ist – sonst 404.
 //! * **Anlegen** wie eine Nachricht (`senden_erlaubt`). **Bearbeiten und
-//!   Löschen**: Ersteller und Admins des Chats. Eine Pause setzen darf auch die
-//!   Person selbst.
+//!   Löschen**: Ersteller und Admins des Chats, die Dienstplan-Verwaltung
+//!   (Ämter, [`darf_verwalten`]). Eine Pause setzen darf auch die Person selbst.
 //! * **Tauschen**: Wer einen (noch nicht begonnenen) Dienst hat, bietet ihn
 //!   allen an („Wer übernimmt?“) oder fragt eine Person – auf Wunsch gegen
 //!   einen Dienst von ihr. Annehmen kann bei einem offenen Angebot jede
@@ -213,13 +213,15 @@ pub struct PlanRow {
     pub plaetze: i16,
     pub erinnern_std: Option<i16>,
     pub karte: bool,
+    /// Verwaltet von einem Amt (wer es gerade hat), Migration 0108.
+    pub verwaltung_amt_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
 
 const PLAN_SPALTEN: &str =
     "id, conversation_id, created_by, name, art, rrule, event_id, beginn, ende,
-    zeitzone, plaetze, erinnern_std, karte, created_at, updated_at";
+    zeitzone, plaetze, erinnern_std, karte, verwaltung_amt_id, created_at, updated_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 struct TeilnehmerRow {
@@ -324,6 +326,7 @@ pub struct DienstplanDto {
     pub verlauf: Vec<DienstDto>,
     /// Offene Tausche und die letzten entschiedenen.
     pub tausche: Vec<TauschDto>,
+    pub verwaltung_amt_id: Option<Uuid>,
     pub darf_bearbeiten: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -409,8 +412,37 @@ pub async fn mitglied(pool: &PgPool, chat: Uuid, person: Uuid) -> AppResult<bool
 pub async fn sichtbar(pool: &PgPool, id: Uuid, person: Uuid) -> AppResult<(PlanRow, bool)> {
     let plan = plan_laden(pool, id).await?;
     let admin = mitglied(pool, plan.conversation_id, person).await?;
-    let darf = admin || plan.created_by == Some(person);
+    let darf = darf_verwalten(pool, &plan, person, admin).await?;
     Ok((plan, darf))
+}
+
+/// Bearbeiten dürfen Ersteller und Admins, jedes Amt mit dem Bündel
+/// „dienstplan“ (Dienstplan-Verwaltung, `services::aemter`) und – hat der Plan
+/// seine Verwaltung einem Amt gegeben – wer dieses Amt gerade hat.
+pub async fn darf_verwalten(
+    pool: &PgPool,
+    plan: &PlanRow,
+    person: Uuid,
+    admin: bool,
+) -> AppResult<bool> {
+    use crate::services::aemter;
+    if admin || plan.created_by == Some(person) {
+        return Ok(true);
+    }
+    if aemter::hat_recht(
+        pool,
+        plan.conversation_id,
+        person,
+        aemter::Recht::Dienstplan,
+    )
+    .await?
+    {
+        return Ok(true);
+    }
+    match plan.verwaltung_amt_id {
+        Some(amt) => aemter::haelt(pool, amt, person).await,
+        None => Ok(false),
+    }
 }
 
 /// Nur Mitglieder des Chats können im Plan stehen.
@@ -868,6 +900,7 @@ pub async fn dto(
         dienste,
         verlauf,
         tausche,
+        verwaltung_amt_id: plan.verwaltung_amt_id,
         darf_bearbeiten: darf,
         created_at: plan.created_at,
         updated_at: plan.updated_at,

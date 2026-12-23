@@ -66,6 +66,8 @@ struct Anlegen {
     erinnern_std: Option<i16>,
     #[serde(default = "ja")]
     karte: bool,
+    /// Verwaltet von einem Amt des Chats (wer es gerade hat).
+    verwaltung_amt_id: Option<Uuid>,
 }
 
 fn eins() -> i16 {
@@ -184,6 +186,9 @@ async fn anlegen(
     felder_pruefen(Some(&name), Some(e.plaetze), e.erinnern_std)?;
     let personen = eindeutig(&e.personen);
     dienst::personen_pruefen(&state.pool, e.conversation_id, &personen).await?;
+    if let Some(amt) = e.verwaltung_amt_id {
+        crate::services::aemter::ziel_pruefen(&state.pool, e.conversation_id, amt).await?;
+    }
     let (art, rrule, event_id, beginn, ende, zone) = reihe_aus(
         &state,
         ich,
@@ -199,8 +204,9 @@ async fn anlegen(
     let mut tx = state.pool.begin().await?;
     sqlx::query(
         "insert into dienstplaene (id, conversation_id, created_by, name, art, rrule, event_id,
-                                   beginn, ende, zeitzone, plaetze, erinnern_std, karte)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+                                   beginn, ende, zeitzone, plaetze, erinnern_std, karte,
+                                   verwaltung_amt_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
     )
     .bind(id)
     .bind(e.conversation_id)
@@ -215,6 +221,7 @@ async fn anlegen(
     .bind(e.plaetze)
     .bind(e.erinnern_std)
     .bind(e.karte)
+    .bind(e.verwaltung_amt_id)
     .execute(&mut *tx)
     .await?;
     sqlx::query(
@@ -257,7 +264,7 @@ async fn im_chat(
     let mut items = Vec::with_capacity(ids.len());
     for id in ids {
         let plan = dienst::plan_laden(&state.pool, id).await?;
-        let darf = admin || plan.created_by == Some(user.id());
+        let darf = dienst::darf_verwalten(&state.pool, &plan, user.id(), admin).await?;
         items.push(dienst::dto(&state.pool, &plan, darf, user.id()).await?);
     }
     Ok(Json(ListResult {
@@ -400,6 +407,8 @@ struct Aendern {
     #[serde(default, deserialize_with = "super::double_option")]
     erinnern_std: Option<Option<i16>>,
     karte: Option<bool>,
+    #[serde(default, deserialize_with = "super::double_option")]
+    verwaltung_amt_id: Option<Option<Uuid>>,
 }
 
 async fn aendern(
@@ -420,6 +429,9 @@ async fn aendern(
     let personen = e.personen.as_ref().map(|p| eindeutig(p));
     if let Some(p) = &personen {
         dienst::personen_pruefen(&state.pool, plan.conversation_id, p).await?;
+    }
+    if let Some(Some(amt)) = e.verwaltung_amt_id {
+        crate::services::aemter::ziel_pruefen(&state.pool, plan.conversation_id, amt).await?;
     }
     let reihe_neu = e.rhythmus.is_some()
         || e.start_datum.is_some()
@@ -489,7 +501,9 @@ async fn aendern(
     sqlx::query(
         "update dienstplaene set name = coalesce($2, name), plaetze = coalesce($3, plaetze),
                 erinnern_std = case when $4 then $5 else erinnern_std end,
-                karte = coalesce($6, karte), updated_at = now()
+                karte = coalesce($6, karte),
+                verwaltung_amt_id = case when $7 then $8 else verwaltung_amt_id end,
+                updated_at = now()
           where id = $1",
     )
     .bind(id)
@@ -498,6 +512,8 @@ async fn aendern(
     .bind(e.erinnern_std.is_some())
     .bind(e.erinnern_std.flatten())
     .bind(e.karte)
+    .bind(e.verwaltung_amt_id.is_some())
+    .bind(e.verwaltung_amt_id.flatten())
     .execute(&mut *tx)
     .await?;
     if let Some((art, rrule, event_id, beginn, ende, zone)) = reihe {

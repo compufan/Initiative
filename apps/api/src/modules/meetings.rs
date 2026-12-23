@@ -14,7 +14,9 @@
 //!   und beenden, Leitung und Protokoll bestimmen): die Sitzungsleitung, die
 //!   Admins des Chats – und solange niemand leitet, wer sie angelegt hat.
 //! * **Protokollieren** (Notizen, Beschlüsse, Anwesenheit, Protokolltext,
-//!   Freigabe): wer leiten darf und die Protokollführung.
+//!   Freigabe): wer leiten darf, die Protokollführung – eine Person oder ein
+//!   Amt (wer es gerade hat) – und jedes Amt mit dem Bündel „protokoll“
+//!   (Schriftführer, `services::aemter`).
 //! * Nach der **Freigabe** ist alles schreibgeschützt – für alle.
 //!
 //! # Geheime Abstimmung
@@ -40,6 +42,7 @@ use crate::db::AttachmentRow;
 use crate::dto::{AttachmentDto, ListResult};
 use crate::error::{AppError, AppResult};
 use crate::realtime::Event;
+use crate::services::aemter::{self, Recht};
 use crate::services::conversations::{get_membership, member_ids, senden_erlaubt};
 use crate::services::messages::{ausliefern, nachricht_anlegen, NewMessage};
 use crate::state::AppState;
@@ -164,6 +167,8 @@ struct MeetingRow {
     ort: Option<String>,
     leitung_id: Option<Uuid>,
     protokoll_id: Option<Uuid>,
+    /// Protokoll führt ein Amt (wer es gerade hat), Migration 0108.
+    protokoll_amt_id: Option<Uuid>,
     mehrheit: String,
     status: String,
     aktueller_top: Option<Uuid>,
@@ -253,6 +258,7 @@ pub struct MeetingDto {
     ort: Option<String>,
     leitung_id: Option<Uuid>,
     protokoll_id: Option<Uuid>,
+    protokoll_amt_id: Option<Uuid>,
     mehrheit: String,
     status: String,
     aktueller_top: Option<Uuid>,
@@ -330,7 +336,16 @@ async fn zugang(pool: &PgPool, id: Uuid, ich: Uuid) -> AppResult<Zugang> {
     let admin = mitglied.role != "member";
     let leiten =
         admin || m.leitung_id == Some(ich) || (m.leitung_id.is_none() && m.created_by == Some(ich));
-    let protokollieren = leiten || m.protokoll_id == Some(ich);
+    // Protokollieren dürfen auch der Schriftführer (jedes Amt mit dem Bündel
+    // „protokoll“, in jeder Sitzung des Chats) und, wenn die Sitzung die
+    // Protokollführung einem Amt gegeben hat, wer dieses Amt gerade hat.
+    let protokollieren = leiten
+        || m.protokoll_id == Some(ich)
+        || aemter::hat_recht(pool, m.conversation_id, ich, Recht::Protokoll).await?
+        || match m.protokoll_amt_id {
+            Some(amt) => aemter::haelt(pool, amt, ich).await?,
+            None => false,
+        };
     Ok(Zugang {
         m,
         leiten,
@@ -477,6 +492,7 @@ async fn dto(state: &AppState, z: &Zugang, ich: Uuid) -> AppResult<MeetingDto> {
         ort: m.ort.clone(),
         leitung_id: m.leitung_id,
         protokoll_id: m.protokoll_id,
+        protokoll_amt_id: m.protokoll_amt_id,
         mehrheit: m.mehrheit.clone(),
         status: m.status.clone(),
         aktueller_top: m.aktueller_top,
@@ -540,6 +556,7 @@ struct Anlegen {
     ort: Option<String>,
     leitung_id: Option<Uuid>,
     protokoll_id: Option<Uuid>,
+    protokoll_amt_id: Option<Uuid>,
     mehrheit: Option<String>,
 }
 
@@ -581,13 +598,16 @@ async fn anlegen(
             ));
         }
     }
+    if let Some(amt) = e.protokoll_amt_id {
+        aemter::ziel_pruefen(&state.pool, e.conversation_id, amt).await?;
+    }
 
     let id = Uuid::now_v7();
     let mut tx = state.pool.begin().await?;
     sqlx::query(
         "insert into meetings (id, conversation_id, event_id, created_by, titel, beginn, ort,
-                               leitung_id, protokoll_id, mehrheit)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+                               leitung_id, protokoll_id, mehrheit, protokoll_amt_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
     )
     .bind(id)
     .bind(e.conversation_id)
@@ -599,6 +619,7 @@ async fn anlegen(
     .bind(leitung)
     .bind(e.protokoll_id)
     .bind(&mehrheit)
+    .bind(e.protokoll_amt_id)
     .execute(&mut *tx)
     .await?;
     // Karte und Sitzung zusammen oder gar nicht (wie bei der Umfrage).
@@ -638,6 +659,8 @@ struct Aendern {
     leitung_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "super::double_option")]
     protokoll_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "super::double_option")]
+    protokoll_amt_id: Option<Option<Uuid>>,
     mehrheit: Option<String>,
     status: Option<String>,
     #[serde(default, deserialize_with = "super::double_option")]
@@ -659,6 +682,7 @@ async fn aendern(
         || e.ort.is_some()
         || e.leitung_id.is_some()
         || e.protokoll_id.is_some()
+        || e.protokoll_amt_id.is_some()
         || e.mehrheit.is_some()
         || e.status.is_some();
     if leitet {
@@ -695,6 +719,9 @@ async fn aendern(
                 "Leitung und Protokoll müssen im Chat sein.",
             ));
         }
+    }
+    if let Some(Some(amt)) = e.protokoll_amt_id {
+        aemter::ziel_pruefen(&state.pool, m.conversation_id, amt).await?;
     }
     if let Some(Some(top)) = e.aktueller_top {
         let passt: bool = sqlx::query_scalar(
@@ -736,7 +763,8 @@ async fn aendern(
             mehrheit = coalesce($10, mehrheit),
             status = coalesce($11, status),
             aktueller_top = case when $12 then $13 else aktueller_top end,
-            gaeste = coalesce($14, gaeste)
+            gaeste = coalesce($14, gaeste),
+            protokoll_amt_id = case when $15 then $16 else protokoll_amt_id end
           where id = $1 and status <> 'freigegeben'",
     )
     .bind(id)
@@ -758,6 +786,8 @@ async fn aendern(
     .bind(aktueller.is_some())
     .bind(aktueller.flatten())
     .bind(&gaeste)
+    .bind(e.protokoll_amt_id.is_some())
+    .bind(e.protokoll_amt_id.flatten())
     .execute(&mut *tx)
     .await?;
     // Eine andere Mehrheit gilt auch für schon gezählte Beschlüsse – sonst

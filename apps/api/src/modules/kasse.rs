@@ -20,6 +20,7 @@ use crate::db::AttachmentRow;
 use crate::dto::AttachmentDto;
 use crate::error::{AppError, AppResult};
 use crate::modules::double_option;
+use crate::services::aemter;
 use crate::services::attachments::to_attachment_dto;
 use crate::services::kasse::{
     self, csv_betrag, csv_feld, AusnahmeRow, Einstellungen, MitgliedKonto, Periode, RegelRow,
@@ -142,11 +143,7 @@ async fn uebersicht(
     } else {
         Vec::new()
     };
-    let kassenwarte: Vec<Uuid> =
-        sqlx::query_scalar("select user_id from kasse_kassenwarte where conversation_id = $1")
-            .bind(chat)
-            .fetch_all(&mut *conn)
-            .await?;
+    let kassenwarte = aemter::inhaber_mit_recht(&mut *conn, chat, aemter::Recht::Kasse).await?;
     let regeln = daten
         .regeln
         .iter()
@@ -246,6 +243,9 @@ async fn einstellungen_speichern(
     Ok(Json(e))
 }
 
+/// Kassenwart ernennen – seit den Ämtern (Migration 0108) heisst das: das Amt
+/// „Kassenwart“ vergeben (es entsteht beim ersten Mal). Systemzeile und
+/// Echtzeit kommen aus `services::aemter`.
 async fn kassenwart_setzen(
     State(state): State<AppState>,
     user: AuthUser,
@@ -257,22 +257,18 @@ async fn kassenwart_setzen(
             "Kassenwarte ernennen nur Admins des Chats",
         ));
     }
+    drop(conn);
     if !ist_mitglied(&state, chat, person).await? {
         return Err(AppError::bad_request("Diese Person ist nicht im Chat"));
     }
-    sqlx::query(
-        "insert into kasse_kassenwarte (conversation_id, user_id) values ($1, $2)
-         on conflict do nothing",
-    )
-    .bind(chat)
-    .bind(person)
-    .execute(&mut *conn)
-    .await?;
-    drop(conn);
-    kasse::geaendert(&state, chat).await;
+    let vorlage = aemter::vorlage("kassenwart").expect("Vorlage Kassenwart");
+    let amt = aemter::vorlage_sichern(&state.pool, chat, vorlage, user.id()).await?;
+    aemter::vergeben(&state, &amt, person, user.id()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Kassenwart abberufen: das Amt „Kassenwart“ nehmen. Ein eigenes Amt mit dem
+/// Bündel „kasse“ bleibt – das verwaltet man unter „Ämter“.
 async fn kassenwart_entfernen(
     State(state): State<AppState>,
     user: AuthUser,
@@ -280,19 +276,23 @@ async fn kassenwart_entfernen(
 ) -> AppResult<StatusCode> {
     let mut conn = state.pool.acquire().await?;
     let z = kasse::zugang(&mut conn, chat, user.id()).await?;
+    drop(conn);
     // Ein Kassenwart darf sein Amt selbst abgeben.
     if !z.admin && !(z.kassenwart && person == user.id()) {
         return Err(AppError::forbidden(
             "Kassenwarte abberufen nur Admins des Chats",
         ));
     }
-    sqlx::query("delete from kasse_kassenwarte where conversation_id = $1 and user_id = $2")
-        .bind(chat)
-        .bind(person)
-        .execute(&mut *conn)
-        .await?;
-    drop(conn);
-    kasse::geaendert(&state, chat).await;
+    let amt: Option<Uuid> = sqlx::query_scalar(
+        "select id from aemter where conversation_id = $1 and vorlage = 'kassenwart'",
+    )
+    .bind(chat)
+    .fetch_optional(&state.pool)
+    .await?;
+    if let Some(amt) = amt {
+        let amt = aemter::amt_laden(&state.pool, chat, amt).await?;
+        aemter::entziehen(&state, &amt, person, user.id()).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

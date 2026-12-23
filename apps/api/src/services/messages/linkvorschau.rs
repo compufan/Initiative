@@ -156,11 +156,15 @@ impl reqwest::dns::Resolve for NurOeffentlich {
 }
 
 fn client() -> Result<reqwest::Client, Fehler> {
+    client_mit(ZEITLIMIT)
+}
+
+fn client_mit(zeitlimit: Duration) -> Result<reqwest::Client, Fehler> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .no_proxy()
         .dns_resolver(NurOeffentlich)
-        .timeout(ZEITLIMIT)
+        .timeout(zeitlimit)
         .connect_timeout(Duration::from_secs(3))
         .user_agent("Mozilla/5.0 (compatible; Initiative-Linkvorschau)")
         .build()
@@ -351,6 +355,132 @@ pub async fn daten_holen(url: Url) -> Result<(u16, Vec<u8>), Fehler> {
     })
     .await
     .map_err(|_| Fehler::NichtErreichbar("Zeitlimit (5 s)".into()))?
+}
+
+/* ---------- Abonnierte Kalender --------------------------------------------- */
+
+/// Höchstens so gross darf ein abonnierter Kalender sein.
+pub const KALENDER_MAX: usize = 5 * 1024 * 1024;
+/// Zeit für einen Kalender (alle Umleitungen und der Inhalt zusammen).
+pub const KALENDER_ZEITLIMIT: Duration = Duration::from_secs(20);
+
+/// Ist das ein eingetragener Testname (nur in Tests, siehe
+/// [`testname_eintragen`])?
+pub fn ist_testname(host: &str) -> bool {
+    testname(host).is_some()
+}
+
+/// Nur `https` – `http` allein für eingetragene Testnamen, die es im Betrieb
+/// nicht gibt. Danach dieselbe Prüfung wie für jede Seite.
+pub fn kalender_adresse_pruefen(url: &Url) -> Result<(), Fehler> {
+    let testserver = url.scheme() == "http" && url.host_str().is_some_and(ist_testname);
+    if url.scheme() != "https" && !testserver {
+        return Err(Fehler::Verboten("nur https"));
+    }
+    adresse_pruefen(url)
+}
+
+/// Was beim Abruf eines Kalenders herauskam.
+#[derive(Debug)]
+pub enum KalenderAbruf {
+    /// 304: seit dem letzten Mal unverändert.
+    Unveraendert,
+    Neu {
+        bytes: Vec<u8>,
+        etag: Option<String>,
+        last_modified: Option<String>,
+    },
+}
+
+/// Holt einen abonnierten Kalender – derselbe Schutz wie beim Abrufen einer
+/// Seite (öffentliche Adressen, eigener Resolver bei jeder Verbindung, kein
+/// Proxy, jede Umleitung neu geprüft), dazu nur `https`, bedingt mit
+/// `If-None-Match`/`If-Modified-Since` und höchstens [`KALENDER_MAX`]: Ein
+/// abgeschnittener Kalender wäre ein falscher, also „zu gross“ statt kürzen.
+pub async fn kalender_holen(
+    start: Url,
+    etag: Option<&str>,
+    seit: Option<&str>,
+) -> Result<KalenderAbruf, Fehler> {
+    kalender_adresse_pruefen(&start)?;
+    let client = client_mit(KALENDER_ZEITLIMIT)?;
+    tokio::time::timeout(KALENDER_ZEITLIMIT, async move {
+        let mut adresse = start;
+        for _ in 0..=UMLEITUNGEN_MAX {
+            kalender_adresse_pruefen(&adresse)?;
+            let mut anfrage = client.get(adresse.clone()).header(
+                reqwest::header::ACCEPT,
+                "text/calendar, text/plain;q=0.8, */*;q=0.5",
+            );
+            if let Some(etag) = etag {
+                anfrage = anfrage.header(reqwest::header::IF_NONE_MATCH, etag);
+            }
+            if let Some(seit) = seit {
+                anfrage = anfrage.header(reqwest::header::IF_MODIFIED_SINCE, seit);
+            }
+            let mut antwort = anfrage.send().await.map_err(|fehler| {
+                if format!("{fehler:?}").contains("keine öffentliche Adresse") {
+                    Fehler::Verboten("Adresse im internen Netz")
+                } else if fehler.is_timeout() {
+                    Fehler::NichtErreichbar("Zeitlimit".into())
+                } else {
+                    Fehler::NichtErreichbar("Kalender nicht erreichbar".into())
+                }
+            })?;
+            if antwort.status() == reqwest::StatusCode::NOT_MODIFIED {
+                return Ok(KalenderAbruf::Unveraendert);
+            }
+            if antwort.status().is_redirection() {
+                adresse = antwort
+                    .headers()
+                    .get(reqwest::header::LOCATION)
+                    .and_then(|wert| wert.to_str().ok())
+                    .and_then(|wert| adresse.join(wert).ok())
+                    .ok_or_else(|| Fehler::NichtErreichbar("Umleitung ohne Ziel".into()))?;
+                continue;
+            }
+            if !antwort.status().is_success() {
+                return Err(Fehler::NichtErreichbar(format!(
+                    "Status {}",
+                    antwort.status().as_u16()
+                )));
+            }
+            if antwort
+                .content_length()
+                .is_some_and(|laenge| laenge as usize > KALENDER_MAX)
+            {
+                return Err(Fehler::NichtErreichbar("zu gross".into()));
+            }
+            let kopf = |name: reqwest::header::HeaderName| {
+                antwort
+                    .headers()
+                    .get(name)
+                    .and_then(|wert| wert.to_str().ok())
+                    .map(|wert| wert.chars().take(200).collect::<String>())
+            };
+            let etag = kopf(reqwest::header::ETAG);
+            let last_modified = kopf(reqwest::header::LAST_MODIFIED);
+            let mut bytes: Vec<u8> = Vec::new();
+            while let Some(stueck) = antwort
+                .chunk()
+                .await
+                .map_err(|_| Fehler::NichtErreichbar("Abbruch beim Lesen".into()))?
+            {
+                if bytes.len() + stueck.len() > KALENDER_MAX {
+                    return Err(Fehler::NichtErreichbar("zu gross".into()));
+                }
+                bytes.extend_from_slice(&stueck);
+            }
+            return Ok(KalenderAbruf::Neu {
+                bytes,
+                etag,
+                last_modified,
+            });
+        }
+        Err(Fehler::NichtErreichbar("zu viele Umleitungen".into()))
+    })
+    .await
+    .map_err(|_| Fehler::NichtErreichbar("Zeitlimit".into()))?
 }
 
 /* ---------- Der Scanner ---------------------------------------------------- */

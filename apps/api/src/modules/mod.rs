@@ -7,6 +7,7 @@
 
 pub mod abwesenheit;
 pub mod admin;
+pub mod aemter;
 pub mod anhaenge;
 pub mod anrufe;
 pub mod aufgaben;
@@ -29,6 +30,7 @@ pub mod fernsehen;
 pub mod games;
 pub mod gifs;
 pub mod gruppenanrufe;
+pub mod kalender_abos;
 pub mod kasse;
 pub mod loeschen;
 pub mod media;
@@ -98,6 +100,8 @@ pub fn router() -> Router<AppState> {
         .merge(dienstplaene::router())
         .merge(expenses::router())
         .merge(kasse::router())
+        .merge(aemter::router())
+        .merge(kalender_abos::router())
         .merge(polls::router())
         .merge(meetings::router())
         .merge(games::router())
