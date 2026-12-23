@@ -128,7 +128,7 @@ test('Dokument anlegen, gleichzeitig bearbeiten und offline weiterschreiben', as
   // Eine schon offene Leitung reisst bei der Emulation nicht immer von selbst
   // ab; das Ereignis „offline“ des Browsers trennt sie in der App.
   await b.page.evaluate(() => window.dispatchEvent(new Event('offline')));
-  await expect(b.page.getByText(/Offline/)).toBeVisible();
+  await expect(b.page.getByText(/Offline – deine Änderungen/)).toBeVisible();
   await tippen(b.page, 'Kocher ');
   await tippen(a.page, 'Zeltheringe ');
   await expect(editor(a.page)).not.toContainText('Kocher');

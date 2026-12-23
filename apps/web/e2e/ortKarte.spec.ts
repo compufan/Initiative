@@ -351,7 +351,7 @@ test('Detailansicht: Blatt, Links, OpenStreetMap ohne Referer, Wahl wird gemerkt
   await expect(dialog.getByLabel('Diese Wahl merken')).toBeChecked();
   await expect(dialog.getByRole('button', { name: 'Jedes Mal fragen' })).toHaveCount(0);
   await expect(dialog).toContainText(
-    'Beim Öffnen geht die Adresse an die gewählte Karten-App und deren Anbieter. Initiative selbst lädt keine Karte und schickt nichts, bevor du tippst.',
+    'Beim Öffnen geht die Adresse an die gewählte Karten-App und deren Anbieter. Die App selbst lädt keine Karte und schickt nichts, bevor du tippst.',
   );
   await expect(
     dialog.getByRole('link', { name: 'Karten-App ändern: Profil → Einstellungen' }),
@@ -459,7 +459,7 @@ test('Einstellung „Karten-App“: Wahl gilt im Termin, Änderung im Blatt wirk
   await expect(gruppe.getByRole('radio', { name: /^Standard-Karten-App/ })).toHaveCount(0);
   // Datenschutzhinweis und Verweis auf die Erklärung.
   const karte = bodo.page.locator('#karten-app');
-  await expect(karte).toContainText('Initiative selbst lädt keine Karte');
+  await expect(karte).toContainText('Die App selbst lädt keine Karte');
   await expect(karte.getByRole('link', { name: 'Datenschutzerklärung' })).toBeVisible();
 
   // Waze wählen: Es steht im Speicher, und der Link im Termin führt dorthin.

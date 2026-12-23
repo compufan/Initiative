@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { credentials, signUp, spiegelStarten } from './pressenHilfen.js';
 import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
+import { alleSpieleAn } from './hilfen/spieleFreigabe.js';
 
 /**
  * Pressen: Wo die Bedienelemente stehen.
@@ -13,6 +14,8 @@ import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
  *
  * Gemessen wird relativ zur Fensterbreite, nicht in Pixeln eines Geräts.
  */
+
+test.beforeAll(alleSpieleAn);
 
 interface Kasten {
   links: number;

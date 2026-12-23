@@ -1,12 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { bisLeerSpielen, credentials, spiegelStarten } from './pressenHilfen.js';
 import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
+import { alleSpieleAn } from './hilfen/spieleFreigabe.js';
 
 /**
  * Pressen: Das Bier lebt – und bleibt ruhig, wenn der Nutzer „Bewegung reduzieren“
  * eingestellt hat. Gemessen wird, was in der SVG steht: Tropfen (Kreise mit Radius
  * größer null) und der Pegel im Glas.
  */
+
+test.beforeAll(alleSpieleAn);
 
 async function anmelden(page: Page) {
   const user = credentials('bier');

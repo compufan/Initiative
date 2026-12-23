@@ -1,6 +1,10 @@
 import { expect, request, test, type APIRequestContext, type Page } from '@playwright/test';
 import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
+// Die Headless-Shell meldet `Notification.permission` immer als „denied“, auch
+// mit erteiltem Recht – deshalb hier das volle Chromium (neuer Headless-Modus).
+test.use({ channel: 'chromium' });
+
 /**
  * Benachrichtigungen und Rückkehr aus dem Hintergrund – gegen einen Server
  * OHNE VAPID-Schlüssel in der Umgebung.

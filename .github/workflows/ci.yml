@@ -90,6 +90,9 @@ jobs:
       PUBLIC_APP_URL: http://localhost:5173
       STORAGE_DRIVER: local
       REALTIME_BUS: postgres
+      # Verwaltungstests und das Einschalten der Spiele (je Instanz ab Werk
+      # aus) brauchen ein Admin-Passwort; Vorgabe der Tests.
+      ADMIN_PASSWORD: admin-passwort-e2e
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -116,7 +119,8 @@ jobs:
           path: apps/web/public/models
           key: freistell-modelle-${{ hashFiles('apps/web/scripts/prepare-models.mjs') }}
       # Die API einmal vorbauen, damit der Playwright-Start nicht in den Timeout läuft.
-      - run: cargo build --manifest-path apps/api/Cargo.toml --bin initiative-api
+      # `erinnern_einmal` ruft erinnern.spec.ts auf (ein Durchgang des Dienstes).
+      - run: cargo build --manifest-path apps/api/Cargo.toml --bin initiative-api --bin erinnern_einmal
       - run: pnpm --filter @initiative/web exec playwright install --with-deps chromium
       - run: pnpm --filter @initiative/web exec playwright test --project=chromium
       - uses: actions/upload-artifact@v4
