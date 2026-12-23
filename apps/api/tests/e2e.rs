@@ -1094,8 +1094,10 @@ async fn full_api_scenario() {
             .as_array()
             .unwrap()
             .iter()
-            .all(|c| (c["art"] == "eigene" || c["art"] == "bearbeitet" || c["art"] == "tresor")
-                && c["createdBy"] == carol_id.as_str()),
+            .all(
+                |c| (c["art"] == "eigene" || c["art"] == "bearbeitet" || c["art"] == "tresor")
+                    && c["createdBy"] == carol_id.as_str()
+            ),
         "{carols_liste}"
     );
 
