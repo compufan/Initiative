@@ -669,12 +669,24 @@ mod tests {
                     .map(|w| w.to_str().unwrap().to_string());
                 bereiche.lock().unwrap().push(range.clone());
                 if nr == 0 {
-                    // Die erste Hälfte, dann Abriss.
-                    let haelfte = Bytes::copy_from_slice(&inhalt[..1_500_000]);
-                    let strom = futures_util::stream::iter(vec![
-                        Ok::<_, std::io::Error>(haelfte),
-                        Err(std::io::Error::other("Leitung weg")),
-                    ]);
+                    // Die erste Hälfte in kleinen Stücken (jedes geht wirklich
+                    // hinaus, bevor das nächste kommt), dann Abriss.
+                    let stuecke: Vec<Bytes> = inhalt[..1_500_000]
+                        .chunks(100_000)
+                        .map(Bytes::copy_from_slice)
+                        .collect();
+                    let strom =
+                        futures_util::stream::unfold(stuecke.into_iter(), |mut rest| async move {
+                            tokio::time::sleep(Duration::from_millis(20)).await;
+                            match rest.next() {
+                                Some(stueck) => Some((Ok::<_, std::io::Error>(stueck), rest)),
+                                None => None,
+                            }
+                        })
+                        .chain(futures_util::stream::once(async {
+                            tokio::time::sleep(Duration::from_millis(200)).await;
+                            Err(std::io::Error::other("Leitung weg"))
+                        }));
                     return Response::builder()
                         .header(header::CONTENT_LENGTH, inhalt.len())
                         .body(Body::from_stream(strom))
@@ -709,7 +721,8 @@ mod tests {
         };
         let ordner = std::env::temp_dir().join(format!("stt-probe-{}", uuid::Uuid::now_v7()));
         let pfad = ordner.join(&datei.sha256);
-        let client = reqwest::Client::new();
+        // Ohne Proxy aus der Umgebung: Der Dienst läuft auf diesem Rechner.
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
 
         // 1. Abriss: Fehler, aber der Anfang bleibt liegen.
         let (sender, _) = watch::channel(Stand::Laeuft(0));
@@ -736,7 +749,8 @@ mod tests {
         herunterladen(&client, &datei, &adresse, &pfad, &sender)
             .await
             .unwrap();
-        sender.send(Stand::Fertig).unwrap();
+        // Der Leser darf schon fertig sein (dann hört keiner mehr zu).
+        let _ = sender.send(Stand::Fertig);
         drop(sender);
         let gelesen = leser.await.unwrap();
         assert_eq!(gelesen.len(), inhalt.len());
