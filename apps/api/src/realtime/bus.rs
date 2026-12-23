@@ -103,20 +103,33 @@ impl RealtimeBus {
                             hub.deliver_local(&stueck.user_ids, &frame);
                         }
                     }
-                    self.notify(&stueck.encoded).await;
+                    if !self.notify(&stueck.encoded).await && !stueck.gekuerzt {
+                        // Der Bus ist gerade taub (Verbindung weg, Fehler im
+                        // NOTIFY): Wenigstens wer an DIESEM Server hängt,
+                        // bekommt es – bei einem einzelnen Server sind das
+                        // alle. Ohne das war das Ereignis für jeden verloren.
+                        if let Some(hub) = self.hub.get() {
+                            hub.deliver_local(&stueck.user_ids, &frame);
+                        }
+                    }
                 }
             }
         }
     }
 
-    async fn notify(&self, payload: &str) {
-        if let Err(error) = sqlx::query("select pg_notify($1, $2)")
+    /// `true`, wenn das NOTIFY abgesetzt ist.
+    async fn notify(&self, payload: &str) -> bool {
+        match sqlx::query("select pg_notify($1, $2)")
             .bind(&self.kanal)
             .bind(payload)
             .execute(&self.pool)
             .await
         {
-            tracing::warn!(%error, "realtime notify failed");
+            Ok(_) => true,
+            Err(error) => {
+                tracing::warn!(%error, "realtime notify failed – nur an die Verbindungen dieses Servers");
+                false
+            }
         }
     }
 
@@ -313,6 +326,42 @@ mod tests {
 
     fn empfaenger(anzahl: usize) -> Vec<Uuid> {
         (0..anzahl).map(|_| Uuid::now_v7()).collect()
+    }
+
+    /// Schlug das NOTIFY fehl, war das Ereignis für alle verloren – auch für
+    /// die Verbindungen am selben Server.
+    #[tokio::test]
+    async fn ohne_notify_bekommen_es_die_verbindungen_dieses_servers() {
+        use std::sync::Arc;
+        use std::time::Duration;
+
+        use super::{BusMessage, RealtimeBus};
+        use crate::config::RealtimeBus as BusKind;
+        use crate::realtime::hub::Hub;
+
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(Duration::from_millis(200))
+            .connect_lazy("postgres://niemand@127.0.0.1:1/keine")
+            .expect("träger Vorrat");
+        let bus = Arc::new(RealtimeBus::new(BusKind::Postgres, pool));
+        let hub = Arc::new(Hub::new(bus.clone()));
+        bus.attach_hub(hub.clone());
+        let anna_id = Uuid::now_v7();
+        let (_, mut anna, _) = hub.register(anna_id);
+        let (_, mut bert, _) = hub.register(Uuid::now_v7());
+
+        bus.publish(BusMessage {
+            user_ids: vec![anna_id],
+            event: Event::new("message.created", json!({ "text": "hallo" })),
+        })
+        .await;
+
+        let frame: serde_json::Value =
+            serde_json::from_str(&anna.empfang.try_recv().expect("zugestellt")).unwrap();
+        assert_eq!(frame["type"], "message.created");
+        assert_eq!(frame["payload"]["text"], "hallo");
+        assert!(anna.empfang.try_recv().is_err(), "genau einmal");
+        assert!(bert.empfang.try_recv().is_err(), "nur an die Empfänger");
     }
 
     /// Nach dem Abriss des LISTEN-Kanals waren alle NOTIFY dazwischen
