@@ -100,4 +100,11 @@ describe('Was ist neu', () => {
     expect(bandEintrag([], ablage())).toBeNull();
     expect(bandEintrag([{ nr: 1, datum: 'bald', titel: 'x', punkte: [] }], ablage())).toBeNull();
   });
+
+  it('hat keine höhere Nummer mit älterem Datum', () => {
+    const sortiert = [...NEUIGKEITEN].sort((a, b) => a.nr - b.nr);
+    for (let i = 1; i < sortiert.length; i += 1) {
+      expect(sortiert[i]!.datum >= sortiert[i - 1]!.datum).toBe(true);
+    }
+  });
 });

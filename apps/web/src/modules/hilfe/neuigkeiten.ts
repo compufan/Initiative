@@ -13,7 +13,8 @@
  *    steht immer zuerst.
  * 2. `nr` ist die nächsthöhere ganze Zahl. Sie entscheidet, was „neu“ ist –
  *    nie ändern, nie wiederverwenden.
- * 3. `datum` als `JJJJ-MM-TT`, `titel` kurz, `punkte` in einfachen Sätzen
+ * 3. `datum` als `JJJJ-MM-TT` – der Tag, an dem die Änderung auf dem Server
+ *    ankam (Datum des Commits, nicht geschätzt) –, `titel` kurz, `punkte` in einfachen Sätzen
  *   aus Sicht der Mitglieder („Du kannst jetzt …“), ohne Technikwörter.
  * 4. Kleine Korrekturen brauchen keinen Eintrag. Ein Eintrag lohnt sich, wenn
  *    jemand etwas Neues ausprobieren kann oder etwas anders funktioniert.
@@ -39,6 +40,7 @@ export const NEUIGKEITEN: Neuigkeit[] = [
       'Ausleihe: Wer hat den Beamer, die Bierbänke, den Schlüssel? Mit Rückgabedatum und Erinnerung.',
       'Ämter wie Kassenwart oder Schriftführer und abonnierte Kalender (etwa Feiertage oder Schulferien) für Gruppen.',
       'Mit einem Einladungscode trittst du einer weiteren Gemeinschaft bei – mit demselben Konto.',
+      'Sprachnachricht als Text ist genauer geworden, und du wählst beim Umwandeln, welches Sprachmodell es macht.',
     ],
   },
   {
@@ -53,32 +55,34 @@ export const NEUIGKEITEN: Neuigkeit[] = [
   },
   {
     nr: 3,
-    datum: '2026-12-15',
+    datum: '2026-12-22',
     titel: 'Gruppen organisieren',
     punkte: [
       'Aufgaben, Sitzungen mit Protokoll, Dienstpläne und eine Gruppenkasse – alles direkt im Gruppenchat.',
-      'Dokumente gemeinsam ablegen und finden.',
+      'Mitfahrgelegenheiten direkt am Termin: „Ich fahre, 3 Plätze frei“ oder „Suche Mitfahrt“.',
+      'Dokumente gemeinsam und gleichzeitig bearbeiten.',
       'WhatsApp-Chats importieren: Die Nachrichten landen zeitlich richtig, und jedes Mitglied aus dem alten Chat lässt sich einer Person in der Gruppe zuordnen – auch später noch.',
     ],
   },
   {
     nr: 2,
-    datum: '2026-12-08',
+    datum: '2026-12-22',
     titel: 'Deine Dateien gehören dir',
     punkte: [
       'Dateischutz: Du bestimmst, wer deine Fotos und Dateien weitergeben darf, und kannst eine Freigabe zurücknehmen.',
       '„Wo ist diese Datei?“ zeigt dir, in welchen Chats und Sammlungen eine Datei liegt und wer sie sieht.',
-      'Auf Wunsch Ende-zu-Ende-Verschlüsselung für Chats – freiwillig, je Chat.',
+      'Auf Wunsch Ende-zu-Ende-Verschlüsselung – freiwillig, je Chat, je Sammlung oder für einzelne Dateien.',
     ],
   },
   {
     nr: 1,
-    datum: '2026-12-01',
+    datum: '2026-12-22',
     titel: 'Schneller schreiben und zeigen',
     punkte: [
       'Sprachnachricht als Text: Lass dir Sprachnachrichten als Text anzeigen – umgewandelt direkt auf deinem Gerät.',
-      'Die Fußleiste sitzt jetzt in der Eingabezeile: Fotos, Umfragen und Termine sind einen Tipp entfernt.',
-      'Bildschirm teilen im Videoanruf.',
+      'Unter dem Eingabefeld gibt es jetzt eine Fußleiste mit ＋, Mikrofon, Stickern und GIFs – oben bleiben nur Text und Senden.',
+      'Bildschirm teilen im Anruf zu zweit.',
+      'Abwesenheit: „Im Urlaub bis …“ steht an deinem Profil, auf Wunsch mit automatischer Antwort.',
     ],
   },
 ];
