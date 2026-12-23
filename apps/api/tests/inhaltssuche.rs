@@ -1,0 +1,477 @@
+//! Inhaltssuche, Stufe 1 (`services::inhalt`, Migration 0117) – gegen einen
+//! nachgeahmten Inhaltsdienst auf einem freien lokalen Port.
+//!
+//! Geprüft: Text aus PDF/Text wird erfasst und über Volltext (Wortstamm) und
+//! Bedeutung gefunden, Art-Wörter filtern („pdf …“), Orte aus GPS („Fotos
+//! München“), nur Dateien, die die Person öffnen darf, ausgenommene Dateien
+//! verschwinden aus dem Index (und kommen zurück), verschlüsselte Dateien
+//! sieht der Dienst nie, ohne Schalter bleibt alles wie bisher, die Box
+//! wartet auf die Erfassung, und der Stand für die Verwaltung stimmt.
+
+use std::sync::{Arc, Mutex};
+
+use axum::body::{Body, Bytes};
+use axum::extract::Query;
+use axum::http::{Request, StatusCode};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use http_body_util::BodyExt;
+use serde_json::{json, Value};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use initiative_api::config::Config;
+use initiative_api::services::inhalt;
+use initiative_api::state::AppState;
+use initiative_api::{app, MIGRATOR};
+
+const PASSWORT: &str = "richtigespasswort";
+
+struct Probe {
+    router: Router,
+    state: AppState,
+    gesehen: Arc<Mutex<Vec<String>>>,
+}
+
+#[derive(Clone)]
+struct Konto {
+    token: String,
+    id: String,
+}
+
+/// Bedeutung zum Nachahmen: Wörter einer Gruppe zeigen in dieselbe Richtung.
+fn vektor(text: &str) -> Vec<f32> {
+    const GRUPPEN: &[&[&str]] = &[
+        &["auto", "fahrzeug", "fahrzeugschein", "kombi", "wagen"],
+        &["urlaub", "strand", "meer"],
+    ];
+    let mut v = vec![0f32; 384];
+    for wort in text.to_lowercase().split(|z: char| !z.is_alphanumeric()) {
+        if wort.is_empty() {
+            continue;
+        }
+        let stelle = GRUPPEN
+            .iter()
+            .position(|g| g.contains(&wort))
+            .unwrap_or_else(|| 10 + wort.bytes().map(usize::from).sum::<usize>() % 370);
+        v[stelle] += 1.0;
+    }
+    let laenge = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-6);
+    v.into_iter().map(|x| x / laenge).collect()
+}
+
+async fn attrappe(gesehen: Arc<Mutex<Vec<String>>>) -> String {
+    let dienst = Router::new()
+        .route(
+            "/extrahieren",
+            post(move |body: Bytes| {
+                let gesehen = gesehen.clone();
+                async move {
+                    let text = String::from_utf8_lossy(&body).to_string();
+                    gesehen.lock().unwrap().push(text.clone());
+                    Json(json!({ "stuecke": [{ "von": 1, "bis": 1, "text": text }],
+                                 "seiten": 1, "ocr": false }))
+                }
+            }),
+        )
+        .route(
+            "/einbetten",
+            post(|Json(rumpf): Json<Value>| async move {
+                let vektoren: Vec<Vec<f32>> = rumpf["texte"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|t| vektor(t.as_str().unwrap()))
+                    .collect();
+                Json(json!({ "modell": "Attrappe", "dim": 384, "vektoren": vektoren }))
+            }),
+        )
+        .route(
+            "/ort",
+            get(
+                |Query(q): Query<std::collections::HashMap<String, f64>>| async move {
+                    if (q["lat"] - 48.137).abs() < 0.5 {
+                        Json(json!({ "name": "Munich", "land": "DE",
+                                 "woerter": ["munich", "muenchen", "monaco di baviera"] }))
+                    } else {
+                        Json(json!({}))
+                    }
+                },
+            ),
+        )
+        .route(
+            "/status",
+            get(|| async { Json(json!({ "ramMb": 42, "textModell": "Attrappe", "modelle": [] })) }),
+        );
+    let lauscher = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let adresse = lauscher.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(lauscher, dienst).await.unwrap() });
+    format!("http://{adresse}")
+}
+
+impl Probe {
+    async fn senden(
+        &self,
+        methode: &str,
+        pfad: &str,
+        token: Option<&str>,
+        rumpf: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut anfrage = Request::builder().method(methode).uri(pfad);
+        if let Some(token) = token {
+            anfrage = anfrage.header("authorization", format!("Bearer {token}"));
+        }
+        let anfrage = match rumpf {
+            Some(rumpf) => anfrage
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::to_vec(&rumpf).unwrap()))
+                .unwrap(),
+            None => anfrage.body(Body::empty()).unwrap(),
+        };
+        let antwort = self.router.clone().oneshot(anfrage).await.unwrap();
+        let status = antwort.status();
+        let roh = antwort.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&roh).unwrap_or(Value::Null))
+    }
+
+    async fn konto(&self, name: &str) -> Konto {
+        let (status, rumpf) = self
+            .senden(
+                "POST",
+                "/api/v1/auth/register",
+                None,
+                Some(json!({
+                    "username": name, "displayName": name, "password": PASSWORT,
+                    "email": format!("{name}@example.org"),
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "Registrierung {name}: {rumpf}");
+        Konto {
+            token: rumpf["accessToken"].as_str().unwrap().to_string(),
+            id: rumpf["user"]["id"].as_str().unwrap().to_string(),
+        }
+    }
+
+    async fn hochladen(
+        &self,
+        wer: &Konto,
+        kind: &str,
+        mime: &str,
+        name: &str,
+        bytes: &[u8],
+    ) -> String {
+        let (status, upload) = self
+            .senden(
+                "POST",
+                "/api/v1/media/uploads",
+                Some(&wer.token),
+                Some(json!({ "kind": kind, "mime": mime, "size": bytes.len(), "fileName": name })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{upload}");
+        let kennung = upload["attachmentId"].as_str().unwrap().to_string();
+        let grenze = "----initiativemedien";
+        let mut rumpf = Vec::new();
+        rumpf.extend_from_slice(format!("--{grenze}\r\n").as_bytes());
+        rumpf.extend_from_slice(
+            format!("Content-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n")
+                .as_bytes(),
+        );
+        rumpf.extend_from_slice(format!("Content-Type: {mime}\r\n\r\n").as_bytes());
+        rumpf.extend_from_slice(bytes);
+        rumpf.extend_from_slice(format!("\r\n--{grenze}--\r\n").as_bytes());
+        let anfrage = Request::builder()
+            .method("POST")
+            .uri(format!("/api/v1/media/uploads/{kennung}/data"))
+            .header("authorization", format!("Bearer {}", wer.token))
+            .header(
+                "content-type",
+                format!("multipart/form-data; boundary={grenze}"),
+            )
+            .body(Body::from(rumpf))
+            .unwrap();
+        let antwort = self.router.clone().oneshot(anfrage).await.unwrap();
+        assert_eq!(antwort.status(), StatusCode::OK, "Hochladen {name}");
+        kennung
+    }
+
+    async fn sammlung(&self, wer: &Konto, name: &str) -> String {
+        let (s, c) = self
+            .senden(
+                "POST",
+                "/api/v1/collections",
+                Some(&wer.token),
+                Some(json!({ "name": name })),
+            )
+            .await;
+        assert_eq!(s, StatusCode::CREATED, "{c}");
+        c["id"].as_str().unwrap().to_string()
+    }
+
+    async fn ablegen(&self, wer: &Konto, sammlung: &str, anhang: &str) {
+        let (s, r) = self
+            .senden(
+                "POST",
+                &format!("/api/v1/collections/{sammlung}/items"),
+                Some(&wer.token),
+                Some(json!({ "attachmentId": anhang })),
+            )
+            .await;
+        assert_eq!(s, StatusCode::CREATED, "{r}");
+    }
+
+    async fn suche(&self, wer: &Konto, text: &str, mit_inhalt: bool) -> Value {
+        let pfad = format!(
+            "/api/v1/dateien/suche?q={}{}",
+            urlencoding::encode(text),
+            if mit_inhalt { "&inhalt=true" } else { "" }
+        );
+        let (s, r) = self.senden("GET", &pfad, Some(&wer.token), None).await;
+        assert_eq!(s, StatusCode::OK, "{text}: {r}");
+        r
+    }
+
+    async fn namen(&self, wer: &Konto, text: &str, mit_inhalt: bool) -> Vec<String> {
+        let mut n: Vec<String> = self.suche(wer, text, mit_inhalt).await["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| {
+                t["attachment"]["fileName"]
+                    .as_str()
+                    .unwrap_or("?")
+                    .to_string()
+            })
+            .collect();
+        n.sort();
+        n
+    }
+
+    async fn erfassen(&self) {
+        inhalt::anlegen(&self.state.pool, true).await.unwrap();
+        while inhalt::runde(&self.state, true, 50).await.unwrap() > 0 {}
+    }
+
+    async fn zustand(&self, anhang: &str) -> Option<String> {
+        sqlx::query_scalar(
+            "select j.zustand from inhalt_auftraege j join attachments a
+                on j.wurzel_id = coalesce(a.wurzel_id, a.id)
+             where a.id = $1 and j.stufe = 'text'",
+        )
+        .bind(Uuid::parse_str(anhang).unwrap())
+        .fetch_optional(&self.state.pool)
+        .await
+        .unwrap()
+    }
+}
+
+async fn aufbauen() -> Option<Probe> {
+    let url = std::env::var("TEST_DATABASE_URL")
+        .or_else(|_| std::env::var("DATABASE_URL"))
+        .ok()?;
+    std::env::set_var("DATABASE_URL", &url);
+    std::env::set_var("NODE_ENV", "test");
+    std::env::set_var("JWT_SECRET", "test-secret-value-at-least-16-characters");
+    std::env::set_var("REALTIME_BUS", "memory");
+    std::env::set_var("RATE_LIMIT", "false");
+    std::env::set_var("STORAGE_DRIVER", "local");
+    std::env::set_var("ADMIN_PASSWORD", "admin-passwort-fuer-tests");
+    std::env::set_var("PUBLIC_API_URL", "http://localhost:8080");
+    std::env::set_var("PUBLIC_APP_URL", "http://localhost:5173");
+    std::env::remove_var("MEDIA_KEY");
+    std::env::remove_var("MEDIA_AUTH");
+    let gesehen = Arc::new(Mutex::new(Vec::new()));
+    let mut config = Config::from_env().expect("config");
+    config.inhalt_url = attrappe(gesehen.clone()).await;
+    config.inhalt_kalt_pause_s = 0;
+    config.local_storage_dir = format!("./.data/inhaltssuche-{}", Uuid::now_v7().simple());
+    let state = AppState::new(config).await.expect("state");
+    MIGRATOR.run(&state.pool).await.expect("migrations");
+    Some(Probe {
+        router: app::build(state.clone()),
+        state,
+        gesehen,
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn inhalte_erfassen_finden_und_nur_was_man_oeffnen_darf() {
+    let Some(p) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let k = Uuid::now_v7().simple().to_string()[24..].to_string();
+    let anna = p.konto(&format!("anna{k}")).await;
+    let bert = p.konto(&format!("bert{k}")).await;
+    let ordner = p.sammlung(&anna, &format!("Papiere {k}")).await;
+
+    let pdf = p
+        .hochladen(
+            &anna,
+            "file",
+            "application/pdf",
+            "scan-0815.pdf",
+            format!("%PDF-1.4 Rechnungen fuer die Reparatur der Waschmaschine {k}").as_bytes(),
+        )
+        .await;
+    let txt = p
+        .hochladen(
+            &anna,
+            "file",
+            "text/plain",
+            "notiz.txt",
+            format!("Waschmaschine {k} Notiz").as_bytes(),
+        )
+        .await;
+    let schein = p
+        .hochladen(
+            &anna,
+            "file",
+            "text/plain",
+            "dokument-17.txt",
+            "Fahrzeugschein für den Kombi".as_bytes(),
+        )
+        .await;
+    let foto = p
+        .hochladen(
+            &anna,
+            "image",
+            "image/jpeg",
+            "IMG_0001.jpg",
+            &inhalt::gps::jpeg_mit_ort(48.137, 11.575),
+        )
+        .await;
+    let geheim = p
+        .hochladen(
+            &anna,
+            "file",
+            "application/octet-stream",
+            "verschluesselt.bin",
+            format!("GEHEIM {k}").as_bytes(),
+        )
+        .await;
+    for a in [&pdf, &txt, &schein, &foto, &geheim] {
+        p.ablegen(&anna, &ordner, a).await;
+    }
+
+    // Vor dem Erfassen: Die neue Datei darf noch nicht auf die Box.
+    let wartet = |id: &str| {
+        sqlx::query_scalar::<_, bool>("select inhalt_wartet($1)")
+            .bind(Uuid::parse_str(id).unwrap())
+            .fetch_one(&p.state.pool)
+    };
+    inhalt::anlegen(&p.state.pool, true).await.unwrap();
+    assert!(wartet(&pdf).await.unwrap());
+    p.erfassen().await;
+    assert!(!wartet(&pdf).await.unwrap());
+    assert_eq!(p.zustand(&pdf).await.as_deref(), Some("fertig"));
+    assert_eq!(p.zustand(&foto).await.as_deref(), Some("fertig"));
+    // Verschlüsselt: wartet auf ein Gerät, der Dienst hat sie nie gesehen.
+    assert_eq!(p.zustand(&geheim).await.as_deref(), Some("geraet"));
+    assert!(!p
+        .gesehen
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|t| t.contains("GEHEIM")));
+
+    // Volltext mit Wortstamm („Rechnung“ ↔ „Rechnungen“), nur mit Schalter.
+    assert_eq!(
+        p.namen(&anna, "Rechnung", true).await,
+        vec!["scan-0815.pdf"]
+    );
+    assert!(p.namen(&anna, "Rechnung", false).await.is_empty());
+    // Art-Wort: „pdf“ filtert, die Textnotiz mit demselben Wort fällt weg.
+    let beide = p.namen(&anna, &format!("waschmaschine {k}"), true).await;
+    assert_eq!(beide, vec!["notiz.txt", "scan-0815.pdf"]);
+    assert_eq!(
+        p.namen(&anna, &format!("pdf waschmaschine {k}"), true)
+            .await,
+        vec!["scan-0815.pdf"]
+    );
+    // Bedeutung: „Auto“ steht nirgends, „Fahrzeugschein“ schon.
+    let seite = p.suche(&anna, "Auto", true).await;
+    assert_eq!(seite["inhalt"]["bedeutung"], true);
+    assert!(p
+        .namen(&anna, "Auto", true)
+        .await
+        .contains(&"dokument-17.txt".to_string()));
+    // Ort aus GPS, mit Art-Wort.
+    let seite = p.suche(&anna, "Fotos aus München", true).await;
+    assert_eq!(seite["inhalt"]["orte"], json!(["Munich"]));
+    assert_eq!(
+        p.namen(&anna, "Fotos aus München", true).await,
+        vec!["IMG_0001.jpg"]
+    );
+
+    // Bert sieht Annas Sammlung nicht – also auch keinen Inhalt daraus.
+    assert!(p.namen(&bert, "Rechnung", true).await.is_empty());
+    assert!(p.namen(&bert, "München", true).await.is_empty());
+    let (s, r) = p
+        .senden(
+            "POST",
+            &format!("/api/v1/collections/{ordner}/grants"),
+            Some(&anna.token),
+            Some(json!({ "userId": bert.id, "level": "view" })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{r}");
+    assert_eq!(
+        p.namen(&bert, "Rechnung", true).await,
+        vec!["scan-0815.pdf"]
+    );
+
+    // Von der Kontextsuche ausgenommen: Index weg, für alle, auch Anna; der
+    // Name bleibt (normale Suche) auffindbar.
+    let (s, r) = p
+        .senden(
+            "PUT",
+            "/api/v1/dateien/suche/aus",
+            Some(&anna.token),
+            Some(json!({ "ids": [pdf], "kontext": true })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(p.zustand(&pdf).await.as_deref(), Some("ausgenommen"));
+    let reste: i64 = sqlx::query_scalar(
+        "select count(*) from inhalt_stuecke s join attachments a
+            on s.wurzel_id = coalesce(a.wurzel_id, a.id) where a.id = $1",
+    )
+    .bind(Uuid::parse_str(&pdf).unwrap())
+    .fetch_one(&p.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(reste, 0);
+    assert!(p.namen(&anna, "Rechnung", true).await.is_empty());
+    assert!(p.namen(&bert, "Rechnung", true).await.is_empty());
+    assert_eq!(
+        p.namen(&anna, "scan-0815", true).await,
+        vec!["scan-0815.pdf"]
+    );
+    // Zurückgenommen: wird neu erfasst.
+    let (s, _) = p
+        .senden(
+            "PUT",
+            "/api/v1/dateien/suche/aus",
+            Some(&anna.token),
+            Some(json!({ "ids": [pdf], "kontext": false })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    inhalt::abgleichen(&p.state.pool).await.unwrap();
+    p.erfassen().await;
+    assert_eq!(
+        p.namen(&anna, "Rechnung", true).await,
+        vec!["scan-0815.pdf"]
+    );
+
+    // Stand für die Verwaltung.
+    let stand = inhalt::stand(&p.state).await.unwrap();
+    assert!(stand.erreichbar);
+    assert_eq!(stand.ram_mb, Some(42));
+    assert!(stand.stufen[0].erfasst >= 4, "{:?}", stand.stufen[0]);
+    assert!(stand.stufen[0].verschluesselt >= 1);
+    assert_eq!(stand.stufen[0].modell.as_deref(), Some("Attrappe"));
+    assert!(!stand.stufen[1].aktiv);
+}

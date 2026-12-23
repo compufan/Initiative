@@ -204,6 +204,8 @@ struct Lage {
     uebersetzen: bool,
     /// Ob Geräte Sprachpakete für das Übersetzen auf dem Gerät bekommen.
     uebersetzen_geraet: bool,
+    /// Ob der Inhaltsdienst für „Nach Inhalt suchen“ eingetragen ist (`INHALT_URL`).
+    inhaltssuche: bool,
     /// Ob ein GIPHY-Schlüssel eingetragen ist (`GIPHY_API_KEY`).
     gifs: bool,
     /// Wer die Mails zustellt, wenn über Brevo versendet wird
@@ -255,6 +257,7 @@ async fn datenschutz(State(state): State<AppState>) -> Response {
         stun,
         uebersetzen: !config.uebersetzen_url.is_empty(),
         uebersetzen_geraet: crate::modules::uebersetzen::geraet::an(),
+        inhaltssuche: !config.inhalt_url.is_empty(),
         gifs: !config.giphy_api_key.is_empty(),
         mail_dienst: (config.mail.modus == crate::mail::MailModus::Brevo).then(|| {
             config
@@ -385,6 +388,26 @@ fn datenschutz_seite(lage: &Lage) -> String {
              Neustart fort. Das Übersetzungsprogramm selbst speichert keine Texte.</p>\n",
             stunden = crate::modules::uebersetzen::GUELTIG.as_secs() / 3600,
         )
+    } else {
+        String::new()
+    };
+    /*
+     * Inhaltssuche: nur, wenn der Dienst eingerichtet ist – mit der
+     * Namensnennung, die die Ortsliste (CC BY 4.0) verlangt.
+     */
+    let inhaltssuche = if lage.inhaltssuche {
+        "<h2>Nach Inhalt suchen</h2>\n<p>Damit die Dateisuche auch den Inhalt findet, liest \
+         ein Programm <strong>auf unserem eigenen Server</strong> den Text von PDFs und \
+         Dokumenten (gescannte Seiten per Texterkennung), berechnet daraus eine \
+         Bedeutungsbeschreibung und ordnet die GPS-Daten von Fotos dem nächsten Ort zu. Nichts \
+         davon geht an einen fremden Dienst. Gespeichert werden der erkannte Text, diese \
+         Beschreibung und der Ortsname in der Datenbank deiner Instanz; gefunden wird eine \
+         Datei nur von Personen, die sie ohnehin öffnen dürfen. Dateien, die du „von der \
+         Kontextsuche ausnimmst“, werden nicht erfasst, schon Erfasstes wird gelöscht. \
+         Verschlüsselte Dateien und Dateien im Tresor liest der Server nie. Wird eine Datei \
+         gelöscht, verschwinden auch ihre Inhaltsdaten. Ortsnamen: GeoNames \
+         (geonames.org), Lizenz CC BY 4.0.</p>\n"
+            .to_string()
     } else {
         String::new()
     };
@@ -876,7 +899,7 @@ Skripte und ohne Kekse. Das Vorschaubild legen wir verkleinert in unserem Speich
 Titel und Text stehen in deiner Nachricht. Wer sie öffnet, lädt nichts von der fremden
 Seite. Ohne die Einstellung erzeugt niemand eine Vorschau für deine Links.</p>
 
-{uebersetzen}{gifs}{mail_abschnitt}<h2>Standort teilen</h2>
+{uebersetzen}{inhaltssuche}{gifs}{mail_abschnitt}<h2>Standort teilen</h2>
 <p>Teilst du deinen Standort, bestimmt ihn dein Gerät (mit deiner Erlaubnis) und schickt
 Koordinaten und Genauigkeit in die Nachricht. Für die Adresse fragt unser Server den
 Suchdienst der Ortssuche mit einem auf etwa zehn Meter gerundeten Punkt. Eine Karte von
@@ -1063,6 +1086,7 @@ mod tests {
             stun: Vec::new(),
             uebersetzen: false,
             uebersetzen_geraet: false,
+            inhaltssuche: false,
             gifs: false,
             mail_dienst: None,
         }

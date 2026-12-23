@@ -448,6 +448,17 @@ pub struct Config {
     /// Vorgabe auf einen öffentlichen Dienst – Nachrichtentexte gehen nicht
     /// an Dritte.
     pub uebersetzen_url: String,
+    /// Der Inhaltsdienst für die Kontextsuche (`INHALT_URL`, deploy/inhalt).
+    /// Leer: Inhalte werden nicht erfasst; die Suche fällt auf Namen, Datum
+    /// und schon erfassten Volltext zurück (`services::inhalt`).
+    pub inhalt_url: String,
+    /// Gleichzeitige Aufträge an den Inhaltsdienst (`INHALT_PARALLEL`, 1–8).
+    pub inhalt_parallel: usize,
+    /// Stunden (Europe/Berlin), in denen ältere Dateien nachgeholt werden
+    /// (`INHALT_NACHT`, `von-bis`, Vorgabe `1-6`). Neue Uploads sofort.
+    pub inhalt_nacht: (u32, u32),
+    /// Pause zwischen zwei Dateien von der Storage Box (`INHALT_KALT_PAUSE_S`).
+    pub inhalt_kalt_pause_s: u64,
     /// GIPHY-Schlüssel (`GIPHY_API_KEY`), siehe `modules/gifs.rs`. Leer: Die
     /// GIF-Suche ist aus. Der Schlüssel geht an angemeldete Geräte, denn GIPHY
     /// verlangt, dass Suche und Medien direkt vom Gerät abgerufen werden.
@@ -908,6 +919,17 @@ impl Config {
                 .unwrap_or_else(|| "unbekannt".to_string()),
             geo_url: var_or("GEO_URL", "https://photon.komoot.io/api/"),
             uebersetzen_url: trim_slash(var_or("UEBERSETZEN_URL", "").trim().to_string()),
+            inhalt_url: trim_slash(var_or("INHALT_URL", "").trim().to_string()),
+            inhalt_parallel: number("INHALT_PARALLEL", 1usize).clamp(1, 8),
+            inhalt_nacht: {
+                let roh = var_or("INHALT_NACHT", "1-6");
+                let mut teile = roh.split('-').map(|t| t.trim().parse::<u32>().ok());
+                match (teile.next().flatten(), teile.next().flatten()) {
+                    (Some(von), Some(bis)) if von < 24 && bis <= 24 => (von, bis),
+                    _ => (1, 6),
+                }
+            },
+            inhalt_kalt_pause_s: number("INHALT_KALT_PAUSE_S", 20u64).min(3600),
             giphy_api_key: var_or("GIPHY_API_KEY", ""),
             giphy_rating: {
                 let wert = var_or("GIPHY_RATING", "pg-13").to_lowercase();

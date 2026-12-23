@@ -130,6 +130,9 @@ pub struct Frage {
     pub person: Option<Uuid>,
     pub cursor: Option<String>,
     pub limit: Option<i64>,
+    /// „Nach Inhalt suchen“: dazu Volltext, Bedeutung, Orte und Art-Wörter
+    /// (`services::inhalt`). Aus: nur Namen und Datum wie bisher.
+    pub inhalt: Option<bool>,
 }
 
 /// Die blinde Anfrage – OHNE Suchbegriff (wie `POST /search/messages`).
@@ -198,6 +201,10 @@ pub struct SuchSeite {
     /// verschlüsselt sind (ihre Dateinamen findet nur die blinde Suche).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verschluesselt: Option<i64>,
+    /// Nur mit „Nach Inhalt suchen“: was erkannt wurde (Arten, Orte) und ob
+    /// Volltext und Bedeutung mitgesucht haben.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inhalt: Option<serde_json::Value>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -226,6 +233,17 @@ enum Quelle {
         vorfilter: Vec<String>,
         begriffe: i64,
     },
+    /// Inhaltssuche: die Namenssuche (Wörter; `alle`: ohne Wörter alles,
+    /// etwa nur „pdf“) plus die bewerteten Kandidaten aus dem Index und ein
+    /// MIME-Filter aus Art-Wörtern. Inhaltstreffer nur, wo die Kontextsuche
+    /// nicht ausgenommen ist.
+    Inhalt {
+        woerter: Vec<String>,
+        alle: bool,
+        kandidaten: Vec<Uuid>,
+        punkte: Vec<i32>,
+        mimes: Option<Vec<String>>,
+    },
 }
 
 impl Quelle {
@@ -234,6 +252,7 @@ impl Quelle {
         match self {
             Quelle::Klar { .. } => 1,
             Quelle::Blind { .. } => 3,
+            Quelle::Inhalt { .. } => 5,
         }
     }
 
@@ -263,6 +282,14 @@ impl Quelle {
                                       where i.message_id = z.nachricht_id
                                         and i.token = any($8::text[])))"
                 .to_string(),
+            Quelle::Inhalt { .. } => format!(
+                "select v.wurzel from ({}) v where cardinality($7::text[]) > 0 or $8::boolean
+                 union select unnest($9::uuid[])",
+                Quelle::Klar {
+                    woerter: Vec::new()
+                }
+                .vorauswahl()
+            ),
         }
     }
 
@@ -308,6 +335,22 @@ impl Quelle {
                   group by x.wurzel
                  having count(*) = $9"
                 .to_string(),
+            Quelle::Inhalt { .. } => format!(
+                "select x.wurzel, x.punkte
+                   from (select t.wurzel, t.punkte from ({}) t
+                          where cardinality($7::text[]) > 0 or $8::boolean
+                         union all
+                         select f.wurzel, k.p from fam f
+                           join unnest($9::uuid[], $10::int[]) as k(w, p) on k.w = f.wurzel
+                          where datei_inhalt_durchsuchbar(f.wurzel, f.besitzer)) x
+                   join fam f2 on f2.wurzel = x.wurzel
+                   join attachments m on m.id = f2.anhang_id
+                  where $11::text[] is null or f2.geheim or m.mime = any($11)",
+                Quelle::Klar {
+                    woerter: Vec::new()
+                }
+                .treffer()
+            ),
         }
     }
 }
@@ -508,6 +551,18 @@ fn binden<'q, O>(
             .bind(saetze.clone())
             .bind(vorfilter.clone())
             .bind(*begriffe),
+        Quelle::Inhalt {
+            woerter,
+            alle,
+            kandidaten,
+            punkte,
+            mimes,
+        } => abfrage
+            .bind(woerter.clone())
+            .bind(*alle)
+            .bind(kandidaten.clone())
+            .bind(punkte.clone())
+            .bind(mimes.clone()),
     }
 }
 
@@ -528,11 +583,7 @@ async fn suchen(
     user: AuthUser,
     Query(frage): Query<Frage>,
 ) -> AppResult<Json<SuchSeite>> {
-    let woerter: Vec<String> = suche_token::anfrage(&frage.q)
-        .into_iter()
-        .map(|b| b.wort)
-        .collect();
-    let filter = Filter {
+    let mut filter = Filter {
         arten: frage.arten,
         von: frage.von,
         bis: frage.bis,
@@ -540,6 +591,26 @@ async fn suchen(
         cursor: frage.cursor,
         limit: frage.limit,
     };
+    if frage.inhalt == Some(true) && !frage.q.trim().is_empty() {
+        let k = crate::services::inhalt::suche::kandidaten(&state, &frage.q).await?;
+        if filter.arten.is_none() && !k.arten.is_empty() {
+            filter.arten = Some(k.arten.join(","));
+        }
+        let quelle = Quelle::Inhalt {
+            woerter: k.woerter,
+            alle: k.alle,
+            kandidaten: k.wurzeln,
+            punkte: k.punkte,
+            mimes: (!k.mimes.is_empty()).then_some(k.mimes),
+        };
+        let mut seite = dateien_suchen(&state, user.id(), quelle, filter).await?;
+        seite.inhalt = Some(k.info);
+        return Ok(Json(seite));
+    }
+    let woerter: Vec<String> = suche_token::anfrage(&frage.q)
+        .into_iter()
+        .map(|b| b.wort)
+        .collect();
     Ok(Json(
         dateien_suchen(&state, user.id(), Quelle::Klar { woerter }, filter).await?,
     ))
@@ -619,6 +690,7 @@ async fn dateien_suchen(
         next_cursor: None,
         personen: None,
         verschluesselt: None,
+        inhalt: None,
     };
     // Ohne Begriff und Filter gäbe es alles – das ist die Übersicht, keine Suche.
     let gefiltert = arten.is_some() || filter.von.is_some() || filter.bis.is_some();
@@ -671,7 +743,7 @@ async fn dateien_suchen(
         .iter()
         .map(|id| format!(" {} ", suche_token::suchform(&kurz[id].name)))
         .collect();
-    let klar = matches!(quelle, Quelle::Klar { .. });
+    let klar = !matches!(quelle, Quelle::Blind { .. });
     let suche = Suche {
         ich,
         sicht_ids,
@@ -798,6 +870,7 @@ async fn dateien_suchen(
         next_cursor: weiter,
         personen,
         verschluesselt,
+        inhalt: None,
     })
 }
 
@@ -914,6 +987,10 @@ async fn schalter_setzen(
     .bind(wurzeln)
     .execute(&mut *conn)
     .await?;
+    // Ausgenommen heisst: auch die schon erfassten Inhalte weg.
+    if kontext == Some(true) {
+        crate::services::inhalt::ausnehmen(conn, wurzeln).await?;
+    }
     Ok(())
 }
 

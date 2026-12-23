@@ -573,6 +573,10 @@ async fn kandidaten(pool: &PgPool, erlaubt: Erlaubt) -> Vec<Kandidat> {
           where ablage = 'lokal' and status = 'ready' and size > 0
             and quelle_id is null
             and prioritaet = any($1)
+            -- Erst erfasst, dann auf die Box (`services::inhalt`): sonst
+            -- würde sie eigens dafür gelesen. Nur mit eingerichtetem Dienst
+            -- und nicht, wenn die Platte voll läuft (`Alles`).
+            and ($2 or not inhalt_wartet(id))
             -- Gegen das Hin und Her: Wer gerade von der Box zurückgeholt wurde,
             -- bleibt mindestens 14 Tage warm (siehe `services::rueckholen`).
             and (zurueckgeholt_at is null
@@ -581,6 +585,7 @@ async fn kandidaten(pool: &PgPool, erlaubt: Erlaubt) -> Vec<Kandidat> {
           limit 5000",
     )
     .bind(prioritaeten)
+    .bind(!crate::services::inhalt::eingerichtet() || matches!(erlaubt, Erlaubt::Alles))
     .fetch_all(pool)
     .await
     .unwrap_or_default()

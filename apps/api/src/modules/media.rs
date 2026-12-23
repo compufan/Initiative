@@ -403,6 +403,8 @@ async fn complete_upload(
     let dto = fertig_melden(&mut conn, &state.config, id, input).await?;
     // Das Aufnahmedatum aus den Bytes – gleich, statt erst in der nächsten Runde.
     crate::services::aufnahme::gleich(&state, id);
+    // Ebenso den Inhalt für die Kontextsuche (solange die Datei warm liegt).
+    crate::services::inhalt::gleich(&state, id);
     Ok(Json(dto))
 }
 

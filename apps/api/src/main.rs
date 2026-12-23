@@ -192,6 +192,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     initiative_api::services::abwesenheit::starten(state.clone());
     // Aufnahmedatum von Fotos/Videos für die Dateisuche (`services::aufnahme`).
     initiative_api::services::aufnahme::starten(state.clone());
+    // Inhalte für „Nach Inhalt suchen“ erfassen (`services::inhalt`).
+    initiative_api::services::inhalt::starten(state.clone());
     // Mails aus der Warteschlange (`mail_ausgang`) – Brevo oder Senke.
     initiative_api::mail::dienst::starten(state.clone());
     // Zeitgesteuerte Mails: Zusammenfassung, Monatsabrechnung, Platte,

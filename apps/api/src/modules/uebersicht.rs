@@ -400,6 +400,9 @@ async fn uebersicht(
     });
     dienste.push(teuer.uebersetzer);
     dienste.push(teuer.turn);
+    if let Ok(inhalt) = crate::services::inhalt::stand(&state).await {
+        dienste.push(inhalt_dienst(&inhalt));
+    }
 
     Ok(Json(Uebersicht {
         erstellt_at: Utc::now(),
@@ -446,6 +449,32 @@ async fn uebersicht(
         fehler,
     })
     .into_response())
+}
+
+/// Die Inhaltssuche in der Übersicht: Stand der Stufe 1 in einer Zeile.
+fn inhalt_dienst(s: &crate::services::inhalt::Stand) -> Dienst {
+    let t = &s.stufen[0];
+    let zahlen = format!(
+        "{} erfasst, {} offen, {} fehlgeschlagen",
+        t.erfasst, t.offen, t.fehler
+    );
+    Dienst {
+        name: "inhaltssuche",
+        zustand: match (s.eingerichtet, s.erreichbar) {
+            (false, _) => "aus",
+            (true, true) => "ok",
+            (true, false) => "gestoert",
+        },
+        detail: match (s.eingerichtet, s.erreichbar) {
+            (false, _) => format!("kein Inhaltsdienst (INHALT_URL) – {zahlen}"),
+            (true, false) => format!("antwortet nicht – {zahlen}"),
+            (true, true) => match s.ram_mb {
+                Some(mb) => format!("{zahlen}, {mb} MB Arbeitsspeicher"),
+                None => zahlen,
+            },
+        },
+        zuletzt: s.eingerichtet.then(Utc::now),
+    }
 }
 
 fn dienst(name: &'static str, eingerichtet: bool, warum_aus: &str, frist: Duration) -> Dienst {
