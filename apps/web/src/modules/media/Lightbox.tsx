@@ -17,7 +17,7 @@ interface LightboxProps {
    * Wohin eine bearbeitete Fassung gehört. Ohne das bleibt vom Bearbeiten nur
    * das Speichern aufs Telefon.
    */
-  ablegen?: (blob: Blob, name: string) => Promise<void | boolean>;
+  ablegen?: (blob: Blob, name: string, quelle: AttachmentDto) => Promise<void | boolean>;
   alsRezept?: (original: Blob, rezept: Blob, name: string) => Promise<void | boolean>;
   zielName?: string;
   /** Für „Zur Sammlung hinzufügen“: der Chat und je Anhang seine Nachricht. */

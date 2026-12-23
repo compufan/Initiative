@@ -19,7 +19,7 @@ import {
 import { EmptyState, Spinner } from '../../components/Feedback.js';
 import { Screen } from '../../components/Screen.js';
 import { api } from '../../lib/api.js';
-import { prepareImage, uploadBlob } from '../../lib/upload.js';
+import { bearbeitetSpeichern } from './bearbeitetSpeichern.js';
 import { useListenfilter, type Facette } from '../../components/Listenfilter.js';
 import { useNamen } from '../../state/leute.js';
 import { useMyId } from '../../state/session.js';
@@ -39,7 +39,6 @@ import { useLongPress } from '../messenger/useLongPress.js';
 import { pfadZu, useFiles } from './state.js';
 import { WeiterLaden } from './WeiterLaden.js';
 import { DateiSuche } from './DateiSuche.js';
-import { MAX_KANTE } from '../bild/kennwerte.js';
 import { DokumenteListe } from '../dokumente/DokumenteListe.js';
 
 const ART_TEXT: Record<AttachmentKind, string> = {
@@ -739,7 +738,7 @@ export function DateienScreen() {
           items={anhaenge}
           index={betrachterIndex}
           onClose={() => setBetrachterId(null)}
-          zielName={darfAendern ? 'In die Sammlung' : undefined}
+          zielName={darfAendern && !fest ? 'In die Sammlung' : 'Speichern'}
           aktionen={
             collectionId
               ? {
@@ -754,30 +753,13 @@ export function DateienScreen() {
               : undefined
           }
           ablegen={
-            darfAendern && aktuell
-              ? async (blob, name) => {
-                  // Die bearbeitete Fassung kommt als eigener Eintrag dazu; das
-                  // Original bleibt unberuehrt daneben stehen.
-                  // `MAX_KANTE`, nicht 1920: Was der Editor ausgibt, geht in seiner
-                  // vollen Kante weiter. (Das Argument stand vorher auf 1920 und
-                  // wurde von `fertig` stillschweigend übergangen – jetzt gilt es,
-                  // also muss hier stehen, was wirklich gemeint ist.)
-                  const bild = await prepareImage(blob, MAX_KANTE, true);
-                  const anhang = await uploadBlob({
-                    kind: 'image',
-                    mime: bild.mime,
-                    fileName: name,
-                    blob: bild.blob,
-                    width: bild.width,
-                    height: bild.height,
-                    previewDataUrl: bild.previewDataUrl,
-                  });
-                  await api.collections.addItem(aktuell.id, {
-                    attachmentId: anhang.id,
-                    title: name,
-                  });
+            aktuell
+              ? async (blob, name, quelle) => {
+                  // Eine eigene Fassung mit Verweis aufs Original: in diese
+                  // Sammlung, wenn man hier ablegen darf; aus der Sammlung
+                  // eines Chats heraus nur bei mir (`bearbeitetSpeichern`).
+                  await bearbeitetSpeichern({ quelle, blob, name, ort: { sammlung: aktuell } });
                   await useFiles.getState().loadItems(aktuell.id, true);
-                  toast('Bearbeitete Fassung hinzugefügt.', 'success');
                 }
               : undefined
           }

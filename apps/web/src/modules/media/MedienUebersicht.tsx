@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useChatFassung } from '../files/ChatFassung.js';
 import { useNavigate } from 'react-router-dom';
 import {
   ANHANG_REITER,
@@ -76,6 +77,7 @@ export function MedienUebersicht({
   onSprung?: () => void;
 }) {
   const navigate = useNavigate();
+  const chatFassung = useChatFassung(conversation.id);
   const [reiter, setReiter] = useState<AnhangReiter>('medien');
   const [staende, setStaende] = useState<Record<AnhangReiter, Stand>>({
     medien: LEER,
@@ -382,8 +384,15 @@ export function MedienUebersicht({
           items={bilder.map((b) => b.attachment)}
           index={Math.max(0, bild)}
           onClose={() => setBild(null)}
+          zielName="Speichern"
+          ablegen={async (blob, name, quelle) => {
+            const ok = await chatFassung.ablegen(blob, name, quelle);
+            setBild(null);
+            return ok;
+          }}
         />
       )}
+      {chatFassung.dialog}
       {video && (
         <div className="mu-video" role="dialog" aria-modal="true" aria-label="Video">
           <video src={mediaSrc(video)} controls autoPlay playsInline className="mu-video-element" />

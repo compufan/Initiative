@@ -4,6 +4,7 @@ import { Spinner } from '../../components/Feedback.js';
 import { api } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
 import { FileViewer } from '../files/FileViewer.js';
+import { bearbeitetSpeichern } from '../files/bearbeitetSpeichern.js';
 import { uploadBlob } from '../../lib/upload.js';
 import { kindForFile, mimeForFile, withinUploadLimit } from '../media/helpers.js';
 import { useMyId } from '../../state/session.js';
@@ -158,6 +159,12 @@ export function EventDocuments({ eventId, canManage }: EventDocumentsProps) {
           items={items.map((item) => item.attachment)}
           index={betrachter}
           onClose={() => setBetrachter(null)}
+          // Eine bearbeitete Fassung gehört nicht von selbst zum Termin – sie
+          // liegt in „Bearbeitete Dateien“ und „Meine Uploads“.
+          zielName="Speichern"
+          ablegen={async (blob, name, quelle) => {
+            await bearbeitetSpeichern({ quelle, blob, name, ort: {} });
+          }}
         />
       )}
     </section>

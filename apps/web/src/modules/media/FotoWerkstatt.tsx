@@ -4,6 +4,7 @@ import type { AttachmentDto } from '@initiative/shared';
 import { BildEditor, StickerStudio } from '../werkstaetten.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage, mediaBytes } from './helpers.js';
+import { bearbeitenVerwehrt } from '../files/bearbeitetSpeichern.js';
 
 interface FotoWerkstattProps {
   foto: AttachmentDto;
@@ -12,7 +13,7 @@ interface FotoWerkstattProps {
    * Telefon – der Editor sagt das dann auch, statt einen Knopf anzubieten, der
    * nichts tut.
    */
-  ablegen?: (blob: Blob, name: string) => Promise<void | boolean>;
+  ablegen?: (blob: Blob, name: string, quelle: AttachmentDto) => Promise<void | boolean>;
   /**
    * Wohin ein REZEPT geht – das unberührte Bild und die Bearbeitung daneben.
    *
@@ -57,7 +58,16 @@ export function FotoWerkstatt({ foto, ablegen, alsRezept, zielName, onOffen }: F
     try {
       // Einmal holen reicht: Wer erst bearbeitet und danach einen Sticker will,
       // laedt DASSELBE Bild nicht zweimal herunter.
-      const blob = daten?.id === foto.id ? daten.blob : await mediaBytes(foto);
+      // Bearbeiten: vorab fragen, ob die Besitzerin das Weitergeben gesperrt
+      // hat (Migration 0113) – sonst ginge die Arbeit erst beim Speichern verloren.
+      const [blob, verwehrt] = await Promise.all([
+        daten?.id === foto.id ? daten.blob : mediaBytes(foto),
+        ziel === 'bearbeiten' && ablegen ? bearbeitenVerwehrt(foto) : null,
+      ]);
+      if (verwehrt) {
+        toast(verwehrt, 'error');
+        return;
+      }
       setDaten({ id: foto.id, blob });
       setModus(ziel);
       onOffen?.(true);
@@ -103,7 +113,7 @@ export function FotoWerkstatt({ foto, ablegen, alsRezept, zielName, onOffen }: F
           quelle={daten.blob}
           name={foto.fileName}
           onClose={schliessen}
-          onFertig={ablegen}
+          onFertig={ablegen ? (blob, name) => ablegen(blob, name, foto) : undefined}
           onRezept={alsRezept}
           zielName={zielName}
         />

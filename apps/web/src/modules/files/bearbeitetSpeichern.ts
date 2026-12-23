@@ -22,6 +22,8 @@ export async function bearbeitetSpeichern(opt: {
   blob: Blob;
   name: string;
   ort: AblageOrt;
+  /** Ohne Hinweis – wenn der Aufrufer selbst etwas zeigt. */
+  leise?: boolean;
 }): Promise<{ anhang: AttachmentDto; ziel: AblageZiel }> {
   const { quelle, blob, name } = opt;
   const ziel = ablageZiel(opt.ort);
@@ -51,8 +53,24 @@ export async function bearbeitetSpeichern(opt: {
       });
     }
   }
-  toast(ablageSatz(ziel), 'success');
+  if (!opt.leise) toast(ablageSatz(ziel), 'success');
   return { anhang, ziel };
+}
+
+/**
+ * Vor dem Öffnen eines Editors: Darf ich daraus eine Fassung machen? Gibt den
+ * Grund zurück, wenn nicht (Weitergabe-Sperre der Besitzerin). Bei einem
+ * Netzfehler offen lassen – der Server prüft beim Speichern ohnehin.
+ */
+export async function bearbeitenVerwehrt(anhang: AttachmentDto): Promise<string | null> {
+  try {
+    const auskunft = await api.media.bearbeitung(anhang.id);
+    return auskunft.darfBearbeiten
+      ? null
+      : (auskunft.grund ?? 'Diese Datei darfst du nicht bearbeiten');
+  } catch {
+    return null;
+  }
 }
 
 /** „Im Chat teilen“: als Nachricht – verschlüsselt, wo der Chat es ist. */

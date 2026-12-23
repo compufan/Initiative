@@ -18,7 +18,7 @@ interface FileViewerProps {
    * Wohin eine bearbeitete Fassung gehört – bei einer Sammlung: in dieselbe.
    * Ohne das erscheinen Bearbeiten und Sticker gar nicht erst.
    */
-  ablegen?: (blob: Blob, name: string) => Promise<void | boolean>;
+  ablegen?: (blob: Blob, name: string, quelle: AttachmentDto) => Promise<void | boolean>;
   zielName?: string;
   /**
    * Was mit der gerade gezeigten Datei geschehen darf.
@@ -153,8 +153,8 @@ export function FileViewer({
             video={datei}
             ablegen={
               ablegen
-                ? async (blob, name) => {
-                    await ablegen(blob, name);
+                ? async (blob, name, quelle) => {
+                    await ablegen(blob, name, quelle);
                   }
                 : undefined
             }

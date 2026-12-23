@@ -3,15 +3,14 @@ import type { AttachmentDto } from '@initiative/shared';
 import type { MessageRendererProps } from '../types.js';
 import { Lightbox } from './Lightbox.js';
 import { MediaCaption, PendingMedia } from './MediaFrame.js';
-import { buildAttachment, mediaSrc, sendMedia } from './helpers.js';
+import { mediaSrc } from './helpers.js';
 import { rezeptSenden } from './RezeptBubble.js';
-import { prepareImage } from '../../lib/upload.js';
 import { toast } from '../../state/ui.js';
-import { MAX_KANTE } from '../bild/kennwerte.js';
 import { istHd } from './fotoQualitaet.js';
 import { rasterKacheln } from './album.js';
 import { FreigabeFehltKachel } from './FreigabeFehlt.js';
 import { senderName } from '../messenger/helpers.js';
+import { useChatFassung } from '../files/ChatFassung.js';
 
 function VideoKachel({ attachment, onOpen }: { attachment: AttachmentDto; onOpen: () => void }) {
   return (
@@ -81,6 +80,7 @@ function ImageTile({
 /** Photo bubble – instant blurred preview, no layout jump, tap to enlarge. */
 export function ImageBubble({ message, isMine, conversation }: MessageRendererProps) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const chatFassung = useChatFassung(message.conversationId);
   const absender = isMine ? 'dir' : senderName(conversation, message.senderId);
   // Ein Album (`ChatScreen` fasst Nachrichten zusammen) trägt auch Videos.
   const album = message.metadata?.albumNachrichten;
@@ -157,7 +157,7 @@ export function ImageBubble({ message, isMine, conversation }: MessageRendererPr
           onClose={() => setOpenIndex(null)}
           conversationId={message.conversationId}
           nachrichtFuer={nachrichtFuer}
-          zielName="In den Chat"
+          zielName="Speichern"
           alsRezept={async (original, rezept, name) => {
             /*
              * Das Original geht hinaus, wie es angekommen ist – hier steht
@@ -181,57 +181,17 @@ export function ImageBubble({ message, isMine, conversation }: MessageRendererPr
             }
             return gesendet;
           }}
-          ablegen={async (blob, name) => {
-            // Als neue Nachricht, nicht als Ersatz: Das Original bleibt im
-            // Verlauf stehen, wo es steht.
-            // `MAX_KANTE`, nicht 1920: Was der Editor ausgibt, geht in seiner
-            // vollen Kante weiter. (Das Argument stand vorher auf 1920 und
-            // wurde von `fertig` stillschweigend übergangen – jetzt gilt es,
-            // also muss hier stehen, was wirklich gemeint ist.)
-            const bild = await prepareImage(blob, MAX_KANTE, true);
-            const gesendet = await sendMedia(message.conversationId, 'image', null, [
-              buildAttachment({
-                kind: 'image',
-                mime: bild.mime,
-                fileName: name,
-                blob: bild.blob,
-                width: bild.width,
-                height: bild.height,
-                previewDataUrl: bild.previewDataUrl,
-              }),
-            ]);
-            /*
-             * Bei Erfolg macht der Betrachter den Weg frei.
-             *
-             * Der Rückgabewert wurde nicht ausgewertet: Der Editor schloss
-             * sich, der Vollbildbetrachter blieb aber mit dem UNBEARBEITETEN
-             * Original offen. Wer gerade zugeschnitten hatte, sah sein altes
-             * Bild und hielt das Senden für gescheitert – die neue Nachricht
-             * lag die ganze Zeit dahinter im Chat.
-             *
-             * Ging es schief, bleibt der Betrachter stehen: Dort steht das
-             * Bild noch, mit dem sich der zweite Versuch machen lässt.
-             */
-            /*
-             * „Liegt im Chat", nicht „ist angekommen".
-             *
-             * `sendMedia` gibt true zurück, sobald die Nachricht in der Outbox
-             * liegt und ein Sendeversuch angestossen wurde – ohne Netz ist das
-             * genauso wahr wie mit. „Geschickt" wäre dort eine Behauptung über
-             * etwas, das noch niemand bestätigt hat. Was wirklich zählt, steht
-             * an der Blase selbst: Sanduhr, Haken oder Warnzeichen.
-             */
-            if (gesendet) {
-              toast(
-                'Liegt im Chat – der Haken an der Blase zeigt, wann es angekommen ist.',
-                'success',
-              );
-              setOpenIndex(null);
-            }
-            return gesendet;
+          // Bearbeitet wird eine eigene Fassung mit Verweis aufs Original –
+          // gesendet wird sie erst, wenn ich es will (`useChatFassung`).
+          ablegen={async (blob, name, quelle) => {
+            const ok = await chatFassung.ablegen(blob, name, quelle);
+            // Der Betrachter macht Platz für die Frage „Im Chat teilen?“.
+            setOpenIndex(null);
+            return ok;
           }}
         />
       )}
+      {chatFassung.dialog}
       {/* Nur die Besitzerin bekommt das Bild trotzdem – mit diesem Hinweis. */}
       {images.some((anhang) => anhang.zurueckgezogen && !anhang.freigabeFehlt) && (
         <span className="media-zurueckgezogen" role="note">

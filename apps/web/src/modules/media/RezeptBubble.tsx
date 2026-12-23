@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useChatFassung } from '../files/ChatFassung.js';
 import type { AttachmentDto } from '@initiative/shared';
 import type { MessageRendererProps } from '../types.js';
 import { MediaCaption, PendingMedia } from './MediaFrame.js';
@@ -13,7 +14,6 @@ import { schriftenBereit } from '../../lib/schriften.js';
 import { flaeche2d } from '../bild/farbraum.js';
 import { prepareImage } from '../../lib/upload.js';
 import { loadImageFromBlob } from '../stickers/helpers.js';
-import { toast } from '../../state/ui.js';
 
 /**
  * Ein Foto, dem seine Bearbeitung als Anweisung beiliegt.
@@ -68,6 +68,7 @@ export function RezeptBubble({ message, isMine }: MessageRendererProps) {
   const [zeigtOriginal, setZeigtOriginal] = useState(false);
   const [bearbeitet, setBearbeitet] = useState(false);
   const [sendet, setSendet] = useState(false);
+  const chatFassung = useChatFassung(message.conversationId);
   /*
    * Die Adressen, auf die `stand` gerade zeigt.
    *
@@ -287,24 +288,15 @@ export function RezeptBubble({ message, isMine }: MessageRendererProps) {
           name={foto.fileName}
           startDoc={stand.doc}
           onClose={() => setBearbeitet(false)}
-          zielName="In den Chat"
+          zielName="Speichern"
+          // Eine eigene Fassung mit Verweis aufs Bild – gesendet wird sie erst
+          // auf Wunsch (`useChatFassung`, Migration 0113).
           onFertig={async (blob, dateiname) => {
             setSendet(true);
             try {
-              const bild = await prepareImage(blob, MAX_KANTE, true);
-              const gesendet = await sendMedia(message.conversationId, 'image', null, [
-                buildAttachment({
-                  kind: 'image',
-                  mime: bild.mime,
-                  fileName: dateiname,
-                  blob: bild.blob,
-                  width: bild.width,
-                  height: bild.height,
-                  previewDataUrl: bild.previewDataUrl,
-                }),
-              ]);
-              if (gesendet) toast('Liegt im Chat.', 'success');
-              return gesendet;
+              const ok = await chatFassung.ablegen(blob, dateiname, foto);
+              setBearbeitet(false);
+              return ok;
             } finally {
               setSendet(false);
             }
@@ -319,6 +311,7 @@ export function RezeptBubble({ message, isMine }: MessageRendererProps) {
           }}
         />
       )}
+      {chatFassung.dialog}
     </div>
   );
 }

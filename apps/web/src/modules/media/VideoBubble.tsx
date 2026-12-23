@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useChatFassung } from '../files/ChatFassung.js';
 import { formatDuration } from '@initiative/shared';
 import type { MessageRendererProps } from '../types.js';
 import { CastKnopf } from '../fernseher/CastKnopf.js';
@@ -26,6 +27,7 @@ export function VideoBubble(props: MessageRendererProps) {
 function VideoRahmen({ message, isMine }: MessageRendererProps) {
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const attachment = message.attachments.find((item) => item.kind === 'video');
+  const chatFassung = useChatFassung(message.conversationId);
 
   if (!attachment) {
     return (
@@ -73,7 +75,16 @@ function VideoRahmen({ message, isMine }: MessageRendererProps) {
           nicht im Nachrichtenmenü: Wer ein Video sieht und etwas damit
           vorhat, sucht nicht erst unter „Weiterleiten" und „Löschen" danach.
         */}
-        <VideoWerkstatt video={attachment} className="media-edit-btn" className2="media-gif-btn" />
+        <VideoWerkstatt
+          video={attachment}
+          ablegen={async (blob, name, quelle) => {
+            await chatFassung.ablegen(blob, name, quelle);
+          }}
+          zielName="Speichern"
+          className="media-edit-btn"
+          className2="media-gif-btn"
+        />
+        {chatFassung.dialog}
         {attachment.durationMs != null && attachment.durationMs > 0 && (
           <span className="media-badge">{formatDuration(attachment.durationMs)}</span>
         )}

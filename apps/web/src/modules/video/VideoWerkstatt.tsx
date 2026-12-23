@@ -3,6 +3,7 @@ import { LIMITS, type AttachmentDto } from '@initiative/shared';
 
 import { toast } from '../../state/ui.js';
 import { errorMessage, mediaBytes } from '../media/helpers.js';
+import { bearbeitenVerwehrt } from '../files/bearbeitetSpeichern.js';
 // Nachgeladen: Die Knöpfe stehen sofort auf der Blase (kein Springen), die
 // Blätter dahinter – zusammen gut 200 kB – kommen erst beim Tippen.
 import { SavePackSheet, VideoEditorSheet, VideoGifSheet } from '../werkstaetten.js';
@@ -36,7 +37,7 @@ export function VideoWerkstatt({
 }: {
   video: AttachmentDto;
   /** Wohin das fertige GIF gehört. Fehlt es, bleibt das Speichern aufs Gerät. */
-  ablegen?: (blob: Blob, name: string) => Promise<void>;
+  ablegen?: (blob: Blob, name: string, quelle: AttachmentDto) => Promise<void>;
   zielName?: string;
   /** Wird gerufen, sobald das Blatt aufgeht – damit der Betrachter Platz macht. */
   onOffen?: (offen: boolean) => void;
@@ -82,7 +83,15 @@ export function VideoWerkstatt({
     try {
       // Einmal holen reicht: Wer erst ein GIF macht und danach bearbeitet,
       // lädt DASSELBE Video nicht zweimal herunter.
-      const blob = daten?.id === video.id ? daten.blob : await mediaBytes(video);
+      // Vorab fragen, ob die Besitzerin das Weitergeben gesperrt hat (0113).
+      const [blob, verwehrt] = await Promise.all([
+        daten?.id === video.id ? daten.blob : mediaBytes(video),
+        ablegen ? bearbeitenVerwehrt(video) : null,
+      ]);
+      if (verwehrt) {
+        toast(verwehrt, 'error');
+        return;
+      }
       setDaten({ id: video.id, blob });
       setOffen(ziel);
       onOffen?.(true);
@@ -139,7 +148,7 @@ export function VideoWerkstatt({
         <VideoGifSheet
           video={daten.blob}
           name={video.fileName ?? undefined}
-          onFertig={ablegen}
+          onFertig={ablegen ? (blob, name) => ablegen(blob, name, video) : undefined}
           alsSticker={(blob, breite, hoehe) => setStickerGif({ blob, breite, hoehe })}
           stickerGrenzeBytes={LIMITS.maxUploadBytes.sticker}
           zielName={zielName}
@@ -167,7 +176,7 @@ export function VideoWerkstatt({
         <VideoEditorSheet
           video={daten.blob}
           name={video.fileName ?? undefined}
-          onFertig={ablegen}
+          onFertig={ablegen ? (blob, name) => ablegen(blob, name, video) : undefined}
           zielName={zielName}
           onClose={schliessen}
         />
