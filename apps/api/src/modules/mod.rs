@@ -10,6 +10,7 @@ pub mod admin;
 pub mod anhaenge;
 pub mod anrufe;
 pub mod aufgaben;
+pub mod ausleihe;
 pub mod auth;
 pub mod beitritt;
 pub mod bots;
@@ -88,6 +89,7 @@ pub fn router() -> Router<AppState> {
         .merge(fernsehen::router())
         .merge(calendar::router())
         .merge(aufgaben::router())
+        .merge(ausleihe::router())
         .merge(fahrten::router())
         .merge(dienstplaene::router())
         .merge(expenses::router())

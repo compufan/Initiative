@@ -4,6 +4,7 @@ pub mod anrufe;
 pub mod attachments;
 pub mod aufgaben;
 pub mod auslagern;
+pub mod ausleihe;
 pub mod bierjunge;
 pub mod bots;
 pub mod calendar;

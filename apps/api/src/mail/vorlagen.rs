@@ -98,6 +98,7 @@ pub const ALLE: &[&str] = &[
     "datenexport",
     "konto_geloescht",
     "bot_nachricht",
+    "ausleihe_erinnerung",
 ];
 
 fn vorlage(name: &str) -> Option<Vorlage> {
@@ -420,6 +421,15 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             &["Hallo {{name}},", "{{text}}"],
             Some("In der App öffnen"),
             "Automatische Nachricht des Bots „{{bot}}“ aus „{{chat}}“. Mails von Bots schaltest du unter Einstellungen → E-Mails → „E-Mails von Bots“ ab.",
+            Abschaltbar,
+        ),
+        // Ausleihe: Erinnerung vor der Rückgabe und „überfällig“ (Einstellung
+        // „Erinnerungen“); Betreff und Text kommen aus `services::ausleihe`.
+        "ausleihe_erinnerung" => v(
+            "Ausleihe: {{betreff}}",
+            &["Hallo {{name}},", "{{text}}"],
+            Some("In der App ansehen"),
+            "Erinnerungen per Mail schaltest du unter Einstellungen → E-Mails ab.",
             Abschaltbar,
         ),
         _ => return None,

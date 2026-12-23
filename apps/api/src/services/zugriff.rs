@@ -59,6 +59,8 @@ pub enum Grund {
     Termin { termin: Uuid },
     /// Beleg im Kassenbuch eines Chats, in dem die Person ist.
     Kasse { gespraech: Uuid },
+    /// Bild eines Gegenstands im Inventar eines Chats, in dem die Person ist.
+    Inventar { gespraech: Uuid },
     /// Kein Recht.
     Keins,
 }
@@ -78,6 +80,7 @@ impl Grund {
             Grund::Einzelrecht => "ausdrücklich für genau diese Datei freigegeben".into(),
             Grund::Termin { .. } => "Dokument an einem Termin mit Zugriff".into(),
             Grund::Kasse { .. } => "Beleg im Kassenbuch eines gemeinsamen Chats".into(),
+            Grund::Inventar { .. } => "Bild im Inventar eines gemeinsamen Chats".into(),
             Grund::Keins => "kein Zugriff".into(),
         }
     }
@@ -119,6 +122,7 @@ fn zu_grund(zeile: GrundZeile) -> Grund {
         ("einzelrecht", _) => Grund::Einzelrecht,
         ("termin", Some(id)) => Grund::Termin { termin: id },
         ("kasse", Some(id)) => Grund::Kasse { gespraech: id },
+        ("inventar", Some(id)) => Grund::Inventar { gespraech: id },
         _ => Grund::Keins,
     }
 }
