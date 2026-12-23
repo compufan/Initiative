@@ -37,6 +37,15 @@
   } catch (e) {
     slug = null;
   }
+  // Dann die dieses Fensters (übersteht das Neuladen nach einem Update),
+  // erst danach die zuletzt auf dem Gerät gewählte – wie `lib/instanz.ts`.
+  if (!slug) {
+    try {
+      slug = gueltig(window.sessionStorage.getItem('initiative.instanz'));
+    } catch (e) {
+      slug = null;
+    }
+  }
   if (!slug && speicher) {
     try {
       slug = gueltig(speicher.getItem('initiative.instanz'));

@@ -7,8 +7,13 @@
  * Adresse; welche Instanz gemeint ist, sagt
  *
  * 1. `?instanz=<slug>` in der Adresse (App-Symbol, Link aus Mail oder Push),
- * 2. sonst die zuletzt gewählte (`initiative.instanz`),
- * 3. sonst gar keine – dann entscheidet der Server (erste Instanz, oder die
+ * 2. sonst die dieses Fensters (`sessionStorage`) – sie übersteht das
+ *    Neuladen, etwa nach einem Update, und gehört nur diesem Fenster. Zwei
+ *    installierte Apps derselben Adresse teilen sich sonst `localStorage`:
+ *    Wer in App B die Instanz wechselte, holte App A beim nächsten Neuladen
+ *    sonst mit hinüber (in der App fehlt `?instanz=` nach dem ersten Blättern),
+ * 3. sonst die zuletzt auf dem Gerät gewählte (`initiative.instanz`),
+ * 4. sonst gar keine – dann entscheidet der Server (erste Instanz, oder die
  *    einer Subdomain).
  *
  * Gewechselt wird mit einem Neuladen ({@link wechseln}): So stehen alle
@@ -46,19 +51,25 @@ export function slugAusAdresse(adresse: string): string | null {
 }
 
 function lesen(): string | null {
-  try {
-    return gueltigerSlug(globalThis.localStorage?.getItem(AKTIV_SCHLUESSEL));
-  } catch {
-    return null;
+  for (const speicher of [() => globalThis.sessionStorage, () => globalThis.localStorage]) {
+    try {
+      const slug = gueltigerSlug(speicher()?.getItem(AKTIV_SCHLUESSEL));
+      if (slug) return slug;
+    } catch {
+      /* Speicher gesperrt – den nächsten fragen */
+    }
   }
+  return null;
 }
 
 function merken(slug: string | null): void {
-  try {
-    if (slug) globalThis.localStorage?.setItem(AKTIV_SCHLUESSEL, slug);
-    else globalThis.localStorage?.removeItem(AKTIV_SCHLUESSEL);
-  } catch {
-    /* privater Modus – dann gilt die Wahl nur bis zum Neuladen */
+  for (const speicher of [() => globalThis.sessionStorage, () => globalThis.localStorage]) {
+    try {
+      if (slug) speicher()?.setItem(AKTIV_SCHLUESSEL, slug);
+      else speicher()?.removeItem(AKTIV_SCHLUESSEL);
+    } catch {
+      /* privater Modus – dann gilt die Wahl nur bis zum Neuladen */
+    }
   }
 }
 

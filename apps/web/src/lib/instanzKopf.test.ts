@@ -248,6 +248,16 @@ describe('instanz-kopf.js (beim Laden)', () => {
     expect(link(s.kopf, 'manifest')).toEqual([orden.manifest, orden.manifest]);
   });
 
+  it('nach dem Neuladen gilt die Instanz dieses Fensters, nicht die zuletzt anderswo gewählte', () => {
+    const s = seite('');
+    // App B hat zuletzt „verein“ gewählt, dieses Fenster zeigt „orden“.
+    s.localStorage.setItem('initiative.instanz', 'verein');
+    const fenster = new Map([['initiative.instanz', 'orden']]);
+    Object.assign(s.window, { sessionStorage: { getItem: (k: string) => fenster.get(k) ?? null } });
+    laufen(s);
+    expect(s.wurzelDaten['data-instanz']).toBe('orden');
+  });
+
   it('ohne Eintrag: die API der Seite, nie das Symbol der ersten', () => {
     const s = seite('');
     s.localStorage.setItem('initiative.instanz', 'verein');

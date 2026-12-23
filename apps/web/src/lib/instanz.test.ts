@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   _setzenFuerTests,
   gueltigerSlug,
@@ -45,5 +45,55 @@ describe('Instanzen im Client', () => {
     expect(mitInstanz('/x?k=1#t=2')).toBe('/x?k=1&instanz=verein#t=2');
     // Schon markiert: nicht doppelt.
     expect(mitInstanz('/x?instanz=verein')).toBe('/x?instanz=verein');
+  });
+});
+
+describe('Instanz je Fenster', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  function speicher(start: Record<string, string> = {}) {
+    const m = new Map(Object.entries(start));
+    return {
+      m,
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, w: string) => void m.set(k, w),
+      removeItem: (k: string) => void m.delete(k),
+    };
+  }
+
+  it('übersteht das Neuladen ohne ?instanz=, auch wenn ein anderes Fenster zuletzt anders wählte', async () => {
+    const lokal = speicher({ 'initiative.instanz': 'verein' });
+    const fenster = speicher({ 'initiative.instanz': 'orden' });
+    vi.stubGlobal('localStorage', lokal);
+    vi.stubGlobal('sessionStorage', fenster);
+    vi.stubGlobal('window', { location: { href: 'https://app.example/chats/1' } });
+    vi.resetModules();
+    const { aktiveInstanz } = await import('./instanz.js');
+    expect(aktiveInstanz()).toBe('orden');
+  });
+
+  it('die Adresse gewinnt und wird für dieses Fenster und das Gerät gemerkt', async () => {
+    const lokal = speicher({ 'initiative.instanz': 'verein' });
+    const fenster = speicher();
+    vi.stubGlobal('localStorage', lokal);
+    vi.stubGlobal('sessionStorage', fenster);
+    vi.stubGlobal('window', { location: { href: 'https://app.example/?instanz=orden' } });
+    vi.resetModules();
+    const { aktiveInstanz } = await import('./instanz.js');
+    expect(aktiveInstanz()).toBe('orden');
+    expect(fenster.m.get('initiative.instanz')).toBe('orden');
+    expect(lokal.m.get('initiative.instanz')).toBe('orden');
+  });
+
+  it('ohne Wahl in diesem Fenster: die zuletzt auf dem Gerät gewählte', async () => {
+    vi.stubGlobal('localStorage', speicher({ 'initiative.instanz': 'verein' }));
+    vi.stubGlobal('sessionStorage', speicher());
+    vi.stubGlobal('window', { location: { href: 'https://app.example/' } });
+    vi.resetModules();
+    const { aktiveInstanz } = await import('./instanz.js');
+    expect(aktiveInstanz()).toBe('verein');
   });
 });
