@@ -241,8 +241,9 @@ services:
   # INHALT_URL=http://erschliesser:5001 für die API. Kein ports:-Eintrag.
   #
   # Arbeitsspeicher (gemessen): im Leerlauf rund 25 MB; mit geladenem
-  # Textmodell rund 450 MB, Ortsliste rund 25 MB, je OCR-Seite kurz bis zu
-  # 150 MB (Tesseract als eigener Prozess). Entladen wird nach
+  # Textmodell rund 450 MB, OCR (PP-OCRv6) rund 170 MB, je Seite kurz bis
+  # ~330 MB, mit beiden Modellen höchstens ~700 MB; Ortsliste rund 25 MB
+  # (Tesseract als Ersatz läuft als eigener Prozess). Entladen wird nach
   # INHALT_LEERLAUF_MIN ohne Nutzung; mem_limit fängt den Rest ab. Niedrige
   # CPU-Priorität (nice 10), INHALT_PARALLEL Aufträge gleichzeitig.
   erschliesser:

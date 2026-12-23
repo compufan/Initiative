@@ -13,14 +13,20 @@ Schnittstelle (nur im Compose-Netz, nie aus dem Internet):
   POST /extrahieren?mime=…    Rumpf: die Datei (gestreamt, höchstens
                               INHALT_MAX_MB) -> {"stuecke": [{"von", "bis",
                               "text"}], "seiten", "ocr"}
+  POST /ocr                   Rumpf: ein Bild (PNG/JPEG/…, höchstens
+                              INHALT_MAX_MB) -> {"text", "sicherheit",
+                              "werkzeug"} – derselbe Einstieg wie für Scans
   POST /einbetten             {"texte": [...]} -> {"modell", "dim", "vektoren"}
   GET  /ort?lat=…&lon=…       -> {"name", "land", "woerter"} (offline,
                               GeoNames-Städte, CC BY 4.0)
 
 Werkzeuge und Lizenzen (alle geprüft, siehe docs/DEPLOYMENT.md):
   * PDF-Textschicht und Seitenbilder: pypdfium2/PDFium (Apache-2.0/BSD-3),
-  * OCR für gescannte Seiten: Tesseract mit tessdata_fast (Apache-2.0),
-    als eigener Prozess je Seite (stürzt er ab, bleibt der Dienst stehen),
+  * OCR für gescannte Seiten (und Stufe 2: Text in Fotos): PP-OCRv6 small
+    aus PaddleOCR (Apache-2.0) als ONNX, Zeilen und Zuschnitt mit
+    opencv-python-headless (Apache-2.0); rund 5 s je Seite auf einem Kern,
+    ~+170 MB im Speicher, solange geladen. Ersatz bei wenig oder unsicherem
+    Text: Tesseract (Apache-2.0, tessdata deu+eng) als eigener Prozess,
   * Office (docx, xlsx, pptx, odt, ods, odp) und Text: nur Standardbibliothek,
   * Bedeutung: paraphrase-multilingual-MiniLM-L12-v2 (Apache-2.0, 384
     Dimensionen, 50+ Sprachen, deutsche Anfragen) als int8-ONNX über
@@ -52,6 +58,8 @@ from typing import Callable, Optional
 from xml.etree import ElementTree
 
 HIER = Path(__file__).resolve().parent
+# Bildbomben: OpenCV liest höchstens 50 Megapixel (~150 MB Pixel).
+os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS", str(50_000_000))
 
 
 def umgebung(name: str, vorgabe: str) -> str:
@@ -102,6 +110,35 @@ TEXT_MODELL = {
         "783fea82d71a58179b830a4dbd2d58447e640609e98eedf9ffa12622d375a672",
     ),
 }
+
+# OCR: PP-OCRv6 small (PaddleOCR, Apache-2.0) als ONNX – Erkennung der
+# Textzeilen (det) und Lesen (rec, 50 Sprachen, Umlaute und ß im Wörterbuch).
+# Fest auf eine Fassung; das Wörterbuch steht in inference.yml.
+OCR_MODELL = {
+    "name": "PP-OCRv6 small (ONNX)",
+    "kurz": "ppocrv6-small",
+    "dateien": {
+        "det.onnx": (
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/"
+            "28fe5895c24fd108c19eb3e8479f4ab385fbfc62/inference.onnx",
+            "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e",
+        ),
+        "rec.onnx": (
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/"
+            "b8f84f0b80c529de40b4fbb3544b84fa7233a513/inference.onnx",
+            "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634",
+        ),
+        "rec.yml": (
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/"
+            "b8f84f0b80c529de40b4fbb3544b84fa7233a513/inference.yml",
+            "ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1",
+        ),
+    },
+}
+# Unter dieser mittleren Sicherheit (0..1) oder mit kaum Text versucht es
+# zusätzlich Tesseract und nimmt das längere Ergebnis.
+OCR_SICHER = 0.6
+REC_STAPEL = 1
 
 STAEDTE = Path(umgebung("INHALT_STAEDTE", str(HIER / "cities15000.txt")))
 
@@ -271,6 +308,230 @@ class Staedte:
 staedte = Verzoegert("GeoNames-Städte", Staedte)
 
 
+def woerterbuch(yml: Path) -> list[str]:
+    """`character_dict` aus Paddles inference.yml – ohne YAML-Bibliothek."""
+    zeichen: list[str] = []
+    drin = False
+    for zeile in yml.read_text(encoding="utf-8").splitlines():
+        if zeile.strip() == "character_dict:":
+            drin = True
+            continue
+        if drin:
+            if not zeile.startswith("  - "):
+                break
+            wert = zeile[4:]
+            if len(wert) >= 2 and wert[0] == wert[-1] == "'":
+                wert = wert[1:-1].replace("''", "'")
+            elif len(wert) >= 2 and wert[0] == wert[-1] == '"':
+                wert = json.loads(wert)
+            zeichen.append(wert)
+    if not zeichen:
+        raise RuntimeError("Wörterbuch der Texterkennung leer")
+    return zeichen
+
+
+class OcrModell:
+    """PP-OCRv6: Zeilen finden (DB-Verfahren), dann jede Zeile lesen (CTC).
+
+    Rund 30 MB Modelle; Bilder werden auf höchstens KANTE Pixel verkleinert
+    und in Streifen erkannt, damit der Speicher je Seite begrenzt bleibt."""
+
+    KANTE = 1600
+    STREIFEN = 384
+
+    def __init__(self) -> None:
+        import cv2
+        import numpy as np
+        import onnxruntime as ort
+
+        ordner = MODELLE / OCR_MODELL["kurz"]
+        for name, (url, sha) in OCR_MODELL["dateien"].items():
+            herunterladen(url, ordner / name, sha)
+        optionen = ort.SessionOptions()
+        optionen.intra_op_num_threads = THREADS
+        optionen.inter_op_num_threads = 1
+        optionen.enable_cpu_mem_arena = False
+        self.cv2, self.np = cv2, np
+        self.det = ort.InferenceSession(
+            str(ordner / "det.onnx"), optionen, providers=["CPUExecutionProvider"]
+        )
+        self.rec = ort.InferenceSession(
+            str(ordner / "rec.onnx"), optionen, providers=["CPUExecutionProvider"]
+        )
+        # 0 = „leer“ (CTC), am Ende das Leerzeichen – wie bei Paddle.
+        self.zeichen = ["", *woerterbuch(ordner / "rec.yml"), " "]
+
+    def zeilen_finden(self, bild) -> list:
+        cv2, np = self.cv2, self.np
+        h, w = bild.shape[:2]
+        f = min(1.0, self.KANTE / max(h, w))
+        nh, nw = max(32, round(h * f / 32) * 32), max(32, round(w * f / 32) * 32)
+        x = cv2.resize(bild, (nw, nh)).astype(np.float32) / 255.0
+        x = (x - (0.485, 0.456, 0.406)) / (0.229, 0.224, 0.225)
+        x = x.transpose(2, 0, 1)[None].astype(np.float32)
+        # In Streifen mit Überlappung: Der Speicher hängt an der Fläche je
+        # Lauf (gemessen: ganze Seite ~+400 MB, Streifen ~+100 MB).
+        karte = np.zeros((nh, nw), np.float32)
+        for y in range(0, nh, self.STREIFEN - 64):
+            y1 = min(nh, y + self.STREIFEN)
+            teil = self.det.run(None, {"x": np.ascontiguousarray(x[:, :, y:y1])})[0][0, 0]
+            karte[y:y1] = np.maximum(karte[y:y1], teil)
+            if y1 == nh:
+                break
+        maske = (karte > 0.2).astype(np.uint8)
+        konturen, _ = cv2.findContours(maske, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        kasten = []
+        sx, sy = w / nw, h / nh
+        for k in konturen[:3000]:
+            (cx, cy), (kw, kh), winkel = cv2.minAreaRect(k)
+            if min(kw, kh) < 3:
+                continue
+            x0, y0, bw, bh = cv2.boundingRect(k)
+            teil = np.zeros((bh, bw), np.uint8)
+            cv2.fillPoly(teil, [k - (x0, y0)], 1)
+            if cv2.mean(karte[y0 : y0 + bh, x0 : x0 + bw], teil)[0] < 0.45:
+                continue
+            # Ausdehnen wie Paddles „unclip“ (für ein Rechteck genau).
+            d = kw * kh * 1.4 / (2 * (kw + kh))
+            punkte = cv2.boxPoints(((cx, cy), (kw + 2 * d, kh + 2 * d), winkel))
+            punkte[:, 0] = np.clip(punkte[:, 0] * sx, 0, w - 1)
+            punkte[:, 1] = np.clip(punkte[:, 1] * sy, 0, h - 1)
+            kasten.append(punkte)
+        return kasten
+
+    def ausschneiden(self, bild, punkte):
+        cv2, np = self.cv2, self.np
+        # Reihenfolge: oben links, oben rechts, unten rechts, unten links.
+        s, d = punkte.sum(axis=1), np.diff(punkte, axis=1).ravel()
+        p = np.array(
+            [punkte[s.argmin()], punkte[d.argmin()], punkte[s.argmax()], punkte[d.argmax()]],
+            np.float32,
+        )
+        bw = int(max(np.linalg.norm(p[0] - p[1]), np.linalg.norm(p[2] - p[3])))
+        bh = int(max(np.linalg.norm(p[0] - p[3]), np.linalg.norm(p[1] - p[2])))
+        if bw < 2 or bh < 2:
+            return None
+        ziel = np.array([[0, 0], [bw, 0], [bw, bh], [0, bh]], np.float32)
+        teil = cv2.warpPerspective(
+            bild, cv2.getPerspectiveTransform(p, ziel), (bw, bh), borderMode=cv2.BORDER_REPLICATE
+        )
+        if bh / bw >= 1.5:
+            teil = np.rot90(teil)
+        return teil
+
+    def lesen(self, teile: list) -> list[tuple[str, float]]:
+        cv2, np = self.cv2, self.np
+        aus: list[tuple[str, float]] = [("", 0.0)] * len(teile)
+        folge = sorted(range(len(teile)), key=lambda i: teile[i].shape[1] / teile[i].shape[0])
+        # Je Zeile einzeln: Im Stapel wächst der Speicher stark (gemessen bei
+        # sechs Zeilen ~+400 MB statt ~+60 MB), schneller wird es kaum.
+        for b in range(0, len(folge), REC_STAPEL):
+            gruppe = folge[b : b + REC_STAPEL]
+            breiten = [
+                min(3200, max(8, round(48 * teile[i].shape[1] / teile[i].shape[0]))) for i in gruppe
+            ]
+            breit = max(320, max(breiten))
+            x = np.zeros((len(gruppe), 3, 48, breit), np.float32)
+            for j, i in enumerate(gruppe):
+                z = cv2.resize(teile[i], (breiten[j], 48)).astype(np.float32)
+                x[j, :, :, : breiten[j]] = ((z / 255.0 - 0.5) / 0.5).transpose(2, 0, 1)
+            wahrsch = self.rec.run(None, {"x": x})[0]
+            for j, i in enumerate(gruppe):
+                idx, p = wahrsch[j].argmax(axis=1), wahrsch[j].max(axis=1)
+                behalten = (idx != 0) & np.concatenate(([True], idx[1:] != idx[:-1]))
+                text = "".join(self.zeichen[k] for k in idx[behalten] if k < len(self.zeichen))
+                aus[i] = (text.strip(), float(p[behalten].mean()) if behalten.any() else 0.0)
+        return aus
+
+    def erkennen(self, bild) -> tuple[str, float]:
+        """BGR-Bild (h×w×3, uint8) -> (Text in Lesereihenfolge, Sicherheit 0..1)."""
+        kasten = self.zeilen_finden(bild)
+        paare = [(k, t) for k in kasten if (t := self.ausschneiden(bild, k)) is not None]
+        if not paare:
+            return "", 0.0
+        gelesen = self.lesen([t for _, t in paare])
+        stuecke = []
+        for (k, _), (text, sicher) in zip(paare, gelesen):
+            if text:
+                y0, y1 = float(k[:, 1].min()), float(k[:, 1].max())
+                stuecke.append((y0, y1, float(k[:, 0].min()), text, sicher))
+        # Zeilen bilden: Kästen, die sich senkrecht zur Hälfte überdecken.
+        stuecke.sort(key=lambda s: (s[0] + s[1]) / 2)
+        zeilen: list[list[tuple]] = []
+        for s in stuecke:
+            if zeilen:
+                z = zeilen[-1][-1]
+                if min(z[1], s[1]) - max(z[0], s[0]) > 0.5 * min(z[1] - z[0], s[1] - s[0]):
+                    zeilen[-1].append(s)
+                    continue
+            zeilen.append([s])
+        text = "\n".join(" ".join(s[3] for s in sorted(z, key=lambda s: s[2])) for z in zeilen)
+        laenge = sum(len(s[3]) for s in stuecke)
+        sicher = sum(len(s[3]) * s[4] for s in stuecke) / laenge if laenge else 0.0
+        return text, sicher
+
+
+ocr_modell = Verzoegert(OCR_MODELL["name"], OcrModell)
+
+
+def ocr(bild) -> dict:
+    """Text in einem Bild (numpy: Graustufen h×w[×1] oder BGR h×w×3).
+
+    Der eine Einstieg für gescannte PDF-Seiten und (Stufe 2) Fotos:
+    PP-OCRv6 zuerst; bringt das nichts oder ist es unsicher, zusätzlich
+    Tesseract, das längere Ergebnis zählt. -> {"text", "sicherheit", "werkzeug"}"""
+    import numpy as np
+
+    bild = np.ascontiguousarray(bild)
+    grau = bild if bild.ndim == 2 or bild.shape[2] == 1 else None
+    text, sicher, werkzeug = "", 0.0, ""
+    try:
+        modell = ocr_modell.holen()
+        cv2 = modell.cv2
+        farbig = bild if grau is None else cv2.cvtColor(grau.reshape(grau.shape[:2]), cv2.COLOR_GRAY2BGR)
+        text, sicher = modell.erkennen(farbig)
+        werkzeug = "pp-ocr"
+    except Exception as fehler:  # noqa: BLE001 – dann eben Tesseract
+        print("OCR (PP-OCR) fehlgeschlagen:", str(fehler)[:200], flush=True)
+    if (len(text.strip()) < 20 or sicher < OCR_SICHER) and shutil.which("tesseract"):
+        if grau is None:
+            grau = (bild[..., :3] @ np.array([0.114, 0.587, 0.299])).astype(np.uint8)
+        ersatz = tesseract(grau)
+        if len(ersatz.strip()) > len(text.strip()):
+            text, sicher, werkzeug = ersatz, 0.0, "tesseract"
+    speicher_zurueckgeben()
+    return {"text": text, "sicherheit": round(sicher, 3), "werkzeug": werkzeug}
+
+
+def ocr_bereit() -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec("cv2") is not None or shutil.which("tesseract") is not None
+
+
+def bild_lesen(pfad: str):
+    """Bilddatei -> BGR-Pixel, längste Kante höchstens 4000 (Fotos sind gross)."""
+    import cv2
+
+    bild = cv2.imread(pfad, cv2.IMREAD_COLOR)
+    if bild is None:
+        raise ValueError("Bild nicht lesbar")
+    f = 4000 / max(bild.shape[:2])
+    if f < 1:
+        bild = cv2.resize(bild, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+    return bild
+
+
+def speicher_zurueckgeben() -> None:
+    """Freie Blöcke an das System zurück (glibc), sonst bleibt der Spitzenwert."""
+    try:
+        import ctypes
+
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
+
+
 def entfernung_km(a_lat: float, a_lon: float, b_lat: float, b_lon: float) -> float:
     r = math.radians
     x = (r(b_lon) - r(a_lon)) * math.cos((r(a_lat) + r(b_lat)) / 2)
@@ -401,24 +662,24 @@ def pdf_text(pfad: str) -> tuple[list[str], bool]:
 
     pdf = pdfium.PdfDocument(pfad)
     seiten: list[str] = []
-    ocr = False
+    gescannt = False
     ocr_gemacht = 0
     try:
         for i in range(len(pdf)):
             seite = pdf[i]
             text = seite.get_textpage().get_text_bounded() or ""
             # Kaum Text auf der Seite: wohl ein Scan -> OCR (begrenzt).
-            if len(text.strip()) < 20 and ocr_gemacht < OCR_SEITEN and shutil.which("tesseract"):
+            if len(text.strip()) < 20 and ocr_gemacht < OCR_SEITEN:
                 bild = seite.render(scale=200 / 72, grayscale=True)
-                text = tesseract(bild.to_numpy()) or text
+                text = ocr(bild.to_numpy())["text"] or text
                 ocr_gemacht += 1
-                ocr = True
+                gescannt = True
             seiten.append(text)
             if sum(len(s) for s in seiten) > MAX_TEXT:
                 break
     finally:
         pdf.close()
-    return seiten, ocr
+    return seiten, gescannt
 
 
 def tesseract(pixel) -> str:
@@ -474,8 +735,9 @@ def aufraeumer() -> None:
     while True:
         time.sleep(30)
         jetzt = time.monotonic()
-        if any([d.aufraeumen(jetzt) for d in (text_modell, staedte)]):
+        if any([d.aufraeumen(jetzt) for d in (text_modell, ocr_modell, staedte)]):
             gc.collect()
+            speicher_zurueckgeben()
 
 
 class Anfrage(BaseHTTPRequestHandler):
@@ -503,13 +765,14 @@ class Anfrage(BaseHTTPRequestHandler):
                 {
                     "modelle": [
                         {"name": text_modell.name, "stufe": "text", "geladen": text_modell.geladen()},
+                        {"name": ocr_modell.name, "stufe": "ocr", "geladen": ocr_modell.geladen()},
                         {"name": staedte.name, "stufe": "ort", "geladen": staedte.geladen()},
                     ],
                     "textModell": TEXT_MODELL["name"],
                     "dim": TEXT_MODELL["dim"],
                     "ramMb": rss_mb(),
                     "parallel": PARALLEL,
-                    "ocr": shutil.which("tesseract") is not None,
+                    "ocr": ocr_bereit(),
                 },
             )
         if url.path == "/ort":
@@ -542,6 +805,15 @@ class Anfrage(BaseHTTPRequestHandler):
             return self.antworten(
                 200, {"modell": TEXT_MODELL["name"], "dim": TEXT_MODELL["dim"], "vektoren": vektoren}
             )
+        if url.path == "/ocr":
+            with tempfile.NamedTemporaryFile(prefix="ocr-") as datei:
+                if not self.rumpf_speichern(datei, laenge):
+                    return self.antworten(413, {"fehler": "zu gross"})
+                with ampel:
+                    try:
+                        return self.antworten(200, ocr(bild_lesen(datei.name)))
+                    except Exception as fehler:  # noqa: BLE001 – kaputtes Bild
+                        return self.antworten(422, {"fehler": str(fehler)[:300]})
         if url.path == "/extrahieren":
             mime = urllib.parse.parse_qs(url.query).get("mime", [""])[0]
             if art_aus_mime(mime) is None:
@@ -591,10 +863,11 @@ def main(argv: list[str]) -> int:
     if befehl == "laden":
         # Vorab laden (etwa ohne Netz im Betrieb): `python dienst.py laden`.
         text_modell.holen()
-        print("Modell geladen:", TEXT_MODELL["name"])
+        ocr_modell.holen()
+        print("Modelle geladen:", TEXT_MODELL["name"], "/", OCR_MODELL["name"])
         return 0
     if befehl == "pruefen":
-        print(json.dumps({"ocr": shutil.which("tesseract") is not None, "staedte": STAEDTE.exists()}))
+        print(json.dumps({"ocr": ocr_bereit(), "staedte": STAEDTE.exists()}))
         return 0
     try:
         os.nice(10)

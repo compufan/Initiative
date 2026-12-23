@@ -1471,14 +1471,25 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
 - **Wo es liegt:** im Schema der Instanz (`inhalt_auftraege`, `inhalt_stuecke`,
   `inhalt_orte`, Migration 0117). Vektoren sucht die API im eigenen Speicher
   (bis ~100 000 Stücke rund 40 MB); Postgres bleibt das Alpine-Abbild.
-- **Arbeitsspeicher (gemessen):** Dienst im Leerlauf ~25 MB, mit geladenem
-  Modell ~450 MB, Ortsliste ~25 MB, eine OCR-Seite kurz bis ~150 MB. Auf dem
-  VPS 1000 G12 (8 GB) passt das neben dem Stapel; `INHALT_MEM_LIMIT` (900m)
-  fängt Ausreisser ab. Modell einmalig ~130 MB im Volume `inhalt-modelle`.
+- **Texterkennung (OCR):** PP-OCRv6 small aus PaddleOCR (Zeilen finden +
+  lesen, 50 Sprachen, Umlaute und ß) als ONNX; bringt es auf einer Seite
+  kaum Text oder ist es unsicher, liest zusätzlich Tesseract (deu+eng), das
+  längere Ergebnis zählt. Gemessen auf einem Kern (`INHALT_THREADS=1`): rund
+  5 s je A4-Seite (200 dpi, ~50 Zeilen), dichte Seiten bis ~9 s. Derselbe
+  Einstieg (`POST /ocr`) ist für Text in Fotos (Stufe 2) gedacht.
+- **Arbeitsspeicher (gemessen):** Dienst im Leerlauf ~25 MB, Textmodell
+  geladen ~450 MB, OCR geladen ~+170 MB (Spitze je Seite ~330 MB allein,
+  mit beiden Modellen ~700 MB – Zeilen werden einzeln gelesen, die Seite in
+  Streifen erkannt), Ortsliste ~25 MB. Auf dem VPS 1000 G12 (8 GB) passt das
+  neben dem Stapel; `INHALT_MEM_LIMIT` (900m) fängt Ausreisser ab. Modelle
+  einmalig ~160 MB im Volume `inhalt-modelle` (Text ~130 MB, OCR ~31 MB,
+  beim ersten Gebrauch geladen, Prüfsumme fest).
 - **Lizenzen (geprüft):** Modell paraphrase-multilingual-MiniLM-L12-v2
-  (Apache-2.0, Modellkarte von sentence-transformers), onnxruntime (MIT),
-  tokenizers (Apache-2.0), pypdfium2/PDFium (Apache-2.0/BSD-3), Tesseract und
-  tessdata (Apache-2.0), GeoNames cities15000 (CC BY 4.0, genannt in der
+  (Apache-2.0, Modellkarte von sentence-transformers), PP-OCRv6_small_det/rec
+  (Apache-2.0, Modellkarten von PaddlePaddle; PaddleOCR Apache-2.0),
+  onnxruntime (MIT), opencv-python-headless (Apache-2.0), tokenizers
+  (Apache-2.0), pypdfium2/PDFium (Apache-2.0/BSD-3), Tesseract und tessdata
+  (Apache-2.0), GeoNames cities15000 (CC BY 4.0, genannt in der
   Datenschutzerklärung und unter „Verwendete Software“).
 
 Einschalten:

@@ -4,10 +4,11 @@
 # Feste Versionen überall: Ein neues Abbild soll ein bewusster Schritt sein.
 FROM python:3.12.8-slim-bookworm
 
-# Tesseract 5 (Apache-2.0) mit den Sprachdaten Deutsch/Englisch (tessdata,
-# Apache-2.0) für gescannte PDF-Seiten. pypdfium2 (Apache-2.0/BSD-3) bringt
-# PDFium als fertiges Rad mit, onnxruntime (MIT) und tokenizers (Apache-2.0)
-# ebenso – kein Compiler im Abbild.
+# OCR: PP-OCRv6 (Modelle beim ersten Gebrauch, Apache-2.0) über onnxruntime
+# (MIT) und opencv-python-headless (Apache-2.0); Tesseract 5 (Apache-2.0)
+# mit tessdata Deutsch/Englisch (Apache-2.0) bleibt als Ersatz. pypdfium2
+# (Apache-2.0/BSD-3) bringt PDFium als fertiges Rad mit, tokenizers
+# (Apache-2.0) ebenso – kein Compiler im Abbild.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng unzip curl ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
@@ -16,6 +17,7 @@ RUN apt-get update \
       onnxruntime==1.20.1 \
       tokenizers==0.21.0 \
       pypdfium2==4.30.1 \
+      opencv-python-headless==4.10.0.84 \
  && useradd --system --uid 10002 --home-dir /modelle erschliesser \
  && mkdir -p /modelle && chown erschliesser /modelle
 

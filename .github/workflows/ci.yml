@@ -179,3 +179,21 @@ jobs:
       # Index lesen und antworten können.
       - name: Dienst startet und listet Sprachen
         run: docker run --rm initiative-uebersetzer:ci python dienst.py sprachen | grep -q "Irish"
+
+  inhalt:
+    name: Inhaltsdienst (Python, OCR-Rauchtest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Dieselben Fassungen wie im Abbild; Pillow nur für das Testbild. Die
+      # OCR-Modelle (~31 MB, Prüfsumme fest) lädt der Test selbst.
+      - name: Abhängigkeiten
+        run: |
+          pip install numpy==2.2.1 onnxruntime==1.20.1 pypdfium2==4.30.1 opencv-python-headless==4.10.0.84 pillow==11.0.0
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf || { sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core; }
+      - name: Unit- und Rauchtests
+        working-directory: deploy/inhalt
+        run: python3 -m unittest -v test_dienst.py
