@@ -14,7 +14,13 @@ import { api } from '../../lib/api.js';
  * * Sie endet spätestens zur gewählten Zeit (15 oder 60 Minuten), die der
  *   Server beim Senden festgelegt hat.
  * * Aktualisiert wird höchstens alle `ABSTAND_MS` und nur, wenn sich etwas
- *   bewegt hat oder eine Minute vergangen ist – kein Strom für nichts.
+ *   bewegt hat oder eine Minute vergangen ist – kein Strom für nichts. Ein
+ *   Punkt, der zu früh kommt, fällt nicht weg: Der neueste geht am Ende des
+ *   Abstands hinaus. Sonst bliebe bei einem Gerät, das danach still liegt und
+ *   nichts mehr meldet, der alte Standort stehen.
+ * * Ein Ortungsfehler wie „gerade kein Signal“ (Tunnel, Anbieterwechsel)
+ *   oder eine Zeitüberschreitung beendet nichts – `watchPosition` beobachtet
+ *   danach weiter. Nur wer die Erlaubnis entzieht, beendet die Freigabe.
  *
  * Die Steuerung bekommt ihre Umgebung (Ortung, Seite, Uhr, Server) als
  * Abhängigkeiten, damit sich das Ende ohne Browser prüfen lässt.
@@ -23,12 +29,13 @@ import { api } from '../../lib/api.js';
 export const ABSTAND_MS = 10_000;
 const MINDESTENS_ALLE_MS = 60_000;
 const BEWEGUNG_M = 10;
+/** `GeolocationPositionError.PERMISSION_DENIED` – der einzige Fehler, nach dem nichts mehr kommt. */
+export const ORTUNG_VERWEIGERT = 1;
+
+type Punkt = { lat: number; lon: number; genauigkeit?: number };
 
 export interface LiveUmgebung {
-  beobachten: (
-    weiter: (punkt: { lat: number; lon: number; genauigkeit?: number }) => void,
-    fehler: () => void,
-  ) => number;
+  beobachten: (weiter: (punkt: Punkt) => void, fehler: (code: number) => void) => number;
   aufhoeren: (id: number) => void;
   sichtbar: () => boolean;
   /** Meldet Sichtbarkeitswechsel und Schliessen; liefert das Abmelden. */
@@ -36,7 +43,7 @@ export interface LiveUmgebung {
   jetzt: () => number;
   wecker: (rueckruf: () => void, ms: number) => number;
   weckerAus: (id: number) => void;
-  senden: (id: string, punkt: { lat: number; lon: number; genauigkeit?: number }) => Promise<unknown>;
+  senden: (id: string, punkt: Punkt) => Promise<unknown>;
   beenden: (id: string) => Promise<unknown>;
 }
 
@@ -60,6 +67,9 @@ interface Lauf {
   endeWecker: number;
   abmelden: () => void;
   zuletzt: { lat: number; lon: number; zeit: number } | null;
+  /** Der neueste Punkt, der zu früh kam, und der Wecker, der ihn nachreicht. */
+  offen: Punkt | null;
+  nachzug: number;
 }
 
 export function liveSteuerung(umgebung: LiveUmgebung) {
@@ -73,6 +83,7 @@ export function liveSteuerung(umgebung: LiveUmgebung) {
     laeufe.delete(messageId);
     umgebung.aufhoeren(lauf.beobachtung);
     umgebung.weckerAus(lauf.endeWecker);
+    if (lauf.nachzug) umgebung.weckerAus(lauf.nachzug);
     lauf.abmelden();
     void umgebung.beenden(messageId).catch(() => {});
     melden();
@@ -88,29 +99,45 @@ export function liveSteuerung(umgebung: LiveUmgebung) {
       endeWecker: 0,
       abmelden: () => {},
       zuletzt: null,
+      offen: null,
+      nachzug: 0,
     };
     laeufe.set(messageId, lauf);
-    lauf.beobachtung = umgebung.beobachten(
-      (punkt) => {
-        const jetzt = umgebung.jetzt();
-        if (!liveLaeuft({ bis }, jetzt)) {
-          beenden(messageId);
-          return;
-        }
-        const vorher = lauf.zuletzt;
-        if (vorher) {
-          if (jetzt - vorher.zeit < ABSTAND_MS) return;
-          const bewegt = abstandMeter(vorher, punkt) >= BEWEGUNG_M;
-          if (!bewegt && jetzt - vorher.zeit < MINDESTENS_ALLE_MS) return;
-        }
-        lauf.zuletzt = { lat: punkt.lat, lon: punkt.lon, zeit: jetzt };
-        void umgebung.senden(messageId, punkt).catch(() => {
-          // 410: anderswo beendet (zweites Gerät, Server-Ende) – auch hier aus.
-          beenden(messageId);
-        });
-      },
-      () => beenden(messageId),
-    );
+    const aufnehmen = (punkt: Punkt): void => {
+      const jetzt = umgebung.jetzt();
+      if (!liveLaeuft({ bis }, jetzt)) {
+        beenden(messageId);
+        return;
+      }
+      const vorher = lauf.zuletzt;
+      if (vorher && jetzt - vorher.zeit < ABSTAND_MS) {
+        // Zu früh: merken (der neueste zählt) und am Ende des Abstands prüfen.
+        lauf.offen = punkt;
+        lauf.nachzug ||= umgebung.wecker(
+          () => {
+            lauf.nachzug = 0;
+            const offen = lauf.offen;
+            lauf.offen = null;
+            if (offen && laeufe.get(messageId) === lauf) aufnehmen(offen);
+          },
+          vorher.zeit + ABSTAND_MS - jetzt,
+        );
+        return;
+      }
+      lauf.offen = null;
+      if (vorher) {
+        const bewegt = abstandMeter(vorher, punkt) >= BEWEGUNG_M;
+        if (!bewegt && jetzt - vorher.zeit < MINDESTENS_ALLE_MS) return;
+      }
+      lauf.zuletzt = { lat: punkt.lat, lon: punkt.lon, zeit: jetzt };
+      void umgebung.senden(messageId, punkt).catch(() => {
+        // 410: anderswo beendet (zweites Gerät, Server-Ende) – auch hier aus.
+        beenden(messageId);
+      });
+    };
+    lauf.beobachtung = umgebung.beobachten(aufnehmen, (code) => {
+      if (code === ORTUNG_VERWEIGERT) beenden(messageId);
+    });
     lauf.endeWecker = umgebung.wecker(
       () => beenden(messageId),
       Math.max(0, Date.parse(bis) - umgebung.jetzt()),
@@ -145,7 +172,7 @@ function browserUmgebung(): LiveUmgebung {
             lon: pos.coords.longitude,
             genauigkeit: Math.round(pos.coords.accuracy),
           }),
-        fehler,
+        (fehlerArt) => fehler(fehlerArt.code),
         { enableHighAccuracy: true, maximumAge: 5_000, timeout: 30_000 },
       ),
     aufhoeren: (id) => navigator.geolocation.clearWatch(id),
