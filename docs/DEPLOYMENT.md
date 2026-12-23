@@ -31,6 +31,23 @@ Frontend, dann Push.
 
 ---
 
+## Hilfsbefehl `setze` (einmal einrichten)
+
+Viele Befehle in dieser Anleitung ändern die `.env` mit `setze NAME WERT`. Das
+ist kein fertiger Befehl, sondern eine kleine Funktion. Einmal auf dem Server
+ausführen, danach steht sie in jedem neuen Terminal bereit:
+
+```bash
+sed -i '/^setze()/d' ~/.bashrc
+cat >> ~/.bashrc <<'ENDE'
+setze() { if sudo grep -q "^$1=" /opt/initiative/.env; then sudo sed -i "s|^$1=.*|$1=$2|" /opt/initiative/.env; else echo "$1=$2" | sudo tee -a /opt/initiative/.env >/dev/null; fi; }
+ENDE
+source ~/.bashrc
+type setze
+```
+
+`type setze` muss „setze is a function“ melden.
+
 ## Alle Umgebungsvariablen
 
 Gelesen in `apps/api/src/config.rs`. Was hier nicht steht, wird nicht gelesen.
@@ -1280,7 +1297,7 @@ Server; wer dort eine eingerichtet hat, gibt dieselben Ports frei.
 
 ```bash
 cd /opt/initiative
-setze() { if sudo grep -q "^$1=" .env; then sudo sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" | sudo tee -a .env >/dev/null; fi; }
+setze() { if sudo grep -q "^$1=" /opt/initiative/.env; then sudo sed -i "s|^$1=.*|$1=$2|" /opt/initiative/.env; else echo "$1=$2" | sudo tee -a /opt/initiative/.env >/dev/null; fi; }
 setze LIVEKIT_API_KEY APIinitiative
 setze LIVEKIT_API_SECRET "$(openssl rand -hex 32)"
 setze LIVEKIT_URL "wss://$(grep '^DOMAIN=' .env | cut -d= -f2)/livekit"
