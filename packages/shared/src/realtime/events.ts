@@ -92,6 +92,8 @@ export type ServerEvent =
   /** Dienstplan geändert (Dienste, Tausch, Pause) – die Apps laden nach. */
   | { type: 'dienstplan.updated'; payload: { dienstplanId: string; conversationId: string } }
   | { type: 'dienstplan.deleted'; payload: { dienstplanId: string; conversationId: string } }
+  /** Inventar geändert (Gegenstand, Ausleihe, Rückgabe) – die Apps laden nach. */
+  | { type: 'inventar.updated'; payload: { conversationId: string; gegenstandId: string } }
   /**
    * Eine Ausgabe hat sich geändert.
    *

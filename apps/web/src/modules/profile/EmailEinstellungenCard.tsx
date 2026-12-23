@@ -118,7 +118,7 @@ export function EmailEinstellungenCard({ istAdmin, nutzer }: Props) {
       <div className="prf-toggles">
         <Toggle
           label="Erinnerungen vor Terminen"
-          description="Zusätzlich zur Mitteilung, zur im Termin eingestellten Zeit"
+          description="Zusätzlich zur Mitteilung, zur im Termin eingestellten Zeit – und vor Rückgaben aus der Ausleihe"
           checked={einstellungen.erinnerungen}
           busy={pending === 'erinnerungen'}
           onChange={(next) => void speichern({ erinnerungen: next })}

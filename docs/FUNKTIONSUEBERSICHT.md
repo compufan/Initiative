@@ -154,7 +154,7 @@ Ausführlichere Beschreibungen stehen in [FEATURES.md](FEATURES.md), die Bots in
 - ✅ **Sitzungen** – Tagesordnung vorab sammeln, Beschlüsse mit Abstimmungsergebnis, Protokoll automatisch als Notiz oder PDF im Chat.
 - ✅ **Dienstpläne** – Putz-, Fahr- oder Thekendienst rotiert automatisch, mit Tauschen und Erinnerung.
 - ✅ **Gemeinsame Dokumente** – gleichzeitig bearbeiten wie bei Google Docs, mit Versionen und PDF-Druck.
-- 🕒 **Ausleihe und Inventar** – wer hat den Beamer, die Bierbänke, den Schlüssel; mit Rückgabedatum und Erinnerung.
+- ✅ **Ausleihe und Inventar** – wer hat den Beamer, die Bierbänke, den Schlüssel: Gegenstände mit Bild, Anzahl und Lagerort, Ausleihen auch in Teilmengen, Reservierungen ohne Überschneidung, Rückgabe mit Bestätigung, Zurückfordern, Erinnerung vor dem Rückgabedatum und bei Überfälligkeit.
 
 ## 14. Bots
 

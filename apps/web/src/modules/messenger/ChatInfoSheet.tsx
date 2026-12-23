@@ -38,6 +38,7 @@ import { FernsehSheet } from '../fernseher/FernsehSheet.js';
 import { BotsSheet } from '../bots/BotsSheet.js';
 import { AufgabenSheet } from '../aufgaben/AufgabenSheet.js';
 import { DienstplaeneEintrag } from '../dienste/DienstplaeneEintrag.js';
+import { InventarEintrag } from '../ausleihe/InventarEintrag.js';
 import { WhatsappImporteEintrag } from './whatsapp/WhatsappImporteSheet.js';
 import { ChatExport, MedienUebersicht } from '../media/MedienUebersicht.js';
 
@@ -372,6 +373,9 @@ export function ChatInfoSheet({ open, conversation, onClose }: ChatInfoSheetProp
 
       {/* Dienstpläne im Wechsel: wer als Nächstes dran ist, Tauschen. */}
       <DienstplaeneEintrag conversationId={conversation.id} />
+
+      {/* Ausleihe und Inventar: wer hat was bis wann, Reservierungen. */}
+      <InventarEintrag conversationId={conversation.id} />
 
       {/* Wer im importierten WhatsApp-Verlauf wer ist – auch später zuordnen. */}
       <WhatsappImporteEintrag conversation={conversation} />

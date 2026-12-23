@@ -1,0 +1,169 @@
+/* Ausleihe und Inventar: Liste, Gegenstand, Formulare. Farben aus global.css. */
+
+.inv-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.inv-liste,
+.inv-ausleihen {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.inv-eintrag {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.inv-eintrag.is-ueberfaellig,
+.inv-ausleihe.is-ueberfaellig {
+  border-color: var(--danger, #c0392b);
+}
+
+.inv-mini {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md, 8px);
+  object-fit: cover;
+}
+
+.inv-mini-leer {
+  display: grid;
+  place-items: center;
+  background: var(--surface-2, var(--border));
+  font-size: 1.3rem;
+}
+
+.inv-eintrag-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.inv-eintrag-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inv-marke {
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--danger, #c0392b);
+}
+
+.inv-marke-neu {
+  color: var(--accent);
+}
+
+.inv-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.inv-foto {
+  width: 100%;
+  max-height: 240px;
+  object-fit: contain;
+  border-radius: var(--radius-lg);
+  background: var(--surface-2, transparent);
+}
+
+.inv-angaben {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+.inv-angaben dt {
+  color: var(--text-muted);
+}
+
+.inv-angaben dd {
+  margin: 0;
+}
+
+.inv-beschreibung {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.inv-ausleihe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.inv-notiz {
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+}
+
+.inv-aktionen,
+.inv-knoepfe {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.inv-knoepfe {
+  justify-content: flex-end;
+}
+
+.inv-teil {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.inv-teil .input {
+  width: 5em;
+}
+
+.inv-zwei {
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.inv-zwei > .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.inv-hinweis {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.inv-warnung {
+  color: var(--danger, #c0392b);
+}
+
+.inv-verlauf summary {
+  cursor: pointer;
+  font-weight: 600;
+}
