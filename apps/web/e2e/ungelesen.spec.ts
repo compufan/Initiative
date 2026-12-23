@@ -120,7 +120,8 @@ test('Zähler: eigene nie, offener Chat 0, geschlossener hoch, zweites Gerät', 
   await zeileA.click();
   const feld = seiteA.getByPlaceholder(/Nachricht/i);
   await feld.fill('von mir');
-  await feld.press('Enter');
+  // Der Knopf, nicht Enter: Auf Touch-Geräten macht Enter eine neue Zeile.
+  await seiteA.getByRole('button', { name: 'Senden' }).click();
   await expect(seiteA.getByText('von mir')).toBeVisible();
   await seiteA.goBack();
   await expect(zeileA).toContainText('von mir');

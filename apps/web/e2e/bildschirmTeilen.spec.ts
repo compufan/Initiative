@@ -46,7 +46,7 @@ async function registrieren(browser: Browser, wer: Konto): Promise<Page> {
 
 const anrufStatus = (page: Page) => page.locator('#anruf-status');
 
-test('Sprachanruf: Bildschirm teilen und beenden', async ({ browser }) => {
+test('Sprachanruf: Bildschirm teilen und beenden', async ({ browser, isMobile }) => {
   const anna = konto('anna');
   const bodo = konto('bodo');
   const annaSeite = await registrieren(browser, anna);
@@ -79,7 +79,17 @@ test('Sprachanruf: Bildschirm teilen und beenden', async ({ browser }) => {
   // Sprachanruf: noch kein Bild.
   await expect(bodoSeite.locator('video.anruf-fern')).toHaveCount(0);
 
-  await annaSeite.getByRole('button', { name: 'Bildschirm teilen' }).click();
+  const teilen = annaSeite.getByRole('button', { name: 'Bildschirm teilen' });
+  if (isMobile) {
+    // Handy und Tablet (Projekt „mobile“): Der Browser kann dort nicht teilen,
+    // auch wenn es getDisplayMedia gibt – der Knopf sagt es, statt zu scheitern.
+    await expect(teilen).toHaveAttribute('aria-disabled', 'true');
+    await expect(teilen).toHaveAttribute('title', /geht auf Handy und Tablet im Browser nicht/);
+    await annaSeite.getByRole('button', { name: 'Auflegen' }).click();
+    await expect(anrufStatus(bodoSeite)).toContainText('Anruf beendet', { timeout: 15_000 });
+    return;
+  }
+  await teilen.click();
   await expect(annaSeite.getByTestId('anruf-teilt')).toHaveText('Du teilst deinen Bildschirm');
   await expect(annaSeite.getByRole('button', { name: 'Teilen beenden' })).toHaveAttribute(
     'aria-pressed',

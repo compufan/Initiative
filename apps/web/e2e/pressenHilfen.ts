@@ -112,7 +112,10 @@ export async function neuerChat(page: Page, mit: ReturnType<typeof credentials>)
 export async function schreibe(page: Page, text: string) {
   const feld = page.getByPlaceholder('Nachricht schreiben');
   await feld.fill(text);
-  await feld.press('Enter');
+  // Der Knopf, nicht Enter: Auf Touch-Geräten macht Enter eine neue Zeile
+  // (Composer), und das Projekt „mobile“ ist ein Touch-Gerät.
+  await page.getByRole('button', { name: 'Senden' }).click();
+  await expect(feld).toHaveValue('');
   await expect(page.getByText(text, { exact: true }).last()).toBeVisible();
 }
 

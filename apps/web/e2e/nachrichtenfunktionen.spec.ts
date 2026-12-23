@@ -172,9 +172,11 @@ test('Suche im Chat springt zu einem älteren, noch nicht geladenen Treffer', as
   await senden(annaSeite, 'Die Nadel im Heuhaufen');
   const feld = annaSeite.getByPlaceholder('Nachricht schreiben');
   // Mehr als eine Seite (50), damit die Nadel beim Öffnen nicht geladen ist.
+  // Mit dem Knopf: Auf Touch-Geräten (Projekt „mobile“) macht Enter eine neue Zeile.
+  const knopf = annaSeite.getByRole('button', { name: 'Senden' });
   for (let i = 0; i < 56; i += 1) {
     await feld.fill(`Heu ${i}`);
-    await feld.press('Enter');
+    await knopf.click();
   }
   await expect(zeile(annaSeite, 'Heu 55')).toBeVisible();
   await expect(annaSeite.getByLabel('wird gesendet')).toHaveCount(0, { timeout: 30_000 });

@@ -1,4 +1,5 @@
 import {
+  devices,
   expect,
   request,
   test,
@@ -35,6 +36,13 @@ const KERN_KODIERT = 'Hauptstr.%205%2C%2012345%20Berlin';
 
 const KARTEN_HOSTS = /(^|\.)(google\.com|apple\.com|openstreetmap\.org|waze\.com|bing\.com)$/;
 const SPEICHER = 'initiative.karten-app';
+/**
+ * Welche Apps das Blatt anbietet, hängt an der Plattform, die der Browser
+ * meldet. Die Tests mit der Desktop-Liste stellen sie deshalb ausdrücklich
+ * ein – im Projekt „mobile“ (Pixel 7) meldet er sonst Android, und das Blatt
+ * zeigt zu Recht die Android-Liste (siehe „Plattformen“ unten).
+ */
+const DESKTOP: BrowserContextOptions = { userAgent: devices['Desktop Chrome'].userAgent };
 
 interface Sitzung {
   accessToken: string;
@@ -269,7 +277,7 @@ test('Detailansicht: Blatt, Links, OpenStreetMap ohne Referer, Wahl wird gemerkt
 }) => {
   const s = await szenario(baseURL);
   const termin = await s.termin(ORT);
-  const bodo = await zugang(browser, s.bodo, s.wurzel);
+  const bodo = await zugang(browser, s.bodo, s.wurzel, DESKTOP);
 
   await bodo.page.goto(`${s.wurzel}/kalender/termin/${termin.id}`);
   const adresse = bodo.page.getByRole('button', { name: KERN, exact: true });
@@ -436,7 +444,7 @@ test('Einstellung „Karten-App“: Wahl gilt im Termin, Änderung im Blatt wirk
 }) => {
   const s = await szenario(baseURL);
   const termin = await s.termin(ORT);
-  const bodo = await zugang(browser, s.bodo, s.wurzel);
+  const bodo = await zugang(browser, s.bodo, s.wurzel, DESKTOP);
 
   await bodo.page.goto(`${s.wurzel}/profil/einstellungen#karten-app`);
   const gruppe = bodo.page.getByRole('radiogroup', { name: 'Karten-App' });
@@ -763,7 +771,7 @@ test('Tastatur und Fokus: Enter öffnet, Esc schliesst, der Fokus kehrt zurück'
 }) => {
   const s = await szenario(baseURL);
   const termin = await s.termin(ORT);
-  const bodo = await zugang(browser, s.bodo, s.wurzel);
+  const bodo = await zugang(browser, s.bodo, s.wurzel, DESKTOP);
 
   await bodo.page.goto(`${s.wurzel}/kalender/termin/${termin.id}`);
   const adresse = bodo.page.getByRole('button', { name: KERN, exact: true });
@@ -893,6 +901,7 @@ test('„Adresse kopieren“ legt den Adresskern in die Zwischenablage', async (
   const s = await szenario(baseURL);
   const termin = await s.termin(ORT);
   const bodo = await zugang(browser, s.bodo, s.wurzel, {
+    ...DESKTOP,
     permissions: ['clipboard-read', 'clipboard-write'],
   });
 
