@@ -292,6 +292,7 @@ async fn aufbauen() -> Option<Probe> {
     let url = std::env::var("TEST_DATABASE_URL")
         .or_else(|_| std::env::var("DATABASE_URL"))
         .ok()?;
+    let url = eigene_datenbank(&url, "il").await;
     std::env::set_var("DATABASE_URL", &url);
     std::env::set_var("NODE_ENV", "test");
     std::env::set_var("JWT_SECRET", GEHEIMNIS);
@@ -302,6 +303,7 @@ async fn aufbauen() -> Option<Probe> {
     std::env::set_var("PUBLIC_API_URL", "http://localhost:8080");
     std::env::set_var("PUBLIC_APP_URL", "http://localhost:5173");
     let mut config = Config::from_env().expect("config");
+    config.database_pool_max = 4;
     config.instanzen = true;
     config.local_storage_dir = format!("./.data/instanzloeschen-{}", Uuid::now_v7().simple());
     let state = AppState::new(config).await.expect("state");
@@ -311,6 +313,33 @@ async fn aufbauen() -> Option<Probe> {
         router: app::build(state.clone()),
         state,
     })
+}
+
+/// Eine eigene, frische Datenbank je Testdatei: Instanzen anderer Testdateien
+/// (alle mit eigenem Verbindungsvorrat) brächten Postgres sonst an seine
+/// Grenze von 100 Verbindungen.
+async fn eigene_datenbank(url: &str, zusatz: &str) -> String {
+    static FERTIG: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
+    FERTIG
+        .get_or_init(|| async {
+            let (basis, name) = url.rsplit_once('/').expect("Datenbank-Adresse");
+            let name = name.split('?').next().unwrap_or(name);
+            let neu = format!("{name}_{zusatz}");
+            let verwaltung = sqlx::PgPool::connect(&format!("{basis}/postgres"))
+                .await
+                .expect("postgres");
+            let _ = sqlx::query(&format!("drop database if exists {neu} with (force)"))
+                .execute(&verwaltung)
+                .await;
+            sqlx::query(&format!("create database {neu}"))
+                .execute(&verwaltung)
+                .await
+                .expect("create database");
+            verwaltung.close().await;
+            format!("{basis}/{neu}")
+        })
+        .await
+        .clone()
 }
 
 macro_rules! probe {

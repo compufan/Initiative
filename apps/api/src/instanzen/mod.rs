@@ -707,8 +707,14 @@ impl Instanzen {
             .parse()
             .map_err(|fehler: sqlx::Error| AppError::config(fehler.to_string()))?;
         let optionen = optionen.options([("search_path", format!("{schema},public"))]);
+        // Jede Instanz hat ihren eigenen Vorrat. Ruhende Verbindungen schliessen
+        // nach kurzer Zeit wieder: Sonst hielten zehn, zwanzig Instanzen je
+        // fünf Verbindungen dauerhaft offen, und Postgres (Standard: 100)
+        // lehnte neue ab – eine neue Instanz liess sich dann nicht mehr anlegen.
         let pool = PgPoolOptions::new()
             .max_connections(config.database_pool_max)
+            .min_connections(0)
+            .idle_timeout(std::time::Duration::from_secs(20))
             .acquire_timeout(std::time::Duration::from_secs(15))
             .connect_lazy_with(optionen);
 
