@@ -28,16 +28,35 @@ export function SttSprachWahl({
   wert,
   onWahl,
   label = 'Gesprochene Sprache',
+  vorgabe,
+  autoFocus,
+  beschreibung,
 }: {
   id: string;
   wert: string;
   onWahl: (code: string) => void;
   label?: string;
+  /**
+   * Beschriftung für den Wert `''` – „wie sonst auch“ (Vorgabe bzw. die für
+   * den Absender gemerkte Sprache, mit Erkennen). Ohne gibt es den Eintrag nicht.
+   */
+  vorgabe?: string;
+  autoFocus?: boolean;
+  /** ID eines Hinweises unter dem Feld (`aria-describedby`). */
+  beschreibung?: string;
 }) {
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <select id={id} className="select" value={wert} onChange={(e) => onWahl(e.target.value)}>
+      <select
+        id={id}
+        className="select"
+        value={wert}
+        autoFocus={autoFocus}
+        aria-describedby={beschreibung}
+        onChange={(e) => onWahl(e.target.value)}
+      >
+        {vorgabe !== undefined && <option value="">{vorgabe}</option>}
         <option value="auto">Automatisch erkennen</option>
         {sttSprachListe().map((s) => (
           <option key={s.code} value={s.code}>

@@ -35,8 +35,10 @@ import {
   umwandeln,
   type Stand,
 } from './spracheZuText/geraet.js';
+import { empfehlungAus, modellVorwahl, type GeraeteKlasse } from './spracheZuText/wahl.js';
 
 export type { WhisperPaket } from './spracheZuText/ablage.js';
+export { modellVorwahl } from './spracheZuText/wahl.js';
 
 export interface Transkript {
   text: string;
@@ -63,9 +65,20 @@ interface SttState {
   texte: Record<string, Transkript>;
   laeuft: Record<string, Stand>;
   fehler: Record<string, string>;
-  /** Nachrichten, unter denen gerade die Wahl (Modell laden, Sprache) offen ist. */
-  wahl: Record<string, true>;
+  /**
+   * Was gerade für eine Nachricht läuft und mit welchem Modell: erst
+   * `laden` (das Modell kommt noch), dann `umwandeln`. Steht bis zum Ende,
+   * damit Blase und Wahlblatt dasselbe zeigen – auch wenn das Blatt zu ist.
+   */
+  auftrag: Record<string, Auftrag>;
   einstellung: Einstellung;
+}
+
+export interface Auftrag {
+  paket: string;
+  phase: 'laden' | 'umwandeln';
+  /** Gab es schon einen Text? Dann bleibt er stehen, bis der neue da ist. */
+  erneut: boolean;
 }
 
 const EINSTELLUNG_KEY = 'initiative.sprache-zu-text';
@@ -130,7 +143,7 @@ export const useSpracheZuText = create<SttState>(() => ({
   texte: texteLesen(),
   laeuft: {},
   fehler: {},
-  wahl: {},
+  auftrag: {},
   einstellung: einstellungLesen(),
 }));
 
@@ -183,7 +196,7 @@ export function transkripteVergessen(): void {
   } catch {
     /* nichts zu tun */
   }
-  useSpracheZuText.setState({ texte: {}, laeuft: {}, fehler: {}, wahl: {} });
+  useSpracheZuText.setState({ texte: {}, laeuft: {}, fehler: {}, auftrag: {} });
 }
 
 /* ---------- Katalog und Modelle ---------- */
@@ -222,9 +235,22 @@ export async function installiertPruefen(): Promise<void> {
   const angefangen = new Set<string>();
   if (katalog && ablage) {
     const vorhanden = new Set((await ablage.keys()).map((a) => a.url));
+    const geteilt = new Map<string, number>();
+    for (const d of katalog.pakete.flatMap((p) => p.dateien)) {
+      geteilt.set(d.sha256, (geteilt.get(d.sha256) ?? 0) + 1);
+    }
     for (const paket of katalog.pakete) {
       if (paket.dateien.every((d) => vorhanden.has(ablageAdresse(d.sha256)))) fertig.add(paket.id);
-      else if (paket.dateien.some((d) => vorhanden.has(teilAdresse(d.sha256, 0)))) {
+      else if (
+        // Halb heisst: eine Datei ist angefangen, oder eine nur diesem Modell
+        // eigene ist schon fertig. Den Wortschatz teilen sich Tiny, Base und
+        // Small – nach Tiny hiessen die anderen sonst „halb geladen“.
+        paket.dateien.some((d) =>
+          vorhanden.has(ablageAdresse(d.sha256))
+            ? (geteilt.get(d.sha256) ?? 0) < 2
+            : vorhanden.has(teilAdresse(d.sha256, 0)),
+        )
+      ) {
         angefangen.add(paket.id);
       }
     }
@@ -248,40 +274,17 @@ export function aktivesPaket(
   return gewaehlt ?? pakete.find((p) => state.installiert.has(p.id)) ?? null;
 }
 
-/**
- * Das Modell, das zu diesem Gerät passt: mit Grafikeinheit Turbo, sonst
- * Small, auf schwachen Geräten Base (oder das kleinste). Kennt ein älterer
- * Server `fuer` noch nicht, ist es das kleinste – wie früher.
- */
+/** Das Modell, das zu diesem Gerät passt – siehe {@link empfehlungAus}. */
 export function empfohlenesPaket(
   state: Pick<SttState, 'katalog'>,
-  klasse: 'grafik' | 'prozessor' | 'schwach' = geraeteKlasse(),
+  klasse: GeraeteKlasse = geraeteKlasse(),
 ): WhisperPaket | null {
-  const pakete = [...(state.katalog?.pakete ?? [])].sort((a, b) => a.groesse - b.groesse);
-  const reihe =
-    klasse === 'grafik'
-      ? ['grafik', 'prozessor', 'schwach']
-      : klasse === 'prozessor'
-        ? ['prozessor', 'schwach']
-        : ['schwach'];
-  for (const fuer of reihe) {
-    const passend = pakete.filter((p) => p.fuer === fuer);
-    // Bei „schwach“ das grösste der schwachen (Base), sonst das einzige.
-    if (passend.length) return passend[passend.length - 1];
-  }
-  return pakete[0] ?? null;
-}
-
-/** Was geladen würde, wenn noch keins da ist: die Wahl, sonst die Empfehlung. */
-export function vorgeschlagenesPaket(
-  state: Pick<SttState, 'katalog' | 'einstellung'>,
-  klasse?: 'grafik' | 'prozessor' | 'schwach',
-): WhisperPaket | null {
-  const pakete = state.katalog?.pakete ?? [];
-  return pakete.find((p) => p.id === state.einstellung.paket) ?? empfohlenesPaket(state, klasse);
+  return empfehlungAus(state.katalog?.pakete ?? [], klasse);
 }
 
 const ladeAbbrueche = new Map<string, AbortController>();
+/** Ein Modell lädt nur einmal; wer währenddessen fragt, wartet mit. */
+const ladeLaeufe = new Map<string, Promise<void>>();
 
 function ladeFehler(meldung = 'Das Sprachmodell ließ sich nicht laden.'): Error {
   return new Error(meldung);
@@ -417,11 +420,22 @@ async function freierPlatz(): Promise<number | null> {
   }
 }
 
-/** Lädt die fehlenden Dateien eines Modells, prüft jede gegen ihre sha256. */
-export async function paketLaden(id: string): Promise<void> {
+/**
+ * Lädt die fehlenden Dateien eines Modells, prüft jede gegen ihre sha256.
+ * Läuft es schon (aus den Einstellungen oder für eine andere Nachricht),
+ * wartet der zweite Aufruf auf denselben Lauf.
+ */
+export function paketLaden(id: string): Promise<void> {
+  const laeuft = ladeLaeufe.get(id);
+  if (laeuft) return laeuft;
+  const lauf = paketHolen(id).finally(() => ladeLaeufe.delete(id));
+  ladeLaeufe.set(id, lauf);
+  return lauf;
+}
+
+async function paketHolen(id: string): Promise<void> {
   const paket = useSpracheZuText.getState().katalog?.pakete.find((p) => p.id === id);
   if (!paket) throw new Error('Dieses Sprachmodell gibt es nicht.');
-  if (ladeAbbrueche.has(id)) return;
   const ablage = await speicher();
   if (!ablage) throw new Error('Dieser Browser kann keine Sprachmodelle speichern.');
   const abbruch = new AbortController();
@@ -502,16 +516,21 @@ function setzeFehler(messageId: string, meldung: string | null): void {
   });
 }
 
-export function wahlZeigen(messageId: string, zeigen: boolean): void {
+function setzeAuftrag(messageId: string, auftrag: Auftrag | null): void {
   useSpracheZuText.setState((s) => {
-    const wahl = { ...s.wahl };
-    if (zeigen) wahl[messageId] = true;
-    else delete wahl[messageId];
-    return { wahl };
+    const alle = { ...s.auftrag };
+    if (auftrag) alle[messageId] = auftrag;
+    else delete alle[messageId];
+    return { auftrag: alle };
   });
 }
 
 export interface UmwandelnWunsch {
+  /**
+   * Im Blatt gewählt: dieses Modell – fehlt es noch, wird es erst geladen.
+   * Ohne: das aktive ({@link aktivesPaket}), so wie beim Automatischen.
+   */
+  paket?: string;
   /** Für diese Nachricht gewählt („Andere Sprache“) – gilt dann fest. */
   sprache?: string;
   /** Wer sie geschickt hat: Dessen Sprache wird gemerkt. */
@@ -540,8 +559,13 @@ export function sprachePlanen(
 
 /**
  * Wandelt eine Sprachnachricht um. `daten` holt den Dateiinhalt (die
- * Blase weiss, wie). Ohne Modell auf dem Gerät: Fehler – die Blase fragt
- * vorher, ob geladen werden soll.
+ * Blase weiss, wie). Mit `wunsch.paket` genau dieses Modell – fehlt es auf
+ * dem Gerät, wird es vorher geladen (die Person hat dafür im Blatt
+ * „Modell laden und umwandeln“ getippt). Ohne Wahl und ohne Modell auf dem
+ * Gerät: Fehler.
+ *
+ * Ein schon vorhandener Text bleibt stehen, bis der neue fertig ist; geht
+ * der neue schief, bleibt der alte.
  */
 export async function nachrichtUmwandeln(
   messageId: string,
@@ -549,14 +573,41 @@ export async function nachrichtUmwandeln(
   wunsch: UmwandelnWunsch = {},
 ): Promise<void> {
   if (abbrueche.has(messageId)) return;
-  const paket = aktivesPaket(useSpracheZuText.getState());
-  if (!paket) throw new Error('Auf diesem Gerät ist noch kein Sprachmodell.');
+  const start = useSpracheZuText.getState();
+  const paket = wunsch.paket
+    ? (start.katalog?.pakete.find((p) => p.id === wunsch.paket) ?? null)
+    : aktivesPaket(start);
+  if (!paket) {
+    throw new Error(
+      wunsch.paket
+        ? 'Dieses Sprachmodell gibt es nicht.'
+        : 'Auf diesem Gerät ist noch kein Sprachmodell.',
+    );
+  }
   const abbruch = new AbortController();
   abbrueche.set(messageId, abbruch);
+  const erneut = !!start.texte[messageId];
   setzeFehler(messageId, null);
-  wahlZeigen(messageId, false);
-  setzeLauf(messageId, { anteil: 0, text: '', sprache: null, phase: 'entpacken' });
   try {
+    if (!start.installiert.has(paket.id)) {
+      setzeAuftrag(messageId, { paket: paket.id, phase: 'laden', erneut });
+      const abbrechen = () => paketLadenAbbrechen(paket.id);
+      abbruch.signal.addEventListener('abort', abbrechen, { once: true });
+      try {
+        await paketLaden(paket.id);
+      } finally {
+        abbruch.signal.removeEventListener('abort', abbrechen);
+      }
+      if (abbruch.signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
+      if (!useSpracheZuText.getState().installiert.has(paket.id)) {
+        throw new Error('Das Sprachmodell ließ sich nicht laden.');
+      }
+    }
+    // Gemerkt wird erst, was wirklich auf dem Gerät ist – das schlägt das
+    // Blatt beim nächsten Mal vor (und die Einstellungen zeigen es).
+    if (wunsch.paket) einstellungSetzen({ paket: paket.id });
+    setzeAuftrag(messageId, { paket: paket.id, phase: 'umwandeln', erneut });
+    setzeLauf(messageId, { anteil: 0, text: '', sprache: null, phase: 'entpacken' });
     const inhalt = await daten();
     const plan = sprachePlanen(
       wunsch,
@@ -592,6 +643,7 @@ export async function nachrichtUmwandeln(
   } finally {
     abbrueche.delete(messageId);
     setzeLauf(messageId, null);
+    setzeAuftrag(messageId, null);
   }
 }
 

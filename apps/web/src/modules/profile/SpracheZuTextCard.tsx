@@ -16,7 +16,7 @@ import {
   grafikPruefen,
   sttFaehigkeit,
 } from '../../lib/spracheZuText/geraet.js';
-import type { WhisperPaket } from '../../lib/spracheZuText/ablage.js';
+import { sttTempo } from '../../lib/spracheZuText/wahl.js';
 import { SttSprachWahl } from '../media/SttSprachWahl.js';
 import { toast } from '../../state/ui.js';
 import { Toggle } from './Toggle.js';
@@ -27,25 +27,6 @@ import { Toggle } from './Toggle.js';
  * Steht direkt unter „Übersetzen“, weil es dieselbe Art Paket ist: einmal
  * vom eigenen Server geladen, danach rechnet das Gerät selbst.
  */
-/**
- * Wie schnell es hier ungefähr geht – gemessen auf einem Prozessor ohne
- * Grafikeinheit (siehe `auswertung.test.ts`): Tiny/Base brauchen einen
- * Bruchteil der Nachrichtenlänge, Small etwa so lange wie die Nachricht,
- * Turbo auf dem Prozessor ein Vielfaches – auf der Grafikeinheit geht es
- * wieder zügig.
- */
-export function sttTempo(paket: Pick<WhisperPaket, 'fuer'>, grafik: boolean | null): string {
-  if (paket.fuer === 'grafik') {
-    return grafik
-      ? 'mit der Grafikeinheit dieses Geräts zügig'
-      : 'ohne Grafikeinheit sehr langsam (ein Vielfaches der Nachrichtenlänge)';
-  }
-  if (paket.fuer === 'prozessor') {
-    return grafik ? 'zügig' : 'dauert etwa so lange wie die Nachricht';
-  }
-  return 'schnell';
-}
-
 export function SpracheZuTextCard() {
   const s = useSpracheZuText();
   const [stand, setStand] = useState<number | null>(null);
@@ -226,8 +207,9 @@ export function SpracheZuTextCard() {
           />
           <p className="prf-hint">
             Mit fester Sprache wird am genauesten umgewandelt. Spricht jemand hörbar eine andere,
-            nimmt das Gerät diese – und merkt sie sich für diese Person. Unter einer Nachricht lässt
-            sich die Sprache jederzeit ändern.
+            nimmt das Gerät diese – und merkt sie sich für diese Person. Unter einer Nachricht
+            lassen sich Sprache und Modell jederzeit wählen; „wird benutzt“ ist dann das zuletzt
+            gewählte.
           </p>
           <Toggle
             label="Sprachnachrichten automatisch umwandeln"

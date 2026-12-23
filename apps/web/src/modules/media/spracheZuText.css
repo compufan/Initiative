@@ -86,3 +86,120 @@
   background: currentColor;
   transition: width 200ms linear;
 }
+
+/* Das Blatt hinter „Als Text“: Modell und Sprache wählen. */
+.stt-modelle {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.stt-modelle legend {
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.stt-modell {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.stt-modell.is-gewaehlt {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.stt-modelle:disabled .stt-modell {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.stt-modell input {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+
+.stt-modell-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stt-modell-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-weight: 600;
+}
+
+.stt-marke {
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.stt-modell-info,
+.stt-blatt-hinweis {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.stt-zustand.is-da {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.stt-blatt-hinweis.is-fehler {
+  color: var(--danger);
+}
+
+.stt-wlan {
+  color: var(--text);
+}
+
+.stt-warnung {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+}
+
+.stt-blatt-leiste {
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.stt-blatt-leiste span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 200ms linear;
+}

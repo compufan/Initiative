@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   aktivesPaket,
   empfohlenesPaket,
+  modellVorwahl,
   sprachePlanen,
   texteKuerzen,
-  vorgeschlagenesPaket,
   type Transkript,
   type WhisperPaket,
 } from './spracheZuText.js';
@@ -31,7 +31,7 @@ describe('Modellwahl', () => {
   it('ohne Modell auf dem Gerät: keins aktiv, vorgeschlagen das kleinste', () => {
     const lage = { katalog, installiert: new Set<string>(), einstellung };
     expect(aktivesPaket(lage)).toBeNull();
-    expect(vorgeschlagenesPaket(lage)?.id).toBe('whisper-tiny');
+    expect(modellVorwahl(lage, 'prozessor')?.id).toBe('whisper-tiny');
   });
   it('die eigene Wahl, wenn sie da ist – sonst irgendein vorhandenes', () => {
     const beide = new Set(['whisper-tiny', 'whisper-base']);
@@ -84,14 +84,18 @@ describe('Empfehlung je Gerät', () => {
   it('älterer Server ohne `fuer`: das kleinste, wie früher', () => {
     expect(empfohlenesPaket({ katalog }, 'grafik')?.id).toBe('whisper-tiny');
   });
-  it('vorgeschlagen ist die eigene Wahl vor der Empfehlung', () => {
+  it('vorgewählt: die eigene Wahl nur, wenn sie geladen ist – sonst die Empfehlung', () => {
+    const tiny = { ...einstellung, paket: 'whisper-tiny' };
     expect(
-      vorgeschlagenesPaket(
-        { ...voll, einstellung: { ...einstellung, paket: 'whisper-tiny' } },
+      modellVorwahl(
+        { ...voll, installiert: new Set(['whisper-tiny']), einstellung: tiny },
         'grafik',
       )?.id,
     ).toBe('whisper-tiny');
-    expect(vorgeschlagenesPaket({ ...voll, einstellung }, 'prozessor')?.id).toBe('whisper-small');
+    expect(
+      modellVorwahl({ ...voll, installiert: new Set<string>(), einstellung: tiny }, 'prozessor')
+        ?.id,
+    ).toBe('whisper-small');
   });
 });
 

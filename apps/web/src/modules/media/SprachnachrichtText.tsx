@@ -1,22 +1,15 @@
-import { useEffect, useState } from 'react';
-import { formatBytes } from '@initiative/shared';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { AttachmentDto } from '@initiative/shared';
 import {
-  absenderSprache,
   aktivesPaket,
   katalogLaden,
   nachrichtUmwandeln,
-  paketLaden,
-  paketLadenAbbrechen,
   spracheZuTextMoeglich,
-  transkriptVerwerfen,
   umwandelnAbbrechen,
   useSpracheZuText,
-  vorgeschlagenesPaket,
-  wahlZeigen,
 } from '../../lib/spracheZuText.js';
-import { sttFaehigkeit } from '../../lib/spracheZuText/geraet.js';
-import { SttSprachWahl, sttSprachName } from './SttSprachWahl.js';
+import { SttWahlBlatt, type SttWahlModus } from './SttWahlBlatt.js';
+import { sttSprachName } from './SttSprachWahl.js';
 import { mediaSrc } from './helpers.js';
 import { validAccessToken } from '../../lib/api.js';
 import { surfaceClass } from './MediaFrame.js';
@@ -44,8 +37,11 @@ async function tonHolen(attachment: AttachmentDto): Promise<ArrayBuffer> {
 /**
  * „Als Text“ unter einer Sprachnachricht – umgewandelt auf diesem Gerät.
  *
- * Fehlt das Modell, fragt die Blase erst (Name und Größe), bevor etwas
- * geladen wird. Der Text bleibt nur auf diesem Gerät.
+ * Der Tipp öffnet das Wahlblatt (Modell und Sprache, {@link SttWahlBlatt});
+ * fehlt das gewählte Modell, sagt es Name und Größe, bevor etwas geladen
+ * wird. Unter einem fertigen Text geht „Nochmal mit anderem Modell“ – der
+ * alte Text bleibt stehen, bis der neue da ist. Der Text bleibt nur auf
+ * diesem Gerät.
  */
 export function SprachnachrichtText({
   messageId,
@@ -65,12 +61,10 @@ export function SprachnachrichtText({
   const text = useSpracheZuText((s) => s.texte[messageId]);
   const lauf = useSpracheZuText((s) => s.laeuft[messageId]);
   const fehler = useSpracheZuText((s) => s.fehler[messageId]);
-  const wahl = useSpracheZuText((s) => !!s.wahl[messageId]);
-  const laden = useSpracheZuText((s) => s.laden);
+  const auftrag = useSpracheZuText((s) => s.auftrag[messageId]);
+  const stand = useSpracheZuText((s) => (auftrag ? s.laden[auftrag.paket] : undefined));
   const [versteckt, setVersteckt] = useState(false);
-  const [sprache, setSprache] = useState(() => absenderSprache(absender) ?? einstellung.sprache);
-  /** Hat die Person die Sprache hier selbst gewählt? Dann gilt sie fest. */
-  const [gewaehlt, setGewaehlt] = useState(false);
+  const [blatt, setBlatt] = useState<SttWahlModus | null>(null);
 
   useEffect(() => {
     void katalogLaden();
@@ -91,25 +85,73 @@ export function SprachnachrichtText({
 
   if (!moeglich) return null;
 
-  /** Ohne Sprache: Vorgabe bzw. gemerkte Sprache, mit Horchen. Mit: genau diese. */
-  const starten = (code?: string) => {
+  const modellName = (id: string) => katalog?.pakete.find((p) => p.id === id)?.name ?? null;
+  const oeffnen = (modus: SttWahlModus) => {
     setVersteckt(false);
-    void nachrichtUmwandeln(messageId, () => tonHolen(attachment), {
-      absender,
-      sprache: code,
-    });
+    setBlatt(modus);
   };
+  const wahlBlatt = blatt && (
+    <SttWahlBlatt
+      messageId={messageId}
+      daten={() => tonHolen(attachment)}
+      absender={absender}
+      modus={blatt}
+      bisher={text}
+      onClose={() => setBlatt(null)}
+    />
+  );
+  const mitBlatt = (inhalt: ReactNode) => (
+    <>
+      {inhalt}
+      {wahlBlatt}
+    </>
+  );
+  /** Der bisherige Text, solange ein neuer entsteht. */
+  const alterText = text && auftrag?.erneut && (
+    <p className="stt-text" data-testid="stt-text">
+      {text.text || '(Nichts Verständliches erkannt.)'}
+    </p>
+  );
+
+  if (auftrag?.phase === 'laden') {
+    const prozent = stand?.gesamt ? Math.round((stand.geladen / stand.gesamt) * 100) : 0;
+    return mitBlatt(
+      <div className={surfaceClass('stt-feld', isMine)} aria-live="polite">
+        {alterText}
+        <div className="stt-zeile">
+          <span className="stt-hinweis">
+            {modellName(auftrag.paket) ?? 'Sprachmodell'} wird geladen … {prozent} %
+          </span>
+          <button type="button" className="stt-knopf" onClick={() => umwandelnAbbrechen(messageId)}>
+            Abbrechen
+          </button>
+        </div>
+        <div
+          className="stt-leiste"
+          role="progressbar"
+          aria-label="Sprachmodell laden"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={prozent}
+        >
+          <span style={{ width: `${Math.max(4, prozent)}%` }} />
+        </div>
+      </div>,
+    );
+  }
 
   if (lauf) {
     const prozent = Math.round(lauf.anteil * 100);
+    const mit = auftrag ? modellName(auftrag.paket) : null;
     const was =
       lauf.phase === 'entpacken'
         ? 'Sprachnachricht wird vorbereitet …'
         : lauf.phase === 'laden'
           ? 'Sprachmodell wird gestartet …'
-          : `Wird auf diesem Gerät umgewandelt … ${prozent} %`;
-    return (
+          : `${alterText ? 'Wird neu' : 'Wird auf diesem Gerät'} umgewandelt${mit ? ` (${mit})` : ''} … ${prozent} %`;
+    return mitBlatt(
       <div className={surfaceClass('stt-feld', isMine)} aria-live="polite">
+        {alterText}
         <div className="stt-zeile">
           <span className="stt-hinweis">{was}</span>
           <button type="button" className="stt-knopf" onClick={() => umwandelnAbbrechen(messageId)}>
@@ -126,107 +168,41 @@ export function SprachnachrichtText({
         >
           <span style={{ width: `${Math.max(4, prozent)}%` }} />
         </div>
-        {lauf.text && <p className="stt-text is-vorlaeufig">{lauf.text}</p>}
-      </div>
-    );
-  }
-
-  if (wahl) {
-    const vorschlag = paket ?? vorgeschlagenesPaket(lage);
-    const ladend = vorschlag ? laden[vorschlag.id] : undefined;
-    const warnung = sttFaehigkeit().warnung;
-    const losLaden = async () => {
-      if (!vorschlag) return;
-      try {
-        await paketLaden(vorschlag.id);
-      } catch (e) {
-        if (e instanceof DOMException && e.name === 'AbortError') return;
-        useSpracheZuText.setState((s) => ({
-          fehler: {
-            ...s.fehler,
-            [messageId]: e instanceof Error ? e.message : 'Laden hat nicht geklappt.',
-          },
-        }));
-        wahlZeigen(messageId, false);
-        return;
-      }
-      if (aktivesPaket(useSpracheZuText.getState())) starten(gewaehlt ? sprache : undefined);
-    };
-    return (
-      <div className={surfaceClass('stt-feld', isMine)} data-testid="stt-wahl">
-        {!paket && vorschlag && (
-          <p className="stt-hinweis">
-            Dafür braucht dieses Gerät einmal das Sprachmodell <strong>{vorschlag.name}</strong> (
-            {formatBytes(vorschlag.groesse)}). Es kommt von eurem eigenen Server und bleibt hier;
-            die Sprachnachricht verlässt das Gerät nicht.
-          </p>
-        )}
-        {warnung && (
-          <p className="stt-hinweis" role="note">
-            {warnung}
-          </p>
-        )}
-        <SttSprachWahl
-          id={`stt-sprache-${messageId}`}
-          wert={sprache}
-          onWahl={(code) => {
-            setSprache(code);
-            setGewaehlt(true);
-          }}
-        />
-        {ladend ? (
-          <div className="stt-zeile" aria-live="polite">
-            <span className="stt-hinweis">
-              Lädt … {ladend.gesamt ? Math.round((ladend.geladen / ladend.gesamt) * 100) : 0} %
-            </span>
-            <button
-              type="button"
-              className="stt-knopf"
-              onClick={() => vorschlag && paketLadenAbbrechen(vorschlag.id)}
-            >
-              Abbrechen
-            </button>
-          </div>
-        ) : (
-          <div className="stt-zeile">
-            <button
-              type="button"
-              className="stt-knopf is-haupt"
-              onClick={() => (paket ? starten(gewaehlt ? sprache : undefined) : void losLaden())}
-            >
-              {paket ? 'Umwandeln' : 'Modell laden und umwandeln'}
-            </button>
-            <button
-              type="button"
-              className="stt-knopf"
-              onClick={() => wahlZeigen(messageId, false)}
-            >
-              Abbrechen
-            </button>
-          </div>
-        )}
-      </div>
+        {!alterText && lauf.text && <p className="stt-text is-vorlaeufig">{lauf.text}</p>}
+      </div>,
     );
   }
 
   if (text && !versteckt) {
-    return (
+    const von = modellName(text.paket);
+    return mitBlatt(
       <div className={surfaceClass('stt-feld', isMine)}>
         <p className="stt-text" data-testid="stt-text">
           {text.text || '(Nichts Verständliches erkannt.)'}
         </p>
+        {fehler && (
+          <p className="stt-hinweis is-fehler" role="alert">
+            {fehler}
+          </p>
+        )}
+        <span className="stt-hinweis" data-testid="stt-herkunft">
+          Auf diesem Gerät erkannt · {sttSprachName(text.sprache)}
+          {von ? ` · ${von}` : ''}
+        </span>
         <div className="stt-zeile">
-          <span className="stt-hinweis">
-            Auf diesem Gerät erkannt · {sttSprachName(text.sprache)}
-          </span>
           <button
             type="button"
             className="stt-knopf"
-            onClick={() => {
-              transkriptVerwerfen(messageId);
-              setSprache(text.sprache);
-              wahlZeigen(messageId, true);
-            }}
+            aria-haspopup="dialog"
+            onClick={() => oeffnen('modell')}
+          >
+            Nochmal mit anderem Modell
+          </button>
+          <button
+            type="button"
+            className="stt-knopf"
+            aria-haspopup="dialog"
+            onClick={() => oeffnen('sprache')}
           >
             Andere Sprache
           </button>
@@ -234,11 +210,11 @@ export function SprachnachrichtText({
             Ausblenden
           </button>
         </div>
-      </div>
+      </div>,
     );
   }
 
-  return (
+  return mitBlatt(
     <div className="stt-aussen">
       {fehler && (
         <p className="stt-hinweis is-fehler" role="alert">
@@ -249,14 +225,11 @@ export function SprachnachrichtText({
         type="button"
         className={surfaceClass('stt-als-text', isMine)}
         aria-label="Sprachnachricht als Text anzeigen"
-        onClick={() => {
-          if (text) setVersteckt(false);
-          else if (paket && !fehler) starten();
-          else wahlZeigen(messageId, true);
-        }}
+        aria-haspopup={text ? undefined : 'dialog'}
+        onClick={() => (text ? setVersteckt(false) : oeffnen('neu'))}
       >
         Als Text
       </button>
-    </div>
+    </div>,
   );
 }

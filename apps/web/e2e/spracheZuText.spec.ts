@@ -159,6 +159,10 @@ test('Sprachnachricht auf dem Gerät als Text', async ({ page, baseURL }) => {
   await page.goto(`${wurzel}/chats/${chat.id}`);
   const blase = page.locator('.media-bubble-audio').last();
   await blase.getByRole('button', { name: 'Sprachnachricht als Text anzeigen' }).click();
+  // Das Blatt schlägt das geladene Modell vor, die Sprache bleibt „wie eingestellt“.
+  const blatt = page.getByRole('dialog', { name: 'Sprachnachricht als Text' });
+  await expect(blatt.getByRole('radio', { name: /Whisper Tiny/ })).toBeChecked();
+  await blatt.getByRole('button', { name: 'Umwandeln' }).click();
   const text = blase.getByTestId('stt-text');
   await expect(text).toContainText(new RegExp(ERWARTET, 'i'), { timeout: 150_000 });
   await expect(blase.getByText(/Auf diesem Gerät erkannt · Englisch/)).toBeVisible();
