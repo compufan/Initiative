@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { zipBauen } from '../src/modules/messenger/whatsapp/testZip.js';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * WhatsApp-Import, später zuordnen: Anna importiert einen Verlauf, in dem
@@ -21,6 +22,7 @@ function konto(prefix: string) {
 async function registrieren(browser: Browser, wer: ReturnType<typeof konto>): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(wer.username);
   await page.getByLabel('Anzeigename').fill(wer.displayName);

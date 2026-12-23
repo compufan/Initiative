@@ -1,4 +1,5 @@
 import { expect, type Browser, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Gemeinsame Hilfen der Pressen-Tests: Konto anlegen, einen Lauf im Browser
@@ -22,6 +23,7 @@ export async function signUp(
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(user.username);
   await page.getByLabel('Anzeigename').fill(user.displayName);

@@ -1,5 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Die Entfaltung: holt sie wirklich etwas zurück – und rechnen beide Wege dasselbe?
@@ -395,6 +396,7 @@ function zugang(prefix: string) {
 async function anmelden(browser: Browser, nutzer: ReturnType<typeof zugang>): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(nutzer.username);
   await page.getByLabel('Anzeigename').fill(nutzer.displayName);

@@ -1,5 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Das Rezept: die Bearbeitung als Anweisung statt als Kopie.
@@ -34,6 +35,7 @@ async function signUp(browser: Browser, user: ReturnType<typeof credentials>): P
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(user.username);
   await page.getByLabel('Anzeigename').fill(user.displayName);

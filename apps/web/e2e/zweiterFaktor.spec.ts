@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Passkeys und zweiter Faktor im echten Browser.
@@ -19,6 +20,7 @@ function zugang(vorne: string) {
 
 async function registrieren(page: Page, konto: ReturnType<typeof zugang>) {
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(konto.username);
   await page.getByLabel('Anzeigename').fill(konto.displayName);

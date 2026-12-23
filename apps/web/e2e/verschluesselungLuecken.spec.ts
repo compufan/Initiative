@@ -5,6 +5,7 @@ import {
   type BrowserContextOptions,
   type Page,
 } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Verschlüsselte Chats ohne stille Lücken:
@@ -34,6 +35,7 @@ async function registrieren(
 ): Promise<Page> {
   const page = await (await browser.newContext(optionen)).newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(wer.username);
   await page.getByLabel('Anzeigename').fill(wer.displayName);

@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Ende-zu-Ende-Verschlüsselung: Anna und Bodo richten sich Schlüssel ein,
@@ -31,6 +32,7 @@ type Konto = ReturnType<typeof konto>;
 async function registrieren(browser: Browser, wer: Konto): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(wer.username);
   await page.getByLabel('Anzeigename').fill(wer.displayName);

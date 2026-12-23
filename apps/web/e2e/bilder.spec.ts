@@ -1,5 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Ein einfarbiges PNG beliebiger Grösse, im Test gebaut.
@@ -147,6 +148,7 @@ async function signUp(browser: Browser, user: ReturnType<typeof credentials>): P
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(user.username);
   await page.getByLabel('Anzeigename').fill(user.displayName);
@@ -992,6 +994,7 @@ test('das Netz macht aus dem Motiv eine Maske – und sagt es, wenn es aus ist',
   const context = await browser.newContext();
   const alicePage = await context.newPage();
   await alicePage.goto('/');
+  await ersteSchritteGesehen(alicePage);
   await alicePage.getByRole('button', { name: /Noch kein Konto/ }).click();
   await alicePage.getByLabel('Benutzername').fill(alice.username);
   await alicePage.getByLabel('Anzeigename').fill(alice.displayName);
@@ -1055,6 +1058,7 @@ test('eingeschaltet erkennt das Netz das Motiv und legt daraus eine Maske an', a
     window.localStorage.setItem('initiative.cutout-engines', JSON.stringify({ object: true }));
   });
   await alicePage.goto('/');
+  await ersteSchritteGesehen(alicePage);
   await alicePage.getByRole('button', { name: /Noch kein Konto/ }).click();
   await alicePage.getByLabel('Benutzername').fill(alice.username);
   await alicePage.getByLabel('Anzeigename').fill(alice.displayName);

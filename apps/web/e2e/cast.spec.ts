@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { expect, request, test, type Browser, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Google Cast – und vor allem die Schwelle davor.
@@ -60,6 +61,7 @@ async function anmelden(browser: Browser, wurzel: string): Promise<{ seite: Page
   const suffix = Math.random().toString(36).slice(2, 8);
   const seite = await (await browser.newContext()).newPage();
   await seite.goto(wurzel);
+  await ersteSchritteGesehen(seite);
   await seite.getByRole('button', { name: /Noch kein Konto/ }).click();
   await seite.getByLabel('Benutzername').fill(`cast${suffix}`);
   await seite.getByLabel('Anzeigename').fill(`Cast ${suffix}`);

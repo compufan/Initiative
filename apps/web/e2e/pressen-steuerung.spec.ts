@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { credentials, signUp, spiegelStarten } from './pressenHilfen.js';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Pressen: Wo die Bedienelemente stehen.
@@ -202,6 +203,7 @@ for (const ansicht of ANSICHTEN) {
     // Anmelden wie in den anderen Tests, aber in diesem Kontext.
     const user = credentials('lage');
     await page.goto('/');
+    await ersteSchritteGesehen(page);
     await page.getByRole('button', { name: /Noch kein Konto/ }).click();
     await page.getByLabel('Benutzername').fill(user.username);
     await page.getByLabel('Anzeigename').fill(user.displayName);

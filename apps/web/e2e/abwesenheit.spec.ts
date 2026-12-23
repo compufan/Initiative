@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Abwesenheit: Anna trägt sich in „Profil → Abwesenheit“ als im Urlaub ein,
@@ -20,6 +21,7 @@ async function registrieren(browser: Browser, wer: Konto): Promise<Page> {
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(wer.username);
   await page.getByLabel('Anzeigename').fill(wer.displayName);

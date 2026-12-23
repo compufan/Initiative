@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { bisLeerSpielen, credentials, spiegelStarten } from './pressenHilfen.js';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Pressen: Das Bier lebt – und bleibt ruhig, wenn der Nutzer „Bewegung reduzieren“
@@ -10,6 +11,7 @@ import { bisLeerSpielen, credentials, spiegelStarten } from './pressenHilfen.js'
 async function anmelden(page: Page) {
   const user = credentials('bier');
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(user.username);
   await page.getByLabel('Anzeigename').fill(user.displayName);

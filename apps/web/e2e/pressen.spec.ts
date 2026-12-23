@@ -8,6 +8,7 @@ import {
   signUp,
   spiegelStarten,
 } from './pressenHilfen.js';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Pressen im Browser:
@@ -190,6 +191,7 @@ test('Ohne Fullscreen-API (iPhone): Überlagerung füllt die Anzeige, Esc und Zu
   });
   const page = await context.newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(alice.username);
   await page.getByLabel('Anzeigename').fill(alice.displayName);

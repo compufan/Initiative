@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Zweite Welle Nachrichtenfunktionen mit zwei Browsern gegen den echten
@@ -24,6 +25,7 @@ async function registrieren(browser: Browser, wer: Konto): Promise<{ page: Page;
   await ctx.setGeolocation({ latitude: 47.3769, longitude: 8.5417, accuracy: 12 });
   const page = await ctx.newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(wer.username);
   await page.getByLabel('Anzeigename').fill(wer.displayName);

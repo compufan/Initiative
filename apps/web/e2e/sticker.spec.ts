@@ -1,5 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Sticker müssen ohne Suchen erreichbar sein.
@@ -26,6 +27,7 @@ async function signUp(browser: Browser, user: ReturnType<typeof credentials>): P
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(user.username);
   await page.getByLabel('Anzeigename').fill(user.displayName);
@@ -111,6 +113,7 @@ test('ohne Grafikeinheit steht die Begründung LESBAR da, nicht im Tooltip', asy
   });
 
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(alice.username);
   await page.getByLabel('Anzeigename').fill(alice.displayName);
@@ -164,6 +167,7 @@ test('das Freistellen bietet vier Knöpfe, und die Güte steht als Schalter daru
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(alice.username);
   await page.getByLabel('Anzeigename').fill(alice.displayName);
@@ -215,6 +219,7 @@ test('Bewegen dreht das Bild, und die Formen umfassen Karte und Sprechblase', as
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(alice.username);
   await page.getByLabel('Anzeigename').fill(alice.displayName);
@@ -277,6 +282,7 @@ test('ein fertiger Sticker laesst sich auch wirklich speichern', async ({ browse
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(alice.username);
   await page.getByLabel('Anzeigename').fill(alice.displayName);
@@ -565,6 +571,7 @@ test('„Hohe Qualität" rechnet im eigenen Arbeiter – und meldet sich, wenn e
   page.on('worker', (w) => arbeiter.push(w.url()));
 
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(alice.username);
   await page.getByLabel('Anzeigename').fill(alice.displayName);
@@ -1172,6 +1179,7 @@ test('zwei Finger zoomen, ohne dabei freizustellen – und der Text bleibt am Mo
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(alice.username);
   await page.getByLabel('Anzeigename').fill(alice.displayName);
@@ -1484,6 +1492,7 @@ test('der Ton steht im Speicherblatt sichtbar, auch bei vielen Paketen', async (
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(alice.username);
   await page.getByLabel('Anzeigename').fill(alice.displayName);
@@ -1568,6 +1577,7 @@ test('ein gespeicherter Sticker laesst sich nachtraeglich vertonen', async ({ br
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(alice.username);
   await page.getByLabel('Anzeigename').fill(alice.displayName);
@@ -1622,6 +1632,7 @@ test('aus einem Video wird ein Sticker – ohne die App zu verlassen', async ({ 
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: /Noch kein Konto/ }).click();
   await page.getByLabel('Benutzername').fill(alice.username);
   await page.getByLabel('Anzeigename').fill(alice.displayName);

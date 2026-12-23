@@ -1,4 +1,5 @@
 import { expect, request, test, type APIRequestContext } from '@playwright/test';
+import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 
 /**
  * Registrierung mit Einladungscode und E-Mail, Bestätigungslink aus der
@@ -72,6 +73,7 @@ test('Registrieren mit Code und E-Mail, bestätigen, Passwort vergessen', async 
   // Registrieren über die Oberfläche: Code, E-Mail, eigenes Passwort.
   let email = `mail${suffix}@beispiel.de`;
   await page.goto('/');
+  await ersteSchritteGesehen(page);
   await page.getByRole('button', { name: 'Noch kein Konto? Registrieren' }).click();
   await page.getByLabel('E-Mail-Adresse').fill(email);
   await page.getByLabel('Benutzername').fill(`mailmit${suffix}`);
