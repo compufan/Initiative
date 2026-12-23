@@ -37,6 +37,19 @@ export interface DateiSuchSeite {
   personen?: { id: string; anzahl: number }[];
   /** Wie viele verschlüsselte Sammlungen man sieht (nur erste Klartext-Seite). */
   verschluesselt?: number;
+  /** Nur mit „Nach Inhalt suchen“: was der Server erkannt und mitgesucht hat. */
+  inhalt?: InhaltErkannt;
+}
+
+export interface InhaltErkannt {
+  /** Erkannte Art-Wörter („pdf“, „Fotos“). */
+  arten: string[];
+  /** Erkannte Orte (aus GPS-Daten von Fotos). */
+  orte: string[];
+  volltext: boolean;
+  bedeutung: boolean;
+  /** Ob der Server einen Inhaltsdienst hat. */
+  dienst: boolean;
 }
 
 /** Die Arten der Chips – Werte wie `attachments.kind`. */
@@ -50,6 +63,8 @@ export interface DateiSuchFilter {
   bis?: string | null;
   person?: string | null;
   limit?: number;
+  /** „Nach Inhalt suchen“ – nur für die Klartext-Anfrage. */
+  inhalt?: boolean;
 }
 
 export type Holen = (cursor: string | undefined) => Promise<DateiSuchSeite>;
@@ -171,6 +186,7 @@ export async function gemischtSuchen(opts: {
       weiter(blindSeite, 'blind', blindStand),
     ),
     ...(klarSeite?.personen ? { personen: klarSeite.personen } : {}),
+    ...(klarSeite?.inhalt ? { inhalt: klarSeite.inhalt } : {}),
     ...(klarSeite?.verschluesselt !== undefined
       ? { verschluesselt: klarSeite.verschluesselt }
       : {}),
@@ -205,7 +221,7 @@ export async function dateienSuchen(
     klar: klarErlaubt
       ? (c) =>
           request<DateiSuchSeite>('GET', '/dateien/suche', {
-            query: { q, ...anfrage, cursor: c },
+            query: { q, ...anfrage, cursor: c, inhalt: filter.inhalt ? 'true' : undefined },
           })
       : null,
     blind: blind

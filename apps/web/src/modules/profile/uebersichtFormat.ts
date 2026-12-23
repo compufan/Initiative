@@ -35,6 +35,7 @@ export const DIENST_NAME: Record<string, string> = {
   mail: 'Mailversand',
   push: 'Push',
   uebersetzer: 'Übersetzer',
+  inhaltssuche: 'Inhaltssuche',
   turn: 'TURN (Anrufe)',
 };
 

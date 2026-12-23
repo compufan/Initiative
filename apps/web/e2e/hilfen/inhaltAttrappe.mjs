@@ -1,0 +1,49 @@
+/**
+ * Nachgeahmter Inhaltsdienst (Schnittstelle wie deploy/inhalt) für die
+ * Browser-Tests: „liest“ eine Datei, indem er ihre Bytes als Text nimmt, und
+ * bettet Texte über Wortzahlen ein. Kein Modell, keine Abhängigkeiten.
+ *
+ *   node e2e/hilfen/inhaltAttrappe.mjs 5330
+ *   INHALT_URL=http://127.0.0.1:5330 …API starten…
+ */
+import { createServer } from 'node:http';
+
+const port = Number(process.argv[2] ?? 5330);
+
+function vektor(text) {
+  const v = new Array(384).fill(0);
+  for (const wort of text.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+    if (!wort) continue;
+    let h = 0;
+    for (const z of wort) h = (h * 31 + z.codePointAt(0)) % 384;
+    v[h] += 1;
+  }
+  const laenge = Math.hypot(...v) || 1;
+  return v.map((x) => x / laenge);
+}
+
+createServer((anfrage, antwort) => {
+  const json = (status, daten) => {
+    antwort.writeHead(status, { 'content-type': 'application/json' });
+    antwort.end(JSON.stringify(daten));
+  };
+  const teile = [];
+  anfrage.on('data', (stueck) => teile.push(stueck));
+  anfrage.on('end', () => {
+    const pfad = (anfrage.url ?? '').split('?')[0];
+    const rumpf = Buffer.concat(teile);
+    if (pfad === '/health') return json(200, { ok: true });
+    if (pfad === '/status')
+      return json(200, { ramMb: 30, textModell: 'Attrappe', modelle: [], ocr: false });
+    if (pfad === '/ort') return json(200, {});
+    if (pfad === '/extrahieren') {
+      const text = rumpf.toString('latin1');
+      return json(200, { stuecke: [{ von: 1, bis: 1, text }], seiten: 1, ocr: false });
+    }
+    if (pfad === '/einbetten') {
+      const { texte } = JSON.parse(rumpf.toString('utf8') || '{}');
+      return json(200, { modell: 'Attrappe', dim: 384, vektoren: (texte ?? []).map(vektor) });
+    }
+    json(404, { fehler: 'unbekannt' });
+  });
+}).listen(port, '127.0.0.1');

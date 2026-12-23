@@ -5,7 +5,12 @@ import { useNamen } from '../../state/leute.js';
 import { useMyId } from '../../state/session.js';
 import { FileViewer } from './FileViewer.js';
 import { WeiterMarke } from './WeiterLaden.js';
-import { dateienSuchen, type DateiArt, type DateiTreffer } from './dateiSuche.js';
+import {
+  dateienSuchen,
+  type DateiArt,
+  type DateiTreffer,
+  type InhaltErkannt,
+} from './dateiSuche.js';
 
 const ARTEN: { id: DateiArt; label: string }[] = [
   { id: 'image', label: 'Bilder' },
@@ -24,6 +29,25 @@ function tagText(iso: string): string {
     month: '2-digit',
     year: 'numeric',
   });
+}
+
+const INHALT_SCHLUESSEL = 'dateisuche.nachInhalt';
+
+/** Der Schalter „Nach Inhalt suchen“ bleibt auf diesem Gerät, wie er war. */
+function inhaltGemerkt(): boolean {
+  try {
+    return localStorage.getItem(INHALT_SCHLUESSEL) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function inhaltMerken(an: boolean) {
+  try {
+    localStorage.setItem(INHALT_SCHLUESSEL, an ? '1' : '0');
+  } catch {
+    // Privater Modus: dann eben nur für diese Sitzung.
+  }
 }
 
 /** „2025-12-01“ aus einem Datumsfeld → Ortszeit-Mitternacht (bzw. Tag danach). */
@@ -80,6 +104,8 @@ export function DateiSuche({
   const [verschluesselt, setVerschluesselt] = useState(0);
   const [blindAktiv, setBlindAktiv] = useState(false);
   const [offen, setOffen] = useState<number>(-1);
+  const [nachInhalt, setNachInhalt] = useState(inhaltGemerkt);
+  const [erkannt, setErkannt] = useState<InhaltErkannt | null>(null);
   const lauf = useRef(0);
 
   // Erst suchen, wenn die Eingabe kurz ruht.
@@ -99,8 +125,8 @@ export function DateiSuche({
   const bisIso = bis?.toISOString() ?? null;
   const aktiv = text.length >= 2 && (rest.length > 0 || vonIso != null || bisIso != null);
   const filter = useMemo(
-    () => ({ arten, person, von: vonIso, bis: bisIso, limit: SEITE }),
-    [arten, person, vonIso, bisIso],
+    () => ({ arten, person, von: vonIso, bis: bisIso, limit: SEITE, inhalt: nachInhalt }),
+    [arten, person, vonIso, bisIso, nachInhalt],
   );
 
   async function laden(neu: boolean) {
@@ -121,6 +147,7 @@ export function DateiSuche({
       setBlindAktiv(seite.blindAktiv);
       if (seite.personen) setPersonen(seite.personen);
       if (seite.verschluesselt !== undefined) setVerschluesselt(seite.verschluesselt);
+      if (neu) setErkannt(seite.inhalt ?? null);
     } catch (e) {
       if (nummer !== lauf.current) return;
       setFehler(e instanceof Error ? e.message : 'Die Suche hat nicht geklappt.');
@@ -159,6 +186,39 @@ export function DateiSuche({
       <h2 className="fil-abschnitt">Dateien in allen Sammlungen</h2>
 
       <div className="lf">
+        <div className="lf-zeile">
+          <label className="fil-meta">
+            <input
+              type="checkbox"
+              checked={nachInhalt}
+              data-testid="datei-suche-inhalt"
+              onChange={(e) => {
+                setNachInhalt(e.target.checked);
+                inhaltMerken(e.target.checked);
+              }}
+            />{' '}
+            Nach Inhalt suchen
+          </label>
+          {nachInhalt && erkannt && (
+            <span className="fil-meta" data-testid="datei-suche-erkannt">
+              {[
+                ...erkannt.arten.map((a) => `Art: ${a}`),
+                ...erkannt.orte.map((o) => `📍 ${o}`),
+              ].join(' · ')}
+            </span>
+          )}
+        </div>
+        {nachInhalt && (
+          <p className="fil-hint" data-testid="datei-suche-inhalt-hinweis">
+            Sucht auch im Text von PDFs und Dokumenten, nach Bedeutung und nach dem Aufnahmeort von
+            Fotos. Verschlüsselte Dateien werden vorerst nur über ihren Namen gefunden.
+            {erkannt && !erkannt.dienst
+              ? ' Auf diesem Server werden Inhalte noch nicht erfasst – gesucht wird in Namen und schon erfassten Texten.'
+              : erkannt && erkannt.volltext && !erkannt.bedeutung
+                ? ' Die Suche nach Bedeutung ist gerade nicht erreichbar – gesucht wird im Wortlaut.'
+                : ''}
+          </p>
+        )}
         <div className="lf-zeile">
           <span className="lf-label">Dateiart</span>
           <div className="lf-chips" role="group" aria-label="Dateiart">

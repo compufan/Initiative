@@ -120,6 +120,24 @@ const DATEN = [
       'Nur im optionalen Übersetzer-Dienst auf dem Server (seltene Sprachen). Ausgeführt mit CTranslate2 (MIT, OpenNMT) und SentencePiece (Apache-2.0); Spracherkennung dort mit langdetect (Apache-2.0).',
   },
   {
+    name: 'GeoNames (Städte ab 15 000 Einwohnern)',
+    lizenz: 'CC-BY-4.0',
+    urheber: 'GeoNames (geonames.org)',
+    quelle: 'https://download.geonames.org/export/dump/cities15000.zip',
+    teil: 'daten',
+    hinweis:
+      'Ortsnamen für „Nach Inhalt suchen“: Der optionale Inhaltsdienst auf dem Server ordnet die GPS-Daten von Fotos offline dem nächsten Ort zu (deploy/inhalt). Die Ortsliste wird nicht an Geräte ausgeliefert.',
+  },
+  {
+    name: 'paraphrase-multilingual-MiniLM-L12-v2 (int8, ONNX)',
+    lizenz: 'Apache-2.0',
+    urheber: 'Nils Reimers, Iryna Gurevych (sentence-transformers)',
+    quelle: 'https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2',
+    teil: 'daten',
+    hinweis:
+      'Sprachmodell für die Suche nach Bedeutung im optionalen Inhaltsdienst auf dem Server; ausgeführt mit onnxruntime (MIT, Microsoft) und tokenizers (Apache-2.0, Hugging Face). Text aus PDFs mit pypdfium2/PDFium (Apache-2.0/BSD-3), gescannte Seiten mit Tesseract und tessdata (Apache-2.0).',
+  },
+  {
     name: 'Unicode Character Database (Emoji-Namen, englisch)',
     lizenz: 'Unicode-3.0',
     urheber: 'Unicode, Inc.',
