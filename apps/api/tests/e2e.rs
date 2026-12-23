@@ -106,6 +106,14 @@ async fn setup() -> Option<TestApp> {
     let config = Config::from_env().expect("config");
     let state = AppState::new(config).await.expect("state");
     MIGRATOR.run(&state.pool).await.expect("migrations");
+    // Spiele sind je Instanz ausdrücklich einzuschalten (0115); hier alle.
+    sqlx::query(
+        "insert into spiele_freigabe (spiel)
+         values ('tic-tac-toe'), ('connect-four'), ('pressen') on conflict do nothing",
+    )
+    .execute(&state.pool)
+    .await
+    .expect("spiele freigeben");
     let router = app::build(state.clone());
     Some(TestApp { router, state })
 }

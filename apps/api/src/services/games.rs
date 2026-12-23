@@ -225,6 +225,11 @@ pub async fn partie_anlegen(
 ) -> AppResult<PartieAngelegt> {
     let definition =
         get_game(game_key).ok_or_else(|| AppError::bad_request("Unbekanntes Spiel"))?;
+    // Nur, was diese Instanz eingeschaltet hat (`games::freigabe`) – auch für
+    // den „Bierjunge“, die Revanche und die Übung gegen den Spiegel.
+    if !crate::games::freigabe::ist_an(&mut **tx, game_key).await? {
+        return Err(crate::games::freigabe::aus_fehler(game_key));
+    }
     if conversation_id.is_none()
         && (definition.min_players() > 1 || opponent_ids.iter().any(|id| *id != created_by))
     {

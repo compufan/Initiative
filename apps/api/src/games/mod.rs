@@ -5,6 +5,7 @@
 //! transport and the database stay untouched.
 
 pub mod connect_four;
+pub mod freigabe;
 pub mod pressen;
 pub mod pressen_figur;
 pub mod tic_tac_toe;

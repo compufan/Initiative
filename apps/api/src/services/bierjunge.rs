@@ -207,6 +207,11 @@ async fn verarbeiten(state: &AppState, nachricht: &MessageDto) -> AppResult<()> 
     if !haengt && art.is_none() {
         return Ok(());
     }
+    // Pressen in dieser Instanz aus: Das Wort bleibt ein Wort – kein Aufruf,
+    // keine Partie, keine Meldung im Chat.
+    if !crate::games::freigabe::ist_an(&state.pool, "pressen").await? {
+        return Ok(());
+    }
     let mitglieder = mitglieder_von(&state.pool, nachricht.conversation_id).await?;
     // Nichtmitglieder lösen nie etwas aus (der Weg über die Oberfläche prüft
     // das schon; dieser Dienst verlässt sich nicht darauf).

@@ -8,11 +8,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::auth::AuthUser;
+use crate::auth::{AdminUser, AuthUser};
 use crate::db::GameSessionRow;
 use crate::dto::{GameInfoDto, GameSessionDto, ListResult, PushPayload};
 use crate::error::{AppError, AppResult};
-use crate::games::{get_game, list_games, seat_of, user_of_seat, MoveContext};
+use crate::games::{freigabe, get_game, list_games, seat_of, user_of_seat, MoveContext};
 use crate::services::conversations::assert_membership;
 use crate::services::games::{
     create_session, dto_fuer, dtos_fuer, persist_session, players_of, require_session, seats_of,
@@ -25,6 +25,7 @@ use crate::state::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/games", get(catalog))
+        .route("/games/freigabe", get(freigabe_lesen).put(freigabe_setzen))
         .route("/games/sessions", get(list_sessions).post(create))
         .route("/games/sessions/{id}", get(by_id))
         .route("/games/sessions/{id}/join", post(join))
@@ -36,21 +37,96 @@ pub fn router() -> Router<AppState> {
         .route("/games/pressen/laeufe/{id}", get(pressen_lauf))
 }
 
-/// Catalog of everything registered in `src/games`.
-async fn catalog() -> Json<ListResult<GameInfoDto>> {
-    Json(ListResult::new(
+fn info_von(game: &dyn crate::games::GameDefinition) -> GameInfoDto {
+    GameInfoDto {
+        key: game.key().to_string(),
+        name: game.name().to_string(),
+        description: game.description().to_string(),
+        emoji: game.emoji().to_string(),
+        min_players: game.min_players(),
+        max_players: game.max_players(),
+    }
+}
+
+/// Die Spiele, die diese Instanz eingeschaltet hat (`games::freigabe`) – nur
+/// sie bietet die App an. Ohne Freigabe ist die Liste leer.
+async fn catalog(
+    State(state): State<AppState>,
+    _user: AuthUser,
+) -> AppResult<Json<ListResult<GameInfoDto>>> {
+    let an = freigabe::eingeschaltet(&state.pool).await?;
+    Ok(Json(ListResult::new(
+        an.iter()
+            .filter_map(|key| get_game(key))
+            .map(info_von)
+            .collect(),
+    )))
+}
+
+/// Ein Spiel in der Verwaltung: was es ist und ob es hier an ist.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FreigabeEintrag {
+    #[serde(flatten)]
+    spiel: GameInfoDto,
+    an: bool,
+}
+
+/// Verwaltung → „Spiele dieser Instanz“: ALLE bekannten Spiele mit Haken.
+async fn freigabe_lesen(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> AppResult<Json<ListResult<FreigabeEintrag>>> {
+    let an = freigabe::eingeschaltet(&state.pool).await?;
+    Ok(Json(ListResult::new(
         list_games()
             .iter()
-            .map(|game| GameInfoDto {
-                key: game.key().to_string(),
-                name: game.name().to_string(),
-                description: game.description().to_string(),
-                emoji: game.emoji().to_string(),
-                min_players: game.min_players(),
-                max_players: game.max_players(),
+            .map(|game| FreigabeEintrag {
+                spiel: info_von(game.as_ref()),
+                an: an.contains(&game.key()),
             })
             .collect(),
-    ))
+    )))
+}
+
+#[derive(Debug, Deserialize)]
+struct FreigabeInput {
+    /// Die eingeschalteten Spiele – vollständig; was fehlt, ist danach aus.
+    spiele: Vec<String>,
+}
+
+/// Instanz-Admins (und globale Admins) setzen die Liste. Alle Mitglieder der
+/// Instanz erfahren es sofort (`spiele.freigabe`); der Verlauf der Instanzen
+/// vermerkt, wer was ein- oder ausgeschaltet hat.
+async fn freigabe_setzen(
+    State(state): State<AppState>,
+    admin: AdminUser,
+    Json(input): Json<FreigabeInput>,
+) -> AppResult<Json<ListResult<FreigabeEintrag>>> {
+    let (dazu, weg) = freigabe::setzen(&state.pool, &input.spiele, admin.id()).await?;
+    if !dazu.is_empty() || !weg.is_empty() {
+        let instanz = &state.instanz;
+        crate::instanzen::loeschen::protokoll(
+            &state.pool,
+            (instanz.id, &instanz.slug, &instanz.name),
+            "spiele_freigabe",
+            Some(admin.id()),
+            serde_json::json!({ "eingeschaltet": dazu, "ausgeschaltet": weg }),
+        )
+        .await;
+        let an = freigabe::eingeschaltet(&state.pool).await?;
+        let alle: Vec<Uuid> = sqlx::query_scalar("select id from users")
+            .fetch_all(&state.pool)
+            .await?;
+        state
+            .hub
+            .publish(
+                alle,
+                crate::realtime::Event::new("spiele.freigabe", serde_json::json!({ "spiele": an })),
+            )
+            .await;
+    }
+    freigabe_lesen(State(state), admin).await
 }
 
 #[derive(Debug, Deserialize)]
@@ -170,6 +246,7 @@ async fn join(
 
     let definition =
         get_game(&row.game_key).ok_or_else(|| AppError::bad_request("Unbekanntes Spiel"))?;
+    freigabe::pruefen(&state.pool, &row.game_key).await?;
     if row.status == "finished" || row.status == "aborted" {
         return Err(AppError::bad_request("Das Spiel ist beendet"));
     }
@@ -249,6 +326,8 @@ async fn make_move(
     if row.status != "active" {
         return Err(AppError::bad_request("Das Spiel läuft gerade nicht"));
     }
+    // Ausgeschaltet: Die Partie bleibt stehen (aufgeben geht), Züge nicht.
+    freigabe::pruefen(&state.pool, &row.game_key).await?;
 
     let definition =
         get_game(&row.game_key).ok_or_else(|| AppError::bad_request("Unbekanntes Spiel"))?;
@@ -452,6 +531,8 @@ async fn pressen_statistik(
     user: AuthUser,
     Query(query): Query<LaufFilterQuery>,
 ) -> AppResult<Json<Statistik>> {
+    // Ausgeschaltet: gespeichert bleibt alles, gezeigt wird nichts.
+    freigabe::pruefen(&state.pool, "pressen").await?;
     let filter = query.filter()?;
     let laeufe = pressen_statistik::laden(&state.pool, user.id(), &filter).await?;
     let mut gegner: Vec<Uuid> = laeufe
@@ -568,6 +649,7 @@ async fn pressen_laeufe(
     user: AuthUser,
     Query(query): Query<LaufListeQuery>,
 ) -> AppResult<Json<LaufSeite>> {
+    freigabe::pruefen(&state.pool, "pressen").await?;
     let sortierung = Sortierung::lesen(query.sortierung.as_deref())
         .ok_or_else(|| AppError::bad_request("Unbekannte Sortierung"))?;
     let cursor = match query.cursor.as_deref() {
@@ -594,6 +676,7 @@ async fn pressen_lauf(
     user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<LaufDto>> {
+    freigabe::pruefen(&state.pool, "pressen").await?;
     let zeile = pressen_statistik::einzeln(&state.pool, user.id(), id)
         .await?
         .ok_or_else(|| AppError::not_found("Lauf nicht gefunden"))?;
