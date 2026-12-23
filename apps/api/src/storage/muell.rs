@@ -188,6 +188,10 @@ pub fn starten(pool: PgPool, storage: Arc<dyn Storage>, takt: Duration) {
         // Einmal gleich zu Beginn: Nach einem Neustart kann Arbeit von vor
         // dem Herunterfahren liegen geblieben sein.
         loop {
+            // Instanz angehalten oder gelöscht (`instanzen::Instanzen::anhalten`).
+            if pool.is_closed() {
+                break;
+            }
             let weg = aufraeumen(&pool, &storage).await;
             if weg > 0 {
                 tracing::info!(anzahl = weg, "geloeschte Dateien weggeraeumt");

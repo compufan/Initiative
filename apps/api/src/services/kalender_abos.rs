@@ -803,6 +803,10 @@ pub fn starten(state: AppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         tokio::time::sleep(ERSTER_DURCHGANG).await;
         loop {
+            // Instanz angehalten oder gelöscht (`instanzen::Instanzen::anhalten`).
+            if state.pool.is_closed() {
+                break;
+            }
             let fuer = state.clone();
             match tokio::spawn(async move { durchgang(&fuer).await }).await {
                 Ok(Ok(b)) if b == Bilanz::default() => {}

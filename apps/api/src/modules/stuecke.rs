@@ -1145,6 +1145,10 @@ pub async fn aufraeumen(pool: &PgPool, teile_dir: &str, stunden: i64) -> usize {
 pub fn aufraeumer_starten(pool: PgPool, teile_dir: String, stunden: i64, takt: Duration) {
     tokio::spawn(async move {
         loop {
+            // Instanz angehalten oder gelöscht (`instanzen::Instanzen::anhalten`).
+            if pool.is_closed() {
+                break;
+            }
             let weg = aufraeumen(&pool, &teile_dir, stunden).await;
             if weg > 0 {
                 tracing::info!(anzahl = weg, "verwaiste Uploads in Stücken weggeräumt");

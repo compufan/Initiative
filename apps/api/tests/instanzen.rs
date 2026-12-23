@@ -1149,10 +1149,11 @@ async fn beitritt_rollen_und_anmeldung_ueber_instanzen() {
         .unwrap()
         .ends_with(&format!("/?instanz={slug}")));
     assert_eq!(mv["name"], "Verein");
+    // Ihr eigenes Symbol (aus dem Logo gerechnet), nie das der ersten.
     assert!(mv["icons"][0]["src"]
         .as_str()
         .unwrap()
-        .contains("bild/logo"));
+        .contains("instanz/symbol"));
     assert_eq!(
         mh["icons"][0]["src"],
         "http://localhost:5173/icons/icon-192.ab.png"

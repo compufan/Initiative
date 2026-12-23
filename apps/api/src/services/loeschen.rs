@@ -300,6 +300,10 @@ pub fn starten(state: AppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         tokio::time::sleep(ERSTER_DURCHGANG).await;
         loop {
+            // Instanz angehalten oder gelöscht (`instanzen::Instanzen::anhalten`).
+            if state.pool.is_closed() {
+                break;
+            }
             match verwaiste_aufraeumen(&state, SCHONFRIST_TAGE).await {
                 Ok(0) => {}
                 Ok(n) => tracing::info!(n, "Verwaiste Chats gelöscht"),

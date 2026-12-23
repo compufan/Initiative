@@ -34,6 +34,8 @@
 pub mod austritt;
 pub mod dienste;
 pub mod konten;
+pub mod loeschen;
+pub mod symbol;
 pub mod verteiler;
 
 use std::collections::HashMap;
@@ -117,6 +119,52 @@ pub fn geheimnis_fuer(basis: &str, id: i32) -> String {
     hex::encode(mac.finalize().into_bytes())
 }
 
+/// Adresse des App-Symbols einer Instanz (`GET /instanz/symbol`), mit Stand –
+/// ein neues Logo oder ein neuer Name ergibt eine neue Adresse.
+/// `abzeichen`: das kleine Zeichen für die Statusleiste.
+pub fn symbol_adresse(
+    basis: &Config,
+    slug: &str,
+    name: &str,
+    branding: &serde_json::Value,
+    kante: u32,
+    abzeichen: bool,
+) -> String {
+    marke_anhaengen(
+        &format!(
+            "{}/api/v1/instanz/symbol?kante={kante}{}&v={}",
+            basis.public_api_url.trim_end_matches('/'),
+            if abzeichen { "&abzeichen=1" } else { "" },
+            symbol::stand(name, slug, branding, abzeichen)
+        ),
+        slug,
+    )
+}
+
+/**
+ * Was die Mitteilungen einer Instanz tragen: ihren Namen, ihr Symbol und ihr
+ * Abzeichen. Die erste behält beides von der App (der Dienst-Arbeiter setzt
+ * es ohne Angabe), ausser ihre Admins haben eigenes hochgeladen. Jede weitere
+ * hat immer ihr eigenes – das hochgeladene oder das aus ihren
+ * Anfangsbuchstaben.
+ */
+pub fn push_marke(
+    basis: &Config,
+    id: i32,
+    slug: &str,
+    name: &str,
+    branding: &serde_json::Value,
+) -> crate::push::PushMarke {
+    let erste = id == ERSTE;
+    crate::push::PushMarke {
+        name: name.to_string(),
+        symbol: (!erste || branding.get("logoStand").is_some())
+            .then(|| symbol_adresse(basis, slug, name, branding, 192, false)),
+        abzeichen: (!erste || branding.get("abzeichenStand").is_some())
+            .then(|| symbol_adresse(basis, slug, name, branding, 96, true)),
+    }
+}
+
 /// `?instanz=<slug>` an eine Adresse hängen – vor einem `#…`.
 pub fn marke_anhaengen(adresse: &str, slug: &str) -> String {
     let (vorne, anker) = match adresse.split_once('#') {
@@ -162,6 +210,29 @@ pub struct InstanzZeile {
     pub aktiv: bool,
     pub hosts: Vec<String>,
     pub branding: serde_json::Value,
+    pub abgeschaltet_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Gesetzt, solange die Instanz gelöscht wird (siehe [`loeschen`]).
+    pub loeschen_ab: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// Was aus `konten.instanzen` gelesen wird – für [`InstanzZeile`].
+const ZEILE: &str = "select id, slug, name, schema_name, aktiv, hosts, branding,
+                            abgeschaltet_at, loeschen_ab
+                       from konten.instanzen";
+
+/// Der Name, den die Gemeinschaft trägt – in Mails, Mitteilungen, Kalendern
+/// und Seiten des Servers. Ohne Schalter „Initiative“ wie bisher; mit Schalter
+/// der Name der Instanz (auch der ersten, wenn ein globaler Admin sie
+/// umbenennt), frisch aus dem Verzeichnis statt aus dem beim Hochfahren
+/// gebauten Zustand – ein Umbenennen wirkt so sofort.
+pub fn name_von(state: &AppState) -> String {
+    if !state.instanzen.an {
+        return InstanzInfo::erste().name;
+    }
+    state
+        .instanzen
+        .anzeigename(state.instanz.id)
+        .unwrap_or_else(|| state.instanz.name.clone())
 }
 
 /**
@@ -186,6 +257,9 @@ pub struct Instanzen {
     namen: RwLock<HashMap<String, i32>>,
     /// Hostname → Kennung (Rückfall „eine Subdomain je Instanz“).
     wirte: RwLock<HashMap<String, i32>>,
+    /// Kennung → Name und Marke, alle Zeilen (für [`name_von`] und die
+    /// Symbole in Mitteilungen).
+    marken: RwLock<HashMap<i32, (String, String, serde_json::Value)>>,
     anlegen: tokio::sync::Mutex<()>,
 }
 
@@ -209,6 +283,7 @@ impl Instanzen {
             router: RwLock::new(HashMap::new()),
             namen: RwLock::new(HashMap::new()),
             wirte: RwLock::new(HashMap::new()),
+            marken: RwLock::new(HashMap::new()),
             anlegen: tokio::sync::Mutex::new(()),
         }
     }
@@ -216,8 +291,47 @@ impl Instanzen {
     /// Hält den Zustand der ersten Instanz fest – nur mit Schalter.
     pub(crate) fn erste_setzen(&self, state: AppState) {
         if self.an {
+            // Auch die Mitteilungen der ersten tragen ihre Instanz: Der
+            // Dienst-Arbeiter öffnet beim Tippen sonst irgendein Fenster.
+            state.push.instanz_setzen(&InstanzInfo::erste().slug);
             let _ = self.erste.set(state);
         }
+    }
+
+    /// Die Einstellungen, mit denen jede Instanz beginnt.
+    pub(crate) fn basis(&self) -> &Arc<Config> {
+        &self.basis
+    }
+
+    /// Die rohen Ablagen einer Instanz mit ihrem Präfix `i/<id>/` – ohne
+    /// Weiche und Tresor (für das Löschen; siehe [`loeschen`]).
+    pub(crate) fn ablagen(&self, id: i32) -> (Arc<dyn Storage>, Option<Arc<dyn Storage>>) {
+        let praefix = format!("i/{id}/");
+        let warm: Arc<dyn Storage> = Arc::new(crate::storage::praefix::Praefix::neu(
+            self.warm.clone(),
+            praefix.clone(),
+        ));
+        let kalt = self.kalt.clone().map(|kalt| {
+            Arc::new(crate::storage::praefix::Praefix::neu(kalt, praefix.clone()))
+                as Arc<dyn Storage>
+        });
+        (warm, kalt)
+    }
+
+    /// Name einer Instanz (aus dem zuletzt gelesenen Verzeichnis).
+    pub fn anzeigename(&self, id: i32) -> Option<String> {
+        self.marken
+            .read()
+            .ok()
+            .and_then(|liste| liste.get(&id).map(|(_, name, _)| name.clone()))
+    }
+
+    /// Kennung, Name und Marke (`branding`) einer Instanz – zwischengespeichert.
+    pub fn marke(&self, id: i32) -> Option<(String, String, serde_json::Value)> {
+        self.marken
+            .read()
+            .ok()
+            .and_then(|liste| liste.get(&id).cloned())
     }
 
     /// Der Vorrat der ersten Instanz (`public`) – dort liegen auch die
@@ -347,21 +461,49 @@ impl Instanzen {
         let Ok(pool) = self.haupt_pool() else {
             return;
         };
-        let Ok(zeilen) = sqlx::query_as::<_, (i32, String, Vec<String>)>(
-            "select id, slug, hosts from konten.instanzen where aktiv",
-        )
-        .fetch_all(&pool)
-        .await
+        let Ok(zeilen) =
+            sqlx::query_as::<_, (i32, String, String, Vec<String>, bool, serde_json::Value)>(
+                "select id, slug, name, hosts, aktiv and loeschen_ab is null, branding
+               from konten.instanzen",
+            )
+            .fetch_all(&pool)
+            .await
         else {
             return;
         };
         let mut namen = HashMap::new();
         let mut wirte = HashMap::new();
-        for (id, slug, hosts) in zeilen {
+        let mut marken = HashMap::new();
+        for (id, slug, name, hosts, aktiv, branding) in zeilen {
+            marken.insert(id, (slug.clone(), name, branding));
+            if !aktiv {
+                continue;
+            }
             namen.insert(slug, id);
             for host in hosts {
                 wirte.insert(host.to_ascii_lowercase(), id);
             }
+        }
+        // Name und Symbol in die Mitteilungen der laufenden Instanzen.
+        let mut laufend: Vec<AppState> = self
+            .zustaende
+            .read()
+            .map(|liste| liste.values().cloned().collect())
+            .unwrap_or_default();
+        laufend.extend(self.erste.get().cloned());
+        for state in laufend {
+            if let Some((slug, name, branding)) = marken.get(&state.instanz.id) {
+                state.push.marke_setzen(push_marke(
+                    &self.basis,
+                    state.instanz.id,
+                    slug,
+                    name,
+                    branding,
+                ));
+            }
+        }
+        if let Ok(mut alt) = self.marken.write() {
+            *alt = marken;
         }
         if let Ok(mut alt) = self.namen.write() {
             *alt = namen;
@@ -373,23 +515,59 @@ impl Instanzen {
 
     pub async fn zeile(&self, id: i32) -> AppResult<Option<InstanzZeile>> {
         let pool = self.haupt_pool()?;
-        Ok(sqlx::query_as::<_, InstanzZeile>(
-            "select id, slug, name, schema_name, aktiv, hosts, branding
-               from konten.instanzen where id = $1",
+        Ok(
+            sqlx::query_as::<_, InstanzZeile>(&format!("{ZEILE} where id = $1"))
+                .bind(id)
+                .fetch_optional(&pool)
+                .await?,
         )
-        .bind(id)
-        .fetch_optional(&pool)
-        .await?)
     }
 
     pub async fn alle(&self) -> AppResult<Vec<InstanzZeile>> {
         let pool = self.haupt_pool()?;
-        Ok(sqlx::query_as::<_, InstanzZeile>(
-            "select id, slug, name, schema_name, aktiv, hosts, branding
-               from konten.instanzen order by id",
+        Ok(
+            sqlx::query_as::<_, InstanzZeile>(&format!("{ZEILE} order by id"))
+                .fetch_all(&pool)
+                .await?,
         )
-        .fetch_all(&pool)
-        .await?)
+    }
+
+    /**
+     * Eine Instanz anhalten: Router und Zustand vergessen und ihren Vorrat
+     * schliessen. Damit enden auch ihre Hintergrunddienste (jeder prüft vor
+     * seinem Durchgang `pool.is_closed()`) – eine abgeschaltete Instanz
+     * verschickt keine Mails und Erinnerungen mehr, und eine gelöschte greift
+     * nie über den `search_path` in `public` durch.
+     *
+     * Wer danach noch fragt (Anmeldung mit Heimat dort), bekommt einen
+     * frischen Zustand ohne Dienste. Nie für die erste.
+     */
+    pub async fn anhalten(&self, id: i32) {
+        if id == ERSTE {
+            return;
+        }
+        if let Ok(mut liste) = self.router.write() {
+            liste.remove(&id);
+        }
+        let alt = self
+            .zustaende
+            .write()
+            .ok()
+            .and_then(|mut liste| liste.remove(&id));
+        if let Some(alt) = alt {
+            // `close` markiert sofort als geschlossen und wartet dann auf die
+            // ausgeliehenen Verbindungen – nicht ewig.
+            let _ =
+                tokio::time::timeout(std::time::Duration::from_secs(10), alt.pool.close()).await;
+        }
+    }
+
+    /// Wieder eingeschaltet: einen Zustand ohne Dienste (aus der Zeit des
+    /// Abschaltens) gegen einen mit Diensten tauschen.
+    pub async fn wieder_starten(&self, id: i32) -> AppResult<()> {
+        self.anhalten(id).await;
+        self.neu_laden().await;
+        self.zustand(id).await.map(|_| ())
     }
 
     /// Ein Name hat sich geändert: Zustand und Router neu bauen lassen, damit
@@ -420,6 +598,10 @@ impl Instanzen {
             }
         }
         self.neu_laden().await;
+        // Ein unterbrochenes Löschen zu Ende bringen – im Hintergrund.
+        if let Some(erste) = self.erste.get() {
+            loeschen::fortsetzen(erste.clone());
+        }
         let ids: Vec<i32> = self
             .namen
             .read()
@@ -498,6 +680,11 @@ impl Instanzen {
         if zeile.schema_name != schema {
             return Err(AppError::internal("Schema einer Instanz passt nicht"));
         }
+        // Wird gelöscht: Ein neuer Zustand liefe die Migrationen – und legte
+        // das Schema, das gerade weggeräumt wird, wieder an.
+        if zeile.loeschen_ab.is_some() {
+            return Err(AppError::not_found("Diese Instanz wird gerade gelöscht."));
+        }
         let mut config = (*self.basis).clone();
         config.instanz_marke = Some(zeile.slug.clone());
         config.jwt_secret = geheimnis_fuer(&self.basis.jwt_secret, zeile.id);
@@ -560,6 +747,13 @@ impl Instanzen {
             schema,
         };
         let push = Arc::new(self.push.fuer_instanz(&info.slug, erste.pool.clone()));
+        push.marke_setzen(push_marke(
+            &self.basis,
+            zeile.id,
+            &zeile.slug,
+            &zeile.name,
+            &zeile.branding,
+        ));
         let state = AppState::fuer_instanz(
             pool,
             config,

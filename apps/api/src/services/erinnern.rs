@@ -661,6 +661,10 @@ pub fn starten(state: AppState) -> Option<tokio::task::JoinHandle<()>> {
     Some(tokio::spawn(async move {
         tokio::time::sleep(ERSTER_DURCHGANG).await;
         loop {
+            // Instanz angehalten oder gelöscht (`instanzen::Instanzen::anhalten`).
+            if state.pool.is_closed() {
+                break;
+            }
             // Erst die Erinnerungen vor dem Termin (`vorab`): Sie sind zeitkritisch,
             // die Nachfrage nach Antworten kann einen Takt warten. Jeder Durchgang
             // in einer eigenen Aufgabe, damit eine Panik im einen den anderen

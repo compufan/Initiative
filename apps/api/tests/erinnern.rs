@@ -1768,7 +1768,11 @@ async fn eine_mitteilung_je_erinnerung_nach_den_einstellungen_der_person() {
     );
     assert_eq!(an_b[0]["kind"], "event");
     assert_eq!(an_b[0]["tag"], format!("termin:{id}"));
-    assert_eq!(an_b[0]["url"], format!("/chats/{ab}"));
+    // Zur Karte im Chat (`?m=`), dort wird geantwortet.
+    assert_eq!(
+        an_b[0]["url"],
+        format!("/chats/{ab}?m={}", an_b[0]["messageId"].as_str().unwrap())
+    );
     assert_eq!(an_b[0]["conversationId"], ab.as_str());
     let karte = &probe.erinnerungskarten(&w.b, &ab, &id).await[0];
     assert_eq!(an_b[0]["messageId"], karte["id"]);

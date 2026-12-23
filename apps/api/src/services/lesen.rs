@@ -165,6 +165,10 @@ pub fn starten(pool: PgPool) -> tokio::task::JoinHandle<()> {
         let mut letzte_aufraeumung: Option<Instant> = None;
         loop {
             tokio::time::sleep(FLUSH_TAKT).await;
+            // Instanz angehalten oder gelöscht (`instanzen::Instanzen::anhalten`).
+            if pool.is_closed() {
+                break;
+            }
             schreiben(&pool).await;
             if faellig(letzte_aufraeumung, Duration::from_secs(86_400)) {
                 letzte_aufraeumung = Some(Instant::now());

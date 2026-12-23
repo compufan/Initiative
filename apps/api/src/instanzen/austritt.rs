@@ -76,7 +76,12 @@ async fn andere_instanzen(state: &AppState, konto: Uuid) -> AppResult<Vec<i32>> 
 
 /// Passwort, Passkeys und zweiten Faktor von `alt` nach `neu` tragen und
 /// das Verzeichnis umstellen – alles oder nichts.
-async fn anmeldung_umziehen(state: &AppState, konto: Uuid, alt: i32, neu: i32) -> AppResult<()> {
+pub(crate) async fn anmeldung_umziehen(
+    state: &AppState,
+    konto: Uuid,
+    alt: i32,
+    neu: i32,
+) -> AppResult<()> {
     // Bezeichner nur aus Zahlen gebaut – sicher zum Einsetzen.
     let (alt, neu_schema) = (schema_fuer(alt), schema_fuer(neu));
     let mut tx = state.pool.begin().await?;

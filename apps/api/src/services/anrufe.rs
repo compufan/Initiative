@@ -721,6 +721,10 @@ pub fn starten(state: AppState) -> tokio::task::JoinHandle<()> {
         takt.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             takt.tick().await;
+            // Instanz angehalten oder gelöscht (`instanzen::Instanzen::anhalten`).
+            if state.pool.is_closed() {
+                break;
+            }
             abraeumen(&state).await;
         }
     })

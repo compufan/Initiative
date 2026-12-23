@@ -137,10 +137,11 @@ async fn test(State(state): State<AppState>, user: AuthUser) -> Json<serde_json:
             &state.pool,
             &[user.id()],
             &PushPayload {
-                title: "Initiative".to_string(),
+                title: crate::push::APP_TITEL.to_string(),
                 body: "Benachrichtigungen funktionieren 🎉".to_string(),
                 tag: None,
-                url: "/".to_string(),
+                // Zurück zu dem Schalter, der die Probe ausgelöst hat.
+                url: "/profil/einstellungen#prf-notifications-title".to_string(),
                 conversation_id: None,
                 message_id: None,
                 kind: "system".to_string(),

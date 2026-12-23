@@ -1351,7 +1351,11 @@ async fn feed_ics(State(state): State<AppState>, Path(token): Path<String>) -> A
             })
             .collect::<Vec<_>>(),
         &IcsCalendar {
-            name: format!("Initiative – {}", user.display_name),
+            name: format!(
+                "{} – {}",
+                crate::instanzen::name_von(&state),
+                user.display_name
+            ),
             description: Some("Termine aus deinen Chats und persönliche Termine".to_string()),
             refresh_interval: Some("PT1H".to_string()),
             domain: domain_of(&state.config.public_app_url),

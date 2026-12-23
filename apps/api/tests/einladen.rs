@@ -1066,7 +1066,10 @@ async fn ein_push_je_person() {
     assert_eq!(an_b.len(), 1);
     let ab = probe.einzelkarten_chat(id, &b).await.unwrap();
     assert_eq!(an_b[0]["kind"], "event");
-    assert_eq!(an_b[0]["url"], format!("/chats/{ab}"));
+    assert_eq!(
+        an_b[0]["url"],
+        format!("/chats/{ab}?m={}", an_b[0]["messageId"].as_str().unwrap())
+    );
     assert_eq!(an_b[0]["conversationId"], ab.as_str());
     assert_eq!(an_b[0]["tag"], format!("termin:{id}"));
     assert_eq!(an_b[0]["title"], a.name.as_str());
@@ -1108,7 +1111,7 @@ async fn ein_push_je_person() {
     assert_eq!(an_b.len(), 1, "{an_b:?}");
     assert_eq!(
         an_b[0]["url"],
-        format!("/chats/{g}"),
+        format!("/chats/{g}?m={}", an_b[0]["messageId"].as_str().unwrap()),
         "Ausweichen auf die Gruppe"
     );
     assert_eq!(zweiter["zustellung"]["benachrichtigt"], 2);
@@ -1166,7 +1169,10 @@ async fn ein_push_je_person() {
         .await;
     let an_c = probe.push_an(&c);
     assert_eq!(an_c.len(), 1);
-    assert_eq!(an_c[0]["url"], format!("/chats/{g}"));
+    assert_eq!(
+        an_c[0]["url"],
+        format!("/chats/{g}?m={}", an_c[0]["messageId"].as_str().unwrap())
+    );
     assert_eq!(fuenfter["zustellung"]["einzelchats"], 0);
 
     // senden = false: niemand bekommt etwas – weder Karte noch Mitteilung.
@@ -1806,7 +1812,10 @@ async fn altes_anlegen_bleibt_wie_es_war() {
     let an_b = probe.push_an(&b);
     assert_eq!(an_b.len(), 1, "{an_b:?}");
     assert_eq!(an_b[0]["kind"], "message");
-    assert_eq!(an_b[0]["url"], format!("/chats/{g}"));
+    assert_eq!(
+        an_b[0]["url"],
+        format!("/chats/{g}?m={}", an_b[0]["messageId"].as_str().unwrap())
+    );
 
     // Die Liste kommt zur Gruppe dazu, der Chat ist kein Zugang: Ein später
     // Beigetretener (nicht eingeladen) sieht ihn nicht.

@@ -900,7 +900,7 @@ pub async fn mitteilen(
         ziele.push((
             vec![z.id],
             PushPayload {
-                title: "Initiative".into(),
+                title: crate::push::APP_TITEL.into(),
                 body: truncate(text, 160),
                 tag: Some(format!("{tag}:{chat}")),
                 url: pfad(chat),
@@ -1373,6 +1373,10 @@ pub fn starten(state: AppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         tokio::time::sleep(ERSTER_DURCHGANG).await;
         loop {
+            // Instanz angehalten oder gelöscht (`instanzen::Instanzen::anhalten`).
+            if state.pool.is_closed() {
+                break;
+            }
             let fuer = state.clone();
             let lauf = tokio::spawn(async move {
                 let mut conn = fuer.pool.acquire().await?;

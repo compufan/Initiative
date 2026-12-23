@@ -30,7 +30,9 @@ use uuid::Uuid;
 use crate::auth::{AdminUser, AuthUser, GlobalAdmin};
 use crate::error::{AppError, AppResult};
 use crate::instanzen::konten::{self, Profilvorschlag};
-use crate::instanzen::{marke_anhaengen, ERSTE};
+use crate::instanzen::loeschen::{self as instanz_loeschen, RUHE_SLUG};
+use crate::instanzen::symbol::{self, Form};
+use crate::instanzen::{marke_anhaengen, symbol_adresse, ERSTE};
 use crate::state::AppState;
 
 /// Grösste Bilddatei für Logo und Hintergrund.
@@ -46,6 +48,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/instanz", get(stand).patch(marke_setzen))
         .route("/instanz/manifest.webmanifest", get(manifest))
+        .route("/instanz/symbol", get(symbol_holen))
         .route(
             "/instanz/bild/{art}",
             get(bild)
@@ -56,7 +59,9 @@ pub fn router() -> Router<AppState> {
         .route("/instanzen/meine", get(meine))
         .route("/instanzen/beitreten", post(beitreten))
         .route("/admin/instanzen", get(alle).post(anlegen))
-        .route("/admin/instanzen/{id}", patch(aendern))
+        .route("/admin/instanzen/protokoll", get(verlauf))
+        .route("/admin/instanzen/{id}", patch(aendern).delete(loeschen))
+        .route("/admin/instanzen/{id}/loeschen", get(loeschen_pruefen))
         .route("/admin/instanzen/{id}/mitglieder", get(mitglieder))
         .route(
             "/admin/instanzen/{id}/admins/{konto}",
@@ -87,8 +92,22 @@ struct Stand {
     name: String,
     erste: bool,
     akzent: Option<String>,
+    /// Hochgeladenes Logo – `None`: keins (die erste zeigt dann ihr
+    /// eingebautes Zeichen, jede weitere ihr Buchstaben-Symbol).
     logo: Option<String>,
+    /// Hochgeladener Hintergrund – `None`: der eingebaute der App.
     hintergrund: Option<String>,
+    /// Hochgeladenes Abzeichen für Mitteilungen.
+    abzeichen: Option<String>,
+    /// Das App-Symbol, wie es gilt (192 px). `None` bei der ersten ohne
+    /// eigenes Logo: ihr eingebautes Symbol.
+    symbol: Option<String>,
+    /// Das Abzeichen, wie es gilt. `None` bei der ersten ohne eigenes.
+    symbol_abzeichen: Option<String>,
+    /// Hintergrund füllend (Foto) statt als Zeichen in der Mitte.
+    hintergrund_fuellen: bool,
+    /// Bildpunkt, der beim Füllen sichtbar bleibt, etwa `50% 30%`.
+    hintergrund_fokus: Option<String>,
     manifest: String,
 }
 
@@ -117,19 +136,35 @@ async fn stand(State(state): State<AppState>) -> AppResult<Response> {
         return Ok(Json(json!({ "an": false })).into_response());
     }
     let zeile = meine_zeile(&state).await?;
+    let erste = zeile.id == ERSTE;
+    let marke = &zeile.branding;
+    let eigenes_logo = marke.get("logoStand").is_some();
+    let eigenes_abzeichen = marke.get("abzeichenStand").is_some();
     Ok(Json(Stand {
         an: true,
         id: zeile.id,
         slug: zeile.slug.clone(),
         name: zeile.name.clone(),
-        erste: zeile.id == ERSTE,
-        akzent: zeile
-            .branding
+        erste,
+        akzent: marke
             .get("akzent")
             .and_then(Value::as_str)
             .map(str::to_string),
-        logo: bild_adresse(&state, &zeile.branding, "logo"),
-        hintergrund: bild_adresse(&state, &zeile.branding, "hintergrund"),
+        logo: bild_adresse(&state, marke, "logo"),
+        hintergrund: bild_adresse(&state, marke, "hintergrund"),
+        abzeichen: bild_adresse(&state, marke, "abzeichen"),
+        symbol: (!erste || eigenes_logo)
+            .then(|| symbol_adresse(&state.config, &zeile.slug, &zeile.name, marke, 192, false)),
+        symbol_abzeichen: (!erste || eigenes_abzeichen)
+            .then(|| symbol_adresse(&state.config, &zeile.slug, &zeile.name, marke, 96, true)),
+        hintergrund_fuellen: marke
+            .get("hintergrundFuellen")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        hintergrund_fokus: marke
+            .get("hintergrundFokus")
+            .and_then(Value::as_str)
+            .map(str::to_string),
         manifest: marke_anhaengen(
             &format!(
                 "{}/api/v1/instanz/manifest.webmanifest",
@@ -142,10 +177,44 @@ async fn stand(State(state): State<AppState>) -> AppResult<Response> {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct MarkeInput {
     /// `#rrggbb`; `null` setzt auf die Farbe der App zurück.
     #[serde(default, deserialize_with = "crate::modules::double_option")]
     akzent: Option<Option<String>>,
+    /// Hintergrund füllend (Foto) oder als Zeichen in der Mitte.
+    hintergrund_fuellen: Option<bool>,
+    /// `x% y%`; `null`: Mitte.
+    #[serde(default, deserialize_with = "crate::modules::double_option")]
+    hintergrund_fokus: Option<Option<String>>,
+}
+
+/// `x% y%` mit ganzen Zahlen von 0 bis 100.
+pub fn fokus_pruefen(roh: &str) -> Option<String> {
+    let mut teile = roh.split_whitespace();
+    let mut zahl = || -> Option<u8> {
+        let wert: u8 = teile.next()?.strip_suffix('%')?.parse().ok()?;
+        (wert <= 100).then_some(wert)
+    };
+    let (x, y) = (zahl()?, zahl()?);
+    teile.next().is_none().then(|| format!("{x}% {y}%"))
+}
+
+/// Einen Wert in `branding` setzen (`null` entfernt ihn).
+async fn marke_wert(state: &AppState, schluessel: &str, wert: Value) -> AppResult<()> {
+    sqlx::query(
+        "update konten.instanzen
+            set branding = case when $3::jsonb = 'null'::jsonb then branding - $2
+                                else jsonb_set(branding, array[$2], $3::jsonb) end,
+                updated_at = now()
+          where id = $1",
+    )
+    .bind(state.instanz.id)
+    .bind(schluessel)
+    .bind(wert)
+    .execute(&state.pool)
+    .await?;
+    Ok(())
 }
 
 /// Ist das eine Farbe der Form `#rrggbb`?
@@ -170,18 +239,25 @@ async fn marke_setzen(
             })?),
             None => Value::Null,
         };
-        sqlx::query(
-            "update konten.instanzen
-                set branding = case when $2::jsonb = 'null'::jsonb then branding - 'akzent'
-                                    else jsonb_set(branding, '{akzent}', $2::jsonb) end,
-                    updated_at = now()
-              where id = $1",
-        )
-        .bind(state.instanz.id)
-        .bind(wert)
-        .execute(&state.pool)
-        .await?;
+        marke_wert(&state, "akzent", wert).await?;
     }
+    if let Some(fuellen) = input.hintergrund_fuellen {
+        marke_wert(&state, "hintergrundFuellen", Value::Bool(fuellen)).await?;
+    }
+    if let Some(fokus) = input.hintergrund_fokus {
+        let wert = match fokus {
+            Some(roh) => Value::String(fokus_pruefen(&roh).ok_or_else(|| {
+                AppError::validation(vec![(
+                    "hintergrundFokus",
+                    "Ein Punkt wie „50% 30%“".to_string(),
+                )])
+            })?),
+            None => Value::Null,
+        };
+        marke_wert(&state, "hintergrundFokus", wert).await?;
+    }
+    // Name und Symbol in den Mitteilungen nachführen.
+    state.instanzen.neu_laden().await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -191,6 +267,7 @@ fn art_pruefen(art: &str) -> AppResult<&'static str> {
     match art {
         "logo" => Ok("logo"),
         "hintergrund" => Ok("hintergrund"),
+        "abzeichen" => Ok("abzeichen"),
         _ => Err(AppError::not_found("Unbekanntes Bild")),
     }
 }
@@ -315,12 +392,10 @@ async fn bild_setzen(
         return Err(AppError::bad_request("Kein Bild mitgeschickt"));
     }
     let roh = daten.to_vec();
-    let fertig = tokio::task::spawn_blocking(move || {
-        if art == "logo" {
-            logo_normalisieren(&roh)
-        } else {
-            hintergrund_normalisieren(&roh)
-        }
+    let fertig = tokio::task::spawn_blocking(move || match art {
+        "logo" => logo_normalisieren(&roh),
+        "abzeichen" => symbol::silhouette(&lesen(&roh)?, 96),
+        _ => hintergrund_normalisieren(&roh),
     })
     .await
     .map_err(|_| AppError::internal("Bild nicht verarbeitet"))??;
@@ -348,6 +423,7 @@ async fn bild_setzen(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+    state.instanzen.neu_laden().await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -373,7 +449,126 @@ async fn bild_loeschen(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+    state.instanzen.neu_laden().await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/* ---------- App-Symbol und Abzeichen ---------- */
+
+#[derive(Deserialize)]
+struct SymbolQuery {
+    kante: Option<u32>,
+    maskierbar: Option<u8>,
+    abzeichen: Option<u8>,
+    /// Die erste Instanz ohne eigenes Bild: dorthin umleiten (ein Symbol der
+    /// App, nur `/icons/…png`). Ohne Angabe: 404.
+    ersatz: Option<String>,
+    /// Nur für Zwischenspeicher – mit Stand gilt die Antwort für immer.
+    v: Option<String>,
+}
+
+/**
+ * Das App-Symbol der Instanz (Kopf der Seite, Manifest, Mitteilungen) oder
+ * ihr Abzeichen (`abzeichen=1`, das kleine Zeichen in der Statusleiste).
+ *
+ * Reihenfolge: hochgeladenes Bild → (beim Abzeichen) die Form des Logos →
+ * die Anfangsbuchstaben. Die erste Instanz hat ohne hochgeladenes Bild ihr
+ * eingebautes – dafür gibt es hier eine Umleitung auf `ersatz`, damit der
+ * Kopf der Seite für alle Instanzen gleich gebaut werden kann.
+ */
+async fn symbol_holen(
+    State(state): State<AppState>,
+    Query(frage): Query<SymbolQuery>,
+) -> AppResult<Response> {
+    nur_mit_schalter(&state)?;
+    let zeile = meine_zeile(&state).await?;
+    let kante = frage.kante.unwrap_or(192).clamp(16, 512);
+    let abzeichen = frage.abzeichen == Some(1);
+    let maskierbar = frage.maskierbar == Some(1);
+    let bilder: Vec<(String, Vec<u8>)> = sqlx::query_as(
+        "select art, daten from konten.instanz_bilder
+          where instanz_id = $1 and art in ('logo', 'abzeichen')",
+    )
+    .bind(zeile.id)
+    .fetch_all(&state.pool)
+    .await?;
+    let bild = |art: &str| {
+        bilder
+            .iter()
+            .find(|(a, _)| a == art)
+            .map(|(_, d)| d.clone())
+    };
+    let (logo, eigenes_abzeichen) = (bild("logo"), bild("abzeichen"));
+    let erste = zeile.id == ERSTE;
+    if erste
+        && (if abzeichen {
+            eigenes_abzeichen.is_none()
+        } else {
+            logo.is_none()
+        })
+    {
+        let ziel = basis_symbole(frage.ersatz.as_deref())
+            .into_iter()
+            .next()
+            .ok_or_else(|| AppError::not_found("Die erste Instanz hat ihr eingebautes Symbol"))?;
+        return Ok((
+            StatusCode::FOUND,
+            [
+                (
+                    header::LOCATION,
+                    format!(
+                        "{}{ziel}",
+                        state.config.public_app_url.trim_end_matches('/')
+                    ),
+                ),
+                (header::CACHE_CONTROL, "no-cache".to_string()),
+            ],
+        )
+            .into_response());
+    }
+    let (name, slug, marke) = (
+        zeile.name.clone(),
+        zeile.slug.clone(),
+        zeile.branding.clone(),
+    );
+    let daten = tokio::task::spawn_blocking(move || -> AppResult<Vec<u8>> {
+        match (abzeichen, eigenes_abzeichen, logo) {
+            (true, Some(eigen), _) => {
+                let bild = lesen(&eigen)?;
+                png(&bild.resize(kante, kante, image::imageops::FilterType::Lanczos3))
+            }
+            (true, None, Some(logo)) => symbol::silhouette(&lesen(&logo)?, kante),
+            (true, None, None) => symbol::zeichnen(&name, &slug, &marke, kante, Form::Abzeichen),
+            (false, _, Some(logo)) => symbol_rechnen(&logo, kante, maskierbar),
+            (false, _, None) => symbol::zeichnen(
+                &name,
+                &slug,
+                &marke,
+                kante,
+                if maskierbar {
+                    Form::Maskierbar
+                } else {
+                    Form::Kachel
+                },
+            ),
+        }
+    })
+    .await
+    .map_err(|_| AppError::internal("Symbol nicht berechnet"))??;
+    let zwischenspeicher = if frage.v.is_some() {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, zwischenspeicher),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        daten,
+    )
+        .into_response())
 }
 
 /* ---------- Manifest (App-Symbol je Instanz) ---------- */
@@ -429,27 +624,40 @@ async fn manifest(
         .and_then(Value::as_str)
         .unwrap_or(GRUND)
         .to_string();
-    let symbole: Vec<Value> = match bild_adresse(&state, &zeile.branding, "logo") {
-        Some(logo) => [192u32, 512]
+    // Ein eigenes Symbol hat jede Instanz ausser der ersten immer (Logo oder
+    // Anfangsbuchstaben); die erste nur mit hochgeladenem Logo – sonst ihr
+    // eingebautes, genau die Dateien, die die App schon immer zeigt.
+    let eigenes = zeile.id != ERSTE || zeile.branding.get("logoStand").is_some();
+    let symbole: Vec<Value> = if eigenes {
+        [192u32, 512]
             .iter()
             .flat_map(|kante| {
+                let adresse = symbol_adresse(
+                    &state.config,
+                    &zeile.slug,
+                    &zeile.name,
+                    &zeile.branding,
+                    *kante,
+                    false,
+                );
                 [
                     json!({
-                        "src": format!("{logo}&kante={kante}"),
+                        "src": adresse,
                         "sizes": format!("{kante}x{kante}"),
                         "type": "image/png",
                         "purpose": "any",
                     }),
                     json!({
-                        "src": format!("{logo}&kante={kante}&maskierbar=1"),
+                        "src": format!("{adresse}&maskierbar=1"),
                         "sizes": format!("{kante}x{kante}"),
                         "type": "image/png",
                         "purpose": "maskable",
                     }),
                 ]
             })
-            .collect(),
-        None => basis_symbole(frage.basis.as_deref())
+            .collect()
+    } else {
+        basis_symbole(frage.basis.as_deref())
             .into_iter()
             .filter(|pfad| !pfad.contains("badge") && !pfad.contains("favicon"))
             .map(|pfad| {
@@ -467,7 +675,7 @@ async fn manifest(
                     "purpose": if pfad.contains("maskable") { "maskable" } else { "any" },
                 })
             })
-            .collect(),
+            .collect()
     };
     let manifest = json!({
         "id": id,
@@ -504,6 +712,10 @@ struct MeineDto {
     #[serde(flatten)]
     instanz: konten::Mitgliedschaft,
     aktuell: bool,
+    /// Ihr App-Symbol für den Wechsler; `None`: das eingebaute der ersten.
+    symbol: Option<String>,
+    /// Öffnet und installiert genau diese Instanz.
+    adresse: String,
 }
 
 async fn meine(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<Value>> {
@@ -515,6 +727,19 @@ async fn meine(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<
         .into_iter()
         .map(|instanz| MeineDto {
             aktuell: instanz.id == state.instanz.id,
+            symbol: (instanz.id != ERSTE || instanz.branding.get("logoStand").is_some()).then(
+                || {
+                    symbol_adresse(
+                        &state.config,
+                        &instanz.slug,
+                        &instanz.name,
+                        &instanz.branding,
+                        96,
+                        false,
+                    )
+                },
+            ),
+            adresse: install_adresse(&state, &instanz.slug),
             instanz,
         })
         .collect();
@@ -593,23 +818,118 @@ struct InstanzDto {
     mitglieder: i64,
     admins: i64,
     created_at: chrono::DateTime<chrono::Utc>,
+    abgeschaltet_at: Option<chrono::DateTime<chrono::Utc>>,
+    loeschen_ab: Option<chrono::DateTime<chrono::Utc>>,
+    /// Die Adresse, unter der man genau diese Instanz öffnet und installiert.
+    #[sqlx(skip)]
+    adresse: String,
+    /// Ob und wann sie sich löschen lässt (nur in der Liste, nicht für die erste).
+    #[sqlx(skip)]
+    loeschen: Option<instanz_loeschen::Pruefung>,
+}
+
+/// `https://<app>/?instanz=<slug>` – öffnet und installiert genau diese Instanz.
+pub fn install_adresse(state: &AppState, slug: &str) -> String {
+    marke_anhaengen(
+        &format!("{}/", state.config.public_app_url.trim_end_matches('/')),
+        slug,
+    )
 }
 
 async fn liste(state: &AppState) -> AppResult<Vec<InstanzDto>> {
-    Ok(sqlx::query_as::<_, InstanzDto>(
+    let mut liste = sqlx::query_as::<_, InstanzDto>(
         "select i.id, i.slug, i.name, i.aktiv, i.hosts, i.branding, i.created_at,
+                i.abgeschaltet_at, i.loeschen_ab,
                 (select count(*) from konten.mitglieder m where m.instanz_id = i.id) as mitglieder,
                 (select count(*) from konten.mitglieder m
                   where m.instanz_id = i.id and m.rolle = 'admin') as admins
-           from konten.instanzen i order by i.id",
+           from konten.instanzen i where i.slug <> $1 order by i.id",
     )
+    .bind(RUHE_SLUG)
     .fetch_all(&state.pool)
-    .await?)
+    .await?;
+    for eintrag in &mut liste {
+        eintrag.adresse = install_adresse(state, &eintrag.slug);
+        if eintrag.id != ERSTE {
+            eintrag.loeschen = instanz_loeschen::pruefen(state, eintrag.id).await.ok();
+        }
+    }
+    Ok(liste)
 }
 
 async fn alle(State(state): State<AppState>, _admin: GlobalAdmin) -> AppResult<Json<Value>> {
     nur_mit_schalter(&state)?;
     Ok(Json(json!({ "items": liste(&state).await? })))
+}
+
+/// Was beim Löschen mit wem geschieht – für die Rückfrage.
+async fn loeschen_pruefen(
+    State(state): State<AppState>,
+    _admin: GlobalAdmin,
+    Path(id): Path<i32>,
+) -> AppResult<Json<instanz_loeschen::Pruefung>> {
+    nur_mit_schalter(&state)?;
+    Ok(Json(instanz_loeschen::pruefen(&state, id).await?))
+}
+
+#[derive(Deserialize)]
+struct LoeschenInput {
+    /// Zur Bestätigung eingetippt – muss die Kennung sein.
+    kennung: String,
+}
+
+async fn loeschen(
+    State(state): State<AppState>,
+    admin: GlobalAdmin,
+    Path(id): Path<i32>,
+    Json(input): Json<LoeschenInput>,
+) -> AppResult<Json<instanz_loeschen::Bericht>> {
+    nur_mit_schalter(&state)?;
+    Ok(Json(
+        instanz_loeschen::loeschen(&state, id, admin.id(), &input.kennung).await?,
+    ))
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+struct VerlaufDto {
+    instanz_id: i32,
+    slug: String,
+    name: String,
+    aktion: String,
+    von: Option<Uuid>,
+    angaben: Value,
+    at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Der Verlauf der Instanzen (anlegen, umbenennen, ab-/einschalten, löschen).
+async fn verlauf(State(state): State<AppState>, _admin: GlobalAdmin) -> AppResult<Json<Value>> {
+    nur_mit_schalter(&state)?;
+    let liste = sqlx::query_as::<_, VerlaufDto>(
+        "select instanz_id, slug, name, aktion, von, angaben, at
+           from konten.instanzen_protokoll order by at desc, id desc limit 200",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(json!({ "items": liste })))
+}
+
+/// Ein Eintrag im Verlauf für eine Zeile, die es (noch) gibt.
+async fn vermerken(state: &AppState, id: i32, aktion: &str, von: Uuid, angaben: Value) {
+    let Ok(Some(zeile)) = state.instanzen.zeile(id).await else {
+        return;
+    };
+    let Ok(pool) = state.instanzen.haupt_pool() else {
+        return;
+    };
+    instanz_loeschen::protokoll(
+        &pool,
+        (zeile.id, &zeile.slug, &zeile.name),
+        aktion,
+        Some(von),
+        angaben,
+    )
+    .await;
 }
 
 #[derive(Deserialize)]
@@ -630,6 +950,7 @@ async fn anlegen(
         .anlegen(&input.slug, &input.name, admin.id(), Some(&profil))
         .await?;
     tracing::info!(by = %admin.id(), instanz = zeile.id, slug = %zeile.slug, "Instanz angelegt");
+    vermerken(&state, zeile.id, "angelegt", admin.id(), json!({})).await;
     let dto = liste(&state).await?.into_iter().find(|i| i.id == zeile.id);
     Ok((StatusCode::CREATED, Json(json!(dto))))
 }
@@ -682,6 +1003,7 @@ async fn aendern(
             .bind(name)
             .execute(&state.pool)
             .await?;
+        vermerken(&state, id, "umbenannt", admin.id(), json!({ "name": name })).await;
     }
     if let Some(aktiv) = input.aktiv {
         if id == ERSTE && !aktiv {
@@ -689,13 +1011,36 @@ async fn aendern(
                 "Die erste Instanz lässt sich nicht abschalten.",
             ));
         }
-        sqlx::query("update konten.instanzen set aktiv = $2, updated_at = now() where id = $1")
-            .bind(id)
-            .bind(aktiv)
-            .execute(&state.pool)
-            .await?;
-        if !aktiv {
-            state.instanzen.vergessen(id);
+        let geaendert = sqlx::query(
+            "update konten.instanzen
+                set aktiv = $2, updated_at = now(),
+                    abgeschaltet_at = case when $2 then null else coalesce(abgeschaltet_at, now()) end
+              where id = $1 and aktiv <> $2 and loeschen_ab is null",
+        )
+        .bind(id)
+        .bind(aktiv)
+        .execute(&state.pool)
+        .await?
+        .rows_affected();
+        if geaendert > 0 {
+            state.instanzen.neu_laden().await;
+            if aktiv {
+                state.instanzen.wieder_starten(id).await?;
+            } else {
+                state.instanzen.anhalten(id).await;
+            }
+            vermerken(
+                &state,
+                id,
+                if aktiv {
+                    "eingeschaltet"
+                } else {
+                    "abgeschaltet"
+                },
+                admin.id(),
+                json!({}),
+            )
+            .await;
         }
     }
     if let Some(hosts) = &input.hosts {

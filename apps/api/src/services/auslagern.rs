@@ -1284,6 +1284,10 @@ pub fn starten(
         // ginge die Subtraktion in Panik – und mit ihr dieser ganze Dienst.
         let mut letzte_aufraeumung: Option<std::time::Instant> = None;
         loop {
+            // Instanz angehalten oder gelöscht (`instanzen::Instanzen::anhalten`).
+            if pool.is_closed() {
+                break;
+            }
             let bedarf = platzbedarf(&pool, &config).await;
             let bilanz = durchgang_mit_regeln(
                 &pool,

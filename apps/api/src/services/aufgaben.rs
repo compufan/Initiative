@@ -459,7 +459,7 @@ pub async fn mitteilen(
         ziele.push((
             vec![z.id],
             PushPayload {
-                title: "Initiative".into(),
+                title: crate::push::APP_TITEL.into(),
                 body: truncate(text, 160),
                 tag: Some(tag.clone()),
                 url: url.clone(),
@@ -487,6 +487,15 @@ pub async fn anzeigename(pool: &PgPool, person: Uuid) -> String {
 }
 
 /// „Dir wurde eine Aufgabe zugewiesen“ – an neu Zuständige außer dem Handelnden.
+/// Wohin der Tipp auf eine Mitteilung zu einer Aufgabe führt: zu ihrer
+/// Karte im Chat (`?m=`), sonst in den Chat.
+pub fn ziel(a: &AufgabeDto) -> String {
+    match a.message_id {
+        Some(m) => format!("/chats/{}?m={m}", a.conversation_id),
+        None => format!("/chats/{}", a.conversation_id),
+    }
+}
+
 pub async fn zuweisung_melden(state: &AppState, a: &AufgabeDto, neu: &[Uuid], von: Uuid) {
     let an: Vec<Uuid> = neu.iter().copied().filter(|p| *p != von).collect();
     if an.is_empty() {
@@ -498,7 +507,7 @@ pub async fn zuweisung_melden(state: &AppState, a: &AufgabeDto, neu: &[Uuid], vo
         Some(a.conversation_id),
         &an,
         format!("aufgabe:{}", a.id),
-        format!("/chats/{}", a.conversation_id),
+        ziel(a),
         &format!("{name} hat dir eine Aufgabe gegeben: {}", a.titel),
         "Du hast eine neue Aufgabe",
     )
@@ -554,7 +563,7 @@ pub async fn durchgang(state: &AppState, jetzt: DateTime<Utc>) -> AppResult<Bila
             Some(a.conversation_id),
             &adressaten(&a),
             format!("aufgabe:{}", a.id),
-            format!("/chats/{}", a.conversation_id),
+            ziel(&a),
             &format!("Erinnerung: „{}“ ist in {vorlauf} fällig", a.titel),
             "Erinnerung an eine Aufgabe",
         )
@@ -594,7 +603,7 @@ pub async fn durchgang(state: &AppState, jetzt: DateTime<Utc>) -> AppResult<Bila
             Some(a.conversation_id),
             &an,
             format!("aufgabe:{}", a.id),
-            format!("/chats/{}", a.conversation_id),
+            ziel(&a),
             &format!("Überfällig: „{}“", a.titel),
             "Eine Aufgabe ist überfällig",
         )
@@ -612,6 +621,10 @@ pub fn starten(state: AppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         tokio::time::sleep(ERSTER_DURCHGANG).await;
         loop {
+            // Instanz angehalten oder gelöscht (`instanzen::Instanzen::anhalten`).
+            if state.pool.is_closed() {
+                break;
+            }
             let fuer = state.clone();
             let jetzt: DateTime<Utc> = sqlx::query_scalar("select now()")
                 .fetch_one(&state.pool)

@@ -109,7 +109,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Bitte bestätige deine E-Mail-Adresse",
             &[
                 "Hallo {{name}},",
-                "bitte bestätige, dass diese Adresse zu deinem Konto bei Initiative gehört. Nur eine bestätigte Adresse kann später dein Passwort zurücksetzen.",
+                "bitte bestätige, dass diese Adresse zu deinem Konto bei {{app_name}} gehört. Nur eine bestätigte Adresse kann später dein Passwort zurücksetzen.",
             ],
             Some("Adresse bestätigen"),
             "Der Link gilt 48 Stunden und nur einmal. Hast du das nicht veranlasst, kannst du diese Mail einfach ignorieren.",
@@ -119,7 +119,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Deine E-Mail-Adresse soll geändert werden",
             &[
                 "Hallo {{name}},",
-                "für dein Konto bei Initiative wurde beantragt, die E-Mail-Adresse auf {{neu}} zu ändern. Wirksam wird das erst, wenn die neue Adresse bestätigt ist. Bis dahin bleibt diese Adresse zuständig.",
+                "für dein Konto bei {{app_name}} wurde beantragt, die E-Mail-Adresse auf {{neu}} zu ändern. Wirksam wird das erst, wenn die neue Adresse bestätigt ist. Bis dahin bleibt diese Adresse zuständig.",
             ],
             None,
             "Warst du das nicht? Dann ändere bitte sofort dein Passwort in der App und melde dich bei einem Admin.",
@@ -129,7 +129,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Passwort zurücksetzen",
             &[
                 "Hallo {{name}},",
-                "für dein Konto bei Initiative wurde ein neues Passwort angefordert. Über den Knopf setzt du es selbst.",
+                "für dein Konto bei {{app_name}} wurde ein neues Passwort angefordert. Über den Knopf setzt du es selbst.",
             ],
             Some("Neues Passwort setzen"),
             "Der Link gilt eine Stunde und nur einmal. Hast du das nicht angefordert, ignoriere diese Mail – dein bisheriges Passwort bleibt gültig.",
@@ -139,7 +139,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Dein Passwort wurde geändert",
             &[
                 "Hallo {{name}},",
-                "das Passwort deines Kontos bei Initiative wurde am {{zeit}} geändert ({{wie}}). Alle anderen Geräte wurden dabei abgemeldet.",
+                "das Passwort deines Kontos bei {{app_name}} wurde am {{zeit}} geändert ({{wie}}). Alle anderen Geräte wurden dabei abgemeldet.",
             ],
             Some("Angemeldete Geräte ansehen"),
             "Warst du das nicht? Dann melde dich bitte sofort bei einem Admin.",
@@ -149,7 +149,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Ein Admin hat einen Notfall-Code für dein Konto erstellt",
             &[
                 "Hallo {{name}},",
-                "ein Admin hat für dein Konto bei Initiative einen Notfall-Code zum Zurücksetzen des Passworts erstellt. Wer ihn einlöst, setzt ein neues Passwort und schaltet einen eingeschalteten zweiten Faktor (Authenticator-App) ab. Das geschieht nur auf deine Bitte hin, nach einer persönlichen Prüfung.",
+                "ein Admin hat für dein Konto bei {{app_name}} einen Notfall-Code zum Zurücksetzen des Passworts erstellt. Wer ihn einlöst, setzt ein neues Passwort und schaltet einen eingeschalteten zweiten Faktor (Authenticator-App) ab. Das geschieht nur auf deine Bitte hin, nach einer persönlichen Prüfung.",
             ],
             None,
             "Hast du nicht darum gebeten? Dann melde dich bitte sofort bei einem anderen Admin.",
@@ -159,7 +159,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Neue Anmeldung auf {{geraet}}",
             &[
                 "Hallo {{name}},",
-                "dein Konto bei Initiative wurde am {{zeit}} auf einem Gerät angemeldet, das wir bisher nicht kannten: {{geraet}}.",
+                "dein Konto bei {{app_name}} wurde am {{zeit}} auf einem Gerät angemeldet, das wir bisher nicht kannten: {{geraet}}.",
                 "Warst du das selbst, ist alles in Ordnung – du musst nichts tun.",
             ],
             Some("Warst du das nicht? Geräte abmelden"),
@@ -170,7 +170,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Deine E-Mail-Adresse wurde geändert",
             &[
                 "Hallo {{name}},",
-                "die E-Mail-Adresse deines Kontos bei Initiative wurde am {{zeit}} auf {{neu}} geändert. An diese Adresse hier gehen ab jetzt keine Mails mehr.",
+                "die E-Mail-Adresse deines Kontos bei {{app_name}} wurde am {{zeit}} auf {{neu}} geändert. An diese Adresse hier gehen ab jetzt keine Mails mehr.",
             ],
             None,
             "Warst du das nicht? Dann melde dich bitte sofort bei einem Admin – er kann dir nach persönlicher Prüfung einen Notfall-Code geben.",
@@ -180,7 +180,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Neuer Passkey für dein Konto",
             &[
                 "Hallo {{name}},",
-                "deinem Konto bei Initiative wurde am {{zeit}} ein Passkey hinzugefügt: „{{bezeichnung}}“. Mit ihm kann man sich ohne Passwort anmelden.",
+                "deinem Konto bei {{app_name}} wurde am {{zeit}} ein Passkey hinzugefügt: „{{bezeichnung}}“. Mit ihm kann man sich ohne Passwort anmelden.",
             ],
             Some("Passkeys ansehen"),
             "Warst du das nicht? Dann entferne den Passkey sofort, ändere dein Passwort und melde dich bei einem Admin.",
@@ -190,7 +190,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Ein Passkey wurde entfernt",
             &[
                 "Hallo {{name}},",
-                "von deinem Konto bei Initiative wurde am {{zeit}} der Passkey „{{bezeichnung}}“ entfernt.",
+                "von deinem Konto bei {{app_name}} wurde am {{zeit}} der Passkey „{{bezeichnung}}“ entfernt.",
             ],
             Some("Passkeys ansehen"),
             "Warst du das nicht? Dann ändere bitte dein Passwort und melde dich bei einem Admin.",
@@ -200,7 +200,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Zweiter Faktor eingeschaltet",
             &[
                 "Hallo {{name}},",
-                "für dein Konto bei Initiative wurde am {{zeit}} der zweite Faktor (Authenticator-App) eingeschaltet. Bei der Anmeldung mit Passwort fragt die App ab jetzt zusätzlich nach dem Code.",
+                "für dein Konto bei {{app_name}} wurde am {{zeit}} der zweite Faktor (Authenticator-App) eingeschaltet. Bei der Anmeldung mit Passwort fragt die App ab jetzt zusätzlich nach dem Code.",
             ],
             Some("Sicherheit ansehen"),
             "Warst du das nicht? Dann melde dich bitte sofort bei einem Admin.",
@@ -210,7 +210,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Zweiter Faktor abgeschaltet",
             &[
                 "Hallo {{name}},",
-                "für dein Konto bei Initiative wurde am {{zeit}} der zweite Faktor (Authenticator-App) abgeschaltet ({{wie}}). Zum Anmelden genügt jetzt wieder das Passwort.",
+                "für dein Konto bei {{app_name}} wurde am {{zeit}} der zweite Faktor (Authenticator-App) abgeschaltet ({{wie}}). Zum Anmelden genügt jetzt wieder das Passwort.",
             ],
             Some("Wieder einschalten"),
             "Warst du das nicht? Dann ändere bitte sofort dein Passwort und melde dich bei einem Admin.",
@@ -220,7 +220,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Ein Ersatzcode wurde benutzt",
             &[
                 "Hallo {{name}},",
-                "dein Konto bei Initiative wurde am {{zeit}} mit einem deiner Ersatzcodes für den zweiten Faktor angemeldet. Dieser Code gilt jetzt nicht mehr.",
+                "dein Konto bei {{app_name}} wurde am {{zeit}} mit einem deiner Ersatzcodes für den zweiten Faktor angemeldet. Dieser Code gilt jetzt nicht mehr.",
             ],
             Some("Ersatzcodes ansehen"),
             "Warst du das nicht? Dann ändere sofort dein Passwort, erzeuge neue Ersatzcodes und melde dich bei einem Admin.",
@@ -230,7 +230,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Neue Ersatzcodes erzeugt",
             &[
                 "Hallo {{name}},",
-                "für dein Konto bei Initiative wurden am {{zeit}} neue Ersatzcodes für den zweiten Faktor erzeugt. Die alten gelten nicht mehr.",
+                "für dein Konto bei {{app_name}} wurden am {{zeit}} neue Ersatzcodes für den zweiten Faktor erzeugt. Die alten gelten nicht mehr.",
             ],
             Some("Sicherheit ansehen"),
             "Warst du das nicht? Dann ändere bitte sofort dein Passwort und melde dich bei einem Admin.",
@@ -271,12 +271,12 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             Abschaltbar,
         )),
         "zusammenfassung" => mit_liste(v(
-            "{{anzahl}} ungelesene Nachrichten in Initiative",
+            "{{anzahl}} ungelesene Nachrichten in {{app_name}}",
             &[
                 "Hallo {{name}},",
                 "seit du zuletzt reingeschaut hast, warten {{anzahl}} ungelesene Nachrichten in {{chats}} auf dich:",
             ],
-            Some("Initiative öffnen"),
+            Some("{{app_name}} öffnen"),
             "Stummgeschaltete Chats, selbstlöschende und einmal ansehbare Nachrichten zählen hier nicht mit.",
             Abschaltbar,
         )),
@@ -311,7 +311,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             Abschaltbar,
         )),
         "verwaltung_meldung" => v(
-            "Neue Meldung in Initiative",
+            "Neue Meldung in {{app_name}}",
             &[
                 "Hallo {{name}},",
                 "jemand hat gerade etwas gemeldet (Grund: {{grund}}). Bitte sieh dir die Meldung in der Verwaltung an.",
@@ -321,7 +321,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             Abschaltbar,
         ),
         "verwaltung_fehlermeldung" => v(
-            "Neue Fehlermeldung in Initiative",
+            "Neue Fehlermeldung in {{app_name}}",
             &[
                 "Hallo {{name}},",
                 "jemand hat über „Fehler melden“ in der App ein Problem gemeldet. Beschreibung, Gerätedaten und ein mögliches Bildschirmfoto findest du in der Verwaltung unter „Fehlermeldungen“.",
@@ -399,7 +399,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Dein Datenexport ist fertig",
             &[
                 "Hallo {{name}},",
-                "der Export deiner Daten bei Initiative ist fertig. Abrufen kannst du ihn über den Knopf – nur, wenn du in der App angemeldet bist.",
+                "der Export deiner Daten bei {{app_name}} ist fertig. Abrufen kannst du ihn über den Knopf – nur, wenn du in der App angemeldet bist.",
             ],
             Some("Export herunterladen"),
             "Der Link gilt 24 Stunden und nur einmal. Danach wird der Export gelöscht; du kannst jederzeit einen neuen anfordern.",
@@ -409,7 +409,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             "Dein Konto wurde gelöscht",
             &[
                 "Hallo {{name}},",
-                "dein Konto bei Initiative wurde am {{zeit}} gelöscht. Deine Profildaten, Einstellungen, Geräte und Mitgliedschaften sind entfernt; Nachrichten in gemeinsamen Chats bleiben ohne Absender stehen.",
+                "dein Konto bei {{app_name}} wurde am {{zeit}} gelöscht. Deine Profildaten, Einstellungen, Geräte und Mitgliedschaften sind entfernt; Nachrichten in gemeinsamen Chats bleiben ohne Absender stehen.",
             ],
             None,
             "Diese Adresse speichern wir danach nicht weiter – dies ist die letzte Mail. Warst du das nicht, melde dich bitte bei einem Admin.",
@@ -499,8 +499,17 @@ fn fuellen(vorlage: &str, werte: &Map<String, Value>, html: bool) -> String {
 /// Eine Mail fertig machen. `None` für eine unbekannte Vorlage.
 pub fn rendern(name: &str, werte: &Value, link: Option<&str>) -> Option<Gerendert> {
     let vorlage = vorlage(name)?;
-    let leer = Map::new();
-    let werte = werte.as_object().unwrap_or(&leer);
+    // Der Name der Gemeinschaft (`{{app_name}}`, Gruss am Ende): den setzt der
+    // Versand je Instanz (`instanzen::name_von`); ohne Angabe wie bisher.
+    let mut werte = werte.as_object().cloned().unwrap_or_default();
+    let app = werte
+        .get("app_name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or(crate::push::APP_TITEL)
+        .to_string();
+    werte.insert("app_name".into(), Value::String(app.clone()));
+    let werte = &werte;
 
     let mut text = String::new();
     let mut html = String::new();
@@ -528,7 +537,9 @@ pub fn rendern(name: &str, werte: &Value, link: Option<&str>) -> Option<Gerender
         }
     }
     if let (Some(knopf), Some(link)) = (vorlage.knopf, link) {
+        let knopf = fuellen(knopf, werte, false);
         text.push_str(&format!("{knopf}:\n{link}\n\n"));
+        let knopf = maskieren(&knopf);
         let link = maskieren(link);
         html.push_str(&format!(
             "<p style=\"margin:24px 0\"><a href=\"{link}\" style=\"background:#5b5bd6;color:#fff;\
@@ -539,10 +550,11 @@ pub fn rendern(name: &str, werte: &Value, link: Option<&str>) -> Option<Gerender
     }
     let schluss = fuellen(vorlage.schluss, werte, false);
     text.push_str(&schluss);
-    text.push_str("\n\n– Initiative\n");
+    text.push_str(&format!("\n\n– {app}\n"));
     html.push_str(&format!(
-        "<p style=\"margin:0 0 16px;color:#555\">{}</p><p style=\"margin:0;color:#888;font-size:13px\">– Initiative</p>",
-        maskieren(&schluss)
+        "<p style=\"margin:0 0 16px;color:#555\">{}</p><p style=\"margin:0;color:#888;font-size:13px\">– {}</p>",
+        maskieren(&schluss),
+        maskieren(&app)
     ));
     // Warum die Mail kommt und wie man sie loswird – bei allem, was abschaltbar
     // ist, mit Link zu Einstellungen → E-Mails (`app_url` setzt der Versand).
@@ -605,6 +617,33 @@ mod tests {
         assert!(mail.text.contains("<b>Tim</b> {{link}}"));
         assert!(mail.html.contains("#t=abc&amp;x=1"));
         assert!(mail.text.contains("#t=abc&x=1"));
+    }
+
+    #[test]
+    fn eine_weitere_instanz_gruesst_mit_ihrem_namen() {
+        for name in ALLE {
+            let mail = rendern(
+                name,
+                &json!({ "name": "A", "zeilen": ["eins"], "app_name": "Orden" }),
+                Some("https://x"),
+            )
+            .unwrap();
+            for teil in [&mail.betreff, &mail.text, &mail.html] {
+                assert!(!teil.contains("Initiative"), "{name}: {teil}");
+            }
+            assert!(mail.text.contains("– Orden"), "{name}");
+        }
+        // Ohne Angabe wie bisher.
+        let mail = rendern("bestaetigen", &json!({ "name": "A" }), Some("https://x")).unwrap();
+        assert!(mail.text.contains("– Initiative"));
+        let mail = rendern(
+            "zusammenfassung",
+            &json!({ "app_name": "Orden", "anzahl": 2 }),
+            Some("https://x"),
+        )
+        .unwrap();
+        assert!(mail.betreff.contains("in Orden"), "{}", mail.betreff);
+        assert!(mail.text.contains("Orden öffnen"), "{}", mail.text);
     }
 
     #[test]

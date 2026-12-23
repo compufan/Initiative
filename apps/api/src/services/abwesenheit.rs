@@ -261,6 +261,10 @@ pub fn starten(state: AppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(TAKT).await;
+            // Instanz angehalten oder gelöscht (`instanzen::Instanzen::anhalten`).
+            if state.pool.is_closed() {
+                break;
+            }
             let fuer = state.clone();
             match tokio::spawn(async move { durchgang(&fuer).await }).await {
                 Ok(Ok(d)) if d == Durchgang::default() => {}
@@ -406,7 +410,7 @@ async fn nachreichen(state: &AppState) -> AppResult<usize> {
                     .bind(person)
                     .fetch_optional(&state.pool)
                     .await?;
-                    let n = n.unwrap_or_else(|| "Initiative".to_string());
+                    let n = n.unwrap_or_else(|| crate::push::APP_TITEL.to_string());
                     namen.insert(*chat, n.clone());
                     n
                 }

@@ -404,7 +404,10 @@ async fn faellig_genau_im_fenster_und_nur_einmal() {
     assert_eq!(probe.push_anzahl(), 2);
     let an_b = probe.push_an(&w.b);
     assert_eq!(an_b[0]["body"], "Grillen beginnt in 1 Stunde");
-    assert_eq!(an_b[0]["url"], format!("/chats/{ab}"));
+    assert_eq!(
+        an_b[0]["url"],
+        format!("/chats/{ab}?m={}", an_b[0]["messageId"].as_str().unwrap())
+    );
     let an_a = probe.push_an(&w.a);
     assert_eq!(an_a.len(), 1, "der Ersteller bekommt Push");
     assert_eq!(an_a[0]["url"], format!("/kalender/termin/{id}"));

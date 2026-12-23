@@ -39,6 +39,10 @@ pub fn starten(state: AppState) {
         // Nicht mitten in den Start hinein.
         tokio::time::sleep(Duration::from_secs(30)).await;
         loop {
+            // Instanz angehalten oder gelöscht (`instanzen::Instanzen::anhalten`).
+            if state.pool.is_closed() {
+                break;
+            }
             let bilanz = durchgang(&state).await;
             if bilanz != Bilanz::default() {
                 tracing::info!(?bilanz, "Mail-Dienste");

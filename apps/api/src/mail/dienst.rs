@@ -51,6 +51,10 @@ pub fn starten(state: AppState) {
     }
     tokio::spawn(async move {
         loop {
+            // Instanz angehalten oder gelöscht (`instanzen::Instanzen::anhalten`).
+            if state.pool.is_closed() {
+                break;
+            }
             let ergebnis = durchgang(&state).await;
             crate::services::uebersicht::lebenszeichen("mail", ergebnis.is_ok());
             if let Err(fehler) = ergebnis {
@@ -199,6 +203,10 @@ async fn zustellen(state: &AppState, zeile: Beansprucht) -> AppResult<bool> {
         if let Some(slug) = &state.config.instanz_marke {
             karte.insert("instanz".into(), Value::String(slug.clone()));
         }
+        karte.insert(
+            "app_name".into(),
+            Value::String(crate::instanzen::name_von(state)),
+        );
     }
     let Some(mail) = vorlagen::rendern(&zeile.vorlage, &werte, link.as_deref()) else {
         abschliessen(
@@ -306,9 +314,13 @@ async fn brevo_senden(
     };
     // Eine Rundmail kommt unter dem Namen der Gruppe (Adresse wie immer die
     // eingestellte) – ohne eigene Antwortadresse.
+    // Weitere Instanzen schreiben unter ihrem (aktuellen) Namen; die erste
+    // unter dem eingestellten `MAIL_ABSENDER_NAME`.
+    let instanz_name = (!state.instanz.ist_erste()).then(|| crate::instanzen::name_von(state));
     let name = zeile.werte["absender_name"]
         .as_str()
         .filter(|n| !n.trim().is_empty())
+        .or(instanz_name.as_deref())
         .unwrap_or(&einstellungen.absender_name);
     let mut rumpf = json!({
         "sender": { "email": einstellungen.absender, "name": name },

@@ -17,6 +17,24 @@ use crate::config::{Config, VapidConfig};
 use crate::db::PushSubscriptionRow;
 use crate::dto::PushPayload;
 
+/**
+ * Der Titel einer Mitteilung, die von der App selbst kommt (Erinnerung,
+ * Mitteilung ohne Vorschau, Kasse …). Mit Instanzen steht dort der Name der
+ * Instanz (siehe [`PushService::nutzlast`]) – eine Mitteilung aus „Verein“
+ * heisst dann auch so.
+ */
+pub const APP_TITEL: &str = "Initiative";
+
+/// Was eine Instanz ihren Mitteilungen mitgibt.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PushMarke {
+    pub name: String,
+    /// Volle Adresse des Symbols (mit Stand); `None`: das der App.
+    pub symbol: Option<String>,
+    /// Das kleine Zeichen in der Statusleiste; `None`: das der App.
+    pub abzeichen: Option<String>,
+}
+
 /// Wie viele Push-Anfragen gleichzeitig unterwegs sein dürfen.
 const PUSH_PARALLEL: usize = 8;
 
@@ -53,8 +71,12 @@ pub struct PushService {
     laden: Arc<tokio::sync::Mutex<()>>,
     /// Die Instanz, deren Mitteilungen dieser Dienst schickt – steht als
     /// `instanz` in jeder Nutzlast, damit der Dienst-Arbeiter beim Tippen die
-    /// richtige Instanz öffnet. `None` bei der ersten (Nutzlast wie bisher).
-    instanz: Option<String>,
+    /// richtige Instanz öffnet. Leer bei der ersten ohne Schalter (Nutzlast
+    /// wie bisher); mit Schalter trägt auch sie ihre Kennung (`haupt`).
+    instanz: OnceLock<String>,
+    /// Name und Symbol der Instanz für die Nutzlast (siehe [`PushMarke`]) –
+    /// nachgeführt, sobald sich Name oder Logo ändern.
+    marke: RwLock<Option<PushMarke>>,
     /// Wo das Schlüsselpaar liegt. Alle Instanzen teilen EIN Paar: Ein
     /// Browser hat je Herkunft genau ein Push-Abo mit genau einem
     /// Schlüssel – zwei Paare hiessen, dass jede Instanz das Abo der
@@ -86,7 +108,8 @@ impl PushService {
         Self {
             schluessel: Arc::new(RwLock::new(aus_umgebung.map(Arc::new))),
             laden: Arc::new(tokio::sync::Mutex::new(())),
-            instanz: None,
+            instanz: OnceLock::new(),
+            marke: RwLock::new(None),
             schluessel_vorrat: None,
             config,
             // Kein `unwrap_or_default`: Ein Standard-Client hätte weder die
@@ -116,9 +139,49 @@ impl PushService {
             verzoegerung_ms: AtomicU64::new(self.verzoegerung_ms.load(Ordering::Relaxed)),
             schluessel: self.schluessel.clone(),
             laden: self.laden.clone(),
-            instanz: Some(slug.to_string()),
+            instanz: OnceLock::from(slug.to_string()),
+            marke: RwLock::new(None),
             schluessel_vorrat: Some(erste),
         }
+    }
+
+    /// Die erste Instanz mit Schalter: Kennung in jede Nutzlast.
+    pub fn instanz_setzen(&self, slug: &str) {
+        let _ = self.instanz.set(slug.to_string());
+    }
+
+    /// Name und Symbol der Instanz nachführen.
+    pub fn marke_setzen(&self, marke: PushMarke) {
+        if let Ok(mut alt) = self.marke.write() {
+            *alt = Some(marke);
+        }
+    }
+
+    /**
+     * Die Nutzlast, wie sie hinausgeht: mit Instanz (der Tipp öffnet sie),
+     * ihrem Symbol als Bild und Abzeichen, und – wo die Mitteilung von der
+     * App selbst kommt ([`APP_TITEL`]) – ihrem Namen als Titel.
+     */
+    pub fn nutzlast(&self, payload: &PushPayload) -> serde_json::Value {
+        let mut wert = serde_json::to_value(payload).unwrap_or_default();
+        let Some(feld) = wert.as_object_mut() else {
+            return wert;
+        };
+        if let Some(slug) = self.instanz.get() {
+            feld.insert("instanz".into(), serde_json::Value::String(slug.clone()));
+        }
+        if let Some(marke) = self.marke.read().ok().and_then(|m| m.clone()) {
+            if payload.title == APP_TITEL {
+                feld.insert("title".into(), serde_json::Value::String(marke.name));
+            }
+            if let Some(symbol) = marke.symbol {
+                feld.insert("icon".into(), serde_json::Value::String(symbol));
+            }
+            if let Some(abzeichen) = marke.abzeichen {
+                feld.insert("badge".into(), serde_json::Value::String(abzeichen));
+            }
+        }
+        wert
     }
 
     pub fn enabled(&self) -> bool {
@@ -280,14 +343,9 @@ impl PushService {
             return 0;
         }
 
-        let body = match &self.instanz {
+        let body = match self.instanz.get() {
             None => serde_json::to_vec(payload),
-            Some(slug) => serde_json::to_value(payload).and_then(|mut wert| {
-                if let Some(feld) = wert.as_object_mut() {
-                    feld.insert("instanz".into(), serde_json::Value::String(slug.clone()));
-                }
-                serde_json::to_vec(&wert)
-            }),
+            Some(_) => serde_json::to_vec(&self.nutzlast(payload)),
         };
         let body = match body {
             Ok(body) => body,

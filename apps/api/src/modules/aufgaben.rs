@@ -435,7 +435,7 @@ async fn erledigt_setzen(
                 Some(neu.conversation_id),
                 &[ersteller],
                 format!("aufgabe:{id}"),
-                format!("/chats/{}", neu.conversation_id),
+                dienst::ziel(&neu),
                 &format!("{name} hat „{}“ erledigt", neu.titel),
                 "Eine Aufgabe wurde erledigt",
             )

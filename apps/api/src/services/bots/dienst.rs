@@ -617,6 +617,10 @@ pub fn starten_dienst(state: AppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(TAKT).await;
+            // Instanz angehalten oder gelöscht (`instanzen::Instanzen::anhalten`).
+            if state.pool.is_closed() {
+                break;
+            }
             let fuer = state.clone();
             let ergebnis = tokio::spawn(async move { durchgang(&fuer).await }).await;
             crate::services::uebersicht::lebenszeichen("bots", matches!(ergebnis, Ok(Ok(_))));

@@ -651,7 +651,20 @@ pub(crate) async fn anmeldung_abschliessen(
     user: UserRow,
     kopf: &HeaderMap,
 ) -> AppResult<Response> {
-    let ziel = ziel_fuer(state, user.id).await?;
+    let ziel = match ziel_fuer(state, user.id).await {
+        Ok(ziel) => ziel,
+        // Ohne Mitgliedschaft (etwa weil die einzige Instanz gelöscht wurde):
+        // Kommt ein Einladungscode mit, tritt das Konto damit bei.
+        Err(
+            fehler @ AppError::Api {
+                code: "keine_mitgliedschaft",
+                ..
+            },
+        ) => beitreten_bei_anmeldung(heimat, user.id, kopf)
+            .await?
+            .ok_or(fehler)?,
+        Err(fehler) => return Err(fehler),
+    };
     crate::instanzen::konten::benutzt(&ziel, user.id).await;
     let user = if ziel.instanz.id == heimat.instanz.id {
         user
@@ -662,6 +675,43 @@ pub(crate) async fn anmeldung_abschliessen(
     sitzung.passwort_hinweis =
         crate::modules::passwort_code::hinweis_abholen(&heimat.pool, user.id).await;
     Ok(ausliefern(&ziel.config, kopf, user.id, sitzung))
+}
+
+/// Kopf, mit dem die App bei der Anmeldung einen Einladungscode mitgibt –
+/// für ein Konto, das zu keiner Instanz (mehr) gehört.
+pub const BEITRITT_KOPF: &str = "x-initiative-beitritt";
+
+/**
+ * Anmelden und beitreten in einem: Das Konto hat keine Mitgliedschaft, aber
+ * die App schickt einen Code mit (`BEITRITT_KOPF`). Ist er gültig, tritt das
+ * Konto der Instanz des Codes bei; kam es aus der Ruheablage (seine Instanz
+ * wurde gelöscht), zieht die Anmeldung dorthin um. `None`: kein Code.
+ */
+async fn beitreten_bei_anmeldung(
+    heimat: &AppState,
+    konto: Uuid,
+    kopf: &HeaderMap,
+) -> AppResult<Option<AppState>> {
+    let Some(code) = kopf
+        .get(BEITRITT_KOPF)
+        .and_then(|wert| wert.to_str().ok())
+        .map(|roh| roh.trim().to_uppercase())
+        .filter(|code| !code.is_empty())
+    else {
+        return Ok(None);
+    };
+    let ziel = crate::instanzen::konten::instanz_fuer_code(heimat, &code)
+        .await?
+        .ok_or_else(|| {
+            AppError::bad_request("Dieser Einladungscode ist ungültig oder abgelaufen.")
+        })?;
+    let profil = crate::instanzen::konten::Profilvorschlag::aus(&heimat.pool, konto).await?;
+    crate::instanzen::austritt::beitreten_mit_code(&ziel, konto, &profil, &code).await?;
+    if crate::instanzen::loeschen::ist_ruhe(heimat) {
+        crate::instanzen::loeschen::aus_ruhe_holen(heimat, konto, &ziel).await?;
+    }
+    tracing::info!(%konto, instanz = ziel.instanz.id, "bei der Anmeldung beigetreten");
+    Ok(Some(ziel))
 }
 
 /// Die Instanz, für die eine neue Sitzung gilt: die angefragte, wenn das

@@ -328,6 +328,7 @@ async fn vorschau(
     if let Some(slug) = &state.config.instanz_marke {
         werte["instanz"] = json!(slug);
     }
+    werte["app_name"] = json!(crate::instanzen::name_von(&state));
     let link = state.config.app_link(&format!("/chats/{id}"));
     let mail = crate::mail::vorlagen::rendern("rundmail", &werte, Some(&link))
         .ok_or_else(|| AppError::internal("Vorlage „rundmail“ fehlt"))?;
@@ -561,7 +562,7 @@ fn seite(titel: &str, inhalt: &str, status: StatusCode) -> Response {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>{titel} – Initiative</title>
+<title>{titel}</title>
 <style>
   :root {{ color-scheme: light dark; }}
   body {{ font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

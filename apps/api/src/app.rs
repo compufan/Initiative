@@ -78,6 +78,7 @@ fn cors_layer(state: &AppState) -> CorsLayer {
             header::HeaderName::from_static(crate::auth::erneuerungskeks::KOPF),
             // Mit Instanzen nennt die App ihre Instanz in diesem Kopf.
             header::HeaderName::from_static(crate::instanzen::KOPF),
+            header::HeaderName::from_static(crate::modules::auth::BEITRITT_KOPF),
         ])
         .expose_headers([header::CONTENT_RANGE, header::CONTENT_LENGTH])
         .allow_credentials(!allow_any)

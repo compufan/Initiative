@@ -40,7 +40,8 @@ pub async fn notify_new_message_mit(
     member_ids: &[Uuid],
     ohne_ton: bool,
 ) {
-    let adresse = format!("/chats/{}", message.conversation_id);
+    // Der Tipp springt zur Nachricht selbst (`?m=`), nicht nur in den Chat.
+    let adresse = format!("/chats/{}?m={}", message.conversation_id, message.id);
     nachricht_melden(state, message, member_ids, ohne_ton, adresse).await;
 }
 
@@ -55,7 +56,10 @@ pub async fn notify_strang_nachricht(
     ohne_ton: bool,
     wurzel: Uuid,
 ) {
-    let adresse = format!("/chats/{}?strang={wurzel}", message.conversation_id);
+    let adresse = format!(
+        "/chats/{}?strang={wurzel}&m={}",
+        message.conversation_id, message.id
+    );
     nachricht_melden(state, message, empfaenger, ohne_ton, adresse).await;
 }
 
@@ -180,9 +184,9 @@ async fn nachricht_melden(
                 .ok()
                 .flatten()
                 .map(|(name,)| name)
-                .unwrap_or_else(|| "Initiative".to_string())
+                .unwrap_or_else(|| crate::push::APP_TITEL.to_string())
         }
-        None => "Initiative".to_string(),
+        None => crate::push::APP_TITEL.to_string(),
     };
     // Eine Bot-Nachricht hat keinen Absender, aber einen Namen – und trägt
     // standardmässig den Hinweis, dass sie von einem Bot kommt.
@@ -278,7 +282,7 @@ async fn nachricht_melden(
 
     if !without_preview.is_empty() {
         let payload = PushPayload {
-            title: "Initiative".to_string(),
+            title: crate::push::APP_TITEL.to_string(),
             body: "Neue Nachricht".to_string(),
             tag: Some(format!("conversation:{}", message.conversation_id)),
             url: adresse.clone(),
@@ -637,7 +641,10 @@ pub async fn benachrichtige_einladung(
                 truncate(&format!("📅 Einladung: {}", termin.title), 140),
             )
         } else {
-            ("Initiative".to_string(), "Neue Einladung".to_string())
+            (
+                crate::push::APP_TITEL.to_string(),
+                "Neue Einladung".to_string(),
+            )
         };
         ziele.push((
             vec![*person],
@@ -645,7 +652,9 @@ pub async fn benachrichtige_einladung(
                 title: titel,
                 body: text,
                 tag: Some(format!("termin:{}", termin.id)),
-                url: format!("/chats/{chat}"),
+                // Zur Karte des Termins im Chat (dort wird zu- oder
+                // abgesagt); ohne Karte zum Termin selbst.
+                url: termin_ziel(termin.id, Some(chat), nachricht_in.get(&chat).copied()),
                 conversation_id: Some(chat),
                 message_id: nachricht_in.get(&chat).copied(),
                 kind: "event".to_string(),
@@ -749,7 +758,10 @@ pub async fn benachrichtige_termin(
         let (titel, body) = if vorschau {
             (name.clone(), truncate(&text, 140))
         } else {
-            ("Initiative".to_string(), ohne_vorschau.to_string())
+            (
+                crate::push::APP_TITEL.to_string(),
+                ohne_vorschau.to_string(),
+            )
         };
         ziele.push((
             vec![person],
@@ -809,10 +821,14 @@ pub fn erinnerung_mitteilung(
         "Erinnerung an einen Termin".to_string()
     };
     Some(PushPayload {
-        title: "Initiative".to_string(),
+        title: crate::push::APP_TITEL.to_string(),
         body: text,
         tag: Some(format!("termin:{}", erinnert.termin_id)),
-        url: format!("/chats/{}", erinnert.chat),
+        url: termin_ziel(
+            erinnert.termin_id,
+            Some(erinnert.chat),
+            Some(erinnert.nachricht),
+        ),
         conversation_id: Some(erinnert.chat),
         message_id: Some(erinnert.nachricht),
         kind: "event".to_string(),
@@ -921,13 +937,10 @@ pub fn vorab_mitteilung(
         "Erinnerung an einen Termin".to_string()
     };
     Some(PushPayload {
-        title: "Initiative".to_string(),
+        title: crate::push::APP_TITEL.to_string(),
         body: text,
         tag: Some(format!("termin:{}", erinnert.termin_id)),
-        url: match erinnert.chat {
-            Some(chat) => format!("/chats/{chat}"),
-            None => format!("/kalender/termin/{}", erinnert.termin_id),
-        },
+        url: termin_ziel(erinnert.termin_id, erinnert.chat, erinnert.nachricht),
         conversation_id: erinnert.chat,
         message_id: erinnert.nachricht,
         kind: "event".to_string(),
@@ -996,6 +1009,16 @@ pub async fn benachrichtige_vorab(state: &AppState, erinnert: &[VorabErinnert]) 
     angesprochen
 }
 
+/// Wohin der Tipp auf eine Termin-Mitteilung führt: zur Karte im Chat
+/// (`?m=`, dort wird geantwortet), sonst zum Termin.
+pub fn termin_ziel(termin: Uuid, chat: Option<Uuid>, karte: Option<Uuid>) -> String {
+    match (chat, karte) {
+        (Some(chat), Some(karte)) => format!("/chats/{chat}?m={karte}"),
+        (Some(chat), None) => format!("/chats/{chat}"),
+        _ => format!("/kalender/termin/{termin}"),
+    }
+}
+
 async fn anzeigename(state: &AppState, person: Uuid) -> String {
     sqlx::query_as::<_, (String,)>("select display_name from users where id = $1")
         .bind(person)
@@ -1004,7 +1027,7 @@ async fn anzeigename(state: &AppState, person: Uuid) -> String {
         .ok()
         .flatten()
         .map(|(name,)| name)
-        .unwrap_or_else(|| "Initiative".to_string())
+        .unwrap_or_else(|| crate::push::APP_TITEL.to_string())
 }
 
 #[cfg(test)]
@@ -1106,7 +1129,7 @@ mod tests {
         );
         assert_eq!(payload.kind, "event");
         assert_eq!(payload.tag, Some(format!("termin:{}", chat(7))));
-        assert_eq!(payload.url, format!("/chats/{}", chat(3)));
+        assert_eq!(payload.url, format!("/chats/{}?m={}", chat(3), chat(4)));
         assert_eq!(payload.conversation_id, Some(chat(3)));
         assert_eq!(payload.message_id, Some(chat(4)));
     }
@@ -1151,7 +1174,7 @@ mod tests {
         assert_eq!(payload.title, "Initiative");
         assert_eq!(payload.body, "Grillen beginnt in 1 Stunde");
         assert_eq!(payload.tag, Some(format!("termin:{}", chat(7))));
-        assert_eq!(payload.url, format!("/chats/{}", chat(3)));
+        assert_eq!(payload.url, format!("/chats/{}?m={}", chat(3), chat(4)));
         assert_eq!(payload.conversation_id, Some(chat(3)));
         assert_eq!(payload.message_id, Some(chat(4)));
     }
