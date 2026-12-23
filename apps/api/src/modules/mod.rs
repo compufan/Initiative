@@ -49,6 +49,7 @@ pub mod sperren;
 pub mod stickers;
 pub mod storage_check;
 pub mod stuecke;
+pub mod tresor_sammlung;
 pub mod uebersetzen;
 pub mod uebersicht;
 pub mod users;
@@ -88,6 +89,7 @@ pub fn router() -> Router<AppState> {
         .merge(media::router())
         .merge(dateischutz::router())
         .merge(bearbeitung::router())
+        .merge(tresor_sammlung::router())
         .merge(stuecke::router())
         .merge(gifs::router())
         .merge(stickers::router())

@@ -100,6 +100,7 @@ pub const ALLE: &[&str] = &[
     "bot_nachricht",
     "rundmail",
     "ausleihe_erinnerung",
+    "tresor_verwaltung",
 ];
 
 fn vorlage(name: &str) -> Option<Vorlage> {
@@ -394,6 +395,17 @@ fn vorlage(name: &str) -> Option<Vorlage> {
             None,
             "Diese Meldung kommt höchstens alle sechs Stunden.",
             Abschaltbar,
+        ),
+        "tresor_verwaltung" => v(
+            "Dein Tresor wurde {{aktion}}",
+            &[
+                "Hallo {{name}},",
+                "die Verwaltung von {{app_name}} hat am {{zeit}} deinen Tresor {{aktion}}. Begründung: {{grund}}",
+                "Hineinsehen kann dabei niemand – der Inhalt ist auf deinen Geräten verschlüsselt.",
+            ],
+            Some("Tresor ansehen"),
+            "Fragen dazu? Melde dich bei der Verwaltung deiner Gemeinschaft.",
+            Sicherheit,
         ),
         "datenexport" => v(
             "Dein Datenexport ist fertig",

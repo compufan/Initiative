@@ -112,6 +112,7 @@ async fn list(
     // Migration 0074 entstand und dem der Eintrag fehlen sollte.
     inhalt::eigene_sammlung(&state.pool, user.id()).await?;
     crate::services::bearbeitung::sammlung(&state.pool, user.id()).await?;
+    super::tresor_sammlung::sammlung(&state.pool, user.id()).await?;
     let ids = visible_collection_ids(&state.pool, user.id()).await?;
     if ids.is_empty() {
         return Ok(Json(ListResult::new(Vec::new())));
@@ -1139,6 +1140,8 @@ async fn remove_item(
 ) -> AppResult<StatusCode> {
     require_item(&state.pool, item_id, user.id(), Level::Edit).await?;
     darf_herausnehmen(&state, item_id, user.id()).await?;
+    // Aus dem Tresor genommen, liegt die Datei nirgends mehr: ganz weg.
+    super::tresor_sammlung::nach_entfernen(&state.pool, item_id).await?;
     sqlx::query(
         "update collection_items set deleted_at = now(), updated_at = now()
           where id = $1 and collection_id = $2",

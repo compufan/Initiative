@@ -185,9 +185,20 @@ pub async fn anhang(pool: &PgPool, attachment_id: Uuid, user_id: Uuid) -> AppRes
             .await?
             .flatten();
 
+    // Tresor (Migration 0116): nur die Besitzerin, und nicht, solange die
+    // Verwaltung ihn gesperrt hat – dieselbe Regel wie `darf_anhang_sehen`.
+    let tresor_zu: bool = sqlx::query_scalar("select tresor_verwehrt($1, $2)")
+        .bind(attachment_id)
+        .bind(user_id)
+        .fetch_one(pool)
+        .await?;
     Ok(Auskunft {
         besitzer,
-        grund: zeile.map(zu_grund).unwrap_or(Grund::Keins),
+        grund: if tresor_zu {
+            Grund::Keins
+        } else {
+            zeile.map(zu_grund).unwrap_or(Grund::Keins)
+        },
     })
 }
 

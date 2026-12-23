@@ -547,6 +547,9 @@ async fn alle_eigenen(
                left join e2e_konten k on k.user_id = s.von_user_id
               where s.user_id = $1
                 and s.collection_id in (select sichtbare_sammlungen($1))
+                -- Der Tresor wird nie durchsucht (Migration 0116).
+                and not exists (select 1 from collections c
+                                 where c.id = s.collection_id and c.art = 'tresor')
               order by s.collection_id, s.epoche
               limit 5000",
         )

@@ -44,9 +44,11 @@ pub const SEITE_MAX: i64 = 500;
 pub const ART_NORMAL: &str = "normal";
 pub const ART_CHAT: &str = "chat";
 pub const ART_EIGENE: &str = "eigene";
+/// Der Tresor (Migration 0116): fest, immer verschlüsselt, nur für die Besitzerin.
+pub const ART_TRESOR: &str = "tresor";
 
 /// Satz für alles, was an einer Chat-Sammlung oder „Meine Uploads“ nicht geht.
-pub const FEST: &str = "Die Sammlung eines Chats, „Meine Uploads“ und „Bearbeitete Dateien“ \
+pub const FEST: &str = "Die Sammlung eines Chats, „Meine Uploads“, „Bearbeitete Dateien“ und der Tresor \
 entstehen von selbst und bestehen, solange es den Chat bzw. das Konto gibt – umbenennen, verschieben, löschen oder teilen \
 geht hier nicht. Leg dafür eine eigene Sammlung an.";
 
@@ -59,9 +61,9 @@ pub const EIGENE_NUR_EIGENES: &str = "In „Meine Uploads“ liegen nur Dateien,
 hochgeladen hast.";
 
 /// Ist das eine der von selbst entstehenden Sammlungen (Chat, „Meine
-/// Uploads“, „Bearbeitete Dateien“ – Migration 0113)?
+/// Uploads“, „Bearbeitete Dateien“ – Migration 0113, Tresor – 0116)?
 pub fn ist_fest(art: &str) -> bool {
-    art == ART_CHAT || art == ART_EIGENE || art == ART_BEARBEITET
+    art == ART_CHAT || art == ART_EIGENE || art == ART_BEARBEITET || art == ART_TRESOR
 }
 
 /// Wirft bei Umbenennen, Löschen, Teilen u. ä. einer festen Sammlung.
@@ -164,10 +166,10 @@ pub(crate) fn chat_kandidat(a: &str, p: &str) -> String {
 /// „Meine Uploads“: Fassung `{a}` (mit ihrer Nachricht `{m}`, links
 /// verbunden) liegt noch irgendwo – in einer Nachricht, einer Sammlung, an
 /// einem Termin – oder ist eine bearbeitete Fassung (die liegt immer in
-/// „Bearbeitete Dateien“, Migration 0113).
+/// „Bearbeitete Dateien“, Migration 0113). Nie, was im Tresor liegt (0116).
 pub(crate) fn eigene_platziert(a: &str, m: &str) -> String {
     format!(
-        "{a}.status = 'ready' and {a}.kind <> 'sticker'
+        "{a}.status = 'ready' and {a}.kind <> 'sticker' and not {a}.im_tresor
          and ({m}.id is not null
               or exists (select 1 from collection_items i
                            join collections c on c.id = i.collection_id

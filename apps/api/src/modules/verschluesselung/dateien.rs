@@ -236,7 +236,13 @@ async fn paeckchen_ablegen(
     if schluessel.len() > 2000 || sammlungen.len() > 200 {
         return Err(AppError::bad_request("Zu viele Schlüssel auf einmal"));
     }
-    if !schluessel.iter().any(|s| s.user_id == ich) {
+    // Tresordateien (Migration 0116) haben nur den Tresorschlüssel – ein
+    // Kontopäckchen ginge am Schloss vorbei.
+    let im_tresor: bool = sqlx::query_scalar("select datei_im_tresor($1)")
+        .bind(wurzel)
+        .fetch_one(&mut **tx)
+        .await?;
+    if !im_tresor && !schluessel.iter().any(|s| s.user_id == ich) {
         return Err(AppError::bad_request("Dein eigener Dateischlüssel fehlt"));
     }
     let soll: BTreeSet<Uuid> = verschluesselte_sammlungen(state, wurzel, ich)

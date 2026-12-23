@@ -1088,13 +1088,13 @@ async fn full_api_scenario() {
         .await;
     assert_eq!(status, StatusCode::OK);
     // Ausser ihrem eigenen „Meine Uploads“ (Migration 0074) und „Bearbeitete
-    // Dateien“ (0113) nichts.
+    // Dateien“ (0113) und ihrem Tresor (0116) nichts.
     assert!(
         carols_liste["items"]
             .as_array()
             .unwrap()
             .iter()
-            .all(|c| (c["art"] == "eigene" || c["art"] == "bearbeitet")
+            .all(|c| (c["art"] == "eigene" || c["art"] == "bearbeitet" || c["art"] == "tresor")
                 && c["createdBy"] == carol_id.as_str()),
         "{carols_liste}"
     );
