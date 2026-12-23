@@ -112,6 +112,13 @@ async fn auf_verbindung(
 ) -> Result<Bericht, String> {
     let mut bericht = Bericht::default();
 
+    // Nachträglich berichtigte Migrationen: ihre Prüfsumme immer angleichen.
+    if let Err(fehler) = berichtigte_angleichen(conn, migrator).await {
+        return Err(format!(
+            "Die Prüfsummen liessen sich nicht angleichen: {fehler}"
+        ));
+    }
+
     if reparieren {
         match pruefsummen_angleichen(conn, migrator).await {
             Ok(zeilen) => bericht.angeglichen = zeilen,
@@ -222,6 +229,43 @@ async fn pruefsummen_angleichen(
 
 /// Die ersten Bytes einer Prüfsumme als Hex – zum Wiedererkennen im Protokoll.
 /// Die vollen 48 Bytes bringen dort niemandem etwas.
+/// Migrationen, deren Datei nach dem Ausliefern berichtigt wurde – ohne neue
+/// Wirkung für Datenbanken, auf denen sie schon gelaufen ist.
+///
+/// 113 und 116 suchten die Regel `collections_art_check` nur nach Namen. Mit
+/// Instanzen (eigenes Schema je Instanz) traf das die Regel einer ANDEREN
+/// Instanz, das `drop` scheiterte, und die Instanz liess sich nicht mehr
+/// starten. Berichtigt prüfen sie `conrelid`. Wo die alte Fassung durchlief,
+/// hat sie dasselbe bewirkt; deshalb darf die Prüfsumme hier ohne Schalter
+/// nachgezogen werden – nur für genau diese Nummern.
+const BERICHTIGT: &[i64] = &[113, 116];
+
+async fn berichtigte_angleichen(
+    conn: &mut PgConnection,
+    migrator: &Migrator,
+) -> Result<(), sqlx::Error> {
+    let tabelle: Option<String> =
+        sqlx::query_scalar("select to_regclass('_sqlx_migrations')::text")
+            .fetch_one(&mut *conn)
+            .await?;
+    if tabelle.is_none() {
+        return Ok(());
+    }
+    for version in BERICHTIGT {
+        if let Some(datei) = migrator.iter().find(|m| m.version == *version) {
+            sqlx::query(
+                "update _sqlx_migrations set checksum = $1
+                  where version = $2 and success and checksum <> $1",
+            )
+            .bind(datei.checksum.as_ref())
+            .bind(version)
+            .execute(&mut *conn)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
 fn kurz(checksum: &[u8]) -> String {
     checksum
         .iter()

@@ -173,12 +173,17 @@ create trigger datei_bearbeitung_angelegt
 
 do $$
 begin
+  -- Nur die Regel DIESER Tabelle (`conrelid`): Jede Instanz hat ihr eigenes
+  -- Schema, der Name allein trifft sonst die Regel einer anderen Instanz.
   if exists (select 1 from pg_constraint
               where conname = 'collections_art_check'
+                and conrelid = 'collections'::regclass
                 and pg_get_constraintdef(oid) not like '%bearbeitet%') then
     alter table collections drop constraint collections_art_check;
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'collections_art_check') then
+  if not exists (select 1 from pg_constraint
+                  where conname = 'collections_art_check'
+                    and conrelid = 'collections'::regclass) then
     alter table collections
       add constraint collections_art_check
       check (art in ('normal', 'chat', 'eigene', 'bearbeitet'));
