@@ -734,7 +734,7 @@ async fn rundmail_rechte_abmeldung_bremse_und_link() {
         .await;
     assert_eq!(status, StatusCode::OK, "{vorschau}");
     assert_eq!(vorschau["empfaenger"], json!(2));
-    assert_eq!(vorschau["betreff"], json!("Jahreshauptversammlung"));
+    assert_eq!(vorschau["betreff"], json!("📣 Jahreshauptversammlung"));
     assert!(vorschau["html"]
         .as_str()
         .unwrap()
@@ -785,7 +785,7 @@ async fn rundmail_rechte_abmeldung_bremse_und_link() {
     let mails_b = initiative_api::mail::senke_abholen(&adresse_b);
     assert_eq!(mails_b.len(), 1);
     assert_eq!(mails_b[0].vorlage, "rundmail");
-    assert_eq!(mails_b[0].betreff, "Jahreshauptversammlung");
+    assert_eq!(mails_b[0].betreff, "📣 Jahreshauptversammlung");
     assert!(
         initiative_api::mail::senke_abholen(&adresse_a).is_empty(),
         "nicht an den Absender"

@@ -418,7 +418,7 @@ fn vorlage(name: &str) -> Option<Vorlage> {
         // Rundmail der Gruppe (`modules::messages::rundmail`): Betreff und Text
         // vom Admin, maskiert wie jeder Wert; unten der Link zum Abbestellen.
         "rundmail" => v(
-            "{{betreff}}",
+            "📣 {{betreff}}",
             &["Hallo {{name}},", "{{text}}", "– {{absender}} für „{{gruppe}}“"],
             Some("In der App öffnen"),
             "Du bekommst diese Rundmail als Mitglied von „{{gruppe}}“. Keine Rundmails mehr aus dieser Gruppe: {{abmelden}}",
