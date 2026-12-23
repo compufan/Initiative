@@ -30,6 +30,7 @@ pub mod games;
 pub mod gifs;
 pub mod gruppenanrufe;
 pub mod kasse;
+pub mod loeschen;
 pub mod media;
 pub mod meetings;
 pub mod messages;
@@ -75,6 +76,7 @@ pub fn router() -> Router<AppState> {
         .merge(fehlermeldungen::router())
         .merge(sitzungen::router())
         .merge(messages::router())
+        .merge(loeschen::router())
         .merge(whatsapp_import::router())
         .merge(orte::router())
         .merge(uebersetzen::router())

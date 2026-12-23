@@ -1234,10 +1234,24 @@ async fn remove(
             .is_some_and(|art| art == "group");
 
     let darf_moderieren = ist_gruppe && membership.role != "member";
-    if row.sender_id != Some(user.id()) && !darf_moderieren {
-        return Err(AppError::forbidden(
-            "Für alle löschen kann man nur eigene Nachrichten",
-        ));
+    // Fremde nur echt darunter: Ein Admin löscht keine Nachricht eines Admins
+    // oder des Besitzers (dieselbe Ordnung wie beim Entfernen von Mitgliedern).
+    let fremd = row.sender_id != Some(user.id());
+    if fremd
+        && !(darf_moderieren
+            && crate::services::loeschen::darf_fremd_loeschen(
+                &state.pool,
+                row.conversation_id,
+                row.sender_id,
+                &membership.role,
+            )
+            .await?)
+    {
+        return Err(AppError::forbidden(if darf_moderieren {
+            "Nachrichten von gleich- oder höherrangigen Admins kann man nicht für alle löschen"
+        } else {
+            "Für alle löschen kann man nur eigene Nachrichten"
+        }));
     }
     // Eigene Nachrichten nur innerhalb der Frist – Admins einer Gruppe ohne
     // (Moderation, wie bisher).
@@ -1261,21 +1275,26 @@ async fn remove(
     // Nur eine noch nicht gelöschte Nachricht: Ein Neuversuch (Antwort ging
     // verloren) ist dann folgenlos – kein neuer Zeitstempel, kein zweites
     // Ereignis.
+    // Fremd gelöscht: Der Platzhalter nennt, wer es war (`services::loeschen`).
+    let angabe = if fremd {
+        crate::services::loeschen::geloescht_metadaten(user.id(), &membership.role)
+    } else {
+        json!({})
+    };
     let geloescht = sqlx::query(
-        "update messages set deleted_at = now(), body = null, metadata = '{}'::jsonb
+        "update messages set deleted_at = now(), body = null, metadata = $2
           where id = $1 and deleted_at is null",
     )
     .bind(id)
+    .bind(&angabe)
     .execute(&mut *tx)
     .await?
     .rows_affected();
     if geloescht == 0 {
         return Ok(StatusCode::NO_CONTENT);
     }
-    sqlx::query("delete from attachments where message_id = $1")
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    // Nur der Chat-Weg: Was anderswo noch liegt, wird gelöst statt gelöscht.
+    crate::services::loeschen::anhaenge_der_nachrichten_entfernen(&mut tx, &[id]).await?;
     // War es die Karte eines Termins, steht sie dort nicht mehr: Die Zeile in
     // `event_placements` mitzunehmen hält Editor, „Erneut zustellen“ und die
     // Erinnerungen ehrlich – sonst gälte die Karte weiter als vorhanden und
@@ -1297,10 +1316,12 @@ async fn remove(
         > 0;
     tx.commit().await?;
 
-    state
-        .hub
-        .publish(members, Event::message_deleted(row.conversation_id, id))
-        .await;
+    let ereignis = if fremd {
+        Event::message_deleted_durch(row.conversation_id, id, user.id(), &membership.role)
+    } else {
+        Event::message_deleted(row.conversation_id, id)
+    };
+    state.hub.publish(members, ereignis).await;
     if war_angeheftet {
         anheften::angeheftet_melden(&state, row.conversation_id).await;
     }

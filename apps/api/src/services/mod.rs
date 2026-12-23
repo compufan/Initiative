@@ -22,6 +22,7 @@ pub mod gruppenanrufe;
 pub mod kasse;
 pub mod konsistenz;
 pub mod lesen;
+pub mod loeschen;
 pub mod mail_dienste;
 pub mod messages;
 pub mod miniatur;

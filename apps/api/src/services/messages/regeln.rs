@@ -33,6 +33,38 @@ pub fn fuer_alle_loeschen_erlaubt(
     moderiert || jetzt - geschrieben <= Duration::hours(LOESCHEN_FENSTER_STD)
 }
 
+/// Owner über Admin über Mitglied – dieselbe Ordnung wie beim Entfernen von
+/// Mitgliedern (`modules::conversations::rang`). Unbekanntes zählt wie ein
+/// Mitglied: Ein Datenfehler darf keine Rechte geben.
+pub fn rang(rolle: &str) -> u8 {
+    match rolle {
+        "owner" => 3,
+        "admin" => 2,
+        _ => 1,
+    }
+}
+
+/// Wessen Nachricht jemand mit `meine_rolle` in einer Gruppe für alle löschen
+/// darf, als Aufsicht und damit ohne Frist.
+///
+/// * `absender`: `None`, wenn die Nachricht keinen Absender (mehr) hat – ein
+///   gelöschtes Konto, ein Bot, ein noch nicht zugeordneter WhatsApp-Name.
+///   Darüber hat in der Gruppe nur noch die Verwaltung etwas zu sagen; die
+///   Rangfrage stellt sich nicht.
+/// * `Some(None)`: Die Person ist nicht mehr Mitglied – sie hat keinen Rang
+///   mehr und zählt wie ein Mitglied.
+/// * `Some(Some(rolle))`: Nur echt darunter. Ein Admin löscht keine Nachricht
+///   eines anderen Admins und keine des Besitzers; der Besitzer alles.
+pub fn fremd_loeschen_erlaubt(meine_rolle: &str, absender: Option<Option<&str>>) -> bool {
+    if rang(meine_rolle) < rang("admin") {
+        return false;
+    }
+    match absender {
+        None => true,
+        Some(rolle) => rang(rolle.unwrap_or("member")) < rang(meine_rolle),
+    }
+}
+
 /// Ist das eine der festen Stufen selbstlöschender Nachrichten?
 pub fn selbstloeschen_stufe_gueltig(sekunden: i32) -> bool {
     SELBSTLOESCHEN_STUFEN.contains(&sekunden)
@@ -275,6 +307,25 @@ mod tests {
         assert!(fuer_alle_loeschen_erlaubt(um(0), um(48 * 60), false));
         assert!(!fuer_alle_loeschen_erlaubt(um(0), um(48 * 60 + 1), false));
         assert!(fuer_alle_loeschen_erlaubt(um(0), um(480 * 60), true));
+    }
+
+    #[test]
+    fn fremd_loeschen_nur_echt_darunter() {
+        // Besitzer: alles.
+        assert!(fremd_loeschen_erlaubt("owner", Some(Some("admin"))));
+        assert!(fremd_loeschen_erlaubt("owner", Some(Some("member"))));
+        // Admin: Mitglieder ja, Gleich- und Höherrangige nicht.
+        assert!(fremd_loeschen_erlaubt("admin", Some(Some("member"))));
+        assert!(!fremd_loeschen_erlaubt("admin", Some(Some("admin"))));
+        assert!(!fremd_loeschen_erlaubt("admin", Some(Some("owner"))));
+        // Mitglied: nie fremd.
+        assert!(!fremd_loeschen_erlaubt("member", Some(Some("member"))));
+        assert!(!fremd_loeschen_erlaubt("member", None));
+        // Ausgetreten zählt wie ein Mitglied, ohne Absender für die Verwaltung.
+        assert!(fremd_loeschen_erlaubt("admin", Some(None)));
+        assert!(fremd_loeschen_erlaubt("admin", None));
+        // Unbekannte Rolle gibt keine Rechte.
+        assert!(!fremd_loeschen_erlaubt("chef", None));
     }
 
     #[test]

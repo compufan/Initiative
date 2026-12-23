@@ -44,8 +44,9 @@ pub const ART_CHAT: &str = "chat";
 pub const ART_EIGENE: &str = "eigene";
 
 /// Satz für alles, was an einer Chat-Sammlung oder „Meine Uploads“ nicht geht.
-pub const FEST: &str = "Die Sammlung eines Chats und „Meine Uploads“ entstehen von selbst – \
-umbenennen, verschieben, löschen oder teilen geht hier nicht. Leg dafür eine eigene Sammlung an.";
+pub const FEST: &str = "Die Sammlung eines Chats und „Meine Uploads“ entstehen von selbst und \
+bestehen, solange es den Chat bzw. das Konto gibt – umbenennen, verschieben, löschen oder teilen \
+geht hier nicht. Leg dafür eine eigene Sammlung an.";
 
 /// Satz, wenn jemand etwas direkt in eine Chat-Sammlung legen will.
 pub const CHAT_NUR_UEBER_CHAT: &str = "In die Sammlung eines Chats kommt eine Datei, indem du sie \

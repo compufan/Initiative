@@ -1306,6 +1306,9 @@ async fn revoke(
     Path((id, grant_id)): Path<(Uuid, Uuid)>,
 ) -> AppResult<StatusCode> {
     require_collection(&state.pool, id, user.id(), Level::Own).await?;
+    // Feste Sammlungen haben keine Rechte, die man zurücknehmen könnte – und
+    // sollen auch über diesen Weg nicht verändert werden.
+    nicht_fest(&load_collection(&state, id).await?.art)?;
     sqlx::query(
         "delete from collection_grants g
           using collection_items i

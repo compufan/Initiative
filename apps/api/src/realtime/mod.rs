@@ -56,6 +56,27 @@ impl Event {
         )
     }
 
+    /// Eine fremde Nachricht wurde für alle gelöscht: Sie bleibt als Platzhalter
+    /// stehen, der sagt, wer sie entfernt hat (`services::loeschen`). Ältere
+    /// Fassungen der App lesen nur die ersten beiden Felder und nehmen sie wie
+    /// bisher aus der Liste.
+    pub fn message_deleted_durch(
+        conversation_id: uuid::Uuid,
+        message_id: uuid::Uuid,
+        von: uuid::Uuid,
+        rolle: &str,
+    ) -> Self {
+        Self::new(
+            "message.deleted",
+            json!({
+                "conversationId": conversation_id,
+                "messageId": message_id,
+                "geloeschtVon": von,
+                "geloeschtRolle": rolle,
+            }),
+        )
+    }
+
     pub fn message_reactions(
         conversation_id: uuid::Uuid,
         message_id: uuid::Uuid,

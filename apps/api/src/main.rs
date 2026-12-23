@@ -180,6 +180,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     initiative_api::services::aufgaben::starten(state.clone());
     // Ausleihe: Erinnerung vor der Rückgabe und „überfällig“ (`services::ausleihe`).
     initiative_api::services::ausleihe::starten(state.clone());
+    // Chats ohne Mitglieder nach der Schonfrist löschen (`services::loeschen`).
+    initiative_api::services::loeschen::starten(state.clone());
     // Kasse: Beitragserinnerungen und Wochenbericht (`services::kasse`).
     initiative_api::services::kasse::starten(state.clone());
     // Dienstpläne: einplanen, Erinnerung vor dem Dienst, Karte zu Beginn.

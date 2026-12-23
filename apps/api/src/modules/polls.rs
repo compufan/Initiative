@@ -30,7 +30,7 @@ use crate::validate::Validator;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/polls", post(create))
-        .route("/polls/{id}", get(by_id))
+        .route("/polls/{id}", get(by_id).delete(remove))
         .route("/polls/{id}/vote", post(vote))
         .route("/polls/{id}/options", post(add_option))
         .route("/polls/{id}/close", post(close))
@@ -402,6 +402,59 @@ async fn add_option(
     let dto = load_poll_dto(&state, id, user.id()).await?;
     broadcast_poll(&state, &dto).await?;
     Ok((StatusCode::CREATED, Json(dto)))
+}
+
+/// Eine Umfrage samt Stimmen löschen – ihr Ersteller oder die Verwaltung der
+/// Gruppe, in der sie entstand (im Direktchat gibt es keine Verwaltung). Die
+/// Karten bleiben stehen und sagen „Umfrage gelöscht“
+/// (`metadata.umfrageGeloescht`), in jedem Chat, in dem sie stand.
+async fn remove(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    let poll = require_poll(&state, id).await?;
+    if poll.created_by != Some(user.id()) {
+        let chat =
+            crate::services::conversations::require_conversation(&state.pool, poll.conversation_id)
+                .await?;
+        let rolle = get_membership(&state.pool, poll.conversation_id, user.id())
+            .await?
+            .map(|m| m.role);
+        if chat.r#type != "group" || rolle.as_deref().is_none_or(|r| r == "member") {
+            return Err(AppError::forbidden(
+                "Löschen kann die Umfrage nur, wer sie erstellt hat, oder ein Admin der Gruppe",
+            ));
+        }
+    }
+    let mut tx = state.pool.begin().await?;
+    let karten: Vec<Uuid> = sqlx::query_scalar(
+        "select message_id from polls where id = $1 and message_id is not null
+         union
+         select message_id from poll_placements where poll_id = $1 and message_id is not null",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
+    sqlx::query(
+        "update messages set metadata = metadata
+              || jsonb_build_object('umfrageGeloescht', true, 'umfrageGeloeschtVon', $2::text)
+          where id = any($1)",
+    )
+    .bind(&karten)
+    .bind(user.id())
+    .execute(&mut *tx)
+    .await?;
+    // Optionen, Stimmen und Auftritte hängen mit `on delete cascade` daran.
+    sqlx::query("delete from polls where id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    for karte in karten {
+        crate::services::messages::republish_message(&state, Some(karte), user.id()).await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn close(

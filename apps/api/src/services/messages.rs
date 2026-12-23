@@ -54,7 +54,8 @@ fn base_dto(row: &MessageRow) -> MessageDto {
         reply_to_id: row.reply_to_id,
         reply_to: None,
         metadata: if deleted {
-            json!({})
+            // Nur, wer eine fremde Nachricht gelöscht hat (`services::loeschen`).
+            super::loeschen::geloescht_angabe(&row.metadata)
         } else {
             row.metadata.clone()
         },
