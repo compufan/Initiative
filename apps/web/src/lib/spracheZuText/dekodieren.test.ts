@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   Abgebrochen,
+  abschnitteLesen,
   EOT,
+  fensterDekodieren,
+  istErfunden,
   istStille,
+  packRate,
+  tokenWaehlen,
+  V2,
+  V3,
+  wiederholteAbschnitte,
+  ZEIT_SCHRITT,
+  zufallAus,
   KEINE_SPRACHE,
   naechstesToken,
   OHNE_ZEITMARKEN,
@@ -125,5 +135,143 @@ describe('stueckDekodieren', () => {
 describe('textFuegen', () => {
   it('glättet Leerraum', () => {
     expect(textFuegen([' Hallo  du', '', ' wie geht’s? '])).toBe('Hallo du wie geht’s?');
+  });
+});
+
+describe('Sondertokens je Modell', () => {
+  it('Tiny bis Small (99 Sprachen) wie generation_config.json', () => {
+    expect(V2.transkribieren).toBe(50359);
+    expect(V2.keineSprache).toBe(50362);
+    expect(V2.ohneZeitmarken).toBe(50363);
+    expect(V2.vortext).toBe(50361);
+    expect(V2.ersteZeit).toBe(50364);
+    expect(V2.vokabel).toBe(51865);
+  });
+  it('Large v3 / Turbo (100 Sprachen): alles um eins verschoben', () => {
+    expect(V3.transkribieren).toBe(50360);
+    expect(V3.keineSprache).toBe(50363);
+    expect(V3.ohneZeitmarken).toBe(50364);
+    expect(V3.vortext).toBe(50362);
+    expect(V3.ersteZeit).toBe(50365);
+    expect(V3.vokabel).toBe(51866);
+    expect(sprachToken('yue', V3)).toBe(50358);
+    expect(sprachToken('yue', V2)).toBeNull();
+    expect(sprachToken('de', V3)).toBe(50261);
+  });
+});
+
+describe('Zeitmarken-Regeln (ApplyTimestampRules)', () => {
+  const T = V2;
+  const z = (s: number) => T.ersteZeit + Math.round(s / ZEIT_SCHRITT);
+  const zeile = (werte: Record<number, number>) => {
+    const r = new Float32Array(T.vokabel).fill(-10);
+    for (const [id, w] of Object.entries(werte)) r[Number(id)] = w;
+    return r;
+  };
+  const wahl = { zeitmarken: true };
+  it('zuerst eine Zeitmarke, und zwar in der ersten Sekunde', () => {
+    expect(tokenWaehlen(zeile({ 500: 9, [z(0)]: 1 }), [], T, wahl).id).toBe(z(0));
+    expect(tokenWaehlen(zeile({ [z(5)]: 9, [z(0.4)]: 2 }), [], T, wahl).id).toBe(z(0.4));
+  });
+  it('nach der Anfangsmarke Text, nach Text und Marke wieder eine Marke oder das Ende', () => {
+    expect(tokenWaehlen(zeile({ [z(1)]: 9, 500: 1 }), [z(0)], T, wahl).id).toBe(500);
+    expect(tokenWaehlen(zeile({ 600: 9, [z(2)]: 1 }), [z(0), 500, z(1.5)], T, wahl).id).toBe(z(2));
+    expect(tokenWaehlen(zeile({ 600: 9, [EOT]: 1 }), [z(0), 500, z(1.5)], T, wahl).id).toBe(EOT);
+  });
+  it('nach einem Paar Text; Zeitmarken werden nie kleiner', () => {
+    const bisher = [z(0), 500, z(1.5), z(1.5)];
+    expect(tokenWaehlen(zeile({ [z(3)]: 9, 700: 1 }), bisher, T, wahl).id).toBe(700);
+    const weiter = [...bisher, 700];
+    expect(tokenWaehlen(zeile({ [z(1)]: 9, [z(2)]: 5 }), weiter, T, wahl).id).toBe(z(2));
+  });
+  it('sind Zeitmarken zusammen wahrscheinlicher als jedes Wort, kommt eine Zeitmarke', () => {
+    // Text 600 ist das beste einzelne Token, aber viele Zeitmarken zusammen liegen vorn.
+    const werte: Record<number, number> = { 600: 3 };
+    for (let s = 2; s < 4; s += ZEIT_SCHRITT) werte[z(s)] = 0;
+    expect(tokenWaehlen(zeile(werte), [z(0), 500], T, wahl).id).toBeGreaterThanOrEqual(T.ersteZeit);
+  });
+  it('Temperatur: mit festem Zufall reproduzierbar, nie ein gesperrtes Token', () => {
+    const r = zeile({ 600: 2, 601: 2, [SOT]: 50 });
+    const a = tokenWaehlen(r, [z(0)], T, { ...wahl, temperatur: 1, zufall: zufallAus(1) }).id;
+    const b = tokenWaehlen(r, [z(0)], T, { ...wahl, temperatur: 1, zufall: zufallAus(1) }).id;
+    expect(a).toBe(b);
+    expect(a).not.toBe(SOT);
+  });
+});
+
+describe('abschnitteLesen (Fortsetzen langer Nachrichten)', () => {
+  const T = V2;
+  const z = (s: number) => T.ersteZeit + Math.round(s / ZEIT_SCHRITT);
+  it('vollständiges Ende: alles fertig, ganz weiter', () => {
+    const ids = [z(0), 500, 501, z(4), z(4), 600, z(9)];
+    const { abschnitte, vorschub } = abschnitteLesen(ids, T, 1500);
+    expect(abschnitte.map((a) => [a.start, a.ende])).toEqual([
+      [0, 4],
+      [4, 9],
+    ]);
+    expect(vorschub).toBe(1500);
+  });
+  it('angeschnittener letzter Abschnitt: fällt weg, weiter an dessen Anfang', () => {
+    // Das Fenster endete mitten im zweiten Satz (kein Schluss-Zeitstempel).
+    const ids = [z(0), 500, 501, z(27.5), z(27.5), 600, 601];
+    const { abschnitte, vorschub } = abschnitteLesen(ids, T, 1500);
+    expect(abschnitte).toHaveLength(1);
+    expect(abschnitte[0].ids).toEqual([z(0), 500, 501, z(27.5)]);
+    expect(vorschub * ZEIT_SCHRITT).toBeCloseTo(27.5);
+  });
+  it('ohne Paar: ein Abschnitt, ganz weiter', () => {
+    const { abschnitte, vorschub } = abschnitteLesen([z(0), 500, 501], T, 700);
+    expect(abschnitte).toHaveLength(1);
+    expect(vorschub).toBe(700);
+  });
+  it('nur Zeitmarken: nichts', () => {
+    expect(abschnitteLesen([z(0)], T, 700).abschnitte).toEqual([]);
+  });
+});
+
+describe('fensterDekodieren', () => {
+  it('Vortext vor dem Anfang; „niemand spricht“ an der Stelle von SOT', async () => {
+    const eingaben: number[][] = [];
+    const d: Dekoder = {
+      neu() {},
+      async schritt(neu) {
+        eingaben.push([...neu]);
+        const zeilen = neu.map(() => logits({}));
+        // Stille-Wahrscheinlichkeit nur an der SOT-Stelle hoch
+        zeilen[3] = logits({ [KEINE_SPRACHE]: 30 });
+        zeilen[zeilen.length - 1] = logits({ [EOT]: 20 });
+        return zeilen;
+      },
+    };
+    const e = await fensterDekodieren(d, 'de', { vortext: [11, 12] });
+    expect(eingaben[0]).toEqual([V2.vortext, 11, 12, SOT, sprachToken('de'), TRANSKRIBIEREN]);
+    expect(e.stille).toBeGreaterThan(0.9);
+  });
+  it('erkennt die Schleife und kappt sie', async () => {
+    const e = await fensterDekodieren(folge(Array(40).fill(777)), 'de', { zeitmarken: false });
+    expect(e.schleife).toBe(true);
+    expect(e.ids.length).toBeLessThan(10);
+  });
+});
+
+describe('Erfundenes und Wiederholtes', () => {
+  it('kennt die Untertitel-Floskeln', () => {
+    expect(istErfunden(' Untertitel im Auftrag des ZDF, 2017')).toBe(true);
+    expect(istErfunden('Vielen Dank fürs Zuschauen!')).toBe(true);
+    expect(istErfunden(' Thanks for watching.')).toBe(true);
+    expect(istErfunden(' Wir sehen uns um acht am Bahnhof.')).toBe(false);
+    expect(istErfunden('...')).toBe(true);
+  });
+  it('dreimal derselbe Abschnitt → einmal; zweimal darf sein', () => {
+    expect(wiederholteAbschnitte(['A.', ' a', 'A!', 'B'])).toEqual(['A.', 'B']);
+    expect(wiederholteAbschnitte(['Ja.', 'Ja.', 'Gut.'])).toEqual(['Ja.', 'Ja.', 'Gut.']);
+  });
+  it('packRate: Wiederholung lässt sich auffällig gut packen', async () => {
+    expect(await packRate('Danke. '.repeat(40))).toBeGreaterThan(2.4);
+    expect(
+      await packRate(
+        'Hallo Anna, ich komme heute etwas später, weil der Zug in Köln stehen geblieben ist.',
+      ),
+    ).toBeLessThan(2.4);
   });
 });

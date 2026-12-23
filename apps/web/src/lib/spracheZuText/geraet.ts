@@ -55,7 +55,7 @@ export function sttFaehigkeit(): SttFaehigkeit {
     return {
       bereit: true,
       warnung:
-        'Dieses Gerät hat wenig Arbeitsspeicher. Nimm „Whisper Tiny“ – größere Modelle können hier abbrechen.',
+        'Dieses Gerät hat wenig Arbeitsspeicher. Nimm „Whisper Tiny“ oder „Whisper Base“ – größere Modelle können hier abbrechen.',
     };
   }
   return { bereit: true };
@@ -63,6 +63,88 @@ export function sttFaehigkeit(): SttFaehigkeit {
 
 export function sttAbschalten(grund: string | null): void {
   abgeschaltet = grund;
+}
+
+/* ---------- Grafikeinheit (WebGPU) ---------- */
+
+/**
+ * Merkposten „die Grafikeinheit hat bei der Umwandlung versagt“ – mit Datum,
+ * damit ein Treiber-Update oder ein schlechter Tag nicht für immer gilt
+ * (dasselbe Vorgehen wie bei den Stickern, `ort-laufzeit.ts`).
+ */
+const GPU_AUS = 'initiative.stt.webgpu-aus';
+const GPU_VERGESSEN_NACH = 7 * 24 * 60 * 60 * 1000;
+
+interface GpuZugang {
+  requestAdapter(): Promise<unknown>;
+}
+
+let grafik: Promise<boolean> | null = null;
+let grafikJetzt: boolean | null = null;
+
+function gpuGesperrt(): boolean {
+  try {
+    const zeit = Number(globalThis.localStorage?.getItem(GPU_AUS) ?? 0);
+    if (!zeit) return false;
+    if (Date.now() - zeit > GPU_VERGESSEN_NACH) {
+      globalThis.localStorage?.removeItem(GPU_AUS);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Ob die Umwandlung hier auf der Grafikeinheit rechnen kann. Einmal je Sitzung gefragt. */
+export function grafikPruefen(): Promise<boolean> {
+  if (grafik) return grafik;
+  grafik = (async () => {
+    const gpu = (globalThis.navigator as (Navigator & { gpu?: GpuZugang }) | undefined)?.gpu;
+    if (!gpu || gpuGesperrt()) return false;
+    try {
+      return !!(await gpu.requestAdapter());
+    } catch {
+      return false;
+    }
+  })().then((ja) => (grafikJetzt = ja));
+  return grafik;
+}
+
+/** Das Ergebnis von {@link grafikPruefen}, ohne zu warten (`null`: noch nicht gefragt). */
+export function grafikBekannt(): boolean | null {
+  return grafikJetzt;
+}
+
+function grafikAufgeben(): void {
+  try {
+    globalThis.localStorage?.setItem(GPU_AUS, String(Date.now()));
+  } catch {
+    /* dann eben nur für diese Sitzung */
+  }
+  grafik = Promise.resolve(false);
+  grafikJetzt = false;
+}
+
+/** Ein Handy oder Tablet? Dann lieber kein 760-MB-Modell vorschlagen. */
+function mobil(): boolean {
+  const nav = globalThis.navigator as
+    (Navigator & { userAgentData?: { mobile?: boolean } }) | undefined;
+  if (nav?.userAgentData?.mobile !== undefined) return nav.userAgentData.mobile;
+  return /Android|iPhone|iPad|Mobile/i.test(nav?.userAgent ?? '');
+}
+
+/**
+ * Wofür dieses Gerät taugt – passend zu `fuer` im Katalog:
+ * `grafik` (WebGPU, kein Handy, genug Speicher) → Turbo,
+ * `prozessor` → Small, `schwach` (≤ 3 GB Arbeitsspeicher) → Base/Tiny.
+ */
+export function geraeteKlasse(gpu = grafikJetzt): 'grafik' | 'prozessor' | 'schwach' {
+  const speicher = (globalThis.navigator as (Navigator & { deviceMemory?: number }) | undefined)
+    ?.deviceMemory;
+  if (speicher !== undefined && speicher <= 3) return 'schwach';
+  if (gpu && !mobil() && (speicher === undefined || speicher >= 8)) return 'grafik';
+  return 'prozessor';
 }
 
 export interface Stand {
@@ -74,8 +156,15 @@ export interface Stand {
 
 type Rueckmeldung =
   | ({ id: number; art: 'fortschritt' } & Stand)
-  | { id: number; art: 'fertig'; text: string; sprache: string }
-  | { id: number; art: 'fehler'; meldung: string; speicher: boolean; abgebrochen: boolean };
+  | { id: number; art: 'fertig'; text: string; sprache: string; sicher: number }
+  | {
+      id: number;
+      art: 'fehler';
+      meldung: string;
+      speicher: boolean;
+      abgebrochen: boolean;
+      grafik?: boolean;
+    };
 
 let arbeiter: Worker | null = null;
 let leerlauf: ReturnType<typeof setTimeout> | null = null;
@@ -128,6 +217,8 @@ export interface UmwandelnOptionen {
   /** Whisper-Code oder `auto`. */
   sprache: string;
   erlaubt?: string[];
+  /** Siehe `LaufOptionen.wechselnAb` in `lauf.ts`. */
+  wechselnAb?: number;
   fortschritt?: (stand: Stand) => void;
   signal?: AbortSignal;
 }
@@ -136,11 +227,18 @@ export interface UmwandelnOptionen {
  * Eine Sprachnachricht (Dateiinhalt) zu Text. Wartet, bis frühere
  * Aufträge fertig sind. Ein abgebrochener Auftrag wirft `AbortError`.
  */
+export interface Umgewandelt {
+  text: string;
+  sprache: string;
+  /** Wie sicher die Spracherkennung war (1 bei vorgegebener Sprache). */
+  sicher: number;
+}
+
 export function umwandeln(
   daten: ArrayBuffer,
   paket: WhisperPaket,
   optionen: UmwandelnOptionen,
-): Promise<{ text: string; sprache: string }> {
+): Promise<Umgewandelt> {
   const lauf = kette.then(() => einzeln(daten, paket, optionen));
   kette = lauf.catch(() => undefined);
   return lauf;
@@ -154,11 +252,29 @@ async function einzeln(
   daten: ArrayBuffer,
   paket: WhisperPaket,
   optionen: UmwandelnOptionen,
-): Promise<{ text: string; sprache: string }> {
+): Promise<Umgewandelt> {
   if (optionen.signal?.aborted) throw abbruchFehler();
   optionen.fortschritt?.({ anteil: 0, text: '', sprache: null, phase: 'entpacken' });
   const ton = await tonEntpacken(daten);
   if (optionen.signal?.aborted) throw abbruchFehler();
+  const weg = (await grafikPruefen()) ? 'webgpu' : 'wasm';
+  // Für einen zweiten Versuch auf dem Prozessor: der Ton geht beim
+  // Übergeben an den Worker verloren (transferiert).
+  const reserve = weg === 'webgpu' ? ton.slice() : null;
+  const ergebnis = await auftrag(ton, paket, optionen, weg);
+  if (ergebnis.art === 'fehler' && ergebnis.grafik && reserve) {
+    grafikAufgeben();
+    return auswerten(await auftrag(reserve, paket, optionen, 'wasm'));
+  }
+  return auswerten(ergebnis);
+}
+
+async function auftrag(
+  ton: Float32Array,
+  paket: WhisperPaket,
+  optionen: UmwandelnOptionen,
+  weg: 'webgpu' | 'wasm',
+): Promise<Rueckmeldung> {
   const id = naechsteId++;
   const w = holen();
   const ergebnis = await new Promise<Rueckmeldung>((fertig) => {
@@ -181,16 +297,28 @@ async function einzeln(
         ton,
         sprache: optionen.sprache,
         erlaubt: optionen.erlaubt ?? [],
+        wechselnAb: optionen.wechselnAb,
+        weg,
       },
       [ton.buffer],
     );
   });
   ruhen();
-  if (ergebnis.art === 'fertig') return { text: ergebnis.text, sprache: ergebnis.sprache };
+  return ergebnis;
+}
+
+function auswerten(ergebnis: Rueckmeldung): Umgewandelt {
+  if (ergebnis.art === 'fertig') {
+    return { text: ergebnis.text, sprache: ergebnis.sprache, sicher: ergebnis.sicher };
+  }
   if (ergebnis.art === 'fehler' && ergebnis.abgebrochen) throw abbruchFehler();
   if (ergebnis.art === 'fehler' && ergebnis.speicher) {
-    sttAbschalten('Für die Umwandlung auf dem Gerät reicht der Speicher nicht.');
+    // Der Worker ist danach nicht mehr zu gebrauchen; ein neuer beginnt
+    // frisch. Mit einem kleineren Modell geht es meist.
     beenden();
+    throw new Error(
+      'Für dieses Sprachmodell reicht der Speicher hier nicht. Nimm in den Einstellungen ein kleineres.',
+    );
   }
   throw new Error(
     ergebnis.art === 'fehler' && ergebnis.meldung

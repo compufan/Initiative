@@ -15,14 +15,26 @@
 
 import { create } from 'zustand';
 import { API_BASE, request, validAccessToken } from './api.js';
+import { formatBytes } from '@initiative/shared';
 import {
   ablageAdresse,
+  dateiEntfernen,
   speicher,
+  TEIL_BYTES,
+  teilAdresse,
+  type ModellDatei,
   type SttKatalog,
   type WhisperPaket,
 } from './spracheZuText/ablage.js';
+import { Sha256 } from './spracheZuText/sha256.js';
 import { whisperCode } from './spracheZuText/dekodieren.js';
-import { sttFaehigkeit, umwandeln, type Stand } from './spracheZuText/geraet.js';
+import {
+  geraeteKlasse,
+  grafikPruefen,
+  sttFaehigkeit,
+  umwandeln,
+  type Stand,
+} from './spracheZuText/geraet.js';
 
 export type { WhisperPaket } from './spracheZuText/ablage.js';
 
@@ -45,6 +57,8 @@ export interface Einstellung {
 interface SttState {
   katalog: SttKatalog | null;
   installiert: Set<string>;
+  /** Modelle, deren Herunterladen begonnen, aber nicht fertig ist. */
+  angefangen: Set<string>;
   laden: Record<string, { geladen: number; gesamt: number }>;
   texte: Record<string, Transkript>;
   laeuft: Record<string, Stand>;
@@ -56,6 +70,16 @@ interface SttState {
 
 const EINSTELLUNG_KEY = 'initiative.sprache-zu-text';
 const TEXTE_KEY = 'initiative.transkripte';
+/** Welche Sprache jemand spricht (Absender-ID → Whisper-Code). */
+const ABSENDER_KEY = 'initiative.stt-absender';
+/** So viele Absender bleiben gemerkt. */
+const MAX_ABSENDER = 500;
+/**
+ * Ab dieser Sicherheit gilt die erkannte Sprache statt der Vorgabe – und wird
+ * für den Absender gemerkt. Hoch angesetzt: Bei kurzen Nachrichten rät
+ * Whisper öfter daneben, und ein „Ja.“ ist in vielen Sprachen gleich.
+ */
+const SICHER_GENUG = 0.9;
 /** So viele Texte bleiben gemerkt; die ältesten gehen zuerst. */
 const MAX_TEXTE = 300;
 
@@ -101,6 +125,7 @@ function texteSchreiben(texte: Record<string, Transkript>): void {
 export const useSpracheZuText = create<SttState>(() => ({
   katalog: null,
   installiert: new Set<string>(),
+  angefangen: new Set<string>(),
   laden: {},
   texte: texteLesen(),
   laeuft: {},
@@ -119,12 +144,42 @@ export function einstellungSetzen(teil: Partial<Einstellung>): void {
   useSpracheZuText.setState({ einstellung });
 }
 
+function absenderLesen(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(ABSENDER_KEY) ?? '{}') as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+/** Die gemerkte Sprache eines Absenders, falls es eine gibt. */
+export function absenderSprache(absender: string | null | undefined): string | null {
+  return absender ? (absenderLesen()[absender] ?? null) : null;
+}
+
+export function absenderSpracheMerken(absender: string, sprache: string): void {
+  if (sprache === 'auto') return;
+  const alle = absenderLesen();
+  delete alle[absender]; // ans Ende: zuletzt gebraucht
+  alle[absender] = sprache;
+  const schluessel = Object.keys(alle);
+  for (const alt of schluessel.slice(0, Math.max(0, schluessel.length - MAX_ABSENDER))) {
+    delete alle[alt];
+  }
+  try {
+    localStorage.setItem(ABSENDER_KEY, JSON.stringify(alle));
+  } catch {
+    /* voll – dann eben nicht gemerkt */
+  }
+}
+
 /** Beim Abmelden: Die Texte sind Inhalte des vorigen Kontos. */
 export function transkripteVergessen(): void {
   for (const abbruch of abbrueche.values()) abbruch.abort();
   abbrueche.clear();
   try {
     localStorage.removeItem(TEXTE_KEY);
+    localStorage.removeItem(ABSENDER_KEY);
   } catch {
     /* nichts zu tun */
   }
@@ -155,7 +210,7 @@ export function katalogLaden(): Promise<void> {
       return;
     }
     useSpracheZuText.setState({ katalog });
-    await installiertPruefen();
+    await Promise.all([installiertPruefen(), grafikPruefen()]);
   })();
   return katalogLaeuft;
 }
@@ -164,13 +219,17 @@ export async function installiertPruefen(): Promise<void> {
   const katalog = useSpracheZuText.getState().katalog;
   const ablage = await speicher();
   const fertig = new Set<string>();
+  const angefangen = new Set<string>();
   if (katalog && ablage) {
     const vorhanden = new Set((await ablage.keys()).map((a) => a.url));
     for (const paket of katalog.pakete) {
       if (paket.dateien.every((d) => vorhanden.has(ablageAdresse(d.sha256)))) fertig.add(paket.id);
+      else if (paket.dateien.some((d) => vorhanden.has(teilAdresse(d.sha256, 0)))) {
+        angefangen.add(paket.id);
+      }
     }
   }
-  useSpracheZuText.setState({ installiert: fertig });
+  useSpracheZuText.setState({ installiert: fertig, angefangen });
 }
 
 /** Ob die Funktion hier sichtbar ist: Server liefert Modelle, Gerät kann rechnen. */
@@ -189,28 +248,174 @@ export function aktivesPaket(
   return gewaehlt ?? pakete.find((p) => state.installiert.has(p.id)) ?? null;
 }
 
-/** Was geladen würde, wenn noch keins da ist: die Wahl, sonst das kleinste. */
-export function vorgeschlagenesPaket(
-  state: Pick<SttState, 'katalog' | 'einstellung'>,
+/**
+ * Das Modell, das zu diesem Gerät passt: mit Grafikeinheit Turbo, sonst
+ * Small, auf schwachen Geräten Base (oder das kleinste). Kennt ein älterer
+ * Server `fuer` noch nicht, ist es das kleinste – wie früher.
+ */
+export function empfohlenesPaket(
+  state: Pick<SttState, 'katalog'>,
+  klasse: 'grafik' | 'prozessor' | 'schwach' = geraeteKlasse(),
 ): WhisperPaket | null {
-  const pakete = state.katalog?.pakete ?? [];
-  return (
-    pakete.find((p) => p.id === state.einstellung.paket) ??
-    [...pakete].sort((a, b) => a.groesse - b.groesse)[0] ??
-    null
-  );
+  const pakete = [...(state.katalog?.pakete ?? [])].sort((a, b) => a.groesse - b.groesse);
+  const reihe =
+    klasse === 'grafik'
+      ? ['grafik', 'prozessor', 'schwach']
+      : klasse === 'prozessor'
+        ? ['prozessor', 'schwach']
+        : ['schwach'];
+  for (const fuer of reihe) {
+    const passend = pakete.filter((p) => p.fuer === fuer);
+    // Bei „schwach“ das grösste der schwachen (Base), sonst das einzige.
+    if (passend.length) return passend[passend.length - 1];
+  }
+  return pakete[0] ?? null;
 }
 
-async function sha256Hex(daten: ArrayBuffer): Promise<string | null> {
-  try {
-    const summe = await crypto.subtle.digest('SHA-256', daten);
-    return [...new Uint8Array(summe)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  } catch {
-    return null; // ohne sicheren Kontext prüft nur der Server
-  }
+/** Was geladen würde, wenn noch keins da ist: die Wahl, sonst die Empfehlung. */
+export function vorgeschlagenesPaket(
+  state: Pick<SttState, 'katalog' | 'einstellung'>,
+  klasse?: 'grafik' | 'prozessor' | 'schwach',
+): WhisperPaket | null {
+  const pakete = state.katalog?.pakete ?? [];
+  return pakete.find((p) => p.id === state.einstellung.paket) ?? empfohlenesPaket(state, klasse);
 }
 
 const ladeAbbrueche = new Map<string, AbortController>();
+
+function ladeFehler(meldung = 'Das Sprachmodell ließ sich nicht laden.'): Error {
+  return new Error(meldung);
+}
+
+/**
+ * Eine Datei holen – in Teilen, mit Prüfsumme, und nach einem Abbruch ab der
+ * Stelle, an der es aufgehört hat (`Range`). So geht bei Turbo (über 400 MB
+ * je Datei) ein Funkloch in der S-Bahn nicht auf Kosten von allem bisher
+ * Geladenen.
+ */
+async function dateiHolen(
+  ablage: Cache,
+  datei: ModellDatei,
+  signal: AbortSignal,
+  geladen: (bytes: number) => void,
+): Promise<void> {
+  let hash = new Sha256();
+  let da = 0;
+  let nr = 0;
+  // Was schon da ist, zählt mit – und geht in die Prüfsumme ein.
+  for (;;) {
+    const teil = await ablage.match(teilAdresse(datei.sha256, nr));
+    if (!teil) break;
+    const bytes = new Uint8Array(await teil.arrayBuffer());
+    hash.update(bytes);
+    da += bytes.length;
+    nr++;
+  }
+  const vonVorn = async () => {
+    await dateiEntfernen(ablage, datei.sha256);
+    hash = new Sha256();
+    da = 0;
+    nr = 0;
+  };
+  if (da > datei.groesse) await vonVorn();
+  geladen(da);
+
+  if (da < datei.groesse) {
+    const token = await validAccessToken();
+    const kopf: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {};
+    if (da > 0) kopf.range = `bytes=${da}-`;
+    let antwort: Response;
+    try {
+      antwort = await fetch(`${API_BASE}/api/v1/sprache-zu-text/datei/${datei.sha256}`, {
+        headers: kopf,
+        signal,
+      });
+    } catch (fehler) {
+      if (signal.aborted) throw fehler;
+      throw ladeFehler('Keine Verbindung zum Server. Es geht später an derselben Stelle weiter.');
+    }
+    if (da > 0 && antwort.status === 200) {
+      await vonVorn(); // Server ohne Weiterladen: alles noch einmal
+      geladen(0);
+    } else if (antwort.status === 416) {
+      await vonVorn();
+      throw ladeFehler('Das Sprachmodell war nur halb da. Bitte noch einmal laden.');
+    } else if (!antwort.ok || !antwort.body) {
+      let meldung: string | undefined;
+      try {
+        const rumpf = (await antwort.json()) as { error?: { message?: string } };
+        meldung = rumpf.error?.message;
+      } catch {
+        /* keine Meldung im Rumpf */
+      }
+      throw ladeFehler(meldung);
+    }
+    const leser = antwort.body!.getReader();
+    let offen: Uint8Array[] = [];
+    let offenLaenge = 0;
+    const ablegen = async () => {
+      if (offenLaenge === 0) return;
+      await ablage.put(
+        teilAdresse(datei.sha256, nr),
+        new Response(new Blob(offen as BlobPart[]), {
+          headers: { 'content-length': String(offenLaenge) },
+        }),
+      );
+      nr++;
+      offen = [];
+      offenLaenge = 0;
+    };
+    try {
+      for (;;) {
+        const { done, value } = await leser.read();
+        if (done) break;
+        if (da + value.byteLength > datei.groesse) {
+          await vonVorn();
+          throw ladeFehler('Das Sprachmodell kam beschädigt an. Bitte noch einmal versuchen.');
+        }
+        hash.update(value);
+        offen.push(value);
+        offenLaenge += value.byteLength;
+        da += value.byteLength;
+        geladen(da);
+        if (offenLaenge >= TEIL_BYTES) await ablegen();
+      }
+    } catch (fehler) {
+      // Was ganz angekommen ist, bleibt – beim nächsten Mal geht es dort weiter.
+      // Teile werden nur ganz abgelegt, also passt die Prüfsumme dann wieder.
+      if (signal.aborted || (fehler instanceof Error && fehler.message.includes('beschädigt'))) {
+        throw fehler;
+      }
+      throw ladeFehler('Die Verbindung ist abgerissen. Es geht später an derselben Stelle weiter.');
+    }
+    await ablegen();
+    if (da < datei.groesse) {
+      // Sauber, aber zu früh zu Ende (Proxy, Funkloch): wie ein Abriss.
+      throw ladeFehler('Die Verbindung ist abgerissen. Es geht später an derselben Stelle weiter.');
+    }
+  }
+  if (da !== datei.groesse || hash.hex() !== datei.sha256) {
+    await vonVorn();
+    throw ladeFehler('Das Sprachmodell kam beschädigt an. Bitte noch einmal versuchen.');
+  }
+  // Erst jetzt gilt die Datei als da.
+  await ablage.put(
+    ablageAdresse(datei.sha256),
+    new Response('', {
+      headers: { 'x-teile': String(nr), 'x-groesse': String(datei.groesse) },
+    }),
+  );
+}
+
+/** Freier Platz im Browser – `null`, wenn er es nicht sagt. */
+async function freierPlatz(): Promise<number | null> {
+  try {
+    const e = await navigator.storage?.estimate?.();
+    return e?.quota !== undefined && e.usage !== undefined ? e.quota - e.usage : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Lädt die fehlenden Dateien eines Modells, prüft jede gegen ihre sha256. */
 export async function paketLaden(id: string): Promise<void> {
@@ -229,42 +434,19 @@ export async function paketLaden(id: string): Promise<void> {
       if (!(await ablage.match(ablageAdresse(d.sha256)))) offen.push(d);
     }
     const gesamt = offen.reduce((summe, d) => summe + d.groesse, 0);
-    let geladen = 0;
     stand(0, gesamt);
-    for (const datei of offen) {
-      const token = await validAccessToken();
-      const antwort = await fetch(`${API_BASE}/api/v1/sprache-zu-text/datei/${datei.sha256}`, {
-        headers: token ? { authorization: `Bearer ${token}` } : {},
-        signal: abbruch.signal,
-      });
-      if (!antwort.ok || !antwort.body) {
-        let meldung = 'Das Sprachmodell ließ sich nicht laden.';
-        try {
-          const rumpf = (await antwort.json()) as { error?: { message?: string } };
-          meldung = rumpf.error?.message ?? meldung;
-        } catch {
-          /* keine Meldung im Rumpf */
-        }
-        throw new Error(meldung);
-      }
-      const leser = antwort.body.getReader();
-      const teile: Uint8Array[] = [];
-      for (;;) {
-        const { done, value } = await leser.read();
-        if (done) break;
-        teile.push(value);
-        geladen += value.byteLength;
-        stand(geladen, gesamt);
-      }
-      const daten = await new Blob(teile as BlobPart[]).arrayBuffer();
-      const summe = await sha256Hex(daten);
-      if (daten.byteLength !== datei.groesse || (summe !== null && summe !== datei.sha256)) {
-        throw new Error('Das Sprachmodell kam beschädigt an. Bitte noch einmal versuchen.');
-      }
-      await ablage.put(
-        ablageAdresse(datei.sha256),
-        new Response(daten, { headers: { 'content-length': String(daten.byteLength) } }),
+    const frei = await freierPlatz();
+    if (frei !== null && frei < gesamt * 1.05) {
+      throw new Error(
+        `Auf diesem Gerät ist zu wenig Platz frei: ${formatBytes(gesamt)} nötig, ${formatBytes(Math.max(0, frei))} frei.`,
       );
+    }
+    // Grosse Modelle soll der Browser nicht von sich aus wegräumen.
+    if (gesamt > 100 * 1024 * 1024) void navigator.storage?.persist?.().catch(() => false);
+    let fertig = 0;
+    for (const datei of offen) {
+      await dateiHolen(ablage, datei, abbruch.signal, (n) => stand(fertig + n, gesamt));
+      fertig += datei.groesse;
     }
   } finally {
     ladeAbbrueche.delete(id);
@@ -293,7 +475,7 @@ export async function paketEntfernen(id: string): Promise<void> {
       .flatMap((p) => p.dateien.map((d) => d.sha256)),
   );
   for (const d of paket.dateien) {
-    if (!gebraucht.has(d.sha256)) await ablage.delete(ablageAdresse(d.sha256));
+    if (!gebraucht.has(d.sha256)) await dateiEntfernen(ablage, d.sha256);
   }
   await installiertPruefen();
 }
@@ -329,6 +511,33 @@ export function wahlZeigen(messageId: string, zeigen: boolean): void {
   });
 }
 
+export interface UmwandelnWunsch {
+  /** Für diese Nachricht gewählt („Andere Sprache“) – gilt dann fest. */
+  sprache?: string;
+  /** Wer sie geschickt hat: Dessen Sprache wird gemerkt. */
+  absender?: string | null;
+}
+
+/**
+ * Welche Sprache angesagt wird, und ob Whisper davon abweichen darf.
+ *
+ * - Für diese Nachricht gewählt: fest.
+ * - Sonst die gemerkte Sprache des Absenders, sonst die Vorgabe aus den
+ *   Einstellungen – beides mit Horchen: Ist sich Whisper sehr sicher, dass
+ *   es eine andere Sprache ist, gilt jene ({@link SICHER_GENUG}).
+ * - Vorgabe „Automatisch“ ohne gemerkte Sprache: erkennen.
+ */
+export function sprachePlanen(
+  wunsch: UmwandelnWunsch,
+  vorgabe: string,
+  gemerkt: string | null,
+): { sprache: string; wechselnAb?: number } {
+  const code = (c: string) => (c === 'auto' ? 'auto' : (whisperCode(c) ?? 'de'));
+  if (wunsch.sprache) return { sprache: code(wunsch.sprache) };
+  const sprache = code(gemerkt ?? vorgabe);
+  return sprache === 'auto' ? { sprache } : { sprache, wechselnAb: SICHER_GENUG };
+}
+
 /**
  * Wandelt eine Sprachnachricht um. `daten` holt den Dateiinhalt (die
  * Blase weiss, wie). Ohne Modell auf dem Gerät: Fehler – die Blase fragt
@@ -337,7 +546,7 @@ export function wahlZeigen(messageId: string, zeigen: boolean): void {
 export async function nachrichtUmwandeln(
   messageId: string,
   daten: () => Promise<ArrayBuffer>,
-  sprache = useSpracheZuText.getState().einstellung.sprache,
+  wunsch: UmwandelnWunsch = {},
 ): Promise<void> {
   if (abbrueche.has(messageId)) return;
   const paket = aktivesPaket(useSpracheZuText.getState());
@@ -349,15 +558,27 @@ export async function nachrichtUmwandeln(
   setzeLauf(messageId, { anteil: 0, text: '', sprache: null, phase: 'entpacken' });
   try {
     const inhalt = await daten();
-    const code = sprache === 'auto' ? 'auto' : (whisperCode(sprache) ?? 'de');
+    const plan = sprachePlanen(
+      wunsch,
+      useSpracheZuText.getState().einstellung.sprache,
+      absenderSprache(wunsch.absender),
+    );
     const ergebnis = await umwandeln(inhalt, paket, {
-      sprache: code,
+      ...plan,
       signal: abbruch.signal,
       fortschritt: (stand) => setzeLauf(messageId, stand),
     });
+    if (wunsch.absender && (wunsch.sprache || ergebnis.sicher >= SICHER_GENUG)) {
+      absenderSpracheMerken(wunsch.absender, ergebnis.sprache);
+    }
     const texte = texteKuerzen({
       ...useSpracheZuText.getState().texte,
-      [messageId]: { ...ergebnis, paket: paket.id, zeit: Date.now() },
+      [messageId]: {
+        text: ergebnis.text,
+        sprache: ergebnis.sprache,
+        paket: paket.id,
+        zeit: Date.now(),
+      },
     });
     texteSchreiben(texte);
     useSpracheZuText.setState({ texte });

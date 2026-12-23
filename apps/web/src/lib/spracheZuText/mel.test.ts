@@ -55,3 +55,14 @@ describe('logMel', () => {
     expect(mel[best * RAHMEN + 200]).toBeCloseTo(min, 5);
   });
 });
+
+describe('128 Mel-Bänder (Large v3 / Turbo)', () => {
+  it('liefert [128 × 3000], jedes Band nicht leer', () => {
+    const f = melFilter(16_000, 128);
+    expect(f.length).toBe(128 * 201);
+    for (let m = 0; m < 128; m++) {
+      expect(f.subarray(m * 201, (m + 1) * 201).some((w) => w > 0)).toBe(true);
+    }
+    expect(logMel(new Float32Array(1600), 128).length).toBe(128 * RAHMEN);
+  });
+});

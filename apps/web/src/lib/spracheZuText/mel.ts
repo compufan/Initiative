@@ -1,7 +1,7 @@
 /**
  * Log-Mel-Spektrogramm, genau wie Whisper es erwartet (`whisper/audio.py`).
  *
- * 30 s zu 16 kHz → 80 Mel-Bänder × 3000 Rahmen. Fenster 400 (Hann,
+ * 30 s zu 16 kHz → 80 Mel-Bänder × 3000 Rahmen (Large v3 und Turbo: 128 Bänder). Fenster 400 (Hann,
  * periodisch), Schritt 160, zentriert mit Spiegelung am Rand, Leistung, Mel
  * nach Slaney (wie `librosa.filters.mel` in der Vorgabe), log10, auf 8
  * Dekaden unter dem Höchstwert begrenzt, dann `(x + 4) / 4`.
@@ -57,8 +57,17 @@ let tafeln: {
   cos: Float32Array;
   sin: Float32Array;
   fenster: Float32Array;
-  mel: Float32Array;
 } | null = null;
+const filter = new Map<number, Float32Array>();
+
+function filterHolen(nMel: number): Float32Array {
+  let f = filter.get(nMel);
+  if (!f) {
+    f = melFilter(16_000, nMel);
+    filter.set(nMel, f);
+  }
+  return f;
+}
 
 function tafelnHolen() {
   if (tafeln) return tafeln;
@@ -73,7 +82,7 @@ function tafelnHolen() {
   }
   const fenster = new Float32Array(N_FFT);
   for (let n = 0; n < N_FFT; n++) fenster[n] = 0.5 - 0.5 * Math.cos((2 * Math.PI * n) / N_FFT);
-  tafeln = { cos, sin, fenster, mel: melFilter() };
+  tafeln = { cos, sin, fenster };
   return tafeln;
 }
 
@@ -88,17 +97,18 @@ function spiegeln(i: number, n: number): number {
 
 /**
  * Das Spektrogramm eines Stücks (höchstens 30 s, wird mit Stille
- * aufgefüllt). Ergebnis `[N_MEL × RAHMEN]`, zeilenweise – so, wie der
- * Encoder es als `[1, 80, 3000]` nimmt.
+ * aufgefüllt). Ergebnis `[nMel × RAHMEN]`, zeilenweise – so, wie der
+ * Encoder es als `[1, nMel, 3000]` nimmt.
  */
-export function logMel(ton: Float32Array): Float32Array {
-  const { cos, sin, fenster, mel } = tafelnHolen();
+export function logMel(ton: Float32Array, nMel = N_MEL): Float32Array {
+  const { cos, sin, fenster } = tafelnHolen();
+  const mel = filterHolen(nMel);
   const samples = new Float32Array(STUECK_SAMPLES);
   samples.set(ton.subarray(0, STUECK_SAMPLES));
   const halb = N_FFT / 2;
   // Rahmen, deren Fenster nur Auffüll-Stille sieht, sind exakt null.
   const letzterMitTon = Math.min(RAHMEN - 1, Math.ceil((ton.length + halb) / SCHRITT));
-  const aus = new Float32Array(N_MEL * RAHMEN);
+  const aus = new Float32Array(nMel * RAHMEN);
   const rahmen = new Float32Array(N_FFT);
   const leistung = new Float32Array(BINS);
   let hoechst = -Infinity;
@@ -121,7 +131,7 @@ export function logMel(ton: Float32Array): Float32Array {
     } else {
       leistung.fill(0);
     }
-    for (let m = 0; m < N_MEL; m++) {
+    for (let m = 0; m < nMel; m++) {
       let summe = 0;
       const basis = m * BINS;
       for (let k = 0; k < BINS; k++) summe += mel[basis + k] * leistung[k];
