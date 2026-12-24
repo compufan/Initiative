@@ -1485,6 +1485,12 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   Fotos mit 45 deutschen Wörtern: mittlere Genauigkeit 0,76, so gut wie das
   ungekürzte Modell; die int8-Fassungen fielen deutlich ab. Gemessen auf einem
   Kern: rund 0,7 s je Foto im Mittel, 2 s bei 12 Megapixeln mit Schrift.
+- **HEIC/HEIF/AVIF (iPhone-Fotos):** `heif-convert` aus Debian als eigener
+  Prozess setzt die Kacheln zusammen und dreht richtig; Datum und Ort liest die
+  API aus dem Behälter. Gemessen: 0,6 s und ~60 MB je 12-Megapixel-Foto, bis
+  ~370 MB bei 24 Megapixeln mit 10 Bit; Grenzen: 600 MB Adressraum, 60 s
+  Rechenzeit, 50 Megapixel. Früher als „nicht lesbar“ abgelegte Fotos merkt
+  die API selbst wieder vor, sobald der neue Dienst läuft.
 - **Videos:** ffmpeg (eigener Prozess) holt Schlüsselbilder, eine Stelle alle
   3 s, höchstens 120 je Video (längere: weitere Abstände); fast gleiche Bilder
   zählen einmal. Rund 3–5 s je Videominute bei Full HD; hat ein kurzes Video
@@ -1509,7 +1515,9 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   SigLIP 2 (Apache-2.0, Modellkarten von google/siglip2-base-patch16-224 und
   der ONNX-Fassung der onnx-community; eine Lizenzdatei liegt dort nicht),
   sentencepiece (Apache-2.0), ffmpeg aus Debian 12 (GPL-2.0-or-later,
-  unverändert, nur als eigener Prozess), onnxruntime (MIT), opencv-python-headless (Apache-2.0), tokenizers
+  unverändert, nur als eigener Prozess), libheif-examples aus Debian 12
+  (heif-convert MIT, libheif/libde265 LGPL-3.0-or-later, mitgeladen x265
+  GPL-2.0-or-later; ebenso nur als eigener Prozess), onnxruntime (MIT), opencv-python-headless (Apache-2.0), tokenizers
   (Apache-2.0), pypdfium2/PDFium (Apache-2.0/BSD-3), Tesseract und tessdata
   (Apache-2.0), GeoNames cities15000 (CC BY 4.0, genannt in der
   Datenschutzerklärung und unter „Verwendete Software“).

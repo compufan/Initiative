@@ -195,6 +195,7 @@ jobs:
         run: |
           pip install numpy==2.2.1 onnxruntime==1.20.1 pypdfium2==4.30.1 opencv-python-headless==4.10.0.84 sentencepiece==0.2.1 pillow==11.0.0
           command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg; }
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libheif-examples || true
           test -f /usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf || { sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core; }
       - name: Unit- und Rauchtests
         working-directory: deploy/inhalt
@@ -252,5 +253,11 @@ jobs:
           frage("/einbetten", json.dumps({"texte": ["Rechnung"]}).encode())
           print(json.load(urllib.request.urlopen("http://127.0.0.1:5001/status")))
           PY
-          docker exec inhalt python dienst.py pruefen | tee /dev/stderr | grep -q '"ffmpeg": true'
+          # HEIC wie vom iPhone, mit dem heif-convert des Abbilds.
+          docker cp /tmp/probe.png inhalt:/modelle/probe.png
+          docker exec inhalt sh -c 'heif-enc -q 80 -o /tmp/probe.heic /modelle/probe.png' >/dev/null
+          docker exec inhalt cat /tmp/probe.heic > /tmp/probe.heic
+          curl -fsS --max-time 300 --data-binary @/tmp/probe.heic http://127.0.0.1:5001/bild | grep -q "Wohnung"
+          docker exec inhalt python dienst.py pruefen | tee /tmp/pruefen.json
+          grep -q '"ffmpeg": true' /tmp/pruefen.json && grep -q '"heif": true' /tmp/pruefen.json
           test "$(docker inspect -f '{{.State.OOMKilled}} {{.RestartCount}}' inhalt)" = "false 0"

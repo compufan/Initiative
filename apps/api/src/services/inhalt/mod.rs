@@ -105,7 +105,7 @@ static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
 pub enum DienstFehler {
     /// Nicht erreichbar: Der Auftrag bleibt offen, kein Fehlversuch.
     Weg,
-    /// Diese Art kann der Dienst nicht lesen (HEIC, keine Bildspur …).
+    /// Diese Art kann der Dienst nicht lesen (keine Bildspur …).
     NichtLesbar,
     /// Die Datei taugt nicht (kaputt, verschlüsselt, zu gross).
     Datei(String),
@@ -342,6 +342,45 @@ pub async fn abgleichen(pool: &PgPool) -> AppResult<()> {
     Ok(())
 }
 
+/// HEIC-Fotos, die eine ältere Fassung des Dienstes nicht lesen konnte, noch
+/// einmal – sobald der Dienst sagt, dass er es kann. Das hängt nicht an der
+/// Migration: Beim Ausrollen startet die API womöglich vor dem neuen Dienst.
+/// Kaputte HEIC-Dateien melden sich als `fehler` und kommen nicht wieder.
+pub async fn heif_nachholen(state: &AppState) -> AppResult<u64> {
+    if state.config.inhalt_url.is_empty() {
+        return Ok(0);
+    }
+    let wartet: bool = sqlx::query_scalar(&format!("select exists ({HEIF_ALT})"))
+        .bind(MAX_BYTES)
+        .fetch_one(&state.pool)
+        .await?;
+    if !wartet {
+        return Ok(0);
+    }
+    let status = tokio::time::timeout(
+        Duration::from_secs(5),
+        antwort::<serde_json::Value>(HTTP.get(format!("{}/status", state.config.inhalt_url))),
+    )
+    .await;
+    if !matches!(status, Ok(Ok(s)) if s["heif"].as_bool() == Some(true)) {
+        return Ok(0);
+    }
+    Ok(sqlx::query(&format!(
+        "update inhalt_auftraege set zustand = 'offen', versuche = 0, fehler = null,
+                naechster_at = null, erledigt_at = null
+          where stufe = 'bild' and zustand = 'nicht_lesbar' and wurzel_id in ({HEIF_ALT})"
+    ))
+    .bind(MAX_BYTES)
+    .execute(&state.pool)
+    .await?
+    .rows_affected())
+}
+
+const HEIF_ALT: &str = "select j.wurzel_id from inhalt_auftraege j
+      join attachments a on (a.id = j.wurzel_id or a.wurzel_id = j.wurzel_id)
+     where j.stufe = 'bild' and j.zustand = 'nicht_lesbar' and a.status = 'ready'
+       and a.size <= $1 and a.mime ~* '^image/(heic|heif|avif)'";
+
 /// Liegt gerade die Nacht (Europe/Berlin), in der nachgeholt wird?
 pub fn ist_nacht(nacht: (u32, u32), jetzt: chrono::DateTime<chrono::Utc>) -> bool {
     let stunde = jetzt.with_timezone(&chrono_tz::Europe::Berlin).hour();
@@ -461,7 +500,20 @@ async fn erfassen(
         // Nur der Kopf (EXIF) – nie das ganze Foto.
         let laenge = crate::services::aufnahme::KOPF.min(datei.size.max(1) as u64);
         let kopf = kopf_lesen(state.storage.as_ref(), &datei.storage_key, laenge).await;
-        let Some((lat, lon)) = kopf.as_deref().and_then(gps::aus_bild) else {
+        let ort = match kopf.as_deref() {
+            Some(kopf) if crate::services::heif::ist_heif(&datei.mime) => {
+                crate::services::aufnahme::heif_exif(
+                    state.storage.as_ref(),
+                    &datei.storage_key,
+                    kopf,
+                )
+                .await
+                .and_then(|exif| gps::aus_tiff(&exif))
+            }
+            Some(kopf) => gps::aus_bild(kopf),
+            None => None,
+        };
+        let Some((lat, lon)) = ort else {
             return Ok(Ergebnis::Fertig { modell: None });
         };
         ort_merken(state, wurzel, stufe, lat, lon).await?;
@@ -814,6 +866,13 @@ pub fn starten(state: AppState) -> tokio::task::JoinHandle<()> {
                 zuletzt_alle = Some(Instant::now());
                 if let Err(fehler) = abgleichen(&state.pool).await {
                     tracing::warn!(%fehler, "Inhaltssuche: Abgleich gescheitert");
+                }
+                match heif_nachholen(&state).await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(n, "Inhaltssuche: HEIC-Fotos noch einmal"),
+                    Err(fehler) => {
+                        tracing::warn!(%fehler, "Inhaltssuche: HEIC-Fotos nicht vorgemerkt");
+                    }
                 }
             }
             match anlegen(&state.pool, alle).await {

@@ -18,7 +18,7 @@ Schnittstelle (nur im Compose-Netz, nie aus dem Internet):
                               "werkzeug"} – derselbe Einstieg wie für Scans
   POST /einbetten             {"texte": [...]} -> {"modell", "dim", "vektoren"};
                               mit "stufe": "bild" Suchtexte für Bilder
-  POST /bild                  Rumpf: ein Foto -> {"modell", "dim", "vektor",
+  POST /bild                  Rumpf: ein Foto (auch HEIC/AVIF) -> {"modell", "dim", "vektor",
                               "text"} – Bedeutung und Text im Bild
   POST /video/info?port=…&pfad=…&mime=…   -> {"dauerMs", "lat", "lon"}
   POST /video/bilder?port=…&pfad=…&mime=…&von=…&bis=…&schritt=…  (ms,
@@ -47,6 +47,10 @@ Werkzeuge und Lizenzen (alle geprüft, siehe docs/DEPLOYMENT.md):
   * Bilder: SigLIP 2 base patch16-224 (Google, Apache-2.0) als ONNX mit
     4-Bit-Gewichten, Bild- und Textteil getrennt (63 bzw. 443 MB Datei, rund
     110 bzw. 140 MB im Speicher), Zerleger SentencePiece (Apache-2.0),
+  * HEIC/HEIF/AVIF (Fotos vom iPhone): `heif-convert` aus Debian
+    (libheif-examples: Programm MIT, libheif und libde265 LGPL-3.0-or-later,
+    mitgeladen x265 GPL-2.0-or-later) als eigener Prozess; ffmpeg aus
+    bookworm setzt die Kacheln der iPhone-Bilder nicht zusammen,
   * Videos: ffmpeg/ffprobe aus Debian (GPL-2.0-or-later) als eigener Prozess.
 
 Speicher: Vor dem Laden wird entladen, was gerade niemand braucht, bis das
@@ -1045,13 +1049,88 @@ def ocr_bereit() -> bool:
     return importlib.util.find_spec("cv2") is not None or shutil.which("tesseract") is not None
 
 
+HEIF_MARKEN = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1", b"avif", b"avis"}
+# Speicher für `heif-convert`, gemessen: 62 MB bei 12 Megapixeln vom iPhone
+# (Kacheln), 217 MB bei 48, 370 MB bei 24 mit 10 Bit. Erst mit kleiner Grenze,
+# damit für das übliche Foto kein Modell weichen muss; dann mit grosser.
+# (Grenze des Adressraums in MB, was davon höchstens belegt wird)
+heif_klein = Verzoegert("heif-convert", object, mb=180)
+heif_gross = Verzoegert("heif-convert, grosses Bild", object, mb=430)
+HEIF_STUFEN = ((250, heif_klein), (600, heif_gross))
+
+
+def heif_bereit() -> bool:
+    return shutil.which("heif-convert") is not None and shutil.which("prlimit") is not None
+
+
+def heif_lesen(pfad: str):
+    """HEIC/HEIF/AVIF -> BGR-Pixel in richtiger Lage (sonst ValueError).
+
+    Die Drehung steht im Behälter und ist nach dem Umwandeln schon drin; das
+    EXIF daneben behält aber seinen alten Wert – deshalb wird er ignoriert,
+    sonst wäre das Bild doppelt gedreht."""
+    if not heif_bereit():
+        raise NichtLesbar("heif-convert fehlt")
+    grund = ""
+    for grenze, platz in HEIF_STUFEN:
+        with tempfile.TemporaryDirectory(prefix="heif-") as ordner:
+            try:
+                with platz.benutzen():
+                    grund = _heif_umwandeln(pfad, ordner, grenze)
+            finally:
+                platz.entladen()
+            if not grund:
+                return _heif_bild(ordner)
+    raise ValueError(f"HEIC-Bild nicht lesbar: {grund}")
+
+
+def _heif_umwandeln(pfad: str, ordner: str, grenze_mb: int) -> str:
+    """Leer, wenn es geklappt hat, sonst der Grund."""
+    mb = 1 << 20
+    try:
+        fertig = subprocess.run(
+            ["prlimit", f"--as={grenze_mb * mb}", f"--fsize={48 * mb}", "--cpu=60", "--core=0",
+             "nice", "-n", "5", "heif-convert", "--quiet", "-q", "92", pfad, f"{ordner}/bild.jpg"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=90,
+            # Eine einzige Arena: Sonst reservieren die Threads so viel
+            # Adressraum, dass die Grenze zu früh greift – oder es hängt.
+            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "MALLOC_ARENA_MAX": "1"},
+        )  # fmt: skip
+    except subprocess.TimeoutExpired:
+        return "braucht zu lange"
+    if fertig.returncode == 0:
+        return ""
+    text = (fertig.stderr or fertig.stdout).decode("utf-8", errors="replace").strip()
+    return text[-200:] or f"heif-convert endete mit {fertig.returncode}"
+
+
+def _heif_bild(ordner: str):
+    import cv2
+
+    # Mehrere Bilder in einer Datei heissen bild-1.jpg, bild-2.jpg …
+    bilder = sorted(Path(ordner).glob("bild*.jpg"), key=lambda p: (len(p.name), p.name))
+    try:
+        bild = bilder and cv2.imread(
+            str(bilder[0]), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION
+        )
+    except cv2.error as fehler:  # über 50 Megapixel
+        raise ValueError("HEIC-Bild zu gross") from fehler
+    if bild is None or not len(bild):
+        raise ValueError("HEIC-Bild nicht lesbar")
+    return bild
+
+
 def bild_lesen(pfad: str):
     """Bilddatei -> BGR-Pixel, längste Kante höchstens 4000 (Fotos sind gross)."""
     import cv2
 
     with open(pfad, "rb") as ein:
-        kopf = ein.read(6)
-    if kopf in (b"GIF87a", b"GIF89a"):
+        kopf = ein.read(12)
+    if kopf[4:8] == b"ftyp" and kopf[8:12] in HEIF_MARKEN:
+        bild = heif_lesen(pfad)
+    elif kopf[:6] in (b"GIF87a", b"GIF89a"):
         # OpenCV liest kein GIF – das erste Bild holt ffmpeg.
         import numpy as np
 
@@ -1068,7 +1147,7 @@ def bild_lesen(pfad: str):
         except cv2.error as fehler:  # über 50 Megapixel
             raise NichtLesbar("Bild zu gross") from fehler
     if bild is None:
-        # HEIC, AVIF, beschädigt – kein Grund für neue Versuche.
+        # Fremde Art, beschädigt – kein Grund für neue Versuche.
         raise NichtLesbar("Bild nicht lesbar")
     f = 4000 / max(bild.shape[:2])
     if f < 1:
@@ -1346,6 +1425,8 @@ class Anfrage(BaseHTTPRequestHandler):
                     "ramMb": rss_mb(),
                     "parallel": PARALLEL,
                     "ocr": ocr_bereit(),
+                    # Daran erkennt die API, dass alte HEIC-Aufträge jetzt gehen.
+                    "heif": heif_bereit(),
                 },
             )
         if url.path == "/ort":
@@ -1493,7 +1574,7 @@ def main(argv: list[str]) -> int:
         print("Modelle geladen:", " / ".join(v.name for v in Verzoegert.alle if v.geladen()))
         return 0
     if befehl == "pruefen":
-        print(json.dumps({"ocr": ocr_bereit(), "staedte": STAEDTE.exists(), "ffmpeg": bool(shutil.which("ffmpeg"))}))
+        print(json.dumps({"ocr": ocr_bereit(), "staedte": STAEDTE.exists(), "ffmpeg": bool(shutil.which("ffmpeg")), "heif": heif_bereit()}))
         return 0
     try:
         os.nice(10)

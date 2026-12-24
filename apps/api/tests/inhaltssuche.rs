@@ -203,7 +203,9 @@ async fn attrappe(gesehen: Arc<Mutex<Vec<String>>>, videos: Arc<Mutex<Videos>>) 
         )
         .route(
             "/status",
-            get(|| async { Json(json!({ "ramMb": 42, "textModell": "Attrappe", "modelle": [] })) }),
+            get(|| async {
+                Json(json!({ "ramMb": 42, "textModell": "Attrappe", "modelle": [], "heif": true }))
+            }),
         );
     let lauscher = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let adresse = lauscher.local_addr().unwrap();
@@ -706,4 +708,58 @@ async fn fotos_und_videos_nach_dem_was_zu_sehen_ist() {
     inhalt::abgleichen(&p.state.pool).await.unwrap();
     assert_eq!(reste(&hut).await.unwrap(), 0);
     assert!(p.namen(&anna, "Hut", true).await.is_empty());
+}
+
+/// HEIC vom iPhone: Ort und Datum aus dem Behälter, und was eine ältere
+/// Fassung als „nicht lesbar“ abgelegt hat, kommt von selbst noch einmal dran.
+#[tokio::test(flavor = "multi_thread")]
+async fn heic_wird_erfasst_und_altes_nachgeholt() {
+    let _allein = NACHEINANDER.lock().await;
+    let Some(p) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let k = Uuid::now_v7().simple().to_string()[24..].to_string();
+    let anna = p.konto(&format!("heike{k}")).await;
+    let ordner = p.sammlung(&anna, &format!("iPhone {k}")).await;
+    let jpeg = inhalt::gps::jpeg_mit_ort(48.137, 11.575);
+    // Der TIFF-Block ohne JPEG-Hülle; dazu ein Wort für die Attrappe.
+    let mut heic = initiative_api::services::heif::heic_mit_exif(&jpeg[12..jpeg.len() - 2]);
+    heic.extend_from_slice(b"ein hut");
+    let foto = p
+        .hochladen(&anna, "image", "image/heic", "iphone.heic", &heic)
+        .await;
+    p.ablegen(&anna, &ordner, &foto).await;
+    let id = Uuid::parse_str(&foto).unwrap();
+    // Stand vor dieser Fassung.
+    p.erfassen().await;
+    sqlx::query("delete from inhalt_stuecke where wurzel_id = $1")
+        .bind(id)
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "update inhalt_auftraege set zustand = 'nicht_lesbar' where wurzel_id = $1 and stufe = 'bild'",
+    )
+    .bind(id)
+    .execute(&p.state.pool)
+    .await
+    .unwrap();
+    assert!(p.namen(&anna, "Hut", true).await.is_empty());
+
+    assert_eq!(inhalt::heif_nachholen(&p.state).await.unwrap(), 1);
+    p.erfassen().await;
+    assert_eq!(p.namen(&anna, "Hut", true).await, vec!["iphone.heic"]);
+    assert_eq!(
+        p.namen(&anna, "Fotos aus München", true).await,
+        vec!["iphone.heic"]
+    );
+    assert_eq!(inhalt::heif_nachholen(&p.state).await.unwrap(), 0);
+    // Kaputte melden sich als Fehler und kommen nicht in Schleife wieder.
+    sqlx::query("update inhalt_auftraege set zustand = 'fehler' where wurzel_id = $1")
+        .bind(id)
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(inhalt::heif_nachholen(&p.state).await.unwrap(), 0);
 }

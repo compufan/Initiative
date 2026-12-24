@@ -23,6 +23,7 @@ pub mod expenses;
 pub mod fahrten;
 pub mod games;
 pub mod gruppenanrufe;
+pub mod heif;
 pub mod inhalt;
 pub mod kalender_abos;
 pub mod kasse;

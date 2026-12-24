@@ -146,6 +146,15 @@ const DATEN = [
       'Holt einzelne Bilder aus Videos, im optionalen Inhaltsdienst auf dem Server. Unveränderte Programme ffmpeg und ffprobe aus Debian 12 (mit GPL-Teilen gebaut), aufgerufen als eigener Prozess, nicht eingebunden. Quelltext beim Debian-Paket. Wird nicht an Geräte ausgeliefert.',
   },
   {
+    name: 'libheif, libde265 und heif-convert (Debian-Pakete, im Inhaltsdienst)',
+    lizenz: 'LGPL-3.0-or-later',
+    urheber: 'struktur AG, Dirk Farin; Paket: Debian Multimedia Maintainers',
+    quelle: 'https://packages.debian.org/source/bookworm/libheif',
+    teil: 'daten',
+    hinweis:
+      'Öffnet HEIC-, HEIF- und AVIF-Fotos (iPhone) für die Suche nach Inhalt, im optionalen Inhaltsdienst auf dem Server. Das Programm heif-convert steht unter MIT, die Bibliotheken libheif und libde265 unter LGPL-3.0-or-later; Debian lädt dazu x265 (GPL-2.0-or-later) mit, das hier nichts berechnet. Unveränderte Pakete aus Debian 12, aufgerufen als eigener Prozess, nicht eingebunden. Quelltext beim Debian-Paket. Wird nicht an Geräte ausgeliefert.',
+  },
+  {
     name: 'Unicode Character Database (Emoji-Namen, englisch)',
     lizenz: 'Unicode-3.0',
     urheber: 'Unicode, Inc.',
@@ -557,6 +566,8 @@ const GEDULDET = {
     'Keine eigene Lizenzangabe in den Paketen (Argos Translate selbst: MIT/CC0; Trainingsdaten aus OPUS, Namensnennung erbeten). Nur im optionalen Übersetzer-Dienst auf dem Server, nicht an Geräte ausgeliefert.',
   'FFmpeg (Debian-Paket, im Inhaltsdienst)':
     'GPL-2.0-or-later – unverändertes Debian-Programm, nur als eigener Prozess im optionalen Inhaltsdienst auf dem Server aufgerufen; nichts davon ist in die App eingebunden oder geht an Geräte. Quelltext über das Debian-Quellpaket.',
+  'libheif, libde265 und heif-convert (Debian-Pakete, im Inhaltsdienst)':
+    'LGPL-3.0-or-later (x265 GPL-2.0-or-later) – unveränderte Debian-Pakete, nur als eigener Prozess im optionalen Inhaltsdienst auf dem Server aufgerufen; nichts davon ist in die App eingebunden oder geht an Geräte. Quelltext über die Debian-Quellpakete.',
   'GeoNames (Städte ab 15 000 Einwohnern)':
     'CC-BY-4.0 – kommerziell erlaubt, verlangt nur die Namensnennung; sie steht in der Lizenzliste und in der Datenschutzerklärung. Nur im optionalen Inhaltsdienst auf dem Server.',
 };

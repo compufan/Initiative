@@ -7,7 +7,7 @@
 //!     EXIF absichtlich verloren (Aufnahmeort). Das Gerät liest das Datum
 //!     vorher aus dem Original und schickt nur das Datum mit.
 //!   * **Aus den Bytes** (dieser Dienst): EXIF `DateTimeOriginal` in JPEG,
-//!     PNG (`eXIf`) und WebP (`EXIF`) – so kommen Dokumente, Originale und
+//!     PNG (`eXIf`), WebP (`EXIF`) und HEIC/AVIF ([`super::heif`]) – so kommen Dokumente, Originale und
 //!     Bilder aus der Sammlung an –, bei MP4/MOV `creation_time` aus `mvhd`
 //!     (die App nullt beim Hochladen nur die Metadaten-Kästen mit Ort, nicht
 //!     `mvhd`).
@@ -59,6 +59,9 @@ pub fn lesbar(mime: &str) -> bool {
             | "image/pjpeg"
             | "image/png"
             | "image/webp"
+            | "image/heic"
+            | "image/heif"
+            | "image/avif"
             | "video/mp4"
             | "video/quicktime"
             | "video/x-m4v"
@@ -379,6 +382,68 @@ pub fn aus_bild(kopf: &[u8]) -> Option<DateTime<Utc>> {
     }
 }
 
+/// HEIC/HEIF/AVIF statt MP4 – nach der Hauptmarke in `ftyp`.
+fn heif_marke(kopf: &[u8]) -> bool {
+    matches!(
+        kopf.get(8..12),
+        Some(
+            b"heic"
+                | b"heix"
+                | b"heim"
+                | b"heis"
+                | b"hevc"
+                | b"hevx"
+                | b"mif1"
+                | b"msf1"
+                | b"avif"
+                | b"avis"
+        )
+    )
+}
+
+/// `laenge` Bytes ab `start` – aus dem schon gelesenen Kopf oder der Ablage.
+async fn stueck(
+    storage: &dyn Storage,
+    key: &str,
+    kopf: &[u8],
+    start: u64,
+    laenge: u64,
+) -> Option<Vec<u8>> {
+    let ende = usize::try_from(start.checked_add(laenge)?).ok()?;
+    match kopf.get(usize::try_from(start).ok()?..ende) {
+        Some(teil) => Some(teil.to_vec()),
+        None => lesen(storage, key, start, laenge).await,
+    }
+}
+
+/// Der EXIF-Block (TIFF) einer HEIC-/AVIF-Datei. Von Kasten zu Kasten bis
+/// `meta` (wie [`aus_mp4`]), dann nur das kleine Stück, auf das er zeigt.
+pub async fn heif_exif(storage: &dyn Storage, key: &str, kopf: &[u8]) -> Option<Vec<u8>> {
+    if kopf.get(4..8)? != b"ftyp" {
+        return None;
+    }
+    let mut offset: u64 = 0;
+    for _ in 0..16 {
+        let kopfzeile = stueck(storage, key, kopf, offset, 16).await?;
+        let (laenge, typ, kopflaenge) = kasten(&kopfzeile, 0)?;
+        let laenge = laenge?.max(8);
+        if &typ == b"meta" {
+            let kopflaenge = kopflaenge as u64;
+            let rest = laenge.saturating_sub(kopflaenge).min(KOPF);
+            let meta = stueck(storage, key, kopf, offset + kopflaenge, rest).await?;
+            let (anfang, laenge) = super::heif::exif_stelle(&meta)?;
+            let eintrag = stueck(storage, key, kopf, anfang, laenge).await?;
+            return super::heif::tiff(&eintrag).map(<[u8]>::to_vec);
+        }
+        // Filme (`moov`) haben kein `meta` auf dieser Ebene vor sich.
+        if &typ == b"moov" {
+            return None;
+        }
+        offset = offset.checked_add(laenge)?;
+    }
+    None
+}
+
 /// Das Datum einer gespeicherten Datei – `None`, wenn sie keines verrät.
 pub async fn aus_ablage(storage: &dyn Storage, key: &str, groesse: u64) -> Option<DateTime<Utc>> {
     let kopf = lesen(storage, key, 0, KOPF.min(groesse.max(1))).await?;
@@ -387,6 +452,7 @@ pub async fn aus_ablage(storage: &dyn Storage, key: &str, groesse: u64) -> Optio
     }
     // MP4/MOV: `ftyp` (oder bei alten MOV gleich `moov`/`mdat`/`wide`) vorn.
     match kopf.get(4..8) {
+        Some(b"ftyp") if heif_marke(&kopf) => aus_tiff(&heif_exif(storage, key, &kopf).await?),
         Some(b"ftyp" | b"moov" | b"mdat" | b"wide" | b"free" | b"skip") => {
             aus_mp4(storage, key, &kopf, groesse).await
         }

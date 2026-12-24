@@ -43,6 +43,41 @@ class Woerterbuch(unittest.TestCase):
             self.assertEqual(dienst.woerterbuch(yml), ["!", "'", "a", "ß", "ä"])
 
 
+@unittest.skipUnless(importlib.util.find_spec("cv2"), "opencv fehlt")
+class Heif(unittest.TestCase):
+    """HEIC/AVIF vom iPhone. (Echte Kachelbilder, auch gedrehte, sind von Hand
+    geprüft – ein frei lizenziertes für das Repository fehlt.)"""
+
+    @unittest.skipUnless(dienst.heif_bereit() and shutil.which("heif-enc"), "libheif-examples fehlt")
+    def test_heic_wird_ein_bild_und_kaputtes_ein_fehler(self):
+        import cv2
+        import numpy as np
+
+        with tempfile.TemporaryDirectory() as ordner:
+            quelle, heic = f"{ordner}/a.png", f"{ordner}/a.heic"
+            bild = np.zeros((480, 640, 3), np.uint8)
+            bild[:, :320] = (0, 0, 220)  # links rot (BGR)
+            cv2.imwrite(quelle, bild)
+            subprocess.run(["heif-enc", "-o", heic, quelle], check=True, capture_output=True)
+            gelesen = dienst.bild_lesen(heic)
+            self.assertEqual(gelesen.shape, (480, 640, 3))
+            self.assertGreater(int(gelesen[240, 80, 2]), 180)
+            self.assertLess(int(gelesen[240, 560, 2]), 40)
+            Path(heic).write_bytes(Path(heic).read_bytes()[:300])
+            # Kaputt heisst Fehler (422) – 415 hiesse „kann ich noch nicht“.
+            with self.assertRaises(ValueError) as f:
+                dienst.bild_lesen(heic)
+            self.assertNotIsInstance(f.exception, dienst.NichtLesbar)
+
+    def test_ohne_werkzeug_nicht_lesbar(self):
+        with tempfile.NamedTemporaryFile() as datei:
+            datei.write(b"\0\0\0\x18ftypheic" + bytes(16))
+            datei.flush()
+            with mock.patch.object(dienst, "heif_bereit", return_value=False):
+                with self.assertRaises(dienst.NichtLesbar):
+                    dienst.bild_lesen(datei.name)
+
+
 @unittest.skipUnless(importlib.util.find_spec("numpy"), "numpy fehlt")
 class Ersatz(unittest.TestCase):
     def test_tesseract_wenn_pp_ocr_nichts_bringt(self):

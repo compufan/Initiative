@@ -14,8 +14,13 @@ FROM python:3.12.8-slim-bookworm
 # ffmpeg/ffprobe für Videobilder: das Debian-Paket, gebaut mit --enable-gpl,
 # also GPL-2.0-or-later. Es läuft nur als eigener Prozess und unverändert; die
 # Quellen gibt es bei Debian (`apt-get source ffmpeg`, snapshot.debian.org).
+#
+# heif-convert für HEIC/AVIF-Fotos (iPhone): Debian-Paket libheif-examples –
+# das Programm MIT, die Bibliotheken libheif und libde265 LGPL-3.0-or-later,
+# x265 (nur mitgeladen) GPL-2.0-or-later. Wie ffmpeg unverändert und nur als
+# eigener Prozess; Quellen mit `apt-get source libheif libde265 x265`.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng unzip curl ca-certificates \
+ && apt-get install -y --no-install-recommends ffmpeg libheif-examples tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng unzip curl ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir \
       numpy==2.2.1 \
