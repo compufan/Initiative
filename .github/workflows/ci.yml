@@ -275,10 +275,15 @@ jobs:
           roh = open("/tmp/rede.wav", "rb").read()
           class Quelle(BaseHTTPRequestHandler):
               def do_GET(self):
-                  self.send_response(200)
-                  self.send_header("content-length", str(len(roh)))
+                  # Mit Teilabruf wie die API: ffmpeg springt darin umher und
+                  # liest sonst nur Bruchstücke.
+                  ab = int((self.headers["range"] or "bytes=0-")[6:].split("-")[0])
+                  self.send_response(206)
+                  self.send_header("accept-ranges", "bytes")
+                  self.send_header("content-range", f"bytes {ab}-{len(roh) - 1}/{len(roh)}")
+                  self.send_header("content-length", str(len(roh) - ab))
                   self.end_headers()
-                  self.wfile.write(roh)
+                  self.wfile.write(roh[ab:])
           s = ThreadingHTTPServer(("0.0.0.0", 0), Quelle)
           threading.Thread(target=s.serve_forever, daemon=True).start()
           ziel = f"http://127.0.0.1:5001/ton?port={s.server_port}&pfad=/rede&mime=audio/wav&von=0&bis=120000"
