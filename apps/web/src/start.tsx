@@ -11,13 +11,10 @@ import {
 import { useUi } from './state/ui.js';
 import { sprachwahlAbgleichen } from './lib/spracheKonto.js';
 import { appName } from './lib/instanz.js';
-import { fehlerProtokollStarten } from './modules/hilfe/fehlerProtokoll.js';
 // Ende-zu-Ende-Verschlüsselung in API und Echtzeit einhängen.
 import './lib/e2e/einbinden.js';
 import { tr } from './lib/sprache.js';
 
-// Die letzten Browserfehler für „Fehler melden“ – so früh wie möglich.
-fehlerProtokollStarten();
 sprachwahlAbgleichen();
 
 const container = document.getElementById('root');

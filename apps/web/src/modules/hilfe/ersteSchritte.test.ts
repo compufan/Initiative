@@ -16,6 +16,7 @@ const LEER: FaktenEingabe = {
   user: { avatarUrl: null, spitzname: undefined, email: null, emailBestaetigt: false },
   passkeys: 0,
   zweiterFaktor: false,
+  gesicht: null,
 };
 
 function erledigt(f: FaktenEingabe): Record<string, boolean> {
@@ -62,6 +63,19 @@ describe('Erste Schritte', () => {
       sicherheit: true,
     });
     expect(fortschritt(schritteBewerten(f)).fertig).toBe(true);
+  });
+
+  it('„Ich auf Fotos“ ist freiwillig und fehlt ohne Dienst', () => {
+    expect(erledigt(LEER)).not.toHaveProperty('gesicht');
+    const nein = { ...LEER, gesicht: { zugestimmt: false, vorlagen: 0 } };
+    const schritt = schritteBewerten(nein).at(-1);
+    expect(schritt).toMatchObject({ key: 'gesicht', freiwillig: true, erledigt: false });
+    // Wer nicht einwilligt, hat trotzdem nichts Wichtiges offen.
+    expect(fortschritt(schritteBewerten(nein)).gesamt).toBe(
+      fortschritt(schritteBewerten(LEER)).gesamt,
+    );
+    expect(erledigt({ ...LEER, gesicht: { zugestimmt: true, vorlagen: 0 } }).gesicht).toBe(false);
+    expect(erledigt({ ...LEER, gesicht: { zugestimmt: true, vorlagen: 1 } }).gesicht).toBe(true);
   });
 
   it('Erlaubnis ohne Abo ist nicht genug, unbestätigte Adresse auch nicht', () => {

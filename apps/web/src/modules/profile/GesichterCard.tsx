@@ -11,6 +11,7 @@ import {
 } from '../files/personen.js';
 import { toast } from '../../state/ui.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
+import { GesichtEinwilligung } from './GesichtEinwilligung.js';
 import { Toggle } from './Toggle.js';
 import { errorMessage } from './helpers.js';
 import { tr } from '../../lib/sprache.js';
@@ -20,7 +21,7 @@ import { tr } from '../../lib/sprache.js';
  * das eigene Konto (Vorgabe aus, Art. 9 DSGVO), das eigene Gesicht zeigen,
  * Vermutungen bestätigen – und Markierungen von Hand austragen.
  *
- * Ändert sich der Sinn des Einwilligungstextes, `gesicht::FASSUNG` hochzählen.
+ * Der Einwilligungstext steht in `GesichtEinwilligung.tsx`.
  */
 export function GesichterCard() {
   const [ich, setIch] = useState<IchAufFotos | null>(null);
@@ -46,6 +47,15 @@ export function GesichterCard() {
   useEffect(() => {
     void laden().catch(() => undefined);
   }, [laden]);
+
+  // Die Karte erscheint erst nach dem Laden – der Sprung aus „Erste Schritte“
+  // (`#ich-auf-fotos`) fände sie sonst noch nicht.
+  const da = ich !== null;
+  useEffect(() => {
+    if (da && window.location.hash === '#ich-auf-fotos') {
+      document.getElementById('ich-auf-fotos')?.scrollIntoView({ block: 'start' });
+    }
+  }, [da]);
 
   async function tun(was: () => Promise<unknown>, fertig?: string) {
     setBusy(true);
@@ -269,14 +279,11 @@ export function GesichterCard() {
           </ul>
         </>
       )}
-      <ConfirmDialog
+      <GesichtEinwilligung
         open={frage === 'an'}
-        title={tr('Gesichtserkennung für dein Konto einschalten?')}
-        description={EINWILLIGUNG}
-        confirmLabel={tr('Ich willige ein')}
         busy={busy}
-        onCancel={() => setFrage(null)}
-        onConfirm={() => {
+        onNein={() => setFrage(null)}
+        onJa={() => {
           setFrage(null);
           void tun(() => personenApi.einwilligen(true));
         }}
@@ -300,10 +307,6 @@ export function GesichterCard() {
     </section>
   );
 }
-
-const EINWILLIGUNG = tr(
-  'Der Server berechnet aus Fotos von dir eine Zahlenreihe, die dein Gesicht beschreibt (biometrische Daten, Art. 9 DSGVO), und vergleicht damit die Gesichter auf allen nicht verschlüsselten Fotos und Videos dieser Instanz. Findet er dich, steht dein Name dort als Vermutung, bis du sie bestätigst oder ablehnst; sehen und suchen können ihn alle, die die Datei öffnen dürfen. Nichts davon verlässt unseren Server. Zeig nur dein eigenes Gesicht. Die Einwilligung ist freiwillig, ohne sie fehlt dir sonst nichts, und du kannst sie hier jederzeit widerrufen – dann wird alles sofort gelöscht.',
-);
 
 /** Das Gesicht aus dem Foto, mit etwas Rand – ohne eigenes Bild vom Server. */
 function Ausschnitt({ fund }: { fund: MeinFund }) {

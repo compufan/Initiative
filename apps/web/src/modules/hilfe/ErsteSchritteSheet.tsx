@@ -12,6 +12,8 @@ import {
 } from '../../lib/push.js';
 import { useSession } from '../../state/session.js';
 import { toast, useUi } from '../../state/ui.js';
+import { personenApi } from '../files/personen.js';
+import { GesichtEinwilligung } from '../profile/GesichtEinwilligung.js';
 import { errorMessage, notificationSettings, patchMe } from '../profile/helpers.js';
 import {
   fortschritt,
@@ -49,7 +51,9 @@ export function ErsteSchritteSheet({ open, onClose }: { open: boolean; onClose: 
   const [hatAbo, setHatAbo] = useState(false);
   const [passkeys, setPasskeys] = useState<number | null>(null);
   const [zweiterFaktor, setZweiterFaktor] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState<'push' | 'test' | 'install' | null>(null);
+  const [gesicht, setGesicht] = useState<FaktenEingabe['gesicht']>(null);
+  const [einwilligung, setEinwilligung] = useState(false);
+  const [busy, setBusy] = useState<'push' | 'test' | 'install' | 'gesicht' | null>(null);
 
   const auffrischen = useCallback(() => {
     setInstalliert(isStandalone());
@@ -63,6 +67,14 @@ export function ErsteSchritteSheet({ open, onClose }: { open: boolean; onClose: 
       .stand()
       .then((stand) => setZweiterFaktor(stand.aktiv))
       .catch(() => setZweiterFaktor(null));
+    void personenApi
+      .ich()
+      .then((ich) =>
+        setGesicht(
+          ich.dienst ? { zugestimmt: ich.zugestimmtAt != null, vorlagen: ich.vorlagen } : null,
+        ),
+      )
+      .catch(() => setGesicht(null));
   }, []);
 
   useEffect(() => {
@@ -77,6 +89,7 @@ export function ErsteSchritteSheet({ open, onClose }: { open: boolean; onClose: 
     user,
     passkeys,
     zweiterFaktor,
+    gesicht,
   });
   const stand = fortschritt(schritte);
 
@@ -141,6 +154,19 @@ export function ErsteSchritteSheet({ open, onClose }: { open: boolean; onClose: 
       );
     } catch (error) {
       toast(errorMessage(error, tr('Testmitteilung fehlgeschlagen')), 'error');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function einwilligen() {
+    setBusy('gesicht');
+    try {
+      const ich = await personenApi.einwilligen(true);
+      setGesicht({ zugestimmt: ich.zugestimmtAt != null, vorlagen: ich.vorlagen });
+      setEinwilligung(false);
+    } catch (error) {
+      toast(errorMessage(error, tr('Das hat nicht geklappt')), 'error');
     } finally {
       setBusy(null);
     }
@@ -211,6 +237,21 @@ export function ErsteSchritteSheet({ open, onClose }: { open: boolean; onClose: 
             {tr('Passkey einrichten')}
           </button>
         );
+      case 'gesicht':
+        if (schritt.erledigt) return null;
+        return gesicht?.zugestimmt ? (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => gehe('/profil/einstellungen#ich-auf-fotos')}
+          >
+            {tr('Foto von mir zeigen')}
+          </button>
+        ) : (
+          <button type="button" className="btn btn-sm" onClick={() => setEinwilligung(true)}>
+            {tr('Einwilligung lesen')}
+          </button>
+        );
       default:
         return null;
     }
@@ -263,6 +304,12 @@ export function ErsteSchritteSheet({ open, onClose }: { open: boolean; onClose: 
           {stand.fertig ? tr('Fertig') : tr('Später weitermachen')}
         </button>
       </div>
+      <GesichtEinwilligung
+        open={einwilligung}
+        busy={busy === 'gesicht'}
+        onNein={() => setEinwilligung(false)}
+        onJa={() => void einwilligen()}
+      />
     </Sheet>
   );
 }

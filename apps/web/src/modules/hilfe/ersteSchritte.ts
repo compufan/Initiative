@@ -11,7 +11,7 @@ import { imSpeicher } from '../../lib/instanz.js';
 import { tr } from '../../lib/sprache.js';
 
 export type SchrittKey =
-  'installieren' | 'mitteilungen' | 'profilbild' | 'spitzname' | 'email' | 'sicherheit';
+  'installieren' | 'mitteilungen' | 'profilbild' | 'spitzname' | 'email' | 'sicherheit' | 'gesicht';
 
 export type Geraet = 'iphone' | 'android' | 'desktop';
 
@@ -27,6 +27,8 @@ export interface FaktenEingabe {
   /** `null`: noch nicht bekannt (wird geladen). */
   passkeys: number | null;
   zweiterFaktor: boolean | null;
+  /** „Ich auf Fotos“; `null`: unbekannt oder hier nicht eingerichtet. */
+  gesicht: { zugestimmt: boolean; vorlagen: number } | null;
 }
 
 export interface Schritt {
@@ -69,7 +71,7 @@ function mitteilungenHinweis(f: FaktenEingabe): string {
 export function schritteBewerten(f: FaktenEingabe): Schritt[] {
   const user = f.user;
   const emailDa = Boolean(user?.email);
-  return [
+  const schritte: Schritt[] = [
     {
       key: 'installieren',
       titel: tr('App auf dem Startbildschirm'),
@@ -121,6 +123,24 @@ export function schritteBewerten(f: FaktenEingabe): Schritt[] {
       hinweis: tr('Anmelden per Fingerabdruck oder Gesicht – oder ein Code als zweite Sicherung.'),
     },
   ];
+  // Eine Einwilligung nach Art. 9 DSGVO: Sie wird angeboten, nie gedrängt –
+  // freiwillig, zuletzt, und wer sie auslässt, ist trotzdem fertig.
+  if (f.gesicht) {
+    schritte.push({
+      key: 'gesicht',
+      titel: tr('Ich auf Fotos'),
+      erledigt: f.gesicht.zugestimmt && f.gesicht.vorlagen > 0,
+      freiwillig: true,
+      hinweis: !f.gesicht.zugestimmt
+        ? tr(
+            'Wenn du möchtest, erkennt dich der Server auf Fotos wieder, und die Suche findet dich mit deinem Namen. Ohne deine Einwilligung wird von deinem Gesicht nichts gespeichert.',
+          )
+        : f.gesicht.vorlagen > 0
+          ? tr('Eingeschaltet. Widerrufen kannst du jederzeit in den Einstellungen.')
+          : tr('Eingewilligt – jetzt fehlt noch ein Foto, auf dem du gut zu erkennen bist.'),
+    });
+  }
+  return schritte;
 }
 
 export function fortschritt(schritte: readonly Schritt[]): {

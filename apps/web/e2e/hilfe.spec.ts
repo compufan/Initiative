@@ -126,6 +126,40 @@ test('Erste Schritte: geht für ein neues Konto auf, hakt ab und lässt sich wie
   await http.dispose();
 });
 
+test('Erste Schritte: „Ich auf Fotos“ fragt erst nach der Einwilligung', async ({
+  page,
+  baseURL,
+}) => {
+  const wurzel = baseURL ?? 'http://localhost:5173';
+  const { token } = await konto('foto');
+  // Ohne Inhaltsdienst fehlte der Schritt – hier so tun, als gäbe es ihn. Die
+  // Einwilligung selbst geht an die echte API.
+  let gesendet = 0;
+  await page.route('**/api/v1/gesichter/ich', async (route) => {
+    if (route.request().method() === 'PUT') gesendet += 1;
+    const antwort = await route.fetch();
+    await route.fulfill({ response: antwort, json: { ...(await antwort.json()), dienst: true } });
+  });
+  await anmelden(page, wurzel, token);
+  await page.goto(`${wurzel}/chats`);
+  const schritt = page.locator('[data-schritt="gesicht"]');
+  await expect(schritt).toContainText('freiwillig', { timeout: 15_000 });
+
+  // Lesen und ablehnen: Es bleibt aus.
+  await schritt.getByRole('button', { name: 'Einwilligung lesen' }).click();
+  const frage = page.getByRole('dialog', { name: /Gesichtserkennung für dein Konto/ });
+  await expect(frage).toContainText('Art. 9 DSGVO');
+  await frage.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(frage).toHaveCount(0);
+  expect(gesendet).toBe(0);
+
+  await schritt.getByRole('button', { name: 'Einwilligung lesen' }).click();
+  await frage.getByRole('button', { name: 'Ich willige ein' }).click();
+  await schritt.getByRole('button', { name: 'Foto von mir zeigen' }).click();
+  expect(gesendet).toBe(1);
+  await expect(page.getByTestId('ich-auf-fotos')).toBeInViewport({ timeout: 15_000 });
+});
+
 test('Fehler melden: mit Bildschirmfoto senden, der Admin sieht und erledigt es', async ({
   page,
   browser,

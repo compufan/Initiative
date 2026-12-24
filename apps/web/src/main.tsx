@@ -9,7 +9,12 @@
  * daran, wenn mehrere Module darauf warten.
  */
 import { spracheLaden } from './lib/sprache.js';
+import { fehlerProtokollStarten } from './modules/hilfe/fehlerProtokoll.js';
 import './styles/schriften.css';
 import './styles/global.css';
+
+// Die letzten Browserfehler für „Fehler melden“ – vor allem anderen, sonst
+// fehlten genau die, die beim Starten auftreten.
+fehlerProtokollStarten();
 
 void spracheLaden().then(() => import('./start.js'));
