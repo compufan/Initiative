@@ -5,6 +5,8 @@ import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
 import { BotMailSchalter } from '../bots/BotMailSchalter.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * Die eigene E-Mail-Adresse: Zustand, setzen/ändern, Bestätigung erneut senden.
@@ -38,12 +40,14 @@ export function EmailCard() {
       setPasswort('');
       toast(
         bestaetigt
-          ? 'Bestätigungslink an die neue Adresse ist unterwegs. Bis du ihn öffnest, gilt die bisherige.'
-          : 'Wir haben dir einen Bestätigungslink geschickt.',
+          ? tr(
+              'Bestätigungslink an die neue Adresse ist unterwegs. Bis du ihn öffnest, gilt die bisherige.',
+            )
+          : tr('Wir haben dir einen Bestätigungslink geschickt.'),
         'success',
       );
     } catch (fehler) {
-      toast(errorMessage(fehler, 'Adresse konnte nicht gespeichert werden'), 'error');
+      toast(errorMessage(fehler, tr('Adresse konnte nicht gespeichert werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -53,9 +57,9 @@ export function EmailCard() {
     setBusy(true);
     try {
       await api.auth.emailErneut();
-      toast('Bestätigungslink ist unterwegs.', 'success');
+      toast(tr('Bestätigungslink ist unterwegs.'), 'success');
     } catch (fehler) {
-      toast(errorMessage(fehler, 'Konnte nicht senden'), 'error');
+      toast(errorMessage(fehler, tr('Konnte nicht senden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -66,7 +70,7 @@ export function EmailCard() {
     try {
       setUser(await api.auth.emailAenderungVerwerfen());
     } catch (fehler) {
-      toast(errorMessage(fehler, 'Konnte nicht verwerfen'), 'error');
+      toast(errorMessage(fehler, tr('Konnte nicht verwerfen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -75,56 +79,59 @@ export function EmailCard() {
   return (
     <section className="card stack" id="email" aria-labelledby="email-titel">
       <h2 className="prf-block-title" id="email-titel">
-        E-Mail-Adresse
+        {tr('E-Mail-Adresse')}
       </h2>
       {!user.email ? (
         <p className="prf-hint" role="alert" style={{ color: 'var(--danger)' }}>
-          Noch keine Adresse hinterlegt. Ohne sie lässt sich ein vergessenes Passwort nur über einen
-          Admin zurücksetzen.
+          {tr(
+            'Noch keine Adresse hinterlegt. Ohne sie lässt sich ein vergessenes Passwort nur über einen Admin zurücksetzen.',
+          )}
         </p>
       ) : (
         <p className="prf-hint" data-testid="email-zustand">
-          <strong>{user.email}</strong> –{' '}
+          <strong>{user.email}</strong>–{' '}
           {bestaetigt ? (
-            'bestätigt'
+            tr('bestätigt')
           ) : (
             <span style={{ color: 'var(--danger)' }}>
-              noch nicht bestätigt. Bitte öffne den Link aus unserer Mail; bis dahin kann diese
-              Adresse kein Passwort zurücksetzen.
+              {tr(
+                'noch nicht bestätigt. Bitte öffne den Link aus unserer Mail; bis dahin kann diese Adresse kein Passwort zurücksetzen.',
+              )}
             </span>
           )}
         </p>
       )}
       {user.emailNeu && (
         <p className="prf-hint">
-          Neue Adresse <strong>{user.emailNeu}</strong> wartet auf Bestätigung. Bis dahin gilt die
-          bisherige.{' '}
+          {trx('Neue Adresse {emailNeu} wartet auf Bestätigung. Bis dahin gilt die bisherige.', {
+            emailNeu: <strong>{user.emailNeu}</strong>,
+          })}{' '}
           <button
             type="button"
             className="btn btn-sm"
             disabled={busy}
             onClick={() => void verwerfen()}
           >
-            Änderung verwerfen
+            {tr('Änderung verwerfen')}
           </button>
         </p>
       )}
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         {(user.emailNeu || (user.email && !bestaetigt)) && (
           <button type="button" className="btn" disabled={busy} onClick={() => void erneut()}>
-            Link erneut senden
+            {tr('Link erneut senden')}
           </button>
         )}
         {!offen && (
           <button type="button" className="btn btn-ghost" onClick={() => setOffen(true)}>
-            {user.email ? 'Adresse ändern' : 'Adresse hinterlegen'}
+            {user.email ? tr('Adresse ändern') : tr('Adresse hinterlegen')}
           </button>
         )}
       </div>
       {offen && (
         <form className="stack" id="email-aendern" onSubmit={speichern}>
           <div className="field">
-            <label htmlFor="email-neu">{user.email ? 'Neue Adresse' : 'Adresse'}</label>
+            <label htmlFor="email-neu">{user.email ? tr('Neue Adresse') : tr('Adresse')}</label>
             <input
               id="email-neu"
               className="input"
@@ -138,7 +145,7 @@ export function EmailCard() {
           </div>
           {bestaetigt && (
             <div className="field">
-              <label htmlFor="email-passwort">Dein Passwort</label>
+              <label htmlFor="email-passwort">{tr('Dein Passwort')}</label>
               <input
                 id="email-passwort"
                 className="input"
@@ -149,17 +156,18 @@ export function EmailCard() {
                 onChange={(event) => setPasswort(event.target.value)}
               />
               <p className="prf-hint">
-                Zur Sicherheit: Die bisherige Adresse bekommt einen Hinweis und bleibt gültig, bis
-                die neue bestätigt ist.
+                {tr(
+                  'Zur Sicherheit: Die bisherige Adresse bekommt einen Hinweis und bleibt gültig, bis die neue bestätigt ist.',
+                )}
               </p>
             </div>
           )}
           <div className="row" style={{ gap: 8 }}>
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              Speichern
+              {tr('Speichern')}
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => setOffen(false)}>
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
           </div>
         </form>

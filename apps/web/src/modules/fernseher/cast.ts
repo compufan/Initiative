@@ -75,6 +75,7 @@
 import { api } from '../../lib/api.js';
 import { mitInstanz } from '../../lib/instanz.js';
 import { medienWeg } from '../../lib/medienWeg.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Der Standard-Empfänger von Google. Ohne Registrierung nutzbar. */
 const STANDARD_EMPFAENGER = 'CC1AD845';
@@ -471,26 +472,28 @@ export function castFehlertext(kennung: unknown, art: 'video' | 'bild' = 'video'
     case 'cancel':
       return '';
     case 'timeout':
-      return 'Der Fernseher hat nicht geantwortet.';
+      return tr('Der Fernseher hat nicht geantwortet.');
     case 'receiver_unavailable':
-      return 'Kein Fernseher gefunden. Er muss im selben WLAN sein und eingeschaltet.';
+      return tr('Kein Fernseher gefunden. Er muss im selben WLAN sein und eingeschaltet.');
     case 'session_error':
-      return 'Die Verbindung zum Fernseher ist abgebrochen.';
+      return tr('Die Verbindung zum Fernseher ist abgebrochen.');
     case 'channel_error':
-      return 'Die Verbindung zum Fernseher wurde unterbrochen.';
+      return tr('Die Verbindung zum Fernseher wurde unterbrochen.');
     case 'load_media_failed':
     case 'load_failed':
       return art === 'video'
-        ? 'Dieses Videoformat kann der Fernseher nicht abspielen. Der Code am Fernseher oder die Spiegelung des Telefons zeigen es trotzdem.'
-        : 'Der Fernseher konnte das Bild nicht laden.';
+        ? tr(
+            'Dieses Videoformat kann der Fernseher nicht abspielen. Der Code am Fernseher oder die Spiegelung des Telefons zeigen es trotzdem.',
+          )
+        : tr('Der Fernseher konnte das Bild nicht laden.');
     case 'invalid_parameter':
-      return 'Der Fernseher hat die Anfrage nicht verstanden.';
+      return tr('Der Fernseher hat die Anfrage nicht verstanden.');
     case 'extension_missing':
     case 'extension_not_compatible':
     case 'api_not_initialized':
-      return 'Dieser Browser kann nicht auf einen Chromecast streamen.';
+      return tr('Dieser Browser kann nicht auf einen Chromecast streamen.');
     default:
-      return 'Das Streamen hat nicht geklappt.';
+      return tr('Das Streamen hat nicht geklappt.');
   }
 }
 
@@ -577,7 +580,7 @@ export async function stueckFuer(attachmentId: string): Promise<CastStueck> {
 /** Ein einzelnes Stück auf den Fernseher schicken. */
 export async function abspielen(sitzung: CastSession, stueck: CastStueck): Promise<void> {
   const g = welt();
-  if (!g.chrome?.cast) throw new Error('Cast ist nicht bereit.');
+  if (!g.chrome?.cast) throw new Error(tr('Cast ist nicht bereit.'));
   const medien = g.chrome.cast.media;
   const info = new medien.MediaInfo(stueck.url, stueck.mime);
   info.streamType = medien.StreamType.BUFFERED;

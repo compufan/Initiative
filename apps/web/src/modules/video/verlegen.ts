@@ -23,6 +23,7 @@ import {
   type Grau,
   type Lage,
 } from './verfolgung.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Masken von einem Bild an ein anderes mitnehmen.
@@ -140,7 +141,7 @@ export async function teileVerlegen(
     const ziel = vorwaerts ? anzahl - 1 : 0;
     const bildAn = (nummer: number) => {
       const daten = voll.get(nummer);
-      if (!daten) throw new Error('Dieses Bild wurde nicht gehalten');
+      if (!daten) throw new Error(tr('Dieses Bild wurde nicht gehalten'));
       return { zeitMs: zeiten[nummer], daten };
     };
 

@@ -54,6 +54,7 @@ import {
 } from './helpers.js';
 import { imSpeicher } from '../../lib/instanz.js';
 import { NeuigkeitenBand } from '../hilfe/NeuigkeitenHinweise.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Der zuletzt gewählte Filter – nur eine Bequemlichkeit dieses Geräts. */
 const FILTER_SPEICHER = imSpeicher('initiative.chatliste.filter');
@@ -160,7 +161,7 @@ export function ChatListScreen() {
       .catch(() => {
         if (!weg) {
           setArchiv([]);
-          toast('Das Archiv konnte nicht geladen werden', 'error');
+          toast(tr('Das Archiv konnte nicht geladen werden'), 'error');
         }
       });
     return () => {
@@ -207,7 +208,7 @@ export function ChatListScreen() {
         await lesenUmschalten(chat);
       }
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Das hat nicht geklappt', 'error');
+      toast(error instanceof Error ? error.message : tr('Das hat nicht geklappt'), 'error');
     }
   }
 
@@ -226,15 +227,15 @@ export function ChatListScreen() {
 
   return (
     <Screen
-      title={archivOffen ? 'Archiv' : 'Chats'}
+      title={archivOffen ? tr('Archiv') : tr('Chats')}
       bare
       actions={
         <>
           <button
             type="button"
             className="icon-btn"
-            aria-label={searchOpen ? 'Suche schließen' : 'Chats durchsuchen'}
-            data-tipp={searchOpen ? 'Suche schließen' : 'Chats durchsuchen'}
+            aria-label={searchOpen ? tr('Suche schließen') : tr('Chats durchsuchen')}
+            data-tipp={searchOpen ? tr('Suche schließen') : tr('Chats durchsuchen')}
             aria-expanded={searchOpen}
             onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
           >
@@ -243,12 +244,12 @@ export function ChatListScreen() {
           <button
             type="button"
             className="icon-btn"
-            aria-label={archivOffen ? 'Zurück zu den Chats' : 'Archivierte Chats'}
+            aria-label={archivOffen ? tr('Zurück zu den Chats') : tr('Archivierte Chats')}
             aria-pressed={archivOffen}
             data-tipp={
               archivOffen
-                ? 'Zurück zur normalen Chatliste'
-                : 'Zeigt die Chats, die du archiviert hast – von dort holst du sie zurück'
+                ? tr('Zurück zur normalen Chatliste')
+                : tr('Zeigt die Chats, die du archiviert hast – von dort holst du sie zurück')
             }
             onClick={() => setFilter(archivOffen ? { art: 'alle' } : { art: 'archiv' })}
           >
@@ -257,8 +258,8 @@ export function ChatListScreen() {
           <button
             type="button"
             className="icon-btn"
-            aria-label="Gespeicherte Nachrichten"
-            data-tipp="Alle Nachrichten, die du mit einem Stern gespeichert hast"
+            aria-label={tr('Gespeicherte Nachrichten')}
+            data-tipp={tr('Alle Nachrichten, die du mit einem Stern gespeichert hast')}
             onClick={() => navigate('/gespeichert')}
           >
             ⭐
@@ -266,8 +267,8 @@ export function ChatListScreen() {
           <button
             type="button"
             className="icon-btn"
-            aria-label="Neuer Chat"
-            data-tipp="Jemanden anschreiben oder eine Gruppe gründen"
+            aria-label={tr('Neuer Chat')}
+            data-tipp={tr('Jemanden anschreiben oder eine Gruppe gründen')}
             onClick={() => setNewChatOpen(true)}
           >
             ✎
@@ -288,14 +289,16 @@ export function ChatListScreen() {
           <>
             {archiv === null && (
               <div style={{ padding: 'var(--space-5)' }}>
-                <Spinner label="Archiv wird geladen" />
+                <Spinner label={tr('Archiv wird geladen')} />
               </div>
             )}
             {archiv !== null && visible.length === 0 && (
               <EmptyState
                 emoji="🗄️"
-                title="Nichts archiviert"
-                description="Archivierte Chats verschwinden aus der Liste, bleiben aber vollständig erhalten. Hier findest du sie wieder."
+                title={tr('Nichts archiviert')}
+                description={tr(
+                  'Archivierte Chats verschwinden aus der Liste, bleiben aber vollständig erhalten. Hier findest du sie wieder.',
+                )}
               />
             )}
             {visible.length > 0 && (
@@ -324,59 +327,56 @@ export function ChatListScreen() {
                   type="search"
                   inputMode="search"
                   autoFocus
-                  placeholder="Chats und Nachrichten durchsuchen"
+                  placeholder={tr('Chats und Nachrichten durchsuchen')}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
               </div>
             )}
-
             {!initialised && conversations.length === 0 && (
               <div style={{ padding: 'var(--space-5)' }}>
-                <Spinner label="Chats werden geladen" />
+                <Spinner label={tr('Chats werden geladen')} />
               </div>
             )}
-
             {initialised && conversations.length === 0 && (
               <EmptyState
                 emoji="💬"
-                title="Noch keine Chats"
-                description="Starte ein Gespräch – such dir jemanden oder gründe direkt eine Gruppe."
+                title={tr('Noch keine Chats')}
+                description={tr(
+                  'Starte ein Gespräch – such dir jemanden oder gründe direkt eine Gruppe.',
+                )}
                 action={
                   <button
                     type="button"
                     className="btn btn-primary"
                     onClick={() => setNewChatOpen(true)}
                   >
-                    Neuen Chat starten
+                    {tr('Neuen Chat starten')}
                   </button>
                 }
               />
             )}
-
             {conversations.length > 0 && visible.length === 0 && term.length === 0 && (
               <EmptyState
                 emoji={filter.art === 'ungelesen' ? '✅' : '📂'}
-                title={filter.art === 'ungelesen' ? 'Alles gelesen' : 'Hier ist nichts'}
+                title={filter.art === 'ungelesen' ? tr('Alles gelesen') : tr('Hier ist nichts')}
                 description={
                   filter.art === 'ordner'
-                    ? 'Leg Chats über ihr Menü (langes Drücken oder „⋯“) in diesen Ordner.'
-                    : 'Kein Chat passt zu diesem Filter.'
+                    ? tr('Leg Chats über ihr Menü (langes Drücken oder „⋯“) in diesen Ordner.')
+                    : tr('Kein Chat passt zu diesem Filter.')
                 }
               />
             )}
-
             {conversations.length > 0 &&
               visible.length === 0 &&
               term.length > 0 &&
               (term.length < 2 || trefferStand === 0) && (
                 <EmptyState
                   emoji="🔍"
-                  title="Nichts gefunden"
-                  description={`Keine Treffer für „${term}“.`}
+                  title={tr('Nichts gefunden')}
+                  description={tr('Keine Treffer für „{term}“.', { term })}
                 />
               )}
-
             {visible.length > 0 && (
               <div className="list">
                 {visible.map((conversation) => (
@@ -396,7 +396,6 @@ export function ChatListScreen() {
                 ))}
               </div>
             )}
-
             {term.length >= 2 && (
               <NachrichtenTreffer
                 begriff={term}
@@ -417,7 +416,6 @@ export function ChatListScreen() {
           </>
         )}
       </div>
-
       <NewChatSheet open={newChatOpen} onClose={() => setNewChatOpen(false)} />
       {aktionenChat && (
         <ChatAktionenSheet
@@ -468,7 +466,7 @@ function FilterLeiste({
   const ungelesen = chats.filter((chat) => !chat.archived && istUngelesen(chat)).length;
   const aktiv = filterSchluessel(filter);
   return (
-    <div className="chat-filter" role="toolbar" aria-label="Chats filtern">
+    <div className="chat-filter" role="toolbar" aria-label={tr('Chats filtern')}>
       {FESTE_FILTER.map((eintrag) => (
         <button
           key={eintrag.art}
@@ -479,7 +477,10 @@ function FilterLeiste({
         >
           {eintrag.label}
           {eintrag.art === 'ungelesen' && ungelesen > 0 && (
-            <span className="chat-filter-zahl" aria-label={`${ungelesen} ungelesen`}>
+            <span
+              className="chat-filter-zahl"
+              aria-label={tr('{ungelesen} ungelesen', { ungelesen })}
+            >
               {ungelesen}
             </span>
           )}
@@ -494,7 +495,7 @@ function FilterLeiste({
             type="button"
             className="chat-filter-chip"
             aria-pressed={gewaehlt}
-            data-tipp={gewaehlt ? 'Noch einmal tippen: Ordner bearbeiten' : undefined}
+            data-tipp={gewaehlt ? tr('Noch einmal tippen: Ordner bearbeiten') : undefined}
             onClick={() =>
               gewaehlt ? onOrdnerBearbeiten(eintrag) : onFilter({ art: 'ordner', id: eintrag.id })
             }
@@ -506,10 +507,10 @@ function FilterLeiste({
       <button
         type="button"
         className="chat-filter-chip chat-filter-neu"
-        aria-label="Neuer Ordner"
+        aria-label={tr('Neuer Ordner')}
         onClick={onOrdnerNeu}
       >
-        ＋ Ordner
+        {tr('＋ Ordner')}
       </button>
     </div>
   );
@@ -547,18 +548,18 @@ function ChatRow({
   const gewischt = useRef(false);
 
   const entwurf = useEntwuerfe((state) => state.entwuerfe[conversation.id]?.text.trim() ?? '');
-  let preview = 'Noch keine Nachrichten';
+  let preview = tr('Noch keine Nachrichten');
   if (typing) {
-    preview = 'tippt …';
+    preview = tr('tippt …');
   } else if (entwurf) {
     // Wie bei WhatsApp: Was man angefangen hat, steht vor der letzten Nachricht.
-    preview = `Entwurf: ${ohneFormatierung(entwurf)}`;
+    preview = tr('Entwurf: {ohneFormatierung}', { ohneFormatierung: ohneFormatierung(entwurf) });
   } else if (last) {
     const prefix =
       last.type === 'system' || last.metadata?.erinnerung
         ? ''
         : last.senderId === myId || last.senderId == null
-          ? 'Du: '
+          ? tr('Du: ')
           : conversation.type === 'group'
             ? `${senderName(conversation, last.senderId)}: `
             : '';
@@ -608,7 +609,7 @@ function ChatRow({
     setVersatz(0);
   }
 
-  const lesenText = istUngelesen(conversation) ? 'Gelesen' : 'Ungelesen';
+  const lesenText = istUngelesen(conversation) ? tr('Gelesen') : tr('Ungelesen');
 
   return (
     <div
@@ -626,7 +627,9 @@ function ChatRow({
         >
           {versatz > 0
             ? `✓ ${lesenText}`
-            : `🗄️ ${conversation.archived ? 'Zurückholen' : 'Archivieren'}`}
+            : conversation.archived
+              ? tr('🗄️ Zurückholen')
+              : tr('🗄️ Archivieren')}
         </span>
       )}
       <Link
@@ -673,7 +676,7 @@ function ChatRow({
         <span
           className="avatar-tipp"
           data-profil={profilVon ? '' : undefined}
-          aria-label={profilVon ? `Profil von ${avatar.name}` : undefined}
+          aria-label={profilVon ? tr('Profil von {name}', { name: avatar.name }) : undefined}
           data-testid={profilVon ? 'chatliste-avatar' : undefined}
         >
           <Avatar name={avatar.name} id={avatar.id} url={avatar.url} size={50} online={online} />
@@ -683,12 +686,12 @@ function ChatRow({
             <span className="chat-row-name truncate">{titel}</span>
             <span className="chat-row-time">
               {conversation.pinnedAt && (
-                <span aria-label="angeheftet" title="angeheftet">
+                <span aria-label={tr('angeheftet')} title={tr('angeheftet')}>
                   📌
                 </span>
               )}
               {stumm && (
-                <span aria-label="stummgeschaltet" title="stummgeschaltet">
+                <span aria-label={tr('stummgeschaltet')} title={tr('stummgeschaltet')}>
                   🔕
                 </span>
               )}
@@ -703,15 +706,18 @@ function ChatRow({
               <span
                 className="chat-badge chat-badge-erwaehnung"
                 role="img"
-                aria-label="Du wurdest erwähnt"
-                title="Du wurdest erwähnt"
+                aria-label={tr('Du wurdest erwähnt')}
+                title={tr('Du wurdest erwähnt')}
               >
                 @
               </span>
             )}
             {marke?.art === 'zahl' && <span className="chat-badge">{marke.text}</span>}
             {marke?.art === 'punkt' && (
-              <span className="chat-badge chat-badge-punkt" aria-label="als ungelesen markiert" />
+              <span
+                className="chat-badge chat-badge-punkt"
+                aria-label={tr('als ungelesen markiert')}
+              />
             )}
           </span>
         </span>
@@ -719,8 +725,8 @@ function ChatRow({
       <button
         type="button"
         className="icon-btn chat-row-menu"
-        aria-label={`Aktionen für ${titel}`}
-        data-tipp={`Aktionen für ${titel}`}
+        aria-label={tr('Aktionen für {titel}', { titel })}
+        data-tipp={tr('Aktionen für {titel}', { titel })}
         aria-haspopup="dialog"
         onPointerDown={(event) => event.stopPropagation()}
         onClick={onAktionen}

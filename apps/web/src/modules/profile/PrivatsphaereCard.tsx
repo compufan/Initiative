@@ -15,28 +15,32 @@ import { toast } from '../../state/ui.js';
 import { Toggle } from './Toggle.js';
 import { errorMessage, patchMe } from './helpers.js';
 import { gifEinstellungenLaden, gifsGewuenscht, useGifs } from '../gifs/giphy.js';
+import { tr } from '../../lib/sprache.js';
 
 const SICHT_TEXT: Record<Sichtbarkeit, string> = {
-  alle: 'Alle',
-  kontakte: 'Kontakte',
-  niemand: 'Niemand',
+  alle: tr('Alle'),
+  kontakte: tr('Kontakte'),
+  niemand: tr('Niemand'),
 };
 
 const SAMMEL_TEXT: Record<BilderInSammlungen, { titel: string; hinweis: string }> = {
   nurIch: {
-    titel: 'Nur ich',
-    hinweis:
+    titel: tr('Nur ich'),
+    hinweis: tr(
       'Nur du legst deine Bilder und Videos in Sammlungen. Wer eine solche Sammlung sieht – auch wenn sie später weiteren Personen oder Chats geöffnet wird –, sieht sie. Was andere schon abgelegt haben, bleibt für die, die es dort bereits sehen konnten.',
+    ),
   },
   ohneErweitern: {
-    titel: 'Andere, ohne den Kreis zu erweitern',
-    hinweis:
+    titel: tr('Andere, ohne den Kreis zu erweitern'),
+    hinweis: tr(
       'Andere dürfen deine Bilder ablegen, wenn jede Person in der Sammlung sie ohnehin schon sehen darf. Wer die Sammlung später bekommt, sieht diese Einträge erst, wenn du sie freigibst („Für alle in dieser Sammlung freigeben“).',
+    ),
   },
   frei: {
-    titel: 'Frei für alle',
-    hinweis:
+    titel: tr('Frei für alle'),
+    hinweis: tr(
       'Wer deine Bilder sehen darf, darf sie in jede Sammlung legen – und jeder mit Zugriff auf die Sammlung sieht sie dann, auch später Hinzugekommene. Gilt auch für Einträge, die andere früher abgelegt haben. Postet jemand dein Bild in einen Chat, sehen es alle in diesem Chat.',
+    ),
   },
 };
 
@@ -121,9 +125,9 @@ export function PrivatsphaereCard() {
     setBusy(true);
     try {
       await patchMe({ settings: { privacy: teil } });
-      toast('Privatsphäre gespeichert', 'success');
+      toast(tr('Privatsphäre gespeichert'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -133,9 +137,9 @@ export function PrivatsphaereCard() {
     setBusy(true);
     try {
       await patchMe({ settings: { linkVorschauen: an } });
-      toast(an ? 'Link-Vorschauen an' : 'Link-Vorschauen aus', 'success');
+      toast(an ? tr('Link-Vorschauen an') : tr('Link-Vorschauen aus'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -145,9 +149,9 @@ export function PrivatsphaereCard() {
     setBusy(true);
     try {
       await patchMe({ settings: { modules: { gifs: { anzeigen: an } } } });
-      toast(an ? 'GIF-Suche an' : 'GIF-Suche aus', 'success');
+      toast(an ? tr('GIF-Suche an') : tr('GIF-Suche aus'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -158,9 +162,9 @@ export function PrivatsphaereCard() {
     try {
       await verwaltung.sperren.freigeben(person.id);
       setGesperrt((alt) => (alt ?? []).filter((eintrag) => eintrag.id !== person.id));
-      toast(`${person.displayName} freigegeben`, 'success');
+      toast(tr('{displayName} freigegeben', { displayName: person.displayName }), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Freigeben fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Freigeben fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -169,28 +173,30 @@ export function PrivatsphaereCard() {
   return (
     <section className="card stack" id="privatsphaere" aria-labelledby="prv-titel">
       <h2 id="prv-titel" className="card-title">
-        Privatsphäre
+        {tr('Privatsphäre')}
       </h2>
       <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
-        „Kontakte“ sind alle, mit denen du mindestens einen Chat teilst.
+        {tr('„Kontakte“ sind alle, mit denen du mindestens einen Chat teilst.')}
       </p>
       <SichtWahl
-        label="Zuletzt online"
-        hinweis="Wer sieht, wann du zuletzt in der App warst."
+        label={tr('Zuletzt online')}
+        hinweis={tr('Wer sieht, wann du zuletzt in der App warst.')}
         wert={p.lastSeen}
         busy={busy}
         onChange={(wert) => void speichern({ lastSeen: wert })}
       />
       <SichtWahl
-        label="Online-Status"
-        hinweis="Wer den grünen Punkt sieht, während du die App offen hast."
+        label={tr('Online-Status')}
+        hinweis={tr('Wer den grünen Punkt sieht, während du die App offen hast.')}
         wert={p.online}
         busy={busy}
         onChange={(wert) => void speichern({ online: wert })}
       />
       <Toggle
-        label="Lesebestätigungen"
-        description="Gilt in Direktchats und gegenseitig: Wer sie ausschaltet, sieht auch die der anderen nicht. In Gruppen bleiben sie sichtbar."
+        label={tr('Lesebestätigungen')}
+        description={tr(
+          'Gilt in Direktchats und gegenseitig: Wer sie ausschaltet, sieht auch die der anderen nicht. In Gruppen bleiben sie sichtbar.',
+        )}
         checked={p.readReceipts}
         busy={busy}
         onChange={(an) => void speichern({ readReceipts: an })}
@@ -201,36 +207,41 @@ export function PrivatsphaereCard() {
         onChange={(wert) => void speichern({ bilderInSammlungen: wert })}
       />
       <Toggle
-        label="Link-Vorschauen erzeugen"
-        description="Aus: Für deine Links holt niemand Titel oder Bild. An: Unser Server (nicht dein Gerät) ruft die Seite ab, sobald du einen Link schreibst – die Seite sieht nur den Server, die Empfänger laden nichts von ihr."
+        label={tr('Link-Vorschauen erzeugen')}
+        description={tr(
+          'Aus: Für deine Links holt niemand Titel oder Bild. An: Unser Server (nicht dein Gerät) ruft die Seite ab, sobald du einen Link schreibst – die Seite sieht nur den Server, die Empfänger laden nichts von ihr.',
+        )}
         checked={user?.settings?.linkVorschauen === true}
         busy={busy}
         onChange={(an) => void linkVorschauenSetzen(an)}
       />
       {gifsAmServer && (
         <Toggle
-          label="GIF-Suche anzeigen"
-          description="GIFs kommen von GIPHY (USA). An: Dein Gerät fragt GIPHY direkt nach Suchbegriffen und lädt GIFs im Chat von dort – GIPHY sieht dabei deine IP-Adresse. Aus: keine GIF-Auswahl, und empfangene GIFs lädt die App erst, wenn du darauf tippst."
+          label={tr('GIF-Suche anzeigen')}
+          description={tr(
+            'GIFs kommen von GIPHY (USA). An: Dein Gerät fragt GIPHY direkt nach Suchbegriffen und lädt GIFs im Chat von dort – GIPHY sieht dabei deine IP-Adresse. Aus: keine GIF-Auswahl, und empfangene GIFs lädt die App erst, wenn du darauf tippst.',
+          )}
           checked={gifsGewuenscht(user)}
           busy={busy}
           onChange={(an) => void gifsSetzen(an)}
         />
       )}
       <Toggle
-        label="Tipp-Anzeige"
-        description="Ob andere „schreibt …“ von dir sehen. Gegenseitig: aus heisst, du siehst es auch bei anderen nicht."
+        label={tr('Tipp-Anzeige')}
+        description={tr(
+          'Ob andere „schreibt …“ von dir sehen. Gegenseitig: aus heisst, du siehst es auch bei anderen nicht.',
+        )}
         checked={p.typing}
         busy={busy}
         onChange={(an) => void speichern({ typing: an })}
       />
-
       <h3 className="msg-info-label" style={{ margin: 'var(--space-2) 0 0' }}>
-        Blockiert
+        {tr('Blockiert')}
       </h3>
-      {gesperrt === null && <span className="muted">Wird geladen …</span>}
+      {gesperrt === null && <span className="muted">{tr('Wird geladen …')}</span>}
       {gesperrt?.length === 0 && (
         <span className="muted" style={{ fontSize: '0.85rem' }}>
-          Niemand. Blockieren kannst du in der Chat-Info einer Person.
+          {tr('Niemand. Blockieren kannst du in der Chat-Info einer Person.')}
         </span>
       )}
       {gesperrt && gesperrt.length > 0 && (
@@ -248,10 +259,10 @@ export function PrivatsphaereCard() {
                 type="button"
                 className="btn btn-sm"
                 disabled={busy}
-                aria-label={`${person.displayName} freigeben`}
+                aria-label={tr('{displayName} freigeben', { displayName: person.displayName })}
                 onClick={() => void freigeben(person)}
               >
-                Freigeben
+                {tr('Freigeben')}
               </button>
             </li>
           ))}
@@ -275,7 +286,7 @@ function SammelWahl({
   return (
     <div className="stack" style={{ gap: 'var(--space-2)' }}>
       <span id={id} className="prf-toggle-label">
-        Meine Bilder in Sammlungen
+        {tr('Meine Bilder in Sammlungen')}
       </span>
       <div className="msg-chip-row" role="radiogroup" aria-labelledby={id}>
         {BILDER_IN_SAMMLUNGEN.map((stufe) => (

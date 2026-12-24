@@ -4,6 +4,7 @@ import { loadImageFromBlob } from '../stickers/helpers.js';
 import { flaeche2d } from './farbraum.js';
 import { KERN_MAX, punktbildBauen, type Punktbild } from './entfaltung.js';
 import { entfaltenAufGpu, stuetzen, stuetzenGrenze } from './entfaltungGpu.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * „Unschärfe zurückrechnen“ – die Bedienseite der Entfaltung.
@@ -138,7 +139,7 @@ export function Entfaltungsfeld({
       flaeche.width = bild.naturalWidth;
       flaeche.height = bild.naturalHeight;
       const ctx = flaeche2d(flaeche);
-      if (!ctx) throw new Error('Keine Zeichenfläche');
+      if (!ctx) throw new Error(tr('Keine Zeichenfläche'));
       ctx.drawImage(bild, 0, 0);
       const quelle = ctx.getImageData(0, 0, flaeche.width, flaeche.height);
       const raus = await entfaltenAufGpu(
@@ -159,12 +160,12 @@ export function Entfaltungsfeld({
        * was danach kommt – und zwar unsichtbar, bis jemand hineinzoomt.
        */
       const blob = await new Promise<Blob | null>((auf) => flaeche.toBlob(auf, 'image/png'));
-      if (!blob) throw new Error('Das Bild liess sich nicht ablegen');
+      if (!blob) throw new Error(tr('Das Bild liess sich nicht ablegen'));
       onAnwenden(await loadImageFromBlob(blob));
-      toast('Die Unschärfe ist zurückgerechnet.', 'success');
+      toast(tr('Die Unschärfe ist zurückgerechnet.'), 'success');
     } catch (fehler) {
       toast(
-        fehler instanceof Error ? fehler.message : 'Das Entfalten hat nicht geklappt.',
+        fehler instanceof Error ? fehler.message : tr('Das Entfalten hat nicht geklappt.'),
         'error',
       );
     } finally {
@@ -175,40 +176,39 @@ export function Entfaltungsfeld({
 
   return (
     <details className="bild-klapp" onToggle={(e) => setOffen(e.currentTarget.open)}>
-      <summary>Unschärfe zurückrechnen</summary>
-
+      <summary>{tr('Unschärfe zurückrechnen')}</summary>
       {grenze === 0 ? (
         <p className="bild-hinweis">
-          Dieses Gerät kann nicht entfalten – dafür braucht es WebGL 2 mit Gleitkommazielen. Der
-          Regler „Schärfe“ oben wirkt trotzdem.
+          {tr(
+            'Dieses Gerät kann nicht entfalten – dafür braucht es WebGL 2 mit Gleitkommazielen. Der Regler „Schärfe“ oben wirkt trotzdem.',
+          )}
         </p>
       ) : (
         <>
-          <div className="bild-reihe" role="group" aria-label="Art der Unschärfe">
+          <div className="bild-reihe" role="group" aria-label={tr('Art der Unschärfe')}>
             <button
               type="button"
               className={`btn btn-sm ${art === 'linie' ? 'is-active' : ''}`}
               aria-pressed={art === 'linie'}
               onClick={() => setArt('linie')}
-              data-tipp="Die Kamera hat sich bewegt – ein Punkt wird zum Strich"
+              data-tipp={tr('Die Kamera hat sich bewegt – ein Punkt wird zum Strich')}
             >
-              Verwackelt
+              {tr('Verwackelt')}
             </button>
             <button
               type="button"
               className={`btn btn-sm ${art === 'scheibe' ? 'is-active' : ''}`}
               aria-pressed={art === 'scheibe'}
               onClick={() => setArt('scheibe')}
-              data-tipp="Danebenfokussiert – ein Punkt wird zur Scheibe"
+              data-tipp={tr('Danebenfokussiert – ein Punkt wird zur Scheibe')}
             >
-              Unscharf gestellt
+              {tr('Unscharf gestellt')}
             </button>
           </div>
-
           {art === 'linie' ? (
             <>
               <label className="bild-schieber">
-                <span>Länge</span>
+                <span>{tr('Länge')}</span>
                 <input
                   type="range"
                   min={2}
@@ -220,7 +220,7 @@ export function Entfaltungsfeld({
                 <span className="bild-wert">{laenge}</span>
               </label>
               <label className="bild-schieber">
-                <span>Richtung</span>
+                <span>{tr('Richtung')}</span>
                 <input
                   type="range"
                   min={0}
@@ -234,7 +234,7 @@ export function Entfaltungsfeld({
             </>
           ) : (
             <label className="bild-schieber">
-              <span>Radius</span>
+              <span>{tr('Radius')}</span>
               <input
                 type="range"
                 min={1}
@@ -246,9 +246,11 @@ export function Entfaltungsfeld({
               <span className="bild-wert">{radius}</span>
             </label>
           )}
-
-          <label className="bild-schieber" data-tipp="Mehr holt mehr zurück – und mehr Rauschen">
-            <span>Durchgänge</span>
+          <label
+            className="bild-schieber"
+            data-tipp={tr('Mehr holt mehr zurück – und mehr Rauschen')}
+          >
+            <span>{tr('Durchgänge')}</span>
             <input
               type="range"
               min={5}
@@ -259,12 +261,11 @@ export function Entfaltungsfeld({
             />
             <span className="bild-wert">{durchgaenge}</span>
           </label>
-
           <label
             className="bild-schieber"
-            data-tipp="Hält glatte Flächen ruhig – dort ist nichts zurückzuholen"
+            data-tipp={tr('Hält glatte Flächen ruhig – dort ist nichts zurückzuholen')}
           >
-            <span>Rauschbremse</span>
+            <span>{tr('Rauschbremse')}</span>
             <input
               type="range"
               min={0}
@@ -275,25 +276,24 @@ export function Entfaltungsfeld({
             />
             <span className="bild-wert">{Math.round(daempfung * 100)}</span>
           </label>
-
           <div className="bild-entfaltung-paar">
             <figure>
               <canvas ref={vorherRef} />
-              <figcaption>vorher</figcaption>
+              <figcaption>{tr('vorher')}</figcaption>
             </figure>
             <figure>
               <canvas ref={nachherRef} />
-              <figcaption>nachher</figcaption>
+              <figcaption>{tr('nachher')}</figcaption>
             </figure>
           </div>
-
           {zuGross && (
             <p className="bild-hinweis">
-              Diese Unschärfe ist für dieses Gerät zu gross ({stellen} Stützstellen, {grenze}{' '}
-              gehen). Mit einer kürzeren Länge oder einem kleineren Radius geht es.
+              {tr(
+                'Diese Unschärfe ist für dieses Gerät zu gross ({stellen} Stützstellen, {grenze} gehen). Mit einer kürzeren Länge oder einem kleineren Radius geht es.',
+                { stellen, grenze },
+              )}
             </p>
           )}
-
           <div className="bild-reihe">
             <button
               type="button"
@@ -301,20 +301,20 @@ export function Entfaltungsfeld({
               disabled={laeuft || !bild || zuGross}
               onClick={() => void anwenden()}
             >
-              {laeuft ? `Rechnet … ${Math.round(anteil * 100)} %` : 'Auf das ganze Bild'}
+              {laeuft
+                ? tr('Rechnet … {anteil} %', { anteil: Math.round(anteil * 100) })
+                : tr('Auf das ganze Bild')}
             </button>
             {entfaltet && (
               <button type="button" className="btn" disabled={laeuft} onClick={onZuruecknehmen}>
-                Zurücknehmen
+                {tr('Zurücknehmen')}
               </button>
             )}
           </div>
-
           <p className="bild-hinweis">
-            Die Unschärfe wird nicht geraten, sondern eingestellt – du siehst den Streifen ja. Was
-            über fünfzig Punkte verschmiert ist, lässt sich nicht retten: Dort ist die Information
-            wirklich weg, und was ein Verfahren dann zeigt, hat es erfunden. Das Ergebnis ersetzt
-            das Foto im Editor; „Zurücknehmen“ holt das ursprüngliche zurück.
+            {tr(
+              'Die Unschärfe wird nicht geraten, sondern eingestellt – du siehst den Streifen ja. Was über fünfzig Punkte verschmiert ist, lässt sich nicht retten: Dort ist die Information wirklich weg, und was ein Verfahren dann zeigt, hat es erfunden. Das Ergebnis ersetzt das Foto im Editor; „Zurücknehmen“ holt das ursprüngliche zurück.',
+            )}
           </p>
         </>
       )}

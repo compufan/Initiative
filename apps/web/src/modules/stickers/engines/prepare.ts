@@ -1,3 +1,5 @@
+import { tr } from '../../../lib/sprache.js';
+
 /**
  * Das Quellbild so aufbereiten, dass ein Modell damit rechnen kann.
  *
@@ -50,7 +52,7 @@ export function vorlageAus(
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('Die Arbeitsfläche liess sich nicht anlegen.');
+  if (!ctx) throw new Error(tr('Die Arbeitsfläche liess sich nicht anlegen.'));
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(image, 0, 0, w, h);
   return { image: ctx.getImageData(0, 0, w, h), faktor };

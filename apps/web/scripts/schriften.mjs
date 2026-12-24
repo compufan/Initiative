@@ -51,7 +51,7 @@ const KOPF = `/*
 function eintraegeAus(text) {
   const raus = [];
   const muster =
-    /\{\s*key: '([a-z]+)',\s*label: '([^']+)',[\s\S]*?stack: '([^']+)',\s*schnitte: \[([\s\S]*?)\],/g;
+    /\{\s*key: '([a-z]+)',\s*label: (?:tr\()?'([^']+)'\)?,[\s\S]*?stack: '([^']+)',\s*schnitte: \[([\s\S]*?)\],/g;
   let treffer;
   while ((treffer = muster.exec(text)) !== null) {
     const [, key, label, stack, schnitte] = treffer;

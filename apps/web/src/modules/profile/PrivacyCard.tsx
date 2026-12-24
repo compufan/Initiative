@@ -1,8 +1,8 @@
+import { rechtsSeite } from '../../lib/rechtliches.js';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { herunterladen } from '../../lib/herunterladen.js';
 import { Sheet } from '../../components/Sheet.js';
-import { api, API_BASE } from '../../lib/api.js';
-import { mitInstanz } from '../../lib/instanz.js';
+import { api } from '../../lib/api.js';
 import { mailApi } from '../../lib/mailApi.js';
 import {
   castErlaubnisBeobachten,
@@ -13,6 +13,7 @@ import {
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { Toggle } from './Toggle.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Deine Daten – ansehen, mitnehmen, löschen.
@@ -41,7 +42,7 @@ export function PrivacyCard() {
       toast(antwort.hinweis, 'success');
       setPerMail('angefordert');
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Anfordern fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Anfordern fehlgeschlagen'), 'error');
       setPerMail('bereit');
     }
   }
@@ -56,7 +57,7 @@ export function PrivacyCard() {
         `initiative-meine-daten-${new Date().toISOString().slice(0, 10)}.json`,
       );
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Export fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Export fehlgeschlagen'), 'error');
     } finally {
       setLaedt(false);
     }
@@ -65,43 +66,33 @@ export function PrivacyCard() {
   return (
     <section className="card stack" id="datenschutz" aria-labelledby="privacy-title">
       <h2 id="privacy-title" className="card-title">
-        Deine Daten
+        {tr('Deine Daten')}
       </h2>
-
       <p className="muted" style={{ margin: 0, fontSize: '0.88rem' }}>
-        Diese App sammelt nichts über dich, was sie nicht zum Funktionieren braucht. Keine Werbung,
-        keine Analyse, keine fremden Dienste im Hintergrund.
+        {tr(
+          'Diese App sammelt nichts über dich, was sie nicht zum Funktionieren braucht. Keine Werbung, keine Analyse, keine fremden Dienste im Hintergrund.',
+        )}
       </p>
-
       <CastSchalter />
-
       <a
         className="btn btn-block"
-        href={mitInstanz(`${API_BASE}/datenschutz`)}
+        href={rechtsSeite('datenschutz')}
         target="_blank"
         rel="noreferrer"
       >
-        Datenschutzerklärung lesen
+        {tr('Datenschutzerklärung lesen')}
       </a>
-
-      <a
-        className="btn btn-block"
-        href={mitInstanz(`${API_BASE}/impressum`)}
-        target="_blank"
-        rel="noreferrer"
-      >
-        Impressum
+      <a className="btn btn-block" href={rechtsSeite('impressum')} target="_blank" rel="noreferrer">
+        {tr('Impressum')}
       </a>
-
       <button
         type="button"
         className="btn btn-block"
         disabled={laedt}
         onClick={() => void exportieren()}
       >
-        {laedt ? 'Wird zusammengestellt …' : 'Meine Daten herunterladen'}
+        {laedt ? tr('Wird zusammengestellt …') : tr('Meine Daten herunterladen')}
       </button>
-
       {bestaetigt && (
         <button
           type="button"
@@ -110,17 +101,15 @@ export function PrivacyCard() {
           onClick={() => void perMailAnfordern()}
         >
           {perMail === 'angefordert'
-            ? 'Link ist unterwegs – sieh in dein Postfach'
+            ? tr('Link ist unterwegs – sieh in dein Postfach')
             : perMail === 'laeuft'
-              ? 'Wird angefordert …'
-              : 'Download-Link per E-Mail schicken'}
+              ? tr('Wird angefordert …')
+              : tr('Download-Link per E-Mail schicken')}
         </button>
       )}
-
       <button type="button" className="btn btn-block btn-danger" onClick={() => setLoeschen(true)}>
-        Konto löschen
+        {tr('Konto löschen')}
       </button>
-
       <LoeschSheet open={loeschen} onClose={() => setLoeschen(false)} />
     </section>
   );
@@ -151,19 +140,25 @@ function CastSchalter() {
 
   return (
     <Toggle
-      label="Streamen über Google (Chromecast)"
+      label={tr('Streamen über Google (Chromecast)')}
       description={
         an
-          ? 'Eingeschaltet. Beim Streamen lädt der Browser ein Skript von gstatic.com; Google erfährt dabei deine IP-Adresse.'
-          : 'Aus. Die App lädt nichts von fremden Servern. Zum Streamen auf einen Chromecast braucht es ein Skript von Google – du wirst vorher gefragt.'
+          ? tr(
+              'Eingeschaltet. Beim Streamen lädt der Browser ein Skript von gstatic.com; Google erfährt dabei deine IP-Adresse.',
+            )
+          : tr(
+              'Aus. Die App lädt nichts von fremden Servern. Zum Streamen auf einen Chromecast braucht es ein Skript von Google – du wirst vorher gefragt.',
+            )
       }
       checked={an}
       onChange={(neu) => {
         castErlauben(neu);
         toast(
           neu
-            ? 'Streamen über Google eingeschaltet.'
-            : 'Aus. Eine laufende Verbindung zum Fernseher ist getrennt; beim nächsten Laden der Seite ist auch das Skript wieder weg.',
+            ? tr('Streamen über Google eingeschaltet.')
+            : tr(
+                'Aus. Eine laufende Verbindung zum Fernseher ist getrennt; beim nächsten Laden der Seite ist auch das Skript wieder weg.',
+              ),
           'success',
         );
       }}
@@ -198,25 +193,26 @@ function LoeschSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
       // Server verschwunden ist.
       await useSession.getState().logout();
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Löschen fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Löschen fehlgeschlagen'), 'error');
       setBusy(false);
     }
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Konto löschen" variant="modal">
+    <Sheet open={open} onClose={onClose} title={tr('Konto löschen')} variant="modal">
       <div className="stack">
         <p style={{ margin: 0 }}>
-          Dein Konto, deine Ausgaben, deine Termine und deine Sticker werden gelöscht. Das lässt
-          sich nicht rückgängig machen.
+          {tr(
+            'Dein Konto, deine Ausgaben, deine Termine und deine Sticker werden gelöscht. Das lässt sich nicht rückgängig machen.',
+          )}
         </p>
         <p className="muted" style={{ margin: 0, fontSize: '0.86rem' }}>
-          Was du in Chats geschrieben hast, bleibt bei den anderen stehen – nur ohne deinen Namen.
-          Sonst rissen deine Nachrichten Löcher in fremde Gespräche. Wenn du auch deine Texte
-          entfernt haben willst, lösche sie vorher im Chat („Für alle löschen“).
+          {tr(
+            'Was du in Chats geschrieben hast, bleibt bei den anderen stehen – nur ohne deinen Namen. Sonst rissen deine Nachrichten Löcher in fremde Gespräche. Wenn du auch deine Texte entfernt haben willst, lösche sie vorher im Chat („Für alle löschen“).',
+          )}
         </p>
         <div className="field">
-          <label htmlFor="del-pass">Zur Sicherheit dein Passwort</label>
+          <label htmlFor="del-pass">{tr('Zur Sicherheit dein Passwort')}</label>
           <input
             id="del-pass"
             className="input"
@@ -232,7 +228,7 @@ function LoeschSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
           disabled={busy || passwort.length === 0}
           onClick={() => void ausfuehren()}
         >
-          {busy ? 'Wird gelöscht …' : 'Endgültig löschen'}
+          {busy ? tr('Wird gelöscht …') : tr('Endgültig löschen')}
         </button>
       </div>
     </Sheet>

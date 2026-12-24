@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Meldet dem Ersteller, wenn Einladungen nicht zugestellt werden konnten, und
@@ -57,13 +58,15 @@ export function ZustellungHinweis({
       const noch = antwort.zustellung?.ausstehend ?? 0;
       toast(
         noch === 0
-          ? 'Alle Einladungen sind zugestellt.'
-          : `${noch} ${noch === 1 ? 'Einladung konnte' : 'Einladungen konnten'} noch nicht zugestellt werden.`,
+          ? tr('Alle Einladungen sind zugestellt.')
+          : noch === 1
+            ? tr('{noch} Einladung konnte noch nicht zugestellt werden.', { noch })
+            : tr('{noch} Einladungen konnten noch nicht zugestellt werden.', { noch }),
         noch === 0 ? 'success' : 'error',
       );
       setAusstehend(noch);
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Zustellen fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Zustellen fehlgeschlagen'), 'error');
     } finally {
       setLaeuft(false);
     }
@@ -72,12 +75,16 @@ export function ZustellungHinweis({
   if (ausstehend === 0) return null;
   return (
     <section className="card cal-block cal-zustellung" role="alert">
-      <h2 className="cal-block-title">Einladungen nicht zugestellt</h2>
+      <h2 className="cal-block-title">{tr('Einladungen nicht zugestellt')}</h2>
       <p className="cal-hint">
         {ausstehend === 1
-          ? 'Eine Einladung ist noch nicht im Chat angekommen.'
-          : `${ausstehend} Einladungen sind noch nicht im Chat angekommen.`}{' '}
-        Der Termin selbst ist gespeichert.
+          ? tr(
+              'Eine Einladung ist noch nicht im Chat angekommen. Der Termin selbst ist gespeichert.',
+            )
+          : tr(
+              '{ausstehend} Einladungen sind noch nicht im Chat angekommen. Der Termin selbst ist gespeichert.',
+              { ausstehend },
+            )}
       </p>
       <button
         type="button"
@@ -85,7 +92,7 @@ export function ZustellungHinweis({
         disabled={laeuft}
         onClick={() => void nachliefern()}
       >
-        {laeuft ? 'Wird zugestellt …' : 'Erneut zustellen'}
+        {laeuft ? tr('Wird zugestellt …') : tr('Erneut zustellen')}
       </button>
     </section>
   );

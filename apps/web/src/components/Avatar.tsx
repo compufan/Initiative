@@ -1,4 +1,5 @@
 import { accentFor, initialsFor } from '@initiative/shared';
+import { tr } from '../lib/sprache.js';
 
 interface AvatarProps {
   name: string;
@@ -58,8 +59,8 @@ export function Avatar({ name, id, url, size = 44, online, emoji }: AvatarProps)
               die niemand geprüft hat; kurz nach dem Start der App gilt sie für
               jeden.
           */
-          aria-label={online ? 'Gerade in der App' : 'Gerade nicht zu sehen'}
-          data-tipp={online ? 'Gerade in der App' : 'Gerade nicht zu sehen'}
+          aria-label={online ? tr('Gerade in der App') : tr('Gerade nicht zu sehen')}
+          data-tipp={online ? tr('Gerade in der App') : tr('Gerade nicht zu sehen')}
           style={{
             position: 'absolute',
             right: 0,

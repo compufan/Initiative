@@ -1,3 +1,5 @@
+import { tr } from '../../lib/sprache.js';
+
 /**
  * Das Telefon auf den Fernseher spiegeln – was die App dazu weiss und sagt.
  *
@@ -97,48 +99,60 @@ export interface Anleitung {
 export const ANLEITUNGEN: readonly Anleitung[] = [
   {
     id: 'samsung',
-    titel: 'Samsung Galaxy – „Smart View"',
+    titel: tr('Samsung Galaxy – „Smart View"'),
     schritte: [
-      'Vom oberen Rand zweimal nach unten wischen (Schnelleinstellungen).',
-      'Auf „Smart View" tippen. Fehlt die Kachel: über ✎ bzw. „+" hinzufügen.',
-      'Den Fernseher wählen und „Jetzt starten" tippen.',
-      'Beim ersten Mal am Fernseher mit der Fernbedienung „Zulassen" wählen.',
+      tr('Vom oberen Rand zweimal nach unten wischen (Schnelleinstellungen).'),
+      tr('Auf „Smart View" tippen. Fehlt die Kachel: über ✎ bzw. „+" hinzufügen.'),
+      tr('Den Fernseher wählen und „Jetzt starten" tippen.'),
+      tr('Beim ersten Mal am Fernseher mit der Fernbedienung „Zulassen" wählen.'),
     ],
-    ziele:
+    ziele: tr(
       'Samsung-Fernseher, LG, Philips, Fire TV, Roku und andere mit Bildschirmspiegelung (Miracast).',
-    hinweis:
+    ),
+    hinweis: tr(
       'Schwarze Balken links und rechts? In Smart View unter „Seitenverhältnis des Telefons" „Vollbild auf verbundenem Gerät" wählen.',
+    ),
   },
   {
     id: 'android',
-    titel: 'Andere Android-Telefone – „Übertragen", „Screen Cast", „Bildschirm übertragen"',
+    titel: tr('Andere Android-Telefone – „Übertragen", „Screen Cast", „Bildschirm übertragen"'),
     schritte: [
-      'Vom oberen Rand zweimal nach unten wischen (Schnelleinstellungen).',
-      'Je nach Hersteller heisst die Kachel „Übertragen", „Screen Cast", „Wireless Display", „Smart View" oder „Bildschirm übertragen" – antippen.',
-      'Den Fernseher wählen. Er muss eingeschaltet und im selben WLAN sein.',
-      'Keine passende Kachel? In der App „Google Home" den Fernseher bzw. Chromecast wählen und „Bildschirm übertragen" tippen (ab Android 8).',
+      tr('Vom oberen Rand zweimal nach unten wischen (Schnelleinstellungen).'),
+      tr(
+        'Je nach Hersteller heisst die Kachel „Übertragen", „Screen Cast", „Wireless Display", „Smart View" oder „Bildschirm übertragen" – antippen.',
+      ),
+      tr('Den Fernseher wählen. Er muss eingeschaltet und im selben WLAN sein.'),
+      tr(
+        'Keine passende Kachel? In der App „Google Home" den Fernseher bzw. Chromecast wählen und „Bildschirm übertragen" tippen (ab Android 8).',
+      ),
     ],
-    ziele:
+    ziele: tr(
       'Je nach Telefon Miracast-Fernseher (Samsung, LG, Fire TV, Roku …) oder Chromecast und Google TV.',
-    hinweis:
+    ),
+    hinweis: tr(
       'Beim Fire TV zuerst am Fernseher „Bildschirmspiegelung aktivieren" wählen (Home-Taste lange drücken › Spiegeln).',
+    ),
   },
   {
     id: 'pixel',
-    titel: 'Google Pixel – „Bildschirm übertragen"',
+    titel: tr('Google Pixel – „Bildschirm übertragen"'),
     schritte: [
-      'Vom oberen Rand zweimal nach unten wischen und „Bildschirm übertragen" antippen.',
-      'Den Chromecast oder Fernseher mit Google TV wählen.',
-      'Wenn gefragt: „Eine App" – diese App – statt des ganzen Bildschirms. Dann bleiben Statusleiste und Mitteilungen auf dem Telefon.',
+      tr('Vom oberen Rand zweimal nach unten wischen und „Bildschirm übertragen" antippen.'),
+      tr('Den Chromecast oder Fernseher mit Google TV wählen.'),
+      tr(
+        'Wenn gefragt: „Eine App" – diese App – statt des ganzen Bildschirms. Dann bleiben Statusleiste und Mitteilungen auf dem Telefon.',
+      ),
     ],
-    ziele:
+    ziele: tr(
       'Nur Chromecast und Fernseher mit Google Cast (Google TV, Android TV, einige Samsung und LG ab 2023/24).',
-    hinweis:
+    ),
+    hinweis: tr(
       'Ein Pixel kann kein Miracast. An einem Samsung, LG, Fire TV oder Roku ohne Google Cast bleibt der Code am Fernseher.',
+    ),
   },
   {
     id: 'iphone',
-    titel: 'iPhone und iPad – „Bildschirmsynchronisierung"',
+    titel: tr('iPhone und iPad – „Bildschirmsynchronisierung"'),
     schritte: [
       /*
        * Beide Gesten, weil es beide Geräte gibt: Oben rechts gilt nur für
@@ -146,34 +160,44 @@ export const ANLEITUNGEN: readonly Anleitung[] = [
        * Home-Taste – das SE bekommt weiter aktuelle Systeme – öffnet dieselbe
        * Geste die Mitteilungszentrale, und der Schritt führte ins Leere.
        */
-      'Das Kontrollzentrum öffnen: oben rechts nach unten wischen – bei einem iPhone mit Home-Taste vom unteren Rand nach oben.',
-      'Auf „Bildschirmsynchronisierung" tippen (zwei übereinanderliegende Rechtecke).',
-      'Apple TV oder den Fernseher wählen. Erscheint dort ein Code, ihn auf dem iPhone eingeben.',
-      'Die Ausrichtungssperre ausschalten und das Gerät quer halten.',
+      tr(
+        'Das Kontrollzentrum öffnen: oben rechts nach unten wischen – bei einem iPhone mit Home-Taste vom unteren Rand nach oben.',
+      ),
+      tr('Auf „Bildschirmsynchronisierung" tippen (zwei übereinanderliegende Rechtecke).'),
+      tr(
+        'Apple TV oder den Fernseher wählen. Erscheint dort ein Code, ihn auf dem iPhone eingeben.',
+      ),
+      tr('Die Ausrichtungssperre ausschalten und das Gerät quer halten.'),
     ],
-    ziele:
+    ziele: tr(
       'Apple TV und Fernseher mit AirPlay (viele Samsung, LG, Sony ab 2018, Roku mit AirPlay).',
-    hinweis:
+    ),
+    hinweis: tr(
       'Mit Fire TV und Chromecast geht es nicht – dort bleibt der Code am Fernseher bzw. nichts.',
+    ),
   },
   {
     id: 'mac',
-    titel: 'Mac – „Bildschirmsynchronisierung"',
+    titel: tr('Mac – „Bildschirmsynchronisierung"'),
     schritte: [
-      'Im Kontrollzentrum (oben rechts in der Menüleiste) „Bildschirmsynchronisierung" wählen.',
-      'Apple TV oder den AirPlay-Fernseher wählen.',
-      'Diese Seite im Vollbild öffnen und „Fernsehansicht starten".',
+      tr('Im Kontrollzentrum (oben rechts in der Menüleiste) „Bildschirmsynchronisierung" wählen.'),
+      tr('Apple TV oder den AirPlay-Fernseher wählen.'),
+      tr('Diese Seite im Vollbild öffnen und „Fernsehansicht starten".'),
     ],
-    ziele: 'Apple TV und Fernseher mit AirPlay.',
+    ziele: tr('Apple TV und Fernseher mit AirPlay.'),
   },
   {
     id: 'windows',
-    titel: 'Windows – „Projizieren" (Windows-Taste + K)',
+    titel: tr('Windows – „Projizieren" (Windows-Taste + K)'),
     schritte: [
-      'Windows-Taste + K drücken und den Fernseher wählen (Miracast).',
-      'Mit Windows-Taste + P „Duplizieren" wählen – oder „Erweitern" und das Fenster mit der Fernsehansicht auf den Fernseher ziehen.',
+      tr('Windows-Taste + K drücken und den Fernseher wählen (Miracast).'),
+      tr(
+        'Mit Windows-Taste + P „Duplizieren" wählen – oder „Erweitern" und das Fenster mit der Fernsehansicht auf den Fernseher ziehen.',
+      ),
     ],
-    ziele: 'Fernseher und Sticks mit Bildschirmspiegelung (Miracast): Samsung, LG, Fire TV, Roku …',
+    ziele: tr(
+      'Fernseher und Sticks mit Bildschirmspiegelung (Miracast): Samsung, LG, Fire TV, Roku …',
+    ),
   },
 ];
 
@@ -220,14 +244,20 @@ export function mitteilungenAbschalten(plattform: Plattform): string {
   switch (plattform) {
     case 'iphone':
     case 'ipad':
-      return 'Einstellungen › Mitteilungen › Bildschirmfreigabe: „Mitteilungen erlauben" ausschalten (ist sonst an) – oder im Kontrollzentrum „Nicht stören" einschalten.';
+      return tr(
+        'Einstellungen › Mitteilungen › Bildschirmfreigabe: „Mitteilungen erlauben" ausschalten (ist sonst an) – oder im Kontrollzentrum „Nicht stören" einschalten.',
+      );
     case 'mac':
-      return 'Im Kontrollzentrum „Nicht stören" einschalten.';
+      return tr('Im Kontrollzentrum „Nicht stören" einschalten.');
     case 'pixel':
-      return '„Eine App" übertragen statt des ganzen Bildschirms – oder in den Schnelleinstellungen „Bitte nicht stören" einschalten.';
+      return tr(
+        '„Eine App" übertragen statt des ganzen Bildschirms – oder in den Schnelleinstellungen „Bitte nicht stören" einschalten.',
+      );
     case 'windows':
-      return 'Im Info-Center „Nicht stören" einschalten.';
+      return tr('Im Info-Center „Nicht stören" einschalten.');
     default:
-      return 'In den Schnelleinstellungen „Nicht stören" bzw. „Bitte nicht stören" einschalten.';
+      return tr(
+        'In den Schnelleinstellungen „Nicht stören" bzw. „Bitte nicht stören" einschalten.',
+      );
   }
 }

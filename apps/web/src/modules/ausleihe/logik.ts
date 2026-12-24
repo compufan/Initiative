@@ -1,4 +1,5 @@
 import type { AusleiheDto, GegenstandDto } from './typen.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 /** Grenzen wie in `services/ausleihe.rs`. */
 export const NAME_MAX = 120;
@@ -117,13 +118,13 @@ export function sortieren(liste: GegenstandDto[]): GegenstandDto[] {
 }
 
 export const STATUS_TEXT: Record<AusleiheDto['status'], string> = {
-  angefragt: 'angefragt',
-  reserviert: 'reserviert',
-  ausgeliehen: 'ausgeliehen',
-  rueckgabe: 'Rückgabe gemeldet',
-  zurueck: 'zurück',
-  abgelehnt: 'abgelehnt',
-  storniert: 'abgesagt',
+  angefragt: tr('angefragt'),
+  reserviert: tr('reserviert'),
+  ausgeliehen: tr('ausgeliehen'),
+  rueckgabe: tr('Rückgabe gemeldet'),
+  zurueck: tr('zurück'),
+  abgelehnt: tr('abgelehnt'),
+  storniert: tr('abgesagt'),
 };
 
 /** Was ich an einer Ausleihe tun kann – Spiegel der Regeln im Server. */
@@ -158,11 +159,11 @@ export function datumText(iso: string, jetzt: Date = new Date()): string {
   const d = new Date(iso);
   const tag = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const tage = Math.round((tag(d) - tag(jetzt)) / 86_400_000);
-  const uhr = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  if (tage === 0) return `heute ${uhr}`;
-  if (tage === 1) return `morgen ${uhr}`;
-  if (tage === -1) return `gestern ${uhr}`;
-  return d.toLocaleDateString('de-DE', {
+  const uhr = d.toLocaleTimeString(gebiet(), { hour: '2-digit', minute: '2-digit' });
+  if (tage === 0) return tr('heute {uhr}', { uhr });
+  if (tage === 1) return tr('morgen {uhr}', { uhr });
+  if (tage === -1) return tr('gestern {uhr}', { uhr });
+  return d.toLocaleDateString(gebiet(), {
     weekday: 'short',
     day: 'numeric',
     month: 'numeric',

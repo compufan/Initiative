@@ -22,6 +22,7 @@
  *   gibt es nur über „Fragen und auf Antwort warten“.
  */
 import type { Aktion, BotRegeln, Regel, Teilablauf } from './bots.js';
+import { tr } from './sprache.js';
 
 export const FLUSS_START = '@start';
 export const KANTEN_MAX = 60;
@@ -66,9 +67,9 @@ export function schleifenRumpf(aktionen: Aktion[], kanten: FlussKante[], id: str
 }
 
 export const SCHLEIFE_TEXT = {
-  pause: 'In einer Schleife gibt es kein Warten und keine Verzögerung',
-  aussen: 'Ein Kästchen in der Schleife hat einen Eingang von außerhalb der Schleife',
-  leer: '„Für jeden“ braucht Kästchen am Ausgang „je Eintrag“ oder einen Teilablauf',
+  pause: tr('In einer Schleife gibt es kein Warten und keine Verzögerung'),
+  aussen: tr('Ein Kästchen in der Schleife hat einen Eingang von außerhalb der Schleife'),
+  leer: tr('„Für jeden“ braucht Kästchen am Ausgang „je Eintrag“ oder einen Teilablauf'),
 } as const;
 
 function schleifenFehler(aktionen: Aktion[], kanten: FlussKante[]): FlussFehler[] {
@@ -101,9 +102,10 @@ export interface FlussFehler {
 }
 
 export const FLUSS_TEXT = {
-  kreis: 'Endlosschleife: Dieser Kreis braucht ein „Fragen und auf Antwort warten“',
-  zusammenfluss:
+  kreis: tr('Endlosschleife: Dieser Kreis braucht ein „Fragen und auf Antwort warten“'),
+  zusammenfluss: tr(
     '„Alle“-Zusammenfluss nach Warten oder Verzögerung: Alle Eingänge müssen hinter demselben Warten liegen – sonst auf „mindestens eine“ stellen',
+  ),
 } as const;
 
 /**
@@ -114,31 +116,32 @@ export function flussPruefen(regel: Regel): FlussFehler[] {
   const kanten = regel.kanten ?? [];
   const aus: FlussFehler[] = [];
   if ((regel.bedingungen?.length ?? 0) > 0) {
-    aus.push({ text: 'Mit Verbindungen sind Bedingungen eigene Kästchen' });
+    aus.push({ text: tr('Mit Verbindungen sind Bedingungen eigene Kästchen') });
   }
-  if (kanten.length > KANTEN_MAX) aus.push({ text: `Höchstens ${KANTEN_MAX} Verbindungen` });
+  if (kanten.length > KANTEN_MAX)
+    aus.push({ text: tr('Höchstens {KANTEN_MAX} Verbindungen', { KANTEN_MAX }) });
   const nachId = new Map(regel.aktionen.map((a) => [a.id, a]));
   const gesehen = new Set<string>();
   for (const k of kanten) {
     const quelle = k.von === FLUSS_START ? null : nachId.get(k.von);
     if ((k.von !== FLUSS_START && !quelle) || !nachId.has(k.nach)) {
-      aus.push({ text: 'Eine Verbindung zeigt auf ein unbekanntes Kästchen' });
+      aus.push({ text: tr('Eine Verbindung zeigt auf ein unbekanntes Kästchen') });
       continue;
     }
     const benannt = benannteAusgaenge(quelle ?? undefined);
     if (benannt.length > 0 ? !k.ausgang || !benannt.includes(k.ausgang) : k.ausgang !== undefined) {
-      aus.push({ id: k.von, text: 'Verbindung mit falschem Ausgang' });
+      aus.push({ id: k.von, text: tr('Verbindung mit falschem Ausgang') });
     }
     if (k.von === k.nach && quelle?.art !== 'warten') {
       aus.push({ id: k.von, text: FLUSS_TEXT.kreis });
     }
     const s = kantenId(k);
-    if (gesehen.has(s)) aus.push({ id: k.von, text: 'Doppelte Verbindung' });
+    if (gesehen.has(s)) aus.push({ id: k.von, text: tr('Doppelte Verbindung') });
     gesehen.add(s);
   }
   if (aus.length > 0) return aus;
   if (!kanten.some((k) => k.von === FLUSS_START)) {
-    aus.push({ id: FLUSS_START, text: 'Der Auslöser ist mit keinem Kästchen verbunden' });
+    aus.push({ id: FLUSS_START, text: tr('Der Auslöser ist mit keinem Kästchen verbunden') });
   }
   for (const id of kreisKnoten(regel)) aus.push({ id, text: FLUSS_TEXT.kreis });
   if (aus.length > 0) return aus;
@@ -159,13 +162,13 @@ export function teilablaufFehler(t: Teilablauf): FlussFehler[] {
     kanten: t.kanten,
   } as Regel;
   const aus = flussPruefen(regel).map((f) =>
-    f.text.startsWith('Der Auslöser')
-      ? { ...f, text: 'Der Start ist mit keinem Kästchen verbunden' }
+    f.text === tr('Der Auslöser ist mit keinem Kästchen verbunden')
+      ? { ...f, text: tr('Der Start ist mit keinem Kästchen verbunden') }
       : f,
   );
   for (const a of t.aktionen) {
     if (istPause(a)) {
-      aus.push({ id: a.id, text: 'In Teilabläufen gibt es kein Warten und keine Verzögerung' });
+      aus.push({ id: a.id, text: tr('In Teilabläufen gibt es kein Warten und keine Verzögerung') });
     }
   }
   return aus;
@@ -191,13 +194,13 @@ export function teilablaeufePruefen(
   const teile = werk.teilablaeufe ?? [];
   const nachId = new Map<string, Teilablauf>();
   for (const t of teile) {
-    if (nachId.has(t.id)) return 'Zwei Teilabläufe mit derselben Kennung';
+    if (nachId.has(t.id)) return tr('Zwei Teilabläufe mit derselben Kennung');
     nachId.set(t.id, t);
   }
   const quellen = [...werk.regeln.map((r) => r.aktionen), ...teile.map((t) => t.aktionen)];
   for (const liste of quellen) {
     for (const id of aufrufe(liste)) {
-      if (!nachId.has(id)) return `Unbekannter Teilablauf „${id}“`;
+      if (!nachId.has(id)) return tr('Unbekannter Teilablauf „{id}“', { id });
     }
   }
   // Tiefe = längste Aufrufkette ab diesem Teilablauf; Kreis = Rekursion.
@@ -219,10 +222,14 @@ export function teilablaeufePruefen(
     return t;
   };
   for (const t of teile) messen(t.id);
-  if (rekursion) return `Teilablauf „${rekursion}“ ruft sich selbst auf (Rekursion)`;
+  if (rekursion)
+    return tr('Teilablauf „{rekursion}“ ruft sich selbst auf (Rekursion)', { rekursion });
   for (const t of teile) {
     if ((tiefe.get(t.id) ?? 1) > TEIL_TIEFE) {
-      return `Teilabläufe höchstens ${TEIL_TIEFE} Ebenen tief verschachteln („${t.name}“)`;
+      return tr('Teilabläufe höchstens {TEIL_TIEFE} Ebenen tief verschachteln („{name}“)', {
+        TEIL_TIEFE,
+        name: t.name,
+      });
     }
   }
   return null;

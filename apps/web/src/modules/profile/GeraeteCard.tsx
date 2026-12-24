@@ -4,12 +4,13 @@ import { verwaltung } from '../../lib/verwaltungApi.js';
 import { toast } from '../../state/ui.js';
 import { geraetName, geraetZeichen } from './geraet.js';
 import { errorMessage } from './helpers.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 function wann(stempel: string | null): string {
-  if (!stempel) return 'unbekannt';
+  if (!stempel) return tr('unbekannt');
   const datum = new Date(stempel);
-  if (Number.isNaN(datum.getTime())) return 'unbekannt';
-  return datum.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+  if (Number.isNaN(datum.getTime())) return tr('unbekannt');
+  return datum.toLocaleString(gebiet(), { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /**
@@ -29,7 +30,7 @@ export function GeraeteCard() {
       setListe(items);
     } catch (error) {
       setListe([]);
-      toast(errorMessage(error, 'Geräte konnten nicht geladen werden'), 'error');
+      toast(errorMessage(error, tr('Geräte konnten nicht geladen werden')), 'error');
     }
   }
 
@@ -42,15 +43,20 @@ export function GeraeteCard() {
     try {
       if (id === 'andere') {
         const { beendet } = await verwaltung.sitzungen.andereBeenden();
-        toast(beendet === 1 ? 'Ein Gerät abgemeldet' : `${beendet} Geräte abgemeldet`, 'success');
+        toast(
+          beendet === 1
+            ? tr('Ein Gerät abgemeldet')
+            : tr('{beendet} Geräte abgemeldet', { beendet }),
+          'success',
+        );
       } else {
         await verwaltung.sitzungen.beenden(id);
-        toast('Gerät abgemeldet', 'success');
+        toast(tr('Gerät abgemeldet'), 'success');
       }
       setFrage(null);
       await laden();
     } catch (error) {
-      toast(errorMessage(error, 'Abmelden fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Abmelden fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -61,9 +67,9 @@ export function GeraeteCard() {
   return (
     <section className="card stack" id="geraete" aria-labelledby="ger-titel">
       <h2 id="ger-titel" className="card-title">
-        Geräte
+        {tr('Geräte')}
       </h2>
-      {liste === null && <span className="muted">Wird geladen …</span>}
+      {liste === null && <span className="muted">{tr('Wird geladen …')}</span>}
       <ul className="list" style={{ margin: 0, padding: 0, listStyle: 'none' }}>
         {(liste ?? []).map((sitzung) => {
           const name = geraetName(sitzung.userAgent);
@@ -75,11 +81,15 @@ export function GeraeteCard() {
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span className="truncate" style={{ display: 'block', fontWeight: 600 }}>
                   {name}
-                  {sitzung.aktuell && <span className="badge badge-accent"> Dieses Gerät</span>}
+                  {sitzung.aktuell && (
+                    <span className="badge badge-accent"> {tr('Dieses Gerät')}</span>
+                  )}
                 </span>
                 <span className="faint" style={{ display: 'block', fontSize: '0.78rem' }}>
-                  Zuletzt aktiv {wann(sitzung.zuletztAktiv)} · angemeldet{' '}
-                  {wann(sitzung.angemeldetAt)}
+                  {tr('Zuletzt aktiv {wann} · angemeldet {wann2}', {
+                    wann: wann(sitzung.zuletztAktiv),
+                    wann2: wann(sitzung.angemeldetAt),
+                  })}
                 </span>
                 {frage === sitzung.id && (
                   <span
@@ -87,7 +97,7 @@ export function GeraeteCard() {
                     style={{ gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}
                   >
                     <button type="button" className="btn btn-sm" onClick={() => setFrage(null)}>
-                      Abbrechen
+                      {tr('Abbrechen')}
                     </button>
                     <button
                       type="button"
@@ -96,7 +106,7 @@ export function GeraeteCard() {
                       autoFocus
                       onClick={() => void beenden(sitzung.id)}
                     >
-                      Wirklich abmelden
+                      {tr('Wirklich abmelden')}
                     </button>
                   </span>
                 )}
@@ -106,10 +116,10 @@ export function GeraeteCard() {
                   type="button"
                   className="btn btn-sm"
                   disabled={busy}
-                  aria-label={`${name} abmelden`}
+                  aria-label={tr('{name} abmelden', { name })}
                   onClick={() => setFrage(sitzung.id)}
                 >
-                  Abmelden
+                  {tr('Abmelden')}
                 </button>
               )}
             </li>
@@ -120,7 +130,7 @@ export function GeraeteCard() {
         (frage === 'andere' ? (
           <div className="row" style={{ gap: 'var(--space-2)' }}>
             <button type="button" className="btn" onClick={() => setFrage(null)}>
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
             <button
               type="button"
@@ -131,13 +141,13 @@ export function GeraeteCard() {
               onClick={() => void beenden('andere')}
             >
               {andere.length === 1
-                ? 'Das andere Gerät abmelden'
-                : `${andere.length} Geräte abmelden`}
+                ? tr('Das andere Gerät abmelden')
+                : tr('{anzahl} Geräte abmelden', { anzahl: andere.length })}
             </button>
           </div>
         ) : (
           <button type="button" className="btn btn-block" onClick={() => setFrage('andere')}>
-            Alle anderen Geräte abmelden
+            {tr('Alle anderen Geräte abmelden')}
           </button>
         ))}
     </section>

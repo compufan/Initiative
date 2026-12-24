@@ -1,4 +1,5 @@
 import type { GameDefinition, GameMoveResult, GameOutcome, GameSeat } from './types.js';
+import { tr } from '../sprache.js';
 
 export interface TicTacToeState {
   board: (number | null)[];
@@ -26,8 +27,8 @@ const LINES = [
 
 export const ticTacToe: GameDefinition<TicTacToeState, TicTacToeMove> = {
   key: 'tic-tac-toe',
-  name: 'Tic Tac Toe',
-  description: 'Drei in einer Reihe – der Klassiker für zwischendurch.',
+  name: tr('Tic Tac Toe'),
+  description: tr('Drei in einer Reihe – der Klassiker für zwischendurch.'),
   emoji: '⭕',
   minPlayers: 2,
   maxPlayers: 2,
@@ -44,9 +45,10 @@ export const ticTacToe: GameDefinition<TicTacToeState, TicTacToeMove> = {
   },
 
   applyMove(state, move, ctx): GameMoveResult<TicTacToeState> {
-    if (state.winner != null || state.draw) return { ok: false, error: 'Das Spiel ist beendet.' };
-    if (ctx.seat !== state.turn) return { ok: false, error: 'Du bist nicht am Zug.' };
-    if (state.board[move.cell] != null) return { ok: false, error: 'Feld ist bereits belegt.' };
+    if (state.winner != null || state.draw)
+      return { ok: false, error: tr('Das Spiel ist beendet.') };
+    if (ctx.seat !== state.turn) return { ok: false, error: tr('Du bist nicht am Zug.') };
+    if (state.board[move.cell] != null) return { ok: false, error: tr('Feld ist bereits belegt.') };
 
     const board = state.board.slice();
     board[move.cell] = ctx.seat;
@@ -90,9 +92,11 @@ export const ticTacToe: GameDefinition<TicTacToeState, TicTacToeMove> = {
   describe(state, players: GameSeat[]) {
     if (state.winner != null) {
       const seat = players.find((p) => p.seat === state.winner);
-      return seat ? 'Sieg für Spieler ' + (state.winner + 1) : 'Spiel beendet';
+      return seat
+        ? tr('Sieg für Spieler {winner}', { winner: state.winner + 1 })
+        : tr('Spiel beendet');
     }
-    if (state.draw) return 'Unentschieden';
-    return 'Spieler ' + (state.turn + 1) + ' ist am Zug';
+    if (state.draw) return tr('Unentschieden');
+    return tr('Spieler {turn} ist am Zug', { turn: state.turn + 1 });
   },
 };

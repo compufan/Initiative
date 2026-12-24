@@ -3,19 +3,20 @@ import type { AttachmentDto } from '@initiative/shared';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { sucheAus, type AusStand } from './dateiSuche.js';
+import { tr } from '../../lib/sprache.js';
 
 type Schalter = 'normal' | 'kontext';
 
 const TEXT: Record<Schalter, { aus: string; an: string; sammlung: string }> = {
   normal: {
-    aus: '🙈 Von der normalen Suche ausnehmen',
-    an: '🔎 Wieder durchsuchbar machen',
-    sammlung: 'über eine Sammlung von der normalen Suche ausgenommen',
+    aus: tr('🙈 Von der normalen Suche ausnehmen'),
+    an: tr('🔎 Wieder durchsuchbar machen'),
+    sammlung: tr('über eine Sammlung von der normalen Suche ausgenommen'),
   },
   kontext: {
-    aus: '🧠 Von der Kontextsuche ausnehmen',
-    an: '🧠 Wieder für die Kontextsuche freigeben',
-    sammlung: 'über eine Sammlung von der Kontextsuche ausgenommen',
+    aus: tr('🧠 Von der Kontextsuche ausnehmen'),
+    an: tr('🧠 Wieder für die Kontextsuche freigeben'),
+    sammlung: tr('über eine Sammlung von der Kontextsuche ausgenommen'),
   },
 };
 
@@ -52,9 +53,9 @@ export function DateienSucheAus({ anhaenge }: { anhaenge: AttachmentDto[] }) {
     try {
       await sucheAus.setzen(eigene, { [welcher]: aus });
       setStand(await sucheAus.stand(eigene));
-      toast(aus ? 'Von der Suche ausgenommen.' : 'Wieder durchsuchbar.', 'success');
+      toast(aus ? tr('Von der Suche ausgenommen.') : tr('Wieder durchsuchbar.'), 'success');
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Das hat nicht geklappt.');
+      toast(e instanceof Error ? e.message : tr('Das hat nicht geklappt.'));
     } finally {
       setBusy(false);
     }
@@ -78,8 +79,11 @@ export function DateienSucheAus({ anhaenge }: { anhaenge: AttachmentDto[] }) {
         {ueber.length > 0 && (
           <p className="fil-hint">
             {ueber.length === 1 && eigene.length === 1
-              ? `Diese Datei ist ${TEXT[welcher].sammlung}.`
-              : `${ueber.length} davon sind ${TEXT[welcher].sammlung}.`}
+              ? tr('Diese Datei ist {sammlung}.', { sammlung: TEXT[welcher].sammlung })
+              : tr('{anzahl} davon sind {sammlung}.', {
+                  anzahl: ueber.length,
+                  sammlung: TEXT[welcher].sammlung,
+                })}
           </p>
         )}
       </div>
@@ -87,12 +91,15 @@ export function DateienSucheAus({ anhaenge }: { anhaenge: AttachmentDto[] }) {
   };
 
   return (
-    <section className="stack" aria-label="Suche">
+    <section className="stack" aria-label={tr('Suche')}>
       {knopf('normal')}
       {knopf('kontext')}
       {fremd > 0 && (
         <p className="fil-hint">
-          Gilt nur für deine eigenen Dateien ({eigene.length} von {anhaenge.length}).
+          {tr('Gilt nur für deine eigenen Dateien ({anzahl} von {anzahl2}).', {
+            anzahl: eigene.length,
+            anzahl2: anhaenge.length,
+          })}
         </p>
       )}
     </section>
@@ -127,7 +134,7 @@ export function SammlungSucheAus({ collectionId }: { collectionId: string }) {
     try {
       setStand(await sucheAus.sammlungSetzen(collectionId, { [feld]: wert }));
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Das hat nicht geklappt.');
+      toast(e instanceof Error ? e.message : tr('Das hat nicht geklappt.'));
     } finally {
       setBusy(false);
     }
@@ -143,7 +150,7 @@ export function SammlungSucheAus({ collectionId }: { collectionId: string }) {
           data-testid="sammlung-suche-aus"
           onChange={(e) => void setzen('aus', e.target.checked)}
         />{' '}
-        Meine Dateien in dieser Sammlung von der normalen Suche ausnehmen
+        {tr('Meine Dateien in dieser Sammlung von der normalen Suche ausnehmen')}
       </label>
       <label className="fil-meta">
         <input
@@ -153,10 +160,10 @@ export function SammlungSucheAus({ collectionId }: { collectionId: string }) {
           data-testid="sammlung-kontext-aus"
           onChange={(e) => void setzen('kontext', e.target.checked)}
         />{' '}
-        Meine Dateien in dieser Sammlung von der Kontextsuche ausnehmen
+        {tr('Meine Dateien in dieser Sammlung von der Kontextsuche ausnehmen')}
       </label>
       <p className="fil-hint">
-        Gilt nur für Dateien, die dir gehören – nicht für die anderer in dieser Sammlung.
+        {tr('Gilt nur für Dateien, die dir gehören – nicht für die anderer in dieser Sammlung.')}
       </p>
     </fieldset>
   );

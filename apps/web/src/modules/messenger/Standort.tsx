@@ -7,6 +7,7 @@ import { useChat } from '../../state/chat.js';
 import { toast } from '../../state/ui.js';
 import type { ComposerActionProps, MessageRendererProps } from '../types.js';
 import { liveFreigabe, useLiveAktiv } from './liveStandort.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 function koordinaten(lat: number, lon: number): string {
   const f = (wert: number, plus: string, minus: string) =>
@@ -16,7 +17,7 @@ function koordinaten(lat: number, lon: number): string {
 
 function uhrzeit(iso?: string): string {
   return iso
-    ? new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+    ? new Date(iso).toLocaleTimeString(gebiet(), { hour: '2-digit', minute: '2-digit' })
     : '';
 }
 
@@ -39,11 +40,13 @@ function Punktkarte({ standort }: { standort: Standort }) {
         {standort.adresse && <strong>{standort.adresse}</strong>}
         <span>{koordinaten(standort.lat, standort.lon)}</span>
         {standort.genauigkeit != null && (
-          <small>Genauigkeit ± {Math.round(standort.genauigkeit)} m</small>
+          <small>
+            {tr('Genauigkeit ± {genauigkeit} m', { genauigkeit: Math.round(standort.genauigkeit) })}
+          </small>
         )}
       </div>
       <button ref={knopf} type="button" className="btn btn-sm" onClick={() => setOffen(true)}>
-        In Karten-App öffnen
+        {tr('In Karten-App öffnen')}
       </button>
       <KartenBlatt
         open={offen}
@@ -72,7 +75,11 @@ export function StandortBubble({ message, isMine }: MessageRendererProps) {
   if (message.deletedAt || !standort || typeof standort.lat !== 'number') {
     return (
       <div className={`msg-bubble ${tone} msg-bubble-deleted`}>
-        <em>{message.deletedAt ? 'Diese Nachricht wurde gelöscht' : 'Standort nicht verfügbar'}</em>
+        <em>
+          {message.deletedAt
+            ? tr('Diese Nachricht wurde gelöscht')
+            : tr('Standort nicht verfügbar')}
+        </em>
       </div>
     );
   }
@@ -82,11 +89,14 @@ export function StandortBubble({ message, isMine }: MessageRendererProps) {
         <p className={`msg-standort-live${laeuft ? ' is-live' : ''}`} role="status">
           {laeuft ? (
             <>
-              <span aria-hidden="true">🔴</span> Live · aktualisiert {uhrzeit(live.aktualisiert)} ·{' '}
-              {liveRestText(live)}
+              <span aria-hidden="true">🔴</span>{' '}
+              {tr('Live · aktualisiert {uhrzeit} · {liveRestText}', {
+                uhrzeit: uhrzeit(live.aktualisiert),
+                liveRestText: liveRestText(live),
+              })}
             </>
           ) : (
-            <>Live beendet · zuletzt {uhrzeit(live.aktualisiert)}</>
+            <>{tr('Live beendet · zuletzt {uhrzeit}', { uhrzeit: uhrzeit(live.aktualisiert) })}</>
           )}
         </p>
       )}
@@ -100,7 +110,7 @@ export function StandortBubble({ message, isMine }: MessageRendererProps) {
             else void api.messages.standortBeenden(message.id).catch(() => {});
           }}
         >
-          Live-Standort beenden
+          {tr('Live-Standort beenden')}
         </button>
       )}
     </div>
@@ -121,7 +131,7 @@ export function StandortTeilenAktion({ conversationId, onClose }: ComposerAction
 
   useEffect(() => {
     if (!('geolocation' in navigator)) {
-      setOrtung({ art: 'fehler', text: 'Dieses Gerät kann keinen Standort bestimmen.' });
+      setOrtung({ art: 'fehler', text: tr('Dieses Gerät kann keinen Standort bestimmen.') });
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -147,8 +157,10 @@ export function StandortTeilenAktion({ conversationId, onClose }: ComposerAction
           art: 'fehler',
           text:
             fehler.code === fehler.PERMISSION_DENIED
-              ? 'Der Zugriff auf den Standort ist nicht erlaubt. Du kannst ihn in den Einstellungen des Browsers freigeben.'
-              : 'Der Standort liess sich nicht bestimmen.',
+              ? tr(
+                  'Der Zugriff auf den Standort ist nicht erlaubt. Du kannst ihn in den Einstellungen des Browsers freigeben.',
+                )
+              : tr('Der Standort liess sich nicht bestimmen.'),
         }),
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 10_000 },
     );
@@ -167,7 +179,7 @@ export function StandortTeilenAktion({ conversationId, onClose }: ComposerAction
       await useChat
         .getState()
         .sendMessage(conversationId, { type: 'location', metadata: { standort } })
-        .catch(() => toast('Standort konnte nicht gesendet werden', 'error'));
+        .catch(() => toast(tr('Standort konnte nicht gesendet werden'), 'error'));
       return;
     }
     // Live braucht die Kennung der Nachricht – also direkt und nicht über die
@@ -184,16 +196,16 @@ export function StandortTeilenAktion({ conversationId, onClose }: ComposerAction
       if (bis) liveFreigabe().starten(nachricht.id, bis);
       onClose();
     } catch (fehler) {
-      toast(fehler instanceof Error ? fehler.message : 'Live-Standort ging nicht', 'error');
+      toast(fehler instanceof Error ? fehler.message : tr('Live-Standort ging nicht'), 'error');
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Sheet open onClose={onClose} title="Standort teilen">
+    <Sheet open onClose={onClose} title={tr('Standort teilen')}>
       <div className="stack">
-        {ortung.art === 'sucht' && <p role="status">Standort wird bestimmt …</p>}
+        {ortung.art === 'sucht' && <p role="status">{tr('Standort wird bestimmt …')}</p>}
         {ortung.art === 'fehler' && (
           <p className="msg-geplant-fehler" role="alert">
             {ortung.text}
@@ -209,17 +221,19 @@ export function StandortTeilenAktion({ conversationId, onClose }: ComposerAction
                 ...(adresse ? { adresse } : {}),
               }}
             />
-            {quelle && <small className="msg-action-hint">Adresse: {quelle}</small>}
+            {quelle && (
+              <small className="msg-action-hint">{tr('Adresse: {quelle}', { quelle })}</small>
+            )}
             <button
               type="button"
               className="btn btn-primary btn-block"
               disabled={busy}
               onClick={() => void senden(null)}
             >
-              📍 Diesen Standort senden
+              {tr('📍 Diesen Standort senden')}
             </button>
             <fieldset className="msg-live-wahl">
-              <legend>Live-Standort – nur solange die App offen ist</legend>
+              <legend>{tr('Live-Standort – nur solange die App offen ist')}</legend>
               <div className="row" style={{ gap: 'var(--space-2)' }}>
                 <button
                   type="button"
@@ -227,7 +241,7 @@ export function StandortTeilenAktion({ conversationId, onClose }: ComposerAction
                   disabled={busy}
                   onClick={() => void senden(15)}
                 >
-                  Live 15 min
+                  {tr('Live 15 min')}
                 </button>
                 <button
                   type="button"
@@ -235,13 +249,13 @@ export function StandortTeilenAktion({ conversationId, onClose }: ComposerAction
                   disabled={busy}
                   onClick={() => void senden(60)}
                 >
-                  Live 60 min
+                  {tr('Live 60 min')}
                 </button>
               </div>
               <small className="msg-action-hint">
-                Die Freigabe endet, sobald du die App schliesst oder sie in den Hintergrund geht –
-                spätestens nach der gewählten Zeit. Die anderen sehen deine letzte Position mit
-                Uhrzeit.
+                {tr(
+                  'Die Freigabe endet, sobald du die App schliesst oder sie in den Hintergrund geht – spätestens nach der gewählten Zeit. Die anderen sehen deine letzte Position mit Uhrzeit.',
+                )}
               </small>
             </fieldset>
           </>

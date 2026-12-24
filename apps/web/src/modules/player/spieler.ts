@@ -38,6 +38,7 @@ import {
   type Staende,
   type Titel,
 } from './warteschlange.js';
+import { tr } from '../../lib/sprache.js';
 
 const STAENDE_SCHLUESSEL = 'initiative.spieler.staende';
 const TEMPO_SCHLUESSEL = 'initiative.spieler.tempo';
@@ -83,8 +84,8 @@ export function namenFuer(
   const myId = useSession.getState().user?.id ?? '';
   const chat = useChat.getState().conversations.find((item) => item.id === conversationId) ?? null;
   return {
-    absender: senderId === myId ? 'Du' : senderName(chat, senderId),
-    chat: chat ? conversationTitle(chat, myId) : 'Chat',
+    absender: senderId === myId ? tr('Du') : senderName(chat, senderId),
+    chat: chat ? conversationTitle(chat, myId) : tr('Chat'),
   };
 }
 
@@ -158,7 +159,7 @@ function sitzungEinrichten(titel: Titel): void {
       sitzung.metadata = new MediaMetadata({
         title: titel.absender,
         artist: titel.chat,
-        album: `Sprachnachricht · ${appName()}`,
+        album: tr('Sprachnachricht · {appName}', { appName: appName() }),
         artwork: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
       });
     }

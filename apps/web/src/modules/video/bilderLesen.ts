@@ -1,4 +1,5 @@
 import { AbbruchError } from '../stickers/engines/index.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Bilder aus einem Video holen.
@@ -82,7 +83,7 @@ export class LeseAbbruch extends AbbruchError {
  * besser aus, kostet aber im GIF das Vierfache.
  */
 export function masse(breite: number, hoehe: number, kante: number): { b: number; h: number } {
-  if (breite <= 0 || hoehe <= 0) throw new VideoLeseError('Dieses Video hat keine Bildgrösse');
+  if (breite <= 0 || hoehe <= 0) throw new VideoLeseError(tr('Dieses Video hat keine Bildgrösse'));
   const faktor = Math.min(1, kante / Math.max(breite, hoehe));
   const gerade = (wert: number) => Math.max(2, Math.round((wert * faktor) / 2) * 2);
   return { b: gerade(breite), h: gerade(hoehe) };
@@ -137,7 +138,7 @@ function warten(
     };
     const aufSchlecht = () => {
       aufraeumen();
-      scheitern(new VideoLeseError('Dieses Video lässt sich nicht lesen'));
+      scheitern(new VideoLeseError(tr('Dieses Video lässt sich nicht lesen')));
     };
     const aufAbbruch = () => {
       aufraeumen();
@@ -174,7 +175,7 @@ async function dauerSuchen(video: HTMLVideoElement, abbruch?: AbortSignal): Prom
      * auf das echte Ende. Das ist dann die Länge.
      */
     if (video.currentTime > 0 && video.currentTime < 1e9) return video.currentTime;
-    throw new VideoLeseError('Die Länge dieses Videos lässt sich nicht ermitteln');
+    throw new VideoLeseError(tr('Die Länge dieses Videos lässt sich nicht ermitteln'));
   }
   return video.duration;
 }
@@ -351,7 +352,7 @@ export async function videoLeserOeffnen(
     flaeche.width = b;
     flaeche.height = h;
     const stift = flaeche.getContext('2d', { willReadFrequently: true });
-    if (!stift) throw new VideoLeseError('Diese Ansicht kann keine Bilder zeichnen');
+    if (!stift) throw new VideoLeseError(tr('Diese Ansicht kann keine Bilder zeichnen'));
     /** Die Leinwand für verkleinerte Bilder – erst angelegt, wenn eines verlangt wird. */
     let klein: CanvasRenderingContext2D | null = null;
     /** Die Leinwand für kodierte kleine Bilder – ohne `willReadFrequently`, es wird nie gelesen. */
@@ -371,7 +372,7 @@ export async function videoLeserOeffnen(
         if (groesse && (groesse.b !== b || groesse.h !== h)) {
           if (!klein) {
             klein = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-            if (!klein) throw new VideoLeseError('Diese Ansicht kann keine Bilder zeichnen');
+            if (!klein) throw new VideoLeseError(tr('Diese Ansicht kann keine Bilder zeichnen'));
           }
           const leinwand = klein.canvas;
           if (leinwand.width !== groesse.b) leinwand.width = groesse.b;
@@ -396,7 +397,7 @@ export async function videoLeserOeffnen(
         if (kodierFlaeche.width !== mass.b) kodierFlaeche.width = mass.b;
         if (kodierFlaeche.height !== mass.h) kodierFlaeche.height = mass.h;
         const kodierStift = kodierFlaeche.getContext('2d');
-        if (!kodierStift) throw new VideoLeseError('Diese Ansicht kann keine Bilder zeichnen');
+        if (!kodierStift) throw new VideoLeseError(tr('Diese Ansicht kann keine Bilder zeichnen'));
         kodierStift.imageSmoothingQuality = 'high';
         kodierStift.drawImage(video, 0, 0, mass.b, mass.h);
         const flaeche = kodierFlaeche;
@@ -450,7 +451,7 @@ export async function videoBilderLesen(datei: Blob, auftrag: LeseAuftrag): Promi
         if (ausfall instanceof AbbruchError) throw new LeseAbbruch(bilder);
         throw ausfall;
       }
-      auftrag.fortschritt?.((i + 1) / gesamt, `Bild ${i + 1} von ${gesamt}`);
+      auftrag.fortschritt?.((i + 1) / gesamt, tr('Bild {i} von {gesamt}', { i: i + 1, gesamt }));
     }
 
     return {

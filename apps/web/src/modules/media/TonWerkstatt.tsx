@@ -15,6 +15,7 @@ import type { Fassung, Tonquelle } from '../../lib/ton/rendern.js';
 import { stilleGrenzen } from '../../lib/ton/stille.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage, formatClock } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die Tonwerkstatt: zuschneiden, Stille wegnehmen, verzerren.
@@ -53,7 +54,7 @@ export function TonWerkstatt({
   maxSekunden,
   onFertig,
   onAbbruch,
-  uebernehmenText = 'Übernehmen',
+  uebernehmenText = tr('Übernehmen##anwenden'),
 }: {
   blob: Blob;
   /**
@@ -130,7 +131,8 @@ export function TonWerkstatt({
         const hoechste = Math.max(...roh, 0.001);
         setSpitzen(roh.map((wert) => Math.min(1, wert / hoechste)));
       } catch (ausfall) {
-        if (!verworfen) setFehler(errorMessage(ausfall, 'Diese Tondatei liess sich nicht öffnen.'));
+        if (!verworfen)
+          setFehler(errorMessage(ausfall, tr('Diese Tondatei liess sich nicht öffnen.')));
       }
     })();
     return () => {
@@ -217,7 +219,7 @@ export function TonWerkstatt({
       window.AudioContext ??
       (window as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) {
-      toast('Dieser Browser kann keinen Ton abspielen.', 'error');
+      toast(tr('Dieser Browser kann keinen Ton abspielen.'), 'error');
       return;
     }
     const ctx = new Ctor();
@@ -281,7 +283,7 @@ export function TonWerkstatt({
     if (!quelle) return;
     const grenzen = stilleGrenzen(quelle.werte, quelle.rate);
     if (!grenzen.gefunden) {
-      toast('Hier ist vorn und hinten keine Stille.', 'info');
+      toast(tr('Hier ist vorn und hinten keine Stille.'), 'info');
       return;
     }
     setBeginn(grenzen.beginn);
@@ -359,7 +361,7 @@ export function TonWerkstatt({
       if (!lebt.current) return;
       onFertig({ ...fertig, bearbeitet: true });
     } catch (ausfall) {
-      toast(errorMessage(ausfall, 'Der Ton liess sich nicht bearbeiten.'), 'error');
+      toast(errorMessage(ausfall, tr('Der Ton liess sich nicht bearbeiten.')), 'error');
     } finally {
       if (lebt.current) setRechnet(false);
     }
@@ -373,13 +375,13 @@ export function TonWerkstatt({
         <p className="ton-fehler">{fehler}</p>
         {onAbbruch && (
           <button type="button" className="btn" onClick={onAbbruch}>
-            Zurück
+            {tr('Zurück')}
           </button>
         )}
       </div>
     );
   }
-  if (!quelle) return <p className="muted">Ton wird gelesen …</p>;
+  if (!quelle) return <p className="muted">{tr('Ton wird gelesen …')}</p>;
 
   const anteil = (zeit: number) => `${Math.min(100, Math.max(0, (zeit / quelle.dauer) * 100))}%`;
   const gewaehlt = ende - beginn;
@@ -413,17 +415,16 @@ export function TonWerkstatt({
           className="ton-griff ton-griff-links"
           style={{ left: anteil(beginn) }}
           onPointerDown={ziehen('beginn')}
-          aria-label="Anfang verschieben"
+          aria-label={tr('Anfang verschieben')}
         />
         <button
           type="button"
           className="ton-griff ton-griff-rechts"
           style={{ left: anteil(ende) }}
           onPointerDown={ziehen('ende')}
-          aria-label="Ende verschieben"
+          aria-label={tr('Ende verschieben')}
         />
       </div>
-
       <div className="row row-between ton-zeile">
         {/*
             Die Länge des ERGEBNISSES, nicht die des Ausschnitts.
@@ -437,22 +438,25 @@ export function TonWerkstatt({
             „Halle" 0:08 anzuschreiben und 0:10 zu liefern.
         */}
         <span className="muted">
-          {formatClock(Math.round((gewaehlt / tempo + schwanz) * 1000))} Ton
+          {tr('{formatClock} Ton', {
+            formatClock: formatClock(Math.round((gewaehlt / tempo + schwanz) * 1000)),
+          })}
           {(Math.abs(tempo - 1) > 0.01 || schwanz > 0) &&
-            ` · ${formatClock(Math.round(gewaehlt * 1000))} gewählt`}
+            tr(' · {formatClock} gewählt', {
+              formatClock: formatClock(Math.round(gewaehlt * 1000)),
+            })}
         </span>
         <div className="row" style={{ gap: 'var(--space-2)' }}>
           <button type="button" className="btn btn-sm" onClick={stilleWeg}>
-            ✂ Stille weg
+            {tr('✂ Stille weg')}
           </button>
           <button type="button" className="btn btn-sm" onClick={vorhoeren}>
-            {laeuft ? '⏹ Stopp' : '▶ Vorhören'}
+            {laeuft ? tr('⏹ Stopp') : tr('▶ Vorhören')}
           </button>
         </div>
       </div>
-
       {/* ---- Klangprofile ---- */}
-      <div className="ton-profile" role="group" aria-label="Klangprofil">
+      <div className="ton-profile" role="group" aria-label={tr('Klangprofil')}>
         {KLANGPROFILE.map((eintrag) => (
           <button
             key={eintrag.name}
@@ -469,56 +473,63 @@ export function TonWerkstatt({
         ))}
       </div>
       <p className="ton-hinweis">{netz.beschreibung}</p>
-
       {/* ---- Regler ---- */}
       <div className="ton-regler">
         <Schieber
-          titel={`Tonhöhe ${regler.tonhoehe > 0 ? '+' : ''}${regler.tonhoehe}`}
+          titel={tr('Tonhöhe {wert}{tonhoehe}', {
+            wert: regler.tonhoehe > 0 ? '+' : '',
+            tonhoehe: regler.tonhoehe,
+          })}
           /*
            * Der Zusatz ist keine Entschuldigung, sondern die Wahrheit: Die
            * Spezifikation bildet aus Tonhöhe und Tempo EINEN Faktor. Eine
            * echte Trennung bräuchte einen selbst geschriebenen Dehner.
            */
-          zusatz="ändert auch das Tempo"
+          zusatz={tr('ändert auch das Tempo')}
           min={-12}
           max={12}
           wert={regler.tonhoehe}
           setzen={(wert) => setRegler((alt) => ({ ...alt, tonhoehe: wert }))}
         />
         <Schieber
-          titel={`Verzerrung ${regler.verzerrung}`}
+          titel={tr('Verzerrung {verzerrung}', { verzerrung: regler.verzerrung })}
           min={0}
           max={40}
           wert={regler.verzerrung}
           setzen={(wert) => setRegler((alt) => ({ ...alt, verzerrung: wert }))}
         />
         <Schieber
-          titel={`Tiefen ${regler.tiefen > 0 ? '+' : ''}${regler.tiefen} dB`}
+          titel={tr('Tiefen {wert}{tiefen} dB', {
+            wert: regler.tiefen > 0 ? '+' : '',
+            tiefen: regler.tiefen,
+          })}
           min={-12}
           max={12}
           wert={regler.tiefen}
           setzen={(wert) => setRegler((alt) => ({ ...alt, tiefen: wert }))}
         />
         <Schieber
-          titel={`Höhen ${regler.hoehen > 0 ? '+' : ''}${regler.hoehen} dB`}
+          titel={tr('Höhen {wert}{hoehen} dB', {
+            wert: regler.hoehen > 0 ? '+' : '',
+            hoehen: regler.hoehen,
+          })}
           min={-12}
           max={12}
           wert={regler.hoehen}
           setzen={(wert) => setRegler((alt) => ({ ...alt, hoehen: wert }))}
         />
         <Schieber
-          titel={`Hall ${Math.round(regler.hall * 100)} %`}
+          titel={tr('Hall {hall} %', { hall: Math.round(regler.hall * 100) })}
           min={0}
           max={100}
           wert={Math.round(regler.hall * 100)}
           setzen={(wert) => setRegler((alt) => ({ ...alt, hall: wert / 100 }))}
         />
       </div>
-
       <div className="row row-between">
         {onAbbruch ? (
           <button type="button" className="btn" onClick={onAbbruch} disabled={rechnet}>
-            Zurück
+            {tr('Zurück')}
           </button>
         ) : (
           <span />
@@ -529,7 +540,7 @@ export function TonWerkstatt({
           onClick={() => void uebernehmen()}
           disabled={rechnet}
         >
-          {rechnet ? 'Wird gerechnet …' : uebernehmenText}
+          {rechnet ? tr('Wird gerechnet …') : uebernehmenText}
         </button>
       </div>
     </div>
@@ -555,7 +566,7 @@ function Schieber({
     <label className="feld ton-schieber">
       <span>
         {titel}
-        {zusatz && <span className="ton-zusatz"> · {zusatz}</span>}
+        {zusatz && <span className="ton-zusatz">· {zusatz}</span>}
       </span>
       <input
         type="range"

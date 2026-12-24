@@ -11,6 +11,7 @@ import { MessageActionsSheet, type NachrichtenHandlungen } from './MessageAction
 import { MessageBubble } from './MessageBubble.js';
 import { useStrangStaende } from './strangStand.js';
 import './strang.css';
+import { tr } from '../../lib/sprache.js';
 
 const KEINE: ChatMessage[] = [];
 
@@ -45,7 +46,7 @@ export function StrangSheet({
   handlungen: StrangHandlungen;
 }) {
   return (
-    <Sheet open={wurzelId != null} onClose={onClose} title="Strang">
+    <Sheet open={wurzelId != null} onClose={onClose} title={tr('Strang')}>
       {wurzelId && (
         <StrangInhalt
           key={wurzelId}
@@ -161,7 +162,7 @@ function StrangInhalt({
       ziel.classList.add('msg-row-flash');
       window.setTimeout(() => ziel.classList.remove('msg-row-flash'), 1400);
     } else {
-      toast('Die Nachricht steht nicht in diesem Strang', 'info');
+      toast(tr('Die Nachricht steht nicht in diesem Strang'), 'info');
     }
   }, []);
   const antwortenAuf = useCallback((message: ChatMessage) => {
@@ -175,10 +176,13 @@ function StrangInhalt({
     try {
       const stand = await strangApi.folgen(wurzelId, neu);
       useStrangStaende.getState().setzen(conversationId, stand);
-      toast(neu ? 'Du folgst diesem Strang' : 'Du folgst diesem Strang nicht mehr', 'success');
+      toast(
+        neu ? tr('Du folgst diesem Strang') : tr('Du folgst diesem Strang nicht mehr'),
+        'success',
+      );
     } catch {
       setFolgt(!neu);
-      toast('Das hat nicht geklappt', 'error');
+      toast(tr('Das hat nicht geklappt'), 'error');
     }
   }
 
@@ -186,7 +190,9 @@ function StrangInhalt({
     <div className="strang" data-testid="strang">
       <div className="strang-kopf">
         <span className="muted">
-          {antworten.length === 1 ? '1 Antwort' : `${antworten.length} Antworten`}
+          {antworten.length === 1
+            ? tr('1 Antwort')
+            : tr('{anzahl} Antworten', { anzahl: antworten.length })}
         </span>
         {folgt != null && (
           <button
@@ -195,11 +201,10 @@ function StrangInhalt({
             onClick={() => void folgenUmschalten()}
             aria-pressed={folgt}
           >
-            {folgt ? '🔕 Nicht mehr folgen' : '🔔 Strang folgen'}
+            {folgt ? tr('🔕 Nicht mehr folgen') : tr('🔔 Strang folgen')}
           </button>
         )}
       </div>
-
       <div className="strang-liste" ref={listeRef}>
         {wurzel ? (
           <div className="strang-wurzel">
@@ -219,24 +224,23 @@ function StrangInhalt({
                 className="strang-knopf strang-knopf-klein"
                 onClick={() => onImChatZeigen(wurzel.id)}
               >
-                Im Chat zeigen
+                {tr('Im Chat zeigen')}
               </button>
             )}
           </div>
         ) : seite ? (
           <p className="muted strang-hinweis-text">
-            Die Nachricht, mit der dieser Strang beginnt, siehst du nicht (sie liegt vor deinem
-            Beitritt oder du hast sie für dich gelöscht).
+            {tr(
+              'Die Nachricht, mit der dieser Strang beginnt, siehst du nicht (sie liegt vor deinem Beitritt oder du hast sie für dich gelöscht).',
+            )}
           </p>
         ) : null}
-
         {!seite && !fehler && (
           <div className="msg-loader">
-            <Spinner label="Strang wird geladen" />
+            <Spinner label={tr('Strang wird geladen')} />
           </div>
         )}
-        {fehler && <p className="muted">Der Strang konnte nicht geladen werden.</p>}
-
+        {fehler && <p className="muted">{tr('Der Strang konnte nicht geladen werden.')}</p>}
         {antworten.map((message, index) => (
           <MessageBubble
             key={message.id}
@@ -252,12 +256,12 @@ function StrangInhalt({
         ))}
         {seite && antworten.length === 0 && (
           <p className="muted strang-hinweis-text">
-            Noch keine Antworten – schreib die erste. Sie steht nur hier, nicht im Chat (außer mit
-            „Auch im Chat senden“).
+            {tr(
+              'Noch keine Antworten – schreib die erste. Sie steht nur hier, nicht im Chat (außer mit „Auch im Chat senden“).',
+            )}
           </p>
         )}
       </div>
-
       <div className="strang-eingabe">
         <label className="strang-auch">
           <input
@@ -265,7 +269,7 @@ function StrangInhalt({
             checked={auchImChat}
             onChange={(event) => setAuchImChat(event.target.checked)}
           />
-          <span>Auch im Chat senden</span>
+          <span>{tr('Auch im Chat senden')}</span>
         </label>
         <Composer
           conversationId={conversationId}
@@ -278,7 +282,6 @@ function StrangInhalt({
           imStrang
         />
       </div>
-
       <MessageActionsSheet
         message={actionsFor}
         conversation={conversation}
@@ -292,7 +295,7 @@ function StrangInhalt({
         onInfo={handlungen.onInfo}
         onReaktionen={handlungen.onReaktionen}
         onEmojiWahl={handlungen.onEmojiWahl}
-        onAuswaehlen={() => toast('Mehrere auswählen geht im Chat, nicht im Strang', 'info')}
+        onAuswaehlen={() => toast(tr('Mehrere auswählen geht im Chat, nicht im Strang'), 'info')}
       />
     </div>
   );

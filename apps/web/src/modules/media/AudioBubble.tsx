@@ -12,6 +12,7 @@ import {
   tempoWechseln,
   useSpieler,
 } from '../player/spieler.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Voice message bubble – waveform, scrubbing, playback speed.
@@ -46,7 +47,7 @@ export function AudioBubble({ message, isMine }: MessageRendererProps) {
     return (
       <PendingMedia
         emoji="🎤"
-        label="Sprachnachricht wird gesendet …"
+        label={tr('Sprachnachricht wird gesendet …')}
         message={message}
         isMine={isMine}
       />
@@ -64,7 +65,7 @@ export function AudioBubble({ message, isMine }: MessageRendererProps) {
         ...namenFuer(message.conversationId, message.senderId),
       });
     } catch (error) {
-      toast('Sprachnachricht kann nicht abgespielt werden', 'error');
+      toast(tr('Sprachnachricht kann nicht abgespielt werden'), 'error');
       console.warn('audio playback failed', error);
     }
   };
@@ -107,11 +108,10 @@ export function AudioBubble({ message, isMine }: MessageRendererProps) {
           type="button"
           className="media-play"
           onClick={() => void toggle()}
-          aria-label={playing ? 'Pause' : 'Abspielen'}
+          aria-label={playing ? tr('Pause') : tr('Abspielen')}
         >
           {playing ? '⏸' : '▶'}
         </button>
-
         <button
           type="button"
           className="media-wave"
@@ -142,7 +142,7 @@ export function AudioBubble({ message, isMine }: MessageRendererProps) {
               liegt. Was zu sagen ist, steht deshalb in der Beschriftung, die
               Vorlesehilfen ohnehin lesen.
           */
-          aria-label="Position ändern – mit den Pfeiltasten in Fünf-Sekunden-Schritten"
+          aria-label={tr('Position ändern – mit den Pfeiltasten in Fünf-Sekunden-Schritten')}
         >
           {peaks.map((peak, index) => (
             <span
@@ -152,16 +152,15 @@ export function AudioBubble({ message, isMine }: MessageRendererProps) {
             />
           ))}
         </button>
-
         <div className="media-audio-meta">
           <span className="media-audio-time">{formatDuration(remaining * 1000)}</span>
           <button
             type="button"
             className="media-speed"
             onClick={tempoWechseln}
-            aria-label={`Geschwindigkeit ${tempo}x`}
+            aria-label={tr('Geschwindigkeit {tempo}x', { tempo })}
           >
-            {tempo}x
+            {tr('{tempo}x', { tempo })}
           </button>
         </div>
       </div>

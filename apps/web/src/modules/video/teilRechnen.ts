@@ -5,6 +5,7 @@ import { kanteWeichzeichnen } from '../stickers/engines/prepare.js';
 import type { GelesenesBild } from './bilderLesen.js';
 import type { NeueDaten } from './bildweise.js';
 import type { Punkt } from './objektFolge.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * EIN Maskenteil für EIN Bild rechnen – mit dem Modell, das es braucht.
@@ -64,7 +65,7 @@ export async function teilRechnen(
   const teil = eintrag.teil;
 
   if (teil.art === 'tiefe') {
-    if (!tiefe) throw new Error('Für die Tiefe fehlt die Sitzung');
+    if (!tiefe) throw new Error(tr('Für die Tiefe fehlt die Sitzung'));
     const karte = await tiefe.karteFuer(bild.daten, { vorrang, abbruch });
     return { breite: karte.breite, hoehe: karte.hoehe, werte: karte.feld };
   }
@@ -95,7 +96,7 @@ export async function teilRechnen(
         id: teil.id,
         vorrang,
       });
-      if (!gerechnet || gerechnet.art !== 'tipp') throw new Error('Der Tipp ergab keine Maske');
+      if (!gerechnet || gerechnet.art !== 'tipp') throw new Error(tr('Der Tipp ergab keine Maske'));
       return { breite, hoehe, werte: gerechnet.alpha };
     } catch (fehler) {
       /*
@@ -113,5 +114,5 @@ export async function teilRechnen(
     }
   }
 
-  throw new Error(`Diese Maskenart wird je Bild nicht gerechnet: ${teil.art}`);
+  throw new Error(tr('Diese Maskenart wird je Bild nicht gerechnet: {art}', { art: teil.art }));
 }

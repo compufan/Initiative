@@ -1,3 +1,5 @@
+import { tr } from '../sprache.js';
+
 /**
  * Datumsangaben in einer Suche – „Dezember 2025“, „24.12.“, „gestern“,
  * „Sommer 2024“, „seit März“ … – für die Dateisuche über alle Sammlungen
@@ -37,18 +39,18 @@ export interface DatumAusSuche {
 }
 
 const MONATSNAMEN = [
-  'Januar',
-  'Februar',
-  'März',
-  'April',
-  'Mai',
-  'Juni',
-  'Juli',
-  'August',
-  'September',
-  'Oktober',
-  'November',
-  'Dezember',
+  tr('Januar'),
+  tr('Februar'),
+  tr('März'),
+  tr('April'),
+  tr('Mai'),
+  tr('Juni'),
+  tr('Juli'),
+  tr('August'),
+  tr('September'),
+  tr('Oktober'),
+  tr('November'),
+  tr('Dezember'),
 ];
 
 /** Monat – lang vor kurz, damit „juni“ nicht als „jun“ + „i“ endet. */
@@ -143,15 +145,15 @@ function saisonKern(wort: string, j: number): Kern {
     return {
       von: tag(j, 11, 1),
       bis: tag(j + 1, 2, 1),
-      beschreibung: `Winter ${j}/${zweistellig((j + 1) % 100)}`,
+      beschreibung: tr('Winter {j}/{zweistellig}', { j, zweistellig: zweistellig((j + 1) % 100) }),
       art: 'saison',
     };
   }
   const [anfang, name] = w.startsWith('fr')
-    ? [2, 'Frühling']
+    ? [2, tr('Frühling')]
     : w === 'sommer'
-      ? [5, 'Sommer']
-      : [8, 'Herbst'];
+      ? [5, tr('Sommer')]
+      : [8, tr('Herbst')];
   return {
     von: tag(j, anfang, 1),
     bis: tag(j, anfang + 3, 1),
@@ -246,7 +248,12 @@ const MUSTER: Muster[] = [
           : e.startsWith('monat')
             ? tag(j, m - anzahl, t + 1)
             : tag(j - anzahl, m, t + 1);
-      return { von, bis: morgen, beschreibung: `letzte ${anzahl} ${einheit}`, art: 'relativ' };
+      return {
+        von,
+        bis: morgen,
+        beschreibung: tr('letzte {anzahl} {einheit}', { anzahl, einheit }),
+        art: 'relativ',
+      };
     },
   },
   {
@@ -348,7 +355,10 @@ export function datumAusSuche(q: string, jetzt: Date = new Date()): DatumAusSuch
         bis: zweite.kern.bis,
         text,
         rest: zusammen(q, erste.start, erste.ende + verbinder[0].length + zweite.ende),
-        beschreibung: `${erste.kern.beschreibung} bis ${zweite.kern.beschreibung}`,
+        beschreibung: tr('{beschreibung} bis {beschreibung2}', {
+          beschreibung: erste.kern.beschreibung,
+          beschreibung2: zweite.kern.beschreibung,
+        }),
       };
     }
   }

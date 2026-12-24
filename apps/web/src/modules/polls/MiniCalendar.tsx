@@ -9,6 +9,7 @@ import {
   startOfDay,
   weekdayShortLabels,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface MiniCalendarProps {
   month: Date;
@@ -30,8 +31,8 @@ export function MiniCalendar({ month, onMonthChange, selected, onToggleDay }: Mi
         <button
           type="button"
           className="icon-btn"
-          aria-label="Vorheriger Monat"
-          data-tipp="Vorheriger Monat"
+          aria-label={tr('Vorheriger Monat')}
+          data-tipp={tr('Vorheriger Monat')}
           onClick={() => onMonthChange(addMonths(month, -1))}
         >
           ‹
@@ -40,20 +41,18 @@ export function MiniCalendar({ month, onMonthChange, selected, onToggleDay }: Mi
         <button
           type="button"
           className="icon-btn"
-          aria-label="Nächster Monat"
-          data-tipp="Nächster Monat"
+          aria-label={tr('Nächster Monat')}
+          data-tipp={tr('Nächster Monat')}
           onClick={() => onMonthChange(addMonths(month, 1))}
         >
           ›
         </button>
       </header>
-
       <div className="poll-cal-weekdays" aria-hidden="true">
         {weekdays.map((label) => (
           <span key={label}>{label}</span>
         ))}
       </div>
-
       <div className="poll-cal-grid" role="group" aria-label={formatMonthTitle(month)}>
         {days.map((day) => {
           const key = dayKey(day);

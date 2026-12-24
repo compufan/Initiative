@@ -13,6 +13,7 @@ import { erwaehnteIn } from './erwaehnungshilfe.js';
 import { LinkVorschauKarte } from './LinkVorschauKarte.js';
 import { useMyId } from '../../state/session.js';
 import { UebersetzungsZeile } from './Uebersetzung.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Wer in der Nachricht erwähnt ist – für die Hervorhebung. Über einen Kontext,
@@ -128,7 +129,7 @@ function Spoiler({ children }: { children: ReactNode }) {
       className="msg-spoiler"
       role="button"
       tabIndex={0}
-      aria-label="Spoiler – antippen zum Aufdecken"
+      aria-label={tr('Spoiler – antippen zum Aufdecken')}
       onClick={(event) => {
         event.stopPropagation();
         setOffen(true);
@@ -218,7 +219,7 @@ export function TextBubble({ message, isMine, conversation }: MessageRendererPro
   if (message.deletedAt) {
     return (
       <div className={`msg-bubble ${tone} msg-bubble-deleted`}>
-        <em>Diese Nachricht wurde gelöscht</em>
+        <em>{tr('Diese Nachricht wurde gelöscht')}</em>
       </div>
     );
   }
@@ -245,8 +246,8 @@ export function TextBubble({ message, isMine, conversation }: MessageRendererPro
       <div className={`msg-bubble ${tone} msg-bubble-deleted`}>
         <em>
           {unbekannt
-            ? 'Diese Nachricht kann diese Fassung der App nicht anzeigen'
-            : 'Leere Nachricht'}
+            ? tr('Diese Nachricht kann diese Fassung der App nicht anzeigen')
+            : tr('Leere Nachricht')}
         </em>
       </div>
     );

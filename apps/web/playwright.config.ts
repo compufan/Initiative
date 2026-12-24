@@ -81,6 +81,8 @@ export default defineConfig({
   reporter: process.env.CI ? 'github' : 'list',
 
   use: {
+    // Die Tests lesen die deutsche Oberfläche; „automatisch“ folgt dem Browser.
+    locale: 'de-DE',
     baseURL: WEB_URL,
     trace: 'retain-on-failure',
     video: 'retain-on-failure',

@@ -3,6 +3,7 @@ import type { CalendarEventDto, ErinnernStandDto } from '@initiative/shared';
 
 import { api } from '../../lib/api.js';
 import { useUserLookup } from './helpers.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 /**
  * Für den Ersteller: wie weit das Erinnern eines Termins ist – wer schon wie
@@ -18,7 +19,7 @@ export function ErinnernStand({ event }: { event: CalendarEventDto }) {
     ...(stand?.ohneEinzelchat ?? []),
   ];
   const nutzer = useUserLookup(ids);
-  const name = (id: string) => nutzer[id]?.displayName ?? 'Jemand';
+  const name = (id: string) => nutzer[id]?.displayName ?? tr('Jemand');
 
   useEffect(() => {
     if (!event.erinnern) {
@@ -42,37 +43,56 @@ export function ErinnernStand({ event }: { event: CalendarEventDto }) {
   if (!event.erinnern || !stand?.aktiv) return null;
   if (stand.personen.length === 0 && stand.ohneEinzelchat.length === 0) {
     return (
-      <section className="cal-erinn-stand" aria-label="Erinnerungen">
-        <h3>Erinnerungen</h3>
-        <p className="cal-hint">Alle haben geantwortet.</p>
+      <section className="cal-erinn-stand" aria-label={tr('Erinnerungen')}>
+        <h3>{tr('Erinnerungen')}</h3>
+        <p className="cal-hint">{tr('Alle haben geantwortet.')}</p>
       </section>
     );
   }
   return (
-    <section className="cal-erinn-stand" aria-label="Erinnerungen">
-      <h3>Erinnerungen</h3>
+    <section className="cal-erinn-stand" aria-label={tr('Erinnerungen')}>
+      <h3>{tr('Erinnerungen')}</h3>
       <ul>
         {stand.personen.map((person) => (
           <li key={person.userId}>
-            {name(person.userId)}:{' '}
             {person.gesendet === 0
-              ? 'noch keine gesendet'
-              : `${person.gesendet}${event.erinnern?.anzahl === null ? '' : ` von ${stand.hoechstens}`} gesendet${
-                  person.zuletztAm ? ` · zuletzt ${zeitpunkt(person.zuletztAm)}` : ''
-                }`}
+              ? tr('{name}: noch keine gesendet', { name: name(person.userId) })
+              : event.erinnern?.anzahl === null
+                ? person.zuletztAm
+                  ? tr('{name}: {gesendet} gesendet · zuletzt {zeitpunkt}', {
+                      name: name(person.userId),
+                      gesendet: person.gesendet,
+                      zeitpunkt: zeitpunkt(person.zuletztAm),
+                    })
+                  : tr('{name}: {gesendet} gesendet', {
+                      name: name(person.userId),
+                      gesendet: person.gesendet,
+                    })
+                : person.zuletztAm
+                  ? tr('{name}: {gesendet} von {hoechstens} gesendet · zuletzt {zeitpunkt}', {
+                      name: name(person.userId),
+                      gesendet: person.gesendet,
+                      hoechstens: stand.hoechstens,
+                      zeitpunkt: zeitpunkt(person.zuletztAm),
+                    })
+                  : tr('{name}: {gesendet} von {hoechstens} gesendet', {
+                      name: name(person.userId),
+                      gesendet: person.gesendet,
+                      hoechstens: stand.hoechstens,
+                    })}
           </li>
         ))}
       </ul>
       {stand.ohneEinzelchat.length > 0 && (
         <p className="cal-hint">
-          Nicht erinnerbar (kein Einzelchat mit der Einladung):{' '}
+          {tr('Nicht erinnerbar (kein Einzelchat mit der Einladung):')}{' '}
           {stand.ohneEinzelchat.map((id, nummer) => (
             <span key={id}>
               {nummer > 0 && ', '}
               {name(id)}
             </span>
           ))}
-          . Beim Einladen lässt sich das mit „Einzelchats“ ändern.
+          {tr('. Beim Einladen lässt sich das mit „Einzelchats“ ändern.')}
         </p>
       )}
     </section>
@@ -80,7 +100,7 @@ export function ErinnernStand({ event }: { event: CalendarEventDto }) {
 }
 
 function zeitpunkt(iso: string): string {
-  return new Date(iso).toLocaleString('de-DE', {
+  return new Date(iso).toLocaleString(gebiet(), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',

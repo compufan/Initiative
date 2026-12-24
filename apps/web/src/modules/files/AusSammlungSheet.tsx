@@ -7,6 +7,7 @@ import { toast } from '../../state/ui.js';
 import { miniaturSrc } from '../media/helpers.js';
 import type { ComposerActionProps } from '../types.js';
 import { useFiles } from './state.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * „+ → Aus Sammlung“: Fotos und Videos aus einer Sammlung in den Chat stellen.
@@ -72,7 +73,12 @@ export function AusSammlungSheet({
     setGewaehlt((liste) => {
       if (liste.includes(id)) return liste.filter((x) => x !== id);
       if (liste.length >= LIMITS.attachmentsPerMessage) {
-        toast(`Höchstens ${LIMITS.attachmentsPerMessage} auf einmal`, 'info');
+        toast(
+          tr('Höchstens {attachmentsPerMessage} auf einmal', {
+            attachmentsPerMessage: LIMITS.attachmentsPerMessage,
+          }),
+          'info',
+        );
         return liste;
       }
       return [...liste, id];
@@ -84,10 +90,15 @@ export function AusSammlungSheet({
     setBusy(true);
     try {
       await api.media.teilen(gewaehlt, conversationId);
-      toast(gewaehlt.length === 1 ? 'Geschickt.' : `${gewaehlt.length} geschickt.`, 'success');
+      toast(
+        gewaehlt.length === 1
+          ? tr('Geschickt.')
+          : tr('{anzahl} geschickt.', { anzahl: gewaehlt.length }),
+        'success',
+      );
       onClose();
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Senden fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Senden fehlgeschlagen'), 'error');
     } finally {
       setBusy(false);
     }
@@ -97,14 +108,22 @@ export function AusSammlungSheet({
     <Sheet
       open
       onClose={onClose}
-      title={name ? `Aus „${name}“` : onWaehlen ? 'Foto aus Sammlung' : 'Aus Sammlung'}
+      title={
+        name
+          ? tr('Aus „{name}“', { name })
+          : onWaehlen
+            ? tr('Foto aus Sammlung')
+            : tr('Aus Sammlung')
+      }
     >
       <div className="stack">
         {!sammlung ? (
           status === 'loading' && collections.length === 0 ? (
-            <Spinner label="Sammlungen werden geladen …" />
+            <Spinner label={tr('Sammlungen werden geladen …')} />
           ) : sortiert.length === 0 ? (
-            <p className="fil-hint">Du hast noch keine Sammlung, auf die du Zugriff hast.</p>
+            <p className="fil-hint">
+              {tr('Du hast noch keine Sammlung, auf die du Zugriff hast.')}
+            </p>
           ) : (
             <ul className="list">
               {sortiert.map((collection) => (
@@ -129,20 +148,24 @@ export function AusSammlungSheet({
           <>
             <button type="button" className="list-row" onClick={() => setSammlung(null)}>
               <span aria-hidden="true">‹</span>
-              <span>Andere Sammlung</span>
+              <span>{tr('Andere Sammlung')}</span>
             </button>
             <p className="fil-hint">
               {onWaehlen
-                ? 'Das Foto wird für den Hintergrund zugeschnitten und neu abgelegt – das Original bleibt, wie es ist.'
-                : 'Wird nur verlinkt, nicht kopiert. Wer im Chat keinen Zugriff auf das Bild hat, sieht statt der Vorschau nur „Freigabe fehlt“.'}
+                ? tr(
+                    'Das Foto wird für den Hintergrund zugeschnitten und neu abgelegt – das Original bleibt, wie es ist.',
+                  )
+                : tr(
+                    'Wird nur verlinkt, nicht kopiert. Wer im Chat keinen Zugriff auf das Bild hat, sieht statt der Vorschau nur „Freigabe fehlt“.',
+                  )}
             </p>
             {!geladen ? (
-              <Spinner label="Inhalt wird geladen …" />
+              <Spinner label={tr('Inhalt wird geladen …')} />
             ) : medien.length === 0 ? (
               <p className="fil-hint">
                 {onWaehlen
-                  ? 'In dieser Sammlung liegen keine Fotos.'
-                  : 'In dieser Sammlung liegen keine Fotos oder Videos.'}
+                  ? tr('In dieser Sammlung liegen keine Fotos.')
+                  : tr('In dieser Sammlung liegen keine Fotos oder Videos.')}
               </p>
             ) : (
               <div className="fil-grid">
@@ -154,7 +177,9 @@ export function AusSammlungSheet({
                       type="button"
                       className="fil-tile"
                       aria-pressed={an}
-                      aria-label={`${item.title ?? item.attachment.fileName ?? 'Foto'} auswählen`}
+                      aria-label={tr('{title} auswählen', {
+                        title: item.title ?? item.attachment.fileName ?? tr('Foto'),
+                      })}
                       onClick={() =>
                         onWaehlen ? onWaehlen(item.attachment) : umschalten(item.attachment.id)
                       }
@@ -178,7 +203,9 @@ export function AusSammlungSheet({
                 disabled={gewaehlt.length === 0 || busy}
                 onClick={() => void senden()}
               >
-                {gewaehlt.length > 0 ? `Senden (${gewaehlt.length})` : 'Senden'}
+                {gewaehlt.length > 0
+                  ? tr('Senden ({anzahl})', { anzahl: gewaehlt.length })
+                  : tr('Senden')}
               </button>
             )}
           </>

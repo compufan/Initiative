@@ -9,6 +9,7 @@ import {
   type ZustellungPlan,
 } from '@initiative/shared';
 import { conversationLabel } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die Logik hinter dem Feld „Eingeladen“ – ohne React, ohne Netz.
@@ -133,7 +134,7 @@ export function gruppenAus(conversations: ConversationDto[], myId: string): Grup
     if (mitglieder.length === 0) continue;
     gruppen.push({
       id: chat.id,
-      titel: conversationLabel(chat, myId) ?? 'Gruppe',
+      titel: conversationLabel(chat, myId) ?? tr('Gruppe'),
       mitglieder,
       anzahl: chat.members.length,
     });
@@ -345,7 +346,9 @@ export function vorgeschlageneGruppen(gruppen: Gruppe[], auswahl: Auswahl, max =
 
 /** „3 von 12 Personen“ – der Zähler über der Liste. */
 export function zaehlerText(gewaehlt: number, moeglich: number): string {
-  return `${gewaehlt} von ${moeglich} ${moeglich === 1 ? 'Person' : 'Personen'}`;
+  return moeglich === 1
+    ? tr('{gewaehlt} von {moeglich} Person', { gewaehlt, moeglich })
+    : tr('{gewaehlt} von {moeglich} Personen', { gewaehlt, moeglich });
 }
 
 /* ---------- wohin die Einladung geht ---------- */
@@ -384,9 +387,15 @@ export function planen(
 function aufzaehlung(namen: string[], grenze = 3): string {
   if (namen.length <= grenze) {
     if (namen.length <= 1) return namen.join('');
-    return `${namen.slice(0, -1).join(', ')} und ${namen[namen.length - 1]}`;
+    return tr('{namen} und {namen2}', {
+      namen: namen.slice(0, -1).join(', '),
+      namen2: namen[namen.length - 1],
+    });
   }
-  return `${namen.slice(0, grenze).join(', ')} und ${namen.length - grenze} weitere`;
+  return tr('{namen} und {anzahl} weitere', {
+    namen: namen.slice(0, grenze).join(', '),
+    anzahl: namen.length - grenze,
+  });
 }
 
 function mehrzahl(n: number, einzahl: string, mehr: string): string {
@@ -417,13 +426,15 @@ export function vorschau(eingabe: VorschauEingabe): string[] {
   const zeilen: string[] = [];
 
   if (personen.length === 0) {
-    zeilen.push('Niemand ist eingeladen – der Termin steht nur in deinem Kalender.');
+    zeilen.push(tr('Niemand ist eingeladen – der Termin steht nur in deinem Kalender.'));
     return zeilen;
   }
 
   if (!eingabe.eingabe.senden) {
     zeilen.push(
-      'Niemand bekommt eine Nachricht. Die Eingeladenen sehen den Termin nur in ihrem Kalender.',
+      tr(
+        'Niemand bekommt eine Nachricht. Die Eingeladenen sehen den Termin nur in ihrem Kalender.',
+      ),
     );
     if (personen.length > 1) zeilen.push(SICHTBARKEIT);
     return zeilen;
@@ -433,42 +444,59 @@ export function vorschau(eingabe: VorschauEingabe): string[] {
   const nachId = new Map(gruppen.map((gruppe) => [gruppe.id, gruppe]));
 
   for (const id of auswahl.gruppen) {
-    const titel = nachId.get(id)?.titel ?? 'Gruppe';
+    const titel = nachId.get(id)?.titel ?? tr('Gruppe');
     const ausgelassen = plan.ausgelassen.find((eintrag) => eintrag.chat === id);
     if (auswahl.postenAus.includes(id))
-      zeilen.push(`Gruppenchat „${titel}“: keine Karte (abgewählt).`);
+      zeilen.push(tr('Gruppenchat „{titel}“: keine Karte (abgewählt).', { titel }));
     else if (ausgelassen) {
       zeilen.push(
-        `Gruppenchat „${titel}“: keine Karte – ${aufzaehlung(ausgelassen.fehlend.map(name))} ${ausgelassen.fehlend.length === 1 ? 'fehlt' : 'fehlen'}.`,
+        ausgelassen.fehlend.length === 1
+          ? tr('Gruppenchat „{titel}“: keine Karte – {aufzaehlung} fehlt.', {
+              titel,
+              aufzaehlung: aufzaehlung(ausgelassen.fehlend.map(name)),
+            })
+          : tr('Gruppenchat „{titel}“: keine Karte – {aufzaehlung} fehlen.', {
+              titel,
+              aufzaehlung: aufzaehlung(ausgelassen.fehlend.map(name)),
+            }),
       );
-    } else zeilen.push(`Gruppenchat „${titel}“: Karte.`);
+    } else zeilen.push(tr('Gruppenchat „{titel}“: Karte.', { titel }));
   }
 
   if (plan.einzel.length > 0) {
     const neu = plan.einzel.filter((id) => !eingabe.einzelchatMit.has(id)).length;
     zeilen.push(
       neu > 0
-        ? `${mehrzahl(plan.einzel.length, 'Einzelchat', 'Einzelchats')}, davon ${neu === 1 ? 'einer' : `${neu}`} neu angelegt.`
-        : `${mehrzahl(plan.einzel.length, 'Einzelchat', 'Einzelchats')}.`,
+        ? neu === 1
+          ? tr('{mehrzahl}, davon einer neu angelegt.', {
+              mehrzahl: mehrzahl(plan.einzel.length, tr('Einzelchat'), tr('Einzelchats')),
+            })
+          : tr('{mehrzahl}, davon {neu} neu angelegt.', {
+              mehrzahl: mehrzahl(plan.einzel.length, tr('Einzelchat'), tr('Einzelchats')),
+              neu,
+            })
+        : `${mehrzahl(plan.einzel.length, tr('Einzelchat'), tr('Einzelchats'))}.`,
     );
   } else if (!eingabe.eingabe.einzelchats) {
-    zeilen.push('Keine Karten in Einzelchats.');
+    zeilen.push(tr('Keine Karten in Einzelchats.'));
   }
 
   if (plan.gruppen.length === 0 && plan.einzel.length === 0) {
     zeilen.push(
-      'Niemand bekommt eine Karte – die Eingeladenen sehen den Termin nur in ihrem Kalender.',
+      tr('Niemand bekommt eine Karte – die Eingeladenen sehen den Termin nur in ihrem Kalender.'),
     );
   } else {
     zeilen.push(
-      'Jede Person wird höchstens einmal benachrichtigt, auch wenn die Karte in mehreren Chats steht.',
+      tr(
+        'Jede Person wird höchstens einmal benachrichtigt, auch wenn die Karte in mehreren Chats steht.',
+      ),
     );
   }
   if (personen.length > 1) zeilen.push(SICHTBARKEIT);
   return zeilen;
 }
 
-const SICHTBARKEIT = 'Alle Eingeladenen sehen, wer eingeladen ist und wie geantwortet wurde.';
+const SICHTBARKEIT = tr('Alle Eingeladenen sehen, wer eingeladen ist und wie geantwortet wurde.');
 
 /* ---------- Bearbeiten: was sich ändert ---------- */
 
@@ -511,7 +539,7 @@ export function aenderungsVorschau(eingabe: AenderungsEingabe): string[] {
   const { neu, entfernt } = unterschied(eingabe.vorher, personen);
   const zeilen: string[] = [];
   const nachId = new Map(gruppen.map((gruppe) => [gruppe.id, gruppe]));
-  const titel = (id: string) => nachId.get(id)?.titel ?? 'Gruppe';
+  const titel = (id: string) => nachId.get(id)?.titel ?? tr('Gruppe');
   const bestehende = eingabe.bestehendeGruppen;
   const plan = eingabe.eingabe.senden
     ? planen(eingabe.myId, auswahl, eingabe.eingabe, gruppen)
@@ -523,11 +551,25 @@ export function aenderungsVorschau(eingabe: AenderungsEingabe): string[] {
 
   if (neu.length > 0) {
     if (!eingabe.eingabe.senden) {
-      zeilen.push(`Neu eingeladen: ${neu.length} – nur im Kalender, ohne Nachricht.`);
+      zeilen.push(
+        tr('Neu eingeladen: {anzahl} – nur im Kalender, ohne Nachricht.', { anzahl: neu.length }),
+      );
     } else if (eingabe.eingabe.einzelchats) {
       const neueChats = neu.filter((id) => !eingabe.einzelchatMit.has(id)).length;
       zeilen.push(
-        `Neu eingeladen: ${neu.length} → Karte im Einzelchat und Benachrichtigung${neueChats > 0 ? ` (${neueChats === 1 ? 'ein Einzelchat wird' : `${neueChats} Einzelchats werden`} neu angelegt)` : ''}.`,
+        neueChats > 0
+          ? neueChats === 1
+            ? tr(
+                'Neu eingeladen: {anzahl} → Karte im Einzelchat und Benachrichtigung (ein Einzelchat wird neu angelegt).',
+                { anzahl: neu.length },
+              )
+            : tr(
+                'Neu eingeladen: {anzahl} → Karte im Einzelchat und Benachrichtigung ({neueChats} Einzelchats werden neu angelegt).',
+                { anzahl: neu.length, neueChats },
+              )
+          : tr('Neu eingeladen: {anzahl} → Karte im Einzelchat und Benachrichtigung.', {
+              anzahl: neu.length,
+            }),
       );
     } else {
       // Ohne Karte gibt es keinen Chat, über den eine Benachrichtigung liefe –
@@ -538,15 +580,23 @@ export function aenderungsVorschau(eingabe: AenderungsEingabe): string[] {
       const ohne = neu.length - ueberGruppe;
       if (ohne === 0) {
         zeilen.push(
-          `Neu eingeladen: ${neu.length} → Benachrichtigung über die Karte im Gruppenchat, ohne Karte im Einzelchat.`,
+          tr(
+            'Neu eingeladen: {anzahl} → Benachrichtigung über die Karte im Gruppenchat, ohne Karte im Einzelchat.',
+            { anzahl: neu.length },
+          ),
         );
       } else if (ueberGruppe === 0) {
         zeilen.push(
-          `Neu eingeladen: ${neu.length} → keine Karte, keine Benachrichtigung – nur im Kalender.`,
+          tr('Neu eingeladen: {anzahl} → keine Karte, keine Benachrichtigung – nur im Kalender.', {
+            anzahl: neu.length,
+          }),
         );
       } else {
         zeilen.push(
-          `Neu eingeladen: ${neu.length} → ${ueberGruppe} über die Karte im Gruppenchat benachrichtigt, ${ohne} ohne Karte und ohne Benachrichtigung – nur im Kalender.`,
+          tr(
+            'Neu eingeladen: {anzahl} → {ueberGruppe} über die Karte im Gruppenchat benachrichtigt, {ohne} ohne Karte und ohne Benachrichtigung – nur im Kalender.',
+            { anzahl: neu.length, ueberGruppe, ohne },
+          ),
         );
       }
     }
@@ -555,9 +605,21 @@ export function aenderungsVorschau(eingabe: AenderungsEingabe): string[] {
   if (entfernt.length > 0) {
     const zugesagt = entfernt.filter((id) => eingabe.zugesagt.has(id));
     // Mit Namen: Wer versehentlich abgewählt hat, sieht, wen es trifft.
-    let zeile = `Entfernt: ${entfernt.length} (${aufzaehlung(entfernt.map(name))}) → ${entfernt.length === 1 ? 'verliert' : 'verlieren'} den Zugang, ${entfernt.length === 1 ? 'die Karte' : 'die Karten'} im Einzelchat ${entfernt.length === 1 ? 'wird' : 'werden'} gelöscht.`;
+    let zeile = tr(
+      'Entfernt: {anzahl} ({aufzaehlung}) → {wert} den Zugang, {wert2} im Einzelchat {wert3} gelöscht.',
+      {
+        anzahl: entfernt.length,
+        aufzaehlung: aufzaehlung(entfernt.map(name)),
+        wert: entfernt.length === 1 ? tr('verliert') : tr('verlieren'),
+        wert2: entfernt.length === 1 ? tr('die Karte') : tr('die Karten'),
+        wert3: entfernt.length === 1 ? tr('wird') : tr('werden'),
+      },
+    );
     if (zugesagt.length > 0) {
-      zeile += ` ${aufzaehlung(zugesagt.map(name))} ${zugesagt.length === 1 ? 'hatte' : 'hatten'} zugesagt.`;
+      zeile +=
+        zugesagt.length === 1
+          ? tr(' {aufzaehlung} hatte zugesagt.', { aufzaehlung: aufzaehlung(zugesagt.map(name)) })
+          : tr(' {aufzaehlung} hatten zugesagt.', { aufzaehlung: aufzaehlung(zugesagt.map(name)) });
     }
     zeilen.push(zeile);
   }
@@ -565,18 +627,27 @@ export function aenderungsVorschau(eingabe: AenderungsEingabe): string[] {
   if (bestehende) {
     const soll = new Set(postendeGruppen(auswahl));
     for (const id of bestehende) {
-      if (!soll.has(id)) zeilen.push(`Die Karte im Gruppenchat „${titel(id)}“ wird gelöscht.`);
+      if (!soll.has(id))
+        zeilen.push(tr('Die Karte im Gruppenchat „{titel}“ wird gelöscht.', { titel: titel(id) }));
     }
     if (plan) {
       for (const id of plan.gruppen) {
         if (!bestehende.includes(id)) {
-          zeilen.push(`Gruppenchat „${titel(id)}“: Karte wird gepostet.`);
+          zeilen.push(tr('Gruppenchat „{titel}“: Karte wird gepostet.', { titel: titel(id) }));
         }
       }
       for (const eintrag of plan.ausgelassen) {
         if (!bestehende.includes(eintrag.chat)) {
           zeilen.push(
-            `Gruppenchat „${titel(eintrag.chat)}“: keine Karte – ${aufzaehlung(eintrag.fehlend.map(name))} ${eintrag.fehlend.length === 1 ? 'fehlt' : 'fehlen'}.`,
+            eintrag.fehlend.length === 1
+              ? tr('Gruppenchat „{titel}“: keine Karte – {aufzaehlung} fehlt.', {
+                  titel: titel(eintrag.chat),
+                  aufzaehlung: aufzaehlung(eintrag.fehlend.map(name)),
+                })
+              : tr('Gruppenchat „{titel}“: keine Karte – {aufzaehlung} fehlen.', {
+                  titel: titel(eintrag.chat),
+                  aufzaehlung: aufzaehlung(eintrag.fehlend.map(name)),
+                }),
           );
         }
       }
@@ -591,7 +662,13 @@ export function aenderungsVorschau(eingabe: AenderungsEingabe): string[] {
  * keinen Termin.
  */
 export function bestehendeKarteHinweis(fehlen: string[], name: (id: string) => string): string {
-  return `Karte steht bereits – ${aufzaehlung(fehlen.map(name))} ${fehlen.length === 1 ? 'sieht' : 'sehen'} sie nicht als Termin.`;
+  return fehlen.length === 1
+    ? tr('Karte steht bereits – {aufzaehlung} sieht sie nicht als Termin.', {
+        aufzaehlung: aufzaehlung(fehlen.map(name)),
+      })
+    : tr('Karte steht bereits – {aufzaehlung} sehen sie nicht als Termin.', {
+        aufzaehlung: aufzaehlung(fehlen.map(name)),
+      });
 }
 
 /**
@@ -636,33 +713,47 @@ export function zeitOrtGeaendert(
  * zeigt `zustellung.gruppen` als Stand, nicht als Ereignis.
  */
 export function speichernText(neuerTermin: boolean, zustellung: ZustellungDto | undefined): string {
-  const anfang = neuerTermin ? 'Termin erstellt' : 'Termin gespeichert';
+  const anfang = neuerTermin ? tr('Termin erstellt') : tr('Termin gespeichert');
   if (!zustellung) return anfang;
   const teile: string[] = [];
   if (neuerTermin && zustellung.gruppen.length > 0) {
     teile.push(
       zustellung.gruppen.length === 1
-        ? 'Karte im Gruppenchat'
-        : `Karten in ${zustellung.gruppen.length} Gruppenchats`,
+        ? tr('Karte im Gruppenchat')
+        : tr('Karten in {anzahl} Gruppenchats', { anzahl: zustellung.gruppen.length }),
     );
   }
   if (zustellung.einzelchats > 0) {
     const neu =
-      zustellung.neueEinzelchats > 0 ? `, davon ${zustellung.neueEinzelchats} neu angelegt` : '';
+      zustellung.neueEinzelchats > 0
+        ? tr(', davon {neueEinzelchats} neu angelegt', {
+            neueEinzelchats: zustellung.neueEinzelchats,
+          })
+        : '';
     teile.push(
-      `${zustellung.einzelchats} ${zustellung.einzelchats === 1 ? 'Einzelchat' : 'Einzelchats'}${neu}`,
+      `${zustellung.einzelchats} ${zustellung.einzelchats === 1 ? tr('Einzelchat') : tr('Einzelchats')}${neu}`,
     );
   }
   if (zustellung.ausgelassen.length > 0) {
     teile.push(
       zustellung.ausgelassen.length === 1
-        ? 'ein Gruppenchat ohne Karte, weil nicht alle Mitglieder eingeladen sind'
-        : `${zustellung.ausgelassen.length} Gruppenchats ohne Karte, weil nicht alle Mitglieder eingeladen sind`,
+        ? tr('ein Gruppenchat ohne Karte, weil nicht alle Mitglieder eingeladen sind')
+        : tr('{anzahl} Gruppenchats ohne Karte, weil nicht alle Mitglieder eingeladen sind', {
+            anzahl: zustellung.ausgelassen.length,
+          }),
     );
   }
   let text = teile.length > 0 ? `${anfang} – ${teile.join(', ')}.` : anfang;
   if (zustellung.ausstehend > 0) {
-    text += ` ${zustellung.ausstehend === 1 ? 'Eine Einladung konnte' : `${zustellung.ausstehend} Einladungen konnten`} nicht zugestellt werden – auf der Terminseite lässt sich das erneut versuchen.`;
+    text +=
+      zustellung.ausstehend === 1
+        ? tr(
+            ' Eine Einladung konnte nicht zugestellt werden – auf der Terminseite lässt sich das erneut versuchen.',
+          )
+        : tr(
+            ' {ausstehend} Einladungen konnten nicht zugestellt werden – auf der Terminseite lässt sich das erneut versuchen.',
+            { ausstehend: zustellung.ausstehend },
+          );
   }
   return text;
 }
@@ -678,8 +769,8 @@ export function terminOhneZustellung(antwort: TerminAntwort): CalendarEventDto {
 
 /** Der Hinweis im Editor, wenn Zeit oder Ort geändert wurden. */
 export function zeitOrtHinweis(art: 'zeit' | 'ort' | 'zeitUndOrt'): string {
-  const was = art === 'zeit' ? 'Zeit' : art === 'ort' ? 'Ort' : 'Zeit und Ort';
-  return `${was} geändert → alle Eingeladenen werden benachrichtigt.`;
+  const was = art === 'zeit' ? tr('Zeit') : art === 'ort' ? tr('Ort') : tr('Zeit und Ort');
+  return tr('{was} geändert → alle Eingeladenen werden benachrichtigt.', { was });
 }
 
 export interface AnlegenBody {

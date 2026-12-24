@@ -11,6 +11,7 @@ import { API_BASE, echtzeitZugang, forceRefresh, getTokens, onTokenChange } from
 import { beiRueckkehr } from './wiederaufnahme.js';
 import { e2eHaken } from './e2eHaken.js';
 import { aktiveInstanz } from './instanz.js';
+import { tr } from './sprache.js';
 
 /** Ereignisse mit verschlüsselten Nachrichten warten aufs Entschlüsseln – in Reihenfolge. */
 let e2eKette: Promise<void> = Promise.resolve();
@@ -26,7 +27,7 @@ const E2E_FRIST_MS = 8000;
 function mitFrist<T>(arbeit: Promise<T>, ms: number): Promise<T> {
   let uhr: ReturnType<typeof setTimeout> | undefined;
   const frist = new Promise<never>((_, nein) => {
-    uhr = setTimeout(() => nein(new Error('Frist')), ms);
+    uhr = setTimeout(() => nein(new Error(tr('Frist'))), ms);
   });
   return Promise.race([arbeit, frist]).finally(() => clearTimeout(uhr));
 }

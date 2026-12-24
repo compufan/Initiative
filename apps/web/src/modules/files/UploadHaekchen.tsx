@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { istTresor } from '../../lib/e2e/tresorSpeicher.js';
 import { useChatE2e } from '../messenger/VerschluesselungInfo.js';
 import { sucheAus } from './dateiSuche.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Was beim Hochladen angehakt ist. */
 export interface UploadWahl {
@@ -66,7 +67,7 @@ export function useUploadHaekchen(ziel: {
       gesperrt: true,
       steuerung: (
         <p className="fil-meta">
-          🔐 Im Tresor: immer verschlüsselt, in keiner Suche, nicht teilbar.
+          {tr('🔐 Im Tresor: immer verschlüsselt, in keiner Suche, nicht teilbar.')}
         </p>
       ),
     };
@@ -98,23 +99,27 @@ export function useUploadHaekchen(ziel: {
     <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 4 }}>
       {haken(
         'verschluesseln',
-        'Verschlüsseln',
+        tr('Verschlüsseln'),
         erzwungen
-          ? 'Hier wird immer Ende-zu-Ende verschlüsselt.'
+          ? tr('Hier wird immer Ende-zu-Ende verschlüsselt.')
           : ziel.collectionId
-            ? 'Auf dem Gerät verschlüsseln – der Server bekommt nur Geheimtext.'
-            : 'Im Chat folgt das der Chat-Verschlüsselung; eine einzelne Datei lässt sich danach im Menü verschlüsseln.',
+            ? tr('Auf dem Gerät verschlüsseln – der Server bekommt nur Geheimtext.')
+            : tr(
+                'Im Chat folgt das der Chat-Verschlüsselung; eine einzelne Datei lässt sich danach im Menü verschlüsseln.',
+              ),
         gesperrt,
       )}
       {haken(
         'kontextAus',
-        'Von der Kontextsuche ausnehmen',
-        'Der Inhalt wird nicht erschlossen (Bild, Text, Ton) und nie über seine Bedeutung gefunden.',
+        tr('Von der Kontextsuche ausnehmen'),
+        tr(
+          'Der Inhalt wird nicht erschlossen (Bild, Text, Ton) und nie über seine Bedeutung gefunden.',
+        ),
       )}
       {haken(
         'sucheAus',
-        'Von der normalen Suche ausnehmen',
-        'Name, Titel und Datum führen in keiner Suche zu dieser Datei – auch nicht für dich.',
+        tr('Von der normalen Suche ausnehmen'),
+        tr('Name, Titel und Datum führen in keiner Suche zu dieser Datei – auch nicht für dich.'),
       )}
     </fieldset>
   );

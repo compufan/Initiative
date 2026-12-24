@@ -7,6 +7,7 @@ import { conversationTitle } from '../messenger/helpers.js';
 import { InventarListe } from './InventarListe.js';
 import { ausleiheApi } from './ausleiheApi.js';
 import type { GegenstandDto } from './typen.js';
+import { tr } from '../../lib/sprache.js';
 
 /** „Was habe ich“ über alle Chats – Ausleihen, Reservierungen, Anfragen. */
 export function MeineAusleihenScreen() {
@@ -35,7 +36,7 @@ export function MeineAusleihenScreen() {
     return realtime.on('inventar.updated', () => neuLaden());
   }, [neuLaden]);
   return (
-    <Screen title="Meine Ausleihen" back="/chats">
+    <Screen title={tr('Meine Ausleihen')} back="/chats">
       <InventarListe
         liste={liste}
         laedt={laedt}
@@ -43,7 +44,7 @@ export function MeineAusleihenScreen() {
         neuLaden={neuLaden}
         chatNamen={chatNamen}
         anfang="meine"
-        leer="Du hast gerade nichts ausgeliehen."
+        leer={tr('Du hast gerade nichts ausgeliehen.')}
       />
     </Screen>
   );

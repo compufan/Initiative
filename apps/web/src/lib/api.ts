@@ -68,14 +68,24 @@ import {
   pressenLaufSchema,
   pressenStatistikSchema,
 } from '@initiative/shared';
+import { sprachKopf, tr } from './sprache.js';
 
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly details?: unknown;
+  /** Die deutsche Meldung des Servers, wenn `message` übersetzt ist – zum Vergleichen. */
+  readonly original: string;
 
-  constructor(status: number, code: string, message: string, details?: unknown) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: unknown,
+    original: string = message,
+  ) {
     super(message);
+    this.original = original;
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
@@ -308,7 +318,12 @@ function erneuerungAnfragen(): Promise<Response> {
   return fetch(`${API_BASE}${API_PREFIX}/auth/refresh`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'content-type': 'application/json', [SITZUNG_KOPF]: 'keks', ...instanzKoepfe() },
+    headers: {
+      'content-type': 'application/json',
+      [SITZUNG_KOPF]: 'keks',
+      ...sprachKopf(),
+      ...instanzKoepfe(),
+    },
     body: JSON.stringify(alt ? { refreshToken: alt } : {}),
     // Ohne Zeitlimit hielte eine hängende Erneuerung die Sperre – und
     // damit jede Anfrage aller Tabs – unbegrenzt fest.
@@ -545,7 +560,11 @@ async function anfragen<T>(
   const send = async (accessToken: string | null): Promise<Response> => {
     // Ein Blob geht roh hinaus – ein Stück einer Datei ist kein JSON.
     const roh = options.body instanceof FormData || options.body instanceof Blob;
-    const headers: Record<string, string> = { ...instanzKoepfe(), ...options.kopfzeilen };
+    const headers: Record<string, string> = {
+      ...sprachKopf(),
+      ...instanzKoepfe(),
+      ...options.kopfzeilen,
+    };
     if (options.body !== undefined && !roh) {
       headers['content-type'] = 'application/json';
     }
@@ -582,7 +601,7 @@ async function anfragen<T>(
     throw new ApiError(
       0,
       'offline',
-      timedOut ? 'Der Server antwortet nicht' : 'Keine Verbindung zum Server',
+      timedOut ? tr('Der Server antwortet nicht') : tr('Keine Verbindung zum Server'),
       error,
     );
   }
@@ -594,7 +613,7 @@ async function anfragen<T>(
         response = await send(refreshed.accessToken);
       } catch (error) {
         verbindungMelden(false);
-        throw new ApiError(0, 'offline', 'Keine Verbindung zum Server', error);
+        throw new ApiError(0, 'offline', tr('Keine Verbindung zum Server'), error);
       }
     }
   }
@@ -616,9 +635,10 @@ async function anfragen<T>(
       payload?.error?.code ?? 'request_failed',
       payload?.error?.message ??
         (response.status >= 502 && response.status <= 504
-          ? 'Der Server ist gerade nicht erreichbar'
-          : `Anfrage fehlgeschlagen (${response.status})`),
+          ? tr('Der Server ist gerade nicht erreichbar')
+          : tr('Anfrage fehlgeschlagen ({status})', { status: response.status })),
       payload?.error?.details,
+      payload?.error?.original,
     );
   }
 

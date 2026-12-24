@@ -1,4 +1,5 @@
 import type { PressenVerlaufPunkt } from '@initiative/shared';
+import { gebiet, tr } from '../../../lib/sprache.js';
 
 /**
  * Reine Rechnung hinter der Pressen-Statistik: Reihen für die Diagramme,
@@ -17,9 +18,9 @@ import type { PressenVerlaufPunkt } from '@initiative/shared';
 
 export type Zeitraum = '7' | '30' | 'alles';
 export const ZEITRAEUME: { wert: Zeitraum; text: string }[] = [
-  { wert: '7', text: '7 Tage' },
-  { wert: '30', text: '30 Tage' },
-  { wert: 'alles', text: 'Alles' },
+  { wert: '7', text: tr('7 Tage') },
+  { wert: '30', text: tr('30 Tage') },
+  { wert: 'alles', text: tr('Alles') },
 ];
 
 const TAG_MS = 24 * 60 * 60 * 1000;
@@ -32,9 +33,9 @@ export function zeitraumVon(zeitraum: Zeitraum, jetzt: Date = new Date()): strin
 
 export type Metrik = 'wertung' | 'zeit' | 'verschuettet';
 export const METRIKEN: { wert: Metrik; text: string; einheit: string }[] = [
-  { wert: 'wertung', text: 'Wertung', einheit: 's' },
-  { wert: 'zeit', text: 'Zeit', einheit: 's' },
-  { wert: 'verschuettet', text: 'Verschüttet', einheit: 'ml' },
+  { wert: 'wertung', text: tr('Wertung'), einheit: 's' },
+  { wert: 'zeit', text: tr('Zeit'), einheit: 's' },
+  { wert: 'verschuettet', text: tr('Verschüttet'), einheit: 'ml' },
 ];
 
 /** Wert eines Laufs in der Einheit des Diagramms (Sekunden bzw. Milliliter). */
@@ -161,13 +162,13 @@ function gruppiere(
 }
 
 const WOCHENTAGE = [
-  { schluessel: 'mo', text: 'Montag' },
-  { schluessel: 'di', text: 'Dienstag' },
-  { schluessel: 'mi', text: 'Mittwoch' },
-  { schluessel: 'do', text: 'Donnerstag' },
-  { schluessel: 'fr', text: 'Freitag' },
-  { schluessel: 'sa', text: 'Samstag' },
-  { schluessel: 'so', text: 'Sonntag' },
+  { schluessel: 'mo', text: tr('Montag') },
+  { schluessel: 'di', text: tr('Dienstag') },
+  { schluessel: 'mi', text: tr('Mittwoch') },
+  { schluessel: 'do', text: tr('Donnerstag') },
+  { schluessel: 'fr', text: tr('Freitag') },
+  { schluessel: 'sa', text: tr('Samstag') },
+  { schluessel: 'so', text: tr('Sonntag') },
 ];
 
 /** Läufe je Wochentag (Montag zuerst) in der Zeitzone des Geräts. */
@@ -177,10 +178,10 @@ export function nachWochentag(verlauf: readonly PressenVerlaufPunkt[]): Gruppe[]
 }
 
 const TAGESZEITEN = [
-  { schluessel: 'nacht', text: 'Nacht (0–6 Uhr)' },
-  { schluessel: 'morgen', text: 'Vormittag (6–12 Uhr)' },
-  { schluessel: 'nachmittag', text: 'Nachmittag (12–18 Uhr)' },
-  { schluessel: 'abend', text: 'Abend (18–24 Uhr)' },
+  { schluessel: 'nacht', text: tr('Nacht (0–6 Uhr)') },
+  { schluessel: 'morgen', text: tr('Vormittag (6–12 Uhr)') },
+  { schluessel: 'nachmittag', text: tr('Nachmittag (12–18 Uhr)') },
+  { schluessel: 'abend', text: tr('Abend (18–24 Uhr)') },
 ];
 
 /** Läufe je Tageszeit in der Zeitzone des Geräts. */
@@ -222,7 +223,7 @@ export function skala(
 /* ---------- Formate (deutsch) ---------- */
 
 const zahlFormat = (stellen: number) =>
-  new Intl.NumberFormat('de-DE', {
+  new Intl.NumberFormat(gebiet(), {
     minimumFractionDigits: stellen,
     maximumFractionDigits: stellen,
   });
@@ -230,15 +231,15 @@ const FORMATE = [zahlFormat(0), zahlFormat(1), zahlFormat(2)];
 
 export const zahl = (wert: number, stellen: 0 | 1 | 2 = 0) => FORMATE[stellen]!.format(wert);
 export const sekunden = (ms: number) => `${zahl(ms / 1000, 1)} s`;
-export const milliliter = (dezi: number) => `${zahl(dezi / 10, 1)} ml`;
+export const milliliter = (dezi: number) => tr('{zahl} ml', { zahl: zahl(dezi / 10, 1) });
 export const liter = (dezi: number) =>
   dezi >= 10_000 ? `${zahl(dezi / 10_000, 2)} l` : milliliter(dezi);
 export const prozent = (anteil: number, stellen: 0 | 1 = 0) => `${zahl(anteil * 100, stellen)} %`;
 export const mitVorzeichen = (ms: number) =>
   `${ms > 0 ? '+' : ms < 0 ? '−' : ''}${zahl(Math.abs(ms) / 1000, 1)} s`;
 
-const datumFormat = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium' });
-const datumZeitFormat = new Intl.DateTimeFormat('de-DE', {
+const datumFormat = new Intl.DateTimeFormat(gebiet(), { dateStyle: 'medium' });
+const datumZeitFormat = new Intl.DateTimeFormat(gebiet(), {
   dateStyle: 'medium',
   timeStyle: 'short',
 });
@@ -250,23 +251,23 @@ export function dauerLang(ms: number): string {
   const s = Math.round(ms / 1000);
   if (s < 60) return `${s} s`;
   const min = Math.floor(s / 60);
-  if (min < 60) return `${min} min ${s % 60} s`;
-  return `${Math.floor(min / 60)} h ${min % 60} min`;
+  if (min < 60) return tr('{min} min {s} s', { min, s: s % 60 });
+  return tr('{min} h {min2} min', { min: Math.floor(min / 60), min2: min % 60 });
 }
 
 export const AUSGANG_TEXT: Record<string, string> = {
-  sieg: 'Sieg',
-  niederlage: 'Niederlage',
-  atempo: 'Atempo',
-  nicht_gewertet: 'Nicht gewertet',
+  sieg: tr('Sieg'),
+  niederlage: tr('Niederlage'),
+  atempo: tr('Atempo'),
+  nicht_gewertet: tr('Nicht gewertet'),
 };
 export const MODUS_TEXT: Record<string, string> = {
-  spiegel: 'Gegen den Spiegel',
-  duell: 'Duell',
-  ampel: 'Ampel',
-  staffette: 'Staffette',
+  spiegel: tr('Gegen den Spiegel'),
+  duell: tr('Duell'),
+  ampel: tr('Ampel'),
+  staffette: tr('Staffette'),
 };
 export const ART_TEXT: Record<string, string> = {
-  echtzeit: 'Zusammen (Echtzeit)',
-  asynchron: 'Wann ich will',
+  echtzeit: tr('Zusammen (Echtzeit)'),
+  asynchron: tr('Wann ich will'),
 };

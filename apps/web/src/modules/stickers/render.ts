@@ -358,6 +358,7 @@ export function isEmptyDoc(source: EditorSource | null, doc: StickerDoc): boolea
  */
 export { dilateAlpha, flutmaske } from './engines/flutung.js';
 import { blurAlpha, colourDistance, dilateAlpha, flutmaske } from './engines/flutung.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die alte, anwendende Fassung – nur noch für Aufrufer, die das Bild direkt
@@ -1860,7 +1861,8 @@ function schleierflaeche(): HTMLCanvasElement {
 function toBlob(canvas: HTMLCanvasElement, mime: string, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('Sticker konnte nicht kodiert werden'))),
+      (blob) =>
+        blob ? resolve(blob) : reject(new Error(tr('Sticker konnte nicht kodiert werden'))),
       mime,
       quality,
     );

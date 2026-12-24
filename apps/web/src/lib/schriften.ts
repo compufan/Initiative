@@ -1,3 +1,5 @@
+import { tr } from './sprache.js';
+
 /**
  * Die Schriften, mit denen diese App auf Bilder schreibt.
  *
@@ -75,14 +77,14 @@ export const SCHRIFT_ORDNER = '/schriften';
 export const SCHRIFTEN: Schriftart[] = [
   {
     key: 'system',
-    label: 'Normal',
+    label: tr('Normal'),
     stack: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     schnitte: [],
     stickerGewicht: 800,
   },
   {
     key: 'serif',
-    label: 'Serifen',
+    label: tr('Serifen'),
     // Lora – eine Buchschrift mit genug Strichstärkenwechsel, dass sie auf
     // einem Foto nicht verschwindet.
     stack: '"Initiative Serifen", Georgia, "Times New Roman", serif',
@@ -94,7 +96,7 @@ export const SCHRIFTEN: Schriftart[] = [
   },
   {
     key: 'mono',
-    label: 'Technisch',
+    label: tr('Technisch'),
     // JetBrains Mono – gleiche Laufweite, klar unterscheidbare Null und O.
     stack: '"Initiative Technisch", ui-monospace, "Roboto Mono", Menlo, monospace',
     schnitte: [
@@ -105,7 +107,7 @@ export const SCHRIFTEN: Schriftart[] = [
   },
   {
     key: 'rund',
-    label: 'Rund',
+    label: tr('Rund'),
     // Fredoka – freundlich und rund, und zwar auf JEDEM Gerät. Das war der
     // Eintrag, der auf Android vorher gar nichts fand.
     stack: '"Initiative Rund", "Comic Sans MS", "Chalkboard SE", cursive',
@@ -117,7 +119,7 @@ export const SCHRIFTEN: Schriftart[] = [
   },
   {
     key: 'schmal',
-    label: 'Schmal',
+    label: tr('Schmal'),
     // Oswald – wirklich schmal. Vorher landete dieser Eintrag auf Android bei
     // Roboto und war damit von „Normal“ nicht zu unterscheiden.
     stack: '"Initiative Schmal", "Arial Narrow", "Helvetica Neue", sans-serif',
@@ -129,7 +131,7 @@ export const SCHRIFTEN: Schriftart[] = [
   },
   {
     key: 'plakat',
-    label: 'Plakat',
+    label: tr('Plakat'),
     // Anton – schmal und sehr fett, die Schrift für ein Wort quer übers Bild.
     // Es gibt sie nur in einem Schnitt, und der ist schon der fette.
     stack: '"Initiative Plakat", "Arial Black", Impact, sans-serif',
@@ -138,7 +140,7 @@ export const SCHRIFTEN: Schriftart[] = [
   },
   {
     key: 'wucht',
-    label: 'Wucht',
+    label: tr('Wucht'),
     // Archivo Black – breit und schwer, wo Anton schmal und schwer ist.
     stack: '"Initiative Wucht", "Arial Black", sans-serif',
     schnitte: [{ gewicht: 400, datei: 'wucht-400.woff2' }],
@@ -146,7 +148,7 @@ export const SCHRIFTEN: Schriftart[] = [
   },
   {
     key: 'hand',
-    label: 'Handschrift',
+    label: tr('Handschrift'),
     // Caveat, im fetten Schnitt: Eine dünne Handschrift auf einem bunten Foto
     // ist nicht zu lesen.
     stack: '"Initiative Handschrift", "Bradley Hand", cursive',
@@ -155,7 +157,7 @@ export const SCHRIFTEN: Schriftart[] = [
   },
   {
     key: 'elegant',
-    label: 'Elegant',
+    label: tr('Elegant'),
     // Playfair Display – hoher Strichstärkenkontrast, für Einladungen und
     // alles, was nach Anlass aussehen soll.
     stack: '"Initiative Elegant", "Didot", Georgia, serif',

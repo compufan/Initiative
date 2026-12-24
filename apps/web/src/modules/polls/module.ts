@@ -3,6 +3,7 @@ import { DatePollComposerSheet } from './DatePollComposerSheet.js';
 import { PollBubble } from './PollBubble.js';
 import { PollComposerSheet } from './PollComposerSheet.js';
 import './styles.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Polls – including the Terminfindung.
@@ -13,16 +14,16 @@ import './styles.css';
  */
 export default defineWebModule({
   key: 'polls',
-  title: 'Umfragen',
-  description: 'Abstimmungen im Chat und die Terminfindung, aus der ein Termin wird.',
+  title: tr('Umfragen'),
+  description: tr('Abstimmungen im Chat und die Terminfindung, aus der ein Termin wird.'),
   messageRenderers: {
     poll: PollBubble,
   },
   composerActions: [
-    { key: 'poll', label: 'Umfrage', icon: '📊', order: 70, render: PollComposerSheet },
+    { key: 'poll', label: tr('Umfrage'), icon: '📊', order: 70, render: PollComposerSheet },
     {
       key: 'date-poll',
-      label: 'Terminfindung',
+      label: tr('Terminfindung'),
       icon: '🗓️',
       order: 71,
       render: DatePollComposerSheet,

@@ -8,6 +8,7 @@ import { useChat } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { UserSearch } from './UserSearch.js';
+import { tr } from '../../lib/sprache.js';
 
 type Mode = 'direct' | 'group';
 
@@ -72,7 +73,7 @@ export function NewChatSheet({ open, onClose }: NewChatSheetProps) {
       onClose();
       navigate(`/chats/${conversation.id}`);
     } catch {
-      toast('Chat konnte nicht gestartet werden', 'error');
+      toast(tr('Chat konnte nicht gestartet werden'), 'error');
     } finally {
       setBusy(false);
       setOeffnet(null);
@@ -84,7 +85,7 @@ export function NewChatSheet({ open, onClose }: NewChatSheetProps) {
     if (picked.length > GRUPPE_MAX) {
       // Sonst kommt die Absage erst vom Server, nachdem man 200 Leute
       // ausgewählt hat und nicht mehr weiss, welche zu viel sind.
-      toast(`Eine Gruppe fasst höchstens ${GRUPPE_MAX} Mitglieder`, 'error');
+      toast(tr('Eine Gruppe fasst höchstens {GRUPPE_MAX} Mitglieder', { GRUPPE_MAX }), 'error');
       return;
     }
     setBusy(true);
@@ -99,15 +100,15 @@ export function NewChatSheet({ open, onClose }: NewChatSheetProps) {
       // Mit Import: Der Chat öffnet gleich „WhatsApp-Chat importieren“.
       navigate(`/chats/${conversation.id}`, mitImport ? { state: { whatsappImport: true } } : {});
     } catch {
-      toast('Gruppe konnte nicht erstellt werden', 'error');
+      toast(tr('Gruppe konnte nicht erstellt werden'), 'error');
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Neuer Chat">
-      <div className="msg-segment" role="tablist" aria-label="Chat-Art">
+    <Sheet open={open} onClose={onClose} title={tr('Neuer Chat')}>
+      <div className="msg-segment" role="tablist" aria-label={tr('Chat-Art')}>
         <button
           type="button"
           role="tab"
@@ -115,7 +116,7 @@ export function NewChatSheet({ open, onClose }: NewChatSheetProps) {
           className={mode === 'direct' ? 'active' : undefined}
           onClick={() => setMode('direct')}
         >
-          Direkt
+          {tr('Direkt')}
         </button>
         <button
           type="button"
@@ -124,44 +125,41 @@ export function NewChatSheet({ open, onClose }: NewChatSheetProps) {
           className={mode === 'group' ? 'active' : undefined}
           onClick={() => setMode('group')}
         >
-          Gruppe
+          {tr('Gruppe')}
         </button>
       </div>
-
       {mode === 'group' && (
         <div className="field">
-          <label htmlFor="group-title">Gruppenname</label>
+          <label htmlFor="group-title">{tr('Gruppenname')}</label>
           <input
             id="group-title"
             className="input"
             maxLength={LIMITS.conversationTitleMax}
-            placeholder="z. B. Wochenendtrip"
+            placeholder={tr('z. B. Wochenendtrip')}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
           />
         </div>
       )}
-
       {/* Direkt bleibt beim Suchen-und-Antippen: Dort ist genau EINER gemeint,
           der Chat entsteht mit dem Antippen, und eine Sammelauswahl wäre dort
           schlicht falsch. Erst die Gruppe ist eine Mehrfachauswahl. */}
       {mode === 'direct' ? (
         <UserSearch
           autoFocus
-          placeholder="Wen möchtest du anschreiben?"
+          placeholder={tr('Wen möchtest du anschreiben?')}
           wartetAuf={oeffnet}
           onPick={(user) => void open1to1(user)}
         />
       ) : (
         <PersonenWahl
-          label="Wer in die Gruppe soll"
-          suchePlatzhalter="Mitglieder suchen"
+          label={tr('Wer in die Gruppe soll')}
+          suchePlatzhalter={tr('Mitglieder suchen')}
           vorschlaege={bekannte}
           gewaehlt={picked}
           onChange={setPicked}
         />
       )}
-
       {mode === 'group' && (
         <button
           type="button"
@@ -169,7 +167,7 @@ export function NewChatSheet({ open, onClose }: NewChatSheetProps) {
           disabled={busy || picked.length === 0}
           onClick={() => void createGroup()}
         >
-          Gruppe erstellen
+          {tr('Gruppe erstellen')}
         </button>
       )}
       {mode === 'group' && (
@@ -179,7 +177,7 @@ export function NewChatSheet({ open, onClose }: NewChatSheetProps) {
           disabled={busy || picked.length === 0}
           onClick={() => void createGroup(true)}
         >
-          Erstellen und WhatsApp-Chat importieren
+          {tr('Erstellen und WhatsApp-Chat importieren')}
         </button>
       )}
     </Sheet>

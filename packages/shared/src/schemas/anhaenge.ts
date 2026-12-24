@@ -1,4 +1,5 @@
 import type { AttachmentDto } from './media.js';
+import { tr } from '../sprache.js';
 
 /**
  * Medienübersicht je Chat (`GET /conversations/{id}/anhaenge`) und Export
@@ -12,10 +13,10 @@ export const ANHANG_REITER = ['medien', 'dokumente', 'links', 'audio'] as const;
 export type AnhangReiter = (typeof ANHANG_REITER)[number];
 
 export const ANHANG_REITER_TEXT: Record<AnhangReiter, string> = {
-  medien: 'Medien',
-  dokumente: 'Dokumente',
-  links: 'Links',
-  audio: 'Sprachnachrichten',
+  medien: tr('Medien'),
+  dokumente: tr('Dokumente'),
+  links: tr('Links'),
+  audio: tr('Sprachnachrichten'),
 };
 
 export interface AnhangEintragDto {

@@ -15,6 +15,7 @@ import {
 } from '@initiative/shared';
 import { MAX_BLASEN, MAX_PFUETZEN, MAX_RESTE, MAX_TROPFEN } from './pressenFluessigkeit.js';
 import { usePressenAnimation } from './usePressenAnimation.js';
+import { tr } from '../../../lib/sprache.js';
 
 /**
  * Was die Zeichnung vom Lauf braucht – ein Ausschnitt von `SimZustand`, damit
@@ -143,22 +144,39 @@ export const SHIRT_FARBEN = [
   '#f2f2f2',
 ] as const;
 export const FRISUR_NAMEN = [
-  'Glatze',
-  'Kurz',
-  'Seitenscheitel',
-  'Irokese',
-  'Pferdeschwanz',
-  'Dutt',
-  'Locken',
-  'Pilz',
-  'Lang',
-  'Afro',
-  'Stoppeln',
-  'Zöpfe',
+  tr('Glatze'),
+  tr('Kurz'),
+  tr('Seitenscheitel'),
+  tr('Irokese'),
+  tr('Pferdeschwanz'),
+  tr('Dutt'),
+  tr('Locken'),
+  tr('Pilz'),
+  tr('Lang'),
+  tr('Afro'),
+  tr('Stoppeln'),
+  tr('Zöpfe'),
 ] as const;
-export const BART_NAMEN = ['Kein Bart', 'Stoppeln', 'Schnurrbart', 'Vollbart', 'Kinnbart'] as const;
-export const BRILLE_NAMEN = ['Keine Brille', 'Rund', 'Eckig', 'Sonnenbrille'] as const;
-export const HUT_NAMEN = ['Kein Hut', 'Mütze', 'Kappe', 'Zylinder', 'Partyhut'] as const;
+export const BART_NAMEN = [
+  tr('Kein Bart'),
+  tr('Stoppeln'),
+  tr('Schnurrbart'),
+  tr('Vollbart'),
+  tr('Kinnbart'),
+] as const;
+export const BRILLE_NAMEN = [
+  tr('Keine Brille'),
+  tr('Rund'),
+  tr('Eckig'),
+  tr('Sonnenbrille'),
+] as const;
+export const HUT_NAMEN = [
+  tr('Kein Hut'),
+  tr('Mütze'),
+  tr('Kappe'),
+  tr('Zylinder'),
+  tr('Partyhut'),
+] as const;
 
 const BIER = '#e8a317';
 const SCHAUM = '#fff3c4';
@@ -502,7 +520,6 @@ export function PressenFigur({
           <path d="M 0 150 L 1000 150 M 0 300 L 1000 300 M 0 450 L 1000 450" />
           <path d="M 200 0 L 120 600 M 400 0 L 360 600 M 600 0 L 640 600 M 800 0 L 880 600" />
         </g>
-
         {/* Pfützen, wo das Bier danebenging – wachsen weich, bleiben, wo sie entstanden */}
         <g fill={BIER} opacity="0.45">
           {Array.from({ length: MAX_PFUETZEN * 2 }, (_, i) => (
@@ -518,7 +535,6 @@ export function PressenFigur({
             />
           ))}
         </g>
-
         {/* Oberkörper, von oben: Schultern und Hemd */}
         <g className={bewegt ? 'pf-atmen' : undefined}>
           <ellipse
@@ -537,10 +553,8 @@ export function PressenFigur({
             strokeWidth="5"
             opacity="0.5"
           />
-
           {/* Haare hinter dem Kopf */}
           <HaareHinten frisur={figur.frisur} farbe={haar} />
-
           {/* Kopf */}
           <circle cx={KOPF_X} cy={KOPF_Y} r={KOPF_R} fill={haut} stroke={STRICH} strokeWidth="6" />
           {/* Wangen: blähen sich, wenn der Mund voll ist */}
@@ -578,7 +592,6 @@ export function PressenFigur({
             />
           )}
           <BartZeichnung bart={figur.bart} farbe={haar} />
-
           {/* Augen und Brauen: blinzeln, erschrecken, freuen */}
           <g className={bewegt ? 'pf-blinzeln' : undefined}>
             {traurig ? (
@@ -644,7 +657,6 @@ export function PressenFigur({
             opacity="0.7"
           />
           <BrilleZeichnung brille={figur.brille} />
-
           {/* Der Mund – das Ziel. Maße wie in der Simulation. */}
           <ellipse
             cx={MUND_X}
@@ -701,7 +713,6 @@ export function PressenFigur({
           </g>
           <HutZeichnung hut={figur.hut} />
         </g>
-
         {/* Schatten des Glases auf dem Tisch */}
         {!abgestellt && (
           <ellipse
@@ -713,7 +724,6 @@ export function PressenFigur({
             opacity="0.14"
           />
         )}
-
         {/* Arme (Gummiarme) und Hände */}
         <g fill="none" stroke={STRICH} strokeWidth="14" strokeLinecap="round">
           <path d={linkerArm} className={bewegt ? 'pf-arm' : undefined} />
@@ -723,7 +733,6 @@ export function PressenFigur({
           <path d={linkerArm} />
           <path d={rechterArm} />
         </g>
-
         {/* Strahl: Strang mit Glanz, gegen Ende eine Kette einzelner Tropfen */}
         {a.fluss > 0 && !abgestellt && (
           <g>
@@ -759,7 +768,6 @@ export function PressenFigur({
             />
           </g>
         )}
-
         {/* Glas: Rand oben, Boden zum Betrachter hin */}
         <g transform={`translate(${glasX} ${glasY})`}>
           {/* Das Wackeln liegt auf einer eigenen Gruppe: CSS-`transform` ersetzte sonst das Verschieben. */}
@@ -875,7 +883,6 @@ export function PressenFigur({
         </g>
         {hand(rechteHand[0]!, rechteHand[1]!)}
         {hand(linkeHand[0]!, linkeHand[1]!)}
-
         {/* Tropfen: vom Strahl, beim Aufprall, am Kinn, vom Tischrand */}
         <g data-testid="pressen-tropfen">
           {Array.from({ length: MAX_TROPFEN }, (_, i) => (
@@ -891,7 +898,6 @@ export function PressenFigur({
             />
           ))}
         </g>
-
         {sieger && (
           <text x="500" y="560" textAnchor="middle" fontSize="64" aria-hidden="true">
             🏆

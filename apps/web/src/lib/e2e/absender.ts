@@ -33,11 +33,12 @@ import type { E2eNutzlast } from './chats.js';
 import { kontaktPruefen, signaturSchluesselBekannt } from './konto.js';
 import { absenderText, gueltigeKennung, pruefenSchnell } from './krypto.js';
 import { schreiben } from './schluesselbund.js';
+import { tr } from '../sprache.js';
 
 export type AbsenderStatus = 'bestaetigt' | 'bot' | 'ungueltig' | 'fehlt' | 'alt' | 'unbekannt';
 
 /** Was der Chat als Warnung zeigt. */
-export const ABSENDER_WARNUNG = 'Absender nicht bestätigt';
+export const ABSENDER_WARNUNG = tr('Absender nicht bestätigt');
 
 export interface PersonSchluessel {
   userId: string;

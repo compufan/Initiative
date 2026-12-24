@@ -3,6 +3,7 @@ import { Screen } from '../../components/Screen.js';
 import { ApiError } from '../../lib/api.js';
 import { herunterladen } from '../../lib/herunterladen.js';
 import { mailApi } from '../../lib/mailApi.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Den Token aus `#t=…` lesen – im Fragment, damit er in keinem Protokoll steht. */
 export function exportToken(hash: string = window.location.hash): string | null {
@@ -36,29 +37,33 @@ export function DatenexportScreen() {
       setZustand('fertig');
     } catch (fehler) {
       setMeldung(
-        fehler instanceof ApiError ? fehler.message : 'Das hat nicht geklappt. Versuch es erneut.',
+        fehler instanceof ApiError
+          ? fehler.message
+          : tr('Das hat nicht geklappt. Versuch es erneut.'),
       );
       setZustand('fehler');
     }
   }
 
   return (
-    <Screen title="Datenexport" back="/profil/einstellungen">
+    <Screen title={tr('Datenexport')} back="/profil/einstellungen">
       <section className="card stack">
         {!token ? (
           <p>
-            Dieser Link ist unvollständig. Fordere unter Einstellungen → Deine Daten einen neuen
-            Export an.
+            {tr(
+              'Dieser Link ist unvollständig. Fordere unter Einstellungen → Deine Daten einen neuen Export an.',
+            )}
           </p>
         ) : zustand === 'fertig' ? (
           <p role="status">
-            Fertig – der Export ist heruntergeladen. Der Link gilt jetzt nicht mehr.
+            {tr('Fertig – der Export ist heruntergeladen. Der Link gilt jetzt nicht mehr.')}
           </p>
         ) : (
           <>
             <p>
-              Dein Export liegt bereit. Er lässt sich genau einmal herunterladen; danach wird er auf
-              dem Server gelöscht.
+              {tr(
+                'Dein Export liegt bereit. Er lässt sich genau einmal herunterladen; danach wird er auf dem Server gelöscht.',
+              )}
             </p>
             {zustand === 'fehler' && (
               <p className="prf-note is-warn" role="alert">
@@ -71,7 +76,7 @@ export function DatenexportScreen() {
               disabled={zustand === 'laeuft'}
               onClick={() => void abholen()}
             >
-              {zustand === 'laeuft' ? 'Wird geladen …' : 'Export herunterladen'}
+              {zustand === 'laeuft' ? tr('Wird geladen …') : tr('Export herunterladen')}
             </button>
           </>
         )}

@@ -1,5 +1,6 @@
 import { ApiError, api } from './api.js';
 import { appName } from './instanz.js';
+import { tr } from './sprache.js';
 
 /**
  * Web Push registration.
@@ -77,23 +78,30 @@ export function pushMeldung(ergebnis: Extract<PushErgebnis, { ok: false }>): str
   const detail = ergebnis.detail ? ` (${ergebnis.detail})` : '';
   switch (ergebnis.grund) {
     case 'nicht-unterstuetzt':
-      return 'Dieser Browser kann keine Benachrichtigungen empfangen';
+      return tr('Dieser Browser kann keine Benachrichtigungen empfangen');
     case 'ios-installieren':
-      return 'Auf dem iPhone gehen Benachrichtigungen nur in der installierten App (Zum Home-Bildschirm)';
+      return tr(
+        'Auf dem iPhone gehen Benachrichtigungen nur in der installierten App (Zum Home-Bildschirm)',
+      );
     case 'blockiert':
-      return `Benachrichtigungen sind für ${appName()} blockiert – in den Einstellungen des Geräts erlauben`;
+      return tr(
+        'Benachrichtigungen sind für {appName} blockiert – in den Einstellungen des Geräts erlauben',
+        { appName: appName() },
+      );
     case 'nicht-erlaubt':
-      return 'Benachrichtigungen wurden nicht erlaubt';
+      return tr('Benachrichtigungen wurden nicht erlaubt');
     case 'server-ohne-schluessel':
-      return 'Dieser Server verschickt gerade keine Benachrichtigungen';
+      return tr('Dieser Server verschickt gerade keine Benachrichtigungen');
     case 'server-nicht-erreichbar':
-      return `Server nicht erreichbar – bitte gleich noch einmal versuchen${detail}`;
+      return tr('Server nicht erreichbar – bitte gleich noch einmal versuchen{detail}', { detail });
     case 'kein-service-worker':
-      return 'Die App ist noch nicht fertig eingerichtet – Seite neu laden und noch einmal versuchen';
+      return tr(
+        'Die App ist noch nicht fertig eingerichtet – Seite neu laden und noch einmal versuchen',
+      );
     case 'abo-fehlgeschlagen':
-      return `Das Gerät konnte kein Push-Abo anlegen${detail}`;
+      return tr('Das Gerät konnte kein Push-Abo anlegen{detail}', { detail });
     case 'server-lehnt-ab':
-      return `Der Server hat das Push-Abo abgelehnt${detail}`;
+      return tr('Der Server hat das Push-Abo abgelehnt{detail}', { detail });
   }
 }
 
@@ -243,7 +251,7 @@ export async function aboMelden(
     keys?: { p256dh?: string; auth?: string };
   };
   if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) {
-    return { ok: false, grund: 'abo-fehlgeschlagen', detail: 'Abo ohne Schlüssel' };
+    return { ok: false, grund: 'abo-fehlgeschlagen', detail: tr('Abo ohne Schlüssel') };
   }
 
   try {

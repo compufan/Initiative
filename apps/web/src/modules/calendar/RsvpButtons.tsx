@@ -4,11 +4,12 @@ import { sofortOderSpaeter } from '../../lib/warteschlange.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { myRsvp } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 const CHOICES: { status: RsvpStatus; label: string; short: string; icon: string }[] = [
-  { status: 'yes', label: 'Zusagen', short: 'Ja', icon: '✓' },
-  { status: 'maybe', label: 'Vielleicht', short: 'Vielleicht', icon: '?' },
-  { status: 'no', label: 'Absagen', short: 'Nein', icon: '✕' },
+  { status: 'yes', label: tr('Zusagen'), short: tr('Ja'), icon: '✓' },
+  { status: 'maybe', label: tr('Vielleicht'), short: tr('Vielleicht'), icon: '?' },
+  { status: 'no', label: tr('Absagen##rsvp'), short: tr('Nein'), icon: '✕' },
 ];
 
 interface RsvpButtonsProps {
@@ -41,7 +42,7 @@ export function RsvpButtons({ event, onChanged, compact, gesperrt }: RsvpButtons
             methode: 'POST',
             pfad: `/calendar/events/${event.id}/rsvp`,
             body: { status },
-            bezeichnung: `Deine Antwort zu „${event.title}“`,
+            bezeichnung: tr('Deine Antwort zu „{title}“', { title: event.title }),
           },
           {
             ...event,
@@ -50,7 +51,7 @@ export function RsvpButtons({ event, onChanged, compact, gesperrt }: RsvpButtons
         ),
       );
     } catch {
-      toast('Deine Antwort konnte nicht gespeichert werden', 'error');
+      toast(tr('Deine Antwort konnte nicht gespeichert werden'), 'error');
     } finally {
       setPending(null);
       setBusy(false);
@@ -61,7 +62,7 @@ export function RsvpButtons({ event, onChanged, compact, gesperrt }: RsvpButtons
     <div
       className={`cal-rsvp ${compact ? 'is-compact' : ''}`}
       role="group"
-      aria-label="Deine Antwort"
+      aria-label={tr('Deine Antwort')}
     >
       {CHOICES.map((choice) => (
         <button

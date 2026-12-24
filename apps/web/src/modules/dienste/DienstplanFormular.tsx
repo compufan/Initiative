@@ -22,6 +22,7 @@ import {
   type Formular,
 } from './hilfen.js';
 import type { DienstplanDto, DienstplanEingabe } from './typen.js';
+import { tr } from '../../lib/sprache.js';
 
 function geraeteZone(): string | undefined {
   try {
@@ -101,7 +102,7 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
   const [serien, setSerien] = useState<CalendarEventDto[]>([]);
   const mitglieder = chat?.members ?? [];
   const name = (id: string) =>
-    mitglieder.find((m) => m.userId === id)?.user.displayName ?? 'Unbekannt';
+    mitglieder.find((m) => m.userId === id)?.user.displayName ?? tr('Unbekannt');
 
   useEffect(() => {
     if (f.art !== 'termine') return;
@@ -140,11 +141,11 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
       const gespeichert = plan
         ? await diensteApi.aendern(plan.id, eingabe)
         : await diensteApi.anlegen({ ...eingabe, conversationId });
-      toast(plan ? 'Dienstplan gespeichert' : 'Dienstplan angelegt', 'success');
+      toast(plan ? tr('Dienstplan gespeichert') : tr('Dienstplan angelegt'), 'success');
       onGespeichert?.(gespeichert);
       onClose();
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'Speichern fehlgeschlagen', 'error');
+      toast(e instanceof ApiError ? e.message : tr('Speichern fehlgeschlagen'), 'error');
     } finally {
       setSpeichern(false);
     }
@@ -154,7 +155,7 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
     <Sheet
       open
       onClose={onClose}
-      title={plan ? 'Dienstplan bearbeiten' : 'Dienstplan'}
+      title={plan ? tr('Dienstplan bearbeiten') : tr('Dienstplan')}
       actions={
         <button
           type="button"
@@ -162,25 +163,24 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
           disabled={speichern}
           onClick={() => void absenden()}
         >
-          {plan ? 'Speichern' : 'Anlegen'}
+          {plan ? tr('Speichern') : tr('Anlegen')}
         </button>
       }
     >
       <div className="field">
-        <label htmlFor="dienst-name">Name</label>
+        <label htmlFor="dienst-name">{tr('Name')}</label>
         <input
           id="dienst-name"
           className="input"
           value={f.name}
           maxLength={80}
-          placeholder="Putzdienst, Fahrdienst, Thekendienst …"
+          placeholder={tr('Putzdienst, Fahrdienst, Thekendienst …')}
           onChange={(e) => setze({ name: e.target.value })}
         />
       </div>
-
       <div className="field">
-        <span className="dienst-label">Wer ist dabei – in dieser Reihenfolge</span>
-        <ol className="dienst-personen" aria-label="Personen im Plan">
+        <span className="dienst-label">{tr('Wer ist dabei – in dieser Reihenfolge')}</span>
+        <ol className="dienst-personen" aria-label={tr('Personen im Plan')}>
           {f.personen.map((id, i) => (
             <li key={id} className="dienst-person">
               <Avatar name={name(id)} id={id} url={null} size={28} />
@@ -188,7 +188,7 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
               <button
                 type="button"
                 className="icon-btn"
-                aria-label={`${name(id)} nach oben`}
+                aria-label={tr('{name} nach oben', { name: name(id) })}
                 disabled={i === 0}
                 onClick={() => setze({ personen: verschieben(f.personen, i, i - 1) })}
               >
@@ -197,7 +197,7 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
               <button
                 type="button"
                 className="icon-btn"
-                aria-label={`${name(id)} nach unten`}
+                aria-label={tr('{name} nach unten', { name: name(id) })}
                 disabled={i === f.personen.length - 1}
                 onClick={() => setze({ personen: verschieben(f.personen, i, i + 1) })}
               >
@@ -206,7 +206,7 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
               <button
                 type="button"
                 className="icon-btn"
-                aria-label={`${name(id)} entfernen`}
+                aria-label={tr('{name} entfernen', { name: name(id) })}
                 onClick={() => setze({ personen: f.personen.filter((p) => p !== id) })}
               >
                 ✕
@@ -215,7 +215,7 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
           ))}
         </ol>
         {nichtDabei.length > 0 && (
-          <div className="dienst-chips" aria-label="Hinzufügen">
+          <div className="dienst-chips" aria-label={tr('Hinzufügen')}>
             {nichtDabei.map((m) => (
               <button
                 key={m.userId}
@@ -229,10 +229,9 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
           </div>
         )}
       </div>
-
       <div className="field">
-        <span className="dienst-label">Rhythmus</span>
-        <div className="dienst-chips" role="radiogroup" aria-label="Rhythmus">
+        <span className="dienst-label">{tr('Rhythmus')}</span>
+        <div className="dienst-chips" role="radiogroup" aria-label={tr('Rhythmus')}>
           {RHYTHMEN.map((r) => (
             <button
               key={r.art}
@@ -247,10 +246,9 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
           ))}
         </div>
       </div>
-
       {f.art === 'woechentlich' && (
         <>
-          <div className="dienst-chips" aria-label="Wochentage">
+          <div className="dienst-chips" aria-label={tr('Wochentage')}>
             {WOCHENTAGE.map((t) => {
               const an = f.wochentage.includes(t.code);
               return (
@@ -274,9 +272,9 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
               );
             })}
           </div>
-          <p className="muted dienst-hinweis">Ohne Auswahl: der Wochentag des Beginns.</p>
+          <p className="muted dienst-hinweis">{tr('Ohne Auswahl: der Wochentag des Beginns.')}</p>
           <div className="field">
-            <label htmlFor="dienst-wochen">Alle … Wochen</label>
+            <label htmlFor="dienst-wochen">{tr('Alle … Wochen')}</label>
             <select
               id="dienst-wochen"
               className="select"
@@ -285,24 +283,23 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
             >
               {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
                 <option key={n} value={n}>
-                  {n === 1 ? 'jede Woche' : `alle ${n} Wochen`}
+                  {n === 1 ? tr('jede Woche') : tr('alle {n} Wochen', { n })}
                 </option>
               ))}
             </select>
           </div>
         </>
       )}
-
       {f.art === 'termine' ? (
         <div className="field">
-          <label htmlFor="dienst-serie">Terminserie</label>
+          <label htmlFor="dienst-serie">{tr('Terminserie')}</label>
           <select
             id="dienst-serie"
             className="select"
             value={f.eventId}
             onChange={(e) => setze({ eventId: e.target.value })}
           >
-            <option value="">– wählen –</option>
+            <option value="">{tr('– wählen –')}</option>
             {serien.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.title}
@@ -311,7 +308,7 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
           </select>
           {serien.length === 0 && (
             <p className="muted dienst-hinweis">
-              In diesem Chat gibt es keine wiederkehrenden Termine.
+              {tr('In diesem Chat gibt es keine wiederkehrenden Termine.')}
             </p>
           )}
         </div>
@@ -319,7 +316,7 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
         <div className="dienst-zeile">
           <div className="field">
             <label htmlFor="dienst-start">
-              {f.art === 'monatlich' ? 'Ab (Tag im Monat)' : 'Ab'}
+              {f.art === 'monatlich' ? tr('Ab (Tag im Monat)') : tr('Ab')}
             </label>
             <input
               id="dienst-start"
@@ -330,7 +327,7 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
             />
           </div>
           <div className="field">
-            <label htmlFor="dienst-uhrzeit">Beginn</label>
+            <label htmlFor="dienst-uhrzeit">{tr('Beginn')}</label>
             <input
               id="dienst-uhrzeit"
               type="time"
@@ -341,10 +338,9 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
           </div>
         </div>
       )}
-
       <div className="dienst-zeile">
         <div className="field">
-          <label htmlFor="dienst-ende">Bis (optional)</label>
+          <label htmlFor="dienst-ende">{tr('Bis (optional)')}</label>
           <input
             id="dienst-ende"
             type="date"
@@ -354,7 +350,7 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
           />
         </div>
         <div className="field">
-          <label htmlFor="dienst-plaetze">Personen je Dienst</label>
+          <label htmlFor="dienst-plaetze">{tr('Personen je Dienst')}</label>
           <input
             id="dienst-plaetze"
             type="number"
@@ -366,9 +362,8 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
           />
         </div>
       </div>
-
       <div className="field">
-        <label htmlFor="dienst-erinnern">Erinnerung an die Diensthabenden</label>
+        <label htmlFor="dienst-erinnern">{tr('Erinnerung an die Diensthabenden')}</label>
         <select
           id="dienst-erinnern"
           className="select"
@@ -382,11 +377,10 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
           ))}
         </select>
       </div>
-
       <label className="dienst-schalter">
         <span>
-          Karte im Chat zu Beginn
-          <span className="muted dienst-hinweis"> – „Diese Woche: Anna, Bodo“</span>
+          {tr('Karte im Chat zu Beginn')}
+          <span className="muted dienst-hinweis"> {tr('– „Diese Woche: Anna, Bodo“')}</span>
         </span>
         <input
           type="checkbox"
@@ -394,21 +388,20 @@ export function DienstplanFormular({ conversationId, plan, onClose, onGespeicher
           onChange={(e) => setze({ karte: e.target.checked })}
         />
       </label>
-
       {/* „An ein Amt statt an Personen“: Verwalten darf, wer es gerade hat. */}
       {aemter.length > 0 && (
         <div className="field">
-          <label htmlFor="dienst-verwaltung">Verwalten dürfen außerdem</label>
+          <label htmlFor="dienst-verwaltung">{tr('Verwalten dürfen außerdem')}</label>
           <select
             id="dienst-verwaltung"
             className="select"
             value={verwaltungAmt}
             onChange={(e) => setVerwaltungAmt(e.target.value)}
           >
-            <option value="">– nur wer den Plan angelegt hat und Admins –</option>
+            <option value="">{tr('– nur wer den Plan angelegt hat und Admins –')}</option>
             {aemter.map((amt) => (
               <option key={amt.id} value={amt.id}>
-                {amtText(amt)} – wer es gerade hat
+                {tr('{amtText} – wer es gerade hat', { amtText: amtText(amt) })}
               </option>
             ))}
           </select>

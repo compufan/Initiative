@@ -21,6 +21,7 @@ import {
   type Periode,
   type Regel,
 } from './kasse.js';
+import { komma, tr } from '../../lib/sprache.js';
 
 function fehler(error: unknown, rueckfall: string) {
   toast(error instanceof Error ? error.message : rueckfall);
@@ -28,7 +29,7 @@ function fehler(error: unknown, rueckfall: string) {
 
 /** Cent als Eingabetext: 1250 → „12,50“. */
 function alsText(cents: number): string {
-  return (cents / 100).toFixed(2).replace('.', ',');
+  return (cents / 100).toFixed(2).replace('.', komma());
 }
 
 /* ---------- Beitragsregel ------------------------------------------------- */
@@ -45,7 +46,7 @@ export function RegelSheet({
   heute: string;
   onClose: () => void;
 }) {
-  const [name, setName] = useState(regel?.name ?? 'Mitgliedsbeitrag');
+  const [name, setName] = useState(regel?.name ?? tr('Mitgliedsbeitrag'));
   const [betrag, setBetrag] = useState(regel ? alsText(regel.betragCents) : '');
   const [waehrung, setWaehrung] = useState(regel?.currency ?? 'EUR');
   const [periode, setPeriode] = useState<Periode>(regel?.periode ?? 'monat');
@@ -57,7 +58,7 @@ export function RegelSheet({
 
   async function speichern() {
     if (cents == null || cents <= 0) {
-      toast('Trag einen Betrag ein, zum Beispiel 5,00.');
+      toast(tr('Trag einen Betrag ein, zum Beispiel 5,00.'));
       return;
     }
     setBusy(true);
@@ -75,7 +76,7 @@ export function RegelSheet({
       else await kasseApi.regelAnlegen(chatId, body);
       onClose();
     } catch (error) {
-      fehler(error, 'Speichern fehlgeschlagen');
+      fehler(error, tr('Speichern fehlgeschlagen'));
     } finally {
       setBusy(false);
     }
@@ -85,7 +86,7 @@ export function RegelSheet({
     <Sheet
       open
       onClose={onClose}
-      title={regel ? 'Beitrag ändern' : 'Beitrag festlegen'}
+      title={regel ? tr('Beitrag ändern') : tr('Beitrag festlegen')}
       actions={
         <button
           type="button"
@@ -93,13 +94,13 @@ export function RegelSheet({
           disabled={busy}
           onClick={() => void speichern()}
         >
-          {busy ? 'Speichert …' : 'Speichern'}
+          {busy ? tr('Speichert …') : tr('Speichern')}
         </button>
       }
     >
       <div className="stack">
         <div className="field">
-          <label htmlFor="kasse-regel-name">Bezeichnung</label>
+          <label htmlFor="kasse-regel-name">{tr('Bezeichnung')}</label>
           <input
             id="kasse-regel-name"
             className="input"
@@ -110,7 +111,7 @@ export function RegelSheet({
         </div>
         <div className="row">
           <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="kasse-regel-betrag">Betrag je Zeitraum</label>
+            <label htmlFor="kasse-regel-betrag">{tr('Betrag je Zeitraum')}</label>
             <input
               id="kasse-regel-betrag"
               className="input"
@@ -121,7 +122,7 @@ export function RegelSheet({
             />
           </div>
           <div className="field">
-            <label htmlFor="kasse-regel-waehrung">Währung</label>
+            <label htmlFor="kasse-regel-waehrung">{tr('Währung')}</label>
             <select
               id="kasse-regel-waehrung"
               className="select"
@@ -137,7 +138,7 @@ export function RegelSheet({
           </div>
         </div>
         <div className="field">
-          <label htmlFor="kasse-regel-periode">Zeitraum</label>
+          <label htmlFor="kasse-regel-periode">{tr('Zeitraum')}</label>
           <select
             id="kasse-regel-periode"
             className="select"
@@ -153,7 +154,7 @@ export function RegelSheet({
         </div>
         <div className="row">
           <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="kasse-regel-beginn">Ab</label>
+            <label htmlFor="kasse-regel-beginn">{tr('Ab')}</label>
             <input
               id="kasse-regel-beginn"
               className="input"
@@ -163,7 +164,7 @@ export function RegelSheet({
             />
           </div>
           <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="kasse-regel-ende">Bis (optional)</label>
+            <label htmlFor="kasse-regel-ende">{tr('Bis (optional)')}</label>
             <input
               id="kasse-regel-ende"
               className="input"
@@ -175,7 +176,7 @@ export function RegelSheet({
         </div>
         {periode !== 'einmalig' && (
           <div className="field">
-            <label htmlFor="kasse-regel-tag">Fällig am … Tag des Zeitraums</label>
+            <label htmlFor="kasse-regel-tag">{tr('Fällig am … Tag des Zeitraums')}</label>
             <input
               id="kasse-regel-tag"
               className="input"
@@ -186,8 +187,9 @@ export function RegelSheet({
               onChange={(event) => setTag(event.target.value)}
             />
             <span className="exp-hint">
-              Gibt es den Tag im Monat nicht (31. im Februar), gilt der letzte. Quartal und Jahr
-              zählen ab dem Monat von „Ab“ – ein Vereinsjahr ab April geht also bis März.
+              {tr(
+                'Gibt es den Tag im Monat nicht (31. im Februar), gilt der letzte. Quartal und Jahr zählen ab dem Monat von „Ab“ – ein Vereinsjahr ab April geht also bis März.',
+              )}
             </span>
           </div>
         )}
@@ -239,7 +241,7 @@ export function AusnahmeSheet({
       );
       onClose();
     } catch (error) {
-      fehler(error, 'Speichern fehlgeschlagen');
+      fehler(error, tr('Speichern fehlgeschlagen'));
     } finally {
       setBusy(false);
     }
@@ -259,7 +261,7 @@ export function AusnahmeSheet({
               disabled={busy}
               onClick={() => void speichern(true)}
             >
-              Wie alle
+              {tr('Wie alle')}
             </button>
           )}
           <button
@@ -268,19 +270,24 @@ export function AusnahmeSheet({
             disabled={busy}
             onClick={() => void speichern()}
           >
-            Speichern
+            {tr('Speichern')}
           </button>
         </>
       }
     >
       <div className="stack">
         <fieldset className="field kasse-wahl">
-          <legend>Beitrag für {name}</legend>
+          <legend>{tr('Beitrag für {name}', { name })}</legend>
           {(
             [
-              ['normal', `Normal (${formatCents(regel.betragCents, regel.currency)})`],
-              ['ermaessigt', 'Ermäßigt'],
-              ['befreit', 'Befreit'],
+              [
+                'normal',
+                tr('Normal ({formatCents})', {
+                  formatCents: formatCents(regel.betragCents, regel.currency),
+                }),
+              ],
+              ['ermaessigt', tr('Ermäßigt')],
+              ['befreit', tr('Befreit')],
             ] as const
           ).map(([wert, text]) => (
             <label key={wert} className="row">
@@ -296,7 +303,7 @@ export function AusnahmeSheet({
         </fieldset>
         {art === 'ermaessigt' && (
           <div className="field">
-            <label htmlFor="kasse-aus-betrag">Betrag je Zeitraum</label>
+            <label htmlFor="kasse-aus-betrag">{tr('Betrag je Zeitraum')}</label>
             <input
               id="kasse-aus-betrag"
               className="input"
@@ -308,7 +315,7 @@ export function AusnahmeSheet({
         )}
         <div className="row">
           <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="kasse-aus-ab">Zahlt ab (optional)</label>
+            <label htmlFor="kasse-aus-ab">{tr('Zahlt ab (optional)')}</label>
             <input
               id="kasse-aus-ab"
               className="input"
@@ -318,7 +325,7 @@ export function AusnahmeSheet({
             />
           </div>
           <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="kasse-aus-bis">bis (optional)</label>
+            <label htmlFor="kasse-aus-bis">{tr('bis (optional)')}</label>
             <input
               id="kasse-aus-bis"
               className="input"
@@ -329,13 +336,13 @@ export function AusnahmeSheet({
           </div>
         </div>
         <div className="field">
-          <label htmlFor="kasse-aus-notiz">Notiz (nur für die Kasse)</label>
+          <label htmlFor="kasse-aus-notiz">{tr('Notiz (nur für die Kasse)')}</label>
           <input
             id="kasse-aus-notiz"
             className="input"
             value={notiz}
             maxLength={1000}
-            placeholder="z. B. Schüler, Ehrenmitglied"
+            placeholder={tr('z. B. Schüler, Ehrenmitglied')}
             onChange={(event) => setNotiz(event.target.value)}
           />
         </div>
@@ -419,7 +426,7 @@ export function ZahlungSheet({
   async function speichern() {
     if (!regel) return;
     if (cents == null || cents <= 0) {
-      toast('Trag einen Betrag ein, zum Beispiel 30,00.');
+      toast(tr('Trag einen Betrag ein, zum Beispiel 30,00.'));
       return;
     }
     setBusy(true);
@@ -434,10 +441,10 @@ export function ZahlungSheet({
         vonPeriode: plan?.von,
         bisPeriode: plan?.bis,
       });
-      toast(verwalten ? 'Zahlung eingetragen' : 'Gemeldet – der Kassenwart bestätigt es');
+      toast(verwalten ? tr('Zahlung eingetragen') : tr('Gemeldet – der Kassenwart bestätigt es'));
       onClose();
     } catch (error) {
-      fehler(error, 'Speichern fehlgeschlagen');
+      fehler(error, tr('Speichern fehlgeschlagen'));
     } finally {
       setBusy(false);
     }
@@ -447,7 +454,7 @@ export function ZahlungSheet({
     <Sheet
       open
       onClose={onClose}
-      title={verwalten ? 'Zahlung erfassen' : 'Ich habe bezahlt'}
+      title={verwalten ? tr('Zahlung erfassen') : tr('Ich habe bezahlt')}
       actions={
         <button
           type="button"
@@ -455,19 +462,19 @@ export function ZahlungSheet({
           disabled={busy || !regel}
           onClick={() => void speichern()}
         >
-          {busy ? 'Speichert …' : verwalten ? 'Eintragen' : 'Melden'}
+          {busy ? tr('Speichert …') : verwalten ? tr('Eintragen') : tr('Melden')}
         </button>
       }
     >
       <div className="stack">
         {!verwalten && (
           <p className="exp-hint">
-            Deine Meldung zählt, sobald der Kassenwart den Eingang bestätigt hat.
+            {tr('Deine Meldung zählt, sobald der Kassenwart den Eingang bestätigt hat.')}
           </p>
         )}
         {verwalten && personen.length > 1 && (
           <div className="field">
-            <label htmlFor="kasse-z-person">Wer hat bezahlt?</label>
+            <label htmlFor="kasse-z-person">{tr('Wer hat bezahlt?')}</label>
             <select
               id="kasse-z-person"
               className="select"
@@ -484,7 +491,7 @@ export function ZahlungSheet({
         )}
         {daten.regeln.length > 1 && (
           <div className="field">
-            <label htmlFor="kasse-z-regel">Wofür?</label>
+            <label htmlFor="kasse-z-regel">{tr('Wofür?')}</label>
             <select
               id="kasse-z-regel"
               className="select"
@@ -502,14 +509,14 @@ export function ZahlungSheet({
         {regel && regel.periode !== 'einmalig' && (
           <div className="row">
             <div className="field" style={{ flex: 2 }}>
-              <label htmlFor="kasse-z-ab">Für Zeitraum ab</label>
+              <label htmlFor="kasse-z-ab">{tr('Für Zeitraum ab')}</label>
               <select
                 id="kasse-z-ab"
                 className="select"
                 value={ab}
                 onChange={(event) => setAb(event.target.value)}
               >
-                <option value="">automatisch (älteste offene zuerst)</option>
+                <option value="">{tr('automatisch (älteste offene zuerst)')}</option>
                 {auswahl.map((z) => (
                   <option key={z.beginn} value={z.beginn}>
                     {z.text}
@@ -519,7 +526,7 @@ export function ZahlungSheet({
             </div>
             {ab && (
               <div className="field" style={{ flex: 1 }}>
-                <label htmlFor="kasse-z-anzahl">Anzahl</label>
+                <label htmlFor="kasse-z-anzahl">{tr('Anzahl')}</label>
                 <input
                   id="kasse-z-anzahl"
                   className="input"
@@ -537,11 +544,11 @@ export function ZahlungSheet({
         )}
         {plan && regel?.periode !== 'einmalig' && (
           <p className="exp-hint" data-testid="kasse-zeitraum">
-            Für {plan.text}
+            {tr('Für {text}', { text: plan.text })}
           </p>
         )}
         <div className="field">
-          <label htmlFor="kasse-z-betrag">Betrag</label>
+          <label htmlFor="kasse-z-betrag">{tr('Betrag')}</label>
           <input
             id="kasse-z-betrag"
             className="input"
@@ -553,13 +560,14 @@ export function ZahlungSheet({
             }}
           />
           <span className="exp-hint">
-            Teilzahlung oder mehr als genannt? Geht beides – der Rest füllt die ältesten offenen
-            Zeiträume, ein Überschuss die nächsten.
+            {tr(
+              'Teilzahlung oder mehr als genannt? Geht beides – der Rest füllt die ältesten offenen Zeiträume, ein Überschuss die nächsten.',
+            )}
           </span>
         </div>
         <div className="row">
           <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="kasse-z-datum">Bezahlt am</label>
+            <label htmlFor="kasse-z-datum">{tr('Bezahlt am')}</label>
             <input
               id="kasse-z-datum"
               className="input"
@@ -570,7 +578,7 @@ export function ZahlungSheet({
             />
           </div>
           <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="kasse-z-methode">Wie?</label>
+            <label htmlFor="kasse-z-methode">{tr('Wie?')}</label>
             <select
               id="kasse-z-methode"
               className="select"
@@ -586,7 +594,7 @@ export function ZahlungSheet({
           </div>
         </div>
         <div className="field">
-          <label htmlFor="kasse-z-notiz">Notiz (optional)</label>
+          <label htmlFor="kasse-z-notiz">{tr('Notiz (optional)')}</label>
           <input
             id="kasse-z-notiz"
             className="input"
@@ -650,7 +658,7 @@ export function BuchungSheet({
       });
       setBeleg({ id: anhang.id, name: datei.name });
     } catch (error) {
-      fehler(error, 'Hochladen fehlgeschlagen');
+      fehler(error, tr('Hochladen fehlgeschlagen'));
     } finally {
       setBusy(false);
       if (dateiFeld.current) dateiFeld.current.value = '';
@@ -660,11 +668,11 @@ export function BuchungSheet({
   async function speichern() {
     const cents = parseAmount(betrag);
     if (!ausgabeId && (cents == null || cents <= 0)) {
-      toast('Trag einen Betrag ein, zum Beispiel 12,50.');
+      toast(tr('Trag einen Betrag ein, zum Beispiel 12,50.'));
       return;
     }
     if (!ausgabeId && !titel.trim()) {
-      toast('Wofür war das?');
+      toast(tr('Wofür war das?'));
       return;
     }
     setBusy(true);
@@ -690,7 +698,7 @@ export function BuchungSheet({
       );
       onClose();
     } catch (error) {
-      fehler(error, 'Speichern fehlgeschlagen');
+      fehler(error, tr('Speichern fehlgeschlagen'));
     } finally {
       setBusy(false);
     }
@@ -700,7 +708,7 @@ export function BuchungSheet({
     <Sheet
       open
       onClose={onClose}
-      title="Kassenbuch: Eintrag"
+      title={tr('Kassenbuch: Eintrag')}
       actions={
         <button
           type="button"
@@ -708,13 +716,13 @@ export function BuchungSheet({
           disabled={busy}
           onClick={() => void speichern()}
         >
-          {busy ? 'Speichert …' : 'Eintragen'}
+          {busy ? tr('Speichert …') : tr('Eintragen')}
         </button>
       }
     >
       <div className="stack">
         <div className="field">
-          <label htmlFor="kasse-b-kategorie">Art</label>
+          <label htmlFor="kasse-b-kategorie">{tr('Art')}</label>
           <select
             id="kasse-b-kategorie"
             className="select"
@@ -731,35 +739,35 @@ export function BuchungSheet({
             ))}
           </select>
           <span className="exp-hint">
-            Beiträge kommen von selbst ins Kassenbuch, sobald eine Zahlung bestätigt ist.
+            {tr('Beiträge kommen von selbst ins Kassenbuch, sobald eine Zahlung bestätigt ist.')}
           </span>
         </div>
         {kategorie === 'ausgabe' && ausgaben.length > 0 && (
           <div className="field">
-            <label htmlFor="kasse-b-ausgabe">Aus der Kasse bezahlt (optional)</label>
+            <label htmlFor="kasse-b-ausgabe">{tr('Aus der Kasse bezahlt (optional)')}</label>
             <select
               id="kasse-b-ausgabe"
               className="select"
               value={ausgabeId}
               onChange={(event) => setAusgabeId(event.target.value)}
             >
-              <option value="">– eigene Angaben –</option>
+              <option value="">{tr('– eigene Angaben –')}</option>
               {ausgaben.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.title} · {formatCents(a.amountCents, a.currency)}
+                  {a.title}· {formatCents(a.amountCents, a.currency)}
                 </option>
               ))}
             </select>
           </div>
         )}
         <div className="field">
-          <label htmlFor="kasse-b-titel">Wofür?</label>
+          <label htmlFor="kasse-b-titel">{tr('Wofür?')}</label>
           <input
             id="kasse-b-titel"
             className="input"
             maxLength={120}
             value={titel}
-            placeholder={ausgabeId ? 'wie die Ausgabe' : 'z. B. Spende Sommerfest'}
+            placeholder={ausgabeId ? tr('wie die Ausgabe') : tr('z. B. Spende Sommerfest')}
             onChange={(event) => setTitel(event.target.value)}
           />
         </div>
@@ -767,7 +775,7 @@ export function BuchungSheet({
           <>
             <div className="row">
               <div className="field" style={{ flex: 1 }}>
-                <label htmlFor="kasse-b-betrag">Betrag</label>
+                <label htmlFor="kasse-b-betrag">{tr('Betrag')}</label>
                 <input
                   id="kasse-b-betrag"
                   className="input"
@@ -777,7 +785,7 @@ export function BuchungSheet({
                 />
               </div>
               <div className="field">
-                <label htmlFor="kasse-b-waehrung">Währung</label>
+                <label htmlFor="kasse-b-waehrung">{tr('Währung')}</label>
                 <select
                   id="kasse-b-waehrung"
                   className="select"
@@ -793,7 +801,7 @@ export function BuchungSheet({
               </div>
             </div>
             <div className="field">
-              <label htmlFor="kasse-b-datum">Datum</label>
+              <label htmlFor="kasse-b-datum">{tr('Datum')}</label>
               <input
                 id="kasse-b-datum"
                 className="input"
@@ -805,7 +813,7 @@ export function BuchungSheet({
           </>
         )}
         <div className="field">
-          <label htmlFor="kasse-b-notiz">Notiz (optional)</label>
+          <label htmlFor="kasse-b-notiz">{tr('Notiz (optional)')}</label>
           <input
             id="kasse-b-notiz"
             className="input"
@@ -821,12 +829,12 @@ export function BuchungSheet({
             disabled={busy}
             onClick={() => dateiFeld.current?.click()}
           >
-            {beleg ? 'Anderen Beleg wählen' : 'Beleg anhängen'}
+            {beleg ? tr('Anderen Beleg wählen') : tr('Beleg anhängen')}
           </button>
           {beleg && <span className="truncate exp-hint">{beleg.name}</span>}
         </div>
         <span className="exp-hint">
-          Den Beleg sehen alle im Chat, die das Kassenbuch sehen dürfen.
+          {tr('Den Beleg sehen alle im Chat, die das Kassenbuch sehen dürfen.')}
         </span>
         <input
           ref={dateiFeld}

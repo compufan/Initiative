@@ -20,6 +20,7 @@ import {
   type Kontoschluessel,
 } from './krypto.js';
 import { allesLoeschen, geheimAblegen, geheimLesen, lesen, schreiben } from './schluesselbund.js';
+import { tr } from '../sprache.js';
 
 let geladen: Promise<Kontoschluessel | null> | null = null;
 
@@ -78,7 +79,7 @@ export async function einrichten(): Promise<string> {
 /** Neuer Wiederherstellungsschlüssel (der alte gilt danach nicht mehr). */
 export async function neueSicherung(): Promise<string> {
   const konto = await kontoschluessel();
-  if (!konto) throw new Error('Auf diesem Gerät sind keine Schlüssel');
+  if (!konto) throw new Error(tr('Auf diesem Gerät sind keine Schlüssel'));
   const wiederherstellung = await wiederherstellungsschluesselErzeugen();
   const roh = (await wiederherstellungsschluesselLesen(wiederherstellung))!;
   await e2eApi.sicherungSetzen(await sicherungVerschluesseln(await kontoGeheimnis(konto), roh));
@@ -92,7 +93,7 @@ export async function alsNotiertMarkieren(): Promise<void> {
 
 export class FalscherSchluessel extends Error {
   constructor() {
-    super('Dieser Wiederherstellungsschlüssel passt nicht');
+    super(tr('Dieser Wiederherstellungsschlüssel passt nicht'));
   }
 }
 
@@ -101,7 +102,7 @@ export async function wiederherstellen(eingabe: string): Promise<void> {
   const roh = await wiederherstellungsschluesselLesen(eingabe);
   if (!roh) throw new FalscherSchluessel();
   const [{ sicherung }, server] = await Promise.all([e2eApi.sicherung(), e2eApi.konto()]);
-  if (!sicherung || !server) throw new Error('Für dieses Konto liegt keine Sicherung vor');
+  if (!sicherung || !server) throw new Error(tr('Für dieses Konto liegt keine Sicherung vor'));
   let geheim: Uint8Array<ArrayBuffer>;
   try {
     geheim = await sicherungEntschluesseln(sicherung, roh);
@@ -130,11 +131,11 @@ export interface LaufendeAnfrage {
 function geraetName(): string {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
   if (/iPhone|iPad/.test(ua)) return 'iPhone/iPad';
-  if (/Android/.test(ua)) return 'Android';
-  if (/Mac/.test(ua)) return 'Mac';
-  if (/Windows/.test(ua)) return 'Windows';
-  if (/Linux/.test(ua)) return 'Linux';
-  return 'Neues Gerät';
+  if (/Android/.test(ua)) return tr('Android');
+  if (/Mac/.test(ua)) return tr('Mac');
+  if (/Windows/.test(ua)) return tr('Windows');
+  if (/Linux/.test(ua)) return tr('Linux');
+  return tr('Neues Gerät');
 }
 
 export async function geraetAnfragen(warten = 2000): Promise<LaufendeAnfrage> {
@@ -154,7 +155,7 @@ export async function geraetAnfragen(warten = 2000): Promise<LaufendeAnfrage> {
         const konto = await kontoAusGeheimnis(geheim);
         const fp = await fingerabdruck(await oeffentlich(konto));
         if (!server || fp !== server.fingerabdruck) {
-          throw new Error('Die Freigabe passt nicht zu deinem Konto');
+          throw new Error(tr('Die Freigabe passt nicht zu deinem Konto'));
         }
         await lokalAblegen(geheim, fp);
         await schreiben('notiert', !!server.hatSicherung);
@@ -183,7 +184,7 @@ export async function anfrageCode(anfrage: GeraeteAnfrageDto): Promise<string> {
 /** Auf dem vorhandenen Gerät: den Kontoschlüssel für das neue verpacken. */
 export async function geraetFreigeben(anfrage: GeraeteAnfrageDto): Promise<void> {
   const konto = await kontoschluessel();
-  if (!konto) throw new Error('Auf diesem Gerät sind keine Schlüssel');
+  if (!konto) throw new Error(tr('Auf diesem Gerät sind keine Schlüssel'));
   const verpackt = await verpacken(anfrage.oeffentlich, await kontoGeheimnis(konto), 'geraet');
   await e2eApi.anfrageBeantworten(anfrage.id, verpackt);
 }

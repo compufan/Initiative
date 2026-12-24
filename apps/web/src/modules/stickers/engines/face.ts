@@ -12,6 +12,7 @@
 
 import type { FaceDetector } from '@mediapipe/tasks-vision';
 import { MODEL_URLS, loadFileset } from './runtime.js';
+import { tr } from '../../../lib/sprache.js';
 
 let detector: FaceDetector | null = null;
 let ladend: Promise<FaceDetector> | null = null;
@@ -77,7 +78,7 @@ export async function faceMask(
     .filter((box): box is NonNullable<typeof box> => Boolean(box));
 
   if (boxen.length === 0) {
-    throw new Error('Kein Gesicht gefunden. Versuche „Person“ oder tippe das Motiv an.');
+    throw new Error(tr('Kein Gesicht gefunden. Versuche „Person“ oder tippe das Motiv an.'));
   }
 
   let koepfe = boxen.map(zuKopf);

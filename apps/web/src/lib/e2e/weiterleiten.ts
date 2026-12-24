@@ -10,6 +10,7 @@ import { useChat, type Draft } from '../../state/chat.js';
 import { standLaden } from './chats.js';
 import { istVerschluesselterAnhang, type E2eDatei } from './dateien.js';
 import { dateiEntschluesseln, dateischluessel, unb64 } from './krypto.js';
+import { tr } from '../sprache.js';
 
 interface Eingabe {
   conversationIds: string[];
@@ -103,7 +104,7 @@ async function neuerInhalt(
   const meta = roheMeta(nachricht);
   if (nachricht.type === 'sticker') {
     const sticker = (nachricht.sticker ?? meta.sticker) as StickerDto | undefined;
-    if (!sticker?.id) throw new Error('Dieser Sticker lässt sich nicht weiterleiten.');
+    if (!sticker?.id) throw new Error(tr('Dieser Sticker lässt sich nicht weiterleiten.'));
     const { url: _url, tonUrl: _ton, tonDauerMs: _dauer, ...angaben } = sticker;
     // Das Bild braucht es nur für ein verschlüsseltes Ziel.
     const bild = irgendwoVerschluesselt ? await stickerBildLaden(nachricht, sticker) : null;
@@ -131,7 +132,7 @@ async function neuerInhalt(
   const body = nachricht.body ?? null;
   const modul = meta.module && typeof meta.module === 'object' ? { module: meta.module } : null;
   if (anhaenge.length === 0) {
-    if (!body) throw new Error('Diese Nachricht lässt sich nicht weiterleiten.');
+    if (!body) throw new Error(tr('Diese Nachricht lässt sich nicht weiterleiten.'));
     return () => ({
       direkt: { type: nachricht.type, body, ...(modul ? { metadata: modul } : {}) },
     });
@@ -167,7 +168,8 @@ async function stickerBildLaden(
 }
 
 async function alsOutboxAnhang(anhang: AttachmentDto, dateien: unknown): Promise<OutboxAttachment> {
-  if (anhang.status !== 'ready') throw new Error('Die Datei ist noch nicht fertig hochgeladen.');
+  if (anhang.status !== 'ready')
+    throw new Error(tr('Die Datei ist noch nicht fertig hochgeladen.'));
   const blob = await anhangKlartext(anhang, dateien);
   return {
     kind: anhang.kind as OutboxAttachment['kind'],
@@ -192,20 +194,20 @@ export async function anhangKlartext(anhang: AttachmentDto, dateien: unknown): P
   const geoeffnet = (anhang as AttachmentDto & { e2eVerschluesselt?: boolean }).e2eVerschluesselt;
   if (!geoeffnet) {
     if (istVerschluesselterAnhang(anhang as unknown)) {
-      throw new Error('Diese Datei lässt sich hier nicht entschlüsseln.');
+      throw new Error(tr('Diese Datei lässt sich hier nicht entschlüsseln.'));
     }
     return holen(anhang.url);
   }
   const datei = Array.isArray(dateien)
     ? (dateien as E2eDatei[]).find((d) => d?.id === anhang.id)
     : undefined;
-  if (!datei) throw new Error('Diese Datei lässt sich hier nicht entschlüsseln.');
+  if (!datei) throw new Error(tr('Diese Datei lässt sich hier nicht entschlüsseln.'));
   // Schon auf der Seite entschlüsselt.
   if (anhang.url.startsWith('blob:')) return (await fetch(anhang.url)).blob();
   const quelle = anhang.url.startsWith('/e2e-medien/')
     ? new URLSearchParams(anhang.url.split('?')[1]).get('q')
     : anhang.url;
-  if (!quelle) throw new Error('Diese Datei lässt sich hier nicht entschlüsseln.');
+  if (!quelle) throw new Error(tr('Diese Datei lässt sich hier nicht entschlüsseln.'));
   const geheim = await holen(quelle);
   return dateiEntschluesseln(await dateischluessel(unb64(datei.k)), geheim, datei.mime);
 }
@@ -215,6 +217,6 @@ async function holen(url: string): Promise<Blob> {
   const absolut =
     /^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('//') ? url : `${API_BASE}${url}`;
   const antwort = await fetch(absolut, { credentials: 'include' });
-  if (!antwort.ok) throw new Error('Die Datei konnte nicht geladen werden.');
+  if (!antwort.ok) throw new Error(tr('Die Datei konnte nicht geladen werden.'));
   return antwort.blob();
 }

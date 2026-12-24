@@ -5,6 +5,7 @@ import { AufgabeSheet } from './AufgabeSheet.js';
 import { AufgabenListe } from './AufgabenListe.js';
 import { aufgabenApi } from './aufgabenApi.js';
 import { useAufgabenListe } from './useAufgaben.js';
+import { tr } from '../../lib/sprache.js';
 
 /** „Aufgaben“ in der Chat-Info: alle Aufgaben dieses Chats. */
 export function AufgabenSheet({
@@ -24,11 +25,11 @@ export function AufgabenSheet({
   );
   const l = useAufgabenListe(open ? laden : null, passt);
   return (
-    <Sheet open={open} onClose={onClose} title="Aufgaben">
+    <Sheet open={open} onClose={onClose} title={tr('Aufgaben')}>
       <button type="button" className="btn btn-block" onClick={() => setNeu(true)}>
-        ＋ Neue Aufgabe
+        {tr('＋ Neue Aufgabe')}
       </button>
-      <AufgabenListe {...l} leer="Hier gibt es nichts zu tun." />
+      <AufgabenListe {...l} leer={tr('Hier gibt es nichts zu tun.')} />
       {neu && (
         <AufgabeSheet
           conversationId={conversationId}

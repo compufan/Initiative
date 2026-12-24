@@ -28,6 +28,7 @@ import {
   type Gruppe,
   type Kontakt,
 } from './einladung.js';
+import { tr } from '../../lib/sprache.js';
 
 /** In wie grossen Schritten die Liste wächst – bei 200 Kontakten zeichnet sie sonst alles auf einmal. */
 const SCHRITT = 100;
@@ -144,7 +145,8 @@ const PersonenZeile = memo(function PersonenZeile({
       {/* Die Antwort steht als Text und Zeichen da – Farbe allein sagt es nicht. */}
       {meta && (
         <span className="cal-einl-antwort" style={{ color: meta.color }}>
-          <span aria-hidden="true">{meta.symbol}</span> {meta.label}
+          <span aria-hidden="true">{meta.symbol}</span>
+          {meta.label}
         </span>
       )}
     </label>
@@ -358,7 +360,7 @@ export function EinladungsWahl({
       aufnehmen(
         nutzer
           ? kontaktVon(nutzer)
-          : { id, displayName: 'Unbekannt', username: '…', avatarUrl: null },
+          : { id, displayName: tr('Unbekannt'), username: '…', avatarUrl: null },
       );
     }
     for (const kontakt of treffer) aufnehmen(kontakt);
@@ -414,7 +416,7 @@ export function EinladungsWahl({
         if (!danach.personen.includes(id)) aendern(personUmschalten(danach, id));
       } catch {
         setMeldung(
-          'Mit dieser Person ließ sich gerade kein Chat beginnen – versuche es noch einmal.',
+          tr('Mit dieser Person ließ sich gerade kein Chat beginnen – versuche es noch einmal.'),
         );
       } finally {
         verbindet.current = null;
@@ -453,8 +455,10 @@ export function EinladungsWahl({
     if (gruppenUnbekannt) {
       setMeldung(
         gruppenFehler
-          ? 'Erst muss sich laden lassen, wo der Termin schon steht – versuche es unten noch einmal.'
-          : 'Einen Augenblick – es wird noch geladen, wo der Termin schon steht.',
+          ? tr(
+              'Erst muss sich laden lassen, wo der Termin schon steht – versuche es unten noch einmal.',
+            )
+          : tr('Einen Augenblick – es wird noch geladen, wo der Termin schon steht.'),
       );
       setGruppenOffen(false);
       return;
@@ -463,8 +467,13 @@ export function EinladungsWahl({
     if (ergebnis.zuViele) {
       setMeldung(
         auswahl.gruppen.length >= LIMITS.einladungGruppenMax
-          ? `Höchstens ${LIMITS.einladungGruppenMax} Gruppenchats.`
-          : `Dieser Gruppenchat hat ${gruppe.anzahl} Mitglieder – mehr als ${LIMITS.einladungenMax} lassen sich nicht einladen.`,
+          ? tr('Höchstens {einladungGruppenMax} Gruppenchats.', {
+              einladungGruppenMax: LIMITS.einladungGruppenMax,
+            })
+          : tr(
+              'Dieser Gruppenchat hat {anzahl} Mitglieder – mehr als {einladungenMax} lassen sich nicht einladen.',
+              { anzahl: gruppe.anzahl, einladungenMax: LIMITS.einladungenMax },
+            ),
       );
     } else {
       setMeldung(null);
@@ -601,26 +610,24 @@ export function EinladungsWahl({
 
   return (
     <fieldset className="field cal-einl">
-      <legend>{nurNeue ? 'Wen einladen?' : 'Eingeladen'}</legend>
-
+      <legend>{nurNeue ? tr('Wen einladen?') : tr('Eingeladen')}</legend>
       {/* „0 von 0 Personen“ sagt nichts, was die Hinweise darunter nicht besser sagen. */}
       {!keineKontakte && !alleEingeladen && (
         <p className="cal-einl-zahl" role="status" aria-live="polite">
           {zaehlerText(anzahl, moeglich)}
         </p>
       )}
-      {!nurNeue && <p className="cal-hint">Du bist immer dabei.</p>}
-
+      {!nurNeue && <p className="cal-hint">{tr('Du bist immer dabei.')}</p>}
       {!bereit ? (
         listeFehler ? (
           <p className="cal-hint" role="alert">
-            Deine Kontakte konnten nicht geladen werden.{' '}
+            {tr('Deine Kontakte konnten nicht geladen werden.')}{' '}
             <button type="button" className="btn btn-sm" onClick={listeNochmal}>
-              Erneut versuchen
+              {tr('Erneut versuchen')}
             </button>
           </p>
         ) : (
-          <Spinner label="Kontakte werden geladen …" />
+          <Spinner label={tr('Kontakte werden geladen …')} />
         )
       ) : (
         <>
@@ -629,18 +636,18 @@ export function EinladungsWahl({
               type="button"
               className="btn btn-sm"
               disabled={waehlbar.length === 0 || alleKontakte.abgeschnitten}
-              aria-label="Alle Kontakte einladen"
+              aria-label={tr('Alle Kontakte einladen')}
               onClick={alle}
             >
-              Alle
+              {tr('Alle')}
             </button>
             <button
               type="button"
               className="btn btn-sm"
-              aria-label="Niemand einladen"
+              aria-label={tr('Niemand einladen')}
               onClick={keinen}
             >
-              Niemand
+              {tr('Niemand')}
             </button>
             {!nurNeue && gruppen.length > 0 && (
               <button
@@ -651,20 +658,24 @@ export function EinladungsWahl({
                 aria-controls={panelId}
                 disabled={gruppenUnbekannt}
                 title={
-                  gruppenUnbekannt ? 'Es wird noch geladen, wo der Termin schon steht.' : undefined
+                  gruppenUnbekannt
+                    ? tr('Es wird noch geladen, wo der Termin schon steht.')
+                    : undefined
                 }
                 onKeyDown={gruppenTaste}
                 onClick={() => setGruppenOffen((offen) => !offen)}
               >
-                Gruppenchat … <span aria-hidden="true">{gruppenOffen ? '▴' : '▾'}</span>
+                {tr('Gruppenchat …')}
+                <span aria-hidden="true">{gruppenOffen ? '▴' : '▾'}</span>
               </button>
             )}
           </div>
-
           {alleKontakte.abgeschnitten && (
             <p className="cal-hint">
-              Mehr als {LIMITS.einladungenMax} Kontakte – wähle einen Gruppenchat oder einzelne
-              Personen.
+              {tr(
+                'Mehr als {einladungenMax} Kontakte – wähle einen Gruppenchat oder einzelne Personen.',
+                { einladungenMax: LIMITS.einladungenMax },
+              )}
             </p>
           )}
           {meldung && (
@@ -672,38 +683,41 @@ export function EinladungsWahl({
               {meldung}
             </p>
           )}
-
           {niemandFrage && (
             <div
               ref={frageRef}
               tabIndex={-1}
               className="cal-einl-frage"
               role="alert"
-              aria-label="Rückfrage"
+              aria-label={tr('Rückfrage')}
             >
               <p>
-                {ausgeladenAnzahl === 1 ? '1 Person wird' : `${ausgeladenAnzahl} Personen werden`}{' '}
-                ausgeladen. {ausgeladenAnzahl === 1 ? 'Ihre Karte' : 'Ihre Karten'} im Einzelchat{' '}
-                {ausgeladenAnzahl === 1 ? 'wird' : 'werden'} gelöscht.
+                {tr('{wert} ausgeladen. {wert2} im Einzelchat {wert3} gelöscht.', {
+                  wert:
+                    ausgeladenAnzahl === 1
+                      ? tr('1 Person wird')
+                      : tr('{ausgeladenAnzahl} Personen werden', { ausgeladenAnzahl }),
+                  wert2: ausgeladenAnzahl === 1 ? tr('Ihre Karte') : tr('Ihre Karten'),
+                  wert3: ausgeladenAnzahl === 1 ? tr('wird') : tr('werden'),
+                })}
               </p>
               <div className="cal-einl-frage-knoepfe">
                 <button type="button" className="btn btn-sm btn-danger" onClick={keinen}>
-                  Ja, ausladen
+                  {tr('Ja, ausladen')}
                 </button>
                 <button type="button" className="btn btn-sm" onClick={() => setNiemandFrage(false)}>
-                  Abbrechen
+                  {tr('Abbrechen')}
                 </button>
               </div>
             </div>
           )}
-
           {gruppenOffen && (
             <div
               id={panelId}
               ref={gruppenPanel}
               className="cal-einl-gruppenwahl"
               role="group"
-              aria-label="Gruppenchat wählen"
+              aria-label={tr('Gruppenchat wählen')}
               onKeyDown={gruppenTaste}
             >
               {gruppen.map((gruppe) => {
@@ -717,62 +731,63 @@ export function EinladungsWahl({
                     onClick={() => waehleGruppe(gruppe)}
                   >
                     <span className="truncate">{gruppe.titel}</span>
-                    <span className="cal-einl-nutzer">{gruppe.anzahl} Mitglieder</span>
+                    <span className="cal-einl-nutzer">
+                      {tr('{anzahl} Mitglieder', { anzahl: gruppe.anzahl })}
+                    </span>
                     <span aria-hidden="true">{gewaehltChip ? '✓' : ''}</span>
                   </button>
                 );
               })}
             </div>
           )}
-
           <input
             type="search"
             className="input cal-einl-suche"
             value={suche}
-            placeholder="Person suchen …"
-            aria-label="Person suchen"
+            placeholder={tr('Person suchen …')}
+            aria-label={tr('Person suchen')}
             autoComplete="off"
             onChange={(wechsel) => {
               setSuche(wechsel.target.value);
               setSichtbar(SCHRITT);
             }}
           />
-
           {umschalterSichtbar && (
-            <div className="cal-einl-anzeige" role="group" aria-label="Anzeige">
+            <div className="cal-einl-anzeige" role="group" aria-label={tr('Anzeige')}>
               {/* Der sichtbare Text steht am Anfang des Namens: Wer „Gewählt 3“
                   sagt, trifft die Taste, und die Zahl wird mitgelesen. */}
               <button
                 type="button"
                 aria-pressed={anzeige === 'alle'}
-                aria-label={`Alle ${waehlbar.length} Personen anzeigen`}
+                aria-label={tr('Alle {anzahl} Personen anzeigen', { anzahl: waehlbar.length })}
                 className={anzeige === 'alle' ? 'is-active' : undefined}
                 onClick={() => anzeigeWechseln('alle')}
               >
-                Alle {waehlbar.length}
+                {tr('Alle {anzahl}', { anzahl: waehlbar.length })}
               </button>
               <button
                 type="button"
                 aria-pressed={anzeige === 'gewaehlt'}
-                aria-label={`Gewählt ${anzahl}: nur gewählte Personen anzeigen`}
+                aria-label={tr('Gewählt {anzahl}: nur gewählte Personen anzeigen', { anzahl })}
                 className={anzeige === 'gewaehlt' ? 'is-active' : undefined}
                 onClick={() => anzeigeWechseln('gewaehlt')}
               >
-                Gewählt {anzahl}
+                {tr('Gewählt {anzahl}', { anzahl })}
               </button>
             </div>
           )}
-
           {keineKontakte ? (
             <p className="cal-hint">
-              Du hast noch keine Kontakte – such eine Person mit dem Suchfeld.
+              {tr('Du hast noch keine Kontakte – such eine Person mit dem Suchfeld.')}
             </p>
           ) : alleEingeladen ? (
             <p className="cal-hint">
-              Alle deine Kontakte sind schon eingeladen – such eine weitere Person mit dem Suchfeld.
+              {tr(
+                'Alle deine Kontakte sind schon eingeladen – such eine weitere Person mit dem Suchfeld.',
+              )}
             </p>
           ) : (
-            <div className="cal-einl-liste" role="group" aria-label="Personen">
+            <div className="cal-einl-liste" role="group" aria-label={tr('Personen')}>
               {gezeigt.slice(0, sichtbar).map((kontakt) => (
                 <PersonenZeile
                   key={kontakt.id}
@@ -785,10 +800,10 @@ export function EinladungsWahl({
               {/* Der Leerzustand steht unabhängig vom Suchtext da: In der Ansicht
                   „Gewählt“ ohne Auswahl bliebe die Fläche sonst völlig leer. */}
               {gezeigt.length === 0 && weitereGezeigt.length === 0 && anzeige === 'gewaehlt' && (
-                <p className="cal-hint">Niemand gewählt.</p>
+                <p className="cal-hint">{tr('Niemand gewählt.')}</p>
               )}
               {gezeigt.length === 0 && anzeige === 'alle' && suchtext !== '' && (
-                <p className="cal-hint">Keiner deiner Kontakte passt.</p>
+                <p className="cal-hint">{tr('Keiner deiner Kontakte passt.')}</p>
               )}
               {gezeigt.length > sichtbar && (
                 <button
@@ -796,34 +811,33 @@ export function EinladungsWahl({
                   className="btn btn-sm cal-einl-mehr"
                   onClick={() => setSichtbar((bisherSichtbar) => bisherSichtbar + SCHRITT)}
                 >
-                  Weitere anzeigen ({gezeigt.length - sichtbar})
+                  {tr('Weitere anzeigen ({anzahl})', { anzahl: gezeigt.length - sichtbar })}
                 </button>
               )}
             </div>
           )}
-
           {/* Verzeichnis: ab zwei Zeichen, und die schon Gewählten von ausserhalb. */}
           {(weitereGezeigt.length > 0 || sucht || suchFehler || suchtext.length >= 2) && (
             <>
-              <h3 className="cal-einl-titel">Weitere Personen auf diesem Server</h3>
-              {sucht && <p className="cal-hint">Wird gesucht …</p>}
+              <h3 className="cal-einl-titel">{tr('Weitere Personen auf diesem Server')}</h3>
+              {sucht && <p className="cal-hint">{tr('Wird gesucht …')}</p>}
               {suchFehler && (
                 <p className="cal-hint">
-                  Die Suche ist gerade nicht möglich.{' '}
+                  {tr('Die Suche ist gerade nicht möglich.')}{' '}
                   <button
                     type="button"
                     className="btn btn-sm"
                     onClick={() => setNochmal((zaehler) => zaehler + 1)}
                   >
-                    Erneut versuchen
+                    {tr('Erneut versuchen')}
                   </button>
                 </p>
               )}
               {!sucht && !suchFehler && suchtext.length >= 2 && weitereGezeigt.length === 0 && (
-                <p className="cal-hint">Niemand gefunden.</p>
+                <p className="cal-hint">{tr('Niemand gefunden.')}</p>
               )}
               {weitereGezeigt.length > 0 && (
-                <div className="cal-einl-liste" role="group" aria-label="Weitere Personen">
+                <div className="cal-einl-liste" role="group" aria-label={tr('Weitere Personen')}>
                   {weitereGezeigt.map((kontakt) => (
                     <div key={kontakt.id} className="cal-einl-weitere">
                       <PersonenZeile
@@ -834,8 +848,8 @@ export function EinladungsWahl({
                       />
                       <span className="cal-einl-nutzer">
                         {bisher && kontakt.id in bisher
-                          ? 'nicht in deinen Chats'
-                          : 'nicht in deinen Chats – Auswählen beginnt einen Chat'}
+                          ? tr('nicht in deinen Chats')
+                          : tr('nicht in deinen Chats – Auswählen beginnt einen Chat')}
                       </span>
                     </div>
                   ))}
@@ -843,29 +857,29 @@ export function EinladungsWahl({
               )}
             </>
           )}
-
           {!nurNeue &&
             (auswahl.gruppen.length > 0 ||
               bestehendeGruppen === null ||
               vorgeschlagen.length > 0) && (
               <>
-                <h3 className="cal-einl-titel">Gruppenchats</h3>
+                <h3 className="cal-einl-titel">{tr('Gruppenchats')}</h3>
                 {bestehendeGruppen === null &&
                   (gruppenFehler ? (
                     <p className="cal-hint is-warnung" role="alert">
-                      Wo der Termin schon steht, ließ sich nicht laden. Solange das fehlt, lässt
-                      sich kein Gruppenchat wählen.{' '}
+                      {tr(
+                        'Wo der Termin schon steht, ließ sich nicht laden. Solange das fehlt, lässt sich kein Gruppenchat wählen.',
+                      )}{' '}
                       {onGruppenNochmal && (
                         <button type="button" className="btn btn-sm" onClick={onGruppenNochmal}>
-                          Erneut versuchen
+                          {tr('Erneut versuchen')}
                         </button>
                       )}
                     </p>
                   ) : (
-                    <p className="cal-hint">Gruppenkarten werden geladen …</p>
+                    <p className="cal-hint">{tr('Gruppenkarten werden geladen …')}</p>
                   ))}
                 {auswahl.gruppen.length > 0 && (
-                  <ul className="cal-einl-chips" aria-label="Ausgewählte Gruppenchats">
+                  <ul className="cal-einl-chips" aria-label={tr('Ausgewählte Gruppenchats')}>
                     {auswahl.gruppen.map((id) => {
                       const gruppe = gruppenNachId.get(id);
                       if (!gruppe) return null;
@@ -881,14 +895,21 @@ export function EinladungsWahl({
                           <div className="cal-einl-chip-kopf">
                             <strong className="truncate">{gruppe.titel}</strong>
                             <span className="cal-einl-nutzer">
-                              {status.eingeladen} von {status.gesamt} eingeladen
+                              {tr('{eingeladen} von {gesamt} eingeladen', {
+                                eingeladen: status.eingeladen,
+                                gesamt: status.gesamt,
+                              })}
                             </span>
                             <button
                               type="button"
                               className="icon-btn"
-                              aria-label={`Gruppenchat ${gruppe.titel} entfernen`}
-                              data-tipp={`Gruppenchat ${gruppe.titel} entfernen`}
-                              title="Entfernen – die Personen bleiben gewählt"
+                              aria-label={tr('Gruppenchat {titel} entfernen', {
+                                titel: gruppe.titel,
+                              })}
+                              data-tipp={tr('Gruppenchat {titel} entfernen', {
+                                titel: gruppe.titel,
+                              })}
+                              title={tr('Entfernen – die Personen bleiben gewählt')}
                               onClick={() => onChange(gruppeEntfernen(auswahl, id))}
                             >
                               ✕
@@ -900,19 +921,25 @@ export function EinladungsWahl({
                             </p>
                           ) : !status.vollstaendig ? (
                             <p className="cal-hint is-warnung">
-                              {status.fehlen.map(nameVon).join(', ')}{' '}
-                              {status.fehlen.length === 1 ? 'fehlt' : 'fehlen'} → hier wird nicht
-                              gepostet
+                              {status.fehlen.length === 1
+                                ? tr('{map} fehlt → hier wird nicht gepostet', {
+                                    map: status.fehlen.map(nameVon).join(', '),
+                                  })
+                                : tr('{map} fehlen → hier wird nicht gepostet', {
+                                    map: status.fehlen.map(nameVon).join(', '),
+                                  })}
                             </p>
                           ) : steht ? (
-                            <p className="cal-hint">Die Karte steht bereits in diesem Chat.</p>
+                            <p className="cal-hint">
+                              {tr('Die Karte steht bereits in diesem Chat.')}
+                            </p>
                           ) : null}
                           <label className="cal-switch">
-                            <span>Dort posten</span>
+                            <span>{tr('Dort posten')}</span>
                             <input
                               type="checkbox"
                               role="switch"
-                              aria-label={`Dort posten: ${gruppe.titel}`}
+                              aria-label={tr('Dort posten: {titel}', { titel: gruppe.titel })}
                               checked={kannPosten && !aus}
                               disabled={!kannPosten || !senden}
                               onChange={() => onChange(postenUmschalten(auswahl, id))}
@@ -933,18 +960,17 @@ export function EinladungsWahl({
                         className="cal-chip"
                         onClick={() => waehleGruppe(gruppe)}
                       >
-                        ＋ Auch in „{gruppe.titel}“ posten
+                        {tr('＋ Auch in „{titel}“ posten', { titel: gruppe.titel })}
                       </button>
                     ))}
                   </div>
                 )}
               </>
             )}
-
           {!nurNeue && (
             <>
               <label className="cal-switch">
-                <span>Einladung im Chat senden</span>
+                <span>{tr('Einladung im Chat senden')}</span>
                 <input
                   type="checkbox"
                   role="switch"
@@ -955,7 +981,7 @@ export function EinladungsWahl({
               </label>
               {senden && (
                 <label className="cal-switch cal-einl-unter">
-                  <span>Einzelchats</span>
+                  <span>{tr('Einzelchats')}</span>
                   <input
                     type="checkbox"
                     role="switch"
@@ -967,7 +993,6 @@ export function EinladungsWahl({
               )}
             </>
           )}
-
           {/* Die Live-Region ist der Behälter, die Liste darin eine echte Liste:
               `role="status"` an der `ul` nähme den Einträgen ihren Listenkontext. */}
           <div
@@ -975,7 +1000,7 @@ export function EinladungsWahl({
             role="status"
             aria-live="polite"
             aria-atomic="true"
-            aria-label="Was mit der Einladung geschieht"
+            aria-label={tr('Was mit der Einladung geschieht')}
           >
             {zeilen.length + zusatzZeilen.length > 0 && (
               <ul>

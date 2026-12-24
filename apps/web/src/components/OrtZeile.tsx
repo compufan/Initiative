@@ -3,6 +3,7 @@ import { ortAnalysieren, zielVonFund, type KartenFund } from '../lib/adresse.js'
 import { karteUrl, type KartenApp, type Ziel } from '../lib/karten.js';
 import { useGemerkteApp } from '../lib/kartenWahl.js';
 import { KartenBlatt } from './KartenBlatt.js';
+import { tr } from '../lib/sprache.js';
 
 interface OrtZeileProps {
   ort: string;
@@ -82,8 +83,8 @@ export function OrtZeile({ ort, variante }: OrtZeileProps) {
           type="button"
           className="ort-mehr"
           aria-haspopup="dialog"
-          aria-label="Mit anderer Karten-App oder als Route öffnen"
-          data-tipp="Anders öffnen"
+          aria-label={tr('Mit anderer Karten-App oder als Route öffnen')}
+          data-tipp={tr('Anders öffnen')}
           onClick={(ereignis) => oeffnen(ziel, offen, ereignis)}
         >
           ⋯
@@ -123,7 +124,7 @@ export function OrtZeile({ ort, variante }: OrtZeileProps) {
                 target="_blank"
                 rel="noopener noreferrer"
                 title={stueck.url}
-                aria-label={`${stueck.anzeige} (öffnet im Browser)`}
+                aria-label={tr('{anzeige} (öffnet im Browser)', { anzeige: stueck.anzeige })}
               >
                 {stueck.anzeige}
               </a>
@@ -133,7 +134,7 @@ export function OrtZeile({ ort, variante }: OrtZeileProps) {
           </Fragment>
         ))}
         {analyse.sicherheit === 'offen' && analyse.ziel && (
-          <> {kartenZugang(analyse.ziel, true, 'Auf Karte suchen', 'ort-suchen')}</>
+          <>{kartenZugang(analyse.ziel, true, tr('Auf Karte suchen'), 'ort-suchen')}</>
         )}
       </span>
       {blatt && (
@@ -179,7 +180,7 @@ function KartenLink({
       rel="noopener noreferrer"
     >
       {children}
-      <span className="visually-hidden"> – öffnet in {app.name}</span>
+      <span className="visually-hidden">{tr('– öffnet in {name}', { name: app.name })}</span>
     </a>
   );
 }

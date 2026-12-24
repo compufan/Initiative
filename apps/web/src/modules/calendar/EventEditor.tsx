@@ -47,6 +47,7 @@ import {
   toTimeInput,
   toggleWeekday,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface FormState {
   title: string;
@@ -285,28 +286,28 @@ export function EventEditor(props: EventEditorProps) {
   function validate(): { startsAt: Date; endsAt: Date } | null {
     const next: Record<string, string> = {};
     const title = form.title.trim();
-    if (title.length === 0) next.title = 'Bitte gib dem Termin einen Titel.';
-    if (title.length > LIMITS.eventTitleMax) next.title = 'Der Titel ist zu lang.';
+    if (title.length === 0) next.title = tr('Bitte gib dem Termin einen Titel.');
+    if (title.length > LIMITS.eventTitleMax) next.title = tr('Der Titel ist zu lang.');
 
     const startsAt = form.allDay
       ? noonOf(form.startDate)
       : fromInputs(form.startDate, form.startTime);
     const endsAt = form.allDay ? noonOf(form.endDate) : fromInputs(form.endDate, form.endTime);
-    if (!startsAt) next.start = 'Bitte wähle einen Beginn.';
-    if (!endsAt) next.end = 'Bitte wähle ein Ende.';
+    if (!startsAt) next.start = tr('Bitte wähle einen Beginn.');
+    if (!endsAt) next.end = tr('Bitte wähle ein Ende.');
     if (startsAt && endsAt && endsAt.getTime() < startsAt.getTime()) {
-      next.end = 'Das Ende darf nicht vor dem Beginn liegen.';
+      next.end = tr('Das Ende darf nicht vor dem Beginn liegen.');
     }
 
     if (form.repeat.freq !== 'none' && form.repeat.end === 'until') {
       const until = fromInputs(form.repeat.until, '23:59');
-      if (!until) next.repeat = 'Bitte wähle ein Enddatum für die Serie.';
+      if (!until) next.repeat = tr('Bitte wähle ein Enddatum für die Serie.');
       else if (startsAt && until.getTime() < startsAt.getTime()) {
-        next.repeat = 'Die Serie endet vor dem ersten Termin.';
+        next.repeat = tr('Die Serie endet vor dem ersten Termin.');
       }
     }
     if (form.repeat.freq !== 'none' && form.repeat.end === 'count' && form.repeat.count < 1) {
-      next.repeat = 'Eine Serie braucht mindestens einen Termin.';
+      next.repeat = tr('Eine Serie braucht mindestens einen Termin.');
     }
 
     setErrors(next);
@@ -347,7 +348,7 @@ export function EventEditor(props: EventEditorProps) {
       : anlegenBody(auswahl, { senden, einzelchats }, clientId, myId);
 
     if (erinnern && erinnernFehler) {
-      toast(`Erinnerung: ${erinnernFehler}`, 'error');
+      toast(tr('Erinnerung: {erinnernFehler}', { erinnernFehler }), 'error');
       return;
     }
     // Nur bei einem Unterschied: Der Server startet die Uhr bei jeder Änderung der
@@ -396,7 +397,7 @@ export function EventEditor(props: EventEditorProps) {
       const message =
         error instanceof ApiError && error.message
           ? error.message
-          : 'Termin konnte nicht gespeichert werden';
+          : tr('Termin konnte nicht gespeichert werden');
       toast(message, 'error');
     } finally {
       setSaving(false);
@@ -404,11 +405,11 @@ export function EventEditor(props: EventEditorProps) {
   }
 
   const erinnernGesperrt = !senden
-    ? 'Erinnerungen gehen in die Einzelchats – schalte „Einladung im Chat senden“ ein.'
+    ? tr('Erinnerungen gehen in die Einzelchats – schalte „Einladung im Chat senden“ ein.')
     : !einzelchats
-      ? 'Erinnerungen gehen in die Einzelchats – schalte „Einzelchats“ ein.'
+      ? tr('Erinnerungen gehen in die Einzelchats – schalte „Einzelchats“ ein.')
       : auswahl.personen.length === 0 && !event
-        ? 'Wähle zuerst Personen aus.'
+        ? tr('Wähle zuerst Personen aus.')
         : null;
   const erinnernBeginn = form.allDay
     ? noonOf(form.startDate)
@@ -446,35 +447,37 @@ export function EventEditor(props: EventEditorProps) {
   }, [event, form]);
 
   return (
-    <Sheet open={open} onClose={onClose} title={event ? 'Termin bearbeiten' : 'Neuer Termin'}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={event ? tr('Termin bearbeiten') : tr('Neuer Termin')}
+    >
       <div className="field">
-        <label htmlFor="cal-title">Titel</label>
+        <label htmlFor="cal-title">{tr('Titel')}</label>
         <input
           id="cal-title"
           className="input"
           value={form.title}
           maxLength={LIMITS.eventTitleMax}
-          placeholder="z. B. Grillen im Park"
+          placeholder={tr('z. B. Grillen im Park')}
           autoComplete="off"
           onChange={(changed) => patch({ title: changed.target.value })}
         />
         {errors.title && <p className="cal-error">{errors.title}</p>}
       </div>
-
       <div className="field">
-        <label htmlFor="cal-location">Ort</label>
+        <label htmlFor="cal-location">{tr('Ort')}</label>
         <OrtFeld
           id="cal-location"
           wert={form.location}
           onChange={(neu) => patch({ location: neu })}
           hinweisId="cal-location-hint"
           maxLaenge={LIMITS.eventLocationMax}
-          platzhalter="z. B. Stadtpark oder Willy-Brandt-Platz"
+          platzhalter={tr('z. B. Stadtpark oder Willy-Brandt-Platz')}
         />
       </div>
-
       <label className="cal-switch">
-        <span>Ganztägig</span>
+        <span>{tr('Ganztägig')}</span>
         <input
           type="checkbox"
           role="switch"
@@ -483,10 +486,9 @@ export function EventEditor(props: EventEditorProps) {
         />
         <span className="cal-switch-track" aria-hidden="true" />
       </label>
-
       <div className="cal-when">
         <div className="field">
-          <label htmlFor="cal-start-date">Beginn</label>
+          <label htmlFor="cal-start-date">{tr('Beginn')}</label>
           <div className="cal-when-row">
             <input
               id="cal-start-date"
@@ -499,7 +501,7 @@ export function EventEditor(props: EventEditorProps) {
               <input
                 className="input"
                 type="time"
-                aria-label="Beginn Uhrzeit"
+                aria-label={tr('Beginn Uhrzeit')}
                 value={form.startTime}
                 onChange={(changed) => changeStartTime(changed.target.value)}
               />
@@ -507,9 +509,8 @@ export function EventEditor(props: EventEditorProps) {
           </div>
           {errors.start && <p className="cal-error">{errors.start}</p>}
         </div>
-
         <div className="field">
-          <label htmlFor="cal-end-date">Ende</label>
+          <label htmlFor="cal-end-date">{tr('Ende')}</label>
           <div className="cal-when-row">
             <input
               id="cal-end-date"
@@ -523,7 +524,7 @@ export function EventEditor(props: EventEditorProps) {
               <input
                 className="input"
                 type="time"
-                aria-label="Ende Uhrzeit"
+                aria-label={tr('Ende Uhrzeit')}
                 value={form.endTime}
                 onChange={(changed) => patch({ endTime: changed.target.value })}
               />
@@ -532,28 +533,26 @@ export function EventEditor(props: EventEditorProps) {
           {errors.end && <p className="cal-error">{errors.end}</p>}
         </div>
       </div>
-
       <div className="field">
-        <label htmlFor="cal-description">Beschreibung</label>
+        <label htmlFor="cal-description">{tr('Beschreibung')}</label>
         <textarea
           id="cal-description"
           className="textarea"
           value={form.description}
           maxLength={LIMITS.eventDescriptionMax}
-          placeholder="Worum geht es? Was soll wer mitbringen?"
+          placeholder={tr('Worum geht es? Was soll wer mitbringen?')}
           onChange={(changed) => patch({ description: changed.target.value })}
         />
       </div>
-
       <div className="field">
-        <span className="cal-field-label">Farbe</span>
+        <span className="cal-field-label">{tr('Farbe')}</span>
         <div className="cal-color-row">
           <button
             type="button"
             className={`cal-color cal-color-none ${form.color == null ? 'is-active' : ''}`}
             aria-pressed={form.color == null}
-            aria-label="Standardfarbe"
-            data-tipp="Standardfarbe"
+            aria-label={tr('Standardfarbe')}
+            data-tipp={tr('Standardfarbe')}
             onClick={() => patch({ color: null })}
           >
             ✕
@@ -571,9 +570,8 @@ export function EventEditor(props: EventEditorProps) {
           ))}
         </div>
       </div>
-
       <div className="field">
-        <span className="cal-field-label">Erinnerung vor dem Termin</span>
+        <span className="cal-field-label">{tr('Erinnerung vor dem Termin')}</span>
         <div className="cal-chip-row">
           {REMINDER_OPTIONS.map((option) => {
             const active = form.reminders.includes(option.minutes);
@@ -592,13 +590,14 @@ export function EventEditor(props: EventEditorProps) {
         </div>
         <p className="cal-hint">
           {form.reminders.length === 0
-            ? 'Ohne Erinnerung.'
-            : 'Die App erinnert dich und die Eingeladenen (Mitteilung und Chat), ebenso dein Kalenderabo.'}
+            ? tr('Ohne Erinnerung.')
+            : tr(
+                'Die App erinnert dich und die Eingeladenen (Mitteilung und Chat), ebenso dein Kalenderabo.',
+              )}
         </p>
       </div>
-
       <div className="field">
-        <label htmlFor="cal-repeat">Wiederholung</label>
+        <label htmlFor="cal-repeat">{tr('Wiederholung')}</label>
         <select
           id="cal-repeat"
           className="select"
@@ -614,12 +613,11 @@ export function EventEditor(props: EventEditorProps) {
           ))}
         </select>
       </div>
-
       {form.repeat.freq !== 'none' && (
         <div className="cal-repeat-box">
           <div className="cal-when-row">
             <label className="cal-inline-label" htmlFor="cal-interval">
-              Alle
+              {tr('Alle')}
             </label>
             <input
               id="cal-interval"
@@ -633,11 +631,10 @@ export function EventEditor(props: EventEditorProps) {
             />
             <span className="cal-inline-label">{repeatOption?.unit}</span>
           </div>
-
           {form.repeat.freq === 'WEEKLY' && (
             <div className="field">
-              <span className="cal-field-label">An welchen Tagen</span>
-              <div className="cal-chip-row" role="group" aria-label="Wochentage">
+              <span className="cal-field-label">{tr('An welchen Tagen')}</span>
+              <div className="cal-chip-row" role="group" aria-label={tr('Wochentage')}>
                 {WEEKDAY_OPTIONS.map((option) => {
                   const active = (form.repeat.byDay ?? '').split(',').includes(option.code);
                   return (
@@ -657,18 +654,17 @@ export function EventEditor(props: EventEditorProps) {
               </div>
               <p className="cal-hint">
                 {form.repeat.byDay
-                  ? 'Der Termin wiederholt sich an den ausgewählten Tagen.'
-                  : 'Ohne Auswahl wiederholt sich der Termin am Starttag.'}
+                  ? tr('Der Termin wiederholt sich an den ausgewählten Tagen.')
+                  : tr('Ohne Auswahl wiederholt sich der Termin am Starttag.')}
               </p>
             </div>
           )}
-
-          <div className="cal-segment" role="group" aria-label="Serienende">
+          <div className="cal-segment" role="group" aria-label={tr('Serienende')}>
             {(
               [
-                { value: 'never', label: 'Ohne Ende' },
-                { value: 'count', label: 'Nach' },
-                { value: 'until', label: 'Bis' },
+                { value: 'never', label: tr('Ohne Ende') },
+                { value: 'count', label: tr('Nach') },
+                { value: 'until', label: tr('Bis') },
               ] as { value: RepeatEnd; label: string }[]
             ).map((option) => (
               <button
@@ -682,7 +678,6 @@ export function EventEditor(props: EventEditorProps) {
               </button>
             ))}
           </div>
-
           {form.repeat.end === 'count' && (
             <div className="cal-when-row">
               <input
@@ -691,37 +686,36 @@ export function EventEditor(props: EventEditorProps) {
                 inputMode="numeric"
                 min={1}
                 max={365}
-                aria-label="Anzahl der Termine"
+                aria-label={tr('Anzahl der Termine')}
                 value={form.repeat.count}
                 onChange={(changed) => patchRepeat({ count: Number(changed.target.value) || 1 })}
               />
-              <span className="cal-inline-label">Terminen</span>
+              <span className="cal-inline-label">{tr('Terminen')}</span>
             </div>
           )}
-
           {form.repeat.end === 'until' && (
             <input
               className="input"
               type="date"
-              aria-label="Serie endet am"
+              aria-label={tr('Serie endet am')}
               value={form.repeat.until}
               min={form.startDate}
               onChange={(changed) => patchRepeat({ until: changed.target.value })}
             />
           )}
-
-          {repeatPreview && <p className="cal-hint">Wiederholt sich {repeatPreview}.</p>}
+          {repeatPreview && (
+            <p className="cal-hint">{tr('Wiederholt sich {repeatPreview}.', { repeatPreview })}</p>
+          )}
           {errors.repeat && <p className="cal-error">{errors.repeat}</p>}
         </div>
       )}
-
       {/* Eingeladen. Der Teilnehmerkreis ist die Wahl hier – ein Chat verleiht
           keinen Zugang mehr, er ist nur ein Ort, an dem eine Karte steht. */}
       {/* Solange über den Zeitpunkt abgestimmt wird, lassen sich keine weiteren
           Personen einladen – sie könnten nicht abstimmen. Der Server lehnt es ab. */}
       {istErsteller && event?.status === 'planning' && (
         <p className="cal-hint">
-          Weitere Personen lassen sich einladen, sobald der Zeitpunkt feststeht.
+          {tr('Weitere Personen lassen sich einladen, sobald der Zeitpunkt feststeht.')}
         </p>
       )}
       {istErsteller && event?.status !== 'planning' && (
@@ -743,7 +737,6 @@ export function EventEditor(props: EventEditorProps) {
           zusatzZeilen={zusatzZeilen}
         />
       )}
-
       {/* Die Erinnerung hängt an der Einladung: Sie geht in die Einzelchats, in denen
           die Karte steht – ohne Einzelkarte gibt es nichts, woran erinnert würde. */}
       {istErsteller && event?.status !== 'planning' && (
@@ -755,14 +748,17 @@ export function EventEditor(props: EventEditorProps) {
           hinweise={erinnernHinweise}
         />
       )}
-
       <button
         type="button"
         className="btn btn-primary btn-block"
         disabled={saving || (erinnern !== null && erinnernFehler !== null)}
         onClick={() => void save()}
       >
-        {saving ? 'Wird gespeichert …' : event ? 'Änderungen speichern' : 'Termin erstellen'}
+        {saving
+          ? tr('Wird gespeichert …')
+          : event
+            ? tr('Änderungen speichern')
+            : tr('Termin erstellen')}
       </button>
     </Sheet>
   );

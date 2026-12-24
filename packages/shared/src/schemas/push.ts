@@ -23,6 +23,8 @@ export interface PushPayload {
   badge?: string;
   tag?: string;
   url: string;
+  /** Fehlt bei Deutsch. */
+  sprache?: 'en';
   conversationId?: string;
   messageId?: string;
   /** `message-leise`: „Ohne Ton senden“ – zeigen, aber ohne Ton und Vibration. */

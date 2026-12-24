@@ -8,6 +8,7 @@ import { useChat } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { applyMyVotes } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 export interface MemberInfo {
   name: string;
@@ -39,8 +40,8 @@ export function memberName(
   userId: string,
   myId: string,
 ): string {
-  if (userId === myId) return 'Du';
-  return members[userId]?.name ?? 'Unbekannt';
+  if (userId === myId) return tr('Du');
+  return members[userId]?.name ?? tr('Unbekannt');
 }
 
 export interface LivePoll {
@@ -139,7 +140,7 @@ export function useLivePoll(pollId: string | null, initial?: PollDto | null): Li
                   methode: 'POST',
                   pfad: `/polls/${current.id}/vote`,
                   body: { votes },
-                  bezeichnung: 'Deine Stimme',
+                  bezeichnung: tr('Deine Stimme'),
                 },
                 applyMyVotes(current, myId, votes),
               ),
@@ -148,10 +149,10 @@ export function useLivePoll(pollId: string | null, initial?: PollDto | null): Li
         setPoll(current);
         toast(
           error instanceof ApiError && error.isOffline
-            ? 'Keine Verbindung – deine Stimme wurde nicht gespeichert'
+            ? tr('Keine Verbindung – deine Stimme wurde nicht gespeichert')
             : error instanceof ApiError
               ? error.message
-              : 'Deine Stimme konnte nicht gespeichert werden',
+              : tr('Deine Stimme konnte nicht gespeichert werden'),
           'error',
         );
       } finally {

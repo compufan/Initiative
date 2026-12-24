@@ -17,6 +17,7 @@ import { maxUploadBytesFuer } from '../../../lib/uploadGrenzen.js';
 import { kindForFile, mimeForFile } from '../../media/helpers.js';
 import { exportLesen, type WaNachricht, type WaVerlauf } from './parser.js';
 import { grundname, zipAuspacken, zipVerzeichnis, type ZipEintrag } from './zip.js';
+import { tr } from '../../../lib/sprache.js';
 
 /** So lang darf eine Nachricht sein (`MESSAGE_BODY_MAX` im Server). */
 export const TEXT_MAX = 8000;
@@ -55,7 +56,7 @@ export async function quelleLesen(datei: File): Promise<ImportQuelle> {
       texte.find((e) => grundname(e.name) === '_chat.txt') ??
       texte.find((e) => /^WhatsApp/i.test(grundname(e.name))) ??
       texte[0];
-    if (!chat) throw new Error('Im ZIP liegt kein Chatverlauf (_chat.txt).');
+    if (!chat) throw new Error(tr('Im ZIP liegt kein Chatverlauf (_chat.txt).'));
     text = await (await zipAuspacken(datei, chat)).text();
     for (const eintrag of eintraege) {
       if (eintrag !== chat) medien.set(grundname(eintrag.name), eintrag);
@@ -66,7 +67,7 @@ export async function quelleLesen(datei: File): Promise<ImportQuelle> {
   }
   const verlauf = exportLesen(text);
   if (verlauf.nachrichten.length === 0) {
-    throw new Error('In dieser Datei wurde kein WhatsApp-Verlauf erkannt.');
+    throw new Error(tr('In dieser Datei wurde kein WhatsApp-Verlauf erkannt.'));
   }
   return { dateiname: datei.name, verlauf, medien, zip, pruefsumme: await sha256Hex(text) };
 }
@@ -196,13 +197,13 @@ export interface ImportErgebnis {
 /** Einen Anhang aus dem ZIP hochladen – mit Art, Vorschau und Größen wie sonst. */
 async function anhangHochladen(quelle: ImportQuelle, name: string): Promise<string> {
   const eintrag = quelle.medien.get(name) ?? findeOhneGross(quelle.medien, name);
-  if (!eintrag || !quelle.zip) throw new Error('fehlt im Export');
+  if (!eintrag || !quelle.zip) throw new Error(tr('fehlt im Export'));
   const roh = await zipAuspacken(quelle.zip, eintrag);
   const datei = new File([roh], name);
   let kind: AttachmentKind = kindForFile(datei);
   const mime = mimeForFile(datei);
   if (kind !== 'file' && !ALLOWED_MIME[kind]?.includes(mime)) kind = 'file';
-  if (datei.size > maxUploadBytesFuer(kind)) throw new Error('zu groß');
+  if (datei.size > maxUploadBytesFuer(kind)) throw new Error(tr('zu groß'));
   const typ = new File([roh], name, { type: mime });
 
   const bild = kind === 'image' ? await prepareImage(typ).catch(() => null) : null;
@@ -261,7 +262,7 @@ export async function importieren(optionen: {
         if (signal?.aborted) throw fehler;
         // Die Nachricht bleibt – mit einem Hinweis statt des Anhangs.
         ergebnis.ohneMedien.push(anhang);
-        const grund = fehler instanceof Error ? fehler.message : 'nicht übernommen';
+        const grund = fehler instanceof Error ? fehler.message : tr('nicht übernommen');
         const hinweis = `📎 ${anhang} (${grund})`;
         eintrag.text = (eintrag.text ? `${eintrag.text}\n${hinweis}` : hinweis).slice(0, TEXT_MAX);
         eintrag.art = 'medienFehlen';

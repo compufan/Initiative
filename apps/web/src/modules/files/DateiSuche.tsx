@@ -11,22 +11,23 @@ import {
   type DateiTreffer,
   type InhaltErkannt,
 } from './dateiSuche.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 const GeheimHinweis = lazy(() => import('./GeheimHinweis.js'));
 
 const ARTEN: { id: DateiArt; label: string }[] = [
-  { id: 'image', label: 'Bilder' },
-  { id: 'video', label: 'Videos' },
-  { id: 'audio', label: 'Ton' },
-  { id: 'file', label: 'Dokumente/PDF' },
-  { id: 'sticker', label: 'Sticker' },
+  { id: 'image', label: tr('Bilder') },
+  { id: 'video', label: tr('Videos') },
+  { id: 'audio', label: tr('Ton') },
+  { id: 'file', label: tr('Dokumente/PDF') },
+  { id: 'sticker', label: tr('Sticker') },
 ];
 
 const WARTEN_MS = 300;
 const SEITE = 40;
 
 function tagText(iso: string): string {
-  return new Date(iso).toLocaleDateString('de-DE', {
+  return new Date(iso).toLocaleDateString(gebiet(), {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -154,7 +155,7 @@ export function DateiSuche({
       if (neu) setGeheim(seite.geheim ?? null);
     } catch (e) {
       if (nummer !== lauf.current) return;
-      setFehler(e instanceof Error ? e.message : 'Die Suche hat nicht geklappt.');
+      setFehler(e instanceof Error ? e.message : tr('Die Suche hat nicht geklappt.'));
     } finally {
       if (nummer === lauf.current) setLaedt(false);
     }
@@ -186,9 +187,12 @@ export function DateiSuche({
     );
 
   return (
-    <section className="stack" aria-label="Dateien in allen Sammlungen" data-testid="datei-suche">
-      <h2 className="fil-abschnitt">Dateien in allen Sammlungen</h2>
-
+    <section
+      className="stack"
+      aria-label={tr('Dateien in allen Sammlungen')}
+      data-testid="datei-suche"
+    >
+      <h2 className="fil-abschnitt">{tr('Dateien in allen Sammlungen')}</h2>
       <div className="lf">
         <div className="lf-zeile">
           <label className="fil-meta">
@@ -201,12 +205,12 @@ export function DateiSuche({
                 inhaltMerken(e.target.checked);
               }}
             />{' '}
-            Nach Inhalt suchen
+            {tr('Nach Inhalt suchen')}
           </label>
           {nachInhalt && erkannt && (
             <span className="fil-meta" data-testid="datei-suche-erkannt">
               {[
-                ...erkannt.arten.map((a) => `Art: ${a}`),
+                ...erkannt.arten.map((a) => tr('Art: {a}', { a })),
                 ...(erkannt.personen ?? []).map((p) => `👤 ${p}`),
                 ...erkannt.orte.map((o) => `📍 ${o}`),
               ].join(' · ')}
@@ -215,17 +219,17 @@ export function DateiSuche({
         </div>
         {nachInhalt && (
           <p className="fil-hint" data-testid="datei-suche-inhalt-hinweis">
-            Sucht auch im Text von PDFs, Dokumenten und Fotos, nach dem, was auf Fotos und in Videos
-            zu sehen ist („grüner Hut“) und was in Videos, Sprachnachrichten und Audiodateien gesagt
-            wird, nach Bedeutung, nach dem Aufnahmeort und nach Personen, die markiert oder erkannt
-            sind („Anna und Mark in Riga“). In verschlüsselten Dateien sucht dieses Gerät selbst –
-            in denen, die schon ein Gerät erfasst hat (Einstellungen, „Verschlüsselte Dateien
-            erfassen“); Orte und Gesichter gibt es dort nicht.
             {erkannt && !erkannt.dienst
-              ? ' Auf diesem Server werden Inhalte noch nicht erfasst – gesucht wird in Namen und schon erfassten Texten.'
+              ? tr(
+                  'Sucht auch im Text von PDFs, Dokumenten und Fotos, nach dem, was auf Fotos und in Videos zu sehen ist („grüner Hut“) und was in Videos, Sprachnachrichten und Audiodateien gesagt wird, nach Bedeutung, nach dem Aufnahmeort und nach Personen, die markiert oder erkannt sind („Anna und Mark in Riga“). In verschlüsselten Dateien sucht dieses Gerät selbst – in denen, die schon ein Gerät erfasst hat (Einstellungen, „Verschlüsselte Dateien erfassen“); Orte und Gesichter gibt es dort nicht. Auf diesem Server werden Inhalte noch nicht erfasst – gesucht wird in Namen und schon erfassten Texten.',
+                )
               : erkannt && erkannt.volltext && !erkannt.bedeutung
-                ? ' Die Suche nach Bedeutung ist gerade nicht erreichbar – gesucht wird im Wortlaut.'
-                : ''}
+                ? tr(
+                    'Sucht auch im Text von PDFs, Dokumenten und Fotos, nach dem, was auf Fotos und in Videos zu sehen ist („grüner Hut“) und was in Videos, Sprachnachrichten und Audiodateien gesagt wird, nach Bedeutung, nach dem Aufnahmeort und nach Personen, die markiert oder erkannt sind („Anna und Mark in Riga“). In verschlüsselten Dateien sucht dieses Gerät selbst – in denen, die schon ein Gerät erfasst hat (Einstellungen, „Verschlüsselte Dateien erfassen“); Orte und Gesichter gibt es dort nicht. Die Suche nach Bedeutung ist gerade nicht erreichbar – gesucht wird im Wortlaut.',
+                  )
+                : tr(
+                    'Sucht auch im Text von PDFs, Dokumenten und Fotos, nach dem, was auf Fotos und in Videos zu sehen ist („grüner Hut“) und was in Videos, Sprachnachrichten und Audiodateien gesagt wird, nach Bedeutung, nach dem Aufnahmeort und nach Personen, die markiert oder erkannt sind („Anna und Mark in Riga“). In verschlüsselten Dateien sucht dieses Gerät selbst – in denen, die schon ein Gerät erfasst hat (Einstellungen, „Verschlüsselte Dateien erfassen“); Orte und Gesichter gibt es dort nicht.',
+                  )}
           </p>
         )}
         {nachInhalt && geheim && geheim.dateien > 0 && (
@@ -237,8 +241,8 @@ export function DateiSuche({
           </Suspense>
         )}
         <div className="lf-zeile">
-          <span className="lf-label">Dateiart</span>
-          <div className="lf-chips" role="group" aria-label="Dateiart">
+          <span className="lf-label">{tr('Dateiart')}</span>
+          <div className="lf-chips" role="group" aria-label={tr('Dateiart')}>
             {ARTEN.map((art) => {
               const an = arten.includes(art.id);
               return (
@@ -256,11 +260,10 @@ export function DateiSuche({
             })}
           </div>
         </div>
-
         {personen.length > 1 || person ? (
           <div className="lf-zeile">
-            <span className="lf-label">Von Person</span>
-            <div className="lf-chips" role="group" aria-label="Von Person">
+            <span className="lf-label">{tr('Von Person')}</span>
+            <div className="lf-chips" role="group" aria-label={tr('Von Person')}>
               {personen.map((p) => {
                 const an = person === p.id;
                 return (
@@ -271,31 +274,30 @@ export function DateiSuche({
                     aria-pressed={an}
                     onClick={() => setPerson(an ? null : p.id)}
                   >
-                    {name(p.id)} · {p.anzahl}
+                    {name(p.id)}· {p.anzahl}
                   </button>
                 );
               })}
             </div>
           </div>
         ) : null}
-
         <div className="lf-zeile">
-          <span className="lf-label">Zeitraum</span>
+          <span className="lf-label">{tr('Zeitraum')}</span>
           <div className="lf-chips">
             {datum && (
               <button
                 type="button"
                 className="lf-chip is-an"
                 data-testid="datei-suche-datum"
-                data-tipp="Als Datum erkannt – tippen, um es als Wort zu suchen"
+                data-tipp={tr('Als Datum erkannt – tippen, um es als Wort zu suchen')}
                 onClick={() => setKeinDatum(datum.text)}
               >
-                📅 {datum.beschreibung} ✕
+                📅 {datum.beschreibung}✕
               </button>
             )}
             {keinDatum && !datum && (
               <button type="button" className="lf-chip" onClick={() => setKeinDatum(null)}>
-                „{keinDatum}“ als Datum nehmen
+                {tr('„{keinDatum}“ als Datum nehmen', { keinDatum })}
               </button>
             )}
             <button
@@ -306,14 +308,14 @@ export function DateiSuche({
             >
               {vonFeld || bisFeld
                 ? `${vonFeld ? tagText(vonFeld) : '…'} – ${bisFeld ? tagText(bisFeld) : '…'}`
-                : 'Von … bis …'}
+                : tr('Von … bis …')}
             </button>
           </div>
         </div>
         {zeitraumOffen && (
           <div className="lf-zeile">
             <label className="fil-meta">
-              von{' '}
+              {tr('von')}{' '}
               <input
                 type="date"
                 className="input"
@@ -323,7 +325,7 @@ export function DateiSuche({
               />
             </label>
             <label className="fil-meta">
-              bis{' '}
+              {tr('bis')}{' '}
               <input
                 type="date"
                 className="input"
@@ -335,7 +337,6 @@ export function DateiSuche({
           </div>
         )}
       </div>
-
       {fehler && (
         <p className="fil-hint" role="alert">
           {fehler}
@@ -343,12 +344,11 @@ export function DateiSuche({
       )}
       {!laedt && !fehler && aktiv && treffer.length === 0 && (
         <p className="fil-hint" role="status">
-          Keine Datei passt.
+          {tr('Keine Datei passt.')}
         </p>
       )}
-
       {treffer.length > 0 && (
-        <ul className="fil-grid" aria-label="Gefundene Dateien">
+        <ul className="fil-grid" aria-label={tr('Gefundene Dateien')}>
           {treffer.map((t, i) => (
             <li key={t.wurzelId} className="fil-tile" data-testid="datei-suche-treffer">
               <button
@@ -360,17 +360,22 @@ export function DateiSuche({
                 {bild(t.attachment)}
                 <span className="fil-tile-name truncate">
                   {t.verschluesselt ? '🔐 ' : ''}
-                  {t.titel || t.attachment.fileName || 'Datei'}
+                  {t.titel || t.attachment.fileName || tr('Datei')}
                 </span>
                 <span
                   className="fil-meta"
-                  data-tipp={t.datumArt === 'aufgenommen' ? 'Aufgenommen am' : 'Hochgeladen am'}
+                  data-tipp={
+                    t.datumArt === 'aufgenommen' ? tr('Aufgenommen am') : tr('Hochgeladen am')
+                  }
                 >
-                  {t.datumArt === 'aufgenommen' ? '📷' : '⬆️'} {tagText(t.datum)}
+                  {t.datumArt === 'aufgenommen' ? '📷' : '⬆️'}
+                  {tagText(t.datum)}
                 </span>
                 {t.stelleMs != null && (
                   <span className="fil-meta" data-testid="datei-suche-stelle">
-                    ▶ passt ab {formatDuration(t.stelleMs)}
+                    {tr('▶ passt ab {formatDuration}', {
+                      formatDuration: formatDuration(t.stelleMs),
+                    })}
                   </span>
                 )}
                 {t.zitat && (
@@ -388,23 +393,31 @@ export function DateiSuche({
           ))}
         </ul>
       )}
-      {laedt && treffer.length === 0 && <Spinner label="Dateien werden gesucht …" />}
+      {laedt && treffer.length === 0 && <Spinner label={tr('Dateien werden gesucht …')} />}
       <WeiterMarke
         mehr={weiter != null}
         laedt={laedt}
         onWeiter={() => void laden(false)}
         testId="datei-suche-weiter"
       />
-
       <p className="fil-hint">
-        Gesucht wird in Namen, Titeln, Notizen, Nachrichtentexten, Sammlungs- und Personennamen; das
-        Datum ist das der Aufnahme (📷), sonst das des Hochladens (⬆️).
+        {tr(
+          'Gesucht wird in Namen, Titeln, Notizen, Nachrichtentexten, Sammlungs- und Personennamen; das Datum ist das der Aufnahme (📷), sonst das des Hochladens (⬆️).',
+        )}
         {verschluesselt > 0 &&
           (blindAktiv
-            ? ' Verschlüsselte Dateien findet die Suche über ganze Wörter, Wortanfänge und Wortteile ihres Namens – getrennt von den übrigen Angaben.'
-            : ` In ${verschluesselt === 1 ? 'einer verschlüsselten Sammlung' : `${verschluesselt} verschlüsselten Sammlungen`} findet die Suche Dateinamen erst, wenn dieses Gerät ihre Schlüssel hat.`)}
+            ? tr(
+                ' Verschlüsselte Dateien findet die Suche über ganze Wörter, Wortanfänge und Wortteile ihres Namens – getrennt von den übrigen Angaben.',
+              )
+            : verschluesselt === 1
+              ? tr(
+                  ' In einer verschlüsselten Sammlung findet die Suche Dateinamen erst, wenn dieses Gerät ihre Schlüssel hat.',
+                )
+              : tr(
+                  ' In {verschluesselt} verschlüsselten Sammlungen findet die Suche Dateinamen erst, wenn dieses Gerät ihre Schlüssel hat.',
+                  { verschluesselt },
+                ))}
       </p>
-
       {offen >= 0 && offen < treffer.length && (
         <FileViewer
           items={treffer.map((t) => t.attachment)}

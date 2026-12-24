@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MessageRendererProps } from '../types.js';
 import { claimPlayback, releasePlayback } from '../media/helpers.js';
 import { stickerSrc } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Sticker bubble – 128 px, no bubble background. A sticker whose pack was
@@ -54,20 +55,24 @@ export function StickerBubble({ message }: MessageRendererProps) {
       return (
         <div className="stk-bubble stk-bubble-pending">
           <span className="spinner" aria-hidden="true" />
-          <span>Sticker wird gesendet …</span>
+          <span>{tr('Sticker wird gesendet …')}</span>
         </div>
       );
     }
-    return <div className="stk-bubble-missing">Dieser Sticker ist nicht mehr verfügbar</div>;
+    return (
+      <div className="stk-bubble-missing">{tr('Dieser Sticker ist nicht mehr verfügbar')}</div>
+    );
   }
 
   if (broken) {
-    return <div className="stk-bubble-missing">Dieser Sticker ist nicht mehr verfügbar</div>;
+    return (
+      <div className="stk-bubble-missing">{tr('Dieser Sticker ist nicht mehr verfügbar')}</div>
+    );
   }
 
   const beschreibung = sticker.emoji
-    ? `Sticker ${sticker.emoji}`
-    : `Sticker aus ${sticker.packName}`;
+    ? tr('Sticker {emoji}', { emoji: sticker.emoji })
+    : tr('Sticker aus {packName}', { packName: sticker.packName });
 
   const bild = (
     <img
@@ -128,9 +133,17 @@ export function StickerBubble({ message }: MessageRendererProps) {
           gedruecktSeit.current = Date.now();
         }}
         onClick={antippen}
-        aria-label={`${beschreibung} mit Ton, ${sekunden} Sekunden – ${
-          spielt ? 'anhalten' : 'abspielen'
-        }`}
+        aria-label={
+          spielt
+            ? tr('{beschreibung} mit Ton, {sekunden} Sekunden – anhalten', {
+                beschreibung,
+                sekunden,
+              })
+            : tr('{beschreibung} mit Ton, {sekunden} Sekunden – abspielen', {
+                beschreibung,
+                sekunden,
+              })
+        }
       >
         {bild}
         <span className="stk-bubble-ton" aria-hidden="true">

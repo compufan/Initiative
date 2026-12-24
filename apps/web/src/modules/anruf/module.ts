@@ -2,6 +2,7 @@ import { defineWebModule } from '../types.js';
 import { AnrufOberflaeche } from './AnrufOberflaeche.js';
 import { verdrahten } from './anruf.js';
 import './styles.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * 1:1-Anrufe (Audio/Video) per WebRTC. Die Knöpfe sitzen im Kopf des
@@ -9,8 +10,8 @@ import './styles.css';
  */
 export default defineWebModule({
   key: 'anruf',
-  title: 'Anrufe',
-  description: 'Sprach- und Videoanrufe im Direktchat.',
+  title: tr('Anrufe'),
+  description: tr('Sprach- und Videoanrufe im Direktchat.'),
   overlay: AnrufOberflaeche,
   init: () => verdrahten(),
 });

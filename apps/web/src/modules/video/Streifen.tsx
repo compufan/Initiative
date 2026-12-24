@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 
 import type { Stueck } from './ausschnitt.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Ein Filmstreifen mit Griffen.
@@ -122,7 +123,6 @@ export function Streifen({
       {bilder.map((bild) => (
         <img key={bild.zeitMs} src={bild.bild} alt="" aria-hidden="true" />
       ))}
-
       {/* Alles, was in keinem Stück liegt, wird abgedunkelt – nicht
           ausgeblendet: Man muss sehen, was man gerade NICHT nimmt, um den
           Griff dorthin zu ziehen. */}
@@ -136,7 +136,6 @@ export function Streifen({
           }}
         />
       ))}
-
       {stuecke.length > 1 &&
         stuecke.map((eintrag, nummer) => (
           <button
@@ -148,7 +147,7 @@ export function Streifen({
               width: `${Math.max(0, anteil(eintrag.bisMs) - anteil(eintrag.vonMs)) * 100}%`,
             }}
             disabled={gesperrt}
-            aria-label={`Stück ${nummer + 1} auswählen`}
+            aria-label={tr('Stück {nummer} auswählen', { nummer: nummer + 1 })}
             aria-pressed={nummer === aktiv}
             onPointerDown={(ereignis) => {
               ereignis.stopPropagation();
@@ -158,11 +157,9 @@ export function Streifen({
             <span aria-hidden="true">{nummer + 1}</span>
           </button>
         ))}
-
       {spielkopfMs !== undefined && (
         <div className="vg-spielkopf" style={{ left: `${anteil(spielkopfMs) * 100}%` }} />
       )}
-
       {(['von', 'bis'] as const).map((welcher) => (
         <button
           key={welcher}
@@ -170,7 +167,7 @@ export function Streifen({
           className="vg-griff"
           style={{ left: `${(welcher === 'von' ? anteilVon : anteilBis) * 100}%` }}
           disabled={gesperrt}
-          aria-label={welcher === 'von' ? 'Anfang' : 'Ende'}
+          aria-label={welcher === 'von' ? tr('Anfang') : tr('Ende')}
           onPointerDown={(ereignis) => {
             ereignis.stopPropagation();
             zieht.current = welcher;

@@ -41,6 +41,7 @@
 import { docUnberuehrt, type BildDoc } from './doc.js';
 import { docAusRoh, docNachRoh } from './rezept.js';
 import { entwurfLesen, entwurfLoeschen, entwurfSchreiben } from '../../lib/db.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Wieviele Bytes die Ersatzstreuung anfasst.
@@ -163,12 +164,15 @@ export { entwurfLoeschen };
 /** „vor 3 Minuten", „vor 2 Stunden", „gestern" – für die Frage im Editor. */
 export function entwurfAlter(stand: number, jetzt = Date.now()): string {
   const sekunden = Math.max(0, Math.round((jetzt - stand) / 1000));
-  if (sekunden < 90) return 'von gerade eben';
+  if (sekunden < 90) return tr('von gerade eben');
   const minuten = Math.round(sekunden / 60);
-  if (minuten < 60) return `von vor ${minuten} Minuten`;
+  if (minuten < 60) return tr('von vor {minuten} Minuten', { minuten });
   const stunden = Math.round(minuten / 60);
-  if (stunden < 24) return `von vor ${stunden} ${stunden === 1 ? 'Stunde' : 'Stunden'}`;
+  if (stunden < 24)
+    return stunden === 1
+      ? tr('von vor {stunden} Stunde', { stunden })
+      : tr('von vor {stunden} Stunden', { stunden });
   const tage = Math.round(stunden / 24);
-  if (tage === 1) return 'von gestern';
-  return `von vor ${tage} Tagen`;
+  if (tage === 1) return tr('von gestern');
+  return tr('von vor {tage} Tagen', { tage });
 }

@@ -3,6 +3,7 @@
  * (Das Blatt `VoiceSheet` hat seine eigene, ältere Fassung mit Pegel.)
  */
 import { AUDIO_MIME_CANDIDATES, baseMime, pickRecorderMime } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 export interface TonErgebnis {
   blob: Blob;
@@ -59,7 +60,7 @@ export class TonAufnahme {
       const mikrofonAus = () => this.strom.getTracks().forEach((spur) => spur.stop());
       this.rekorder.onerror = () => {
         mikrofonAus();
-        fehler(new Error('Die Aufnahme ist fehlgeschlagen'));
+        fehler(new Error(tr('Die Aufnahme ist fehlgeschlagen')));
       };
       try {
         if (this.rekorder.state !== 'inactive') this.rekorder.stop();

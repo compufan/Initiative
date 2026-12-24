@@ -3,6 +3,8 @@ import { ApiError } from '../../lib/api.js';
 import { aktiveInstanz, ERSTE_INSTANZ, wechseln, type Mitgliedschaft } from '../../lib/instanz.js';
 import { toast } from '../../state/ui.js';
 import { instanzApi, useInstanz } from './stand.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * Einstellungen → Instanzen: wechseln (wer in mehr als einer Mitglied ist)
@@ -42,11 +44,11 @@ export function InstanzenCard() {
     setFehler(null);
     try {
       const instanz = await instanzApi.beitreten(code.trim());
-      toast(`Willkommen in „${instanz.name}“`, 'success');
+      toast(tr('Willkommen in „{name}“', { name: instanz.name }), 'success');
       setCode('');
       wechseln(instanz.slug);
     } catch (error) {
-      setFehler(error instanceof ApiError ? error.message : 'Beitreten hat nicht geklappt.');
+      setFehler(error instanceof ApiError ? error.message : tr('Beitreten hat nicht geklappt.'));
     } finally {
       setBusy(false);
     }
@@ -57,19 +59,19 @@ export function InstanzenCard() {
   return (
     <section className="card stack" aria-labelledby="prf-instanzen-title" id="instanzen">
       <h2 className="prf-block-title" id="prf-instanzen-title">
-        Instanzen
+        {tr('Instanzen')}
       </h2>
       <p className="prf-hint">
-        Du bist gerade in <strong>{stand.name}</strong>. Jede Instanz ist getrennt: eigene Chats,
-        Sammlungen, Mitglieder und ein eigenes Profil. Anmeldung, Passwort und Passkeys gelten für
-        alle.
+        {trx(
+          'Du bist gerade in {name}. Jede Instanz ist getrennt: eigene Chats, Sammlungen, Mitglieder und ein eigenes Profil. Anmeldung, Passwort und Passkeys gelten für alle.',
+          { name: <strong>{stand.name}</strong> },
+        )}
       </p>
-
       {meine && meine.length > 1 && (
         <ul
           className="stack"
           style={{ margin: 0, padding: 0, listStyle: 'none', gap: 8 }}
-          aria-label="Meine Instanzen"
+          aria-label={tr('Meine Instanzen')}
         >
           {meine.map((instanz) => {
             const aktuell = instanz.slug === hier;
@@ -98,8 +100,13 @@ export function InstanzenCard() {
                 <span className="stack" style={{ gap: 0, flex: 1 }}>
                   <strong>{instanz.name}</strong>
                   <span className="prf-hint">
-                    {instanz.rolle === 'admin' ? 'Admin' : 'Mitglied'}
-                    {aktuell ? ' · hier bist du gerade' : ''}
+                    {instanz.rolle === 'admin'
+                      ? aktuell
+                        ? tr('Admin · hier bist du gerade')
+                        : tr('Admin')
+                      : aktuell
+                        ? tr('Mitglied · hier bist du gerade')
+                        : tr('Mitglied')}
                   </span>
                 </span>
                 {!aktuell && (
@@ -114,7 +121,7 @@ export function InstanzenCard() {
                       })
                     }
                   >
-                    Wechseln
+                    {tr('Wechseln')}
                   </button>
                 )}
               </li>
@@ -124,29 +131,30 @@ export function InstanzenCard() {
       )}
       {meine && meine.length > 1 && (
         <p className="prf-hint">
-          Eigenes App-Symbol je Instanz: in die Instanz wechseln, dann unter „App installieren“
-          (weiter unten) installieren. Das Symbol öffnet später genau diese Instanz.
+          {tr(
+            'Eigenes App-Symbol je Instanz: in die Instanz wechseln, dann unter „App installieren“ (weiter unten) installieren. Das Symbol öffnet später genau diese Instanz.',
+          )}
         </p>
       )}
-
       <form className="stack" onSubmit={(event) => void beitreten(event)}>
         <div className="field">
-          <label htmlFor="instanz-code">Mit Einladungscode beitreten</label>
+          <label htmlFor="instanz-code">{tr('Mit Einladungscode beitreten')}</label>
           <input
             id="instanz-code"
             className="input"
             autoCapitalize="characters"
             autoCorrect="off"
             spellCheck={false}
-            placeholder="XXXX-XXXX-XXXX"
+            placeholder={tr('XXXX-XXXX-XXXX')}
             aria-describedby={fehler ? 'instanz-code-fehler' : 'instanz-code-hinweis'}
             aria-invalid={fehler ? true : undefined}
             value={code}
             onChange={(event) => setCode(event.target.value)}
           />
           <p id="instanz-code-hinweis" className="prf-hint" style={{ margin: '4px 0 0' }}>
-            Ein Code aus einer anderen Instanz macht dich dort Mitglied – mit deinem bestehenden
-            Konto. Dein Profil von hier wird als Vorschlag übernommen.
+            {tr(
+              'Ein Code aus einer anderen Instanz macht dich dort Mitglied – mit deinem bestehenden Konto. Dein Profil von hier wird als Vorschlag übernommen.',
+            )}
           </p>
           {fehler && (
             <p id="instanz-code-fehler" className="prf-hint" role="alert" style={{ margin: 0 }}>
@@ -155,7 +163,7 @@ export function InstanzenCard() {
           )}
         </div>
         <button type="submit" className="btn btn-primary" disabled={busy || !code.trim()}>
-          {busy ? 'Wird geprüft …' : 'Beitreten'}
+          {busy ? tr('Wird geprüft …') : tr('Beitreten')}
         </button>
       </form>
     </section>

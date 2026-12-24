@@ -12,7 +12,10 @@ import { describe, expect, it } from 'vitest';
  * wird. Die Prüfung schaut deshalb direkt in den Öffnungstag.
  */
 function quelle(pfad: string): string {
-  return readFileSync(fileURLToPath(new URL(`../${pfad}`, import.meta.url)), 'utf8');
+  // `tr('…')` gelesen, als stünde der Text direkt da.
+  return readFileSync(fileURLToPath(new URL(`../${pfad}`, import.meta.url)), 'utf8')
+    .replace(/=\{tr\(\s*'([^']*)',?\s*\)\}/g, '="$1"')
+    .replace(/\{tr\(\s*'([^']*)',?\s*\)\}/g, '$1');
 }
 
 /** Der Öffnungstag des ersten Elements, das `merkmal` enthält. */

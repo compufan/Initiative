@@ -1,4 +1,5 @@
 import { Sheet } from '../../components/Sheet.js';
+import { tr } from '../../lib/sprache.js';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -18,7 +19,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
-  cancelLabel = 'Abbrechen',
+  cancelLabel = tr('Abbrechen'),
   danger,
   busy,
   onCancel,

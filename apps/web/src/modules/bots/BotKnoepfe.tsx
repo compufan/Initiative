@@ -9,6 +9,7 @@ import { toast } from '../../state/ui.js';
 import { errorMessage } from '../profile/helpers.js';
 import { botsApi } from './botsApi.js';
 import { imSpeicher } from '../../lib/instanz.js';
+import { tr } from '../../lib/sprache.js';
 
 const merkSchluessel = (id: string) => imSpeicher(`bot-knopf:${id}`);
 
@@ -45,7 +46,7 @@ export function BotKnoepfe({
         /* nur Bequemlichkeit */
       }
     } catch (error) {
-      const text = errorMessage(error, 'Knopf nicht angekommen');
+      const text = errorMessage(error, tr('Knopf nicht angekommen'));
       toast(text, 'error');
       if (/schon gewählt/.test(text) && gewaehlt === null) setGewaehlt(-1);
     } finally {
@@ -54,7 +55,7 @@ export function BotKnoepfe({
   }
 
   return (
-    <div className="bot-knopfreihe" role="group" aria-label="Antworten an den Bot">
+    <div className="bot-knopfreihe" role="group" aria-label={tr('Antworten an den Bot')}>
       {knoepfe.map((k, i) => (
         <button
           key={i}

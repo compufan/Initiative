@@ -14,6 +14,7 @@ import {
   isoNachLokal,
   lokalNachIso,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface Props {
   conversationId: string;
@@ -59,12 +60,12 @@ export function AufgabeSheet({ conversationId, aufgabe, termin, onClose, onSaved
   async function speichern() {
     const t = titel.trim();
     if (!t) {
-      toast('Die Aufgabe braucht einen Titel', 'error');
+      toast(tr('Die Aufgabe braucht einen Titel'), 'error');
       return;
     }
     const fristIso = lokalNachIso(frist);
     if (erinnern && !fristIso) {
-      toast('Eine Erinnerung braucht eine Frist', 'error');
+      toast(tr('Eine Erinnerung braucht eine Frist'), 'error');
       return;
     }
     const body = {
@@ -86,7 +87,7 @@ export function AufgabeSheet({ conversationId, aufgabe, termin, onClose, onSaved
       onClose();
     } catch (fehler) {
       toast(
-        fehler instanceof ApiError ? fehler.message : 'Die Aufgabe wurde nicht gespeichert',
+        fehler instanceof ApiError ? fehler.message : tr('Die Aufgabe wurde nicht gespeichert'),
         'error',
       );
     } finally {
@@ -98,21 +99,21 @@ export function AufgabeSheet({ conversationId, aufgabe, termin, onClose, onSaved
     <Sheet
       open
       onClose={onClose}
-      title={aufgabe ? 'Aufgabe bearbeiten' : termin ? 'Aufgabe zum Termin' : 'Aufgabe'}
+      title={aufgabe ? tr('Aufgabe bearbeiten') : termin ? tr('Aufgabe zum Termin') : tr('Aufgabe')}
     >
       <div className="field">
-        <label htmlFor="aufgabe-titel">Was ist zu tun?</label>
+        <label htmlFor="aufgabe-titel">{tr('Was ist zu tun?')}</label>
         <input
           id="aufgabe-titel"
           className="input"
           value={titel}
           maxLength={TITEL_MAX}
-          placeholder="z. B. Getränke besorgen"
+          placeholder={tr('z. B. Getränke besorgen')}
           onChange={(e) => setTitel(e.target.value)}
         />
       </div>
       <div className="field">
-        <label htmlFor="aufgabe-beschreibung">Beschreibung (optional)</label>
+        <label htmlFor="aufgabe-beschreibung">{tr('Beschreibung (optional)')}</label>
         <textarea
           id="aufgabe-beschreibung"
           className="textarea"
@@ -122,9 +123,8 @@ export function AufgabeSheet({ conversationId, aufgabe, termin, onClose, onSaved
           onChange={(e) => setBeschreibung(e.target.value)}
         />
       </div>
-
       <fieldset className="field aufgabe-wer">
-        <legend>Zuständig</legend>
+        <legend>{tr('Zuständig')}</legend>
         <label className="aufgabe-option">
           <input
             type="checkbox"
@@ -134,7 +134,7 @@ export function AufgabeSheet({ conversationId, aufgabe, termin, onClose, onSaved
               if (e.target.checked) setZustaendig([]);
             }}
           />
-          <span>Wer will – jeder kann sie übernehmen</span>
+          <span>{tr('Wer will – jeder kann sie übernehmen')}</span>
         </label>
         <div className="aufgabe-personen">
           {personen.map((id) => (
@@ -149,9 +149,8 @@ export function AufgabeSheet({ conversationId, aufgabe, termin, onClose, onSaved
           ))}
         </div>
       </fieldset>
-
       <div className="field">
-        <label htmlFor="aufgabe-frist">Frist (optional)</label>
+        <label htmlFor="aufgabe-frist">{tr('Frist (optional)')}</label>
         <input
           id="aufgabe-frist"
           type="datetime-local"
@@ -161,7 +160,7 @@ export function AufgabeSheet({ conversationId, aufgabe, termin, onClose, onSaved
         />
       </div>
       <div className="field">
-        <label htmlFor="aufgabe-erinnern">Erinnerung</label>
+        <label htmlFor="aufgabe-erinnern">{tr('Erinnerung')}</label>
         <select
           id="aufgabe-erinnern"
           className="input"
@@ -169,7 +168,7 @@ export function AufgabeSheet({ conversationId, aufgabe, termin, onClose, onSaved
           disabled={!frist}
           onChange={(e) => setErinnern(e.target.value ? Number(e.target.value) : null)}
         >
-          <option value="">Keine</option>
+          <option value="">{tr('Keine')}</option>
           {ERINNERN_WAHL.map((w) => (
             <option key={w.minuten} value={w.minuten}>
               {w.label}
@@ -178,7 +177,7 @@ export function AufgabeSheet({ conversationId, aufgabe, termin, onClose, onSaved
         </select>
       </div>
       <div className="field">
-        <label htmlFor="aufgabe-prio">Priorität</label>
+        <label htmlFor="aufgabe-prio">{tr('Priorität')}</label>
         <select
           id="aufgabe-prio"
           className="input"
@@ -187,7 +186,7 @@ export function AufgabeSheet({ conversationId, aufgabe, termin, onClose, onSaved
             setPrioritaet(e.target.value ? (Number(e.target.value) as 1 | 2 | 3) : null)
           }
         >
-          <option value="">Ohne</option>
+          <option value="">{tr('Ohne')}</option>
           {PRIORITAETEN.map((p) => (
             <option key={p.wert} value={p.wert}>
               {p.label}
@@ -197,22 +196,23 @@ export function AufgabeSheet({ conversationId, aufgabe, termin, onClose, onSaved
       </div>
       {terminBindung && terminTitel && (
         <div className="field">
-          <span className="muted">📅 Gehört zum Termin „{terminTitel}“</span>
+          <span className="muted">
+            {tr('📅 Gehört zum Termin „{terminTitel}“', { terminTitel })}
+          </span>
           {aufgabe && (
             <button
               type="button"
               className="btn btn-sm btn-ghost"
               onClick={() => setTerminBindung(null)}
             >
-              Vom Termin lösen
+              {tr('Vom Termin lösen')}
             </button>
           )}
         </div>
       )}
-
       <div className="row aufgabe-knoepfe">
         <button type="button" className="btn btn-ghost" onClick={onClose}>
-          Abbrechen
+          {tr('Abbrechen')}
         </button>
         <button
           type="button"
@@ -220,7 +220,7 @@ export function AufgabeSheet({ conversationId, aufgabe, termin, onClose, onSaved
           disabled={speichert}
           onClick={() => void speichern()}
         >
-          {aufgabe ? 'Speichern' : 'Aufgabe anlegen'}
+          {aufgabe ? tr('Speichern') : tr('Aufgabe anlegen')}
         </button>
       </div>
     </Sheet>

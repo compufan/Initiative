@@ -3,6 +3,7 @@ import { defineWebModule } from '../types.js';
 import { InventarComposerSheet } from './InventarComposerSheet.js';
 import { MeineAusleihenScreen } from './MeineAusleihenScreen.js';
 import './styles.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Ausleihe und Inventar: Wer hat den Beamer, die Bierbänke, den Schlüssel?
@@ -11,10 +12,16 @@ import './styles.css';
  */
 export default defineWebModule({
   key: 'ausleihe',
-  title: 'Ausleihe',
-  description: 'Inventar mit Ausleihe, Reservierung, Rückgabe und Erinnerung – je Chat.',
+  title: tr('Ausleihe'),
+  description: tr('Inventar mit Ausleihe, Reservierung, Rückgabe und Erinnerung – je Chat.'),
   routes: [{ path: '/ausleihe', element: createElement(MeineAusleihenScreen) }],
   composerActions: [
-    { key: 'ausleihe', label: 'Ausleihe', icon: '📦', order: 74, render: InventarComposerSheet },
+    {
+      key: 'ausleihe',
+      label: tr('Ausleihe'),
+      icon: '📦',
+      order: 74,
+      render: InventarComposerSheet,
+    },
   ],
 });

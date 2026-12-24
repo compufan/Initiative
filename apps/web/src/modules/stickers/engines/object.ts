@@ -28,6 +28,7 @@ import type { InferenceSession } from 'onnxruntime-web';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import ortMjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
 import { flaechenMittel, maskeSkalieren } from './prepare.js';
+import { tr } from '../../../lib/sprache.js';
 
 /** Kantenlänge, mit der U²-Net trainiert wurde. */
 const EINGABE = 320;
@@ -60,7 +61,7 @@ async function loadSession(melden?: Fortschritt, abbruch?: AbortSignal): Promise
     ladend = (async () => {
       // Vor dem Import melden, nicht danach: Die Laufzeit selbst sind rund
       // 14 MB. Wer bis hierher nichts hört, sieht einen Knopf, der nichts tut.
-      melden?.(0, 'Rechenwerk wird geladen …');
+      melden?.(0, tr('Rechenwerk wird geladen …'));
       const ort = await import('onnxruntime-web/wasm');
       // Die Laufzeit liegt beim eigenen Server, nicht bei einem fremden CDN.
 
@@ -142,7 +143,7 @@ export async function objectMask(
   abbruch?: AbortSignal,
 ): Promise<Uint8Array> {
   const runner = await loadSession(melden, abbruch);
-  melden?.(1, 'Wird freigestellt …');
+  melden?.(1, tr('Wird freigestellt …'));
   const ort = await import('onnxruntime-web/wasm');
 
   const eingabe = new ort.Tensor('float32', vorbereiten(image), [1, 3, EINGABE, EINGABE]);

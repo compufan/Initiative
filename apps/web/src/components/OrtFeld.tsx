@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { WARTEZEIT_MS, sucheLohnt, type OrtTreffer } from '../lib/ortSuche.js';
 import { OrtHinweis } from './OrtHinweis.js';
+import { tr } from '../lib/sprache.js';
 
 /**
  * Das Ort-Feld mit Vorschlägen beim Tippen.
@@ -143,7 +144,7 @@ export function OrtFeld({
       <ul
         id={listeId}
         role="listbox"
-        aria-label="Ortsvorschläge"
+        aria-label={tr('Ortsvorschläge')}
         className="ort-liste"
         hidden={!offen}
       >

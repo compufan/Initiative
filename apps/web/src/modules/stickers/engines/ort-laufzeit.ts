@@ -1,3 +1,5 @@
+import { tr } from '../../../lib/sprache.js';
+
 /**
  * Die eine Stelle, an der über die Grafikeinheit entschieden wird.
  *
@@ -195,16 +197,19 @@ async function geraetPruefen(): Promise<Laufzeit> {
     return {
       taugt: false,
       gemerkt: true,
-      grund: `Die Grafikeinheit hat hier zuletzt mitten im Rechnen abgebrochen (${alterAbbruch}).`,
+      grund: tr(
+        'Die Grafikeinheit hat hier zuletzt mitten im Rechnen abgebrochen ({alterAbbruch}).',
+        { alterAbbruch },
+      ),
     };
   }
 
   const gpu = (globalThis.navigator as (Navigator & { gpu?: GpuZugang }) | undefined)?.gpu;
-  if (!gpu) return { taugt: false, grund: 'Dieser Browser bietet kein WebGPU an.' };
+  if (!gpu) return { taugt: false, grund: tr('Dieser Browser bietet kein WebGPU an.') };
 
   try {
     const adapter = await gpu.requestAdapter();
-    if (!adapter) return { taugt: false, grund: 'Es war keine Grafikeinheit zu bekommen.' };
+    if (!adapter) return { taugt: false, grund: tr('Es war keine Grafikeinheit zu bekommen.') };
 
     if (!adapter.features.has(NOETIGE_FAEHIGKEIT)) {
       // Ehrlich sein, bevor 94 MB geladen sind. Ohne halbe Genauigkeit auf der
@@ -212,7 +217,10 @@ async function geraetPruefen(): Promise<Laufzeit> {
       // Prozessor dauert bei diesem Format eine Viertelstunde.
       return {
         taugt: false,
-        grund: `Die Grafikeinheit rechnet nicht in halber Genauigkeit (${NOETIGE_FAEHIGKEIT} fehlt).`,
+        grund: tr(
+          'Die Grafikeinheit rechnet nicht in halber Genauigkeit ({NOETIGE_FAEHIGKEIT} fehlt).',
+          { NOETIGE_FAEHIGKEIT },
+        ),
       };
     }
 
@@ -222,7 +230,8 @@ async function geraetPruefen(): Promise<Laufzeit> {
   } catch (fehler) {
     return {
       taugt: false,
-      grund: fehler instanceof Error ? fehler.message : 'Die Grafikeinheit meldete einen Fehler.',
+      grund:
+        fehler instanceof Error ? fehler.message : tr('Die Grafikeinheit meldete einen Fehler.'),
     };
   }
 }
@@ -258,9 +267,10 @@ export async function ortVorbereiten(
   const laufzeit = await laufzeitEntscheiden();
   if (!laufzeit.taugt) {
     throw new Error(
-      `„Hohe Qualität“ braucht eine Grafikeinheit. ${laufzeit.grund ?? ''} ` +
-        'Auf dem Prozessor rechnet dieses Netz an einem Bild eine Viertelstunde – ' +
-        'nimm „Niedrige Qualität“, das braucht ein paar Sekunden.',
+      tr(
+        '„Hohe Qualität“ braucht eine Grafikeinheit. {grund} Auf dem Prozessor rechnet dieses Netz an einem Bild eine Viertelstunde – nimm „Niedrige Qualität“, das braucht ein paar Sekunden.',
+        { grund: laufzeit.grund ?? '' },
+      ),
     );
   }
   // Die Laufzeit liegt beim eigenen Server, nicht bei einem fremden CDN.

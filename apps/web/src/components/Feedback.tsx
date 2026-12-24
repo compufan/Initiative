@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { toastFesthalten, toastLoslassen, useUi } from '../state/ui.js';
+import { tr } from '../lib/sprache.js';
 
 export function Spinner({ label }: { label?: string }) {
   return (
     <div className="row" style={{ gap: 10, color: 'var(--text-muted)' }}>
-      <span className="spinner" role="status" aria-label={label ?? 'Lädt'} />
+      <span className="spinner" role="status" aria-label={label ?? tr('Lädt')} />
       {label && <span>{label}</span>}
     </div>
   );
@@ -52,8 +53,8 @@ export function ToastHost() {
           key={toast.id}
           type="button"
           className={`toast ${toast.kind === 'error' ? 'toast-error' : toast.kind === 'success' ? 'toast-success' : ''}`}
-          data-tipp="Blendet die Meldung sofort aus – sonst verschwindet sie von selbst"
-          aria-label={`${toast.message} – wegtippen`}
+          data-tipp={tr('Blendet die Meldung sofort aus – sonst verschwindet sie von selbst')}
+          aria-label={tr('{message} – wegtippen', { message: toast.message })}
           // Solange jemand mit der Tastatur auf der Meldung steht, läuft sie
           // nicht ab: Ein fokussiertes Element, das verschwindet, wirft den
           // Fokus auf den Rumpf zurück.

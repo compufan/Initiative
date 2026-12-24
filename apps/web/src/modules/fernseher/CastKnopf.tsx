@@ -20,6 +20,8 @@ import {
 import { castAnzeige, castWeiter, type CastAnzeige } from './castAnzeige.js';
 import { CastDiagnose } from './CastDiagnose.js';
 import { FernsehSheet } from './FernsehSheet.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * Der Cast-Knopf – und zwar der ECHTE.
@@ -147,9 +149,10 @@ const SUCHFRIST_MS = 6000;
  */
 const WUNSCH_GILT_MS = 60_000;
 
-const KEIN_GERAET_SUCHT = 'Suche Fernseher im WLAN …';
-const NICHT_GELADEN =
-  'Chromecast liess sich nicht laden – meist hält ein Inhaltsblocker im Browser gstatic.com auf. Dann hilft der Weg mit dem Code.';
+const KEIN_GERAET_SUCHT = tr('Suche Fernseher im WLAN …');
+const NICHT_GELADEN = tr(
+  'Chromecast liess sich nicht laden – meist hält ein Inhaltsblocker im Browser gstatic.com auf. Dann hilft der Weg mit dem Code.',
+);
 /*
  * Das Skript IST gekommen, und es sagt selbst: nicht in diesem Browser.
  *
@@ -158,8 +161,9 @@ const NICHT_GELADEN =
  * Galaxy-Telefonen die Vorgabe –, das zwar aus Chromium gebaut ist, aber den
  * Cast-Empfänger von Chrome nicht mitbringt. Siehe `castLadeFehler`.
  */
-const KEIN_CAST_IM_BROWSER =
-  'Dieser Browser bringt kein Chromecast mit (etwa Samsung Internet). In Chrome geht es – oder mit dem Code am Fernseher.';
+const KEIN_CAST_IM_BROWSER = tr(
+  'Dieser Browser bringt kein Chromecast mit (etwa Samsung Internet). In Chrome geht es – oder mit dem Code am Fernseher.',
+);
 /*
  * Kurz bleiben, obwohl es viel zu sagen gäbe.
  *
@@ -169,8 +173,9 @@ const KEIN_CAST_IM_BROWSER =
  * auftaucht, ist vier Absätze lang und gehört in keine dieser drei Formen.
  * Sie steht in `CastDiagnose`, und dieser Satz führt dorthin.
  */
-const KEIN_GERAET_TEXT =
-  'Kein Chromecast im WLAN gefunden. Ein Fernseher mit YouTube ist nicht automatisch ein Chromecast – warum, steht hier.';
+const KEIN_GERAET_TEXT = tr(
+  'Kein Chromecast im WLAN gefunden. Ein Fernseher mit YouTube ist nicht automatisch ein Chromecast – warum, steht hier.',
+);
 
 export function CastKnopf({ stuecke, sekunden, was, modusWahl, stil = 'rund' }: CastKnopfProps) {
   const [zustand, setZustand] = useState<CastZustand>('aus');
@@ -384,7 +389,7 @@ export function CastKnopf({ stuecke, sekunden, was, modusWahl, stil = 'rund' }: 
           zeichen="ⓘ"
           text={
             grund === 'kein-sicherer-kontext'
-              ? 'Chromecast braucht https – über diese Adresse geht nur der Weg mit dem Code.'
+              ? tr('Chromecast braucht https – über diese Adresse geht nur der Weg mit dem Code.')
               : /*
                  * Samsung Internet beim Namen nennen: Wer auf einem Galaxy
                  * liest „auf dem iPhone und in Safari", fühlt sich nicht
@@ -392,7 +397,9 @@ export function CastKnopf({ stuecke, sekunden, was, modusWahl, stil = 'rund' }: 
                  */
                 typeof navigator !== 'undefined' && /SamsungBrowser/.test(navigator.userAgent)
                 ? KEIN_CAST_IM_BROWSER
-                : 'Dieser Browser kann kein Chromecast – auf dem iPhone und in Safari geht nur der Weg mit dem Code.'
+                : tr(
+                    'Dieser Browser kann kein Chromecast – auf dem iPhone und in Safari geht nur der Weg mit dem Code.',
+                  )
           }
           weiter={() => setCodeWeg(true)}
         />
@@ -415,27 +422,29 @@ export function CastKnopf({ stuecke, sekunden, was, modusWahl, stil = 'rund' }: 
           type="button"
           className={stil === 'rund' ? 'media-round-btn' : 'btn btn-sm btn-primary'}
           onClick={() => setFrage(true)}
-          aria-label="Auf den Fernseher – mit Chromecast"
-          title="Auf den Fernseher – mit Chromecast"
+          aria-label={tr('Auf den Fernseher – mit Chromecast')}
+          title={tr('Auf den Fernseher – mit Chromecast')}
         >
-          {stil === 'rund' ? '📺' : '📺 Chromecast'}
+          {stil === 'rund' ? '📺' : tr('📺 Chromecast')}
         </button>
         <Sheet
           open={frage}
           onClose={() => setFrage(false)}
-          title="Auf den Fernseher – mit Google"
+          title={tr('Auf den Fernseher – mit Google')}
           variant="modal"
         >
           <div className="cast-frage">
             <p>
-              Zum Streamen auf einen Chromecast braucht der Browser ein kleines Skript von Google (
-              <code>gstatic.com</code>). Es wird erst geladen, wenn du hier zustimmst – bis dahin
-              lädt diese App nichts von fremden Servern.
+              {trx(
+                'Zum Streamen auf einen Chromecast braucht der Browser ein kleines Skript von Google (<code>gstatic.com</code>). Es wird erst geladen, wenn du hier zustimmst – bis dahin lädt diese App nichts von fremden Servern.',
+                { code: (x) => <code>{x}</code> },
+              )}
             </p>
             <p className="cast-frage-klein">
-              Dabei erfährt Google deine IP-Adresse und welchen Browser du benutzt. Die Fotos und
-              Videos selbst gehen <strong>nicht</strong> über Google – die holt der Fernseher direkt
-              von diesem Server.
+              {trx(
+                'Dabei erfährt Google deine IP-Adresse und welchen Browser du benutzt. Die Fotos und Videos selbst gehen <b>nicht</b> über Google – die holt der Fernseher direkt von diesem Server.',
+                { b: (x) => <strong>{x}</strong> },
+              )}
             </p>
             {/*
               Der Satz, der hier gefehlt hat.
@@ -447,13 +456,16 @@ export function CastKnopf({ stuecke, sekunden, was, modusWahl, stil = 'rund' }: 
               wegerklären müsste – er ist der Weg. Nur wissen muss man es.
             */}
             <p className="cast-frage-klein">
-              Danach erscheint hier das Cast-Symbol von Google – ein Bildschirm mit einem
-              Funkzeichen in der Ecke. <strong>Einmal darauf tippen</strong>, und der Browser zeigt
-              die Fernseher im WLAN.
+              {trx(
+                'Danach erscheint hier das Cast-Symbol von Google – ein Bildschirm mit einem Funkzeichen in der Ecke. <b>Einmal darauf tippen</b>, und der Browser zeigt die Fernseher im WLAN.',
+                { b: (x) => <strong>{x}</strong> },
+              )}
             </p>
             <p className="cast-frage-klein">
-              Ohne Google geht es auch: Am Fernseher <strong>{tvAdresse()}</strong> öffnen und den
-              Code eintippen. Das braucht kein Chromecast und kein fremdes Skript.
+              {trx(
+                'Ohne Google geht es auch: Am Fernseher {tvAdresse} öffnen und den Code eintippen. Das braucht kein Chromecast und kein fremdes Skript.',
+                { tvAdresse: <strong>{tvAdresse()}</strong> },
+              )}
             </p>
             <button
               type="button"
@@ -466,10 +478,10 @@ export function CastKnopf({ stuecke, sekunden, was, modusWahl, stil = 'rund' }: 
                 setFrage(false);
               }}
             >
-              Erlauben
+              {tr('Erlauben')}
             </button>
             <button type="button" className="btn btn-block" onClick={() => setFrage(false)}>
-              Nicht jetzt
+              {tr('Nicht jetzt')}
             </button>
           </div>
         </Sheet>
@@ -495,11 +507,13 @@ export function CastKnopf({ stuecke, sekunden, was, modusWahl, stil = 'rund' }: 
         className="cast-laedt"
         role="status"
         aria-busy="true"
-        aria-label="Chromecast wird geladen"
-        title="Chromecast wird geladen …"
+        aria-label={tr('Chromecast wird geladen')}
+        title={tr('Chromecast wird geladen …')}
       >
         <span className="spinner" aria-hidden="true" />
-        {stil === 'leiste' && <span className="cast-hinweis">Chromecast wird geladen …</span>}
+        {stil === 'leiste' && (
+          <span className="cast-hinweis">{tr('Chromecast wird geladen …')}</span>
+        )}
       </span>
     );
   }
@@ -582,7 +596,7 @@ export function CastKnopf({ stuecke, sekunden, was, modusWahl, stil = 'rund' }: 
         und ein Aus- und Wiedereinhängen bei jedem Zustandswechsel ist eine
         Wette auf ein Verhalten, das nirgends zugesichert ist.
       */}
-      <google-cast-launcher aria-label="Auf den Fernseher (Chromecast)" />
+      <google-cast-launcher aria-label={tr('Auf den Fernseher (Chromecast)')} />
       {/*
         Kein Gerät gefunden – und was dann dasteht, hängt vom Platz ab.
 
@@ -645,9 +659,9 @@ export function CastKnopf({ stuecke, sekunden, was, modusWahl, stil = 'rund' }: 
           type="button"
           className="media-round-btn"
           onClick={() => void schicken('linear')}
-          aria-label={was ? `${was} auf den Fernseher` : 'Hier auf den Fernseher'}
-          data-tipp={was ? `${was} auf den Fernseher` : 'Hier auf den Fernseher'}
-          title={was ? `${was} auf den Fernseher` : 'Hier auf den Fernseher'}
+          aria-label={was ? tr('{was} auf den Fernseher', { was }) : tr('Hier auf den Fernseher')}
+          data-tipp={was ? tr('{was} auf den Fernseher', { was }) : tr('Hier auf den Fernseher')}
+          title={was ? tr('{was} auf den Fernseher', { was }) : tr('Hier auf den Fernseher')}
         >
           ▶
         </button>
@@ -658,17 +672,17 @@ export function CastKnopf({ stuecke, sekunden, was, modusWahl, stil = 'rund' }: 
             type="button"
             className="btn btn-sm"
             onClick={() => void schicken('linear')}
-            title="Die Fotos der Reihe nach zeigen"
+            title={tr('Die Fotos der Reihe nach zeigen')}
           >
-            ▶ Der Reihe nach
+            {tr('▶ Der Reihe nach')}
           </button>
           <button
             type="button"
             className="btn btn-sm"
             onClick={() => void schicken('zufall')}
-            title="Die Fotos in zufälliger Reihenfolge zeigen"
+            title={tr('Die Fotos in zufälliger Reihenfolge zeigen')}
           >
-            🔀 Gemischt
+            {tr('🔀 Gemischt')}
           </button>
         </>
       )}
@@ -702,7 +716,9 @@ function CodeWeg({
       attachmentIds={stuecke}
       sekundenVorgabe={sekunden}
       titel={
-        stuecke.length === 1 ? 'Auf den Fernseher' : `${stuecke.length} Stück auf den Fernseher`
+        stuecke.length === 1
+          ? tr('Auf den Fernseher')
+          : tr('{anzahl} Stück auf den Fernseher', { anzahl: stuecke.length })
       }
     />
   );
@@ -756,7 +772,7 @@ function Auskunft({
     return (
       <button type="button" className="cast-hinweis cast-hinweis-knopf" onClick={oeffnen}>
         {text}
-        {weiter && <span className="cast-hinweis-mehr"> Hier tippen.</span>}
+        {weiter && <span className="cast-hinweis-mehr">{tr('Hier tippen.')}</span>}
       </button>
     );
   }
@@ -764,7 +780,7 @@ function Auskunft({
     <button
       type="button"
       className="media-round-btn cast-leer-knopf"
-      aria-label={weiter ? `${text} Zum Weg mit dem Code.` : text}
+      aria-label={weiter ? tr('{text} Zum Weg mit dem Code.', { text }) : text}
       title={text}
       onClick={oeffnen}
     >

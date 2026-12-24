@@ -1,6 +1,7 @@
 import { AktualisierenKnopf } from './AktualisierenKnopf.js';
 import { useUi } from '../state/ui.js';
 import { hilfeOeffnen } from '../modules/hilfe/hilfeStore.js';
+import { tr } from '../lib/sprache.js';
 
 /** Shown when a new service worker is waiting; the user decides when to reload. */
 export function UpdateBanner() {
@@ -17,13 +18,13 @@ export function UpdateBanner() {
         fontWeight: 600,
       }}
     >
-      <span>Neue Version verfügbar</span>
+      <span>{tr('Neue Version verfügbar')}</span>
       <button
         type="button"
         className="btn btn-sm btn-ghost"
         onClick={() => hilfeOeffnen('neuigkeiten')}
       >
-        Was ist neu?
+        {tr('Was ist neu?')}
       </button>
       <AktualisierenKnopf className="btn btn-sm btn-primary" />
     </div>

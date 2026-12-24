@@ -16,6 +16,8 @@ import { klarSucheErlaubt, klarSucheSetzen } from '../../lib/e2e/sucheEinstellun
 import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
 import '../../lib/e2e/e2e.css';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * Einstellungen → Verschlüsselung (Ende-zu-Ende).
@@ -76,7 +78,7 @@ export function VerschluesselungCard() {
     try {
       await arbeit();
     } catch (error) {
-      toast(errorMessage(error, 'Hat nicht geklappt'), 'error');
+      toast(errorMessage(error, tr('Hat nicht geklappt')), 'error');
     } finally {
       setBusy(false);
     }
@@ -92,7 +94,7 @@ export function VerschluesselungCard() {
 
   const titel = (
     <h2 className="prf-block-title" id="prf-e2e-title">
-      Verschlüsselung
+      {tr('Verschlüsselung')}
     </h2>
   );
 
@@ -101,30 +103,30 @@ export function VerschluesselungCard() {
       <section className="card stack" id="verschluesselung" aria-labelledby="prf-e2e-title">
         {titel}
         <p>
-          Dein <strong>Wiederherstellungsschlüssel</strong>. Notiere ihn oder drucke ihn aus und
-          bewahre ihn sicher auf – er ist getrennt von den Ersatzcodes des zweiten Faktors. Ohne ihn
-          kann niemand, auch nicht der Betreiber, deine verschlüsselten Chats auf einem neuen Gerät
-          öffnen, wenn kein anderes Gerät mehr da ist.
+          {trx(
+            'Dein <b>Wiederherstellungsschlüssel</b>. Notiere ihn oder drucke ihn aus und bewahre ihn sicher auf – er ist getrennt von den Ersatzcodes des zweiten Faktors. Ohne ihn kann niemand, auch nicht der Betreiber, deine verschlüsselten Chats auf einem neuen Gerät öffnen, wenn kein anderes Gerät mehr da ist.',
+            { b: (x) => <strong>{x}</strong> },
+          )}
         </p>
         <pre
           className="e2e-schluessel"
           data-testid="e2e-wiederherstellung"
-          aria-label="Wiederherstellungsschlüssel"
+          aria-label={tr('Wiederherstellungsschlüssel')}
         >
           {schluessel}
         </pre>
         <div className="row">
           <button type="button" className="btn btn-ghost" onClick={() => window.print()}>
-            Drucken
+            {tr('Drucken')}
           </button>
           <button
             type="button"
             className="btn btn-ghost"
             onClick={() =>
-              void navigator.clipboard?.writeText(schluessel).then(() => toast('Kopiert'))
+              void navigator.clipboard?.writeText(schluessel).then(() => toast(tr('Kopiert')))
             }
           >
-            Kopieren
+            {tr('Kopieren')}
           </button>
         </div>
         <label className="row">
@@ -133,7 +135,7 @@ export function VerschluesselungCard() {
             checked={notiert}
             onChange={(event) => setNotiert(event.target.checked)}
           />
-          Ich habe den Schlüssel sicher notiert.
+          {tr('Ich habe den Schlüssel sicher notiert.')}
         </label>
         <button
           type="button"
@@ -148,7 +150,7 @@ export function VerschluesselungCard() {
             })
           }
         >
-          Fertig
+          {tr('Fertig')}
         </button>
       </section>
     );
@@ -160,9 +162,9 @@ export function VerschluesselungCard() {
       <section className="card stack" id="verschluesselung" aria-labelledby="prf-e2e-title">
         {titel}
         <p className="muted">
-          Mit Ende-zu-Ende-Verschlüsselung können nur die Mitglieder eines Chats dessen Nachrichten,
-          Bilder und Dateien lesen – der Server speichert sie nur verschlüsselt. Einschalten lässt
-          sie sich dann je Chat.
+          {tr(
+            'Mit Ende-zu-Ende-Verschlüsselung können nur die Mitglieder eines Chats dessen Nachrichten, Bilder und Dateien lesen – der Server speichert sie nur verschlüsselt. Einschalten lässt sie sich dann je Chat.',
+          )}
         </p>
         <button
           type="button"
@@ -170,7 +172,7 @@ export function VerschluesselungCard() {
           disabled={busy}
           onClick={() => void arbeiten(async () => zeigen(await einrichten()))}
         >
-          Verschlüsselung einrichten
+          {tr('Verschlüsselung einrichten')}
         </button>
       </section>
     );
@@ -182,8 +184,9 @@ export function VerschluesselungCard() {
       <section className="card stack" id="verschluesselung" aria-labelledby="prf-e2e-title">
         {titel}
         <p>
-          Dein Konto nutzt Ende-zu-Ende-Verschlüsselung, auf diesem Gerät fehlen aber noch die
-          Schlüssel. Ohne sie bleiben verschlüsselte Nachrichten hier verborgen.
+          {tr(
+            'Dein Konto nutzt Ende-zu-Ende-Verschlüsselung, auf diesem Gerät fehlen aber noch die Schlüssel. Ohne sie bleiben verschlüsselte Nachrichten hier verborgen.',
+          )}
         </p>
         {schritt === 'eingeben' ? (
           <form
@@ -194,13 +197,13 @@ export function VerschluesselungCard() {
                 await wiederherstellen(eingabe);
                 setEingabe('');
                 setSchritt('ruhe');
-                toast('Schlüssel auf diesem Gerät eingerichtet');
+                toast(tr('Schlüssel auf diesem Gerät eingerichtet'));
                 laden();
               });
             }}
           >
             <div className="field">
-              <label htmlFor="e2e-eingabe">Wiederherstellungsschlüssel</label>
+              <label htmlFor="e2e-eingabe">{tr('Wiederherstellungsschlüssel')}</label>
               <input
                 id="e2e-eingabe"
                 className="input"
@@ -208,25 +211,26 @@ export function VerschluesselungCard() {
                 autoCapitalize="characters"
                 autoCorrect="off"
                 spellCheck={false}
-                placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+                placeholder={tr('XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX')}
                 value={eingabe}
                 onChange={(event) => setEingabe(event.target.value)}
               />
             </div>
             <div className="row">
               <button type="submit" className="btn btn-primary" disabled={busy}>
-                Wiederherstellen
+                {tr('Wiederherstellen')}
               </button>
               <button type="button" className="btn btn-ghost" onClick={() => setSchritt('ruhe')}>
-                Abbrechen
+                {tr('Abbrechen')}
               </button>
             </div>
           </form>
         ) : schritt === 'warten' && anfrage ? (
           <div className="stack">
             <p>
-              Öffne auf einem Gerät, auf dem du schon angemeldet bist, Einstellungen →
-              Verschlüsselung und gib dieses Gerät frei. Dort muss derselbe Code stehen:
+              {tr(
+                'Öffne auf einem Gerät, auf dem du schon angemeldet bist, Einstellungen → Verschlüsselung und gib dieses Gerät frei. Dort muss derselbe Code stehen:',
+              )}
             </p>
             <p className="e2e-code" data-testid="e2e-geraetecode">
               {anfrage.code}
@@ -240,18 +244,16 @@ export function VerschluesselungCard() {
                 setSchritt('ruhe');
               }}
             >
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
           </div>
         ) : schritt === 'neu' ? (
           <div className="stack">
             <p>
-              <strong>
-                Nur, wenn kein Gerät und kein Wiederherstellungsschlüssel mehr da ist.
-              </strong>{' '}
-              Du bekommst neue Schlüssel. Ältere verschlüsselte Nachrichten kannst du erst wieder
-              lesen, wenn ein anderes Mitglied des Chats online war; deine Kontakte sehen einen
-              Hinweis, dass sich dein Schlüssel geändert hat.
+              {trx(
+                '<b>Nur, wenn kein Gerät und kein Wiederherstellungsschlüssel mehr da ist.</b> Du bekommst neue Schlüssel. Ältere verschlüsselte Nachrichten kannst du erst wieder lesen, wenn ein anderes Mitglied des Chats online war; deine Kontakte sehen einen Hinweis, dass sich dein Schlüssel geändert hat.',
+                { b: (x) => <strong>{x}</strong> },
+              )}
             </p>
             <div className="row">
               <button
@@ -260,10 +262,10 @@ export function VerschluesselungCard() {
                 disabled={busy}
                 onClick={() => void arbeiten(async () => zeigen(await einrichten()))}
               >
-                Neue Schlüssel erzeugen
+                {tr('Neue Schlüssel erzeugen')}
               </button>
               <button type="button" className="btn btn-ghost" onClick={() => setSchritt('ruhe')}>
-                Abbrechen
+                {tr('Abbrechen')}
               </button>
             </div>
           </div>
@@ -275,7 +277,7 @@ export function VerschluesselungCard() {
                 className="btn btn-primary"
                 onClick={() => setSchritt('eingeben')}
               >
-                Mit Wiederherstellungsschlüssel
+                {tr('Mit Wiederherstellungsschlüssel')}
               </button>
             ) : null}
             <button
@@ -289,22 +291,22 @@ export function VerschluesselungCard() {
                   setSchritt('warten');
                   neu.fertig
                     .then(() => {
-                      toast('Dieses Gerät ist freigegeben');
+                      toast(tr('Dieses Gerät ist freigegeben'));
                       setAnfrage(null);
                       setSchritt('ruhe');
                       laden();
                     })
                     .catch((fehler: unknown) => {
                       if (fehler instanceof Error && fehler.message === 'abgebrochen') return;
-                      toast(errorMessage(fehler, 'Freigabe fehlgeschlagen'), 'error');
+                      toast(errorMessage(fehler, tr('Freigabe fehlgeschlagen')), 'error');
                     });
                 })
               }
             >
-              Von einem anderen Gerät freigeben lassen
+              {tr('Von einem anderen Gerät freigeben lassen')}
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => setSchritt('neu')}>
-              Schlüssel verloren?
+              {tr('Schlüssel verloren?')}
             </button>
           </div>
         )}
@@ -316,27 +318,32 @@ export function VerschluesselungCard() {
     <section className="card stack" id="verschluesselung" aria-labelledby="prf-e2e-title">
       {titel}
       <p className="muted" data-testid="e2e-bereit">
-        Auf diesem Gerät eingerichtet. Einschalten lässt sich die Verschlüsselung je Chat
-        (Chat-Info) und je Sammlung.
+        {tr(
+          'Auf diesem Gerät eingerichtet. Einschalten lässt sich die Verschlüsselung je Chat (Chat-Info) und je Sammlung.',
+        )}
       </p>
       <p className="muted">
-        Dein Fingerabdruck:{' '}
-        <code>{stand.server!.fingerabdruck.slice(0, 32).match(/.{4}/g)!.join(' ')}</code>
+        {trx('Dein Fingerabdruck: {match}', {
+          match: <code>{stand.server!.fingerabdruck.slice(0, 32).match(/.{4}/g)!.join(' ')}</code>,
+        })}
       </p>
       {!stand.notiert ? (
         <p className="e2e-warnung" role="alert">
-          Du hast noch keinen Wiederherstellungsschlüssel notiert. Meldest du dich ab oder verlierst
-          du dieses Gerät, sind deine verschlüsselten Chats sonst unter Umständen nicht mehr lesbar.
+          {tr(
+            'Du hast noch keinen Wiederherstellungsschlüssel notiert. Meldest du dich ab oder verlierst du dieses Gerät, sind deine verschlüsselten Chats sonst unter Umständen nicht mehr lesbar.',
+          )}
         </p>
       ) : null}
       {offen.map((a) => (
         <div key={a.id} className="e2e-anfrage stack" data-testid="e2e-anfrage">
           <p>
-            <strong>{a.geraet ?? 'Neues Gerät'}</strong> möchte deine Schlüssel. Code:{' '}
+            {trx('{geraet} möchte deine Schlüssel. Code:', {
+              geraet: <strong>{a.geraet ?? tr('Neues Gerät')}</strong>,
+            })}{' '}
             <span className="e2e-code">{a.code}</span>
           </p>
           <p className="muted">
-            Gib es nur frei, wenn auf dem neuen Gerät genau dieser Code steht.
+            {tr('Gib es nur frei, wenn auf dem neuen Gerät genau dieser Code steht.')}
           </p>
           <div className="row">
             <button
@@ -347,11 +354,11 @@ export function VerschluesselungCard() {
                 void arbeiten(async () => {
                   await geraetFreigeben(a);
                   setOffen((liste) => liste.filter((x) => x.id !== a.id));
-                  toast('Gerät freigegeben');
+                  toast(tr('Gerät freigegeben'));
                 })
               }
             >
-              Freigeben
+              {tr('Freigeben')}
             </button>
             <button
               type="button"
@@ -363,7 +370,7 @@ export function VerschluesselungCard() {
                 })
               }
             >
-              Ablehnen
+              {tr('Ablehnen')}
             </button>
           </div>
         </div>
@@ -375,7 +382,7 @@ export function VerschluesselungCard() {
         disabled={busy}
         onClick={() => void arbeiten(async () => zeigen(await neueSicherung()))}
       >
-        Neuen Wiederherstellungsschlüssel erzeugen
+        {tr('Neuen Wiederherstellungsschlüssel erzeugen')}
       </button>
     </section>
   );
@@ -399,12 +406,16 @@ function KlarSucheSchalter() {
             setAn(event.target.checked);
           }}
         />
-        Suche in unverschlüsselten Inhalten auf dem Server
+        {tr('Suche in unverschlüsselten Inhalten auf dem Server')}
       </label>
       <p className="muted">
         {an
-          ? 'Dein Suchbegriff geht für unverschlüsselte Chats an den Server – getrennt von der verschlüsselten Suche, die nur Zufallswerte schickt.'
-          : 'Dein Suchbegriff verlässt dieses Gerät nicht. Gefunden wird nur, was in verschlüsselten Chats und Sammlungen steht.'}
+          ? tr(
+              'Dein Suchbegriff geht für unverschlüsselte Chats an den Server – getrennt von der verschlüsselten Suche, die nur Zufallswerte schickt.',
+            )
+          : tr(
+              'Dein Suchbegriff verlässt dieses Gerät nicht. Gefunden wird nur, was in verschlüsselten Chats und Sammlungen steht.',
+            )}
       </p>
     </div>
   );

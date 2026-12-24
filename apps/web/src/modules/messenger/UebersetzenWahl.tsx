@@ -13,6 +13,7 @@ import {
   type UebersetzenWahl,
 } from '../../lib/uebersetzen.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * „Übersetzen“ im Nachrichtenblatt: von welcher Sprache in welche.
@@ -40,27 +41,30 @@ export function UebersetzenWahlBlatt({
   const name = (code: string) => sprachName(code, sprachen);
 
   let hinweis: string;
-  let knopf = 'Übersetzen';
+  let knopf = tr('Übersetzen');
   let moeglich = true;
   switch (plan.weg.art) {
     case 'geraet':
-      hinweis = 'Wird auf diesem Gerät übersetzt – der Text verlässt es nicht.';
+      hinweis = tr('Wird auf diesem Gerät übersetzt – der Text verlässt es nicht.');
       break;
     case 'paket-fehlt':
-      hinweis = `Dafür fehlt auf diesem Gerät das Sprachpaket ${plan.weg.sprachen
-        .map(name)
-        .join(
-          ' und ',
-        )} (ca. ${formatBytes(plan.weg.groesse)}). Es wird einmal geladen und bleibt dann hier.`;
-      knopf = 'Sprachpaket laden und übersetzen';
+      hinweis = tr(
+        'Dafür fehlt auf diesem Gerät das Sprachpaket {map} (ca. {formatBytes}). Es wird einmal geladen und bleibt dann hier.',
+        {
+          map: plan.weg.sprachen.map(name).join(tr(' und ')),
+          formatBytes: formatBytes(plan.weg.groesse),
+        },
+      );
+      knopf = tr('Sprachpaket laden und übersetzen');
       break;
     case 'server':
-      hinweis =
-        'Für diese Sprachen gibt es kein Sprachpaket für das Gerät. Der Text geht dafür an euren eigenen Server, nicht an einen fremden Dienst.';
-      knopf = 'Über den Server übersetzen';
+      hinweis = tr(
+        'Für diese Sprachen gibt es kein Sprachpaket für das Gerät. Der Text geht dafür an euren eigenen Server, nicht an einen fremden Dienst.',
+      );
+      knopf = tr('Über den Server übersetzen');
       break;
     case 'gleich':
-      hinweis = `Die Nachricht ist schon auf ${name(wahl.ziel)}.`;
+      hinweis = tr('Die Nachricht ist schon auf {name}.', { name: name(wahl.ziel) });
       moeglich = false;
       break;
     case 'keiner':
@@ -74,7 +78,10 @@ export function UebersetzenWahlBlatt({
     onFertig();
     nachrichtUebersetzen(message.id, body, wahl, plan.weg.art === 'paket-fehlt').catch(
       (fehler: unknown) => {
-        toast(fehler instanceof Error ? fehler.message : 'Übersetzen hat nicht geklappt', 'error');
+        toast(
+          fehler instanceof Error ? fehler.message : tr('Übersetzen hat nicht geklappt'),
+          'error',
+        );
       },
     );
   }
@@ -83,15 +90,17 @@ export function UebersetzenWahlBlatt({
     <div className="stack" data-testid="uebersetzen-wahl">
       <SprachAuswahl
         id="uebersetzen-von"
-        label="Von"
+        label={tr('Von')}
         wert={wahl.quelle ?? ''}
-        leerText={`Automatisch erkennen${plan.erkannt ? ` (${name(plan.erkannt)})` : ''}`}
+        leerText={tr('Automatisch erkennen{wert}', {
+          wert: plan.erkannt ? ` (${name(plan.erkannt)})` : '',
+        })}
         sprachen={quellSprachen(state)}
         onWahl={(code) => setWahl({ ...wahl, quelle: code || null })}
       />
       <SprachAuswahl
         id="uebersetzen-nach"
-        label="Nach"
+        label={tr('Nach')}
         wert={wahl.ziel}
         sprachen={zielSprachen(state)}
         onWahl={(code) => setWahl({ ...wahl, ziel: code })}
@@ -104,7 +113,7 @@ export function UebersetzenWahlBlatt({
           {knopf}
         </button>
         <button type="button" className="btn btn-ghost" onClick={onZurueck}>
-          Zurück
+          {tr('Zurück')}
         </button>
       </div>
     </div>
@@ -155,8 +164,10 @@ function SprachAuswahl({
       <input
         type="search"
         className="input"
-        placeholder="Sprache suchen …"
-        aria-label={id === 'uebersetzen-von' ? 'Ausgangssprache suchen' : 'Zielsprache suchen'}
+        placeholder={tr('Sprache suchen …')}
+        aria-label={
+          id === 'uebersetzen-von' ? tr('Ausgangssprache suchen') : tr('Zielsprache suchen')
+        }
         value={suche}
         onChange={(event) => suchen(event.target.value)}
         data-testid={`${id}-suche`}
@@ -174,7 +185,7 @@ function SprachAuswahl({
           </option>
         ))}
       </select>
-      {s && treffer.length === 0 && <p className="prf-hint">Keine Sprache gefunden.</p>}
+      {s && treffer.length === 0 && <p className="prf-hint">{tr('Keine Sprache gefunden.')}</p>}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { AttachmentDto } from '@initiative/shared';
+import { tr } from './sprache.js';
 
 /**
  * Hochladen in Stücken – fortsetzbar, für Dateien bis in die Gigabytes.
@@ -222,11 +223,11 @@ export function restSekunden(gesamt: number, geladen: number, rate: number | nul
 /** „noch 3 min" – für die Blase. */
 export function restzeitText(sek: number | null): string {
   if (sek == null) return '';
-  if (sek < 60) return 'noch weniger als 1 min';
-  if (sek < 3600) return `noch ${Math.ceil(sek / 60)} min`;
+  if (sek < 60) return tr('noch weniger als 1 min');
+  if (sek < 3600) return tr('noch {sek} min', { sek: Math.ceil(sek / 60) });
   const std = Math.floor(sek / 3600);
   const min = Math.ceil((sek % 3600) / 60);
-  return min > 0 ? `noch ${std} h ${min} min` : `noch ${std} h`;
+  return min > 0 ? tr('noch {std} h {min} min', { std, min }) : tr('noch {std} h', { std });
 }
 
 /* ---------------- Ablauf ---------------- */

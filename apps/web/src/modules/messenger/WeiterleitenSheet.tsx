@@ -8,6 +8,7 @@ import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { conversationAvatar, conversationTitle } from './helpers.js';
 import { weiterleitenMitE2e } from '../../lib/e2e/weiterleiten.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Was sich weiterleiten lässt – dieselbe Liste wie im Server
@@ -46,7 +47,7 @@ interface WeiterleitenSheetProps {
 
 export function WeiterleitenSheet({ nachrichten, onClose, onFertig }: WeiterleitenSheetProps) {
   return (
-    <Sheet open={nachrichten.length > 0} onClose={onClose} title="Weiterleiten an …">
+    <Sheet open={nachrichten.length > 0} onClose={onClose} title={tr('Weiterleiten an …')}>
       {nachrichten.length > 0 && (
         <Auswahl nachrichten={nachrichten} onClose={onClose} onFertig={onFertig} />
       )}
@@ -101,8 +102,10 @@ function Auswahl({ nachrichten, onClose, onFertig }: WeiterleitenSheetProps) {
       }
       toast(
         moeglich.length === 1
-          ? `Weitergeleitet an ${gewaehlt.length === 1 ? '1 Chat' : `${gewaehlt.length} Chats`}`
-          : `${moeglich.length} Nachrichten weitergeleitet`,
+          ? gewaehlt.length === 1
+            ? tr('Weitergeleitet an 1 Chat')
+            : tr('Weitergeleitet an {anzahl} Chats', { anzahl: gewaehlt.length })
+          : tr('{anzahl} Nachrichten weitergeleitet', { anzahl: moeglich.length }),
         'success',
       );
       onFertig?.();
@@ -110,11 +113,14 @@ function Auswahl({ nachrichten, onClose, onFertig }: WeiterleitenSheetProps) {
     } catch (error) {
       const text =
         error instanceof ApiError && error.isOffline
-          ? 'Weiterleiten geht nur mit Verbindung.'
+          ? tr('Weiterleiten geht nur mit Verbindung.')
           : error instanceof Error && error.message
             ? error.message
-            : 'Weiterleiten fehlgeschlagen';
-      toast(geschafft > 0 ? `${geschafft} weitergeleitet, dann: ${text}` : text, 'error');
+            : tr('Weiterleiten fehlgeschlagen');
+      toast(
+        geschafft > 0 ? tr('{geschafft} weitergeleitet, dann: {text}', { geschafft, text }) : text,
+        'error',
+      );
     } finally {
       setLaeuft(false);
     }
@@ -125,19 +131,22 @@ function Auswahl({ nachrichten, onClose, onFertig }: WeiterleitenSheetProps) {
       {ausgelassen > 0 && (
         <p className="muted" role="note">
           {ausgelassen === nachrichten.length
-            ? 'Umfragen, Termine, Spiele und Hinweise lassen sich nicht weiterleiten.'
-            : `${ausgelassen} davon (Umfrage, Termin, Spiel oder Hinweis) wird nicht weitergeleitet.`}
+            ? tr('Umfragen, Termine, Spiele und Hinweise lassen sich nicht weiterleiten.')
+            : tr(
+                '{ausgelassen} davon (Umfrage, Termin, Spiel oder Hinweis) wird nicht weitergeleitet.',
+                { ausgelassen },
+              )}
         </p>
       )}
       <input
         type="search"
         className="input"
-        placeholder="Chat suchen"
-        aria-label="Chat suchen"
+        placeholder={tr('Chat suchen')}
+        aria-label={tr('Chat suchen')}
         value={suche}
         onChange={(event) => setSuche(event.target.value)}
       />
-      <div className="list weiterleiten-liste" role="group" aria-label="Chats">
+      <div className="list weiterleiten-liste" role="group" aria-label={tr('Chats')}>
         {liste.map((c) => {
           const avatar = conversationAvatar(c, myId);
           const an = gewaehlt.includes(c.id);
@@ -154,7 +163,7 @@ function Auswahl({ nachrichten, onClose, onFertig }: WeiterleitenSheetProps) {
             </label>
           );
         })}
-        {liste.length === 0 && <p className="muted">Kein Chat gefunden.</p>}
+        {liste.length === 0 && <p className="muted">{tr('Kein Chat gefunden.')}</p>}
       </div>
       <label className="row weiterleiten-herkunft">
         <input
@@ -163,11 +172,11 @@ function Auswahl({ nachrichten, onClose, onFertig }: WeiterleitenSheetProps) {
           onChange={(event) => setHerkunft(event.target.checked)}
         />
         <span>
-          Absender nennen
+          {tr('Absender nennen')}
           <small className="msg-action-hint">
             {herkunft
-              ? '„Weitergeleitet von …“ – mit dem Namen des ursprünglichen Absenders'
-              : 'Nur „Weitergeleitet“, ohne Namen'}
+              ? tr('„Weitergeleitet von …“ – mit dem Namen des ursprünglichen Absenders')
+              : tr('Nur „Weitergeleitet“, ohne Namen')}
           </small>
         </span>
       </label>
@@ -178,10 +187,10 @@ function Auswahl({ nachrichten, onClose, onFertig }: WeiterleitenSheetProps) {
         onClick={() => void senden()}
       >
         {laeuft
-          ? 'Wird weitergeleitet …'
+          ? tr('Wird weitergeleitet …')
           : gewaehlt.length === 0
-            ? 'Chats auswählen'
-            : `Weiterleiten an ${gewaehlt.length}`}
+            ? tr('Chats auswählen')
+            : tr('Weiterleiten an {anzahl}', { anzahl: gewaehlt.length })}
       </button>
     </div>
   );

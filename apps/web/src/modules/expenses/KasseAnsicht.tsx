@@ -24,6 +24,8 @@ import {
   type Zahlung,
 } from './kasse.js';
 import { AusnahmeSheet, BuchungSheet, RegelSheet, ZahlungSheet } from './KasseSheets.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 function fehler(error: unknown, rueckfall: string) {
   toast(error instanceof Error ? error.message : rueckfall);
@@ -74,7 +76,7 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
         setBuch(null);
       }
     } catch (error) {
-      if (nr === ladeNr.current) fehler(error, 'Kasse nicht ladbar');
+      if (nr === ladeNr.current) fehler(error, tr('Kasse nicht ladbar'));
     }
   }, [chatId]);
 
@@ -96,7 +98,7 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
   const name = useNamen(mitglieder, myId);
   const nameOhneDu = useNamen(mitglieder);
 
-  if (!daten) return <Spinner label="Kasse wird geladen …" />;
+  if (!daten) return <Spinner label={tr('Kasse wird geladen …')} />;
   const { rechte } = daten;
   const mein = daten.konten.find((k) => k.userId === myId) ?? null;
   const regel = (id: string) => daten.regeln.find((r) => r.id === id);
@@ -111,7 +113,7 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
       const blob = await kasseApi.export(chatId, was);
       await herunterladen(blob, `kasse-${was}-${daten?.heute ?? ''}.csv`);
     } catch (error) {
-      fehler(error, 'Export fehlgeschlagen');
+      fehler(error, tr('Export fehlgeschlagen'));
     }
   }
 
@@ -131,11 +133,15 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
       {daten.regeln.length === 0 ? (
         <EmptyState
           emoji="💶"
-          title="Noch kein Mitgliedsbeitrag"
+          title={tr('Noch kein Mitgliedsbeitrag')}
           description={
             rechte.verwalten
-              ? 'Leg fest, wie viel wer wann zahlt – monatlich, im Quartal, jährlich oder einmalig.'
-              : 'In dieser Gruppe ist noch kein Beitrag festgelegt. Das machen Kassenwart oder Admins.'
+              ? tr(
+                  'Leg fest, wie viel wer wann zahlt – monatlich, im Quartal, jährlich oder einmalig.',
+                )
+              : tr(
+                  'In dieser Gruppe ist noch kein Beitrag festgelegt. Das machen Kassenwart oder Admins.',
+                )
           }
           action={
             rechte.verwalten ? (
@@ -144,7 +150,7 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
                 className="btn btn-primary"
                 onClick={() => setBlatt({ art: 'regel', regel: null })}
               >
-                Beitrag festlegen
+                {tr('Beitrag festlegen')}
               </button>
             ) : undefined
           }
@@ -154,7 +160,7 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
           {mein && (
             <section className="card stack" aria-labelledby="kasse-mein">
               <h2 id="kasse-mein" className="exp-title">
-                Mein Beitrag
+                {tr('Mein Beitrag')}
               </h2>
               {mein.regeln.map((k) => {
                 const r = regel(k.regelId);
@@ -165,24 +171,31 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
                       <strong className="truncate">{r.name}</strong>
                       <span>
                         {k.art === 'befreit'
-                          ? 'befreit'
+                          ? tr('befreit')
                           : `${formatCents(k.betragCents, k.currency)} ${PERIODE_TEXT[r.periode]}`}
                       </span>
                     </div>
                     {k.art !== 'befreit' && (
                       <p className={k.offenCents > 0 ? 'exp-minus' : 'exp-plus'}>
                         {k.offenCents > 0
-                          ? `Offen: ${formatCents(k.offenCents, k.currency)} (seit ${datumText(k.offenSeit)})`
+                          ? tr('Offen: {formatCents} (seit {datumText})', {
+                              formatCents: formatCents(k.offenCents, k.currency),
+                              datumText: datumText(k.offenSeit),
+                            })
                           : k.bezahltBis
-                            ? `Bezahlt bis ${datumText(k.bezahltBis)}`
-                            : 'Nichts offen'}
+                            ? tr('Bezahlt bis {datumText}', { datumText: datumText(k.bezahltBis) })
+                            : tr('Nichts offen')}
                         {k.guthabenCents > 0 &&
-                          ` · Guthaben ${formatCents(k.guthabenCents, k.currency)}`}
+                          tr(' · Guthaben {formatCents}', {
+                            formatCents: formatCents(k.guthabenCents, k.currency),
+                          })}
                       </p>
                     )}
                     {k.naechsteFaelligkeit && k.art !== 'befreit' && (
                       <p className="exp-hint">
-                        Nächste Fälligkeit: {datumText(k.naechsteFaelligkeit)}
+                        {tr('Nächste Fälligkeit: {datumText}', {
+                          datumText: datumText(k.naechsteFaelligkeit),
+                        })}
                       </p>
                     )}
                   </div>
@@ -193,8 +206,10 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
                 .map((z) => (
                   <p key={z.id} className="exp-hint row row-between">
                     <span>
-                      Gemeldet: {formatCents(z.betragCents, regel(z.regelId)?.currency)} am{' '}
-                      {datumText(z.bezahltAm)} – wartet auf Bestätigung
+                      {tr('Gemeldet: {formatCents} am {datumText} – wartet auf Bestätigung', {
+                        formatCents: formatCents(z.betragCents, regel(z.regelId)?.currency),
+                        datumText: datumText(z.bezahltAm),
+                      })}
                     </span>
                     <button
                       type="button"
@@ -202,11 +217,11 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
                       onClick={() =>
                         void aktion(
                           () => kasseApi.zahlungEntfernen(chatId, z.id),
-                          'Zurückziehen fehlgeschlagen',
+                          tr('Zurückziehen fehlgeschlagen'),
                         )
                       }
                     >
-                      Zurückziehen
+                      {tr('Zurückziehen')}
                     </button>
                   </p>
                 ))}
@@ -216,16 +231,15 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
                   className="btn btn-sm"
                   onClick={() => setBlatt({ art: 'zahlung', fuer: myId })}
                 >
-                  {rechte.verwalten ? 'Eigene Zahlung eintragen' : 'Ich habe bezahlt'}
+                  {rechte.verwalten ? tr('Eigene Zahlung eintragen') : tr('Ich habe bezahlt')}
                 </button>
               </div>
             </section>
           )}
-
           {rechte.verwalten && daten.meldungen.some((z) => z.userId !== myId) && (
             <section className="card stack" aria-labelledby="kasse-meldungen">
               <h2 id="kasse-meldungen" className="exp-title">
-                Gemeldete Zahlungen
+                {tr('Gemeldete Zahlungen')}
               </h2>
               <ul className="list">
                 {daten.meldungen.map((z) => (
@@ -237,30 +251,32 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
                     onBestaetigen={() =>
                       void aktion(
                         () => kasseApi.bestaetigen(chatId, z.id),
-                        'Bestätigen fehlgeschlagen',
+                        tr('Bestätigen fehlgeschlagen'),
                       )
                     }
                     onAblehnen={() =>
-                      void aktion(() => kasseApi.ablehnen(chatId, z.id), 'Ablehnen fehlgeschlagen')
+                      void aktion(
+                        () => kasseApi.ablehnen(chatId, z.id),
+                        tr('Ablehnen fehlgeschlagen'),
+                      )
                     }
                   />
                 ))}
               </ul>
             </section>
           )}
-
           {rechte.siehtAlle && (
             <section className="card stack" aria-labelledby="kasse-uebersicht">
               <div className="row row-between">
                 <h2 id="kasse-uebersicht" className="exp-title">
-                  Wer hat bezahlt?
+                  {tr('Wer hat bezahlt?')}
                 </h2>
                 <button
                   type="button"
                   className="btn btn-sm"
                   onClick={() => void exportieren('konten')}
                 >
-                  CSV
+                  {tr('CSV')}
                 </button>
               </div>
               <label className="row">
@@ -269,7 +285,7 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
                   checked={nurOffen}
                   onChange={(event) => setNurOffen(event.target.checked)}
                 />
-                <span>Nur mit offenen Beträgen</span>
+                <span>{tr('Nur mit offenen Beträgen')}</span>
               </label>
               <ul className="list">
                 {gefiltert.map((k) => (
@@ -288,7 +304,7 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
               </ul>
               {daten.summen.length > 0 && (
                 <details>
-                  <summary>Summen je Zeitraum</summary>
+                  <summary>{tr('Summen je Zeitraum')}</summary>
                   <ul className="list kasse-summen">
                     {daten.summen.slice(0, 24).map((s) => (
                       <li key={`${s.regelId}:${s.beginn}`} className="row row-between">
@@ -297,9 +313,12 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
                           {s.bezeichnung}
                         </span>
                         <span>
-                          {formatCents(s.istCents, s.currency)} von{' '}
-                          {formatCents(s.sollCents, s.currency)} · {s.bezahlt}/{s.bezahlt + s.offen}{' '}
-                          bezahlt
+                          {tr('{formatCents} von {formatCents2} · {bezahlt}/{bezahlt2} bezahlt', {
+                            formatCents: formatCents(s.istCents, s.currency),
+                            formatCents2: formatCents(s.sollCents, s.currency),
+                            bezahlt: s.bezahlt,
+                            bezahlt2: s.bezahlt + s.offen,
+                          })}
                         </span>
                       </li>
                     ))}
@@ -308,11 +327,10 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
               )}
             </section>
           )}
-
           <section className="card stack" aria-labelledby="kasse-regeln">
             <div className="row row-between">
               <h2 id="kasse-regeln" className="exp-title">
-                Beiträge
+                {tr('Beiträge')}
               </h2>
               {rechte.verwalten && (
                 <button
@@ -320,7 +338,7 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
                   className="btn btn-sm"
                   onClick={() => setBlatt({ art: 'regel', regel: null })}
                 >
-                  ＋ Beitrag
+                  {tr('＋ Beitrag')}
                 </button>
               )}
             </div>
@@ -328,10 +346,46 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
               {daten.regeln.map((r) => (
                 <li key={r.id} className="row row-between">
                   <span>
-                    <strong>{r.name}</strong>: {formatCents(r.betragCents, r.currency)}{' '}
-                    {PERIODE_TEXT[r.periode]} ab {datumText(r.beginn)}
-                    {r.ende ? ` bis ${datumText(r.ende)}` : ''}
-                    {r.periode !== 'einmalig' ? `, fällig am ${r.faelligTag}.` : ''}
+                    {r.ende
+                      ? r.periode !== 'einmalig'
+                        ? trx(
+                            '{name}: {formatCents} {PERIODE_TEXT} ab {datumText} bis {datumText2}, fällig am {faelligTag}.',
+                            {
+                              name: <strong>{r.name}</strong>,
+                              formatCents: formatCents(r.betragCents, r.currency),
+                              PERIODE_TEXT: PERIODE_TEXT[r.periode],
+                              datumText: datumText(r.beginn),
+                              datumText2: datumText(r.ende),
+                              faelligTag: r.faelligTag,
+                            },
+                          )
+                        : trx(
+                            '{name}: {formatCents} {PERIODE_TEXT} ab {datumText} bis {datumText2}',
+                            {
+                              name: <strong>{r.name}</strong>,
+                              formatCents: formatCents(r.betragCents, r.currency),
+                              PERIODE_TEXT: PERIODE_TEXT[r.periode],
+                              datumText: datumText(r.beginn),
+                              datumText2: datumText(r.ende),
+                            },
+                          )
+                      : r.periode !== 'einmalig'
+                        ? trx(
+                            '{name}: {formatCents} {PERIODE_TEXT} ab {datumText}, fällig am {faelligTag}.',
+                            {
+                              name: <strong>{r.name}</strong>,
+                              formatCents: formatCents(r.betragCents, r.currency),
+                              PERIODE_TEXT: PERIODE_TEXT[r.periode],
+                              datumText: datumText(r.beginn),
+                              faelligTag: r.faelligTag,
+                            },
+                          )
+                        : trx('{name}: {formatCents} {PERIODE_TEXT} ab {datumText}', {
+                            name: <strong>{r.name}</strong>,
+                            formatCents: formatCents(r.betragCents, r.currency),
+                            PERIODE_TEXT: PERIODE_TEXT[r.periode],
+                            datumText: datumText(r.beginn),
+                          })}
                   </span>
                   {rechte.verwalten && (
                     <span className="row">
@@ -340,19 +394,19 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
                         className="btn btn-sm"
                         onClick={() => setBlatt({ art: 'regel', regel: r })}
                       >
-                        Ändern
+                        {tr('Ändern')}
                       </button>
                       <button
                         type="button"
                         className="btn btn-sm btn-danger"
                         onClick={() =>
                           setLoeschen({
-                            titel: `„${r.name}“ entfernen?`,
+                            titel: tr('„{name}“ entfernen?', { name: r.name }),
                             los: () => kasseApi.regelEntfernen(chatId, r.id),
                           })
                         }
                       >
-                        Entfernen
+                        {tr('Entfernen')}
                       </button>
                     </span>
                   )}
@@ -362,7 +416,6 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
           </section>
         </>
       )}
-
       {buch && (
         <Kassenbuch
           buch={buch}
@@ -373,13 +426,12 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
           onBeleg={setBetrachter}
           onLoeschen={(b) =>
             setLoeschen({
-              titel: `„${b.titel}“ aus dem Kassenbuch löschen?`,
+              titel: tr('„{titel}“ aus dem Kassenbuch löschen?', { titel: b.titel }),
               los: () => kasseApi.buchungEntfernen(chatId, b.id),
             })
           }
         />
       )}
-
       {rechte.verwalten && (
         <KasseEinstellungen
           chat={chat}
@@ -388,7 +440,6 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
           onGespeichert={() => void laden()}
         />
       )}
-
       {blatt?.art === 'regel' && (
         <RegelSheet chatId={chatId} regel={blatt.regel} heute={daten.heute} onClose={schliessen} />
       )}
@@ -418,14 +469,16 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
       <ConfirmDialog
         open={loeschen != null}
         title={loeschen?.titel ?? ''}
-        description="Das lässt sich nicht rückgängig machen. Ein Beitrag mit Zahlungen wird nur beendet; die Zahlungen bleiben im Kassenbuch."
-        confirmLabel="Entfernen"
+        description={tr(
+          'Das lässt sich nicht rückgängig machen. Ein Beitrag mit Zahlungen wird nur beendet; die Zahlungen bleiben im Kassenbuch.',
+        )}
+        confirmLabel={tr('Entfernen')}
         danger
         onCancel={() => setLoeschen(null)}
         onConfirm={() => {
           const los = loeschen?.los;
           setLoeschen(null);
-          if (los) void aktion(los, 'Entfernen fehlgeschlagen');
+          if (los) void aktion(los, tr('Entfernen fehlgeschlagen'));
         }}
       />
       {betrachter?.beleg && (
@@ -451,16 +504,20 @@ function MeldungZeile({
   return (
     <li className="stack kasse-meldung">
       <span>
-        <strong>{name}</strong> meldet {formatCents(zahlung.betragCents, regel?.currency)} (
-        {METHODE_TEXT[zahlung.methode]}, {datumText(zahlung.bezahltAm)})
-        {zahlung.notiz ? ` – „${zahlung.notiz}“` : ''}
+        {trx('{name} meldet {formatCents} ({METHODE_TEXT}, {datumText}){wert}', {
+          name: <strong>{name}</strong>,
+          formatCents: formatCents(zahlung.betragCents, regel?.currency),
+          METHODE_TEXT: METHODE_TEXT[zahlung.methode],
+          datumText: datumText(zahlung.bezahltAm),
+          wert: zahlung.notiz ? ` – ${tr('„{name}“', { name: zahlung.notiz })}` : '',
+        })}
       </span>
       <span className="row">
         <button type="button" className="btn btn-sm btn-primary" onClick={onBestaetigen}>
-          Eingang bestätigen
+          {tr('Eingang bestätigen')}
         </button>
         <button type="button" className="btn btn-sm" onClick={onAblehnen}>
-          Nicht erhalten
+          {tr('Nicht erhalten')}
         </button>
       </span>
     </li>
@@ -497,10 +554,12 @@ function KontoZeile({
         <span className="truncate">{name}</span>
         <span className={konto.offen.length > 0 ? 'exp-minus' : 'exp-plus'}>
           {konto.offen.length > 0
-            ? `${konto.ueberfaellig ? 'überfällig' : 'offen'}: ${betraege(konto.offen)}`
+            ? konto.ueberfaellig
+              ? tr('überfällig: {betraege}', { betraege: betraege(konto.offen) })
+              : tr('offen: {betraege}', { betraege: betraege(konto.offen) })
             : bezahltBis
-              ? `bis ${datumText(bezahltBis)}`
-              : 'nichts offen'}
+              ? tr('bis {datumText}', { datumText: datumText(bezahltBis) })
+              : tr('nichts offen')}
         </span>
       </button>
       {offen && (
@@ -514,9 +573,11 @@ function KontoZeile({
                   <strong>{r.name}</strong>
                   <span className="exp-hint">
                     {k.art === 'befreit'
-                      ? 'befreit'
+                      ? tr('befreit')
                       : k.art === 'ermaessigt'
-                        ? `ermäßigt: ${formatCents(k.betragCents, k.currency)}`
+                        ? tr('ermäßigt: {formatCents}', {
+                            formatCents: formatCents(k.betragCents, k.currency),
+                          })
                         : formatCents(k.betragCents, k.currency)}
                   </span>
                 </div>
@@ -525,26 +586,29 @@ function KontoZeile({
                     <li
                       key={z.beginn}
                       className={`kasse-zr kasse-zr-${z.status}${z.ueberfaellig ? ' kasse-zr-ueber' : ''}`}
-                      title={`${z.bezeichnung}: ${formatCents(z.istCents, k.currency)} von ${formatCents(z.sollCents, k.currency)}`}
+                      title={tr('{bezeichnung}: {formatCents} von {formatCents2}', {
+                        bezeichnung: z.bezeichnung,
+                        formatCents: formatCents(z.istCents, k.currency),
+                        formatCents2: formatCents(z.sollCents, k.currency),
+                      })}
                     >
                       {z.bezeichnung}
                       <span className="visually-hidden">
                         {' '}
-                        –{' '}
                         {z.status === 'bezahlt'
-                          ? 'bezahlt'
+                          ? tr('– bezahlt')
                           : z.status === 'teilweise'
-                            ? 'teilweise bezahlt'
+                            ? tr('– teilweise bezahlt')
                             : z.status === 'offen'
-                              ? 'offen'
-                              : 'noch nicht fällig'}
+                              ? tr('– offen')
+                              : tr('– noch nicht fällig')}
                       </span>
                     </li>
                   ))}
                 </ul>
                 {verwalten && (
                   <button type="button" className="btn btn-sm" onClick={() => onAusnahme(r)}>
-                    Ermäßigung / Befreiung
+                    {tr('Ermäßigung / Befreiung')}
                   </button>
                 )}
               </div>
@@ -552,7 +616,7 @@ function KontoZeile({
           })}
           {verwalten && (
             <button type="button" className="btn btn-sm btn-primary" onClick={onZahlung}>
-              Zahlung erfassen
+              {tr('Zahlung erfassen')}
             </button>
           )}
         </div>
@@ -584,30 +648,36 @@ function Kassenbuch({
     <section className="card stack" aria-labelledby="kasse-buch">
       <div className="row row-between">
         <h2 id="kasse-buch" className="exp-title">
-          Kassenbuch
+          {tr('Kassenbuch')}
         </h2>
         <span className="row">
           {buch.items.length > 0 && (
             <button type="button" className="btn btn-sm" onClick={onExport}>
-              CSV
+              {tr('CSV')}
             </button>
           )}
           {verwalten && (
             <button type="button" className="btn btn-sm" onClick={onNeu}>
-              ＋ Eintrag
+              {tr('＋ Eintrag')}
             </button>
           )}
         </span>
       </div>
       {buch.salden.length === 0 ? (
-        <p className="exp-hint">Noch keine Buchung. Bestätigte Beiträge landen von selbst hier.</p>
+        <p className="exp-hint">
+          {tr('Noch keine Buchung. Bestätigte Beiträge landen von selbst hier.')}
+        </p>
       ) : (
         buch.salden.map((s) => (
           <p key={s.currency} className="exp-summe">
-            Kassenstand: {formatCents(s.saldoCents, s.currency)}{' '}
+            {tr('Kassenstand: {formatCents}', {
+              formatCents: formatCents(s.saldoCents, s.currency),
+            })}{' '}
             <span className="exp-hint">
-              (Einnahmen {formatCents(s.einnahmenCents, s.currency)}, Ausgaben{' '}
-              {formatCents(s.ausgabenCents, s.currency)})
+              {tr('(Einnahmen {formatCents}, Ausgaben {formatCents2})', {
+                formatCents: formatCents(s.einnahmenCents, s.currency),
+                formatCents2: formatCents(s.ausgabenCents, s.currency),
+              })}
             </span>
           </p>
         ))
@@ -627,17 +697,23 @@ function Kassenbuch({
             </div>
             <div className="row row-between exp-hint">
               <span>
-                {datumText(b.datum)} · {KATEGORIE_TEXT[b.kategorie]}
-                {b.expenseId ? ' · aus Ausgaben' : ''}
-                {b.notiz ? ` · ${b.notiz}` : ''}
+                {b.expenseId
+                  ? tr('{datumText} · {KATEGORIE_TEXT} · aus Ausgaben{wert}', {
+                      datumText: datumText(b.datum),
+                      KATEGORIE_TEXT: KATEGORIE_TEXT[b.kategorie],
+                      wert: b.notiz ? ` · ${b.notiz}` : '',
+                    })
+                  : `${datumText(b.datum)} · ${KATEGORIE_TEXT[b.kategorie]}${b.notiz ? ` · ${b.notiz}` : ''}`}
               </span>
-              <span>Stand {formatCents(b.saldoCents, b.currency)}</span>
+              <span>
+                {tr('Stand {formatCents}', { formatCents: formatCents(b.saldoCents, b.currency) })}
+              </span>
             </div>
             {(b.beleg || (verwalten && !b.zahlungId)) && (
               <div className="row">
                 {b.beleg && (
                   <button type="button" className="btn btn-sm" onClick={() => onBeleg(b)}>
-                    📎 Beleg
+                    {tr('📎 Beleg')}
                   </button>
                 )}
                 {verwalten && !b.zahlungId && (
@@ -646,7 +722,7 @@ function Kassenbuch({
                     className="btn btn-sm btn-danger"
                     onClick={() => onLoeschen(b)}
                   >
-                    Löschen
+                    {tr('Löschen')}
                   </button>
                 )}
               </div>
@@ -656,7 +732,7 @@ function Kassenbuch({
       </ul>
       {buch.items.length > 15 && !alle && (
         <button type="button" className="btn btn-sm" onClick={() => setAlle(true)}>
-          Alle {buch.items.length} Buchungen zeigen
+          {tr('Alle {anzahl} Buchungen zeigen', { anzahl: buch.items.length })}
         </button>
       )}
     </section>
@@ -683,7 +759,7 @@ function KasseEinstellungen({
       await kasseApi.einstellungen(chat.id, neu);
       onGespeichert();
     } catch (error) {
-      fehler(error, 'Speichern fehlgeschlagen');
+      fehler(error, tr('Speichern fehlgeschlagen'));
       setE(daten.einstellungen);
     }
   }
@@ -693,13 +769,13 @@ function KasseEinstellungen({
       await kasseApi.kassenwart(chat.id, userId, an);
       onGespeichert();
     } catch (error) {
-      fehler(error, 'Speichern fehlgeschlagen');
+      fehler(error, tr('Speichern fehlgeschlagen'));
     }
   }
 
   return (
     <details className="card stack">
-      <summary className="exp-title">Einstellungen der Kasse</summary>
+      <summary className="exp-title">{tr('Einstellungen der Kasse')}</summary>
       <label className="row">
         <input
           type="checkbox"
@@ -708,7 +784,7 @@ function KasseEinstellungen({
             void speichern({ ...e, mitgliederSehenStatus: event.target.checked })
           }
         />
-        <span>Mitglieder sehen, wer bezahlt hat</span>
+        <span>{tr('Mitglieder sehen, wer bezahlt hat')}</span>
       </label>
       <label className="row">
         <input
@@ -718,7 +794,7 @@ function KasseEinstellungen({
             void speichern({ ...e, kassenbuchFuerMitglieder: event.target.checked })
           }
         />
-        <span>Mitglieder sehen das Kassenbuch (Beiträge ohne Namen)</span>
+        <span>{tr('Mitglieder sehen das Kassenbuch (Beiträge ohne Namen)')}</span>
       </label>
       <label className="row">
         <input
@@ -728,12 +804,12 @@ function KasseEinstellungen({
             void speichern({ ...e, erinnernTage: event.target.checked ? 7 : null })
           }
         />
-        <span>An offene Beiträge erinnern</span>
+        <span>{tr('An offene Beiträge erinnern')}</span>
       </label>
       {e.erinnernTage != null && (
         <>
           <div className="field">
-            <label htmlFor="kasse-e-tage">Tage nach Fälligkeit</label>
+            <label htmlFor="kasse-e-tage">{tr('Tage nach Fälligkeit')}</label>
             <input
               id="kasse-e-tage"
               className="input"
@@ -750,7 +826,7 @@ function KasseEinstellungen({
               onBlur={() => void speichern(e)}
             />
             <span className="exp-hint">
-              Je Zeitraum höchstens zweimal: am eingestellten Tag und zwei Wochen danach.
+              {tr('Je Zeitraum höchstens zweimal: am eingestellten Tag und zwei Wochen danach.')}
             </span>
           </div>
           <label className="row">
@@ -759,7 +835,7 @@ function KasseEinstellungen({
               checked={e.erinnernMail}
               onChange={(event) => void speichern({ ...e, erinnernMail: event.target.checked })}
             />
-            <span>Auch per E-Mail (nur bestätigte Adressen, abbestellbar)</span>
+            <span>{tr('Auch per E-Mail (nur bestätigte Adressen, abbestellbar)')}</span>
           </label>
         </>
       )}
@@ -769,11 +845,11 @@ function KasseEinstellungen({
           checked={e.wochenbericht}
           onChange={(event) => void speichern({ ...e, wochenbericht: event.target.checked })}
         />
-        <span>Wochenbericht an die Kassenwarte</span>
+        <span>{tr('Wochenbericht an die Kassenwarte')}</span>
       </label>
-      <h3 className="exp-title">Kassenwarte</h3>
+      <h3 className="exp-title">{tr('Kassenwarte')}</h3>
       <p className="exp-hint">
-        Kassenwarte verwalten die Kasse wie Admins. Ernennen können nur Admins des Chats.
+        {tr('Kassenwarte verwalten die Kasse wie Admins. Ernennen können nur Admins des Chats.')}
       </p>
       <ul className="list">
         {chat.members
@@ -790,10 +866,10 @@ function KasseEinstellungen({
                       checked={ist}
                       onChange={(event) => void kassenwart(m.userId, event.target.checked)}
                     />
-                    <span>Kassenwart</span>
+                    <span>{tr('Kassenwart')}</span>
                   </label>
                 ) : (
-                  ist && <span className="exp-hint">Kassenwart</span>
+                  ist && <span className="exp-hint">{tr('Kassenwart')}</span>
                 )}
               </li>
             );
@@ -812,11 +888,11 @@ export function AusgabenReiter({
   onWechsel: (reiter: 'ausgaben' | 'kasse') => void;
 }) {
   return (
-    <div className="kasse-reiter" role="tablist" aria-label="Bereich">
+    <div className="kasse-reiter" role="tablist" aria-label={tr('Bereich')}>
       {(
         [
-          ['ausgaben', 'Ausgaben'],
-          ['kasse', 'Kasse'],
+          ['ausgaben', tr('Ausgaben')],
+          ['kasse', tr('Kasse')],
         ] as const
       ).map(([wert, text]) => (
         <button
@@ -851,15 +927,15 @@ export function KasseBereich({ anfang }: { anfang?: string | null }) {
     return (
       <EmptyState
         emoji="💶"
-        title="Keine Gruppe"
-        description="Eine Kasse mit Mitgliedsbeiträgen gibt es in Gruppenchats."
+        title={tr('Keine Gruppe')}
+        description={tr('Eine Kasse mit Mitgliedsbeiträgen gibt es in Gruppenchats.')}
       />
     );
   }
   return (
     <>
       <div className="field">
-        <label htmlFor="kasse-gruppe">Gruppe</label>
+        <label htmlFor="kasse-gruppe">{tr('Gruppe')}</label>
         <select
           id="kasse-gruppe"
           className="select"
@@ -868,12 +944,12 @@ export function KasseBereich({ anfang }: { anfang?: string | null }) {
         >
           {gruppen.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.title ?? 'Gruppe'}
+              {c.title ?? tr('Gruppe')}
             </option>
           ))}
         </select>
       </div>
-      {chat ? <KasseAnsicht key={chat.id} chat={chat} /> : <Spinner label="Lädt …" />}
+      {chat ? <KasseAnsicht key={chat.id} chat={chat} /> : <Spinner label={tr('Lädt …')} />}
     </>
   );
 }

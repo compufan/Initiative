@@ -13,6 +13,8 @@ import {
   type GifTreffer,
 } from './giphy.js';
 import { bewegungReduziert } from './bewegung.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /** So lange nach dem letzten Tastendruck, bevor gesucht wird – schont das Kontingent. */
 const TIPP_PAUSE_MS = 400;
@@ -21,7 +23,7 @@ const TIPP_PAUSE_MS = 400;
 export function PoweredByGiphy() {
   return (
     <p className="gif-powered" lang="en">
-      Powered by <strong>GIPHY</strong>
+      {trx('Powered by <b>GIPHY</b>', { b: (x) => <strong>{x}</strong> })}
     </p>
   );
 }
@@ -70,8 +72,8 @@ export function GifSheet({ conversationId, onClose }: ComposerActionProps) {
       if (steuerung.signal.aborted) return;
       setFehler(
         error instanceof Error && error.message === 'zu-viele'
-          ? 'GIPHY hat gerade zu viele Anfragen von dieser App. Versuch es gleich noch einmal.'
-          : 'GIPHY ist gerade nicht erreichbar.',
+          ? tr('GIPHY hat gerade zu viele Anfragen von dieser App. Versuch es gleich noch einmal.')
+          : tr('GIPHY ist gerade nicht erreichbar.'),
       );
     } finally {
       if (lauf.current === steuerung) setLaedt(false);
@@ -106,7 +108,7 @@ export function GifSheet({ conversationId, onClose }: ComposerActionProps) {
         .sendMessage(conversationId, { type: 'gif', metadata: { gif: t.gif } });
       onClose();
     } catch {
-      toast('GIF konnte nicht gesendet werden', 'error');
+      toast(tr('GIF konnte nicht gesendet werden'), 'error');
     } finally {
       setSendet(null);
     }
@@ -115,18 +117,18 @@ export function GifSheet({ conversationId, onClose }: ComposerActionProps) {
   const spalten = spaltenVerteilen(treffer, 2);
 
   return (
-    <Sheet open onClose={onClose} title="GIF senden">
+    <Sheet open onClose={onClose} title={tr('GIF senden')}>
       <div className="gif-auswahl">
         <div className="gif-kopf">
           <label className="visually-hidden" htmlFor="gif-suche">
-            GIFs suchen
+            {tr('GIFs suchen')}
           </label>
           <input
             id="gif-suche"
             className="input"
             type="search"
             enterKeyHint="search"
-            placeholder="GIPHY durchsuchen"
+            placeholder={tr('GIPHY durchsuchen')}
             maxLength={50}
             autoComplete="off"
             value={eingabe}
@@ -138,7 +140,7 @@ export function GifSheet({ conversationId, onClose }: ComposerActionProps) {
           <PoweredByGiphy />
         </div>
         {einstellungen && !einstellungen.an && (
-          <p className="muted">Die GIF-Suche ist auf diesem Server nicht eingerichtet.</p>
+          <p className="muted">{tr('Die GIF-Suche ist auf diesem Server nicht eingerichtet.')}</p>
         )}
         {fehler && (
           <p className="muted" role="alert">
@@ -146,9 +148,13 @@ export function GifSheet({ conversationId, onClose }: ComposerActionProps) {
           </p>
         )}
         <p className="visually-hidden" aria-live="polite">
-          {laedt ? 'Lädt …' : `${treffer.length} GIFs`}
+          {laedt ? tr('Lädt …') : tr('{anzahl} GIFs', { anzahl: treffer.length })}
         </p>
-        <div className="gif-raster" role="group" aria-label={begriff ? `GIFs zu „${begriff}“` : 'Beliebte GIFs'}>
+        <div
+          className="gif-raster"
+          role="group"
+          aria-label={begriff ? tr('GIFs zu „{begriff}“', { begriff }) : tr('Beliebte GIFs')}
+        >
           {spalten.map((spalte, i) => (
             <div key={i} className="gif-spalte">
               {spalte.map((t) => (
@@ -157,7 +163,7 @@ export function GifSheet({ conversationId, onClose }: ComposerActionProps) {
                   type="button"
                   className="gif-kachel"
                   style={{ aspectRatio: `${t.gif.breite} / ${t.gif.hoehe}` }}
-                  aria-label={`GIF senden: ${t.gif.titel ?? 'ohne Titel'}`}
+                  aria-label={tr('GIF senden: {titel}', { titel: t.gif.titel ?? tr('ohne Titel') })}
                   disabled={sendet !== null}
                   onClick={() => void senden(t)}
                 >
@@ -170,7 +176,9 @@ export function GifSheet({ conversationId, onClose }: ComposerActionProps) {
                     width={t.gif.breite}
                     height={t.gif.hoehe}
                   />
-                  {sendet === t.gif.id && <span className="gif-kachel-laeuft spinner" aria-hidden="true" />}
+                  {sendet === t.gif.id && (
+                    <span className="gif-kachel-laeuft spinner" aria-hidden="true" />
+                  )}
                 </button>
               ))}
             </div>
@@ -180,11 +188,11 @@ export function GifSheet({ conversationId, onClose }: ComposerActionProps) {
           {laedt && <Spinner />}
           {!laedt && weiter !== null && weiter > 0 && (
             <button type="button" className="btn btn-sm" onClick={() => void laden(false)}>
-              Mehr laden
+              {tr('Mehr laden')}
             </button>
           )}
           {!laedt && !fehler && treffer.length === 0 && einstellungen?.an && (
-            <p className="muted">Keine GIFs gefunden.</p>
+            <p className="muted">{tr('Keine GIFs gefunden.')}</p>
           )}
         </div>
       </div>

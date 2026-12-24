@@ -12,6 +12,7 @@ import {
   WOCHENTAGE,
   zusammenfassungZeit,
 } from './mailEinstellungen.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Einstellungen → E-Mails: welche Mails ausser den Sicherheitshinweisen
@@ -59,7 +60,7 @@ export function EmailEinstellungenCard({ istAdmin, nutzer }: Props) {
     try {
       await patchMe({ settings: { mail: mailPatch(einstellungen, aenderung) } });
     } catch (error) {
-      toast(errorMessage(error, 'Einstellung konnte nicht gespeichert werden'), 'error');
+      toast(errorMessage(error, tr('Einstellung konnte nicht gespeichert werden')), 'error');
     } finally {
       setPending(null);
     }
@@ -68,35 +69,38 @@ export function EmailEinstellungenCard({ istAdmin, nutzer }: Props) {
   return (
     <section className="card stack" id="emails" aria-labelledby="prf-emails-title">
       <h2 className="prf-block-title" id="prf-emails-title">
-        E-Mails
+        {tr('E-Mails')}
       </h2>
       {bestaetigt ? (
         <p className="prf-hint">
-          Mails gehen nur an deine bestätigte Adresse {user.email}. Abbestellen kannst du hier
-          jederzeit – jede Mail hat dafür auch einen Link.
+          {tr(
+            'Mails gehen nur an deine bestätigte Adresse {email}. Abbestellen kannst du hier jederzeit – jede Mail hat dafür auch einen Link.',
+            { email: user.email },
+          )}
         </p>
       ) : (
         <div className="prf-note is-warn" role="status">
-          <strong>Noch keine bestätigte Adresse</strong>
+          <strong>{tr('Noch keine bestätigte Adresse')}</strong>
           <p className="prf-hint">
-            Ohne bestätigte E-Mail-Adresse kommt keine Mail. Trag sie oben unter „E-Mail-Adresse“
-            ein und klick auf den Link, den wir dir schicken. Deine Auswahl hier gilt dann sofort.
+            {tr(
+              'Ohne bestätigte E-Mail-Adresse kommt keine Mail. Trag sie oben unter „E-Mail-Adresse“ ein und klick auf den Link, den wir dir schicken. Deine Auswahl hier gilt dann sofort.',
+            )}
           </p>
         </div>
       )}
-
       <div className="prf-toggles">
         <Toggle
-          label="Sicherheitshinweise"
-          description="Neues Gerät, Passwort oder Adresse geändert, Passkey – immer an"
+          label={tr('Sicherheitshinweise')}
+          description={tr('Neues Gerät, Passwort oder Adresse geändert, Passkey – immer an')}
           checked
           disabled
           onChange={() => undefined}
         />
       </div>
-
       <label className="field">
-        <span className="field-label">Termineinladungen per E-Mail (mit Kalenderdatei)</span>
+        <span className="field-label">
+          {tr('Termineinladungen per E-Mail (mit Kalenderdatei)')}
+        </span>
         <select
           className="input"
           value={einstellungen.termine}
@@ -110,37 +114,43 @@ export function EmailEinstellungenCard({ istAdmin, nutzer }: Props) {
           ))}
         </select>
         <span className="prf-hint">
-          „Selten online“ heisst: seit mindestens 7 Tagen nicht in der App. Änderungen und Absagen
-          kommen dann auch per Mail, damit dein Kalender stimmt.
+          {tr(
+            '„Selten online“ heisst: seit mindestens 7 Tagen nicht in der App. Änderungen und Absagen kommen dann auch per Mail, damit dein Kalender stimmt.',
+          )}
         </span>
       </label>
-
       <div className="prf-toggles">
         <Toggle
-          label="Erinnerungen vor Terminen"
-          description="Zusätzlich zur Mitteilung, zur im Termin eingestellten Zeit – und vor Rückgaben aus der Ausleihe"
+          label={tr('Erinnerungen vor Terminen')}
+          description={tr(
+            'Zusätzlich zur Mitteilung, zur im Termin eingestellten Zeit – und vor Rückgaben aus der Ausleihe',
+          )}
           checked={einstellungen.erinnerungen}
           busy={pending === 'erinnerungen'}
           onChange={(next) => void speichern({ erinnerungen: next })}
         />
         <Toggle
-          label="Wöchentliche Zusammenfassung"
+          label={tr('Wöchentliche Zusammenfassung')}
           description={
             einstellungen.zusammenfassung
-              ? `Ungelesenes ${zusammenfassungZeit(einstellungen.zusammenfassungTag, einstellungen.zusammenfassungStunde)} – nur wenn es etwas gibt`
-              : 'Ungelesene Nachrichten einmal pro Woche – für Gelegenheitsnutzer'
+              ? tr('Ungelesenes {zusammenfassungZeit} – nur wenn es etwas gibt', {
+                  zusammenfassungZeit: zusammenfassungZeit(
+                    einstellungen.zusammenfassungTag,
+                    einstellungen.zusammenfassungStunde,
+                  ),
+                })
+              : tr('Ungelesene Nachrichten einmal pro Woche – für Gelegenheitsnutzer')
           }
           checked={einstellungen.zusammenfassung}
           busy={pending === 'zusammenfassung'}
           onChange={(next) => void speichern({ zusammenfassung: next })}
         />
       </div>
-
       {einstellungen.zusammenfassung && (
         <div className="stack" data-testid="zusammenfassung-zeit">
           <div style={{ display: 'flex', gap: 8 }}>
             <label className="field" style={{ flex: 1 }}>
-              <span className="field-label">Wochentag</span>
+              <span className="field-label">{tr('Wochentag')}</span>
               <select
                 className="input"
                 value={einstellungen.zusammenfassungTag}
@@ -156,7 +166,7 @@ export function EmailEinstellungenCard({ istAdmin, nutzer }: Props) {
               </select>
             </label>
             <label className="field" style={{ flex: 1 }}>
-              <span className="field-label">Uhrzeit</span>
+              <span className="field-label">{tr('Uhrzeit')}</span>
               <select
                 className="input"
                 value={einstellungen.zusammenfassungStunde}
@@ -165,17 +175,20 @@ export function EmailEinstellungenCard({ istAdmin, nutzer }: Props) {
                 }
               >
                 {Array.from({ length: 24 }, (_, stunde) => (
-                  <option key={stunde} value={stunde}>
-                    {`${String(stunde).padStart(2, '0')}:00`}
-                  </option>
+                  <option
+                    key={stunde}
+                    value={stunde}
+                  >{`${String(stunde).padStart(2, '0')}:00`}</option>
                 ))}
               </select>
             </label>
           </div>
           <div className="prf-toggles">
             <Toggle
-              label="Nur Anzahlen"
-              description="Keine Textvorschau in der Mail. Ohne Vorschau in Mitteilungen gilt das ohnehin."
+              label={tr('Nur Anzahlen')}
+              description={tr(
+                'Keine Textvorschau in der Mail. Ohne Vorschau in Mitteilungen gilt das ohnehin.',
+              )}
               checked={einstellungen.zusammenfassungNurAnzahl}
               busy={pending === 'zusammenfassungNurAnzahl'}
               onChange={(next) => void speichern({ zusammenfassungNurAnzahl: next })}
@@ -183,40 +196,45 @@ export function EmailEinstellungenCard({ istAdmin, nutzer }: Props) {
           </div>
         </div>
       )}
-
       <div className="prf-toggles">
         <Toggle
-          label="Ausgaben zum Monatsende"
-          description="Am Monatsersten: wer wem noch wie viel schuldet, je Chat"
+          label={tr('Ausgaben zum Monatsende')}
+          description={tr('Am Monatsersten: wer wem noch wie viel schuldet, je Chat')}
           checked={einstellungen.ausgaben}
           busy={pending === 'ausgaben'}
           onChange={(next) => void speichern({ ausgaben: next })}
         />
         <Toggle
-          label="Mails von Bots"
-          description="Wenn ein Bot in einem deiner Chats „E-Mail senden“ nutzt"
+          label={tr('Mails von Bots')}
+          description={tr('Wenn ein Bot in einem deiner Chats „E-Mail senden“ nutzt')}
           checked={einstellungen.bots ?? true}
           busy={pending === 'bots'}
           onChange={(next) => void speichern({ bots: next })}
         />
         <Toggle
-          label="Mitgliedsbeiträge"
-          description="Erinnerung an offene Beiträge und – für Kassenwarte – der Wochenbericht, wenn die Kasse der Gruppe Mails eingeschaltet hat"
+          label={tr('Mitgliedsbeiträge')}
+          description={tr(
+            'Erinnerung an offene Beiträge und – für Kassenwarte – der Wochenbericht, wenn die Kasse der Gruppe Mails eingeschaltet hat',
+          )}
           checked={einstellungen.beitraege ?? true}
           busy={pending === 'beitraege'}
           onChange={(next) => void speichern({ beitraege: next })}
         />
         <Toggle
-          label="Rundmails aus Gruppen"
-          description="Ankündigungen, die Admins einer Gruppe per Mail schicken – je Gruppe auch in der Gruppenverwaltung abbestellbar"
+          label={tr('Rundmails aus Gruppen')}
+          description={tr(
+            'Ankündigungen, die Admins einer Gruppe per Mail schicken – je Gruppe auch in der Gruppenverwaltung abbestellbar',
+          )}
           checked={einstellungen.rundmails ?? true}
           busy={pending === 'rundmails'}
           onChange={(next) => void speichern({ rundmails: next })}
         />
         {admin && (
           <Toggle
-            label="Verwaltung"
-            description="Meldungen, Beitrittsanfragen, Platte fast voll, gescheiterte Sicherung, Storage Box"
+            label={tr('Verwaltung')}
+            description={tr(
+              'Meldungen, Beitrittsanfragen, Platte fast voll, gescheiterte Sicherung, Storage Box',
+            )}
             checked={einstellungen.verwaltung}
             busy={pending === 'verwaltung'}
             onChange={(next) => void speichern({ verwaltung: next })}

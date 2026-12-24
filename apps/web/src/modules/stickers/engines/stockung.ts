@@ -1,3 +1,5 @@
+import { tr } from '../../../lib/sprache.js';
+
 /**
  * Wie lange die Oberfläche stillsteht, während gerechnet wird.
  *
@@ -150,7 +152,7 @@ export function messungenVergessen(): void {
 
 /** Eine Zahl in Sekunden, wenn sie gross ist – sonst in Millisekunden. */
 function zeit(ms: number): string {
-  return ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`;
+  return ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : tr('{ms} ms', { ms: Math.round(ms) });
 }
 
 /**
@@ -162,12 +164,12 @@ function zeit(ms: number): string {
  */
 export function messungText(messung: Messung): string {
   const teile = [
-    messung.weg === 'arbeiter' ? 'im Arbeiter' : 'im Hauptfaden',
-    `gerechnet ${zeit(messung.laufMs)}`,
+    messung.weg === 'arbeiter' ? tr('im Arbeiter') : tr('im Hauptfaden'),
+    tr('gerechnet {zeit}', { zeit: zeit(messung.laufMs) }),
   ];
-  if (messung.ladeMs > 0) teile.push(`geladen ${zeit(messung.ladeMs)}`);
+  if (messung.ladeMs > 0) teile.push(tr('geladen {zeit}', { zeit: zeit(messung.ladeMs) }));
   if (messung.stockungMs > 0) {
-    teile.push(`längste Stockung der Oberfläche ${zeit(messung.stockungMs)}`);
+    teile.push(tr('längste Stockung der Oberfläche {zeit}', { zeit: zeit(messung.stockungMs) }));
   }
   return teile.join(', ');
 }

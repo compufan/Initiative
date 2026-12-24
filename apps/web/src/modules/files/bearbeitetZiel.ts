@@ -4,6 +4,7 @@ import {
   type CollectionItemDto,
   type BearbeitungDto,
 } from '@initiative/shared';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Wo eine bearbeitete Fassung hingehört – reine Logik, ohne Netz.
@@ -51,13 +52,20 @@ export function ablageZiel(ort: AblageOrt): AblageZiel {
 export function ablageSatz(ziel: AblageZiel): string {
   switch (ziel.art) {
     case 'sammlung':
-      return `Bearbeitete Version liegt in „${ziel.name}“ – mit Verweis auf die Ausgangsdatei.`;
+      return tr('Bearbeitete Version liegt in „{name}“ – mit Verweis auf die Ausgangsdatei.', {
+        name: ziel.name,
+      });
     case 'chat':
-      return 'Gespeichert, aber noch nicht im Chat geteilt. Sie steht – nur für dich – in der Sammlung des Chats und in „Bearbeitete Dateien“.';
+      return tr(
+        'Gespeichert, aber noch nicht im Chat geteilt. Sie steht – nur für dich – in der Sammlung des Chats und in „Bearbeitete Dateien“.',
+      );
     default:
       return ziel.ohneRecht
-        ? `In „${ziel.ohneRecht}“ darfst du nichts ablegen – die bearbeitete Version liegt in „Bearbeitete Dateien“ und „Meine Uploads“.`
-        : 'Gespeichert in „Bearbeitete Dateien“ und „Meine Uploads“.';
+        ? tr(
+            'In „{ohneRecht}“ darfst du nichts ablegen – die bearbeitete Version liegt in „Bearbeitete Dateien“ und „Meine Uploads“.',
+            { ohneRecht: ziel.ohneRecht },
+          )
+        : tr('Gespeichert in „Bearbeitete Dateien“ und „Meine Uploads“.');
   }
 }
 
@@ -89,8 +97,13 @@ export function gruppieren(
 
 /** „Paar“, „Triplett“, … – wie viele Dateien eine Gruppe zusammenhält. */
 export function gruppenWort(anzahl: number): string {
-  const worte: Record<number, string> = { 2: 'Paar', 3: 'Triplett', 4: 'Quartett', 5: 'Quintett' };
-  return worte[anzahl] ?? `${anzahl} Dateien`;
+  const worte: Record<number, string> = {
+    2: tr('Paar'),
+    3: tr('Triplett'),
+    4: tr('Quartett'),
+    5: tr('Quintett'),
+  };
+  return worte[anzahl] ?? tr('{anzahl} Dateien', { anzahl });
 }
 
 /** Die Zeile im Betrachter: woher die Fassung stammt, was daraus wurde. */
@@ -103,12 +116,14 @@ export function bearbeitungsZeilen(auskunft: BearbeitungDto | null): {
   const quelle = !q
     ? null
     : q.sichtbar && q.anhang
-      ? `Bearbeitete Version von ${q.anhang.fileName ?? 'einer Datei'}`
+      ? tr('Bearbeitete Version von {fileName}', {
+          fileName: q.anhang.fileName ?? tr('einer Datei'),
+        })
       : q.mitgesperrt
-        ? 'Bearbeitete Version – die Ausgangsdatei ist gesperrt, nur du siehst diese Fassung'
-        : 'Bearbeitete Version einer Datei, die du nicht (mehr) siehst';
+        ? tr('Bearbeitete Version – die Ausgangsdatei ist gesperrt, nur du siehst diese Fassung')
+        : tr('Bearbeitete Version einer Datei, die du nicht (mehr) siehst');
   const n = auskunft.versionen.length;
   const versionen =
-    n === 0 ? null : n === 1 ? '1 bearbeitete Version' : `${n} bearbeitete Versionen`;
+    n === 0 ? null : n === 1 ? tr('1 bearbeitete Version') : tr('{n} bearbeitete Versionen', { n });
   return { quelle, versionen };
 }

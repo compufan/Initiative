@@ -7,6 +7,7 @@ import { toast } from '../../state/ui.js';
 import type { MessageActionProps } from '../types.js';
 import { CollectionSheet } from './CollectionSheet.js';
 import { useFiles } from './state.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * „Zur Sammlung hinzufügen“ – aus dem Chat heraus, für alle im Chat.
@@ -101,11 +102,11 @@ export function SammlungAblegenSheet({
       setErledigt((liste) => [...liste, collectionId]);
       toast(
         anhaenge.length === 1
-          ? 'Zur Sammlung hinzugefügt.'
-          : `${anhaenge.length} Dateien hinzugefügt.`,
+          ? tr('Zur Sammlung hinzugefügt.')
+          : tr('{anzahl} Dateien hinzugefügt.', { anzahl: anhaenge.length }),
       );
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Hinzufügen fehlgeschlagen');
+      toast(error instanceof Error ? error.message : tr('Hinzufügen fehlgeschlagen'));
     } finally {
       setBusy(null);
     }
@@ -113,24 +114,24 @@ export function SammlungAblegenSheet({
 
   return (
     <>
-      <Sheet open={!neu} onClose={onClose} title="Zur Sammlung hinzufügen">
+      <Sheet open={!neu} onClose={onClose} title={tr('Zur Sammlung hinzufügen')}>
         <div className="stack">
           <p className="fil-hint">
             {anhaenge.length === 1
-              ? 'Diese Datei bekommt einen zweiten Platz – im Chat bleibt sie stehen.'
-              : `${anhaenge.length} Dateien bekommen einen zweiten Platz – im Chat bleiben sie stehen.`}
+              ? tr('Diese Datei bekommt einen zweiten Platz – im Chat bleibt sie stehen.')
+              : tr('{anzahl} Dateien bekommen einen zweiten Platz – im Chat bleiben sie stehen.', {
+                  anzahl: anhaenge.length,
+                })}
           </p>
-
           <button type="button" className="list-row" onClick={() => setNeu(true)}>
             <span aria-hidden="true">➕</span>
-            <span>Neue Sammlung anlegen</span>
+            <span>{tr('Neue Sammlung anlegen')}</span>
           </button>
-
           {status === 'loading' && collections.length === 0 ? (
-            <Spinner label="Sammlungen werden geladen …" />
+            <Spinner label={tr('Sammlungen werden geladen …')} />
           ) : moeglich.length === 0 ? (
             <p className="fil-hint">
-              Es gibt noch keine Sammlung, in die du etwas legen darfst. Leg oben eine an.
+              {tr('Es gibt noch keine Sammlung, in die du etwas legen darfst. Leg oben eine an.')}
             </p>
           ) : (
             <ul className="list">
@@ -146,7 +147,7 @@ export function SammlungAblegenSheet({
                     <span className="truncate">
                       {collection.name}
                       {collection.conversationId === conversation?.id && (
-                        <span className="fil-badge">aus diesem Chat</span>
+                        <span className="fil-badge">{tr('aus diesem Chat')}</span>
                       )}
                     </span>
                     {busy === collection.id && <span className="fil-meta">…</span>}
@@ -157,7 +158,6 @@ export function SammlungAblegenSheet({
           )}
         </div>
       </Sheet>
-
       <CollectionSheet
         open={neu}
         onClose={() => setNeu(false)}

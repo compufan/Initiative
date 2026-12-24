@@ -5,6 +5,7 @@ import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { Sheet } from '../../components/Sheet.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 /**
  * Face ID, Fingerabdruck oder Geräte-PIN statt Passwort.
@@ -49,14 +50,14 @@ export function PasskeyCard() {
     try {
       const created = await registerPasskey();
       setKeys((current) => [created, ...(current ?? [])]);
-      toast('Gerät eingerichtet', 'success');
+      toast(tr('Gerät eingerichtet'), 'success');
     } catch (error) {
       // Abbruch durch den Nutzer ist kein Fehler, den man anschreien muss.
       const name = error instanceof DOMException ? error.name : '';
       if (name === 'NotAllowedError' || name === 'AbortError') {
-        toast('Abgebrochen', 'error');
+        toast(tr('Abgebrochen'), 'error');
       } else {
-        toast(errorMessage(error, 'Einrichten fehlgeschlagen'), 'error');
+        toast(errorMessage(error, tr('Einrichten fehlgeschlagen')), 'error');
       }
     } finally {
       setBusy(false);
@@ -69,9 +70,9 @@ export function PasskeyCard() {
       await api.passkeys.remove(key.id);
       setKeys((current) => current?.filter((item) => item.id !== key.id) ?? null);
       setWeg(null);
-      toast('Gerät entfernt', 'success');
+      toast(tr('Gerät entfernt'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Entfernen fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Entfernen fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -84,7 +85,7 @@ export function PasskeyCard() {
       setKeys((current) => current?.map((item) => (item.id === neu.id ? neu : item)) ?? null);
       setUmbenennen(null);
     } catch (error) {
-      toast(errorMessage(error, 'Umbenennen fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Umbenennen fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -95,13 +96,13 @@ export function PasskeyCard() {
   return (
     <section className="card stack" id="passkeys" aria-labelledby="prf-passkey-title">
       <h2 className="prf-block-title" id="prf-passkey-title">
-        Ohne Passwort anmelden
+        {tr('Ohne Passwort anmelden')}
       </h2>
       <p className="prf-hint">
-        Richte dieses Gerät einmal ein, dann genügt beim Anmelden Face ID, dein Fingerabdruck oder
-        die Geräte-PIN. Der Schlüssel bleibt im Gerät.
+        {tr(
+          'Richte dieses Gerät einmal ein, dann genügt beim Anmelden Face ID, dein Fingerabdruck oder die Geräte-PIN. Der Schlüssel bleibt im Gerät.',
+        )}
       </p>
-
       {keys && keys.length > 0 && (
         <ul className="stack" style={{ margin: 0, padding: 0, listStyle: 'none' }}>
           {keys.map((key) => (
@@ -110,37 +111,38 @@ export function PasskeyCard() {
                 <strong>{key.label}</strong>
                 <span className="prf-hint">
                   {key.lastUsedAt
-                    ? `zuletzt benutzt am ${new Date(key.lastUsedAt).toLocaleDateString('de-DE')}`
-                    : 'noch nicht benutzt'}
+                    ? tr('zuletzt benutzt am {lastUsedAt}', {
+                        lastUsedAt: new Date(key.lastUsedAt).toLocaleDateString(gebiet()),
+                      })
+                    : tr('noch nicht benutzt')}
                 </span>
               </span>
               <button
                 type="button"
                 className="btn btn-ghost"
                 disabled={busy}
-                aria-label={`„${key.label}" umbenennen`}
+                aria-label={tr('„{label}" umbenennen', { label: key.label })}
                 onClick={() => {
                   setNeuerName(key.label);
                   setUmbenennen(key);
                 }}
               >
-                Umbenennen
+                {tr('Umbenennen')}
               </button>
               <button
                 type="button"
                 className="btn btn-ghost"
                 disabled={busy}
-                aria-label={`„${key.label}" entfernen`}
+                aria-label={tr('„{label}" entfernen', { label: key.label })}
                 onClick={() => setWeg(key)}
-                data-tipp="Dieses Gerät kann sich danach nicht mehr ohne Passwort anmelden"
+                data-tipp={tr('Dieses Gerät kann sich danach nicht mehr ohne Passwort anmelden')}
               >
-                Entfernen
+                {tr('Entfernen')}
               </button>
             </li>
           ))}
         </ul>
       )}
-
       {/*
           Drei Zustände, nicht zwei.
 
@@ -151,22 +153,25 @@ export function PasskeyCard() {
           wieder zumacht.
       */}
       {available === null ? (
-        <p className="prf-hint">Wird geprüft …</p>
+        <p className="prf-hint">{tr('Wird geprüft …')}</p>
       ) : available ? (
         <button type="button" className="btn" disabled={busy} onClick={() => void add()}>
-          {keys && keys.length > 0 ? 'Weiteres Gerät einrichten' : 'Dieses Gerät einrichten'}
+          {keys && keys.length > 0
+            ? tr('Weiteres Gerät einrichten')
+            : tr('Dieses Gerät einrichten')}
         </button>
       ) : (
         <p className="prf-hint">
-          Dieses Gerät bietet keinen eingebauten Sensor an. Auf dem iPhone geht es nur in der zum
-          Home-Bildschirm hinzugefügten App, in Safari.
+          {tr(
+            'Dieses Gerät bietet keinen eingebauten Sensor an. Auf dem iPhone geht es nur in der zum Home-Bildschirm hinzugefügten App, in Safari.',
+          )}
         </p>
       )}
       <Sheet
         open={umbenennen != null}
         onClose={() => setUmbenennen(null)}
         variant="modal"
-        title="Passkey umbenennen"
+        title={tr('Passkey umbenennen')}
       >
         <form
           className="stack"
@@ -176,7 +181,7 @@ export function PasskeyCard() {
           }}
         >
           <div className="field">
-            <label htmlFor="passkey-name">Bezeichnung</label>
+            <label htmlFor="passkey-name">{tr('Bezeichnung')}</label>
             <input
               id="passkey-name"
               className="input"
@@ -187,16 +192,18 @@ export function PasskeyCard() {
             />
           </div>
           <button type="submit" className="btn btn-primary" disabled={busy}>
-            Speichern
+            {tr('Speichern')}
           </button>
         </form>
       </Sheet>
       {weg && (
         <ConfirmDialog
           open
-          title={`„${weg.label}" entfernen?`}
-          description="Dieses Gerät kann sich danach nicht mehr ohne Passwort anmelden. Einrichten lässt es sich jederzeit wieder – der alte Schlüssel kommt aber nicht zurück."
-          confirmLabel="Entfernen"
+          title={tr('„{label}" entfernen?', { label: weg.label })}
+          description={tr(
+            'Dieses Gerät kann sich danach nicht mehr ohne Passwort anmelden. Einrichten lässt es sich jederzeit wieder – der alte Schlüssel kommt aber nicht zurück.',
+          )}
+          confirmLabel={tr('Entfernen')}
           danger
           busy={busy}
           onCancel={() => setWeg(null)}

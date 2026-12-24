@@ -6,6 +6,7 @@ import { toast } from '../../state/ui.js';
 import { useAppName } from '../instanzen/stand.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { absoluteUrl, copyText, errorMessage } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * The personal ICS feed.
@@ -25,8 +26,8 @@ export function CalendarCard() {
 
   async function copy() {
     if (!url) return;
-    if (await copyText(url)) toast('Link kopiert', 'success');
-    else toast('Link konnte nicht kopiert werden', 'error');
+    if (await copyText(url)) toast(tr('Link kopiert'), 'success');
+    else toast(tr('Link konnte nicht kopiert werden'), 'error');
   }
 
   async function rotate() {
@@ -36,9 +37,9 @@ export function CalendarCard() {
       const current = useSession.getState().user;
       if (current) useSession.getState().setUser({ ...current, calendarToken });
       setConfirmRotate(false);
-      toast('Neue Adresse erzeugt – alte Abos zeigen nichts mehr an', 'success');
+      toast(tr('Neue Adresse erzeugt – alte Abos zeigen nichts mehr an'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Adresse konnte nicht neu erzeugt werden'), 'error');
+      toast(errorMessage(error, tr('Adresse konnte nicht neu erzeugt werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -47,21 +48,22 @@ export function CalendarCard() {
   return (
     <section className="card stack" id="kalender" aria-labelledby="prf-calendar-title">
       <h2 className="prf-block-title" id="prf-calendar-title">
-        Kalender
+        {tr('Kalender')}
       </h2>
       <p className="prf-hint">
-        Diese Adresse trägst du einmal in deiner Kalender-App ein – danach stehen alle Termine aus
-        {` ${appName} `}automatisch dort drin.
+        {tr(
+          'Diese Adresse trägst du einmal in deiner Kalender-App ein – danach stehen alle Termine aus {appName} automatisch dort drin.',
+          { appName },
+        )}
       </p>
-
       {url ? (
         <>
           <p className="prf-url">{url}</p>
           <button type="button" className="btn btn-primary btn-block" onClick={() => void copy()}>
-            🔗 Link kopieren
+            {tr('🔗 Link kopieren')}
           </button>
           <button type="button" className="btn btn-block" onClick={() => navigate('/kalender')}>
-            📆 Anleitung im Kalender ansehen
+            {tr('📆 Anleitung im Kalender ansehen')}
           </button>
           <button
             type="button"
@@ -69,24 +71,28 @@ export function CalendarCard() {
             disabled={busy}
             onClick={() => setConfirmRotate(true)}
           >
-            Adresse neu erzeugen
+            {tr('Adresse neu erzeugen')}
           </button>
           <p className="prf-hint">
-            Wer den Link hat, sieht deine Termine. Neu erzeugen macht ihn ungültig – bestehende Abos
-            musst du danach neu einrichten.
+            {tr(
+              'Wer den Link hat, sieht deine Termine. Neu erzeugen macht ihn ungültig – bestehende Abos musst du danach neu einrichten.',
+            )}
           </p>
         </>
       ) : (
         <p className="prf-hint">
-          Die Abo-Adresse ist noch nicht geladen. Sobald du wieder online bist, erscheint sie hier.
+          {tr(
+            'Die Abo-Adresse ist noch nicht geladen. Sobald du wieder online bist, erscheint sie hier.',
+          )}
         </p>
       )}
-
       <ConfirmDialog
         open={confirmRotate}
-        title="Adresse neu erzeugen?"
-        description="Alle Kalender, die den bisherigen Link abonniert haben, zeigen danach keine Termine mehr an."
-        confirmLabel="Neu erzeugen"
+        title={tr('Adresse neu erzeugen?')}
+        description={tr(
+          'Alle Kalender, die den bisherigen Link abonniert haben, zeigen danach keine Termine mehr an.',
+        )}
+        confirmLabel={tr('Neu erzeugen')}
         danger
         busy={busy}
         onCancel={() => setConfirmRotate(false)}

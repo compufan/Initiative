@@ -1,6 +1,5 @@
+import { rechtsSeite } from '../../lib/rechtliches.js';
 import { useRef, type KeyboardEvent } from 'react';
-import { API_BASE } from '../../lib/api.js';
-import { mitInstanz } from '../../lib/instanz.js';
 import { appsFuer, type KartenAppKey, type Ziel } from '../../lib/karten.js';
 import {
   gemerkteApp,
@@ -8,12 +7,14 @@ import {
   useKartenApp,
   usePlattform,
 } from '../../lib/kartenWahl.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * Nur für die Auswahl der Liste: Welche Apps es auf diesem Gerät gibt, hängt
  * vom Gerät ab und nicht vom Ziel. Ein Beispieltext genügt dafür.
  */
-const BEISPIEL: Ziel = { art: 'text', text: 'Beispielstraße 1, 12345 Beispielstadt' };
+const BEISPIEL: Ziel = { art: 'text', text: tr('Beispielstraße 1, 12345 Beispielstadt') };
 
 /**
  * Welche Karten-App sich beim Tippen auf eine Adresse im Termin öffnet.
@@ -33,7 +34,7 @@ export function KartenAppCard() {
   const gruppe = useRef<HTMLDivElement | null>(null);
 
   const optionen: { key: KartenAppKey | null; name: string; hinweis: string | null }[] = [
-    { key: null, name: 'Jedes Mal fragen', hinweis: null },
+    { key: null, name: tr('Jedes Mal fragen'), hinweis: null },
     ...apps.map((app) => ({ key: app.key, name: app.name, hinweis: app.hinweis })),
   ];
 
@@ -55,14 +56,14 @@ export function KartenAppCard() {
   return (
     <section className="card stack" id="karten-app" aria-labelledby="prf-karten-title">
       <h2 className="prf-block-title" id="prf-karten-title">
-        Karten-App
+        {tr('Karten-App')}
       </h2>
       <p className="prf-hint">
-        Tippst du in einem Termin auf eine Adresse, öffnet sie sich in dieser App. Dein Handy
-        bekommt die Adresse erst beim Tippen. Gilt nur für dieses Gerät.
+        {tr(
+          'Tippst du in einem Termin auf eine Adresse, öffnet sie sich in dieser App. Dein Handy bekommt die Adresse erst beim Tippen. Gilt nur für dieses Gerät.',
+        )}
       </p>
-
-      <div className="prf-wahl" role="radiogroup" aria-label="Karten-App" ref={gruppe}>
+      <div className="prf-wahl" role="radiogroup" aria-label={tr('Karten-App')} ref={gruppe}>
         {optionen.map((option, index) => {
           const gewaehlt = option.key === aktiv;
           return (
@@ -86,13 +87,17 @@ export function KartenAppCard() {
           );
         })}
       </div>
-
       <p className="prf-hint">
-        Beim Öffnen geht die Adresse an die gewählte Karten-App und deren Anbieter. Die App selbst
-        lädt keine Karte und schickt nichts, bevor du tippst.{' '}
-        <a href={mitInstanz(`${API_BASE}/datenschutz`)} target="_blank" rel="noreferrer">
-          Datenschutzerklärung
-        </a>
+        {trx(
+          'Beim Öffnen geht die Adresse an die gewählte Karten-App und deren Anbieter. Die App selbst lädt keine Karte und schickt nichts, bevor du tippst. <a>Datenschutzerklärung</a>',
+          {
+            a: (x) => (
+              <a href={rechtsSeite('datenschutz')} target="_blank" rel="noreferrer">
+                {x}
+              </a>
+            ),
+          },
+        )}
       </p>
     </section>
   );

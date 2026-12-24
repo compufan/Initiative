@@ -19,6 +19,8 @@ import { SpieleFreigabeCard } from '../games/SpieleFreigabeCard.js';
 import { TresorVerwaltungCard } from '../files/TresorVerwaltungCard.js';
 import { InhaltssucheVerwaltungCard } from '../files/InhaltssucheVerwaltungCard.js';
 import { errorMessage } from './helpers.js';
+import { gebiet, tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * Ein fester leerer Wert.
@@ -32,10 +34,10 @@ const LEER: InviteDto[] = [];
 type InviteZustand = 'zurueckgezogen' | 'abgelaufen' | 'aufgebraucht' | 'offen';
 
 const ZUSTAND_TEXT: Record<InviteZustand, string> = {
-  offen: 'offen',
-  aufgebraucht: 'aufgebraucht',
-  abgelaufen: 'abgelaufen',
-  zurueckgezogen: 'zurückgezogen',
+  offen: tr('offen'),
+  aufgebraucht: tr('aufgebraucht'),
+  abgelaufen: tr('abgelaufen'),
+  zurueckgezogen: tr('zurückgezogen'),
 };
 
 const ZUSTAND_REIHE: InviteZustand[] = ['offen', 'aufgebraucht', 'abgelaufen', 'zurueckgezogen'];
@@ -59,7 +61,7 @@ function inviteState(invite: InviteDto): { id: InviteZustand; label: string; usa
     return { id: 'aufgebraucht', label: ZUSTAND_TEXT.aufgebraucht, usable: false };
   }
   const left = invite.maxUses == null ? '∞' : `${invite.maxUses - invite.uses}`;
-  return { id: 'offen', label: `${left} Einlösung(en) offen`, usable: true };
+  return { id: 'offen', label: tr('{left} Einlösung(en) offen', { left }), usable: true };
 }
 
 /** `/verwaltung` – Einladungscodes und Mitglieder. Nur für Admins erreichbar. */
@@ -84,12 +86,12 @@ export function AdminScreen() {
   const [invites, setInvites] = useState<InviteDto[] | null>(null);
   // `invites` ist null, solange geladen wird – der Haken braucht ein Feld.
   const codeFilter = useListenfilter(invites ?? LEER, {
-    suchePlatzhalter: 'Code oder Notiz suchen …',
+    suchePlatzhalter: tr('Code oder Notiz suchen …'),
     suchtext: (invite) => `${invite.code} ${invite.note ?? ''}`,
     facetten: [
       {
         key: 'zustand',
-        label: 'Zustand',
+        label: tr('Zustand'),
         reihenfolge: ZUSTAND_REIHE,
         werte: (invite) => {
           const zustand = inviteState(invite);
@@ -128,7 +130,7 @@ export function AdminScreen() {
       setInvites(nextInvites);
       setMembers(nextMembers);
     } catch (error) {
-      toast(errorMessage(error, 'Verwaltung konnte nicht geladen werden'), 'error');
+      toast(errorMessage(error, tr('Verwaltung konnte nicht geladen werden')), 'error');
       navigate('/profil/einstellungen', { replace: true });
     }
   }
@@ -152,9 +154,9 @@ export function AdminScreen() {
       setInvites((current) => [created, ...(current ?? [])]);
       setNote('');
       setAblauf('');
-      toast('Code erstellt', 'success');
+      toast(tr('Code erstellt'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Code konnte nicht erstellt werden'), 'error');
+      toast(errorMessage(error, tr('Code konnte nicht erstellt werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -163,9 +165,9 @@ export function AdminScreen() {
   async function copy(code: string) {
     try {
       await navigator.clipboard.writeText(code);
-      toast('Code kopiert', 'success');
+      toast(tr('Code kopiert'), 'success');
     } catch {
-      toast('Kopieren hat nicht geklappt – Code bitte abtippen', 'error');
+      toast(tr('Kopieren hat nicht geklappt – Code bitte abtippen'), 'error');
     }
   }
 
@@ -188,9 +190,9 @@ export function AdminScreen() {
             item.code === code ? { ...item, revokedAt: new Date().toISOString() } : item,
           ) ?? null,
       );
-      toast('Code zurückgezogen', 'success');
+      toast(tr('Code zurückgezogen'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Zurückziehen fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Zurückziehen fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -201,9 +203,9 @@ export function AdminScreen() {
     try {
       await api.admin.removeMember(member.id);
       setMembers((current) => current?.filter((item) => item.id !== member.id) ?? null);
-      toast(`${member.displayName} wurde entfernt`, 'success');
+      toast(tr('{displayName} wurde entfernt', { displayName: member.displayName }), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Entfernen fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Entfernen fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
       setConfirm(null);
@@ -227,7 +229,7 @@ export function AdminScreen() {
           ) ?? null,
       );
     } catch (error) {
-      toast(errorMessage(error, 'Code konnte nicht erzeugt werden'), 'error');
+      toast(errorMessage(error, tr('Code konnte nicht erzeugt werden')), 'error');
     } finally {
       setBusy(false);
       setCodeFrage(null);
@@ -244,9 +246,9 @@ export function AdminScreen() {
             item.id === member.id ? { ...item, passwortCodeBis: null } : item,
           ) ?? null,
       );
-      toast('Code zurückgezogen', 'success');
+      toast(tr('Code zurückgezogen'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Zurückziehen fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Zurückziehen fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -257,30 +259,33 @@ export function AdminScreen() {
     try {
       setStorage(await api.admin.storageCheck());
     } catch (error) {
-      toast(errorMessage(error, 'Prüfung fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Prüfung fehlgeschlagen')), 'error');
     } finally {
       setChecking(false);
     }
   }
 
   return (
-    <Screen title="Verwaltung" subtitle="Einladungen und Mitglieder" back="/profil/einstellungen">
+    <Screen
+      title={tr('Verwaltung')}
+      subtitle={tr('Einladungen und Mitglieder')}
+      back="/profil/einstellungen"
+    >
       <AdminUebersicht />
-
       {global === true && <InstanzenVerwaltung />}
       {global !== undefined && <InstanzMarkeCard />}
       <SpieleFreigabeCard />
       <TresorVerwaltungCard />
       <InhaltssucheVerwaltungCard global={sicherheit} />
-
       {sicherheit && (
         <section className="card stack" aria-labelledby="adm-storage-title">
           <h2 className="prf-block-title" id="adm-storage-title">
-            Speicher prüfen
+            {tr('Speicher prüfen')}
           </h2>
           <p className="prf-hint">
-            Testet vom Server aus, ob Fotos, Sprachnachrichten und Sticker im Objektspeicher landen
-            können – Zugangsdaten, Bucket und die CORS-Regel, die der Browser zum Hochladen braucht.
+            {tr(
+              'Testet vom Server aus, ob Fotos, Sprachnachrichten und Sticker im Objektspeicher landen können – Zugangsdaten, Bucket und die CORS-Regel, die der Browser zum Hochladen braucht.',
+            )}
           </p>
           <button
             type="button"
@@ -288,29 +293,29 @@ export function AdminScreen() {
             disabled={checking}
             onClick={() => void runStorageCheck()}
           >
-            {checking ? 'Wird geprüft …' : 'Jetzt prüfen'}
+            {checking ? tr('Wird geprüft …') : tr('Jetzt prüfen')}
           </button>
-
           {storage && (
             <div className="stack" style={{ gap: 10 }}>
               <div className={storage.steps.every((s) => s.ok) ? 'prf-note is-ok' : 'prf-note'}>
                 <strong>{storage.verdict}</strong>
               </div>
               <p className="prf-hint" style={{ margin: 0 }}>
-                Treiber: <code>{storage.driver}</code>
+                {trx('Treiber: {driver}', { driver: <code>{storage.driver}</code> })}
                 {storage.bucket && (
-                  <>
-                    {' · '}Bucket: <code>{storage.bucket}</code>
-                  </>
+                  <>{trx('· Bucket: {bucket}', { bucket: <code>{storage.bucket}</code> })}</>
                 )}
                 <br />
-                Erwarteter Browser-Origin: <code>{storage.browserOrigin}</code>
+                {trx('Erwarteter Browser-Origin: {browserOrigin}', {
+                  browserOrigin: <code>{storage.browserOrigin}</code>,
+                })}
               </p>
               <ul className="stack" style={{ margin: 0, padding: 0, listStyle: 'none', gap: 10 }}>
                 {storage.steps.map((step) => (
                   <li key={step.name} className="stack" style={{ gap: 2 }}>
                     <strong>
-                      {step.ok ? '✓' : '✗'} {step.name}
+                      {step.ok ? '✓' : '✗'}
+                      {step.name}
                     </strong>
                     <span className="prf-hint">{step.detail}</span>
                     {step.hint && (
@@ -325,30 +330,28 @@ export function AdminScreen() {
           )}
         </section>
       )}
-
       {sicherheit && <KaltablageCheck />}
-
       <section className="card stack" aria-labelledby="adm-invite-title">
         <h2 className="prf-block-title" id="adm-invite-title">
-          Einladungscode erstellen
+          {tr('Einladungscode erstellen')}
         </h2>
         <p className="prf-hint">
-          Ein Code gilt für so viele Personen, wie du angibst. Gib ihn an die Eingeladenen weiter;
-          jede registriert sich damit, mit ihrer E-Mail-Adresse und einem selbst gewählten Passwort,
-          und verbraucht dabei eine Nutzung.
+          {tr(
+            'Ein Code gilt für so viele Personen, wie du angibst. Gib ihn an die Eingeladenen weiter; jede registriert sich damit, mit ihrer E-Mail-Adresse und einem selbst gewählten Passwort, und verbraucht dabei eine Nutzung.',
+          )}
         </p>
         <div className="field">
-          <label htmlFor="adm-note">Notiz (nur für dich)</label>
+          <label htmlFor="adm-note">{tr('Notiz (nur für dich)')}</label>
           <input
             id="adm-note"
             className="input"
             value={note}
-            placeholder="z. B. für Chris"
+            placeholder={tr('z. B. für Chris')}
             onChange={(event) => setNote(event.target.value)}
           />
         </div>
         <div className="field">
-          <label htmlFor="adm-max">Wie viele Personen?</label>
+          <label htmlFor="adm-max">{tr('Wie viele Personen?')}</label>
           <input
             id="adm-max"
             className="input"
@@ -363,7 +366,7 @@ export function AdminScreen() {
           />
         </div>
         <div className="field">
-          <label htmlFor="adm-ablauf">Gültig bis (freiwillig)</label>
+          <label htmlFor="adm-ablauf">{tr('Gültig bis (freiwillig)')}</label>
           <input
             id="adm-ablauf"
             className="input"
@@ -378,18 +381,21 @@ export function AdminScreen() {
           disabled={busy}
           onClick={() => void createInvite()}
         >
-          Code erstellen
+          {tr('Code erstellen')}
         </button>
       </section>
-
       <section className="card stack" aria-labelledby="adm-codes-title">
         <h2 className="prf-block-title" id="adm-codes-title">
-          Codes
+          {tr('Codes')}
         </h2>
         {invites == null ? (
-          <Spinner label="Codes werden geladen …" />
+          <Spinner label={tr('Codes werden geladen …')} />
         ) : invites.length === 0 ? (
-          <EmptyState emoji="🎟️" title="Noch keine Codes" description="Erstelle oben den ersten." />
+          <EmptyState
+            emoji="🎟️"
+            title={tr('Noch keine Codes')}
+            description={tr('Erstelle oben den ersten.')}
+          />
         ) : (
           <>
             {/* Codes haeufen sich und werden nie geloescht. Nach einem Jahr
@@ -417,13 +423,20 @@ export function AdminScreen() {
                       {invite.note ? `${invite.note} · ` : ''}
                       {state.label}
                       {invite.maxUses != null &&
-                        ` · ${invite.uses} von ${invite.maxUses} verbraucht`}
+                        tr(' · {uses} von {maxUses} verbraucht', {
+                          uses: invite.uses,
+                          maxUses: invite.maxUses,
+                        })}
                       {invite.expiresAt &&
-                        ` · gültig bis ${new Date(invite.expiresAt).toLocaleDateString('de-DE')}`}
+                        tr(' · gültig bis {expiresAt}', {
+                          expiresAt: new Date(invite.expiresAt).toLocaleDateString(gebiet()),
+                        })}
                     </p>
                     {invite.eingeloestVon && invite.eingeloestVon.length > 0 && (
                       <p className="prf-hint" style={{ margin: 0 }}>
-                        Eingelöst von: {invite.eingeloestVon.join(', ')}
+                        {tr('Eingelöst von: {eingeloestVon}', {
+                          eingeloestVon: invite.eingeloestVon.join(', '),
+                        })}
                       </p>
                     )}
                     <div className="row" style={{ gap: 8 }}>
@@ -432,17 +445,19 @@ export function AdminScreen() {
                         className="btn btn-ghost"
                         onClick={() => void copy(invite.code)}
                       >
-                        Kopieren
+                        {tr('Kopieren')}
                       </button>
                       {state.usable && (
                         <button
                           type="button"
                           className="btn btn-ghost"
                           disabled={busy}
-                          data-tipp="Der Code lässt sich danach nicht mehr einlösen – auch nicht von jemandem, der ihn schon hat"
+                          data-tipp={tr(
+                            'Der Code lässt sich danach nicht mehr einlösen – auch nicht von jemandem, der ihn schon hat',
+                          )}
                           onClick={() => setRuecknahme(invite.code)}
                         >
-                          Zurückziehen
+                          {tr('Zurückziehen')}
                         </button>
                       )}
                     </div>
@@ -452,28 +467,25 @@ export function AdminScreen() {
             </ul>
             {codeFilter.gefiltert.length === 0 && (
               <p className="prf-hint">
-                Kein Code passt dazu.{' '}
+                {tr('Kein Code passt dazu.')}{' '}
                 <button type="button" className="btn btn-sm" onClick={codeFilter.zuruecksetzen}>
-                  Filter zurücksetzen
+                  {tr('Filter zurücksetzen')}
                 </button>
               </p>
             )}
           </>
         )}
       </section>
-
       <MeldungenVerwaltung />
       <FehlermeldungenVerwaltung />
-
       {sicherheit && <ZweiterFaktorAdmin />}
-
       <section className="card stack" aria-labelledby="adm-members-title">
         <h2 className="prf-block-title" id="adm-members-title">
-          Mitglieder
+          {tr('Mitglieder')}
         </h2>
         {neuerCode && (
           <div className="card stack" role="status" aria-live="polite">
-            <strong>Notfall-Code für {neuerCode.name}</strong>
+            <strong>{tr('Notfall-Code für {name}', { name: neuerCode.name })}</strong>
             <code
               style={{ fontSize: '1.4rem', letterSpacing: '0.08em' }}
               data-testid="passwort-code"
@@ -481,40 +493,38 @@ export function AdminScreen() {
               {neuerCode.code}
             </code>
             <span className="prf-hint">
-              Gib ihn persönlich weiter – er wird nur jetzt angezeigt. Gültig bis{' '}
-              {new Date(neuerCode.gueltigBis).toLocaleString('de-DE')}. Eingelöst wird er auf dem
-              Anmeldebildschirm unter „Passwort vergessen?“; danach sind alle Geräte des Kontos
-              abgemeldet und ein zweiter Faktor (Authenticator-App) ist abgeschaltet.
+              {tr(
+                'Gib ihn persönlich weiter – er wird nur jetzt angezeigt. Gültig bis {gueltigBis}. Eingelöst wird er auf dem Anmeldebildschirm unter „Passwort vergessen?“; danach sind alle Geräte des Kontos abgemeldet und ein zweiter Faktor (Authenticator-App) ist abgeschaltet.',
+                { gueltigBis: new Date(neuerCode.gueltigBis).toLocaleString(gebiet()) },
+              )}
             </span>
             <button type="button" className="btn" onClick={() => setNeuerCode(null)}>
-              Fertig
+              {tr('Fertig')}
             </button>
           </div>
         )}
         {members == null ? (
-          <Spinner label="Mitglieder werden geladen …" />
+          <Spinner label={tr('Mitglieder werden geladen …')} />
         ) : (
           <ul className="stack" style={{ margin: 0, padding: 0, listStyle: 'none' }}>
             {members.map((member) => (
               <li key={member.id} className="row" style={{ gap: 10, alignItems: 'center' }}>
                 <span className="stack" style={{ gap: 0, flex: 1 }}>
                   <strong>{member.displayName}</strong>
-                  <span className="prf-hint">
-                    @{member.username}
-                    {member.isAdmin ? ' · Admin' : ''}
-                    {member.id === myId ? ' · du' : ''}
-                    {member.emailStatus === 'bestaetigt'
-                      ? ' · E-Mail bestätigt'
+                  <span className="prf-hint">{`@${member.username}${member.isAdmin ? tr(' · Admin') : ''}${member.id === myId ? tr(' · du') : ''}${
+                    member.emailStatus === 'bestaetigt'
+                      ? tr(' · E-Mail bestätigt')
                       : member.emailStatus === 'offen'
-                        ? ' · E-Mail unbestätigt'
+                        ? tr(' · E-Mail unbestätigt')
                         : member.emailStatus === 'keine'
-                          ? ' · keine E-Mail'
-                          : ''}
-                  </span>
+                          ? tr(' · keine E-Mail')
+                          : ''
+                  }`}</span>
                   {member.passwortCodeBis && (
                     <span className="prf-hint">
-                      Passwort-Code offen bis{' '}
-                      {new Date(member.passwortCodeBis).toLocaleString('de-DE')}
+                      {tr('Passwort-Code offen bis {passwortCodeBis}', {
+                        passwortCodeBis: new Date(member.passwortCodeBis).toLocaleString(gebiet()),
+                      })}
                     </span>
                   )}
                 </span>
@@ -525,20 +535,24 @@ export function AdminScreen() {
                       type="button"
                       className="btn btn-ghost"
                       disabled={busy}
-                      data-tipp="Der offene Passwort-Code lässt sich danach nicht mehr einlösen"
+                      data-tipp={tr(
+                        'Der offene Passwort-Code lässt sich danach nicht mehr einlösen',
+                      )}
                       onClick={() => void codeZurueckziehen(member)}
                     >
-                      Code zurückziehen
+                      {tr('Code zurückziehen')}
                     </button>
                   ) : (
                     <button
                       type="button"
                       className="btn btn-ghost"
                       disabled={busy}
-                      data-tipp="Nur im Notfall: Einmal-Code für ein Mitglied ohne Zugriff auf seine E-Mails – erst nach persönlicher Identitätsprüfung"
+                      data-tipp={tr(
+                        'Nur im Notfall: Einmal-Code für ein Mitglied ohne Zugriff auf seine E-Mails – erst nach persönlicher Identitätsprüfung',
+                      )}
                       onClick={() => setCodeFrage(member)}
                     >
-                      Notfall-Code
+                      {tr('Notfall-Code')}
                     </button>
                   ))}
                 {member.id !== myId && (
@@ -548,7 +562,7 @@ export function AdminScreen() {
                     disabled={busy}
                     onClick={() => setConfirm(member)}
                   >
-                    Entfernen
+                    {tr('Entfernen')}
                   </button>
                 )}
               </li>
@@ -556,23 +570,23 @@ export function AdminScreen() {
           </ul>
         )}
       </section>
-
       <ConfirmDialog
         open={ruecknahme != null}
-        title={`Code ${ruecknahme ?? ''} zurückziehen?`}
-        description="Er lässt sich danach nicht mehr einlösen – auch nicht von jemandem, der ihn schon bekommen hat. Rückgängig geht das nicht."
-        confirmLabel="Zurückziehen"
+        title={tr('Code {ruecknahme} zurückziehen?', { ruecknahme: ruecknahme ?? '' })}
+        description={tr(
+          'Er lässt sich danach nicht mehr einlösen – auch nicht von jemandem, der ihn schon bekommen hat. Rückgängig geht das nicht.',
+        )}
+        confirmLabel={tr('Zurückziehen')}
         danger
         busy={busy}
         onCancel={() => setRuecknahme(null)}
         onConfirm={() => ruecknahme && void revoke(ruecknahme)}
       />
-
       <Sheet
         open={codeFrage != null}
         onClose={() => setCodeFrage(null)}
         variant="modal"
-        title={`Notfall-Code für ${codeFrage?.displayName ?? ''}`}
+        title={tr('Notfall-Code für {displayName}', { displayName: codeFrage?.displayName ?? '' })}
       >
         <form
           className="stack"
@@ -582,14 +596,10 @@ export function AdminScreen() {
           }}
         >
           <p className="prf-hint">
-            <strong>Notfall – nur nach persönlicher Identitätsprüfung.</strong> Der reguläre Weg ist
-            „Passwort vergessen?“ mit dem Link per E-Mail. Diesen Code nur, wenn das Mitglied keinen
-            Zugriff mehr auf seine E-Mails hat und du persönlich geprüft hast, dass es wirklich
-            diese Person ist – im Gespräch oder per Rückfrage über einen dir bekannten Kontakt. Wer
-            den Code hat, übernimmt das Konto. Er gilt 24 Stunden; ein neuer ersetzt den alten. Beim
-            Einlösen wird auch ein eingeschalteter zweiter Faktor (Authenticator-App) abgeschaltet.
-            Der Vorgang wird mit deiner Begründung protokolliert, und die hinterlegte Adresse des
-            Mitglieds bekommt eine Benachrichtigung (ohne den Code).
+            {trx(
+              '<b>Notfall – nur nach persönlicher Identitätsprüfung.</b> Der reguläre Weg ist „Passwort vergessen?“ mit dem Link per E-Mail. Diesen Code nur, wenn das Mitglied keinen Zugriff mehr auf seine E-Mails hat und du persönlich geprüft hast, dass es wirklich diese Person ist – im Gespräch oder per Rückfrage über einen dir bekannten Kontakt. Wer den Code hat, übernimmt das Konto. Er gilt 24 Stunden; ein neuer ersetzt den alten. Beim Einlösen wird auch ein eingeschalteter zweiter Faktor (Authenticator-App) abgeschaltet. Der Vorgang wird mit deiner Begründung protokolliert, und die hinterlegte Adresse des Mitglieds bekommt eine Benachrichtigung (ohne den Code).',
+              { b: (x) => <strong>{x}</strong> },
+            )}
           </p>
           <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
             <input
@@ -598,10 +608,10 @@ export function AdminScreen() {
               checked={geprueft}
               onChange={(event) => setGeprueft(event.target.checked)}
             />
-            <span>Identität persönlich geprüft</span>
+            <span>{tr('Identität persönlich geprüft')}</span>
           </label>
           <div className="field">
-            <label htmlFor="adm-begruendung">Begründung (wird protokolliert)</label>
+            <label htmlFor="adm-begruendung">{tr('Begründung (wird protokolliert)')}</label>
             <textarea
               id="adm-begruendung"
               className="input"
@@ -609,7 +619,9 @@ export function AdminScreen() {
               minLength={10}
               maxLength={500}
               rows={3}
-              placeholder="z. B. Im Training persönlich gesprochen, Handy mit Mail-Zugang verloren"
+              placeholder={tr(
+                'z. B. Im Training persönlich gesprochen, Handy mit Mail-Zugang verloren',
+              )}
               value={begruendung}
               onChange={(event) => setBegruendung(event.target.value)}
             />
@@ -621,24 +633,25 @@ export function AdminScreen() {
               disabled={busy}
               onClick={() => setCodeFrage(null)}
             >
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
             <button
               type="submit"
               className="btn btn-primary"
               disabled={busy || !geprueft || begruendung.trim().length < 10}
             >
-              Code erzeugen
+              {tr('Code erzeugen')}
             </button>
           </div>
         </form>
       </Sheet>
-
       <ConfirmDialog
         open={confirm != null}
-        title={`${confirm?.displayName ?? ''} entfernen?`}
-        description="Das Konto und alle zugehörigen Nachrichten werden gelöscht. Das lässt sich nicht rückgängig machen."
-        confirmLabel="Entfernen"
+        title={tr('{displayName} entfernen?', { displayName: confirm?.displayName ?? '' })}
+        description={tr(
+          'Das Konto und alle zugehörigen Nachrichten werden gelöscht. Das lässt sich nicht rückgängig machen.',
+        )}
+        confirmLabel={tr('Entfernen')}
         danger
         busy={busy}
         onCancel={() => setConfirm(null)}

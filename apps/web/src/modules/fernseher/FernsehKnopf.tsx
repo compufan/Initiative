@@ -15,6 +15,7 @@ import {
   vorbereitetSeit,
   type Verfuegbarkeit,
 } from './streamen.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Der 📺 an einem Video – „Auf den Fernseher".
@@ -208,9 +209,9 @@ function FernsehKnopfFuerDatei({
         className={className ?? 'media-tv-btn'}
         data-verbunden={verbunden ? 'ja' : 'nein'}
         data-geraet={geraet}
-        aria-label={verbunden ? 'Läuft auf dem Fernseher' : 'Auf den Fernseher'}
-        data-tipp={verbunden ? 'Läuft auf dem Fernseher' : 'Auf den Fernseher'}
-        title={verbunden ? 'Läuft auf dem Fernseher' : 'Auf den Fernseher'}
+        aria-label={verbunden ? tr('Läuft auf dem Fernseher') : tr('Auf den Fernseher')}
+        data-tipp={verbunden ? tr('Läuft auf dem Fernseher') : tr('Auf den Fernseher')}
+        title={verbunden ? tr('Läuft auf dem Fernseher') : tr('Auf den Fernseher')}
         onClick={(ereignis) => {
           // Der Knopf liegt über dem Video; ohne das hier hielte der Klick
           // zugleich das Abspielen an.

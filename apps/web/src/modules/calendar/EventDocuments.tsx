@@ -8,6 +8,7 @@ import { bearbeitetSpeichern } from '../files/bearbeitetSpeichern.js';
 import { uploadBlob } from '../../lib/upload.js';
 import { kindForFile, mimeForFile, withinUploadLimit } from '../media/helpers.js';
 import { useMyId } from '../../state/session.js';
+import { tr } from '../../lib/sprache.js';
 
 interface EventDocumentsProps {
   /**
@@ -48,7 +49,8 @@ export function EventDocuments({ eventId, canManage }: EventDocumentsProps) {
         if (!abgebrochen) setItems(ergebnis.items);
       })
       .catch((error: unknown) => {
-        if (!abgebrochen) toast(error instanceof Error ? error.message : 'Dokumente nicht ladbar');
+        if (!abgebrochen)
+          toast(error instanceof Error ? error.message : tr('Dokumente nicht ladbar'));
       })
       .finally(() => {
         if (!abgebrochen) setLaedt(false);
@@ -78,7 +80,7 @@ export function EventDocuments({ eventId, canManage }: EventDocumentsProps) {
       });
       setItems((liste) => [...liste, dokument]);
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Hochladen fehlgeschlagen');
+      toast(error instanceof Error ? error.message : tr('Hochladen fehlgeschlagen'));
     } finally {
       setBusy(false);
       if (dateiFeld.current) dateiFeld.current.value = '';
@@ -90,7 +92,7 @@ export function EventDocuments({ eventId, canManage }: EventDocumentsProps) {
       await api.calendar.removeDocument(eventId, id);
       setItems((liste) => liste.filter((eintrag) => eintrag.id !== id));
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Entfernen fehlgeschlagen');
+      toast(error instanceof Error ? error.message : tr('Entfernen fehlgeschlagen'));
     }
   }
 
@@ -98,7 +100,7 @@ export function EventDocuments({ eventId, canManage }: EventDocumentsProps) {
     <section className="card stack" aria-labelledby="cal-docs-title">
       <div className="row row-between">
         <h2 id="cal-docs-title" className="cal-block-title">
-          Dokumente
+          {tr('Dokumente')}
         </h2>
         <button
           type="button"
@@ -106,10 +108,9 @@ export function EventDocuments({ eventId, canManage }: EventDocumentsProps) {
           disabled={busy}
           onClick={() => dateiFeld.current?.click()}
         >
-          {busy ? 'Lädt hoch …' : 'Datei hinzufügen'}
+          {busy ? tr('Lädt hoch …') : tr('Datei hinzufügen')}
         </button>
       </div>
-
       <input
         ref={dateiFeld}
         type="file"
@@ -120,12 +121,13 @@ export function EventDocuments({ eventId, canManage }: EventDocumentsProps) {
           if (datei) void hochladen(datei);
         }}
       />
-
       {laedt ? (
-        <Spinner label="Dokumente werden geladen …" />
+        <Spinner label={tr('Dokumente werden geladen …')} />
       ) : items.length === 0 ? (
         <p className="cal-hint">
-          Noch nichts angehängt. Einladung, Anfahrt, Speisekarte – hier finden es alle wieder.
+          {tr(
+            'Noch nichts angehängt. Einladung, Anfahrt, Speisekarte – hier finden es alle wieder.',
+          )}
         </p>
       ) : (
         <ul className="list">
@@ -134,7 +136,7 @@ export function EventDocuments({ eventId, canManage }: EventDocumentsProps) {
               <button type="button" className="cal-doc-open" onClick={() => setBetrachter(index)}>
                 <span aria-hidden="true">📄</span>
                 <span className="truncate">
-                  {item.title ?? item.attachment.fileName ?? 'Datei'}
+                  {item.title ?? item.attachment.fileName ?? tr('Datei')}
                 </span>
                 <span className="cal-doc-meta">{formatBytes(item.attachment.size)}</span>
               </button>
@@ -142,8 +144,8 @@ export function EventDocuments({ eventId, canManage }: EventDocumentsProps) {
                 <button
                   type="button"
                   className="icon-btn"
-                  aria-label="Dokument entfernen"
-                  data-tipp="Nimmt die Datei vom Termin – aus dem Chat verschwindet sie nicht"
+                  aria-label={tr('Dokument entfernen')}
+                  data-tipp={tr('Nimmt die Datei vom Termin – aus dem Chat verschwindet sie nicht')}
                   onClick={() => void entfernen(item.id)}
                 >
                   ✕
@@ -153,7 +155,6 @@ export function EventDocuments({ eventId, canManage }: EventDocumentsProps) {
           ))}
         </ul>
       )}
-
       {betrachter != null && items.length > 0 && (
         <FileViewer
           items={items.map((item) => item.attachment)}
@@ -161,7 +162,7 @@ export function EventDocuments({ eventId, canManage }: EventDocumentsProps) {
           onClose={() => setBetrachter(null)}
           // Eine bearbeitete Fassung gehört nicht von selbst zum Termin – sie
           // liegt in „Bearbeitete Dateien“ und „Meine Uploads“.
-          zielName="Speichern"
+          zielName={tr('Speichern')}
           ablegen={async (blob, name, quelle) => {
             await bearbeitetSpeichern({ quelle, blob, name, ort: {} });
           }}

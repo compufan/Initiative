@@ -6,6 +6,7 @@ import { api } from '../../lib/api.js';
 import { useChatZusatz, verlaufZeigen } from '../../state/angeheftet.js';
 import { zeitLang } from './NachrichtenInfoSheet.js';
 import { verlaufOeffnen } from '../../lib/e2e/verlauf.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * „Bearbeitungsverlauf“: was vorher dastand, mit Zeit – für alle im Chat.
@@ -32,25 +33,37 @@ export function BearbeitungsverlaufSheet() {
   }, [message?.id]);
 
   return (
-    <Sheet open={message != null} onClose={() => verlaufZeigen(null)} title="Bearbeitungsverlauf">
+    <Sheet
+      open={message != null}
+      onClose={() => verlaufZeigen(null)}
+      title={tr('Bearbeitungsverlauf')}
+    >
       {fehler ? (
-        <p className="msg-action-hint">Der Verlauf liess sich nicht laden.</p>
+        <p className="msg-action-hint">{tr('Der Verlauf liess sich nicht laden.')}</p>
       ) : !verlauf ? (
-        <Spinner label="Verlauf wird geladen" />
+        <Spinner label={tr('Verlauf wird geladen')} />
       ) : (
         <ol className="msg-verlauf-liste">
           <li className="msg-verlauf-eintrag msg-verlauf-aktuell">
-            <span className="msg-verlauf-zeit">Aktuell · {zeitLang(verlauf.aktuell.am)}</span>
-            <span className="msg-verlauf-text">{verlauf.aktuell.body ?? <em>ohne Text</em>}</span>
+            <span className="msg-verlauf-zeit">
+              {tr('Aktuell · {zeitLang}', { zeitLang: zeitLang(verlauf.aktuell.am) })}
+            </span>
+            <span className="msg-verlauf-text">
+              {verlauf.aktuell.body ?? <em>{tr('ohne Text')}</em>}
+            </span>
           </li>
           {[...verlauf.items].reverse().map((fassung, index) => (
             <li key={`${fassung.am}-${index}`} className="msg-verlauf-eintrag">
-              <span className="msg-verlauf-zeit">Bis {zeitLang(fassung.am)}</span>
-              <span className="msg-verlauf-text">{fassung.body ?? <em>ohne Text</em>}</span>
+              <span className="msg-verlauf-zeit">
+                {tr('Bis {zeitLang}', { zeitLang: zeitLang(fassung.am) })}
+              </span>
+              <span className="msg-verlauf-text">{fassung.body ?? <em>{tr('ohne Text')}</em>}</span>
             </li>
           ))}
           <li className="msg-verlauf-eintrag msg-verlauf-gesendet">
-            <span className="msg-verlauf-zeit">Gesendet {zeitLang(verlauf.gesendetAm)}</span>
+            <span className="msg-verlauf-zeit">
+              {tr('Gesendet {zeitLang}', { zeitLang: zeitLang(verlauf.gesendetAm) })}
+            </span>
           </li>
         </ol>
       )}

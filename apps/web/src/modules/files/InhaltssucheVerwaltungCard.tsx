@@ -5,6 +5,7 @@ import { ConfirmDialog } from '../profile/ConfirmDialog.js';
 import { Toggle } from '../profile/Toggle.js';
 import { errorMessage } from '../profile/helpers.js';
 import { personenApi } from './personen.js';
+import { tr } from '../../lib/sprache.js';
 
 interface Stufe {
   stufe: string;
@@ -42,10 +43,11 @@ interface Stand {
 
 /** „etwa 3 Std.“ – grob, es ist eine Schätzung der Rechenzeit. */
 export function dauerText(sekunden: number): string {
-  if (sekunden < 90) return 'unter 2 Min.';
-  if (sekunden < 5400) return `etwa ${Math.round(sekunden / 60)} Min.`;
-  if (sekunden < 172800) return `etwa ${Math.round(sekunden / 3600)} Std.`;
-  return `etwa ${Math.round(sekunden / 86400)} Tage`;
+  if (sekunden < 90) return tr('unter 2 Min.');
+  if (sekunden < 5400) return tr('etwa {sekunden} Min.', { sekunden: Math.round(sekunden / 60) });
+  if (sekunden < 172800)
+    return tr('etwa {sekunden} Std.', { sekunden: Math.round(sekunden / 3600) });
+  return tr('etwa {sekunden} Tage', { sekunden: Math.round(sekunden / 86400) });
 }
 
 /**
@@ -65,7 +67,7 @@ export function InhaltssucheVerwaltungCard({ global }: { global: boolean }) {
       await was();
       setStand(await request<Stand>('GET', '/admin/inhaltssuche'));
     } catch (e) {
-      toast(errorMessage(e, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(e, tr('Speichern fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
       setFrage(null);
@@ -90,17 +92,24 @@ export function InhaltssucheVerwaltungCard({ global }: { global: boolean }) {
   if (!stand) return null;
 
   const dienst = !stand.eingerichtet
-    ? 'Nicht eingerichtet: Gesucht wird nach Namen und Datum (siehe Betriebsanleitung, „Inhaltssuche“).'
+    ? tr(
+        'Nicht eingerichtet: Gesucht wird nach Namen und Datum (siehe Betriebsanleitung, „Inhaltssuche“).',
+      )
     : stand.erreichbar
-      ? `Dienst läuft${stand.ramMb != null ? ` · ${stand.ramMb} MB Arbeitsspeicher` : ''}${
-          stand.geladen.length ? ` · geladen: ${stand.geladen.join(', ')}` : ' · Modelle entladen'
-        }${stand.ocr === false ? ' · ohne OCR' : ''}`
-      : 'Dienst antwortet nicht – Aufträge bleiben offen.';
+      ? tr('Dienst läuft{wert}{wert2}{wert3}', {
+          wert:
+            stand.ramMb != null ? tr(' · {ramMb} MB Arbeitsspeicher', { ramMb: stand.ramMb }) : '',
+          wert2: stand.geladen.length
+            ? tr(' · geladen: {geladen}', { geladen: stand.geladen.join(', ') })
+            : tr(' · Modelle entladen'),
+          wert3: stand.ocr === false ? tr(' · ohne OCR') : '',
+        })
+      : tr('Dienst antwortet nicht – Aufträge bleiben offen.');
 
   return (
     <section className="card stack" aria-labelledby="adm-inhalt-title" data-testid="inhalt-stand">
       <h2 className="prf-block-title" id="adm-inhalt-title">
-        Inhaltssuche
+        {tr('Inhaltssuche')}
       </h2>
       <p className="prf-hint">{dienst}</p>
       <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
@@ -109,31 +118,43 @@ export function InhaltssucheVerwaltungCard({ global }: { global: boolean }) {
             <strong>{s.name}</strong>
             {s.aktiv ? (
               <>
-                {': '}
-                {s.erfasst} erfasst · {s.offen} offen · {s.fehler} fehlgeschlagen
+                {tr(': {erfasst} erfasst · {offen} offen · {fehler} fehlgeschlagen', {
+                  erfasst: s.erfasst,
+                  offen: s.offen,
+                  fehler: s.fehler,
+                })}
                 {s.verschluesselt > 0 &&
-                  ` · ${s.verschluesselt} verschlüsselt (${s.aufGeraeten ?? 0} von Geräten erfasst)`}
-                {s.ausgenommen > 0 && ` · ${s.ausgenommen} ausgenommen`}
-                {s.offen > 0 && s.etaSekunden != null && ` · Rest ${dauerText(s.etaSekunden)}`}
-                {s.modell && ` · Modell: ${s.modell}`}
+                  tr(' · {verschluesselt} verschlüsselt ({aufGeraeten} von Geräten erfasst)', {
+                    verschluesselt: s.verschluesselt,
+                    aufGeraeten: s.aufGeraeten ?? 0,
+                  })}
+                {s.ausgenommen > 0 &&
+                  tr(' · {ausgenommen} ausgenommen', { ausgenommen: s.ausgenommen })}
+                {s.offen > 0 &&
+                  s.etaSekunden != null &&
+                  tr(' · Rest {dauerText}', { dauerText: dauerText(s.etaSekunden) })}
+                {s.modell && tr(' · Modell: {modell}', { modell: s.modell })}
                 {s.hinweis && ` · ${s.hinweis}`}
               </>
             ) : (
-              ': folgt in einer späteren Stufe'
+              tr(': folgt in einer späteren Stufe')
             )}
           </li>
         ))}
       </ul>
       <p className="prf-hint">
-        Neue Uploads werden gleich erfasst, ältere Dateien nachts ({stand.nacht}), höchstens{' '}
-        {stand.parallel} gleichzeitig. Dateien auf der Storage Box werden dafür einmal gelesen – für
-        Personen noch einmal, wenn jemand neu zustimmt.
+        {tr(
+          'Neue Uploads werden gleich erfasst, ältere Dateien nachts ({nacht}), höchstens {parallel} gleichzeitig. Dateien auf der Storage Box werden dafür einmal gelesen – für Personen noch einmal, wenn jemand neu zustimmt.',
+          { nacht: stand.nacht, parallel: stand.parallel },
+        )}
       </p>
       {stand.eingerichtet && (
         <>
           <Toggle
-            label="Private Gesichtergruppen erlauben"
-            description="Aus (Vorgabe): Gespeichert werden nur Gesichter von Mitgliedern, die selbst zugestimmt haben. An: Jedes Mitglied darf auch andere Gesichter für sich benennen – dann speichert der Server biometrische Daten von Leuten, die nicht gefragt wurden. Sehen kann eine Gruppe nur, wer sie angelegt hat. Kläre vorher, ob das bei euch zulässig ist (docs/DSFA-Vorlage.md)."
+            label={tr('Private Gesichtergruppen erlauben')}
+            description={tr(
+              'Aus (Vorgabe): Gespeichert werden nur Gesichter von Mitgliedern, die selbst zugestimmt haben. An: Jedes Mitglied darf auch andere Gesichter für sich benennen – dann speichert der Server biometrische Daten von Leuten, die nicht gefragt wurden. Sehen kann eine Gruppe nur, wer sie angelegt hat. Kläre vorher, ob das bei euch zulässig ist (docs/DSFA-Vorlage.md).',
+            )}
             checked={stand.gesichter.privateGruppen}
             busy={busy}
             onChange={(an) =>
@@ -150,7 +171,7 @@ export function InhaltssucheVerwaltungCard({ global }: { global: boolean }) {
                 disabled={busy}
                 onClick={() => setFrage('buffalo')}
               >
-                Anderes Gesichtsmodell: InsightFace buffalo_l …
+                {tr('Anderes Gesichtsmodell: InsightFace buffalo_l …')}
               </button>
             ) : (
               <button
@@ -159,27 +180,24 @@ export function InhaltssucheVerwaltungCard({ global }: { global: boolean }) {
                 disabled={busy}
                 onClick={() => setFrage('sface')}
               >
-                Zurück zu YuNet + SFace (frei nutzbar) …
+                {tr('Zurück zu YuNet + SFace (frei nutzbar) …')}
               </button>
             ))}
         </>
       )}
       {frage === 'buffalo' && (
-        <div className="card stack" role="group" aria-label="Lizenzhinweis buffalo_l">
-          <strong>Lizenz von InsightFace buffalo_l</strong>
+        <div className="card stack" role="group" aria-label={tr('Lizenzhinweis buffalo_l')}>
+          <strong>{tr('Lizenz von InsightFace buffalo_l')}</strong>
           <p className="prf-hint">
-            Dieses Modell gehört nicht zur App. InsightFace gibt es nur für nicht-kommerzielle
-            Forschung frei („available for non-commercial research purposes only“); für alles andere
-            braucht ihr eine eigene Lizenz (recognition-oss-pack@insightface.ai,
-            github.com/deepinsight/insightface). Eine Lizenz, die andere Projekte haben, gilt nicht
-            für euch. Der Server lädt es erst nach deiner Bestätigung (191 MB von Hugging Face).
-            Danach werden alle Gesichter dieser Instanz neu erfasst; wer sein Gesicht nur gezeigt
-            und auf keinem Foto bestätigt hat, muss es noch einmal zeigen.
+            {tr(
+              'Dieses Modell gehört nicht zur App. InsightFace gibt es nur für nicht-kommerzielle Forschung frei („available for non-commercial research purposes only“); für alles andere braucht ihr eine eigene Lizenz (recognition-oss-pack@insightface.ai, github.com/deepinsight/insightface). Eine Lizenz, die andere Projekte haben, gilt nicht für euch. Der Server lädt es erst nach deiner Bestätigung (191 MB von Hugging Face). Danach werden alle Gesichter dieser Instanz neu erfasst; wer sein Gesicht nur gezeigt und auf keinem Foto bestätigt hat, muss es noch einmal zeigen.',
+            )}
           </p>
           <label className="prf-hint">
             <input type="checkbox" checked={lizenz} onChange={(e) => setLizenz(e.target.checked)} />{' '}
-            Unsere Nutzung ist nicht-kommerzielle Forschung, oder wir haben eine Lizenz von
-            InsightFace.
+            {tr(
+              'Unsere Nutzung ist nicht-kommerzielle Forschung, oder wir haben eine Lizenz von InsightFace.',
+            )}
           </label>
           <div className="per-zeile">
             <button
@@ -188,28 +206,33 @@ export function InhaltssucheVerwaltungCard({ global }: { global: boolean }) {
               disabled={busy || !lizenz}
               onClick={() => void setzen(() => personenApi.admin.modell('buffalo_l', true))}
             >
-              Herunterladen und umstellen
+              {tr('Herunterladen und umstellen')}
             </button>
             <button type="button" className="btn" onClick={() => setFrage(null)}>
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
           </div>
         </div>
       )}
       <ConfirmDialog
         open={frage === 'sface'}
-        title="Zurück zu YuNet + SFace?"
-        description="Alle Gesichter dieser Instanz werden neu erfasst. Wer sein Gesicht nur gezeigt und auf keinem Foto bestätigt hat, muss es noch einmal zeigen."
-        confirmLabel="Umstellen"
+        title={tr('Zurück zu YuNet + SFace?')}
+        description={tr(
+          'Alle Gesichter dieser Instanz werden neu erfasst. Wer sein Gesicht nur gezeigt und auf keinem Foto bestätigt hat, muss es noch einmal zeigen.',
+        )}
+        confirmLabel={tr('Umstellen')}
         busy={busy}
         onCancel={() => setFrage(null)}
         onConfirm={() => void setzen(() => personenApi.admin.modell('sface', false))}
       />
       <ConfirmDialog
         open={frage === 'privat-aus'}
-        title="Private Gesichtergruppen löschen?"
-        description={`Alle ${stand.gesichter.privat} privaten Gruppen samt Gesichtsdaten werden sofort gelöscht, bei allen Mitgliedern.`}
-        confirmLabel="Ausschalten und löschen"
+        title={tr('Private Gesichtergruppen löschen?')}
+        description={tr(
+          'Alle {privat} privaten Gruppen samt Gesichtsdaten werden sofort gelöscht, bei allen Mitgliedern.',
+          { privat: stand.gesichter.privat },
+        )}
+        confirmLabel={tr('Ausschalten und löschen')}
         danger
         busy={busy}
         onCancel={() => setFrage(null)}

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { ortHinweis } from '../lib/ortHinweis.js';
+import { tr } from '../lib/sprache.js';
 
 /**
  * Die Zeile unter dem Ort-Feld: sagt, was die App aus dem Getippten macht.
@@ -23,7 +24,9 @@ export function OrtHinweis({
     () =>
       bestaetigt
         ? {
-            text: 'Ort aus der Kartensuche: Wer eingeladen ist, kann ihn in seiner Karten-App öffnen.',
+            text: tr(
+              'Ort aus der Kartensuche: Wer eingeladen ist, kann ihn in seiner Karten-App öffnen.',
+            ),
             gut: true,
           }
         : ortHinweis(ort),

@@ -23,6 +23,7 @@ import {
   type EndeGrund,
   type Ereignis,
 } from './klingelZustand.js';
+import { tr } from '../../lib/sprache.js';
 
 export interface AnrufStore extends AnrufZustand {
   lokal: MediaStream | null;
@@ -293,7 +294,7 @@ export async function anrufen(
       payload: { anrufId, conversationId, video, sdp: angebot.sdp ?? '' },
     });
     if (!ok) {
-      melden({ typ: 'ende', anrufId, grund: 'fehler', hinweis: 'Keine Verbindung zum Server' });
+      melden({ typ: 'ende', anrufId, grund: 'fehler', hinweis: tr('Keine Verbindung zum Server') });
       return;
     }
     melden({ typ: 'gesendet', anrufId });
@@ -313,8 +314,8 @@ export async function anrufen(
       grund: 'fehler',
       hinweis:
         name === 'NotAllowedError'
-          ? 'Mikrofon/Kamera nicht erlaubt'
-          : 'Mikrofon oder Kamera nicht verfügbar',
+          ? tr('Mikrofon/Kamera nicht erlaubt')
+          : tr('Mikrofon oder Kamera nicht verfügbar'),
     });
   }
 }
@@ -376,7 +377,7 @@ export async function annehmen(): Promise<void> {
       typ: 'ende',
       anrufId,
       grund: 'fehler',
-      hinweis: name === 'NotAllowedError' ? 'Mikrofon/Kamera nicht erlaubt' : undefined,
+      hinweis: name === 'NotAllowedError' ? tr('Mikrofon/Kamera nicht erlaubt') : undefined,
     });
   }
 }
@@ -466,7 +467,7 @@ export async function bildschirmTeilen(): Promise<void> {
   const sender = videoSender(pc);
   if (!sender) {
     useAnruf.setState({
-      teilenHinweis: 'Das Gegenüber nutzt eine ältere Version – Teilen geht hier nicht.',
+      teilenHinweis: tr('Das Gegenüber nutzt eine ältere Version – Teilen geht hier nicht.'),
     });
     return;
   }

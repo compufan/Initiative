@@ -68,6 +68,7 @@ import {
   entwuerfeLaden,
   useEntwuerfe,
 } from './entwuerfe.js';
+import { tr } from '../lib/sprache.js';
 
 /**
  * A message plus client-only delivery state.
@@ -934,7 +935,7 @@ async function eintragSenden(
     // sondern unterbrochen – er zählt keinen Fehlversuch und landet nicht
     // nach dreimal Funkloch auf „Senden fehlgeschlagen".
     if (!(gross && offline)) entry.attempts += 1;
-    entry.lastError = error instanceof Error ? error.message : 'Senden fehlgeschlagen';
+    entry.lastError = error instanceof Error ? error.message : tr('Senden fehlgeschlagen');
     await updateOutbox(entry);
     if (offline) return 'offline';
     if (entry.attempts >= 3) markFailed(useChat.setState, entry);
@@ -1705,7 +1706,10 @@ export function connectChatRealtime(): void {
       // Erst hier geladen: `ui.js` greift beim Laden auf `matchMedia` zu.
       void import('./ui.js').then(({ toast }) =>
         toast(
-          `Dir wurde „${ereignis.name}“ aus einem WhatsApp-Import zugeordnet. Bestätigen („Ja, das bin ich“) oder ablehnen: Chat-Info → WhatsApp-Import.`,
+          tr(
+            'Dir wurde „{name}“ aus einem WhatsApp-Import zugeordnet. Bestätigen („Ja, das bin ich“) oder ablehnen: Chat-Info → WhatsApp-Import.',
+            { name: ereignis.name },
+          ),
           'info',
         ),
       );

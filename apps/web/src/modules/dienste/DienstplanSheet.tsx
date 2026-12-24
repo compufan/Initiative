@@ -18,13 +18,14 @@ import {
   zeitText,
 } from './hilfen.js';
 import type { DienstDto, DienstplanDto, TauschDto } from './typen.js';
+import { tr } from '../../lib/sprache.js';
 
 const STATUS: Record<TauschDto['status'], string> = {
-  offen: 'offen',
-  angenommen: 'angenommen',
-  abgelehnt: 'abgelehnt',
-  zurueckgezogen: 'zurückgezogen',
-  verfallen: 'verfallen',
+  offen: tr('offen'),
+  angenommen: tr('angenommen'),
+  abgelehnt: tr('abgelehnt'),
+  zurueckgezogen: tr('zurückgezogen'),
+  verfallen: tr('verfallen'),
 };
 
 interface Props {
@@ -44,16 +45,16 @@ export function DienstplanSheet({ planId, onClose }: Props) {
   );
   const name = (id: string | null) =>
     id === myId
-      ? 'Du'
-      : (chat?.members.find((m) => m.userId === id)?.user.displayName ?? 'Ehemaliges Mitglied');
-  const namen = (ids: string[]) => (ids.length ? ids.map(name).join(', ') : 'niemand');
+      ? tr('Du')
+      : (chat?.members.find((m) => m.userId === id)?.user.displayName ?? tr('Ehemaliges Mitglied'));
+  const namen = (ids: string[]) => (ids.length ? ids.map(name).join(', ') : tr('niemand'));
 
   const laden = useCallback(() => {
     diensteApi
       .laden(planId)
       .then(setPlan)
       .catch((e: unknown) => {
-        toast(e instanceof ApiError ? e.message : 'Dienstplan nicht erreichbar', 'error');
+        toast(e instanceof ApiError ? e.message : tr('Dienstplan nicht erreichbar'), 'error');
         onClose();
       });
   }, [planId, onClose]);
@@ -79,14 +80,14 @@ export function DienstplanSheet({ planId, onClose }: Props) {
       else laden();
       if (ok) toast(ok, 'success');
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'Das hat nicht geklappt', 'error');
+      toast(e instanceof ApiError ? e.message : tr('Das hat nicht geklappt'), 'error');
     }
   }
 
   if (!plan) {
     return (
-      <Sheet open onClose={onClose} title="Dienstplan">
-        <p className="muted">Lädt …</p>
+      <Sheet open onClose={onClose} title={tr('Dienstplan')}>
+        <p className="muted">{tr('Lädt …')}</p>
       </Sheet>
     );
   }
@@ -109,11 +110,28 @@ export function DienstplanSheet({ planId, onClose }: Props) {
   function tauschText(t: TauschDto): string {
     const wann = tagText(t.dienstBeginn, zone);
     if (t.gegenBeginn) {
-      return `${t.von === myId ? 'Du möchtest' : `${name(t.von)} möchte`} ${wann} gegen ${tagText(t.gegenBeginn, zone)} tauschen`;
+      return t.von === myId
+        ? tr('Du möchtest {wann} gegen {tagText} tauschen', {
+            wann,
+            tagText: tagText(t.gegenBeginn, zone),
+          })
+        : tr('{name} möchte {wann} gegen {tagText} tauschen', {
+            name: name(t.von),
+            wann,
+            tagText: tagText(t.gegenBeginn, zone),
+          });
     }
     return t.an
-      ? `${t.von === myId ? 'Du fragst' : `${name(t.von)} fragt`} ${name(t.an)}: ${wann} übernehmen?`
-      : `${t.von === myId ? 'Du suchst' : `${name(t.von)} sucht`} Ersatz: Wer übernimmt am ${wann}?`;
+      ? t.von === myId
+        ? tr('Du fragst {name}: {wann} übernehmen?', { name: name(t.an), wann })
+        : tr('{name} fragt {name2}: {wann} übernehmen?', {
+            name: name(t.von),
+            name2: name(t.an),
+            wann,
+          })
+      : t.von === myId
+        ? tr('Du suchst Ersatz: Wer übernimmt am {wann}?', { wann })
+        : tr('{name} sucht Ersatz: Wer übernimmt am {wann}?', { name: name(t.von), wann });
   }
 
   function dienstZeile(d: DienstDto) {
@@ -130,8 +148,8 @@ export function DienstplanSheet({ planId, onClose }: Props) {
         <div className="row-between">
           <span>
             <strong>{zeitText(d.beginn, zone)}</strong>
-            {laeuft(d) && <span className="badge badge-accent"> läuft</span>}
-            {d.getauscht && <span className="badge"> getauscht</span>}
+            {laeuft(d) && <span className="badge badge-accent"> {tr('läuft')}</span>}
+            {d.getauscht && <span className="badge"> {tr('getauscht')}</span>}
           </span>
           <span className="dienst-wer" data-testid="dienst-wer">
             {namen(d.personen)}
@@ -146,7 +164,7 @@ export function DienstplanSheet({ planId, onClose }: Props) {
                 className="btn btn-sm"
                 onClick={() => setTauschFuer(tauschFuer === d.id ? null : d.id)}
               >
-                ⇄ Tauschen
+                {tr('⇄ Tauschen')}
               </button>
             )}
             {r.abhaken && begonnen && (
@@ -155,7 +173,7 @@ export function DienstplanSheet({ planId, onClose }: Props) {
                 className="btn btn-sm"
                 onClick={() => void tun(() => diensteApi.erledigt(d.id, !d.erledigtAt))}
               >
-                {d.erledigtAt ? 'Doch nicht erledigt' : '✓ Erledigt'}
+                {d.erledigtAt ? tr('Doch nicht erledigt') : tr('✓ Erledigt')}
               </button>
             )}
           </div>
@@ -178,7 +196,7 @@ export function DienstplanSheet({ planId, onClose }: Props) {
               setTauschFuer(null);
               void tun(
                 () => diensteApi.anbieten(d.id, an, gegen),
-                an ? 'Anfrage gesendet' : 'An alle angeboten',
+                an ? tr('Anfrage gesendet') : tr('An alle angeboten'),
               );
             }}
           />
@@ -191,13 +209,13 @@ export function DienstplanSheet({ planId, onClose }: Props) {
     <Sheet open onClose={onClose} title={`🔁 ${plan.name}`}>
       <p className="muted dienst-hinweis">
         {plan.rhythmusText}
-        {plan.plaetze > 1 && ` · ${plan.plaetze} Personen je Dienst`}
-        {plan.erinnernStd && ` · Erinnerung ${plan.erinnernStd} Std vorher`}
-        {plan.ende && ` · bis ${tagText(plan.ende, zone)}`}
+        {plan.plaetze > 1 && tr(' · {plaetze} Personen je Dienst', { plaetze: plan.plaetze })}
+        {plan.erinnernStd &&
+          tr(' · Erinnerung {erinnernStd} Std vorher', { erinnernStd: plan.erinnernStd })}
+        {plan.ende && tr(' · bis {tagText}', { tagText: tagText(plan.ende, zone) })}
       </p>
-
       {offenFuerMich.length > 0 && (
-        <section className="stack dienst-offen" aria-label="Tauschangebote für dich">
+        <section className="stack dienst-offen" aria-label={tr('Tauschangebote für dich')}>
           {offenFuerMich.map((t) => (
             <div key={t.id} className="card dienst-karte">
               <p>{tauschText(t)}</p>
@@ -205,9 +223,9 @@ export function DienstplanSheet({ planId, onClose }: Props) {
                 <button
                   type="button"
                   className="btn btn-sm btn-primary"
-                  onClick={() => void tun(() => diensteApi.annehmen(t.id), 'Übernommen')}
+                  onClick={() => void tun(() => diensteApi.annehmen(t.id), tr('Übernommen'))}
                 >
-                  {t.gegenDienstId ? 'Tauschen' : 'Übernehmen'}
+                  {t.gegenDienstId ? tr('Tauschen') : tr('Übernehmen')}
                 </button>
                 {t.an === myId && (
                   <button
@@ -215,7 +233,7 @@ export function DienstplanSheet({ planId, onClose }: Props) {
                     className="btn btn-sm"
                     onClick={() => void tun(() => diensteApi.ablehnen(t.id))}
                   >
-                    Ablehnen
+                    {tr('Ablehnen')}
                   </button>
                 )}
               </div>
@@ -223,9 +241,8 @@ export function DienstplanSheet({ planId, onClose }: Props) {
           ))}
         </section>
       )}
-
       {meineOffenen.length > 0 && (
-        <section className="stack" aria-label="Deine offenen Tauschangebote">
+        <section className="stack" aria-label={tr('Deine offenen Tauschangebote')}>
           {meineOffenen.map((t) => (
             <div key={t.id} className="row-between dienst-mein-angebot">
               <span className="muted">{tauschText(t)}</span>
@@ -234,24 +251,22 @@ export function DienstplanSheet({ planId, onClose }: Props) {
                 className="btn btn-sm btn-ghost"
                 onClick={() => void tun(() => diensteApi.zurueckziehen(t.id))}
               >
-                Zurückziehen
+                {tr('Zurückziehen')}
               </button>
             </div>
           ))}
         </section>
       )}
-
-      <h3 className="dienst-titel">Die nächsten Dienste</h3>
+      <h3 className="dienst-titel">{tr('Die nächsten Dienste')}</h3>
       {plan.dienste.length === 0 ? (
-        <p className="muted">Keine Dienste mehr eingeplant.</p>
+        <p className="muted">{tr('Keine Dienste mehr eingeplant.')}</p>
       ) : (
-        <ul className="list dienst-liste" aria-label="Die nächsten Dienste">
+        <ul className="list dienst-liste" aria-label={tr('Die nächsten Dienste')}>
           {plan.dienste.map((d) => dienstZeile(d))}
         </ul>
       )}
-
-      <h3 className="dienst-titel">Personen</h3>
-      <ul className="list dienst-liste" aria-label="Personen">
+      <h3 className="dienst-titel">{tr('Personen')}</h3>
+      <ul className="list dienst-liste" aria-label={tr('Personen')}>
         {plan.personen.map((p) => {
           const darf = plan.darfBearbeiten || p.userId === myId;
           return (
@@ -260,14 +275,17 @@ export function DienstplanSheet({ planId, onClose }: Props) {
                 <span>
                   {name(p.userId)}{' '}
                   <span className="muted">
-                    · {p.anzahl}× bisher
+                    {tr('· {anzahl}× bisher', { anzahl: p.anzahl })}
                     {pauseAktiv(p) &&
-                      ` · Pause${p.pauseBis ? ` bis ${tagText(p.pauseBis, zone)}` : ''}`}
+                      (p.pauseBis
+                        ? tr(' · Pause bis {tagText}', { tagText: tagText(p.pauseBis, zone) })
+                        : tr(' · Pause'))}
                     {!pauseAktiv(p) &&
                       p.pauseVon &&
                       Date.parse(p.pauseVon) > Date.now() &&
-                      ` · Pause ab ${tagText(p.pauseVon, zone)}`}
-                    {p.abwesendBis && ` · abwesend bis ${tagText(p.abwesendBis, zone)}`}
+                      tr(' · Pause ab {tagText}', { tagText: tagText(p.pauseVon, zone) })}
+                    {p.abwesendBis &&
+                      tr(' · abwesend bis {tagText}', { tagText: tagText(p.abwesendBis, zone) })}
                   </span>
                 </span>
                 {darf && (
@@ -276,7 +294,7 @@ export function DienstplanSheet({ planId, onClose }: Props) {
                     className="btn btn-sm btn-ghost"
                     onClick={() => setPauseFuer(pauseFuer === p.userId ? null : p.userId)}
                   >
-                    Pause
+                    {tr('Pause')}
                   </button>
                 )}
               </div>
@@ -295,11 +313,10 @@ export function DienstplanSheet({ planId, onClose }: Props) {
           );
         })}
       </ul>
-      {!imPlan && <p className="muted dienst-hinweis">Du stehst nicht in diesem Plan.</p>}
-
+      {!imPlan && <p className="muted dienst-hinweis">{tr('Du stehst nicht in diesem Plan.')}</p>}
       {(plan.verlauf.length > 0 || plan.tausche.some((t) => t.status !== 'offen')) && (
         <details className="dienst-verlauf">
-          <summary>Verlauf</summary>
+          <summary>{tr('Verlauf')}</summary>
           <ul className="list dienst-liste">
             {plan.verlauf.map((d) => (
               <li key={d.id} className="dienst-zeile-eintrag row-between">
@@ -314,33 +331,33 @@ export function DienstplanSheet({ planId, onClose }: Props) {
               .filter((t) => t.status !== 'offen')
               .map((t) => (
                 <li key={t.id} className="dienst-zeile-eintrag muted">
-                  {tauschText(t)} – {STATUS[t.status]}
-                  {t.angenommenVon && ` von ${name(t.angenommenVon)}`}
+                  {tauschText(t)}– {STATUS[t.status]}
+                  {t.angenommenVon && tr(' von {name}', { name: name(t.angenommenVon) })}
                 </li>
               ))}
           </ul>
         </details>
       )}
-
       {plan.darfBearbeiten && (
         <div className="dienst-aktionen dienst-fuss">
           <button type="button" className="btn btn-sm" onClick={() => setBearbeiten(true)}>
-            Bearbeiten
+            {tr('Bearbeiten')}
           </button>
           <button
             type="button"
             className="btn btn-sm btn-danger"
             onClick={() => {
-              if (!window.confirm(`„${plan.name}“ mit allen Diensten löschen?`)) return;
+              if (!window.confirm(tr('„{name}“ mit allen Diensten löschen?', { name: plan.name })))
+                return;
               diensteApi
                 .loeschen(plan.id)
                 .then(onClose)
                 .catch((e: unknown) =>
-                  toast(e instanceof ApiError ? e.message : 'Löschen fehlgeschlagen', 'error'),
+                  toast(e instanceof ApiError ? e.message : tr('Löschen fehlgeschlagen'), 'error'),
                 );
             }}
           >
-            Löschen
+            {tr('Löschen')}
           </button>
         </div>
       )}
@@ -365,21 +382,24 @@ function TauschWahl({
   const [gegen, setGegen] = useState('');
   const moeglich = an ? gegenDienste(an) : [];
   return (
-    <div className="dienst-tausch" aria-label={`Tauschen am ${tagText(dienst.beginn, zone)}`}>
+    <div
+      className="dienst-tausch"
+      aria-label={tr('Tauschen am {tagText}', { tagText: tagText(dienst.beginn, zone) })}
+    >
       <button type="button" className="btn btn-sm" onClick={() => onFertig(null, null)}>
-        An alle: „Wer übernimmt?“
+        {tr('An alle: „Wer übernimmt?“')}
       </button>
       <div className="dienst-zeile">
         <select
           className="select"
-          aria-label="Bestimmte Person fragen"
+          aria-label={tr('Bestimmte Person fragen')}
           value={an}
           onChange={(e) => {
             setAn(e.target.value);
             setGegen('');
           }}
         >
-          <option value="">Bestimmte Person fragen …</option>
+          <option value="">{tr('Bestimmte Person fragen …')}</option>
           {andere.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -389,14 +409,14 @@ function TauschWahl({
         {moeglich.length > 0 && (
           <select
             className="select"
-            aria-label="Gegen ihren Dienst"
+            aria-label={tr('Gegen ihren Dienst')}
             value={gegen}
             onChange={(e) => setGegen(e.target.value)}
           >
-            <option value="">nur übernehmen lassen</option>
+            <option value="">{tr('nur übernehmen lassen')}</option>
             {moeglich.map((d) => (
               <option key={d.id} value={d.id}>
-                gegen {tagText(d.beginn, zone)}
+                {tr('gegen {tagText}', { tagText: tagText(d.beginn, zone) })}
               </option>
             ))}
           </select>
@@ -408,7 +428,7 @@ function TauschWahl({
           className="btn btn-sm btn-primary"
           onClick={() => onFertig(an, gegen || null)}
         >
-          Anfrage senden
+          {tr('Anfrage senden')}
         </button>
       )}
     </div>
@@ -439,11 +459,11 @@ function PauseWahl({
     <div className="dienst-tausch">
       <div className="dienst-zeile">
         <label className="field">
-          <span>Pause ab</span>
+          <span>{tr('Pause ab')}</span>
           <input type="date" className="input" value={a} onChange={(e) => setA(e.target.value)} />
         </label>
         <label className="field">
-          <span>bis einschließlich (optional)</span>
+          <span>{tr('bis einschließlich (optional)')}</span>
           <input type="date" className="input" value={b} onChange={(e) => setB(e.target.value)} />
         </label>
       </div>
@@ -454,11 +474,11 @@ function PauseWahl({
           disabled={!a || (b !== '' && b < a)}
           onClick={() => onFertig(iso(a, false), b ? iso(b, true) : null)}
         >
-          Pause setzen
+          {tr('Pause setzen')}
         </button>
         {von && (
           <button type="button" className="btn btn-sm" onClick={() => onFertig(null, null)}>
-            Pause beenden
+            {tr('Pause beenden')}
           </button>
         )}
       </div>

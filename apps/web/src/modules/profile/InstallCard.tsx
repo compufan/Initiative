@@ -5,6 +5,8 @@ import { toast, useUi } from '../../state/ui.js';
 import { useAppName, useInstanz } from '../instanzen/stand.js';
 import { copyText, errorMessage } from './helpers.js';
 import { browserErkennen, installWege } from './installWeg.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * Home-screen installation.
@@ -40,10 +42,10 @@ export function InstallCard() {
       await installPrompt.prompt();
       const { outcome } = await installPrompt.userChoice;
       setInstallPrompt(null);
-      if (outcome === 'accepted') toast(`${appName} wird hinzugefügt`, 'success');
-      else toast('Du kannst die App später jederzeit hinzufügen', 'info');
+      if (outcome === 'accepted') toast(tr('{appName} wird hinzugefügt', { appName }), 'success');
+      else toast(tr('Du kannst die App später jederzeit hinzufügen'), 'info');
     } catch (error) {
-      toast(errorMessage(error, 'Installation fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Installation fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -52,7 +54,7 @@ export function InstallCard() {
   const adressZeile = adresse && (
     <div className="stack" style={{ gap: 6 }}>
       <span className="prf-hint">
-        Adresse von „{appName}“ – öffnet und installiert genau diese Instanz:
+        {tr('Adresse von „{appName}“ – öffnet und installiert genau diese Instanz:', { appName })}
       </span>
       <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <code style={{ wordBreak: 'break-all', flex: '1 1 200px' }} data-testid="install-adresse">
@@ -63,11 +65,14 @@ export function InstallCard() {
           className="btn btn-ghost btn-sm"
           onClick={() =>
             void copyText(adresse).then((ok) =>
-              toast(ok ? 'Adresse kopiert' : 'Kopieren ging nicht', ok ? 'success' : 'error'),
+              toast(
+                ok ? tr('Adresse kopiert') : tr('Kopieren ging nicht'),
+                ok ? 'success' : 'error',
+              ),
             )
           }
         >
-          Adresse kopieren
+          {tr('Adresse kopieren')}
         </button>
       </div>
     </div>
@@ -84,23 +89,24 @@ export function InstallCard() {
   return (
     <section className="card stack" aria-labelledby="prf-install-title">
       <h2 className="prf-block-title" id="prf-install-title">
-        App installieren
+        {tr('App installieren')}
       </h2>
-
       {standalone ? (
         <>
           <div className="prf-note is-ok">
-            <strong>✅ Die App ist installiert</strong>
+            <strong>{tr('✅ Die App ist installiert')}</strong>
             <p className="prf-hint">
-              Du hast die App vom Startbildschirm geöffnet – Vollbild, eigenes Symbol und
-              Benachrichtigungen sind damit möglich.
+              {tr(
+                'Du hast die App vom Startbildschirm geöffnet – Vollbild, eigenes Symbol und Benachrichtigungen sind damit möglich.',
+              )}
             </p>
           </div>
           {stand?.an && (
             <p className="prf-hint">
-              Jede Instanz ist eine eigene App. Um „{appName}“ zusätzlich als eigene App zu
-              installieren: Adresse kopieren, im Browser öffnen (nicht in dieser App) und dort
-              installieren.
+              {tr(
+                'Jede Instanz ist eine eigene App. Um „{appName}“ zusätzlich als eigene App zu installieren: Adresse kopieren, im Browser öffnen (nicht in dieser App) und dort installieren.',
+                { appName },
+              )}
             </p>
           )}
           {adressZeile}
@@ -122,19 +128,19 @@ export function InstallCard() {
               genau das ist passiert.
           */}
           <p className="prf-hint">
-            Das Symbol auf dem Startbildschirm erneuert nicht die App, sondern das Gerät. Auf
-            Android kann das bis zu einem Tag dauern und passiert erst, wenn die App geschlossen
-            ist, das Gerät lädt und im WLAN hängt; wer nicht warten will, öffnet in Chrome{' '}
-            <code>about:webapks</code> und tippt dort auf „Update“. Auf dem iPhone wird das Symbol
-            einer abgelegten Web-App nie erneuert – dort hilft nur: vom Home-Bildschirm entfernen
-            und neu ablegen.
+            {trx(
+              'Das Symbol auf dem Startbildschirm erneuert nicht die App, sondern das Gerät. Auf Android kann das bis zu einem Tag dauern und passiert erst, wenn die App geschlossen ist, das Gerät lädt und im WLAN hängt; wer nicht warten will, öffnet in Chrome <code>about:webapks</code> und tippt dort auf „Update“. Auf dem iPhone wird das Symbol einer abgelegten Web-App nie erneuert – dort hilft nur: vom Home-Bildschirm entfernen und neu ablegen.',
+              { code: (x) => <code>{x}</code> },
+            )}
           </p>
         </>
       ) : (
         <>
           <p className="prf-hint">
-            Als installierte App startet {appName} im Vollbild, ohne Adressleiste – und nur so kann
-            das iPhone Benachrichtigungen schicken.
+            {tr(
+              'Als installierte App startet {appName} im Vollbild, ohne Adressleiste – und nur so kann das iPhone Benachrichtigungen schicken.',
+              { appName },
+            )}
           </p>
           {installPrompt && (
             <button
@@ -143,26 +149,27 @@ export function InstallCard() {
               disabled={busy}
               onClick={() => void install()}
             >
-              ＋ {appName} installieren
+              {tr('＋ {appName} installieren', { appName })}
             </button>
           )}
           {!installPrompt && meiner && (
             <>
               <p className="prf-hint" style={{ margin: 0 }}>
-                So geht es in deinem Browser ({meiner.name}):
+                {tr('So geht es in deinem Browser ({name}):', { name: meiner.name })}
               </p>
               {anleitung(meiner.schritte)}
             </>
           )}
           {!installPrompt && !meiner && (
             <p className="prf-hint">
-              Dein Browser bietet die Installation gerade nicht an. Im Menü des Browsers (die drei
-              Punkte) findest du meist „App installieren“ oder „Zum Startbildschirm hinzufügen“.
+              {tr(
+                'Dein Browser bietet die Installation gerade nicht an. Im Menü des Browsers (die drei Punkte) findest du meist „App installieren“ oder „Zum Startbildschirm hinzufügen“.',
+              )}
             </p>
           )}
           {adressZeile}
           <details>
-            <summary>Anleitung für andere Browser</summary>
+            <summary>{tr('Anleitung für andere Browser')}</summary>
             {wege
               .filter((weg) => weg.browser !== browser)
               .map((weg) => (

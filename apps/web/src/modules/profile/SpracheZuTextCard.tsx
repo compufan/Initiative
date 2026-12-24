@@ -20,6 +20,7 @@ import { sttTempo } from '../../lib/spracheZuText/wahl.js';
 import { SttSprachWahl } from '../media/SttSprachWahl.js';
 import { toast } from '../../state/ui.js';
 import { Toggle } from './Toggle.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Sprachnachrichten als Text: das Whisper-Modell für dieses Gerät.
@@ -66,24 +67,23 @@ export function SpracheZuTextCard() {
       if (!s.einstellung.paket) einstellungSetzen({ paket: id });
     } catch (fehler) {
       if (fehler instanceof DOMException && fehler.name === 'AbortError') return;
-      toast(fehler instanceof Error ? fehler.message : 'Laden hat nicht geklappt', 'error');
+      toast(fehler instanceof Error ? fehler.message : tr('Laden hat nicht geklappt'), 'error');
     }
   }
 
   return (
     <section className="card stack" id="sprache-zu-text" aria-labelledby="prf-stt-title">
       <h2 className="prf-block-title" id="prf-stt-title">
-        Sprachnachrichten als Text
+        {tr('Sprachnachrichten als Text')}
       </h2>
       <p className="prf-hint">
-        „Als Text“ unter einer Sprachnachricht schreibt auf, was gesagt wurde. Das rechnet dieses
-        Gerät selbst mit einem freien Whisper-Modell – die Sprachnachricht und der Text verlassen es
-        nicht. Gilt nur für dieses Gerät.
+        {tr(
+          '„Als Text“ unter einer Sprachnachricht schreibt auf, was gesagt wurde. Das rechnet dieses Gerät selbst mit einem freien Whisper-Modell – die Sprachnachricht und der Text verlassen es nicht. Gilt nur für dieses Gerät.',
+        )}
       </p>
-
       {!faehig.bereit ? (
         <p className="prf-hint" role="note">
-          Auf diesem Gerät geht das nicht: {faehig.grund}
+          {tr('Auf diesem Gerät geht das nicht: {grund}', { grund: faehig.grund })}
         </p>
       ) : (
         <>
@@ -92,8 +92,8 @@ export function SpracheZuTextCard() {
               {faehig.warnung}
             </p>
           )}
-          <div className="stack" aria-label="Sprachmodelle">
-            <h3 className="prf-block-title">Sprachmodelle auf diesem Gerät</h3>
+          <div className="stack" aria-label={tr('Sprachmodelle')}>
+            <h3 className="prf-block-title">{tr('Sprachmodelle auf diesem Gerät')}</h3>
             <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
               {s.katalog.pakete.map((paket) => {
                 const da = s.installiert.has(paket.id);
@@ -111,32 +111,42 @@ export function SpracheZuTextCard() {
                       {empfohlen?.id === paket.id && (
                         <span className="prf-hint" data-testid="stt-empfohlen">
                           {' '}
-                          · empfohlen für dieses Gerät
+                          {tr('· empfohlen für dieses Gerät')}
                         </span>
                       )}
                       <span className="prf-hint" style={{ display: 'block' }}>
-                        {formatBytes(paket.groesse)} · {paket.hinweis}
-                        {paket.fuer ? ` · ${sttTempo(paket, grafik)}` : ''}
                         {da
                           ? aktiv?.id === paket.id
-                            ? ' · wird benutzt'
-                            : ' · auf dem Gerät'
+                            ? tr('{formatBytes} · {hinweis}{wert} · wird benutzt', {
+                                formatBytes: formatBytes(paket.groesse),
+                                hinweis: paket.hinweis,
+                                wert: paket.fuer ? ` · ${sttTempo(paket, grafik)}` : '',
+                              })
+                            : tr('{formatBytes} · {hinweis}{wert} · auf dem Gerät', {
+                                formatBytes: formatBytes(paket.groesse),
+                                hinweis: paket.hinweis,
+                                wert: paket.fuer ? ` · ${sttTempo(paket, grafik)}` : '',
+                              })
                           : halb
-                            ? ' · halb geladen'
-                            : ''}
+                            ? tr('{formatBytes} · {hinweis}{wert} · halb geladen', {
+                                formatBytes: formatBytes(paket.groesse),
+                                hinweis: paket.hinweis,
+                                wert: paket.fuer ? ` · ${sttTempo(paket, grafik)}` : '',
+                              })
+                            : `${formatBytes(paket.groesse)} · ${paket.hinweis}${paket.fuer ? ` · ${sttTempo(paket, grafik)}` : ''}`}
                       </span>
                     </span>
                     {laeuft ? (
                       <>
                         <span className="prf-hint" aria-live="polite">
-                          {laeuft.gesamt ? Math.round((laeuft.geladen / laeuft.gesamt) * 100) : 0} %
+                          {laeuft.gesamt ? Math.round((laeuft.geladen / laeuft.gesamt) * 100) : 0}%
                         </span>
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
                           onClick={() => paketLadenAbbrechen(paket.id)}
                         >
-                          Abbrechen
+                          {tr('Abbrechen')}
                         </button>
                       </>
                     ) : da ? (
@@ -147,16 +157,16 @@ export function SpracheZuTextCard() {
                             className="btn btn-ghost btn-sm"
                             onClick={() => einstellungSetzen({ paket: paket.id })}
                           >
-                            Benutzen
+                            {tr('Benutzen')}
                           </button>
                         )}
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
-                          aria-label={`${paket.name} entfernen`}
+                          aria-label={tr('{name} entfernen', { name: paket.name })}
                           onClick={() => void paketEntfernen(paket.id)}
                         >
-                          Entfernen
+                          {tr('Entfernen')}
                         </button>
                       </>
                     ) : (
@@ -165,19 +175,19 @@ export function SpracheZuTextCard() {
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
-                            aria-label={`Halb geladenes ${paket.name} verwerfen`}
+                            aria-label={tr('Halb geladenes {name} verwerfen', { name: paket.name })}
                             onClick={() => void paketEntfernen(paket.id)}
                           >
-                            Verwerfen
+                            {tr('Verwerfen')}
                           </button>
                         )}
                         <button
                           type="button"
                           className="btn btn-sm"
-                          aria-label={`${paket.name} ${halb ? 'weiterladen' : 'herunterladen'} (${formatBytes(paket.groesse)})`}
+                          aria-label={`${paket.name} ${halb ? tr('weiterladen') : tr('herunterladen')} (${formatBytes(paket.groesse)})`}
                           onClick={() => void laden(paket.id)}
                         >
-                          {halb ? 'Weiterladen' : 'Herunterladen'}
+                          {halb ? tr('Weiterladen') : tr('Herunterladen')}
                         </button>
                       </>
                     )}
@@ -186,37 +196,40 @@ export function SpracheZuTextCard() {
               })}
             </ul>
             <p className="prf-hint">
-              Größere Modelle verstehen deutlich mehr, besonders auf Deutsch, brauchen aber mehr
-              Platz und Rechenzeit. Bricht das Herunterladen ab, geht es später an derselben Stelle
-              weiter.
+              {tr(
+                'Größere Modelle verstehen deutlich mehr, besonders auf Deutsch, brauchen aber mehr Platz und Rechenzeit. Bricht das Herunterladen ab, geht es später an derselben Stelle weiter.',
+              )}
               {grafik === false &&
-                ' Dieser Browser bietet keine Grafikeinheit (WebGPU) an – gerechnet wird auf dem Prozessor.'}
+                tr(
+                  ' Dieser Browser bietet keine Grafikeinheit (WebGPU) an – gerechnet wird auf dem Prozessor.',
+                )}
             </p>
             <p className="prf-hint">
-              Die Modelle kommen von eurem eigenen Server, nicht von einem fremden Dienst.
-              {stand !== null && ` Frei im Browser: ${formatBytes(stand)}.`} Lizenz:{' '}
-              {s.katalog.lizenz}.
+              {tr('Die Modelle kommen von eurem eigenen Server, nicht von einem fremden Dienst.')}
+              {stand !== null &&
+                tr(' Frei im Browser: {formatBytes}.', { formatBytes: formatBytes(stand) })}{' '}
+              {tr('Lizenz: {lizenz}.', { lizenz: s.katalog.lizenz })}
             </p>
           </div>
-
           <SttSprachWahl
             id="stt-sprache-vorgabe"
-            label="Sprache der Sprachnachrichten"
+            label={tr('Sprache der Sprachnachrichten')}
             wert={s.einstellung.sprache}
             onWahl={(sprache) => einstellungSetzen({ sprache })}
           />
           <p className="prf-hint">
-            Mit fester Sprache wird am genauesten umgewandelt. Spricht jemand hörbar eine andere,
-            nimmt das Gerät diese – und merkt sie sich für diese Person. Unter einer Nachricht
-            lassen sich Sprache und Modell jederzeit wählen; „wird benutzt“ ist dann das zuletzt
-            gewählte.
+            {tr(
+              'Mit fester Sprache wird am genauesten umgewandelt. Spricht jemand hörbar eine andere, nimmt das Gerät diese – und merkt sie sich für diese Person. Unter einer Nachricht lassen sich Sprache und Modell jederzeit wählen; „wird benutzt“ ist dann das zuletzt gewählte.',
+            )}
           </p>
           <Toggle
-            label="Sprachnachrichten automatisch umwandeln"
+            label={tr('Sprachnachrichten automatisch umwandeln')}
             description={
               aktiv
-                ? 'Sprachnachrichten von anderen werden umgewandelt, sobald sie im Chat zu sehen sind – eine nach der anderen.'
-                : 'Geht, sobald ein Sprachmodell auf dem Gerät ist.'
+                ? tr(
+                    'Sprachnachrichten von anderen werden umgewandelt, sobald sie im Chat zu sehen sind – eine nach der anderen.',
+                  )
+                : tr('Geht, sobald ein Sprachmodell auf dem Gerät ist.')
             }
             checked={s.einstellung.auto && !!aktiv}
             disabled={!aktiv}

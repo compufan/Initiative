@@ -4,6 +4,8 @@ import { uebersichtApi, type UebersichtDto } from '../../lib/uebersichtApi.js';
 import { errorMessage } from './helpers.js';
 import { DIENST_NAME, SICHERUNG_ART, ZUSTAND_TEXT, groesse, vorZeit } from './uebersichtFormat.js';
 import './uebersicht.css';
+import { gebiet, tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /** So oft wird nachgeladen, solange die Seite offen und sichtbar ist. */
 const TAKT_MS = 30_000;
@@ -21,7 +23,7 @@ const ZEICHEN: Record<string, string> = {
 function Zahl({ wert, label }: { wert: string | number; label: string }) {
   return (
     <div className="ueb-zahl">
-      <strong>{typeof wert === 'number' ? wert.toLocaleString('de-DE') : wert}</strong>
+      <strong>{typeof wert === 'number' ? wert.toLocaleString(gebiet()) : wert}</strong>
       <span>{label}</span>
     </div>
   );
@@ -30,7 +32,8 @@ function Zahl({ wert, label }: { wert: string | number; label: string }) {
 function Zustand({ zustand }: { zustand: string }) {
   return (
     <span className={`ueb-zustand is-${zustand}`}>
-      <span aria-hidden="true">{ZEICHEN[zustand] ?? '•'}</span> {ZUSTAND_TEXT[zustand] ?? zustand}
+      <span aria-hidden="true">{ZEICHEN[zustand] ?? '•'}</span>
+      {ZUSTAND_TEXT[zustand] ?? zustand}
     </span>
   );
 }
@@ -39,18 +42,23 @@ function Zustand({ zustand }: { zustand: string }) {
 function probleme(d: UebersichtDto): string[] {
   const liste: string[] = [];
   if (d.sicherung.zustand === 'fehlt')
-    liste.push(`Letzte Sicherung ${vorZeit(d.sicherung.letzteAt)} – überfällig.`);
-  if (d.sicherung.zustand === 'gestoert') liste.push('Die letzte Sicherung ist gescheitert.');
+    liste.push(
+      tr('Letzte Sicherung {vorZeit} – überfällig.', { vorZeit: vorZeit(d.sicherung.letzteAt) }),
+    );
+  if (d.sicherung.zustand === 'gestoert') liste.push(tr('Die letzte Sicherung ist gescheitert.'));
   const p = d.speicher.platte;
-  if (p && p.prozent >= p.warnungAb) liste.push(`Platte zu ${p.prozent} % belegt.`);
+  if (p && p.prozent >= p.warnungAb)
+    liste.push(tr('Platte zu {prozent} % belegt.', { prozent: p.prozent }));
   if (d.speicher.storageBox.eingerichtet && !d.speicher.storageBox.erreichbar)
-    liste.push('Die Storage Box antwortet nicht.');
+    liste.push(tr('Die Storage Box antwortet nicht.'));
   for (const dienst of d.dienste) {
     if (dienst.zustand === 'gestoert')
       liste.push(`${DIENST_NAME[dienst.name] ?? dienst.name}: ${dienst.detail}.`);
   }
   if (d.fehler.error15min >= d.fehler.schwelle)
-    liste.push(`${d.fehler.error15min} Fehler in den letzten 15 Minuten.`);
+    liste.push(
+      tr('{error15min} Fehler in den letzten 15 Minuten.', { error15min: d.fehler.error15min }),
+    );
   return liste;
 }
 
@@ -72,7 +80,7 @@ export function AdminUebersicht() {
       setDaten(await uebersichtApi.laden());
       setFehler(null);
     } catch (error) {
-      setFehler(errorMessage(error, 'Übersicht konnte nicht geladen werden'));
+      setFehler(errorMessage(error, tr('Übersicht konnte nicht geladen werden')));
     } finally {
       setLaedt(false);
     }
@@ -102,7 +110,7 @@ export function AdminUebersicht() {
     <section className="card stack" aria-labelledby="adm-ueb-title" data-testid="admin-uebersicht">
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
         <h2 className="prf-block-title" id="adm-ueb-title">
-          Übersicht
+          {tr('Übersicht')}
         </h2>
         <button
           type="button"
@@ -110,31 +118,31 @@ export function AdminUebersicht() {
           disabled={laedt}
           onClick={() => void laden()}
         >
-          {laedt ? 'Lädt …' : 'Aktualisieren'}
+          {laedt ? tr('Lädt …') : tr('Aktualisieren')}
         </button>
       </div>
       {fehler && <p className="prf-error">{fehler}</p>}
       {!daten ? (
-        !fehler && <Spinner label="Übersicht wird geladen …" />
+        !fehler && <Spinner label={tr('Übersicht wird geladen …')} />
       ) : nurInstanz ? (
         <div className="ueb-zahlen">
-          <Zahl wert={daten.nutzer.aktiv24h} label="aktiv (24 h)" />
-          <Zahl wert={daten.nutzer.aktiv7d} label="aktiv (7 Tage)" />
-          <Zahl wert={daten.nutzer.aktiv30d} label="aktiv (30 Tage)" />
-          <Zahl wert={daten.nutzer.gesamt} label="Konten" />
-          <Zahl wert={daten.nutzer.neu7d} label="neu (7 Tage)" />
-          <Zahl wert={daten.nutzer.neu30d} label="neu (30 Tage)" />
+          <Zahl wert={daten.nutzer.aktiv24h} label={tr('aktiv (24 h)')} />
+          <Zahl wert={daten.nutzer.aktiv7d} label={tr('aktiv (7 Tage)')} />
+          <Zahl wert={daten.nutzer.aktiv30d} label={tr('aktiv (30 Tage)')} />
+          <Zahl wert={daten.nutzer.gesamt} label={tr('Konten')} />
+          <Zahl wert={daten.nutzer.neu7d} label={tr('neu (7 Tage)')} />
+          <Zahl wert={daten.nutzer.neu30d} label={tr('neu (30 Tage)')} />
         </div>
       ) : (
         <>
           <p className="prf-hint" aria-live="polite">
-            Stand {new Date(daten.erstelltAt).toLocaleTimeString('de-DE')} · aktualisiert sich alle
-            30 Sekunden
+            {tr('Stand {erstelltAt} · aktualisiert sich alle 30 Sekunden', {
+              erstelltAt: new Date(daten.erstelltAt).toLocaleTimeString(gebiet()),
+            })}
           </p>
-
           {offen.length > 0 ? (
             <div className="prf-note is-warn" role="status">
-              <strong>Braucht Aufmerksamkeit</strong>
+              <strong>{tr('Braucht Aufmerksamkeit')}</strong>
               <ul className="ueb-liste">
                 {offen.map((text) => (
                   <li key={text}>{text}</li>
@@ -143,33 +151,38 @@ export function AdminUebersicht() {
             </div>
           ) : (
             <div className="prf-note is-ok">
-              <strong>Alles im grünen Bereich</strong>
+              <strong>{tr('Alles im grünen Bereich')}</strong>
             </div>
           )}
           {daten.nutzer.alarmEmpfaenger === 0 && (
             <p className="prf-hint">
-              Alarm-Mails erreichen gerade niemanden: Dafür braucht ein Admin eine bestätigte
-              E-Mail-Adresse und den Schalter „Verwaltung“ unter Einstellungen → E-Mails.
+              {tr(
+                'Alarm-Mails erreichen gerade niemanden: Dafür braucht ein Admin eine bestätigte E-Mail-Adresse und den Schalter „Verwaltung“ unter Einstellungen → E-Mails.',
+              )}
             </p>
           )}
-
-          <h3 className="ueb-titel">Nutzer</h3>
+          <h3 className="ueb-titel">{tr('Nutzer')}</h3>
           <div className="ueb-zahlen">
-            <Zahl wert={daten.nutzer.aktiv24h} label="aktiv (24 h)" />
-            <Zahl wert={daten.nutzer.aktiv7d} label="aktiv (7 Tage)" />
-            <Zahl wert={daten.nutzer.aktiv30d} label="aktiv (30 Tage)" />
-            <Zahl wert={daten.nutzer.gesamt} label="Konten" />
-            <Zahl wert={daten.nutzer.neu7d} label="neu (7 Tage)" />
-            <Zahl wert={daten.nutzer.neu30d} label="neu (30 Tage)" />
+            <Zahl wert={daten.nutzer.aktiv24h} label={tr('aktiv (24 h)')} />
+            <Zahl wert={daten.nutzer.aktiv7d} label={tr('aktiv (7 Tage)')} />
+            <Zahl wert={daten.nutzer.aktiv30d} label={tr('aktiv (30 Tage)')} />
+            <Zahl wert={daten.nutzer.gesamt} label={tr('Konten')} />
+            <Zahl wert={daten.nutzer.neu7d} label={tr('neu (7 Tage)')} />
+            <Zahl wert={daten.nutzer.neu30d} label={tr('neu (30 Tage)')} />
           </div>
-
-          <h3 className="ueb-titel">Speicher</h3>
+          <h3 className="ueb-titel">{tr('Speicher')}</h3>
           {daten.speicher.platte ? (
             <div className="stack" style={{ gap: 4 }}>
               <label className="prf-hint" htmlFor="ueb-platte">
-                Platte des Servers: {groesse(daten.speicher.platte.belegtBytes)} belegt,{' '}
-                {groesse(daten.speicher.platte.freiBytes)} frei ({daten.speicher.platte.prozent} %,
-                Warnung ab {daten.speicher.platte.warnungAb} %)
+                {tr(
+                  'Platte des Servers: {groesse} belegt, {groesse2} frei ({prozent} %, Warnung ab {warnungAb} %)',
+                  {
+                    groesse: groesse(daten.speicher.platte.belegtBytes),
+                    groesse2: groesse(daten.speicher.platte.freiBytes),
+                    prozent: daten.speicher.platte.prozent,
+                    warnungAb: daten.speicher.platte.warnungAb,
+                  },
+                )}
               </label>
               <meter
                 id="ueb-platte"
@@ -180,77 +193,106 @@ export function AdminUebersicht() {
                 optimum={0}
                 value={daten.speicher.platte.prozent}
               >
-                {daten.speicher.platte.prozent} %
+                {daten.speicher.platte.prozent}%
               </meter>
             </div>
           ) : (
-            <p className="prf-hint">Plattenbelegung nicht lesbar.</p>
+            <p className="prf-hint">{tr('Plattenbelegung nicht lesbar.')}</p>
           )}
           <div className="ueb-zahlen">
             <Zahl
               wert={groesse(daten.speicher.warm.bytes)}
-              label={`Server (warm) · ${daten.speicher.warm.anzahl.toLocaleString('de-DE')} Dateien`}
+              label={tr('Server (warm) · {anzahl} Dateien', {
+                anzahl: daten.speicher.warm.anzahl.toLocaleString(gebiet()),
+              })}
             />
             <Zahl
               wert={groesse(daten.speicher.fern.bytes)}
-              label={`Storage Box (fern) · ${daten.speicher.fern.anzahl.toLocaleString('de-DE')} Dateien`}
+              label={tr('Storage Box (fern) · {anzahl} Dateien', {
+                anzahl: daten.speicher.fern.anzahl.toLocaleString(gebiet()),
+              })}
             />
-            <Zahl wert={groesse(daten.speicher.datenbankBytes)} label="Datenbank" />
+            <Zahl wert={groesse(daten.speicher.datenbankBytes)} label={tr('Datenbank')} />
           </div>
           <ul className="ueb-liste prf-hint">
             <li>
-              Storage Box:{' '}
               {!daten.speicher.storageBox.eingerichtet
-                ? 'nicht eingerichtet'
-                : `${daten.speicher.storageBox.erreichbar ? 'erreichbar' : 'antwortet nicht'}${
-                    daten.speicher.storageBox.freiBytes != null
-                      ? ` · ${groesse(daten.speicher.storageBox.freiBytes)} frei von ${groesse(daten.speicher.storageBox.gesamtBytes)}`
-                      : ''
-                  }`}
+                ? tr('Storage Box: nicht eingerichtet')
+                : daten.speicher.storageBox.erreichbar
+                  ? daten.speicher.storageBox.freiBytes != null
+                    ? tr('Storage Box: erreichbar · {groesse} frei von {groesse2}', {
+                        groesse: groesse(daten.speicher.storageBox.freiBytes),
+                        groesse2: groesse(daten.speicher.storageBox.gesamtBytes),
+                      })
+                    : tr('Storage Box: erreichbar')
+                  : daten.speicher.storageBox.freiBytes != null
+                    ? tr('Storage Box: antwortet nicht · {groesse} frei von {groesse2}', {
+                        groesse: groesse(daten.speicher.storageBox.freiBytes),
+                        groesse2: groesse(daten.speicher.storageBox.gesamtBytes),
+                      })
+                    : tr('Storage Box: antwortet nicht')}
             </li>
             {daten.speicher.storageBox.eingerichtet && (
               <li>
-                Warteschlangen: {daten.speicher.wandert.anzahl} unterwegs zur Box
+                {tr('Warteschlangen: {anzahl} unterwegs zur Box', {
+                  anzahl: daten.speicher.wandert.anzahl,
+                })}
                 {daten.speicher.auslagernBedarfBytes > 0 &&
-                  ` · ${groesse(daten.speicher.auslagernBedarfBytes)} müssen ausgelagert werden`}
-                {' · '}
-                {daten.speicher.rueckholenKandidaten} zum Zurückholen vorgemerkt
+                  tr(' · {groesse} müssen ausgelagert werden', {
+                    groesse: groesse(daten.speicher.auslagernBedarfBytes),
+                  })}{' '}
+                {tr('· {rueckholenKandidaten} zum Zurückholen vorgemerkt', {
+                  rueckholenKandidaten: daten.speicher.rueckholenKandidaten,
+                })}
               </li>
             )}
             <li>
-              Angefangene Uploads: {daten.speicher.offen.anzahl} (
-              {groesse(daten.speicher.offen.bytes)})
+              {tr('Angefangene Uploads: {anzahl} ({groesse})', {
+                anzahl: daten.speicher.offen.anzahl,
+                groesse: groesse(daten.speicher.offen.bytes),
+              })}
             </li>
           </ul>
-
-          <h3 className="ueb-titel">Sicherung</h3>
+          <h3 className="ueb-titel">{tr('Sicherung')}</h3>
           <p style={{ margin: 0 }}>
             <Zustand zustand={daten.sicherung.zustand} />
             {daten.sicherung.letzteAt && (
-              <span className="prf-hint"> · letzte {vorZeit(daten.sicherung.letzteAt)}</span>
+              <span className="prf-hint">
+                {' '}
+                {tr('· letzte {vorZeit}', { vorZeit: vorZeit(daten.sicherung.letzteAt) })}
+              </span>
             )}
           </p>
           {daten.sicherung.zustand === 'nichtEingerichtet' && (
             <p className="prf-hint">
               {daten.sicherung.geheimnisGesetzt
-                ? 'Noch keine erfolgreiche Sicherung gemeldet. Das neue backup.sh meldet auch Erfolge – bis es auf dem Server liegt, steht hier nichts.'
-                : 'BETRIEB_GEHEIMNIS ist in der .env nicht gesetzt – ohne es kann backup.sh nichts melden.'}
+                ? tr(
+                    'Noch keine erfolgreiche Sicherung gemeldet. Das neue backup.sh meldet auch Erfolge – bis es auf dem Server liegt, steht hier nichts.',
+                  )
+                : tr(
+                    'BETRIEB_GEHEIMNIS ist in der .env nicht gesetzt – ohne es kann backup.sh nichts melden.',
+                  )}
             </p>
           )}
           {daten.sicherung.arten.length > 0 && (
             <ul className="ueb-liste prf-hint">
               {daten.sicherung.arten.map((art) => (
                 <li key={art.art}>
-                  {SICHERUNG_ART[art.art] ?? art.art}: zuletzt gelungen{' '}
-                  {vorZeit(art.letzterErfolgAt)}
-                  {art.letzterFehlschlagAt &&
-                    ` · zuletzt gescheitert ${vorZeit(art.letzterFehlschlagAt)}${art.hinweis ? ` (${art.hinweis})` : ''}`}
+                  {tr('{SICHERUNG_ART}: zuletzt gelungen {vorZeit}{letzterFehlschlagAt}', {
+                    SICHERUNG_ART: SICHERUNG_ART[art.art] ?? art.art,
+                    vorZeit: vorZeit(art.letzterErfolgAt),
+                    letzterFehlschlagAt:
+                      art.letzterFehlschlagAt &&
+                      tr(' · zuletzt gescheitert {vorZeit}{wert}', {
+                        vorZeit: vorZeit(art.letzterFehlschlagAt),
+                        wert: art.hinweis ? ` (${art.hinweis})` : '',
+                      }),
+                  })}
                 </li>
               ))}
             </ul>
           )}
-
-          <h3 className="ueb-titel">Dienste</h3>
+          <h3 className="ueb-titel">{tr('Dienste')}</h3>
           <ul className="ueb-dienste">
             {daten.dienste.map((dienst) => (
               <li key={dienst.name}>
@@ -264,39 +306,57 @@ export function AdminUebersicht() {
             ))}
           </ul>
           <p className="prf-hint">
-            Mail-Warteschlange:{' '}
             {daten.mail.aktiv
-              ? `${daten.mail.offen} offen (${daten.mail.faellig} fällig) · ${daten.mail.gesendet24h} gesendet, ${daten.mail.fehlgeschlagen24h} gescheitert in 24 h`
-              : 'Mailversand nicht eingerichtet'}
+              ? tr(
+                  'Mail-Warteschlange: {offen} offen ({faellig} fällig) · {gesendet24h} gesendet, {fehlgeschlagen24h} gescheitert in 24 h',
+                  {
+                    offen: daten.mail.offen,
+                    faellig: daten.mail.faellig,
+                    gesendet24h: daten.mail.gesendet24h,
+                    fehlgeschlagen24h: daten.mail.fehlgeschlagen24h,
+                  },
+                )
+              : tr('Mail-Warteschlange: Mailversand nicht eingerichtet')}
             {daten.mail.drossel.length > 0 &&
-              ` · gedrosselt: ${daten.mail.drossel.map((d) => d.schluessel).join(', ')}`}
+              tr(' · gedrosselt: {map}', {
+                map: daten.mail.drossel.map((d) => d.schluessel).join(', '),
+              })}
           </p>
-
-          <h3 className="ueb-titel">Fehler</h3>
+          <h3 className="ueb-titel">{tr('Fehler')}</h3>
           <p className="prf-hint">
-            Letzte 24 h (höchstens seit dem Start): {daten.fehler.error} Fehler, {daten.fehler.warn}{' '}
-            Warnungen. Alarm-Mail ab {daten.fehler.schwelle} Fehlern in 15 Minuten.
+            {tr(
+              'Letzte 24 h (höchstens seit dem Start): {error} Fehler, {warn} Warnungen. Alarm-Mail ab {schwelle} Fehlern in 15 Minuten.',
+              {
+                error: daten.fehler.error,
+                warn: daten.fehler.warn,
+                schwelle: daten.fehler.schwelle,
+              },
+            )}
           </p>
           {daten.fehler.letzte.length > 0 && (
             <details>
-              <summary>Letzte {daten.fehler.letzte.length} Meldungen</summary>
+              <summary>
+                {tr('Letzte {anzahl} Meldungen', { anzahl: daten.fehler.letzte.length })}
+              </summary>
               <ul className="ueb-fehler">
                 {daten.fehler.letzte.map((e, i) => (
                   <li key={`${e.at}-${i}`}>
                     <span className={`ueb-zustand ${e.stufe === 'ERROR' ? 'is-gestoert' : ''}`}>
                       {e.stufe}
                     </span>{' '}
-                    <time dateTime={e.at}>{new Date(e.at).toLocaleString('de-DE')}</time>{' '}
-                    <code>{e.ziel.replace(/^initiative_api::/, '')}</code> {e.text}
+                    <time dateTime={e.at}>{new Date(e.at).toLocaleString(gebiet())}</time>{' '}
+                    <code>{e.ziel.replace(/^initiative_api::/, '')}</code>
+                    {e.text}
                   </li>
                 ))}
               </ul>
             </details>
           )}
-
           <p className="prf-hint">
-            Version <code>{daten.version.slice(0, 12) || 'unbekannt'}</code> · läuft seit{' '}
-            {new Date(daten.laeuftSeit).toLocaleString('de-DE')}
+            {trx('Version {version} · läuft seit {laeuftSeit}', {
+              version: <code>{daten.version.slice(0, 12) || tr('unbekannt')}</code>,
+              laeuftSeit: new Date(daten.laeuftSeit).toLocaleString(gebiet()),
+            })}
           </p>
         </>
       )}

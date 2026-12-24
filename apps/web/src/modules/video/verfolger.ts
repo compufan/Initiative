@@ -48,6 +48,7 @@ import { Vorrat, type KettenEintrag, type Pass, type Tiefenkarte } from './spurV
 import { WEITER_MS, Ruhetor } from './ruhetor.js';
 import { teilRechnen } from './teilRechnen.js';
 import { LAGE_RUHE, grauMass, maskeZiehen, type Lage } from './verfolgung.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die Verfolgung der Masken im Hintergrund – was wann gerechnet wird, und
@@ -135,7 +136,7 @@ export const WACH_MS = 5000;
 /** Verfahrenstreue: so viel näher muss ein anderes Verfahren sein, damit es übernimmt. */
 export const TREUE_MS = 2000;
 /** Was die Bahn sagt, wenn eine Kette wegen des Speichers anhält. */
-export const SPEICHER_VOLL = 'Speicher voll – kürzer schneiden oder eine Maske löschen';
+export const SPEICHER_VOLL = tr('Speicher voll – kürzer schneiden oder eine Maske löschen');
 
 /**
  * Warum die Verfolgung ruht.
@@ -650,7 +651,14 @@ export class Verfolger implements SpurQuelle {
         for (const maske of aktive) {
           const fehler = this.maskenFehler(maske);
           if (fehler) {
-            ende(new Error(`Die Maske ‚${maske.name}' liess sich nicht verfolgen: ${fehler}`));
+            ende(
+              new Error(
+                tr("Die Maske ‚{name}' liess sich nicht verfolgen: {fehler}", {
+                  name: maske.name,
+                  fehler,
+                }),
+              ),
+            );
             return;
           }
           const zahl = this.maskenZahlen(maske);
@@ -664,7 +672,7 @@ export class Verfolger implements SpurQuelle {
         }
         fortschritt?.(
           gesamt > 0 ? fertig / gesamt : 1,
-          `Masken zu Ende verfolgen – noch ${dauerText(rest)}`,
+          tr('Masken zu Ende verfolgen – noch {dauerText}', { dauerText: dauerText(rest) }),
         );
       };
       const abmelden = this.abonnieren(pruefen);
@@ -1222,7 +1230,8 @@ export class Verfolger implements SpurQuelle {
       const weiter = ergebnis.gespeichert > 0 || ergebnis.bis !== pfad[0];
       const stillstand = weiter ? 0 : (this.stillstand.get(wahl.job.schluessel) ?? 0) + 1;
       this.stillstand.set(wahl.job.schluessel, stillstand);
-      if (stillstand >= 2) throw new Error('Die Verfolgung kommt an dieser Stelle nicht weiter.');
+      if (stillstand >= 2)
+        throw new Error(tr('Die Verfolgung kommt an dieser Stelle nicht weiter.'));
       /*
        * Die Schätzung lernt: Millisekunden je Pfadbild, gleitend gemittelt –
        * OHNE die Zeit am Tor. Wer mitten im Fenster anderthalb Sekunden
@@ -1240,7 +1249,7 @@ export class Verfolger implements SpurQuelle {
         const text =
           fehler instanceof EngineError || fehler instanceof Error
             ? fehler.message
-            : 'Unbekannter Fehler';
+            : tr('Unbekannter Fehler');
         if (wahl.job.art === 'tiefe') this.tiefeFehler = text;
         else this.vorrat.kette(wahl.job.schluessel, wahl.job.anker.k).fehler = text;
       }
@@ -1380,7 +1389,7 @@ export class Verfolger implements SpurQuelle {
       });
       this.zaehler.lesen += 1;
       bild = lesung.voll;
-      if (!bild) throw new Error(`Für Bild ${k} fehlt das Bild`);
+      if (!bild) throw new Error(tr('Für Bild {k} fehlt das Bild', { k }));
     }
     const maske = this.optionen.rechnen
       ? await this.optionen.rechnen(teil, bild, punkte, abbruch)

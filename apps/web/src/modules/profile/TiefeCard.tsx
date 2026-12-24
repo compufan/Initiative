@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { readEngineSettings, writeEngineSetting } from '../stickers/engines/settings.js';
 import { ENGINE_INFO, downloadHint } from '../stickers/engines/types.js';
 import { Toggle } from './Toggle.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Der Schalter für die Tiefenkarte im Foto-Editor.
@@ -24,23 +25,23 @@ export function TiefeCard() {
   return (
     <section className="card stack" aria-labelledby="prf-tiefe-title">
       <h2 className="prf-block-title" id="prf-tiefe-title">
-        Tiefenschärfe im Foto-Editor
+        {tr('Tiefenschärfe im Foto-Editor')}
       </h2>
       <p className="prf-hint">
-        Gilt nur für dieses Gerät. Die Schätzung läuft im Gerät selbst – es werden keine Bilder
-        irgendwohin geschickt, und es entstehen keine laufenden Kosten.
+        {tr(
+          'Gilt nur für dieses Gerät. Die Schätzung läuft im Gerät selbst – es werden keine Bilder irgendwohin geschickt, und es entstehen keine laufenden Kosten.',
+        )}
       </p>
-
       <Toggle
         label={info.label}
         description={`${info.description} ${downloadHint(info)}`}
         checked={enabled[info.key]}
         onChange={(next) => setEnabled(writeEngineSetting(info.key, next))}
       />
-
       <p className="prf-hint">
-        Ein Lauf dauert auf einem Telefon rund drei Sekunden und passiert einmal je Foto – die
-        beiden Regler „Fokus“ und „Tiefenbereich“ danach laufen flüssig.
+        {tr(
+          'Ein Lauf dauert auf einem Telefon rund drei Sekunden und passiert einmal je Foto – die beiden Regler „Fokus“ und „Tiefenbereich“ danach laufen flüssig.',
+        )}
       </p>
     </section>
   );

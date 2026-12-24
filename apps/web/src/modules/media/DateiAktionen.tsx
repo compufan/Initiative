@@ -19,6 +19,7 @@ import { DateiVerschluesseln } from '../files/DateiVerschluesseln.js';
 import { DateiUebersicht } from '../files/DateiUebersicht.js';
 import { DateienSucheAus } from '../files/SucheAusnehmen.js';
 import { WhatsappHerkunft } from '../messenger/whatsapp/WhatsappHerkunft.js';
+import { tr } from '../../lib/sprache.js';
 
 interface DateiAktionenProps {
   open: boolean;
@@ -84,7 +85,10 @@ export function DateiAktionen({
   const [bereich, setBereich] = useState<'keiner' | 'prioritaet' | 'chat'>('keiner');
 
   const anzahl = anhaenge.length;
-  const name = anzahl === 1 ? (anhaenge[0]?.fileName ?? 'Diese Datei') : `${anzahl} Dateien`;
+  const name =
+    anzahl === 1
+      ? (anhaenge[0]?.fileName ?? tr('Diese Datei'))
+      : tr('{anzahl} Dateien', { anzahl });
   const bytes = anhaenge.reduce((summe, anhang) => summe + anhang.size, 0);
 
   /**
@@ -121,7 +125,7 @@ export function DateiAktionen({
         const liste = await api.conversations.list();
         if (!abgebrochen) setChats(liste.items);
       } catch (error) {
-        if (!abgebrochen) toast(error instanceof Error ? error.message : 'Chats nicht ladbar');
+        if (!abgebrochen) toast(error instanceof Error ? error.message : tr('Chats nicht ladbar'));
       } finally {
         if (!abgebrochen) setLaedtChats(false);
       }
@@ -146,20 +150,23 @@ export function DateiAktionen({
         wert,
       );
       if (antwort.geaendert === 0) {
-        toast('Dazu fehlt dir das Recht.', 'error');
+        toast(tr('Dazu fehlt dir das Recht.'), 'error');
       } else if (antwort.abgelehnt.length > 0) {
         // Die ehrliche Auskunft statt eines pauschalen Hakens: Bei einer
         // gemischten Auswahl geht ein Teil durch und ein Teil nicht.
         toast(
-          `${antwort.geaendert} geändert, ${antwort.abgelehnt.length} nicht – dort fehlt dir das Recht.`,
+          tr('{geaendert} geändert, {anzahl} nicht – dort fehlt dir das Recht.', {
+            geaendert: antwort.geaendert,
+            anzahl: antwort.abgelehnt.length,
+          }),
         );
       } else {
-        toast(`Priorität: ${PRIORITAET_TEXT[wert].label}.`, 'success');
+        toast(tr('Priorität: {label}.', { label: PRIORITAET_TEXT[wert].label }), 'success');
       }
       onGeaendert?.();
       onClose();
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Ändern fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Ändern fehlgeschlagen'), 'error');
     } finally {
       setBusy(false);
     }
@@ -173,10 +180,15 @@ export function DateiAktionen({
         anhaenge.map((anhang) => anhang.id),
         chat.id,
       );
-      toast(`An „${conversationTitle(chat, myId)}“ geschickt.`, 'success');
+      toast(
+        tr('An „{conversationTitle}“ geschickt.', {
+          conversationTitle: conversationTitle(chat, myId),
+        }),
+        'success',
+      );
       onClose();
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Teilen fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Teilen fehlgeschlagen'), 'error');
     } finally {
       setBusy(false);
     }
@@ -191,7 +203,7 @@ export function DateiAktionen({
       onGeaendert?.();
       onClose();
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Löschen fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Löschen fehlgeschlagen'), 'error');
     } finally {
       setBusy(false);
     }
@@ -202,20 +214,25 @@ export function DateiAktionen({
       <Sheet open={open} onClose={onClose} title={name} variant="sheet">
         <div className="stack">
           <p className="fil-meta">
-            {anzahl === 1 ? formatBytes(bytes) : `${anzahl} Dateien · ${formatBytes(bytes)}`}
+            {anzahl === 1
+              ? formatBytes(bytes)
+              : tr('{anzahl} Dateien · {formatBytes}', { anzahl, formatBytes: formatBytes(bytes) })}
             {ausgelagert > 0 && (
               <>
                 {' · '}
-                <span data-tipp="Diese Datei liegt auf dem grossen Speicher. Sie ist genauso erreichbar wie jede andere – das erste Laden dauert nur einen Moment länger.">
+                <span
+                  data-tipp={tr(
+                    'Diese Datei liegt auf dem grossen Speicher. Sie ist genauso erreichbar wie jede andere – das erste Laden dauert nur einen Moment länger.',
+                  )}
+                >
                   {ausgelagert === anzahl
-                    ? 'auf dem grossen Speicher'
-                    : `${ausgelagert} auf dem grossen Speicher`}
+                    ? tr('auf dem grossen Speicher')
+                    : tr('{ausgelagert} auf dem grossen Speicher', { ausgelagert })}
                 </span>
               </>
             )}
           </p>
           {open && anzahl === 1 && anhaenge[0] && <WhatsappHerkunft anhangId={anhaenge[0].id} />}
-
           {/* --- Wo ist diese Datei? (nur die Besitzerin) --- */}
           {eigeneDatei && (
             <button
@@ -223,24 +240,22 @@ export function DateiAktionen({
               className="btn btn-block"
               data-testid="datei-wo"
               onClick={() => setUebersicht(true)}
-              data-tipp="Wo die Datei liegt, wer sie sieht – und Freigaben zurücknehmen"
+              data-tipp={tr('Wo die Datei liegt, wer sie sieht – und Freigaben zurücknehmen')}
             >
-              🔎 Wo ist diese Datei? Zugriff & Freigaben
+              {tr('🔎 Wo ist diese Datei? Zugriff & Freigaben')}
             </button>
           )}
-
           {/* --- Auf den Fernseher --- */}
           {zeigbar.length > 0 && (
             <button
               type="button"
               className="btn btn-block"
               onClick={() => setFernseher(true)}
-              data-tipp="Läuft auf jedem Fernseher mit Browser – auch ohne Chromecast"
+              data-tipp={tr('Läuft auf jedem Fernseher mit Browser – auch ohne Chromecast')}
             >
-              📺 Auf den Fernseher (Code)
+              {tr('📺 Auf den Fernseher (Code)')}
             </button>
           )}
-
           {/* --- Priorität --- */}
           <section className="stack">
             <button
@@ -249,15 +264,15 @@ export function DateiAktionen({
               aria-expanded={bereich === 'prioritaet'}
               onClick={() => setBereich(bereich === 'prioritaet' ? 'keiner' : 'prioritaet')}
             >
-              ⚖️ Priorität ändern
-              {gemeinsam && <span className="fil-meta"> · {PRIORITAET_TEXT[gemeinsam].label}</span>}
+              {tr('⚖️ Priorität ändern')}
+              {gemeinsam && <span className="fil-meta">· {PRIORITAET_TEXT[gemeinsam].label}</span>}
             </button>
             {bereich === 'prioritaet' && (
               <div className="stack">
                 <p className="fil-hint">
-                  Wenn der Platz auf dem Server knapp wird, wandern Dateien auf einen zweiten,
-                  grösseren Speicher. In der App ändert sich dadurch nichts – nur das erste Laden
-                  dauert länger. Hier steht, welche zuerst dran sind.
+                  {tr(
+                    'Wenn der Platz auf dem Server knapp wird, wandern Dateien auf einen zweiten, grösseren Speicher. In der App ändert sich dadurch nichts – nur das erste Laden dauert länger. Hier steht, welche zuerst dran sind.',
+                  )}
                 </p>
                 {PRIORITAETEN.map((wert) => (
                   <button
@@ -270,13 +285,12 @@ export function DateiAktionen({
                     onClick={() => void prioritaetSetzen(wert)}
                   >
                     <strong>{PRIORITAET_TEXT[wert].label}</strong>
-                    <span className="fil-meta"> — {PRIORITAET_TEXT[wert].hinweis}</span>
+                    <span className="fil-meta">— {PRIORITAET_TEXT[wert].hinweis}</span>
                   </button>
                 ))}
               </div>
             )}
           </section>
-
           {/* --- In einen Chat --- */}
           <section className="stack">
             <button
@@ -285,14 +299,14 @@ export function DateiAktionen({
               aria-expanded={bereich === 'chat'}
               onClick={() => setBereich(bereich === 'chat' ? 'keiner' : 'chat')}
             >
-              💬 In einem Chat teilen
+              {tr('💬 In einem Chat teilen')}
             </button>
             {bereich === 'chat' && (
               <div className="stack">
                 {laedtChats ? (
-                  <Spinner label="Chats werden geladen …" />
+                  <Spinner label={tr('Chats werden geladen …')} />
                 ) : chats.length === 0 ? (
-                  <p className="fil-hint">Noch kein Chat da, in den das passen würde.</p>
+                  <p className="fil-hint">{tr('Noch kein Chat da, in den das passen würde.')}</p>
                 ) : (
                   <ul className="list">
                     {chats.map((chat) => (
@@ -313,15 +327,12 @@ export function DateiAktionen({
               </div>
             )}
           </section>
-
           {/* --- Von der Suche ausnehmen (eigene Dateien) --- */}
           {open && <DateienSucheAus anhaenge={anhaenge} />}
-
           {/* --- Ende-zu-Ende (eine Datei) --- */}
           {anzahl === 1 && anhaenge[0] && (
             <DateiVerschluesseln anhang={anhaenge[0]} onFertig={onGeaendert} />
           )}
-
           {/* --- Löschen --- */}
           {loeschen && (
             <button
@@ -330,12 +341,11 @@ export function DateiAktionen({
               disabled={busy}
               onClick={() => setLoeschFrage(true)}
             >
-              🗑️ {anzahl === 1 ? 'Löschen' : `${anzahl} Dateien löschen`}
+              {anzahl === 1 ? tr('🗑️ Löschen') : tr('🗑️ {anzahl} Dateien löschen', { anzahl })}
             </button>
           )}
         </div>
       </Sheet>
-
       {eigeneDatei && uebersicht && (
         <DateiUebersicht
           open
@@ -347,7 +357,6 @@ export function DateiAktionen({
           }}
         />
       )}
-
       {fernseher && (
         <FernsehSheet
           open
@@ -355,20 +364,27 @@ export function DateiAktionen({
           attachmentIds={zeigbar.map((anhang) => anhang.id)}
           ansicht={zeigbar}
           titel={
-            zeigbar.length === 1 ? 'Auf den Fernseher' : `${zeigbar.length} Stück auf den Fernseher`
+            zeigbar.length === 1
+              ? tr('Auf den Fernseher')
+              : tr('{anzahl} Stück auf den Fernseher', { anzahl: zeigbar.length })
           }
         />
       )}
-
       {loeschen && (
         <ConfirmDialog
           open={loeschFrage}
-          title={anzahl === 1 ? `„${name}“ löschen?` : `${anzahl} Dateien löschen?`}
+          title={
+            anzahl === 1
+              ? tr('„{name}“ löschen?', { name })
+              : tr('{anzahl} Dateien löschen?', { anzahl })
+          }
           description={
             loeschText ??
-            'Der Eintrag verschwindet aus dieser Sammlung. Kam die Datei aus einem Chat, bleibt sie dort stehen.'
+            tr(
+              'Der Eintrag verschwindet aus dieser Sammlung. Kam die Datei aus einem Chat, bleibt sie dort stehen.',
+            )
           }
-          confirmLabel="Löschen"
+          confirmLabel={tr('Löschen')}
           danger
           busy={busy}
           onCancel={() => setLoeschFrage(false)}

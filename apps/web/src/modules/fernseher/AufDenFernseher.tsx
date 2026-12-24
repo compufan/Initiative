@@ -1,5 +1,6 @@
 import type { MessageActionProps } from '../types.js';
 import { FernsehSheet } from './FernsehSheet.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * „Auf den Fernseher“ aus dem Chat heraus.
@@ -30,7 +31,9 @@ export function AufDenFernseher({ message, onClose }: MessageActionProps) {
       attachmentIds={zeigbare}
       ansicht={anhaenge}
       titel={
-        zeigbare.length === 1 ? 'Auf den Fernseher' : `${zeigbare.length} Stück auf den Fernseher`
+        zeigbare.length === 1
+          ? tr('Auf den Fernseher')
+          : tr('{anzahl} Stück auf den Fernseher', { anzahl: zeigbare.length })
       }
     />
   );

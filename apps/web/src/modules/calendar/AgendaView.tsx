@@ -12,6 +12,7 @@ import {
   startOfDay,
   type Occurrence,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface AgendaViewProps {
   byDay: Map<string, Occurrence[]>;
@@ -61,12 +62,12 @@ export function AgendaView({
     return (
       <EmptyState
         emoji="🔍"
-        title="Nichts gefunden"
-        description="In den nächsten 60 Tagen passt nichts zu deiner Suche."
+        title={tr('Nichts gefunden')}
+        description={tr('In den nächsten 60 Tagen passt nichts zu deiner Suche.')}
         action={
           onZuruecksetzen && (
             <button type="button" className="btn" onClick={onZuruecksetzen}>
-              Filter zurücksetzen
+              {tr('Filter zurücksetzen')}
             </button>
           )
         }
@@ -78,16 +79,16 @@ export function AgendaView({
     return (
       <EmptyState
         emoji="📅"
-        title="Nichts geplant"
-        description="In den nächsten 60 Tagen steht nichts an. Leg den ersten Termin an."
+        title={tr('Nichts geplant')}
+        description={tr('In den nächsten 60 Tagen steht nichts an. Leg den ersten Termin an.')}
         action={
           <div className="cal-empty-actions">
             <button type="button" className="btn btn-primary" onClick={onCreate}>
-              Termin anlegen
+              {tr('Termin anlegen')}
             </button>
             {onPlan && (
               <button type="button" className="btn" onClick={onPlan}>
-                Termin abstimmen
+                {tr('Termin abstimmen')}
               </button>
             )}
           </div>
@@ -97,7 +98,7 @@ export function AgendaView({
   }
 
   return (
-    <section className="cal-agenda" aria-label="Agenda">
+    <section className="cal-agenda" aria-label={tr('Agenda')}>
       {days.map((day) => (
         <div key={day.key} className="cal-agenda-day">
           <div className="cal-agenda-head">

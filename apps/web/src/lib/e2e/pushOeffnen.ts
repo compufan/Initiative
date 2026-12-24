@@ -29,9 +29,20 @@ import {
   textEntschluesseln,
 } from './krypto.js';
 import { geheimLesen, lesen } from './schluesselbund.js';
+import { tr } from '../sprache.js';
 
-export const PUSH_GESPERRT = '🔒 Neue Nachricht';
-export const PUSH_WARNUNG = '⚠️ Absender nicht bestätigt: ';
+export const PUSH_GESPERRT = tr('🔒 Neue Nachricht');
+export const PUSH_WARNUNG = tr('⚠️ Absender nicht bestätigt: ');
+
+/**
+ * Die wenigen Texte, die der Service Worker selbst zeigt. Er lädt kein
+ * Wörterbuch; die Sprache steht in der Nutzlast (`PushPayload.sprache`).
+ */
+export const PUSH_ENGLISCH: Record<string, string> = {
+  '🔒 Neue Nachricht': '🔒 New message',
+  '⚠️ Absender nicht bestätigt: ': '⚠️ Sender not confirmed: ',
+  '{vorsatz}📎 Datei': '{vorsatz}📎 File',
+};
 
 /** Passt die Unterschrift einer Mitteilung? `null`: nicht zu sagen (kein Schlüssel abgelegt). */
 export async function pushAbsenderEcht(t: {
@@ -74,9 +85,9 @@ export async function pushText(
   if (!body.startsWith('e2e1:')) return body;
   try {
     const [, epoche, sender, c, i, sig, bot] = body.split(':');
-    if (!conversationId || !c) return PUSH_GESPERRT;
+    if (!conversationId || !c) return tr('🔒 Neue Nachricht');
     const roh = await geheimLesen(`epoche:${conversationId}:${Number(epoche)}`, bund);
-    if (!roh) return PUSH_GESPERRT;
+    if (!roh) return tr('🔒 Neue Nachricht');
     const s = await epochenschluessel(roh);
     const inhalt = await textEntschluesseln<{
       body?: string | null;
@@ -91,14 +102,17 @@ export async function pushText(
       s: sig,
       bot,
     }).catch(() => null);
-    const vorsatz = echt === false ? PUSH_WARNUNG : '';
+    const vorsatz = echt === false ? tr('⚠️ Absender nicht bestätigt: ') : '';
     const text = inhalt.body?.trim();
-    if (!text) return inhalt.meta?.e2eDateien ? `${vorsatz}📎 Datei` : PUSH_GESPERRT;
+    if (!text)
+      return inhalt.meta?.e2eDateien
+        ? tr('{vorsatz}📎 Datei', { vorsatz })
+        : tr('🔒 Neue Nachricht');
     // Ohne Formatierungszeichen, gekürzt wie beim Server.
     const glatt = text.replace(/\|\|[^|]*\|\|/g, '▒▒▒').replace(/[*_~`]/g, '');
     return vorsatz + (glatt.length > 140 ? `${glatt.slice(0, 139)}…` : glatt);
   } catch {
-    return PUSH_GESPERRT;
+    return tr('🔒 Neue Nachricht');
   }
 }
 

@@ -15,6 +15,7 @@ import {
   type Grau,
   type Lage,
 } from './verfolgung.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die inhaltsabhängigen Maskenteile eines Bilddokumentes für JEDES Bild eines
@@ -284,7 +285,10 @@ export async function folgeTeile(
     spuren.length;
   let erledigt = 0;
   const melden = () =>
-    auftrag.fortschritt?.(gesamt > 0 ? erledigt / gesamt : 1, `Masken: ${erledigt} von ${gesamt}`);
+    auftrag.fortschritt?.(
+      gesamt > 0 ? erledigt / gesamt : 1,
+      tr('Masken: {erledigt} von {gesamt}', { erledigt, gesamt }),
+    );
 
   const fertigBis = () => {
     let bis = bilder.length;

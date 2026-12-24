@@ -7,6 +7,7 @@ import {
   type SuchSortierung,
 } from '@initiative/shared';
 import { api } from '../../lib/api.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Gemeinsame Bausteine der Nachrichtensuche (Chatliste und Suche im Chat):
@@ -15,28 +16,28 @@ import { api } from '../../lib/api.js';
  */
 
 export const SUCH_ARTEN: { art: SuchArt | null; label: string }[] = [
-  { art: null, label: 'Alle' },
-  { art: 'text', label: 'Text' },
-  { art: 'medien', label: 'Medien' },
-  { art: 'links', label: 'Links' },
-  { art: 'dateien', label: 'Dateien' },
-  { art: 'audio', label: 'Sprache' },
+  { art: null, label: tr('Alle') },
+  { art: 'text', label: tr('Text') },
+  { art: 'medien', label: tr('Medien') },
+  { art: 'links', label: tr('Links') },
+  { art: 'dateien', label: tr('Dateien') },
+  { art: 'audio', label: tr('Sprache') },
 ];
 
 export const SORTIERUNGEN: { wert: SuchSortierung; label: string }[] = [
-  { wert: 'relevanz', label: 'Relevanz' },
-  { wert: 'neu', label: 'Neueste zuerst' },
-  { wert: 'alt', label: 'Älteste zuerst' },
+  { wert: 'relevanz', label: tr('Relevanz') },
+  { wert: 'neu', label: tr('Neueste zuerst') },
+  { wert: 'alt', label: tr('Älteste zuerst') },
 ];
 
 export type Zeitraum = 'immer' | 'woche' | 'monat' | 'jahr' | 'eigen';
 
 export const ZEITRAEUME: { wert: Zeitraum; label: string }[] = [
-  { wert: 'immer', label: 'Jederzeit' },
-  { wert: 'woche', label: 'Letzte 7 Tage' },
-  { wert: 'monat', label: 'Letzte 30 Tage' },
-  { wert: 'jahr', label: 'Letztes Jahr' },
-  { wert: 'eigen', label: 'Zeitraum wählen …' },
+  { wert: 'immer', label: tr('Jederzeit') },
+  { wert: 'woche', label: tr('Letzte 7 Tage') },
+  { wert: 'monat', label: tr('Letzte 30 Tage') },
+  { wert: 'jahr', label: tr('Letztes Jahr') },
+  { wert: 'eigen', label: tr('Zeitraum wählen …') },
 ];
 
 export interface ZeitraumWahl {

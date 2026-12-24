@@ -17,6 +17,8 @@ import {
   type ImportQuelle,
   type Zuordnung,
 } from './importieren.js';
+import { gebiet, tr } from '../../../lib/sprache.js';
+import { trx } from '../../../lib/trx.js';
 
 type Schritt = 'waehlen' | 'zuordnen' | 'laeuft' | 'fertig';
 
@@ -65,7 +67,10 @@ export function WhatsappImportSheet({
     () =>
       (conversation?.members ?? []).map((m) => ({
         userId: m.userId,
-        anzeige: m.userId === myId ? `${memberName(m)} (du)` : memberName(m),
+        anzeige:
+          m.userId === myId
+            ? tr('{memberName} (du)', { memberName: memberName(m) })
+            : memberName(m),
         namen: [memberName(m), m.user.displayName, m.user.username],
       })),
     [conversation, myId],
@@ -104,7 +109,7 @@ export function WhatsappImportSheet({
       setZuordnung({ ...vorschlag, ...bekannt });
       setSchritt('zuordnen');
     } catch (error) {
-      setFehler(error instanceof Error ? error.message : 'Die Datei ließ sich nicht lesen.');
+      setFehler(error instanceof Error ? error.message : tr('Die Datei ließ sich nicht lesen.'));
     } finally {
       setLiest(false);
     }
@@ -133,13 +138,14 @@ export function WhatsappImportSheet({
       void useChat.getState().loadMessages(ziel, { force: true });
     } catch (error) {
       if (steuerung.signal.aborted) {
-        toast('Import angehalten – mit derselben Datei geht es später weiter.', 'info');
+        toast(tr('Import angehalten – mit derselben Datei geht es später weiter.'), 'info');
         onClose();
         return;
       }
       setFehler(
-        `${error instanceof Error ? error.message : 'Import fehlgeschlagen'}. ` +
-          'Mit derselben Datei geht es dort weiter, wo er stehen blieb.',
+        tr('{wert}. Mit derselben Datei geht es dort weiter, wo er stehen blieb.', {
+          wert: error instanceof Error ? error.message : tr('Import fehlgeschlagen'),
+        }),
       );
       setSchritt('zuordnen');
     } finally {
@@ -155,26 +161,26 @@ export function WhatsappImportSheet({
     onClose();
   }
 
-  const datum = (zeit: Date | undefined) => (zeit ? zeit.toLocaleDateString('de-DE') : '–');
+  const datum = (zeit: Date | undefined) => (zeit ? zeit.toLocaleDateString(gebiet()) : '–');
 
   return (
-    <Sheet open={open} onClose={schliessen} title="WhatsApp-Chat importieren">
+    <Sheet open={open} onClose={schliessen} title={tr('WhatsApp-Chat importieren')}>
       <div className="stack whatsapp-import" data-testid="whatsapp-import">
         {schritt === 'waehlen' && (
           <>
             <p style={{ margin: 0 }}>
-              In WhatsApp im Chat <strong>⋮ → Mehr → Chat exportieren</strong> (iPhone: Name des
-              Chats → <strong>Chat exportieren</strong>) wählen, „Medien hinzufügen“ oder „Ohne
-              Medien“, und die ZIP-Datei hier auswählen. Auch die nackte <code>_chat.txt</code>{' '}
-              geht.
+              {trx(
+                'In WhatsApp im Chat <b>⋮ → Mehr → Chat exportieren</b> (iPhone: Name des Chats → <b>Chat exportieren</b>) wählen, „Medien hinzufügen“ oder „Ohne Medien“, und die ZIP-Datei hier auswählen. Auch die nackte <code>_chat.txt</code> geht.',
+                { b: (x) => <strong>{x}</strong>, code: (x) => <code>{x}</code> },
+              )}
             </p>
             <p className="muted" style={{ margin: 0 }}>
-              Die Datei wird auf diesem Gerät gelesen. Übernommen werden Texte, Fotos, Videos,
-              Sprachnachrichten und Dokumente mit ihrer ursprünglichen Zeit. Niemand bekommt dabei
-              eine Mitteilung.
+              {tr(
+                'Die Datei wird auf diesem Gerät gelesen. Übernommen werden Texte, Fotos, Videos, Sprachnachrichten und Dokumente mit ihrer ursprünglichen Zeit. Niemand bekommt dabei eine Mitteilung.',
+              )}
             </p>
             <label className="btn btn-primary" aria-disabled={liest}>
-              {liest ? 'Lese …' : 'Export auswählen'}
+              {liest ? tr('Lese …') : tr('Export auswählen')}
               <input
                 type="file"
                 accept=".zip,.txt,application/zip,text/plain"
@@ -189,22 +195,26 @@ export function WhatsappImportSheet({
             </label>
           </>
         )}
-
         {schritt === 'zuordnen' && quelle && ueberblick && (
           <>
             <p style={{ margin: 0 }} data-testid="whatsapp-import-ueberblick">
-              {ueberblick.anzahl} Nachrichten vom {datum(ueberblick.von)} bis{' '}
-              {datum(ueberblick.bis)}
-              {ueberblick.medien > 0 && `, ${ueberblick.medien} Medien`}
-              {ueberblick.fehlend > 0 && ` (${ueberblick.fehlend} Medien fehlen im Export)`}.
+              {tr('{anzahl} Nachrichten vom {datum} bis {datum2}', {
+                anzahl: ueberblick.anzahl,
+                datum: datum(ueberblick.von),
+                datum2: datum(ueberblick.bis),
+              })}
+              {ueberblick.medien > 0 && tr(', {medien} Medien', { medien: ueberblick.medien })}
+              {ueberblick.fehlend > 0 &&
+                tr(' ({fehlend} Medien fehlen im Export)', { fehlend: ueberblick.fehlend })}
+              .
             </p>
             <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
               <legend style={{ fontWeight: 600, marginBottom: 'var(--space-2)' }}>
-                Wer ist wer?
+                {tr('Wer ist wer?')}
               </legend>
               {quelle.verlauf.absender.length === 0 && (
                 <p className="muted" style={{ margin: 0 }}>
-                  Im Export steht kein Absender.
+                  {tr('Im Export steht kein Absender.')}
                 </p>
               )}
               {quelle.verlauf.absender.map((absender, i) => (
@@ -220,7 +230,9 @@ export function WhatsappImportSheet({
                       setZuordnung((alt) => ({ ...alt, [absender]: event.target.value || null }))
                     }
                   >
-                    <option value={GAST}>Nicht zugeordnet – als „{absender}“ anzeigen</option>
+                    <option value={GAST}>
+                      {tr('Nicht zugeordnet – als „{absender}“ anzeigen', { absender })}
+                    </option>
                     {mitglieder.map((m) => (
                       <option key={m.userId} value={m.userId}>
                         {m.anzeige}
@@ -231,13 +243,13 @@ export function WhatsappImportSheet({
               ))}
               {doppelt.size > 0 && (
                 <p className="error" role="alert" style={{ margin: 0 }}>
-                  Eine Person kann nur für einen WhatsApp-Namen stehen.
+                  {tr('Eine Person kann nur für einen WhatsApp-Namen stehen.')}
                 </p>
               )}
               <p className="muted" style={{ margin: 0 }}>
-                Zugeordnete Nachrichten zeigen die Person, ihre Fotos und Dateien gehören ihr (mit
-                dem Hinweis „aus WhatsApp importiert“). Wer niemandem zugeordnet ist, steht mit
-                seinem WhatsApp-Namen da. Zuordnen geht auch später: Chat-Info → WhatsApp-Import.
+                {tr(
+                  'Zugeordnete Nachrichten zeigen die Person, ihre Fotos und Dateien gehören ihr (mit dem Hinweis „aus WhatsApp importiert“). Wer niemandem zugeordnet ist, steht mit seinem WhatsApp-Namen da. Zuordnen geht auch später: Chat-Info → WhatsApp-Import.',
+                )}
               </p>
             </fieldset>
             {fehler && (
@@ -247,7 +259,7 @@ export function WhatsappImportSheet({
             )}
             <div className="row" style={{ gap: 'var(--space-2)' }}>
               <button type="button" className="btn" onClick={() => setSchritt('waehlen')}>
-                Andere Datei
+                {tr('Andere Datei')}
               </button>
               <button
                 type="button"
@@ -256,51 +268,62 @@ export function WhatsappImportSheet({
                 disabled={doppelt.size > 0}
                 onClick={() => void starten()}
               >
-                Importieren
+                {tr('Importieren')}
               </button>
             </div>
           </>
         )}
-
         {schritt === 'laeuft' && (
           <>
             <p style={{ margin: 0 }} aria-live="polite">
               {fortschritt
-                ? `${fortschritt.erledigt} von ${fortschritt.gesamt} Nachrichten`
-                : 'Wird vorbereitet …'}
-              {fortschritt?.datei ? ` – lade ${fortschritt.datei}` : ''}
+                ? fortschritt.datei
+                  ? tr('{erledigt} von {gesamt} Nachrichten – lade {datei}', {
+                      erledigt: fortschritt.erledigt,
+                      gesamt: fortschritt.gesamt,
+                      datei: fortschritt.datei,
+                    })
+                  : tr('{erledigt} von {gesamt} Nachrichten', {
+                      erledigt: fortschritt.erledigt,
+                      gesamt: fortschritt.gesamt,
+                    })
+                : tr('Wird vorbereitet …')}
             </p>
             <progress
               value={fortschritt?.erledigt ?? 0}
               max={fortschritt?.gesamt || 1}
-              aria-label="Fortschritt des Imports"
+              aria-label={tr('Fortschritt des Imports')}
               style={{ width: '100%' }}
             />
             <p className="muted" style={{ margin: 0 }}>
-              Bitte die App offen lassen. Bricht es ab, geht es mit derselben Datei dort weiter.
+              {tr(
+                'Bitte die App offen lassen. Bricht es ab, geht es mit derselben Datei dort weiter.',
+              )}
             </p>
             <button type="button" className="btn" onClick={() => abbruch.current?.abort()}>
-              Anhalten
+              {tr('Anhalten')}
             </button>
           </>
         )}
-
         {schritt === 'fertig' && ergebnis && (
           <>
             <p style={{ margin: 0 }} role="status" data-testid="whatsapp-import-fertig">
               {ergebnis.angelegt === 1
-                ? '1 Nachricht importiert.'
-                : `${ergebnis.angelegt} Nachrichten importiert.`}
-              {ergebnis.schonDa > 0 && ` ${ergebnis.schonDa} standen schon da.`}
+                ? tr('1 Nachricht importiert.')
+                : tr('{angelegt} Nachrichten importiert.', { angelegt: ergebnis.angelegt })}
+              {ergebnis.schonDa > 0 &&
+                tr(' {schonDa} standen schon da.', { schonDa: ergebnis.schonDa })}
             </p>
             {ergebnis.ohneMedien.length > 0 && (
               <p className="muted" style={{ margin: 0 }}>
-                {ergebnis.ohneMedien.length} Medien konnten nicht übernommen werden; an ihrer Stelle
-                steht ein Hinweis.
+                {tr(
+                  '{anzahl} Medien konnten nicht übernommen werden; an ihrer Stelle steht ein Hinweis.',
+                  { anzahl: ergebnis.ohneMedien.length },
+                )}
               </p>
             )}
             <button type="button" className="btn btn-primary" onClick={onClose}>
-              Fertig
+              {tr('Fertig')}
             </button>
           </>
         )}

@@ -13,6 +13,7 @@ import { StickerStudio } from '../werkstaetten.js';
 import { TonWaehlen } from '../media/TonWaehlen.js';
 import type { TonErgebnis } from '../media/TonWerkstatt.js';
 import { formatClock, timestampName } from '../media/helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 type Tab = 'mine' | 'discover';
 
@@ -39,7 +40,7 @@ function PackGrid({
   onPick?: (sticker: StickerDto) => void;
 }) {
   if (stickers.length === 0) {
-    return <p className="stk-hint">Dieses Paket hat noch keine Sticker.</p>;
+    return <p className="stk-hint">{tr('Dieses Paket hat noch keine Sticker.')}</p>;
   }
   return (
     <div className="stk-grid">
@@ -49,7 +50,7 @@ function PackGrid({
           type="button"
           className="stk-cell"
           onClick={() => onPick?.(sticker)}
-          aria-label={onPick ? 'Sticker öffnen' : 'Sticker'}
+          aria-label={onPick ? tr('Sticker öffnen') : tr('Sticker')}
           disabled={!onPick}
         >
           <img src={stickerSrc(sticker.url)} alt="" loading="lazy" decoding="async" />
@@ -73,8 +74,9 @@ function PackHeader({ pack, actions }: { pack: StickerPackDto; actions?: ReactNo
       <div style={{ minWidth: 0 }}>
         <strong className="truncate">{pack.name}</strong>
         <div className="muted" style={{ fontSize: '0.8rem' }}>
-          {pack.stickerCount} Sticker
-          {pack.isPublic ? ' · öffentlich' : ' · privat'}
+          {pack.isPublic
+            ? tr('{stickerCount} Sticker · öffentlich', { stickerCount: pack.stickerCount })
+            : tr('{stickerCount} Sticker · privat', { stickerCount: pack.stickerCount })}
         </div>
       </div>
       {actions}
@@ -144,9 +146,9 @@ export function StickerLibraryScreen() {
     if (!stickerDaten) return;
     try {
       const weg = await herunterladen(stickerDaten, stickerFileName(stickerDaten.type));
-      if (weg === 'geladen') toast('Sticker gespeichert.', 'success');
+      if (weg === 'geladen') toast(tr('Sticker gespeichert.'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error');
     }
   }
 
@@ -155,7 +157,7 @@ export function StickerLibraryScreen() {
       const { items } = await api.stickers.packs();
       setPacks(items);
     } catch (error) {
-      toast(errorMessage(error, 'Pakete konnten nicht geladen werden'), 'error');
+      toast(errorMessage(error, tr('Pakete konnten nicht geladen werden')), 'error');
     } finally {
       setLoading(false);
     }
@@ -177,7 +179,10 @@ export function StickerLibraryScreen() {
         if (aktiv) setDiscovered(items);
       } catch (error) {
         if (aktiv) {
-          toast(errorMessage(error, 'Öffentliche Pakete konnten nicht geladen werden'), 'error');
+          toast(
+            errorMessage(error, tr('Öffentliche Pakete konnten nicht geladen werden')),
+            'error',
+          );
         }
       } finally {
         if (aktiv) setDiscovering(false);
@@ -224,10 +229,10 @@ export function StickerLibraryScreen() {
 
   function createPack() {
     openPrompt({
-      title: 'Neues Paket',
-      label: 'Name',
+      title: tr('Neues Paket'),
+      label: tr('Name'),
       value: '',
-      confirmLabel: 'Anlegen',
+      confirmLabel: tr('Anlegen'),
       onSubmit: (value) => {
         const name = value.trim();
         if (name.length === 0) return;
@@ -235,25 +240,25 @@ export function StickerLibraryScreen() {
         void run(async () => {
           const pack = await api.stickers.createPack({ name });
           replacePack(pack);
-          toast('Paket angelegt', 'success');
-        }, 'Paket konnte nicht angelegt werden');
+          toast(tr('Paket angelegt'), 'success');
+        }, tr('Paket konnte nicht angelegt werden'));
       },
     });
   }
 
   function renamePack(pack: StickerPackDto) {
     openPrompt({
-      title: 'Paket umbenennen',
-      label: 'Name',
+      title: tr('Paket umbenennen'),
+      label: tr('Name'),
       value: pack.name,
-      confirmLabel: 'Speichern',
+      confirmLabel: tr('Speichern'),
       onSubmit: (value) => {
         const name = value.trim();
         if (name.length === 0) return;
         setPrompt(null);
         void run(async () => {
           replacePack(await api.stickers.updatePack(pack.id, { name }));
-        }, 'Paket konnte nicht umbenannt werden');
+        }, tr('Paket konnte nicht umbenannt werden'));
       },
     });
   }
@@ -261,23 +266,29 @@ export function StickerLibraryScreen() {
   function togglePublic(pack: StickerPackDto) {
     void run(async () => {
       replacePack(await api.stickers.updatePack(pack.id, { isPublic: !pack.isPublic }));
-      toast(pack.isPublic ? 'Paket ist wieder privat' : 'Paket ist jetzt öffentlich', 'success');
-    }, 'Sichtbarkeit konnte nicht geändert werden');
+      toast(
+        pack.isPublic ? tr('Paket ist wieder privat') : tr('Paket ist jetzt öffentlich'),
+        'success',
+      );
+    }, tr('Sichtbarkeit konnte nicht geändert werden'));
   }
 
   function deletePack(pack: StickerPackDto) {
     setConfirm({
-      title: 'Paket löschen',
-      description: `„${pack.name}“ und alle enthaltenen Sticker werden gelöscht. Das lässt sich nicht rückgängig machen.`,
-      confirmLabel: 'Löschen',
+      title: tr('Paket löschen'),
+      description: tr(
+        '„{name}“ und alle enthaltenen Sticker werden gelöscht. Das lässt sich nicht rückgängig machen.',
+        { name: pack.name },
+      ),
+      confirmLabel: tr('Löschen'),
       onConfirm: () => {
         setConfirm(null);
         void run(async () => {
           await api.stickers.deletePack(pack.id);
           setPacks((current) => current.filter((item) => item.id !== pack.id));
           setDiscovered((current) => current.filter((item) => item.id !== pack.id));
-          toast('Paket gelöscht', 'success');
-        }, 'Paket konnte nicht gelöscht werden');
+          toast(tr('Paket gelöscht'), 'success');
+        }, tr('Paket konnte nicht gelöscht werden'));
       },
     });
   }
@@ -286,8 +297,8 @@ export function StickerLibraryScreen() {
     setStickerAction(null);
     void run(async () => {
       replacePack(await api.stickers.updatePack(pack.id, { coverStickerId: sticker.id }));
-      toast('Cover gesetzt', 'success');
-    }, 'Cover konnte nicht gesetzt werden');
+      toast(tr('Cover gesetzt'), 'success');
+    }, tr('Cover konnte nicht gesetzt werden'));
   }
 
   /*
@@ -327,8 +338,8 @@ export function StickerLibraryScreen() {
         sticker: neu.stickers.find((eintrag) => eintrag.id === sticker.id) ?? sticker,
       });
       setTonOffen(false);
-      toast('Ton gespeichert', 'success');
-    }, 'Der Ton konnte nicht gespeichert werden');
+      toast(tr('Ton gespeichert'), 'success');
+    }, tr('Der Ton konnte nicht gespeichert werden'));
   }
 
   function tonEntfernen(pack: StickerPackDto, sticker: StickerDto) {
@@ -339,17 +350,18 @@ export function StickerLibraryScreen() {
         pack: neu,
         sticker: neu.stickers.find((eintrag) => eintrag.id === sticker.id) ?? sticker,
       });
-      toast('Ton entfernt', 'info');
-    }, 'Der Ton konnte nicht entfernt werden');
+      toast(tr('Ton entfernt'), 'info');
+    }, tr('Der Ton konnte nicht entfernt werden'));
   }
 
   function deleteSticker(pack: StickerPackDto, sticker: StickerDto) {
     setStickerAction(null);
     setConfirm({
-      title: 'Sticker löschen',
-      description:
+      title: tr('Sticker löschen'),
+      description: tr(
         'Der Sticker verschwindet aus dem Paket. Bereits gesendete Nachrichten bleiben leer.',
-      confirmLabel: 'Löschen',
+      ),
+      confirmLabel: tr('Löschen'),
       onConfirm: () => {
         setConfirm(null);
         void run(async () => {
@@ -361,8 +373,8 @@ export function StickerLibraryScreen() {
             stickerCount: stickers.length,
             coverUrl: pack.coverUrl === sticker.url ? (stickers[0]?.url ?? null) : pack.coverUrl,
           });
-          toast('Sticker gelöscht', 'success');
-        }, 'Sticker konnte nicht gelöscht werden');
+          toast(tr('Sticker gelöscht'), 'success');
+        }, tr('Sticker konnte nicht gelöscht werden'));
       },
     });
   }
@@ -371,8 +383,8 @@ export function StickerLibraryScreen() {
     void run(async () => {
       const updated = await api.stickers.install(pack.id);
       replacePack(updated);
-      toast('Paket installiert', 'success');
-    }, 'Paket konnte nicht installiert werden');
+      toast(tr('Paket installiert'), 'success');
+    }, tr('Paket konnte nicht installiert werden'));
   }
 
   function uninstall(pack: StickerPackDto) {
@@ -382,27 +394,27 @@ export function StickerLibraryScreen() {
       setDiscovered((current) =>
         current.map((item) => (item.id === pack.id ? { ...item, installed: false } : item)),
       );
-      toast('Paket entfernt', 'info');
-    }, 'Paket konnte nicht entfernt werden');
+      toast(tr('Paket entfernt'), 'info');
+    }, tr('Paket konnte nicht entfernt werden'));
   }
 
   return (
     <Screen
-      title="Sticker"
+      title={tr('Sticker')}
       back="/chats"
       actions={
         <button
           type="button"
           className="icon-btn"
-          aria-label="Sticker erstellen"
-          data-tipp="Sticker erstellen"
+          aria-label={tr('Sticker erstellen')}
+          data-tipp={tr('Sticker erstellen')}
           onClick={() => setStudioOpen(true)}
         >
           ✏️
         </button>
       }
     >
-      <div className="stk-tabs-inline" role="tablist" aria-label="Sticker-Bereiche">
+      <div className="stk-tabs-inline" role="tablist" aria-label={tr('Sticker-Bereiche')}>
         <button
           type="button"
           role="tab"
@@ -410,7 +422,7 @@ export function StickerLibraryScreen() {
           className={`stk-tab-inline ${tab === 'mine' ? 'is-active' : ''}`}
           onClick={() => setTab('mine')}
         >
-          Meine Pakete
+          {tr('Meine Pakete')}
         </button>
         <button
           type="button"
@@ -419,31 +431,29 @@ export function StickerLibraryScreen() {
           className={`stk-tab-inline ${tab === 'discover' ? 'is-active' : ''}`}
           onClick={() => setTab('discover')}
         >
-          Entdecken
+          {tr('Entdecken')}
         </button>
       </div>
-
       {tab === 'mine' && (
         <>
           <div className="stk-btn-row">
             <button type="button" className="btn btn-primary" onClick={() => setStudioOpen(true)}>
-              ✏️ Sticker erstellen
+              {tr('✏️ Sticker erstellen')}
             </button>
             <button type="button" className="btn" onClick={createPack} disabled={busy}>
-              ＋ Neues Paket
+              {tr('＋ Neues Paket')}
             </button>
           </div>
-
-          {loading && <Spinner label="Pakete werden geladen …" />}
-
+          {loading && <Spinner label={tr('Pakete werden geladen …')} />}
           {!loading && own.length === 0 && installed.length === 0 && (
             <EmptyState
               emoji="🌟"
-              title="Noch keine Pakete"
-              description="Erstelle deinen ersten Sticker – daraus entsteht automatisch ein Paket."
+              title={tr('Noch keine Pakete')}
+              description={tr(
+                'Erstelle deinen ersten Sticker – daraus entsteht automatisch ein Paket.',
+              )}
             />
           )}
-
           {own.map((pack) => (
             <section className="card stack" key={pack.id}>
               <PackHeader pack={pack} />
@@ -458,7 +468,7 @@ export function StickerLibraryScreen() {
                   onClick={() => renamePack(pack)}
                   disabled={busy}
                 >
-                  Umbenennen
+                  {tr('Umbenennen')}
                 </button>
                 <button
                   type="button"
@@ -466,7 +476,7 @@ export function StickerLibraryScreen() {
                   onClick={() => togglePublic(pack)}
                   disabled={busy}
                 >
-                  {pack.isPublic ? 'Öffentlich' : 'Privat'}
+                  {pack.isPublic ? tr('Öffentlich') : tr('Privat')}
                 </button>
                 <button
                   type="button"
@@ -474,20 +484,21 @@ export function StickerLibraryScreen() {
                   onClick={() => deletePack(pack)}
                   disabled={busy}
                 >
-                  Löschen
+                  {tr('Löschen')}
                 </button>
               </div>
               {pack.stickerCount >= LIMITS.stickersPerPackMax && (
                 <p className="stk-hint">
-                  Dieses Paket ist voll ({LIMITS.stickersPerPackMax} Sticker).
+                  {tr('Dieses Paket ist voll ({stickersPerPackMax} Sticker).', {
+                    stickersPerPackMax: LIMITS.stickersPerPackMax,
+                  })}
                 </p>
               )}
             </section>
           ))}
-
           {installed.length > 0 && (
             <>
-              <h2 className="stk-section-title">Installierte Pakete</h2>
+              <h2 className="stk-section-title">{tr('Installierte Pakete')}</h2>
               {installed.map((pack) => (
                 <section className="card stack" key={pack.id}>
                   <PackHeader
@@ -499,7 +510,7 @@ export function StickerLibraryScreen() {
                         onClick={() => uninstall(pack)}
                         disabled={busy}
                       >
-                        Entfernen
+                        {tr('Entfernen')}
                       </button>
                     }
                   />
@@ -513,29 +524,25 @@ export function StickerLibraryScreen() {
           )}
         </>
       )}
-
       {tab === 'discover' && (
         <>
           <input
             className="input"
             type="search"
             inputMode="search"
-            placeholder="Öffentliche Pakete suchen"
-            aria-label="Öffentliche Pakete suchen"
+            placeholder={tr('Öffentliche Pakete suchen')}
+            aria-label={tr('Öffentliche Pakete suchen')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-
-          {discovering && <Spinner label="Wird gesucht …" />}
-
+          {discovering && <Spinner label={tr('Wird gesucht …')} />}
           {!discovering && discovered.length === 0 && (
             <EmptyState
               emoji="🔍"
-              title="Nichts gefunden"
-              description="Es gibt noch keine passenden öffentlichen Pakete."
+              title={tr('Nichts gefunden')}
+              description={tr('Es gibt noch keine passenden öffentlichen Pakete.')}
             />
           )}
-
           {discovered.map((pack) => (
             <section className="card stack" key={pack.id}>
               <PackHeader
@@ -547,7 +554,7 @@ export function StickerLibraryScreen() {
                     onClick={() => (pack.installed ? uninstall(pack) : install(pack))}
                     disabled={busy}
                   >
-                    {pack.installed ? 'Entfernen' : 'Installieren'}
+                    {pack.installed ? tr('Entfernen') : tr('Installieren')}
                   </button>
                 }
               />
@@ -559,9 +566,8 @@ export function StickerLibraryScreen() {
           ))}
         </>
       )}
-
       {stickerAction && (
-        <Sheet open onClose={() => setStickerAction(null)} title="Sticker">
+        <Sheet open onClose={() => setStickerAction(null)} title={tr('Sticker')}>
           <div className="stk-save-preview">
             <img
               src={stickerSrc(stickerAction.sticker.url)}
@@ -582,7 +588,7 @@ export function StickerLibraryScreen() {
             disabled={!stickerDaten}
             onClick={() => void aufsGeraet()}
           >
-            {stickerDaten ? '⬇ Aufs Handy speichern' : 'Wird vorbereitet …'}
+            {stickerDaten ? tr('⬇ Aufs Handy speichern') : tr('Wird vorbereitet …')}
           </button>
           {stickerAction.pack.ownerId === myId && (
             <>
@@ -609,7 +615,7 @@ export function StickerLibraryScreen() {
                       disabled={busy}
                       onClick={() => setTonOffen(true)}
                     >
-                      Ton ändern
+                      {tr('Ton ändern')}
                     </button>
                     <button
                       type="button"
@@ -617,7 +623,7 @@ export function StickerLibraryScreen() {
                       disabled={busy}
                       onClick={() => tonEntfernen(stickerAction.pack, stickerAction.sticker)}
                     >
-                      Ton entfernen
+                      {tr('Ton entfernen')}
                     </button>
                   </div>
                 </div>
@@ -628,7 +634,7 @@ export function StickerLibraryScreen() {
                   disabled={busy}
                   onClick={() => setTonOffen(true)}
                 >
-                  🔊 Ton hinzufügen
+                  {tr('🔊 Ton hinzufügen')}
                 </button>
               )}
               <button
@@ -636,20 +642,19 @@ export function StickerLibraryScreen() {
                 className="btn btn-block"
                 onClick={() => setCover(stickerAction.pack, stickerAction.sticker)}
               >
-                Als Cover festlegen
+                {tr('Als Cover festlegen')}
               </button>
               <button
                 type="button"
                 className="btn btn-danger btn-block"
                 onClick={() => deleteSticker(stickerAction.pack, stickerAction.sticker)}
               >
-                Sticker löschen
+                {tr('Sticker löschen')}
               </button>
             </>
           )}
         </Sheet>
       )}
-
       {prompt && (
         <Sheet open onClose={() => setPrompt(null)} title={prompt.title}>
           <div className="field">
@@ -676,7 +681,6 @@ export function StickerLibraryScreen() {
           </button>
         </Sheet>
       )}
-
       {confirm && (
         <Sheet open onClose={() => setConfirm(null)} title={confirm.title} variant="modal">
           <p className="muted" style={{ marginTop: 0 }}>
@@ -684,7 +688,7 @@ export function StickerLibraryScreen() {
           </p>
           <div className="stk-btn-row">
             <button type="button" className="btn" onClick={() => setConfirm(null)}>
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
             <button type="button" className="btn btn-danger" onClick={confirm.onConfirm}>
               {confirm.confirmLabel}
@@ -692,7 +696,6 @@ export function StickerLibraryScreen() {
           </div>
         </Sheet>
       )}
-
       {studioOpen && (
         <StickerStudio
           onClose={() => setStudioOpen(false)}

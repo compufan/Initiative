@@ -14,8 +14,9 @@ import {
   weekdayShortLabels,
   type Occurrence,
 } from './helpers.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
-const dayLabelFormat = new Intl.DateTimeFormat('de-DE', {
+const dayLabelFormat = new Intl.DateTimeFormat(gebiet(), {
   weekday: 'long',
   day: 'numeric',
   month: 'long',
@@ -50,13 +51,13 @@ export function MonthView({
   const selectedAbos = aboByDay?.get(selectedKey) ?? [];
 
   return (
-    <section className="card cal-month" aria-label="Monatsansicht">
+    <section className="card cal-month" aria-label={tr('Monatsansicht')}>
       <header className="cal-month-head">
         <button
           type="button"
           className="icon-btn"
-          aria-label="Vorheriger Monat"
-          data-tipp="Vorheriger Monat"
+          aria-label={tr('Vorheriger Monat')}
+          data-tipp={tr('Vorheriger Monat')}
           onClick={() => onMonthChange(addMonths(month, -1))}
         >
           ‹
@@ -65,20 +66,18 @@ export function MonthView({
         <button
           type="button"
           className="icon-btn"
-          aria-label="Nächster Monat"
-          data-tipp="Nächster Monat"
+          aria-label={tr('Nächster Monat')}
+          data-tipp={tr('Nächster Monat')}
           onClick={() => onMonthChange(addMonths(month, 1))}
         >
           ›
         </button>
       </header>
-
       <div className="cal-weekdays" aria-hidden="true">
         {weekdays.map((label) => (
           <span key={label}>{label}</span>
         ))}
       </div>
-
       <div className="cal-grid" role="group" aria-label={formatMonthTitle(month)}>
         {days.map((day) => {
           const key = dayKey(day);
@@ -95,9 +94,11 @@ export function MonthView({
               aria-pressed={isSelected}
               // Immer mit Datum: „Morgen“ allein enthält die sichtbare Zahl
               // nicht, und der Name muss sie tragen (WCAG 2.5.3).
-              aria-label={`${isToday ? 'Heute, ' : ''}${dayLabelFormat.format(day)}, ${
-                events.length === 1 ? '1 Termin' : `${events.length} Termine`
-              }${abos.length > 0 ? `, ${abos.length} aus abonnierten Kalendern` : ''}`}
+              aria-label={`${isToday ? tr('Heute, ') : ''}${dayLabelFormat.format(day)}, ${
+                events.length === 1
+                  ? tr('1 Termin')
+                  : tr('{anzahl} Termine', { anzahl: events.length })
+              }${abos.length > 0 ? tr(', {anzahl} aus abonnierten Kalendern', { anzahl: abos.length }) : ''}`}
               className={`cal-cell${outside ? ' is-outside' : ''}${isToday ? ' is-today' : ''}${
                 isSelected ? ' is-selected' : ''
               }`}
@@ -125,12 +126,11 @@ export function MonthView({
           );
         })}
       </div>
-
       <div className="cal-day-panel">
         <h2 className="cal-day-heading">{formatDayHeading(selectedDay)}</h2>
         <OccurrenceList
           occurrences={selected}
-          emptyText={selectedAbos.length > 0 ? undefined : 'Keine Termine an diesem Tag.'}
+          emptyText={selectedAbos.length > 0 ? undefined : tr('Keine Termine an diesem Tag.')}
         />
         <AboTerminListe termine={selectedAbos} />
       </div>

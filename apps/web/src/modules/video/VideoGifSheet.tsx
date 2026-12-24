@@ -34,6 +34,7 @@ import {
   gifAusVideo,
   type Abschnitt,
 } from './gifBauen.js';
+import { komma, tr } from '../../lib/sprache.js';
 
 /**
  * Aus einem Video ein GIF machen.
@@ -80,10 +81,10 @@ export function VideoGifSheet({
   name,
   onFertig,
   alsSticker,
-  stickerText = '😀 Als Sticker speichern',
+  stickerText = tr('😀 Als Sticker speichern'),
   stickerGrenzeBytes,
   onClose,
-  zielName = 'In den Chat',
+  zielName = tr('In den Chat'),
 }: {
   video: Blob;
   name?: string;
@@ -235,7 +236,7 @@ export function VideoGifSheet({
         setStreifen(bilder);
       } catch (ausfall) {
         if (!gilt || ausfall instanceof AbbruchError) return;
-        toast(errorMessage(ausfall, 'Dieses Video lässt sich nicht lesen'), 'error');
+        toast(errorMessage(ausfall, tr('Dieses Video lässt sich nicht lesen')), 'error');
         onClose();
       }
     })();
@@ -354,7 +355,7 @@ export function VideoGifSheet({
       setNachAbbruch(null);
       const steuer = new AbortController();
       steuerung.current = steuer;
-      setLauf({ anteil: 0, abschnitt: 'lesen', text: 'Bilder holen …' });
+      setLauf({ anteil: 0, abschnitt: 'lesen', text: tr('Bilder holen …') });
       await wachePruefen(true);
       try {
         const ende = bisJetzt === undefined ? bisMs : vonMs + bisJetzt * plan.schrittMs;
@@ -394,9 +395,12 @@ export function VideoGifSheet({
           blob: fertig.blob,
           breite: fertig.breite,
           hoehe: fertig.hoehe,
-          text: `${fertig.bilder} Bilder · ${fertig.breite} × ${fertig.hoehe} · ${groesseText(
-            fertig.blob.size,
-          )}`,
+          text: tr('{bilder} Bilder · {breite} × {hoehe} · {groesseText}', {
+            bilder: fertig.bilder,
+            breite: fertig.breite,
+            hoehe: fertig.hoehe,
+            groesseText: groesseText(fertig.blob.size),
+          }),
         });
       } catch (ausfall) {
         if (ausfall instanceof BauAbbruch) {
@@ -408,7 +412,7 @@ export function VideoGifSheet({
           const geplant = bisJetzt ?? anzahl;
           setNachAbbruch(fertigeBilder >= 2 && fertigeBilder < geplant ? fertigeBilder : null);
         } else if (!(ausfall instanceof AbbruchError)) {
-          toast(errorMessage(ausfall, 'Das GIF ging nicht'), 'error');
+          toast(errorMessage(ausfall, tr('Das GIF ging nicht')), 'error');
         }
       } finally {
         await wachePruefen(false);
@@ -472,9 +476,9 @@ export function VideoGifSheet({
 
   if (ergebnis) {
     return (
-      <Sheet open onClose={onClose} title="Fertig">
+      <Sheet open onClose={onClose} title={tr('Fertig')}>
         <div className="vg-ergebnis">
-          <img src={ergebnis.url} alt="Das fertige GIF" className="vg-vorschau" />
+          <img src={ergebnis.url} alt={tr('Das fertige GIF')} className="vg-vorschau" />
           <p className="vg-hinweis">{ergebnis.text}</p>
           <div className="row" style={{ gap: 'var(--space-2)' }}>
             <button
@@ -483,7 +487,7 @@ export function VideoGifSheet({
               style={{ flex: 1 }}
               onClick={() => setErgebnis(null)}
             >
-              Noch einmal
+              {tr('Noch einmal')}
             </button>
             {onFertig && (
               <button
@@ -496,7 +500,7 @@ export function VideoGifSheet({
                   void Promise.resolve(onFertig(ergebnis.blob, dateiname))
                     .then(() => onClose())
                     .catch((ausfall: unknown) =>
-                      toast(errorMessage(ausfall, 'Das Speichern ging nicht'), 'error'),
+                      toast(errorMessage(ausfall, tr('Das Speichern ging nicht')), 'error'),
                     )
                     .finally(() => setSpeichert(false));
                 }}
@@ -526,13 +530,17 @@ export function VideoGifSheet({
                * nicht, was zu ändern wäre.
                */
               <p className="vg-hinweis">
-                Für ein Sticker-Paket ist dieses GIF zu schwer – {groesseText(ergebnis.blob.size)}{' '}
-                gegen erlaubte {groesseText(stickerGrenzeBytes)}. Nimm einen kürzeren Ausschnitt
-                oder weniger Bilder je Sekunde; am meisten bringt „Freistellen“.
+                {tr(
+                  'Für ein Sticker-Paket ist dieses GIF zu schwer – {groesseText} gegen erlaubte {groesseText2}. Nimm einen kürzeren Ausschnitt oder weniger Bilder je Sekunde; am meisten bringt „Freistellen“.',
+                  {
+                    groesseText: groesseText(ergebnis.blob.size),
+                    groesseText2: groesseText(stickerGrenzeBytes),
+                  },
+                )}
               </p>
             ))}
           <a className="btn btn-ghost" href={ergebnis.url} download={dateiname}>
-            Auf das Gerät speichern
+            {tr('Auf das Gerät speichern')}
           </a>
         </div>
       </Sheet>
@@ -540,11 +548,11 @@ export function VideoGifSheet({
   }
 
   return (
-    <Sheet open onClose={onClose} title="GIF aus Video">
+    <Sheet open onClose={onClose} title={tr('GIF aus Video')}>
       <div className="stack">
         {streifen.length === 0 ? (
           <p className="vg-hinweis">
-            <span className="spinner" aria-hidden="true" /> Das Video wird durchgesehen …
+            <span className="spinner" aria-hidden="true" /> {tr('Das Video wird durchgesehen …')}
           </p>
         ) : (
           <>
@@ -560,23 +568,36 @@ export function VideoGifSheet({
               }}
             />
             <p className="vg-hinweis">
-              {anzahl} {anzahl === 1 ? 'Bild' : 'Bilder'} · {groesseText(bytes)} ·{' '}
-              {dauerText(dauer)}
+              {anzahl === 1
+                ? tr('{anzahl} Bild · {groesseText} · {dauerText}', {
+                    anzahl,
+                    groesseText: groesseText(bytes),
+                    dauerText: dauerText(dauer),
+                  })
+                : tr('{anzahl} Bilder · {groesseText} · {dauerText}', {
+                    anzahl,
+                    groesseText: groesseText(bytes),
+                    dauerText: dauerText(dauer),
+                  })}
               {plan.gekuerztMs > 0 && (
                 <>
                   {' '}
                   <strong>
-                    Hinten fallen {(plan.gekuerztMs / 1000).toFixed(1).replace('.', ',')} s weg –
-                    mehr als {MAX_BILDER} Bilder gibt es nicht.
+                    {tr(
+                      'Hinten fallen {replace} s weg – mehr als {MAX_BILDER} Bilder gibt es nicht.',
+                      {
+                        replace: (plan.gekuerztMs / 1000).toFixed(1).replace('.', komma()),
+                        MAX_BILDER,
+                      },
+                    )}
                   </strong>
                 </>
               )}
             </p>
           </>
         )}
-
         <fieldset className="vg-gruppe" disabled={lauf !== null}>
-          <legend>Bilder je Sekunde</legend>
+          <legend>{tr('Bilder je Sekunde')}</legend>
           <div className="vg-kacheln">
             {BILDRATEN.map((rate) => (
               <button
@@ -591,9 +612,8 @@ export function VideoGifSheet({
             ))}
           </div>
         </fieldset>
-
         <fieldset className="vg-gruppe" disabled={lauf !== null}>
-          <legend>Freistellen</legend>
+          <legend>{tr('Freistellen')}</legend>
           <label className="vg-schalter">
             <input
               type="checkbox"
@@ -601,11 +621,12 @@ export function VideoGifSheet({
               onChange={(ereignis) => setFreistellen(ereignis.target.checked)}
             />
             <span>
-              Person oder Motiv vom Hintergrund trennen
-              <small>Macht die Datei um ein Vielfaches kleiner – und dauert deutlich länger.</small>
+              {tr('Person oder Motiv vom Hintergrund trennen')}
+              <small>
+                {tr('Macht die Datei um ein Vielfaches kleiner – und dauert deutlich länger.')}
+              </small>
             </span>
           </label>
-
           {freistellen && (
             <>
               <div className="vg-kacheln">
@@ -649,7 +670,6 @@ export function VideoGifSheet({
             </>
           )}
         </fieldset>
-
         {lauf && (
           <div className="stk-lauf">
             <strong>{ABSCHNITT_TITEL[lauf.abschnitt]}</strong>
@@ -668,31 +688,32 @@ export function VideoGifSheet({
               className="btn btn-ghost"
               onClick={() => steuerung.current?.abort()}
             >
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
           </div>
         )}
-
         {nachAbbruch !== null && !lauf && (
           <div className="vg-nachfrage">
             <p>
-              Abgebrochen – {nachAbbruch} Bilder waren schon fertig. Daraus trotzdem ein GIF machen?
+              {tr(
+                'Abgebrochen – {nachAbbruch} Bilder waren schon fertig. Daraus trotzdem ein GIF machen?',
+                { nachAbbruch },
+              )}
             </p>
             <div className="row" style={{ gap: 'var(--space-2)' }}>
               <button type="button" className="btn" onClick={() => setNachAbbruch(null)}>
-                Nein
+                {tr('Nein')}
               </button>
               <button
                 type="button"
                 className="btn btn-primary"
                 onClick={() => void starten(nachAbbruch)}
               >
-                Ja, aus {nachAbbruch} Bildern
+                {tr('Ja, aus {nachAbbruch} Bildern', { nachAbbruch })}
               </button>
             </div>
           </div>
         )}
-
         {!lauf && (
           <button
             type="button"
@@ -700,7 +721,7 @@ export function VideoGifSheet({
             disabled={streifen.length === 0 || anzahl === 0 || (freistellen && !machbar.moeglich)}
             onClick={() => void starten()}
           >
-            GIF bauen
+            {tr('GIF bauen')}
           </button>
         )}
       </div>
@@ -751,9 +772,10 @@ function Antippen({
   return (
     <div className="vg-antippen">
       <p className="vg-hinweis">
-        Tipp an, was bleiben soll. Die Stelle wandert mit dem Bild mit – ein Tipp auf eine Person
-        bleibt auf ihr, auch wenn sie sich bewegt.
-        {!genau && ' Das Bild wird noch geholt …'}
+        {tr(
+          'Tipp an, was bleiben soll. Die Stelle wandert mit dem Bild mit – ein Tipp auf eine Person bleibt auf ihr, auch wenn sie sich bewegt.',
+        )}
+        {!genau && tr(' Das Bild wird noch geholt …')}
       </p>
       <button
         type="button"
@@ -767,7 +789,7 @@ function Antippen({
           });
         }}
       >
-        <img src={bild} alt="Erstes Bild des Ausschnitts" />
+        <img src={bild} alt={tr('Erstes Bild des Ausschnitts')} />
         {tipps.map((tipp, i) => (
           <span
             key={`${tipp.ax}-${tipp.ay}-${i}`}
@@ -783,7 +805,7 @@ function Antippen({
           style={{ flex: 1 }}
           onClick={() => onMinus(false)}
         >
-          ＋ dazu
+          {tr('＋ dazu')}
         </button>
         <button
           type="button"
@@ -791,14 +813,14 @@ function Antippen({
           style={{ flex: 1 }}
           onClick={() => onMinus(true)}
         >
-          − weg
+          {tr('− weg')}
         </button>
         <button
           type="button"
           className="btn"
           onClick={onZurueck}
           disabled={tipps.length === 0}
-          aria-label="Letzten Tipp zurücknehmen"
+          aria-label={tr('Letzten Tipp zurücknehmen')}
         >
           ↶
         </button>
@@ -811,11 +833,15 @@ function Antippen({
           onChange={(ereignis) => onMitNetz(ereignis.target.checked)}
         />
         <span>
-          Mit Netz
+          {tr('Mit Netz')}
           <small>
             {netzGeht
-              ? 'Trifft ein Ding als Ganzes. Ohne Haken wird genommen, was farblich zusammenhängt – das geht auch bei einem Schatten an der Wand.'
-              : '„Antippen mit Netz“ ist auf diesem Gerät abgeschaltet. Getippt wird deshalb nach Farbe; einschalten lässt es sich unter „Aussehen“.'}
+              ? tr(
+                  'Trifft ein Ding als Ganzes. Ohne Haken wird genommen, was farblich zusammenhängt – das geht auch bei einem Schatten an der Wand.',
+                )
+              : tr(
+                  '„Antippen mit Netz“ ist auf diesem Gerät abgeschaltet. Getippt wird deshalb nach Farbe; einschalten lässt es sich unter „Aussehen“.',
+                )}
           </small>
         </span>
       </label>
@@ -830,7 +856,7 @@ function Antippen({
          * Antippen nach Farbe eine Wette.
          */
         <label className="vg-regler">
-          <span>Toleranz {toleranz}</span>
+          <span>{tr('Toleranz {toleranz}', { toleranz })}</span>
           <input
             type="range"
             min={4}

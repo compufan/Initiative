@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, type ZweiterFaktorEinrichtung, type ZweiterFaktorStand } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
+import { gebiet, tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * Einstellungen → Zweiter Faktor (Authenticator-App).
@@ -46,7 +48,7 @@ export function ZweiterFaktorCard() {
     try {
       await arbeit();
     } catch (error) {
-      toast(errorMessage(error, 'Hat nicht geklappt'), 'error');
+      toast(errorMessage(error, tr('Hat nicht geklappt')), 'error');
     } finally {
       setBusy(false);
     }
@@ -56,7 +58,7 @@ export function ZweiterFaktorCard() {
 
   const passwortFeld = (
     <div className="field">
-      <label htmlFor="zf-passwort">Dein Passwort</label>
+      <label htmlFor="zf-passwort">{tr('Dein Passwort')}</label>
       <input
         id="zf-passwort"
         className="input"
@@ -90,49 +92,52 @@ export function ZweiterFaktorCard() {
   return (
     <section className="card stack" id="zweiter-faktor" aria-labelledby="prf-zf-title">
       <h2 className="prf-block-title" id="prf-zf-title">
-        Zweiter Faktor (Authenticator-App)
+        {tr('Zweiter Faktor (Authenticator-App)')}
       </h2>
-
       {stand.pflicht && !stand.aktiv && (
         <p className="prf-hint" role="status" style={{ color: 'var(--danger)' }}>
-          Für Admins ist der zweite Faktor auf dieser Instanz verpflichtend. Bitte richte ihn jetzt
-          ein.
+          {tr(
+            'Für Admins ist der zweite Faktor auf dieser Instanz verpflichtend. Bitte richte ihn jetzt ein.',
+          )}
         </p>
       )}
-
       {schritt === 'ruhe' && !stand.aktiv && (
         <>
           <p className="prf-hint">
-            Freiwillig: Nach dem Passwort fragt die Anmeldung zusätzlich nach einem sechsstelligen
-            Code aus einer App wie Aegis, 2FAS oder Google Authenticator. Wer dein Passwort kennt,
-            kommt damit allein nicht hinein. Die Anmeldung mit Passkey bleibt wie sie ist.
+            {tr(
+              'Freiwillig: Nach dem Passwort fragt die Anmeldung zusätzlich nach einem sechsstelligen Code aus einer App wie Aegis, 2FAS oder Google Authenticator. Wer dein Passwort kennt, kommt damit allein nicht hinein. Die Anmeldung mit Passkey bleibt wie sie ist.',
+            )}
           </p>
           <button type="button" className="btn" onClick={() => zuruecksetzen('passwort')}>
-            Einschalten
+            {tr('Einschalten')}
           </button>
         </>
       )}
-
       {schritt === 'ruhe' && stand.aktiv && (
         <>
           <p className="prf-hint" data-testid="zf-stand">
-            Eingeschaltet
             {stand.aktivSeit
-              ? ` seit ${new Date(stand.aktivSeit).toLocaleDateString('de-DE')}`
-              : ''}
-            . Noch {stand.ersatzcodesOffen} von 10 Ersatzcodes übrig.
+              ? tr(
+                  'Eingeschaltet seit {aktivSeit}. Noch {ersatzcodesOffen} von 10 Ersatzcodes übrig.',
+                  {
+                    aktivSeit: new Date(stand.aktivSeit).toLocaleDateString(gebiet()),
+                    ersatzcodesOffen: stand.ersatzcodesOffen,
+                  },
+                )
+              : tr('Eingeschaltet. Noch {ersatzcodesOffen} von 10 Ersatzcodes übrig.', {
+                  ersatzcodesOffen: stand.ersatzcodesOffen,
+                })}
           </p>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="btn" onClick={() => zuruecksetzen('neu')}>
-              Neue Ersatzcodes
+              {tr('Neue Ersatzcodes')}
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => zuruecksetzen('aus')}>
-              Abschalten
+              {tr('Abschalten')}
             </button>
           </div>
         </>
       )}
-
       {schritt === 'passwort' && (
         <form
           className="stack"
@@ -146,15 +151,14 @@ export function ZweiterFaktorCard() {
           {passwortFeld}
           <div className="row" style={{ gap: 8 }}>
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              Weiter
+              {tr('Weiter')}
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => zuruecksetzen()}>
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
           </div>
         </form>
       )}
-
       {schritt === 'scannen' && einrichtung && (
         <form
           className="stack"
@@ -165,48 +169,55 @@ export function ZweiterFaktorCard() {
               setEinrichtung(null);
               zuruecksetzen('codes');
               laden();
-              toast('Zweiter Faktor eingeschaltet', 'success');
+              toast(tr('Zweiter Faktor eingeschaltet'), 'success');
             })
           }
         >
           <p className="prf-hint">
-            1. Scanne den Code mit deiner Authenticator-App – oder tippe auf dem Handy auf den Link,
-            oder gib den Schlüssel von Hand ein.
+            {tr(
+              '1. Scanne den Code mit deiner Authenticator-App – oder tippe auf dem Handy auf den Link, oder gib den Schlüssel von Hand ein.',
+            )}
           </p>
           <div
             role="img"
-            aria-label="QR-Code für die Authenticator-App"
+            aria-label={tr('QR-Code für die Authenticator-App')}
             style={{ background: '#fff', padding: 8, borderRadius: 8, alignSelf: 'center' }}
             // Vom eigenen Server gezeichnet (qrcode-Crate), keine Fremdinhalte.
             dangerouslySetInnerHTML={{ __html: einrichtung.qrSvg }}
           />
           <a href={einrichtung.uri} className="btn btn-ghost">
-            In der Authenticator-App öffnen
+            {tr('In der Authenticator-App öffnen')}
           </a>
           <p className="prf-hint">
-            Schlüssel:{' '}
-            <code data-testid="zf-schluessel" style={{ userSelect: 'all' }}>
-              {einrichtung.schluessel}
-            </code>
+            {trx('Schlüssel: {schluessel}', {
+              schluessel: (
+                <code data-testid="zf-schluessel" style={{ userSelect: 'all' }}>
+                  {einrichtung.schluessel}
+                </code>
+              ),
+            })}
           </p>
-          <p className="prf-hint">2. Gib den sechsstelligen Code ein, den die App jetzt zeigt.</p>
-          {codeFeld('Code aus der App')}
+          <p className="prf-hint">
+            {tr('2. Gib den sechsstelligen Code ein, den die App jetzt zeigt.')}
+          </p>
+          {codeFeld(tr('Code aus der App'))}
           <div className="row" style={{ gap: 8 }}>
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              Aktivieren
+              {tr('Aktivieren')}
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => zuruecksetzen()}>
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
           </div>
         </form>
       )}
-
       {schritt === 'codes' && (
         <div className="stack">
           <p className="prf-hint">
-            <strong>Deine Ersatzcodes – nur jetzt sichtbar.</strong> Jeder gilt genau einmal, falls
-            das Handy weg ist. Schreib sie auf oder leg sie in deinen Passwortmanager.
+            {trx(
+              '<b>Deine Ersatzcodes – nur jetzt sichtbar.</b> Jeder gilt genau einmal, falls das Handy weg ist. Schreib sie auf oder leg sie in deinen Passwortmanager.',
+              { b: (x) => <strong>{x}</strong> },
+            )}
           </p>
           <ol
             data-testid="zf-ersatzcodes"
@@ -223,11 +234,11 @@ export function ZweiterFaktorCard() {
               onClick={() =>
                 void navigator.clipboard
                   ?.writeText(ersatzcodes.join('\n'))
-                  .then(() => toast('Kopiert', 'success'))
-                  .catch(() => toast('Kopieren nicht möglich', 'error'))
+                  .then(() => toast(tr('Kopiert'), 'success'))
+                  .catch(() => toast(tr('Kopieren nicht möglich'), 'error'))
               }
             >
-              Kopieren
+              {tr('Kopieren')}
             </button>
             <button
               type="button"
@@ -237,12 +248,11 @@ export function ZweiterFaktorCard() {
                 zuruecksetzen();
               }}
             >
-              Ich habe sie gesichert
+              {tr('Ich habe sie gesichert')}
             </button>
           </div>
         </div>
       )}
-
       {(schritt === 'neu' || schritt === 'aus') && (
         <form
           className="stack"
@@ -255,7 +265,7 @@ export function ZweiterFaktorCard() {
               } else {
                 await api.zweiterFaktor.aus({ passwort, code });
                 zuruecksetzen();
-                toast('Zweiter Faktor abgeschaltet', 'success');
+                toast(tr('Zweiter Faktor abgeschaltet'), 'success');
               }
               laden();
             })
@@ -263,21 +273,21 @@ export function ZweiterFaktorCard() {
         >
           <p className="prf-hint">
             {schritt === 'neu'
-              ? 'Neue Ersatzcodes ersetzen alle bisherigen.'
-              : 'Danach genügt zum Anmelden wieder das Passwort.'}
+              ? tr('Neue Ersatzcodes ersetzen alle bisherigen.')
+              : tr('Danach genügt zum Anmelden wieder das Passwort.')}
           </p>
           {passwortFeld}
-          {codeFeld('Code aus der App oder Ersatzcode')}
+          {codeFeld(tr('Code aus der App oder Ersatzcode'))}
           <div className="row" style={{ gap: 8 }}>
             <button
               type="submit"
               className={schritt === 'aus' ? 'btn btn-danger' : 'btn btn-primary'}
               disabled={busy}
             >
-              {schritt === 'neu' ? 'Neue Codes erzeugen' : 'Zweiten Faktor abschalten'}
+              {schritt === 'neu' ? tr('Neue Codes erzeugen') : tr('Zweiten Faktor abschalten')}
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => zuruecksetzen()}>
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
           </div>
         </form>

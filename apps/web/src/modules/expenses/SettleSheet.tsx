@@ -5,6 +5,7 @@ import { Spinner } from '../../components/Feedback.js';
 import { api } from '../../lib/api.js';
 import { useMyName } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 interface SettleSheetProps {
   open: boolean;
@@ -49,7 +50,7 @@ export function SettleSheet({
   // ist die einzige Angabe, die dort wirklich weiterhilft – „Rückzahlung“
   // allein steht bei ihm womöglich dreimal.
   const meinName = useMyName();
-  const verwendungszweck = meinName ? `Ausgaben ${meinName}` : 'Ausgaben';
+  const verwendungszweck = meinName ? tr('Ausgaben {meinName}', { meinName }) : tr('Ausgaben');
 
   /*
    * Zahlungswege holt nur, wer selbst schuldet.
@@ -77,7 +78,7 @@ export function SettleSheet({
         setPaypalUrl(ergebnis.paypalUrl);
       })
       .catch((error: unknown) => {
-        if (!abgebrochen) toast(error instanceof Error ? error.message : 'Nicht abrufbar');
+        if (!abgebrochen) toast(error instanceof Error ? error.message : tr('Nicht abrufbar'));
       })
       .finally(() => {
         if (!abgebrochen) setLaedt(false);
@@ -90,11 +91,11 @@ export function SettleSheet({
   async function kopieren(text: string, was: string) {
     try {
       await navigator.clipboard.writeText(text);
-      toast(`${was} kopiert.`);
+      toast(tr('{was} kopiert.', { was }));
     } catch {
       // Ohne Zwischenablage (unsicherer Kontext, alte Browser) bleibt der
       // Text auf dem Bildschirm zum Abschreiben – kein Grund für einen Fehler.
-      toast('Kopieren geht hier nicht – der Text steht oben zum Abschreiben.');
+      toast(tr('Kopieren geht hier nicht – der Text steht oben zum Abschreiben.'));
     }
   }
 
@@ -120,15 +121,15 @@ export function SettleSheet({
       const { count } = await api.expenses.settleUp(userId, true, currency);
       toast(
         count === 0
-          ? 'Es war nichts mehr offen.'
+          ? tr('Es war nichts mehr offen.')
           : count === 1
-            ? 'Ein Anteil abgehakt.'
-            : `${count} Anteile abgehakt.`,
+            ? tr('Ein Anteil abgehakt.')
+            : tr('{count} Anteile abgehakt.', { count }),
       );
       onSettled?.();
       onClose();
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Abhaken fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Abhaken fehlgeschlagen'), 'error');
     } finally {
       setHakt(false);
     }
@@ -140,29 +141,36 @@ export function SettleSheet({
       onClose={onClose}
       title={
         ichSchulde
-          ? `${formatCents(Math.abs(amountCents), currency)} an ${displayName}`
-          : `${formatCents(Math.abs(amountCents), currency)} von ${displayName}`
+          ? tr('{formatCents} an {displayName}', {
+              formatCents: formatCents(Math.abs(amountCents), currency),
+              displayName,
+            })
+          : tr('{formatCents} von {displayName}', {
+              formatCents: formatCents(Math.abs(amountCents), currency),
+              displayName,
+            })
       }
     >
       {laedt ? (
-        <Spinner label="Zahlungswege werden geladen …" />
+        <Spinner label={tr('Zahlungswege werden geladen …')} />
       ) : (
         <div className="stack">
           {!ichSchulde && (
             <p className="exp-hint">
-              {displayName} schuldet dir das noch. Sobald das Geld da ist, hak es hier ab – dann
-              sieht {displayName} es auch.
+              {tr(
+                '{displayName} schuldet dir das noch. Sobald das Geld da ist, hak es hier ab – dann sieht {displayName} es auch.',
+                { displayName },
+              )}
             </p>
           )}
-
           {ichSchulde && !hatZahlweg && (
             <p className="exp-hint">
-              {displayName} hat noch keinen Zahlungsweg hinterlegt. Ihr müsst das direkt klären –
-              oder {displayName} trägt unter Profil → Einstellungen → Zahlungswege PayPal.Me oder
-              eine IBAN ein.
+              {tr(
+                '{displayName} hat noch keinen Zahlungsweg hinterlegt. Ihr müsst das direkt klären – oder {displayName} trägt unter Profil → Einstellungen → Zahlungswege PayPal.Me oder eine IBAN ein.',
+                { displayName },
+              )}
             </p>
           )}
-
           {ichSchulde && paypalUrl && (
             <a
               className="btn btn-primary btn-block"
@@ -170,53 +178,55 @@ export function SettleSheet({
               target="_blank"
               rel="noreferrer"
             >
-              Mit PayPal.Me senden
+              {tr('Mit PayPal.Me senden')}
             </a>
           )}
-
           {ichSchulde && profile?.iban && (
             <section className="exp-bank stack">
-              <strong>Überweisung</strong>
+              <strong>{tr('Überweisung')}</strong>
               <Zeile
-                label="Empfänger"
+                label={tr('Empfänger')}
                 wert={profile.accountHolder ?? displayName}
                 onCopy={kopieren}
               />
               <Zeile
-                label="IBAN"
+                label={tr('IBAN')}
                 wert={formatIban(profile.iban)}
                 ohneLeerzeichen
                 onCopy={kopieren}
               />
               {profile.bic && (
-                <Zeile label="BIC" wert={profile.bic} ohneLeerzeichen onCopy={kopieren} />
+                <Zeile label={tr('BIC')} wert={profile.bic} ohneLeerzeichen onCopy={kopieren} />
               )}
               <Zeile
-                label="Betrag"
+                label={tr('Betrag')}
                 wert={formatCents(Math.abs(amountCents), currency)}
                 onCopy={kopieren}
               />
               {/* Der Empfaenger will wissen, wofuer das Geld kam. Ohne
                   Vorschlag schreibt jeder etwas anderes – oder nichts. */}
-              <Zeile label="Verwendungszweck" wert={verwendungszweck} onCopy={kopieren} />
+              <Zeile label={tr('Verwendungszweck')} wert={verwendungszweck} onCopy={kopieren} />
             </section>
           )}
-
           {ichSchulde && profile?.note && <p className="exp-hint">{profile.note}</p>}
-
           <button
             type="button"
             className="btn btn-primary btn-block"
             disabled={hakt}
             onClick={() => void abhaken()}
           >
-            {hakt ? 'Wird abgehakt …' : ichSchulde ? 'Bezahlt – abhaken' : 'Erhalten – abhaken'}
+            {hakt
+              ? tr('Wird abgehakt …')
+              : ichSchulde
+                ? tr('Bezahlt – abhaken')
+                : tr('Erhalten – abhaken')}
           </button>
-
           <p className="exp-hint">
             {ichSchulde
-              ? 'Über diese App läuft kein Geld. Sie zeigt nur, wohin – bezahlt wird direkt zwischen euch. Der Haken sagt allen Beteiligten Bescheid.'
-              : 'Der Haken sagt auch der anderen Seite Bescheid.'}
+              ? tr(
+                  'Über diese App läuft kein Geld. Sie zeigt nur, wohin – bezahlt wird direkt zwischen euch. Der Haken sagt allen Beteiligten Bescheid.',
+                )
+              : tr('Der Haken sagt auch der anderen Seite Bescheid.')}
           </p>
         </div>
       )}
@@ -252,10 +262,10 @@ function Zeile({
       <button
         type="button"
         className="btn btn-sm"
-        data-tipp={`${label} in die Zwischenablage legen`}
+        data-tipp={tr('{label} in die Zwischenablage legen', { label })}
         onClick={() => onCopy(ohneLeerzeichen ? wert.replace(/\s/g, '') : wert, label)}
       >
-        Kopieren
+        {tr('Kopieren')}
       </button>
     </div>
   );

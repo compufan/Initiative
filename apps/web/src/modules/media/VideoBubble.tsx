@@ -9,6 +9,7 @@ import { MediaCaption, PendingMedia } from './MediaFrame.js';
 import { claimPlayback, mediaSrc, releasePlayback, standbildHolen } from './helpers.js';
 import { istVideonachricht } from './videonachricht.js';
 import { VideoNachrichtBubble } from './VideoNachrichtBubble.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Video bubble – unscharfe Vorschau als Untergrund, darauf ein echtes Standbild.
@@ -31,7 +32,12 @@ function VideoRahmen({ message, isMine }: MessageRendererProps) {
 
   if (!attachment) {
     return (
-      <PendingMedia emoji="🎬" label="Video wird gesendet …" message={message} isMine={isMine} />
+      <PendingMedia
+        emoji="🎬"
+        label={tr('Video wird gesendet …')}
+        message={message}
+        isMine={isMine}
+      />
     );
   }
 
@@ -67,7 +73,7 @@ function VideoRahmen({ message, isMine }: MessageRendererProps) {
         <FernsehKnopf video={video} anhang={attachment} />
         <CastKnopf
           stuecke={[attachment.id]}
-          was={attachment.fileName ?? 'Dieses Video'}
+          was={attachment.fileName ?? tr('Dieses Video')}
           stil="blase"
         />
         {/*
@@ -80,7 +86,7 @@ function VideoRahmen({ message, isMine }: MessageRendererProps) {
           ablegen={async (blob, name, quelle) => {
             await chatFassung.ablegen(blob, name, quelle);
           }}
-          zielName="Speichern"
+          zielName={tr('Speichern')}
           className="media-edit-btn"
           className2="media-gif-btn"
         />

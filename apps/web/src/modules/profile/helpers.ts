@@ -4,6 +4,7 @@ import { beiNachspielen, sofortOderSpaeter, tiefMischen } from '../../lib/wartes
 import type { ConnectionState } from '../../lib/realtime.js';
 import { useSession } from '../../state/session.js';
 import { useUi, type ThemePreference } from '../../state/ui.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 /**
  * Shared helpers of the profile module.
@@ -70,7 +71,7 @@ export async function patchMe(patch: Record<string, unknown>): Promise<SelfUserD
           methode: 'PATCH',
           pfad: '/users/me',
           body: patch,
-          bezeichnung: 'Einstellung',
+          bezeichnung: tr('Einstellung'),
           zusammenfuehren: 'tief',
         },
         optimistisch,
@@ -113,33 +114,33 @@ export function connectionInfo(state: ConnectionState): ConnectionInfo {
   switch (state) {
     case 'online':
       return {
-        label: 'Online',
-        description: 'Neue Nachrichten kommen sofort an.',
+        label: tr('Online'),
+        description: tr('Neue Nachrichten kommen sofort an.'),
         tone: 'online',
       };
     case 'connecting':
     case 'idle':
       return {
-        label: 'Verbindet …',
-        description: 'Die Verbindung wird gerade aufgebaut.',
+        label: tr('Verbindet …'),
+        description: tr('Die Verbindung wird gerade aufgebaut.'),
         tone: 'pending',
       };
     default:
       return {
-        label: 'Offline',
-        description: 'Was du schreibst, wird gesendet, sobald du wieder Empfang hast.',
+        label: tr('Offline'),
+        description: tr('Was du schreibst, wird gesendet, sobald du wieder Empfang hast.'),
         tone: 'offline',
       };
   }
 }
 
-const monthYearFormat = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
+const monthYearFormat = new Intl.DateTimeFormat(gebiet(), { month: 'long', year: 'numeric' });
 
 export function memberSince(createdAt: string | null | undefined): string | null {
   if (!createdAt) return null;
   const date = new Date(createdAt);
   if (Number.isNaN(date.getTime())) return null;
-  return `Mitglied seit ${monthYearFormat.format(date)}`;
+  return tr('Mitglied seit {monthYearFormat}', { monthYearFormat: monthYearFormat.format(date) });
 }
 
 export function absoluteUrl(url: string): string {

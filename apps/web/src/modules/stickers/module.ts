@@ -12,6 +12,7 @@ const StickerLibraryScreen = nachladbar(
 import { StickerPickerSheet } from './StickerPickerSheet.js';
 import { SaveStickerSheet } from './SaveStickerSheet.js';
 import './styles.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Sticker module – the keyboard in the composer, the studio for own stickers
@@ -20,14 +21,14 @@ import './styles.css';
  */
 export default defineWebModule({
   key: 'stickers',
-  title: 'Sticker',
-  description: 'Sticker senden, eigene Sticker erstellen und Pakete verwalten.',
+  title: tr('Sticker'),
+  description: tr('Sticker senden, eigene Sticker erstellen und Pakete verwalten.'),
   routes: [{ path: '/sticker', element: createElement(StickerLibraryScreen) }],
   messageRenderers: { sticker: StickerBubble },
   messageActions: [
     {
       key: 'sticker-speichern',
-      label: 'Sticker aufs Handy',
+      label: tr('Sticker aufs Handy'),
       icon: '⬇',
       order: 40,
       // Auch bei fremden Stickern: Ein Bild behalten zu duerfen, das einem
@@ -39,7 +40,7 @@ export default defineWebModule({
   composerActions: [
     {
       key: 'sticker',
-      label: 'Sticker',
+      label: tr('Sticker'),
       icon: '🌟',
       order: 50,
       // Eigener Knopf in der Eingabezeile – siehe `pinned` in ../types.ts.

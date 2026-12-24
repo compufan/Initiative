@@ -44,20 +44,21 @@ import { DokumenteListe } from '../dokumente/DokumenteListe.js';
 import { NeuInSammlung } from './NeuInSammlung.js';
 import { NotizSheet } from './NotizSheet.js';
 import { dauerText, istNotiz, istTextnotiz, notizenErlaubt, notizInfo } from './notiz.js';
+import { tr } from '../../lib/sprache.js';
 
 const ART_TEXT: Record<AttachmentKind, string> = {
-  image: 'Bilder',
-  video: 'Videos',
-  audio: 'Ton',
-  file: 'Dateien',
-  sticker: 'Sticker',
+  image: tr('Bilder'),
+  video: tr('Videos'),
+  audio: tr('Ton'),
+  file: tr('Dateien'),
+  sticker: tr('Sticker'),
 };
 
 /** „Mein Zugriff“ im Filter der Sammlungen. */
 const ZUGRIFF_TEXT: Record<'own' | 'edit' | 'view', string> = {
-  own: 'Gehört mir',
-  edit: 'Bearbeiten',
-  view: 'Ansehen',
+  own: tr('Gehört mir'),
+  edit: tr('Bearbeiten'),
+  view: tr('Ansehen'),
 };
 
 /**
@@ -163,21 +164,21 @@ export function DateienScreen() {
     () => [
       {
         key: 'art',
-        label: 'Art',
+        label: tr('Art'),
         reihenfolge: ['eigene', 'angelegt', 'geteilt', 'chat'],
         werte: (c) => [
           c.art === 'eigene' || c.art === 'bearbeitet' || c.art === 'tresor'
-            ? { id: 'eigene', label: 'Meine Uploads' }
+            ? { id: 'eigene', label: tr('Meine Uploads') }
             : c.art === 'chat'
-              ? { id: 'chat', label: 'Chats' }
+              ? { id: 'chat', label: tr('Chats') }
               : c.createdBy === myId
-                ? { id: 'angelegt', label: 'Von mir angelegt' }
-                : { id: 'geteilt', label: 'Mit mir geteilt' },
+                ? { id: 'angelegt', label: tr('Von mir angelegt') }
+                : { id: 'geteilt', label: tr('Mit mir geteilt') },
         ],
       },
       {
         key: 'zugriff',
-        label: 'Mein Zugriff',
+        label: tr('Mein Zugriff'),
         reihenfolge: ['own', 'edit', 'view'],
         werte: (c) =>
           istFesteSammlung(c) || c.myLevel === 'none'
@@ -186,17 +187,19 @@ export function DateienScreen() {
       },
       {
         key: 'inhalt',
-        label: 'Inhalt',
+        label: tr('Inhalt'),
         reihenfolge: ['voll', 'leer'],
         werte: (c) => [
-          c.itemCount > 0 ? { id: 'voll', label: 'Mit Dateien' } : { id: 'leer', label: 'Leer' },
+          c.itemCount > 0
+            ? { id: 'voll', label: tr('Mit Dateien') }
+            : { id: 'leer', label: tr('Leer') },
         ],
       },
     ],
     [myId],
   );
   const ordnerFilter = useListenfilter(obenBasis, {
-    suchePlatzhalter: 'Sammlungen und Dateien suchen …',
+    suchePlatzhalter: tr('Sammlungen und Dateien suchen …'),
     suchtext: (c) => `${c.name} ${c.description ?? ''}`,
     facetten: ordnerFacetten,
   });
@@ -249,23 +252,23 @@ export function DateienScreen() {
     () => [
       {
         key: 'art',
-        label: 'Art',
+        label: tr('Art'),
         reihenfolge: [...ATTACHMENT_KINDS],
         werte: (item) => [{ id: item.attachment.kind, label: ART_TEXT[item.attachment.kind] }],
       },
       {
         key: 'herkunft',
-        label: 'Herkunft',
+        label: tr('Herkunft'),
         reihenfolge: ['chat', 'direkt'],
         werte: (item) => [
           item.messageId
-            ? { id: 'chat', label: 'Aus dem Chat' }
-            : { id: 'direkt', label: 'Direkt abgelegt' },
+            ? { id: 'chat', label: tr('Aus dem Chat') }
+            : { id: 'direkt', label: tr('Direkt abgelegt') },
         ],
       },
       {
         key: 'von',
-        label: 'Hinzugefügt von',
+        label: tr('Hinzugefügt von'),
         werte: (item) => (item.addedBy ? [{ id: item.addedBy, label: namen(item.addedBy) }] : []),
       },
     ],
@@ -273,7 +276,7 @@ export function DateienScreen() {
   );
 
   const filter = useListenfilter(items, {
-    suchePlatzhalter: 'Datei suchen …',
+    suchePlatzhalter: tr('Datei suchen …'),
     suchtext: (item) => `${item.title ?? ''} ${item.attachment.fileName ?? ''} ${item.note ?? ''}`,
     facetten,
   });
@@ -343,15 +346,22 @@ export function DateienScreen() {
         await api.collections.removeItem(collectionId, item.id);
         weg += 1;
       } catch {
-        gescheitert.push(item.title ?? item.attachment.fileName ?? 'Datei');
+        gescheitert.push(item.title ?? item.attachment.fileName ?? tr('Datei'));
       }
     }
     await useFiles.getState().loadItems(collectionId, true);
     setAuswahl([]);
     if (gescheitert.length > 0) {
-      toast(`${weg} entfernt, ${gescheitert.length} nicht: ${gescheitert.join(', ')}`, 'error');
+      toast(
+        tr('{weg} entfernt, {anzahl} nicht: {gescheitert}', {
+          weg,
+          anzahl: gescheitert.length,
+          gescheitert: gescheitert.join(', '),
+        }),
+        'error',
+      );
     } else {
-      toast(weg === 1 ? 'Entfernt.' : `${weg} Dateien entfernt.`, 'success');
+      toast(weg === 1 ? tr('Entfernt.') : tr('{weg} Dateien entfernt.', { weg }), 'success');
     }
   }
 
@@ -367,7 +377,9 @@ export function DateienScreen() {
     if (!eintrag) return;
     if (!herausnehmbar(eintrag)) {
       toast(
-        'Diese Datei liegt hier, weil du sie hochgeladen hast – entfernen geht dort, wo sie geteilt wurde.',
+        tr(
+          'Diese Datei liegt hier, weil du sie hochgeladen hast – entfernen geht dort, wo sie geteilt wurde.',
+        ),
       );
       return;
     }
@@ -389,10 +401,10 @@ export function DateienScreen() {
       await api.collections.remove(aktuell.id);
       useFiles.getState().forget(aktuell.id);
       setLoeschFrage(false);
-      toast('Sammlung gelöscht. Die Dateien selbst bleiben im Chat.');
+      toast(tr('Sammlung gelöscht. Die Dateien selbst bleiben im Chat.'));
       navigate(aktuell.parentId ? `/dateien/${aktuell.parentId}` : '/dateien');
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Löschen fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Löschen fehlgeschlagen'), 'error');
     } finally {
       setLoeschtGerade(false);
     }
@@ -404,10 +416,10 @@ export function DateienScreen() {
 
   return (
     <Screen
-      title={aktuell?.name ?? 'Dateien'}
+      title={aktuell?.name ?? tr('Dateien')}
       subtitle={
         aktuell?.description ??
-        (collectionId ? undefined : 'Ordner und Dateien, geteilt mit wem du willst')
+        (collectionId ? undefined : tr('Ordner und Dateien, geteilt mit wem du willst'))
       }
       back={
         collectionId ? (aktuell?.parentId ? `/dateien/${aktuell.parentId}` : '/dateien') : false
@@ -421,9 +433,9 @@ export function DateienScreen() {
               <button
                 type="button"
                 className="icon-btn"
-                aria-label="Dateien hinzufügen"
-                data-tipp="Dateien hinzufügen"
-                title="Dateien hinzufügen"
+                aria-label={tr('Dateien hinzufügen')}
+                data-tipp={tr('Dateien hinzufügen')}
+                title={tr('Dateien hinzufügen')}
                 onClick={() => setHochladen(true)}
               >
                 ⬆️
@@ -436,8 +448,8 @@ export function DateienScreen() {
               <button
                 type="button"
                 className="icon-btn"
-                aria-label="Neue Sammlung"
-                data-tipp="Neue Sammlung"
+                aria-label={tr('Neue Sammlung')}
+                data-tipp={tr('Neue Sammlung')}
                 onClick={() => setNeu(true)}
               >
                 ＋
@@ -448,9 +460,9 @@ export function DateienScreen() {
       }
     >
       {pfad.length > 1 && (
-        <nav className="fil-breadcrumb" aria-label="Pfad">
+        <nav className="fil-breadcrumb" aria-label={tr('Pfad')}>
           <button type="button" className="fil-crumb" onClick={() => navigate('/dateien')}>
-            Alle
+            {tr('Alle')}
           </button>
           {pfad.map((eintrag, index) => (
             <span key={eintrag.id} className="fil-crumb-wrap">
@@ -470,7 +482,6 @@ export function DateienScreen() {
           ))}
         </nav>
       )}
-
       {aktuell && (
         <div className="fil-toolbar">
           <span className="fil-badge">{RECHT_TEXT[aktuell.myLevel]}</span>
@@ -511,47 +522,54 @@ export function DateienScreen() {
                 type="button"
                 className="btn btn-sm btn-ghost"
                 onClick={() => setFernseher(true)}
-                data-tipp="Läuft auf jedem Fernseher mit Browser – auch ohne Chromecast, und auch wenn das Telefon in der Tasche steckt"
+                data-tipp={tr(
+                  'Läuft auf jedem Fernseher mit Browser – auch ohne Chromecast, und auch wenn das Telefon in der Tasche steckt',
+                )}
               >
-                Kein Chromecast? Code am Fernseher
+                {tr('Kein Chromecast? Code am Fernseher')}
               </button>
             </>
           )}
           {fest && (
             <span className="fil-hint" role="note">
               {aktuell?.art === 'bearbeitet'
-                ? 'Nur du siehst diese Sammlung. Hier steht jede Datei, die du bearbeitet hast, zusammen mit ihren bearbeiteten Versionen – als Paar, Triplett, Quartett … Sie füllt sich von selbst; von Hand lässt sich nichts hinzufügen.'
+                ? tr(
+                    'Nur du siehst diese Sammlung. Hier steht jede Datei, die du bearbeitet hast, zusammen mit ihren bearbeiteten Versionen – als Paar, Triplett, Quartett … Sie füllt sich von selbst; von Hand lässt sich nichts hinzufügen.',
+                  )
                 : istChat
-                  ? 'Alle im Chat haben Zugang. Du siehst die Dateien ab dem Zeitpunkt, ab dem du den Chat siehst; Bilder anderer ohne Freigabe stehen als 🔒. Diese Sammlung gehört zum Chat: Löschen, Umbenennen und Teilen gehen nicht, solange es den Chat gibt.'
-                  : 'Nur du siehst diese Sammlung. Alles, was du hochlädst, landet hier von selbst. Sie gehört zu deinem Konto und lässt sich nicht löschen, umbenennen oder teilen.'}
+                  ? tr(
+                      'Alle im Chat haben Zugang. Du siehst die Dateien ab dem Zeitpunkt, ab dem du den Chat siehst; Bilder anderer ohne Freigabe stehen als 🔒. Diese Sammlung gehört zum Chat: Löschen, Umbenennen und Teilen gehen nicht, solange es den Chat gibt.',
+                    )
+                  : tr(
+                      'Nur du siehst diese Sammlung. Alles, was du hochlädst, landet hier von selbst. Sie gehört zu deinem Konto und lässt sich nicht löschen, umbenennen oder teilen.',
+                    )}
             </span>
           )}
           {darfBesitzen && !fest && (
             <>
               <button type="button" className="btn btn-sm" onClick={() => setTeilen(true)}>
-                Teilen
+                {tr('Teilen')}
               </button>
               <button type="button" className="btn btn-sm" onClick={() => setBearbeiten(true)}>
-                Bearbeiten
+                {tr('Bearbeiten')}
               </button>
               <button
                 type="button"
                 className="btn btn-sm btn-danger"
                 onClick={() => setLoeschFrage(true)}
-                data-tipp="Diese Sammlung entfernen – die Dateien bleiben im Chat"
+                data-tipp={tr('Diese Sammlung entfernen – die Dateien bleiben im Chat')}
               >
-                Löschen
+                {tr('Löschen')}
               </button>
             </>
           )}
           {!darfBesitzen && !fest && aktuell.myLevel !== 'none' && (
             <button type="button" className="btn btn-sm" onClick={() => setTeilen(true)}>
-              Wer hat Zugriff?
+              {tr('Wer hat Zugriff?')}
             </button>
           )}
         </div>
       )}
-
       {/*
         Früher stand hier zusätzlich `status === 'error'`. Damit blieb ein
         gescheitertes Laden des ORDNERINHALTS stumm: `loadItems` setzt nur
@@ -568,24 +586,29 @@ export function DateienScreen() {
           {fehler}
         </p>
       )}
-
       {laedtNoch ? (
-        <Spinner label="Sammlungen werden geladen …" />
+        <Spinner label={tr('Sammlungen werden geladen …')} />
       ) : ordner.length === 0 && items.length === 0 && inhaltGeladen ? (
         <EmptyState
           emoji="📁"
-          title={collectionId ? 'Noch nichts drin' : 'Noch keine Sammlung'}
+          title={collectionId ? tr('Noch nichts drin') : tr('Noch keine Sammlung')}
           description={
             istChat
-              ? 'Sobald im Chat ein Foto, Video oder Dokument geschickt wird, liegt es auch hier.'
+              ? tr(
+                  'Sobald im Chat ein Foto, Video oder Dokument geschickt wird, liegt es auch hier.',
+                )
               : collectionId
-                ? 'Lade Dateien direkt hoch – oder öffne im Chat bei einer Nachricht „⋯“ und wähle „Zur Sammlung hinzufügen“.'
-                : 'Leg eine Sammlung an. Dateien kommen dann direkt hinein oder aus einem Chat dazu.'
+                ? tr(
+                    'Lade Dateien direkt hoch – oder öffne im Chat bei einer Nachricht „⋯“ und wähle „Zur Sammlung hinzufügen“.',
+                  )
+                : tr(
+                    'Leg eine Sammlung an. Dateien kommen dann direkt hinein oder aus einem Chat dazu.',
+                  )
           }
           action={
             collectionId && darfAendern && !istChat && aktuell?.art !== 'bearbeitet' ? (
               <button type="button" className="btn btn-primary" onClick={() => setHochladen(true)}>
-                Dateien hinzufügen
+                {tr('Dateien hinzufügen')}
               </button>
             ) : undefined
           }
@@ -595,19 +618,19 @@ export function DateienScreen() {
           {!collectionId && obenBasis.length > 0 && ordnerFilter.steuerung}
           {!collectionId && ordnerFilter.aktiv && obenSichtbar.length === 0 && (
             <p className="fil-hint" role="status">
-              Keine Sammlung passt zu Suche und Filter.
+              {tr('Keine Sammlung passt zu Suche und Filter.')}
             </p>
           )}
           {[...oben.eigene, ...oben.normale].length > 0 && (
-            <ul className="list" aria-label="Sammlungen">
+            <ul className="list" aria-label={tr('Sammlungen')}>
               {[...oben.eigene, ...oben.normale].map((eintrag) => (
                 <OrdnerZeile key={eintrag.id} eintrag={eintrag} />
               ))}
             </ul>
           )}
           {oben.chats.length > 0 && (
-            <section className="stack" aria-label="Chats">
-              <h2 className="fil-abschnitt">Chats</h2>
+            <section className="stack" aria-label={tr('Chats')}>
+              <h2 className="fil-abschnitt">{tr('Chats')}</h2>
               <ul className="list">
                 {oben.chats.map((eintrag) => (
                   <OrdnerZeile key={eintrag.id} eintrag={eintrag} />
@@ -621,11 +644,10 @@ export function DateienScreen() {
               bild={(anhang) => <Kachelbild attachment={anhang} />}
             />
           )}
-
-          {collectionId && !inhaltGeladen && !fehler && <Spinner label="Inhalt wird geladen …" />}
-
+          {collectionId && !inhaltGeladen && !fehler && (
+            <Spinner label={tr('Inhalt wird geladen …')} />
+          )}
           {items.length > 1 && !auswahlAktiv && filter.steuerung}
-
           {/*
             Die Auswahlleiste ersetzt die Filterleiste, statt sich darunter zu
             schieben. Beides zugleich wären zwei Werkzeugleisten übereinander
@@ -633,11 +655,11 @@ export function DateienScreen() {
           */}
           {auswahlAktiv && (
             <div className="fil-toolbar fil-auswahlleiste" role="status">
-              <strong>{gewaehlt.length} ausgewählt</strong>
+              <strong>{tr('{anzahl} ausgewählt', { anzahl: gewaehlt.length })}</strong>
               {/* Gleich nach dem langen Drücken: sagen, was die Auswahl ist. */}
               {gewaehlt.length === 1 && (
                 <span className="fil-auswahl-erklaerung">
-                  Tippe weitere Dateien an, um sie dazuzunehmen.
+                  {tr('Tippe weitere Dateien an, um sie dazuzunehmen.')}
                 </span>
               )}
               <button
@@ -645,24 +667,23 @@ export function DateienScreen() {
                 className="btn btn-sm"
                 onClick={() => setAuswahl(sichtbar.map((item) => item.id))}
               >
-                Alle
+                {tr('Alle')}
               </button>
               <button type="button" className="btn btn-sm" onClick={() => setAuswahl([])}>
-                Aufheben
+                {tr('Aufheben##auswahl')}
               </button>
               <button type="button" className="btn btn-sm" onClick={() => setAblegen(true)}>
-                Zu Sammlung
+                {tr('Zu Sammlung')}
               </button>
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
                 onClick={() => setAuswahlAktionen(true)}
               >
-                ⋯ Aktionen
+                {tr('⋯ Aktionen')}
               </button>
             </div>
           )}
-
           {sichtbar.length > 0 && aktuell?.art === 'bearbeitet' && (
             <div className="fil-gruppen">
               {gruppieren(sichtbar).map(({ gruppe, eintraege }) => (
@@ -712,18 +733,16 @@ export function DateienScreen() {
             </ul>
           )}
           {collectionId && <WeiterLaden collectionId={collectionId} />}
-
           {items.length > 0 && sichtbar.length === 0 && (
             <p className="fil-hint">
-              Nichts gefunden.{' '}
+              {tr('Nichts gefunden.')}{' '}
               <button type="button" className="btn btn-sm" onClick={filter.zuruecksetzen}>
-                Filter zurücksetzen
+                {tr('Filter zurücksetzen')}
               </button>
             </p>
           )}
         </div>
       )}
-
       {collectionId && notizItem && (
         <NotizSheet
           collectionId={collectionId}
@@ -739,7 +758,6 @@ export function DateienScreen() {
           collectionId={collectionId}
         />
       )}
-
       <CollectionSheet
         open={neu}
         onClose={() => setNeu(false)}
@@ -764,16 +782,17 @@ export function DateienScreen() {
           onClose={() => setFernseher(false)}
           collection={aktuell}
           ansicht={zeigbareAnhaenge}
-          titel={`„${aktuell.name}“ auf den Fernseher`}
+          titel={tr('„{name}“ auf den Fernseher', { name: aktuell.name })}
         />
       )}
-
       {aktuell && (
         <ConfirmDialog
           open={loeschFrage}
-          title={`„${aktuell.name}“ löschen?`}
-          description="Der Ordner samt seiner Einträge verschwindet. Die Dateien selbst bleiben im Chat, in dem sie geschickt wurden – und lassen sich von dort wieder ablegen."
-          confirmLabel="Löschen"
+          title={tr('„{name}“ löschen?', { name: aktuell.name })}
+          description={tr(
+            'Der Ordner samt seiner Einträge verschwindet. Die Dateien selbst bleiben im Chat, in dem sie geschickt wurden – und lassen sich von dort wieder ablegen.',
+          )}
+          confirmLabel={tr('Löschen')}
           danger
           busy={loeschtGerade}
           onCancel={() => setLoeschFrage(false)}
@@ -803,19 +822,22 @@ export function DateienScreen() {
           loeschen={darfAendern && gewaehlt.every(herausnehmbar) ? gewaehlteEntfernen : undefined}
           loeschText={
             gewaehlt.every((item) => item.messageId)
-              ? 'Die Dateien bleiben in den Chats, aus denen sie kommen – sie sind nur nicht mehr in dieser Sammlung.'
-              : 'Ein Teil davon wurde direkt hier abgelegt und liegt in keinem Chat. Diese Dateien sind danach nicht mehr erreichbar.'
+              ? tr(
+                  'Die Dateien bleiben in den Chats, aus denen sie kommen – sie sind nur nicht mehr in dieser Sammlung.',
+                )
+              : tr(
+                  'Ein Teil davon wurde direkt hier abgelegt und liegt in keinem Chat. Diese Dateien sind danach nicht mehr erreichbar.',
+                )
           }
           onGeaendert={() => void loadItems(collectionId, true)}
         />
       )}
-
       {betrachterIndex >= 0 && (
         <FileViewer
           items={anhaenge}
           index={betrachterIndex}
           onClose={() => setBetrachterId(null)}
-          zielName={darfAendern && !fest ? 'In die Sammlung' : 'Speichern'}
+          zielName={darfAendern && !fest ? tr('In die Sammlung') : tr('Speichern')}
           aktionen={
             collectionId
               ? {
@@ -823,8 +845,12 @@ export function DateienScreen() {
                     darfAendern && !istChat ? (datei) => eintragEntfernen(datei.id) : undefined,
                   loeschText: (datei) =>
                     items.find((item) => item.attachment.id === datei.id)?.messageId
-                      ? 'Die Datei bleibt im Chat, aus dem sie kommt – sie ist nur nicht mehr in dieser Sammlung.'
-                      : 'Diese Datei wurde direkt hier abgelegt und liegt in keinem Chat. Nach dem Entfernen ist sie nicht mehr erreichbar.',
+                      ? tr(
+                          'Die Datei bleibt im Chat, aus dem sie kommt – sie ist nur nicht mehr in dieser Sammlung.',
+                        )
+                      : tr(
+                          'Diese Datei wurde direkt hier abgelegt und liegt in keinem Chat. Nach dem Entfernen ist sie nicht mehr erreichbar.',
+                        ),
                   onGeaendert: () => void loadItems(collectionId, true),
                 }
               : undefined
@@ -869,7 +895,9 @@ function OrdnerZeile({ eintrag }: { eintrag: CollectionDto }) {
         <span aria-hidden="true">{symbol}</span>
         <span className="truncate">{eintrag.name}</span>
         <span className="fil-meta">
-          {eintrag.itemCount === 1 ? '1 Datei' : `${eintrag.itemCount} Dateien`}
+          {eintrag.itemCount === 1
+            ? tr('1 Datei')
+            : tr('{itemCount} Dateien', { itemCount: eintrag.itemCount })}
         </span>
       </button>
     </li>
@@ -877,10 +905,10 @@ function OrdnerZeile({ eintrag }: { eintrag: CollectionDto }) {
 }
 
 const RECHT_TEXT: Record<CollectionDto['myLevel'], string> = {
-  none: 'kein Zugriff',
-  view: 'nur ansehen',
-  edit: 'ansehen und ändern',
-  own: 'gehört dir',
+  none: tr('kein Zugriff'),
+  view: tr('nur ansehen'),
+  edit: tr('ansehen und ändern'),
+  own: tr('gehört dir'),
 };
 
 const SYMBOLE: Record<string, string> = {
@@ -979,7 +1007,7 @@ function DateiKachel({
     (notiz && (istTextnotiz(item.attachment) || notiz.text) ? notiz.titel : null) ??
     item.title ??
     item.attachment.fileName ??
-    'Datei';
+    tr('Datei');
   const meineId = useMyId();
   const fehlt = item.attachment.freigabeFehlt === true;
   // Ein Eintrag, den jemand anderes abgelegt hat, gilt nur für die, die das
@@ -1019,9 +1047,9 @@ function DateiKachel({
     try {
       await api.collections.freigeben(collectionId, item.id);
       await useFiles.getState().loadItems(collectionId, true);
-      toast('Für alle in dieser Sammlung freigegeben.', 'success');
+      toast(tr('Für alle in dieser Sammlung freigegeben.'), 'success');
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Freigeben fehlgeschlagen');
+      toast(error instanceof Error ? error.message : tr('Freigeben fehlgeschlagen'));
     } finally {
       setBusy(false);
     }
@@ -1033,9 +1061,9 @@ function DateiKachel({
     try {
       await api.collections.removeItem(collectionId, item.id);
       await useFiles.getState().loadItems(collectionId, true);
-      toast(`„${name}“ entfernt.`, 'success');
+      toast(tr('„{name}“ entfernt.', { name }), 'success');
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Entfernen fehlgeschlagen');
+      toast(error instanceof Error ? error.message : tr('Entfernen fehlgeschlagen'));
     } finally {
       setBusy(false);
     }
@@ -1065,7 +1093,7 @@ function DateiKachel({
           }
           if (auswahlAktiv) onWaehlen();
           else if (fehlt)
-            toast('Die Person, der das Bild gehört, hat es für dich nicht freigegeben.');
+            toast(tr('Die Person, der das Bild gehört, hat es für dich nicht freigegeben.'));
           else onOpen();
         }}
         {...langdruck}
@@ -1079,8 +1107,8 @@ function DateiKachel({
           {item.attachment.bearbeitetAus && (
             <span
               className="fil-badge-bearbeitet"
-              title="Bearbeitete Version"
-              aria-label="Bearbeitete Version"
+              title={tr('Bearbeitete Version')}
+              aria-label={tr('Bearbeitete Version')}
             >
               ✎{' '}
             </span>
@@ -1091,7 +1119,7 @@ function DateiKachel({
           <span
             className={item.attachment.imChatGeteilt ? 'fil-chatstand' : 'fil-chatstand is-offen'}
           >
-            {item.attachment.imChatGeteilt ? 'Im Chat geteilt' : 'Nicht im Chat geteilt'}
+            {item.attachment.imChatGeteilt ? tr('Im Chat geteilt') : tr('Nicht im Chat geteilt')}
           </span>
         )}
         <span className="fil-meta">
@@ -1104,7 +1132,11 @@ function DateiKachel({
             liegt" – und damit zwischen kaputt und erklärt.
           */}
           {item.attachment.ablage === 'fern' && (
-            <span data-tipp="Liegt auf dem grossen Speicher – das erste Laden dauert einen Moment länger.">
+            <span
+              data-tipp={tr(
+                'Liegt auf dem grossen Speicher – das erste Laden dauert einen Moment länger.',
+              )}
+            >
               {' '}
               ☁️
             </span>
@@ -1130,10 +1162,12 @@ function DateiKachel({
           type="button"
           className="btn btn-sm"
           disabled={busy}
-          data-tipp="Jemand anderes hat dein Bild hier abgelegt. Wer die Sammlung erst danach bekommen hat, sieht es noch nicht."
+          data-tipp={tr(
+            'Jemand anderes hat dein Bild hier abgelegt. Wer die Sammlung erst danach bekommen hat, sieht es noch nicht.',
+          )}
           onClick={() => void freigeben()}
         >
-          Für alle in dieser Sammlung freigeben
+          {tr('Für alle in dieser Sammlung freigeben')}
         </button>
       )}
       {chatId && item.attachment.imChatGeteilt === false && !auswahlAktiv && (
@@ -1141,29 +1175,34 @@ function DateiKachel({
           type="button"
           className="btn btn-sm"
           disabled={busy}
-          data-tipp="Bisher siehst nur du diese bearbeitete Version. Teilen schickt sie als Nachricht in den Chat."
+          data-tipp={tr(
+            'Bisher siehst nur du diese bearbeitete Version. Teilen schickt sie als Nachricht in den Chat.',
+          )}
           onClick={() => {
             setBusy(true);
             imChatTeilen(item.attachment.id, chatId)
               .then(() => useFiles.getState().loadItems(collectionId, true))
               .catch((fehler: unknown) =>
-                toast(fehler instanceof Error ? fehler.message : 'Teilen fehlgeschlagen', 'error'),
+                toast(
+                  fehler instanceof Error ? fehler.message : tr('Teilen fehlgeschlagen'),
+                  'error',
+                ),
               )
               .finally(() => setBusy(false));
           }}
         >
-          Im Chat teilen
+          {tr('Im Chat teilen')}
         </button>
       )}
       {darfAendern && !auswahlAktiv && (
         <button
           type="button"
           className="fil-tile-remove"
-          aria-label={`„${name}“ aus der Sammlung entfernen`}
+          aria-label={tr('„{name}“ aus der Sammlung entfernen', { name })}
           data-tipp={
             item.messageId
-              ? 'Nimmt die Datei aus dieser Sammlung – im Chat bleibt sie stehen'
-              : 'Diese Datei liegt nur hier – nach dem Entfernen ist sie fort'
+              ? tr('Nimmt die Datei aus dieser Sammlung – im Chat bleibt sie stehen')
+              : tr('Diese Datei liegt nur hier – nach dem Entfernen ist sie fort')
           }
           disabled={busy}
           onClick={() => setFrage(true)}
@@ -1174,7 +1213,7 @@ function DateiKachel({
       {frage && (
         <ConfirmDialog
           open
-          title={`„${name}“ entfernen?`}
+          title={tr('„{name}“ entfernen?', { name })}
           /*
               Zwei Herkünfte, zwei Wahrheiten.
 
@@ -1187,10 +1226,14 @@ function DateiKachel({
           */
           description={
             item.messageId
-              ? 'Die Datei bleibt im Chat, aus dem sie kommt – sie ist nur nicht mehr in dieser Sammlung.'
-              : 'Diese Datei wurde direkt hier abgelegt und liegt in keinem Chat. Nach dem Entfernen ist sie nicht mehr erreichbar.'
+              ? tr(
+                  'Die Datei bleibt im Chat, aus dem sie kommt – sie ist nur nicht mehr in dieser Sammlung.',
+                )
+              : tr(
+                  'Diese Datei wurde direkt hier abgelegt und liegt in keinem Chat. Nach dem Entfernen ist sie nicht mehr erreichbar.',
+                )
           }
-          confirmLabel="Entfernen"
+          confirmLabel={tr('Entfernen')}
           danger
           busy={busy}
           onCancel={() => setFrage(false)}

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../../lib/api.js';
 import type { MessageRendererProps } from '../types.js';
 import { dokumenteApi, type DokumentDto } from './dokumenteApi.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 /**
  * Die Karte eines Dokuments im Chat. Tippen öffnet den Editor im Vollbild.
@@ -37,17 +38,17 @@ export function DokumentKarte({ message, isMine }: MessageRendererProps) {
         <span className="dok-karte-symbol" aria-hidden="true">
           📝
         </span>
-        <em className="muted">Dokument nicht mehr verfügbar</em>
+        <em className="muted">{tr('Dokument nicht mehr verfügbar')}</em>
       </div>
     );
   }
-  const titel = dok?.titel ?? message.body?.split('\n')[0] ?? 'Dokument';
+  const titel = dok?.titel ?? message.body?.split('\n')[0] ?? tr('Dokument');
   return (
     <button
       type="button"
       className={`dok-karte${tone}`}
       onClick={() => navigate(`/dokument/${id}`)}
-      aria-label={`Dokument „${titel}“ öffnen`}
+      aria-label={tr('Dokument „{titel}“ öffnen', { titel })}
     >
       <span className="dok-karte-symbol" aria-hidden="true">
         📝
@@ -56,11 +57,22 @@ export function DokumentKarte({ message, isMine }: MessageRendererProps) {
         <strong className="truncate">{titel}</strong>
         <span className="muted">
           {dok?.gesperrt
-            ? 'Gesperrt · nur lesen'
+            ? dok
+              ? tr('Gesperrt · nur lesen · geändert {updatedAt}', {
+                  updatedAt: new Date(dok.updatedAt).toLocaleDateString(gebiet()),
+                })
+              : tr('Gesperrt · nur lesen')
             : dok && !dok.darfSchreiben
-              ? 'Nur lesen'
-              : 'Gemeinsam bearbeiten'}
-          {dok ? ` · geändert ${new Date(dok.updatedAt).toLocaleDateString('de-DE')}` : ''}
+              ? dok
+                ? tr('Nur lesen · geändert {updatedAt}', {
+                    updatedAt: new Date(dok.updatedAt).toLocaleDateString(gebiet()),
+                  })
+                : tr('Nur lesen')
+              : dok
+                ? tr('Gemeinsam bearbeiten · geändert {updatedAt}', {
+                    updatedAt: new Date(dok.updatedAt).toLocaleDateString(gebiet()),
+                  })
+                : tr('Gemeinsam bearbeiten')}
         </span>
       </span>
       <span className="dok-karte-pfeil" aria-hidden="true">

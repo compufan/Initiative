@@ -1,4 +1,5 @@
 import type { FahrtAnfrageDto, FahrtAngebotDto, FahrtenDto } from '@initiative/shared';
+import { tr } from '../../lib/sprache.js';
 
 /** Was ich bei den Fahrten eines Termins gerade bin. */
 export interface MeinStand {
@@ -29,8 +30,8 @@ export function kannAnfragen(angebot: FahrtAngebotDto, ich: string, stand: MeinS
 export function plaetzeText(angebot: Pick<FahrtAngebotDto, 'plaetze' | 'frei'>): string {
   if (angebot.frei === 0) return 'voll';
   return angebot.frei === 1
-    ? `1 von ${angebot.plaetze} Plätzen frei`
-    : `${angebot.frei} von ${angebot.plaetze} Plätzen frei`;
+    ? tr('1 von {plaetze} Plätzen frei', { plaetze: angebot.plaetze })
+    : tr('{frei} von {plaetze} Plätzen frei', { frei: angebot.frei, plaetze: angebot.plaetze });
 }
 
 /** Wer fährt mit wem – nur bestätigte Mitfahrten. */

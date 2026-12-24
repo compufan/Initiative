@@ -5,6 +5,7 @@ import { BildEditor, StickerStudio } from '../werkstaetten.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage, mediaBytes } from './helpers.js';
 import { bearbeitenVerwehrt } from '../files/bearbeitetSpeichern.js';
+import { tr } from '../../lib/sprache.js';
 
 interface FotoWerkstattProps {
   foto: AttachmentDto;
@@ -72,7 +73,7 @@ export function FotoWerkstatt({ foto, ablegen, alsRezept, zielName, onOffen }: F
       setModus(ziel);
       onOffen?.(true);
     } catch (error) {
-      toast(errorMessage(error, 'Das Bild konnte nicht geladen werden'), 'error');
+      toast(errorMessage(error, tr('Das Bild konnte nicht geladen werden')), 'error');
     } finally {
       setLaedt(false);
     }
@@ -90,9 +91,9 @@ export function FotoWerkstatt({ foto, ablegen, alsRezept, zielName, onOffen }: F
         className="media-round-btn"
         onClick={() => void oeffnen('bearbeiten')}
         disabled={laedt}
-        aria-label="Bild bearbeiten"
-        data-tipp="Bild bearbeiten"
-        title="Zuschneiden, drehen, malen, beschriften"
+        aria-label={tr('Bild bearbeiten')}
+        data-tipp={tr('Bild bearbeiten')}
+        title={tr('Zuschneiden, drehen, malen, beschriften')}
       >
         {laedt ? '…' : '✏️'}
       </button>
@@ -101,13 +102,12 @@ export function FotoWerkstatt({ foto, ablegen, alsRezept, zielName, onOffen }: F
         className="media-round-btn"
         onClick={() => void oeffnen('sticker')}
         disabled={laedt}
-        aria-label="Sticker daraus machen"
-        data-tipp="Sticker daraus machen"
-        title="Freistellen und als Sticker speichern"
+        aria-label={tr('Sticker daraus machen')}
+        data-tipp={tr('Sticker daraus machen')}
+        title={tr('Freistellen und als Sticker speichern')}
       >
         🪄
       </button>
-
       {modus === 'bearbeiten' && daten && (
         <BildEditor
           quelle={daten.blob}

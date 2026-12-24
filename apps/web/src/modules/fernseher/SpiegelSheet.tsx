@@ -11,6 +11,8 @@ import {
   type Anleitung,
   type Plattform,
 } from './spiegeln.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * „Telefon spiegeln" – die Anleitung und der Start der Fernsehansicht.
@@ -71,35 +73,39 @@ export function SpiegelSheet({
       <Sheet
         open={open && !laeuft}
         onClose={onClose}
-        title="Telefon auf den Fernseher spiegeln"
+        title={tr('Telefon auf den Fernseher spiegeln')}
         variant="modal"
       >
         <div className="stack spiegel">
           <p className="tv-zeile">
-            Für Fernseher ohne Browser – Apple TV, Chromecast, Roku – und überall, wo das Telefon
-            seinen Bildschirm hinschicken kann. Die App zeigt dafür eine eigene Ansicht: schwarz,
-            quer, gross, mit Ton.
+            {tr(
+              'Für Fernseher ohne Browser – Apple TV, Chromecast, Roku – und überall, wo das Telefon seinen Bildschirm hinschicken kann. Die App zeigt dafür eine eigene Ansicht: schwarz, quer, gross, mit Ton.',
+            )}
           </p>
-
           <div className="spiegel-warnung" role="note">
-            <strong>Zuerst: Mitteilungen aus.</strong> Der Fernseher zeigt alles, was das Telefon
-            zeigt – auch Mitteilungen und Vorschauen aus anderen Chats.{' '}
-            {mitteilungenAbschalten(plattform)}
+            {trx(
+              '<b>Zuerst: Mitteilungen aus.</b> Der Fernseher zeigt alles, was das Telefon zeigt – auch Mitteilungen und Vorschauen aus anderen Chats. {mitteilungenAbschalten}',
+              {
+                b: (x) => <strong>{x}</strong>,
+                mitteilungenAbschalten: mitteilungenAbschalten(plattform),
+              },
+            )}
           </div>
-
           {eigene ? (
-            <AnleitungsBlock anleitung={eigene} ueberschrift="So geht es auf diesem Gerät" />
+            <AnleitungsBlock anleitung={eigene} ueberschrift={tr('So geht es auf diesem Gerät')} />
           ) : (
             <p className="tv-hinweis">
-              Welches Gerät das ist, liess sich nicht erkennen – die Anleitungen stehen unten.
+              {tr(
+                'Welches Gerät das ist, liess sich nicht erkennen – die Anleitungen stehen unten.',
+              )}
             </p>
           )}
-
           <ul className="spiegel-regeln">
             <li>
-              Das Telefon muss <strong>entsperrt bleiben und diese App vorn</strong>. Wer die App
-              wechselt oder das Telefon sperrt, zeigt das auf dem Fernseher, und die Diashow hält
-              an.
+              {trx(
+                'Das Telefon muss <b>entsperrt bleiben und diese App vorn</b>. Wer die App wechselt oder das Telefon sperrt, zeigt das auf dem Fernseher, und die Diashow hält an.',
+                { b: (x) => <strong>{x}</strong> },
+              )}
             </li>
             {apfel && (
               /*
@@ -109,17 +115,16 @@ export function SpiegelSheet({
                * gibt es diesen Knopf nicht; anderswo in der App schon.
                */
               <li>
-                Videos laufen in der Fernsehansicht im Bild. Den Vollbildknopf eines Videos anderswo
-                in der App beim Spiegeln nicht benutzen – dann holt der Fernseher das Video selbst
-                und bleibt oft schwarz.
+                {tr(
+                  'Videos laufen in der Fernsehansicht im Bild. Den Vollbildknopf eines Videos anderswo in der App beim Spiegeln nicht benutzen – dann holt der Fernseher das Video selbst und bleibt oft schwarz.',
+                )}
               </li>
             )}
           </ul>
-
           {stuecke.length > 1 && (
             <>
               <fieldset className="tv-wahl">
-                <legend>Reihenfolge</legend>
+                <legend>{tr('Reihenfolge')}</legend>
                 <label>
                   <input
                     type="radio"
@@ -127,7 +132,7 @@ export function SpiegelSheet({
                     checked={modus === 'linear'}
                     onChange={() => setModus('linear')}
                   />
-                  Der Reihe nach
+                  {tr('Der Reihe nach')}
                 </label>
                 <label>
                   <input
@@ -136,11 +141,11 @@ export function SpiegelSheet({
                     checked={modus === 'zufall'}
                     onChange={() => setModus('zufall')}
                   />
-                  Gemischt
+                  {tr('Gemischt')}
                 </label>
               </fieldset>
               <label className="feld">
-                <span>Ein Foto steht {sekunden} Sekunden</span>
+                <span>{tr('Ein Foto steht {sekunden} Sekunden', { sekunden })}</span>
                 <input
                   type="range"
                   min={2}
@@ -150,10 +155,9 @@ export function SpiegelSheet({
                   onChange={(ereignis) => setSekunden(Number(ereignis.target.value))}
                 />
               </label>
-              <p className="tv-hinweis">Videos laufen immer ganz durch.</p>
+              <p className="tv-hinweis">{tr('Videos laufen immer ganz durch.')}</p>
             </>
           )}
-
           <button
             type="button"
             className="btn btn-primary btn-block"
@@ -163,11 +167,10 @@ export function SpiegelSheet({
               setLaeuft(true);
             }}
           >
-            📺 Fernsehansicht starten
+            {tr('📺 Fernsehansicht starten')}
           </button>
-
           <details className="spiegel-andere">
-            <summary>{eigene ? 'Anleitung für andere Geräte' : 'Anleitungen'}</summary>
+            <summary>{eigene ? tr('Anleitung für andere Geräte') : tr('Anleitungen')}</summary>
             {andere.map((anleitung) => (
               <AnleitungsBlock key={anleitung.id} anleitung={anleitung} />
             ))}
@@ -207,7 +210,8 @@ function AnleitungsBlock({
         ))}
       </ol>
       <p className="tv-hinweis">
-        <strong>Geht auf:</strong> {anleitung.ziele}
+        <strong>{tr('Geht auf:')}</strong>
+        {anleitung.ziele}
       </p>
       {anleitung.hinweis && <p className="tv-hinweis">{anleitung.hinweis}</p>}
     </section>

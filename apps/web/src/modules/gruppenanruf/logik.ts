@@ -1,3 +1,5 @@
+import { tr } from '../../lib/sprache.js';
+
 /**
  * Gruppenanrufe – die reine Logik (ohne LiveKit, ohne DOM): Codec- und
  * Auflösungswahl, Anordnung der Kacheln, wer groß zu sehen ist, Texte.
@@ -197,10 +199,10 @@ export function verbindungsgute(qualitaet: string | undefined): Verbindungsgute 
 }
 
 export const GUTE_TEXT: Record<Exclude<Verbindungsgute, null>, string> = {
-  gut: 'Verbindung gut',
-  mittel: 'Verbindung mittel',
-  schlecht: 'Verbindung schlecht – Bild wird kleiner',
-  weg: 'Verbindung weg',
+  gut: tr('Verbindung gut'),
+  mittel: tr('Verbindung mittel'),
+  schlecht: tr('Verbindung schlecht – Bild wird kleiner'),
+  weg: tr('Verbindung weg'),
 };
 
 /** „3:12“ bzw. „1:02:03“. */
@@ -217,26 +219,33 @@ export function namensliste(namen: string[], hoechstens = 2): string {
   if (namen.length === 0) return '';
   if (namen.length === 1) return namen[0]!;
   if (namen.length <= hoechstens)
-    return `${namen.slice(0, -1).join(', ')} und ${namen[namen.length - 1]}`;
-  return `${namen.slice(0, hoechstens).join(', ')} und ${namen.length - hoechstens} weitere`;
+    return tr('{namen} und {namen2}', {
+      namen: namen.slice(0, -1).join(', '),
+      namen2: namen[namen.length - 1],
+    });
+  return tr('{namen} und {anzahl} weitere', {
+    namen: namen.slice(0, hoechstens).join(', '),
+    anzahl: namen.length - hoechstens,
+  });
 }
 
 /** Warum die Verbindung endete – als Satz für die Oberfläche. */
 export function endeGrund(grund: string | undefined): string | null {
   switch (grund) {
     case 'PARTICIPANT_REMOVED':
-      return 'Ein Admin hat dich aus dem Anruf entfernt.';
+      return tr('Ein Admin hat dich aus dem Anruf entfernt.');
     case 'ROOM_DELETED':
-      return 'Der Anruf wurde beendet.';
+      return tr('Der Anruf wurde beendet.');
     case 'DUPLICATE_IDENTITY':
-      return 'Du bist auf einem anderen Gerät beigetreten.';
+      return tr('Du bist auf einem anderen Gerät beigetreten.');
     case 'CLIENT_INITIATED':
       return null;
     default:
-      return 'Die Verbindung zum Anruf ist abgebrochen.';
+      return tr('Die Verbindung zum Anruf ist abgebrochen.');
   }
 }
 
-export const HINWEIS_E2EE_FEHLT =
-  'Dieser Chat ist Ende-zu-Ende verschlüsselt, aber dieser Browser kann verschlüsselte Anrufe nicht. Bitte eine aktuelle Version von Chrome, Edge, Firefox oder Safari nehmen – unverschlüsselt wird hier nicht telefoniert.';
-export const HINWEIS_KEIN_WEBRTC = 'Dieser Browser kann keine Anrufe.';
+export const HINWEIS_E2EE_FEHLT = tr(
+  'Dieser Chat ist Ende-zu-Ende verschlüsselt, aber dieser Browser kann verschlüsselte Anrufe nicht. Bitte eine aktuelle Version von Chrome, Edge, Firefox oder Safari nehmen – unverschlüsselt wird hier nicht telefoniert.',
+);
+export const HINWEIS_KEIN_WEBRTC = tr('Dieser Browser kann keine Anrufe.');

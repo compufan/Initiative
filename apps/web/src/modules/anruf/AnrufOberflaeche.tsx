@@ -20,6 +20,7 @@ import {
 } from './anruf.js';
 import { endeText } from './klingelZustand.js';
 import { ansicht, browserUmgebung, teilenMoeglich } from './bildschirm.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Ein Medienstrom an einem `<video>`/`<audio>` – React kennt `srcObject` nicht.
@@ -41,9 +42,9 @@ function useStrom<T extends HTMLMediaElement>(strom: MediaStream | null) {
 }
 
 const QUALITAET_TEXT = {
-  gut: 'Verbindung gut',
-  mittel: 'Verbindung mittel',
-  schlecht: 'Verbindung schlecht',
+  gut: tr('Verbindung gut'),
+  mittel: tr('Verbindung mittel'),
+  schlecht: tr('Verbindung schlecht'),
 };
 
 /**
@@ -59,7 +60,7 @@ export function AnrufOberflaeche() {
     anruf.conversationId ? state.conversations.find((c) => c.id === anruf.conversationId) : null,
   );
   const mitglied = chat?.members.find((m) => m.userId === anruf.gegenueber) ?? null;
-  const name = mitglied ? memberName(mitglied) : 'Unbekannt';
+  const name = mitglied ? memberName(mitglied) : tr('Unbekannt');
   const [jetzt, setJetzt] = useState(Date.now());
   const [tippOffen, setTippOffen] = useState(false);
   const annehmenRef = useRef<HTMLButtonElement | null>(null);
@@ -116,20 +117,20 @@ export function AnrufOberflaeche() {
 
   if (anruf.phase === 'ruhe') return null;
 
-  const art = anruf.video ? 'Videoanruf' : 'Sprachanruf';
+  const art = anruf.video ? tr('Videoanruf') : tr('Sprachanruf');
   const status =
     anruf.phase === 'klingelt_ein'
-      ? `${art} – eingehend`
+      ? tr('{art} – eingehend', { art })
       : anruf.phase === 'waehlt'
-        ? 'Ruft an …'
+        ? tr('Ruft an …')
         : anruf.phase === 'klingelt_aus'
-          ? 'Klingelt …'
+          ? tr('Klingelt …')
           : anruf.phase === 'verbindet'
-            ? 'Verbinde …'
+            ? tr('Verbinde …')
             : anruf.phase === 'verbunden'
               ? anruf.wackelt
-                ? 'Verbindung wird gesucht …'
-                : 'Verbunden'
+                ? tr('Verbindung wird gesucht …')
+                : tr('Verbunden')
               : (anruf.hinweis ?? endeText(anruf.grund, anruf.richtung));
   const dauer =
     anruf.phase === 'verbunden' && anruf.verbundenSeit
@@ -155,7 +156,11 @@ export function AnrufOberflaeche() {
           autoPlay
           playsInline
           muted={!anruf.video}
-          aria-label={bild.gross === 'bildschirm' ? `Bildschirm von ${name}` : `Video von ${name}`}
+          aria-label={
+            bild.gross === 'bildschirm'
+              ? tr('Bildschirm von {name}', { name })
+              : tr('Video von {name}', { name })
+          }
         />
       )}
       {zeigeVideo && bild.klein && (
@@ -173,13 +178,12 @@ export function AnrufOberflaeche() {
           muted
           aria-label={
             bild.klein === 'bildschirm'
-              ? 'Vorschau: dein geteilter Bildschirm'
-              : 'Eigenes Kamerabild'
+              ? tr('Vorschau: dein geteilter Bildschirm')
+              : tr('Eigenes Kamerabild')
           }
         />
       )}
       {!anruf.video && <audio ref={entferntTonSetzen} autoPlay />}
-
       <div className="anruf-kopf">
         {!bild.gross && (
           <Avatar
@@ -197,7 +201,7 @@ export function AnrufOberflaeche() {
           {dauer && (
             <>
               {' · '}
-              <span className="anruf-dauer" aria-label={`Dauer ${dauer}`}>
+              <span className="anruf-dauer" aria-label={tr('Dauer {dauer}', { dauer })}>
                 {dauer}
               </span>
             </>
@@ -205,7 +209,9 @@ export function AnrufOberflaeche() {
         </p>
         {imGespraech && (teile || anruf.fernTeilt) && (
           <p className="anruf-teilt" data-testid="anruf-teilt">
-            {teile ? 'Du teilst deinen Bildschirm' : `${name} teilt den Bildschirm`}
+            {teile
+              ? tr('Du teilst deinen Bildschirm')
+              : tr('{name} teilt den Bildschirm', { name })}
           </p>
         )}
         {imGespraech && anruf.teilenHinweis && (
@@ -215,35 +221,34 @@ export function AnrufOberflaeche() {
         )}
         {anruf.phase === 'verbunden' && anruf.qualitaet && (
           <p className={`anruf-qualitaet anruf-qualitaet-${anruf.qualitaet}`}>
-            <span aria-hidden="true">●</span> {QUALITAET_TEXT[anruf.qualitaet]}
+            <span aria-hidden="true">●</span>
+            {QUALITAET_TEXT[anruf.qualitaet]}
           </p>
         )}
       </div>
-
       {anruf.phase === 'klingelt_ein' && (
         <div className="anruf-knoepfe">
           <button
             type="button"
             className="anruf-rund anruf-rot"
             onClick={ablehnen}
-            aria-label="Ablehnen"
+            aria-label={tr('Ablehnen')}
           >
             <span aria-hidden="true">✕</span>
-            <span className="anruf-beschriftung">Ablehnen</span>
+            <span className="anruf-beschriftung">{tr('Ablehnen')}</span>
           </button>
           <button
             ref={annehmenRef}
             type="button"
             className="anruf-rund anruf-gruen"
             onClick={() => void annehmen()}
-            aria-label="Annehmen"
+            aria-label={tr('Annehmen')}
           >
             <span aria-hidden="true">{anruf.video ? '🎥' : '📞'}</span>
-            <span className="anruf-beschriftung">Annehmen</span>
+            <span className="anruf-beschriftung">{tr('Annehmen')}</span>
           </button>
         </div>
       )}
-
       {(anruf.phase === 'waehlt' || anruf.phase === 'klingelt_aus' || imGespraech) && (
         <div className="anruf-knoepfe">
           {imGespraech && (
@@ -252,10 +257,10 @@ export function AnrufOberflaeche() {
               className={`anruf-rund${anruf.stumm ? ' anruf-an' : ''}`}
               onClick={stummSchalten}
               aria-pressed={anruf.stumm}
-              aria-label="Stumm"
+              aria-label={tr('Stumm')}
             >
               <span aria-hidden="true">{anruf.stumm ? '🔇' : '🎙️'}</span>
-              <span className="anruf-beschriftung">Stumm</span>
+              <span className="anruf-beschriftung">{tr('Stumm')}</span>
             </button>
           )}
           {imGespraech && anruf.video && (
@@ -264,10 +269,10 @@ export function AnrufOberflaeche() {
               className={`anruf-rund${anruf.kameraAus ? ' anruf-an' : ''}`}
               onClick={kameraSchalten}
               aria-pressed={anruf.kameraAus}
-              aria-label="Kamera aus"
+              aria-label={tr('Kamera aus')}
             >
               <span aria-hidden="true">{anruf.kameraAus ? '🚫' : '📷'}</span>
-              <span className="anruf-beschriftung">Kamera aus</span>
+              <span className="anruf-beschriftung">{tr('Kamera aus')}</span>
             </button>
           )}
           {imGespraech && anruf.video && (
@@ -275,10 +280,10 @@ export function AnrufOberflaeche() {
               type="button"
               className="anruf-rund"
               onClick={() => void kameraWechseln()}
-              aria-label="Kamera wechseln"
+              aria-label={tr('Kamera wechseln')}
             >
               <span aria-hidden="true">🔄</span>
-              <span className="anruf-beschriftung">Wechseln</span>
+              <span className="anruf-beschriftung">{tr('Wechseln')}</span>
             </button>
           )}
           {anruf.phase === 'verbunden' &&
@@ -288,24 +293,24 @@ export function AnrufOberflaeche() {
                 className={`anruf-rund${teile ? ' anruf-an' : ''}`}
                 onClick={() => void (teile ? bildschirmBeenden() : bildschirmTeilen())}
                 aria-pressed={teile}
-                aria-label={teile ? 'Teilen beenden' : 'Bildschirm teilen'}
-                title={teile ? 'Teilen beenden' : 'Bildschirm teilen'}
+                aria-label={teile ? tr('Teilen beenden') : tr('Bildschirm teilen')}
+                title={teile ? tr('Teilen beenden') : tr('Bildschirm teilen')}
               >
                 <span aria-hidden="true">🖥️</span>
-                <span className="anruf-beschriftung">{teile ? 'Beenden' : 'Teilen'}</span>
+                <span className="anruf-beschriftung">{teile ? tr('Beenden') : tr('Teilen')}</span>
               </button>
             ) : (
               <button
                 type="button"
                 className="anruf-rund anruf-aus"
                 aria-disabled="true"
-                aria-label={`Bildschirm teilen – ${teilen.grund}`}
+                aria-label={tr('Bildschirm teilen – {grund}', { grund: teilen.grund })}
                 title={teilen.grund}
                 data-tipp={teilen.grund}
                 onClick={() => setTippOffen((offen) => !offen)}
               >
                 <span aria-hidden="true">🖥️</span>
-                <span className="anruf-beschriftung">Teilen</span>
+                <span className="anruf-beschriftung">{tr('Teilen')}</span>
               </button>
             ))}
           {imGespraech && lautsprecherWaehlbar() && (
@@ -314,10 +319,10 @@ export function AnrufOberflaeche() {
               className={`anruf-rund${anruf.lautsprecher ? ' anruf-an' : ''}`}
               onClick={lautsprecherUmschalten}
               aria-pressed={anruf.lautsprecher}
-              aria-label="Lautsprecher"
+              aria-label={tr('Lautsprecher')}
             >
               <span aria-hidden="true">🔊</span>
-              <span className="anruf-beschriftung">Lautsprecher</span>
+              <span className="anruf-beschriftung">{tr('Lautsprecher')}</span>
             </button>
           )}
           {tippOffen && !teilen.moeglich && (
@@ -330,10 +335,10 @@ export function AnrufOberflaeche() {
             type="button"
             className="anruf-rund anruf-rot"
             onClick={auflegen}
-            aria-label="Auflegen"
+            aria-label={tr('Auflegen')}
           >
             <span aria-hidden="true">✆</span>
-            <span className="anruf-beschriftung">Auflegen</span>
+            <span className="anruf-beschriftung">{tr('Auflegen')}</span>
           </button>
         </div>
       )}

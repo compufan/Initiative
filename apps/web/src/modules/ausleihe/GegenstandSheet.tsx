@@ -13,6 +13,7 @@ import { ausleiheApi } from './ausleiheApi.js';
 import { STATUS_TEXT, aktionen, datumText, istUeberfaellig } from './logik.js';
 import type { AusleiheDto, GegenstandDto } from './typen.js';
 import { useGegenstand } from './useInventar.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Ein Gegenstand: Angaben, wer ihn gerade hat, Aktionen und Verlauf. */
 export function GegenstandSheet({
@@ -30,15 +31,15 @@ export function GegenstandSheet({
 
   if (g === undefined) {
     return (
-      <Sheet open onClose={onClose} title="Gegenstand">
-        <Spinner label="Wird geladen" />
+      <Sheet open onClose={onClose} title={tr('Gegenstand')}>
+        <Spinner label={tr('Wird geladen')} />
       </Sheet>
     );
   }
   if (g === null) {
     return (
-      <Sheet open onClose={onClose} title="Gegenstand">
-        <p className="muted">Diesen Gegenstand gibt es nicht mehr.</p>
+      <Sheet open onClose={onClose} title={tr('Gegenstand')}>
+        <p className="muted">{tr('Diesen Gegenstand gibt es nicht mehr.')}</p>
       </Sheet>
     );
   }
@@ -47,17 +48,17 @@ export function GegenstandSheet({
     ? g.besitzerId === myId
       ? 'dir'
       : (g.besitzerName ?? memberName(members, g.besitzerId, myId))
-    : 'der Gruppe';
+    : tr('der Gruppe');
   const darfAusleihen = g.besitzerId !== myId || g.rechte.verwalten;
 
   async function loeschen() {
     if (!g) return;
-    if (!window.confirm(`„${g.name}“ mit seinem Verlauf löschen?`)) return;
+    if (!window.confirm(tr('„{name}“ mit seinem Verlauf löschen?', { name: g.name }))) return;
     try {
       await ausleiheApi.loeschen(g.id);
       onClose();
     } catch (fehler) {
-      toast(fehler instanceof ApiError ? fehler.message : 'Nicht gelöscht', 'error');
+      toast(fehler instanceof ApiError ? fehler.message : tr('Nicht gelöscht'), 'error');
     }
   }
 
@@ -66,59 +67,57 @@ export function GegenstandSheet({
       <div className="inv-detail">
         {g.foto && <img className="inv-foto" src={mediaSrc(g.foto)} alt={g.name} loading="lazy" />}
         <dl className="inv-angaben">
-          <dt>Gehört</dt>
+          <dt>{tr('Gehört')}</dt>
           <dd>
             {besitzer}
-            {g.besitzerWeg && ' (nicht mehr im Chat – die Admins verwalten)'}
+            {g.besitzerWeg && tr(' (nicht mehr im Chat – die Admins verwalten)')}
           </dd>
-          <dt>Frei</dt>
+          <dt>{tr('Frei')}</dt>
           <dd data-testid="inv-frei">
-            {g.verfuegbar} von {g.menge}
+            {tr('{verfuegbar} von {menge}', { verfuegbar: g.verfuegbar, menge: g.menge })}
           </dd>
           {g.kategorie && (
             <>
-              <dt>Kategorie</dt>
+              <dt>{tr('Kategorie')}</dt>
               <dd>{g.kategorie}</dd>
             </>
           )}
           {g.lagerort && (
             <>
-              <dt>Lagerort</dt>
+              <dt>{tr('Lagerort')}</dt>
               <dd>{g.lagerort}</dd>
             </>
           )}
           {g.zustand && (
             <>
-              <dt>Zustand</dt>
+              <dt>{tr('Zustand')}</dt>
               <dd>{g.zustand}</dd>
             </>
           )}
         </dl>
         {g.beschreibung && <p className="inv-beschreibung">{g.beschreibung}</p>}
       </div>
-
       <div className="row inv-knoepfe">
         {darfAusleihen && (
           <button type="button" className="btn btn-primary" onClick={() => setAusleihen(true)}>
-            {g.rechte.verwalten ? 'Verleihen' : 'Ausleihen'}
+            {g.rechte.verwalten ? tr('Verleihen') : tr('Ausleihen')}
           </button>
         )}
         {g.rechte.verwalten && (
           <>
             <button type="button" className="btn" onClick={() => setBearbeiten(true)}>
-              Bearbeiten
+              {tr('Bearbeiten')}
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => void loeschen()}>
-              Löschen
+              {tr('Löschen')}
             </button>
           </>
         )}
       </div>
-
-      <section className="stack" aria-label="Gerade unterwegs">
-        <strong>Gerade</strong>
+      <section className="stack" aria-label={tr('Gerade unterwegs')}>
+        <strong>{tr('Gerade')}</strong>
         {g.ausleihen.length === 0 ? (
-          <p className="muted">Niemand hat etwas davon – alles da.</p>
+          <p className="muted">{tr('Niemand hat etwas davon – alles da.')}</p>
         ) : (
           <ul className="inv-ausleihen">
             {g.ausleihen.map((a) => (
@@ -129,14 +128,13 @@ export function GegenstandSheet({
           </ul>
         )}
       </section>
-
       {g.verlauf.length > 0 && (
         <details className="inv-verlauf">
-          <summary>Verlauf ({g.verlauf.length})</summary>
+          <summary>{tr('Verlauf ({anzahl})', { anzahl: g.verlauf.length })}</summary>
           <ul className="inv-ausleihen">
             {g.verlauf.map((a) => (
               <li key={a.id} className="muted">
-                {wer(a, myId)} · {a.menge > 1 ? `${a.menge}× · ` : ''}
+                {wer(a, myId)}· {a.menge > 1 ? `${a.menge}× · ` : ''}
                 {STATUS_TEXT[a.status]}
                 {a.zurueckAt && ` ${datumText(a.zurueckAt)}`}
                 {!a.zurueckAt && ` ${datumText(a.createdAt)}`}
@@ -146,7 +144,6 @@ export function GegenstandSheet({
           </ul>
         </details>
       )}
-
       {ausleihen && (
         <AusleihenFormular gegenstand={g} onClose={() => setAusleihen(false)} onFertig={neuLaden} />
       )}
@@ -163,8 +160,8 @@ export function GegenstandSheet({
 }
 
 function wer(a: AusleiheDto, myId: string): string {
-  if (a.entleiherId === myId) return 'Du';
-  return a.entleiherName ?? 'Gelöschtes Konto';
+  if (a.entleiherId === myId) return tr('Du');
+  return a.entleiherName ?? tr('Gelöschtes Konto');
 }
 
 /** Eine offene Ausleihe mit den Knöpfen, die ich hier drücken darf. */
@@ -191,7 +188,7 @@ function AusleiheZeile({
       toast(ok, 'success');
       onStand();
     } catch (fehler) {
-      toast(fehler instanceof ApiError ? fehler.message : 'Das hat nicht geklappt', 'error');
+      toast(fehler instanceof ApiError ? fehler.message : tr('Das hat nicht geklappt'), 'error');
     } finally {
       setBusy(false);
     }
@@ -202,32 +199,43 @@ function AusleiheZeile({
     <div className={`inv-ausleihe${ueberfaellig ? ' is-ueberfaellig' : ''}`}>
       <div>
         <strong>{wer(a, myId)}</strong>
-        {a.menge > 1 && ` · ${a.menge} Stück`} · {STATUS_TEXT[a.status]}
-        {ueberfaellig && <span className="inv-marke"> überfällig</span>}
-        {!a.entleiherImChat && <span className="muted"> (nicht mehr im Chat)</span>}
+        {a.menge > 1 && tr(' · {menge} Stück', { menge: a.menge })}· {STATUS_TEXT[a.status]}
+        {ueberfaellig && <span className="inv-marke"> {tr('überfällig')}</span>}
+        {!a.entleiherImChat && <span className="muted"> {tr('(nicht mehr im Chat)')}</span>}
       </div>
       <div className="muted">
         {a.status === 'reserviert' || a.status === 'angefragt'
-          ? `${datumText(a.von)} – ${a.bis ? datumText(a.bis) : 'offen'}`
-          : `seit ${datumText(a.ausgegebenAt ?? a.von)}${a.bis ? ` · zurück bis ${datumText(a.bis)}` : ''}`}
-        {a.zurueckgefordertAt && ' · zurückgefordert'}
-        {a.eventTitel && ` · 📅 ${a.eventTitel}`}
+          ? `${datumText(a.von)} – ${a.bis ? datumText(a.bis) : tr('offen')}${a.zurueckgefordertAt && tr(' · zurückgefordert')}${a.eventTitel && ` · 📅 ${a.eventTitel}`}`
+          : a.bis
+            ? tr('seit {datumText} · zurück bis {datumText2}{zurueckgefordertAt}{eventTitel}', {
+                datumText: datumText(a.ausgegebenAt ?? a.von),
+                datumText2: datumText(a.bis),
+                zurueckgefordertAt: a.zurueckgefordertAt && tr(' · zurückgefordert'),
+                eventTitel: a.eventTitel && ` · 📅 ${a.eventTitel}`,
+              })
+            : tr('seit {datumText}{zurueckgefordertAt}{eventTitel}', {
+                datumText: datumText(a.ausgegebenAt ?? a.von),
+                zurueckgefordertAt: a.zurueckgefordertAt && tr(' · zurückgefordert'),
+                eventTitel: a.eventTitel && ` · 📅 ${a.eventTitel}`,
+              })}
       </div>
       {a.notiz && <div className="inv-notiz">„{a.notiz}“</div>}
       {a.rueckgabeNotiz && a.status === 'rueckgabe' && (
-        <div className="inv-notiz">Zur Rückgabe: „{a.rueckgabeNotiz}“</div>
+        <div className="inv-notiz">
+          {tr('Zur Rückgabe: „{rueckgabeNotiz}“', { rueckgabeNotiz: a.rueckgabeNotiz })}
+        </div>
       )}
       <div className="row inv-aktionen">
         {a.menge > 1 && (darf.zurueckgeben || darf.empfangen) && (
           <label className="inv-teil">
-            <span className="muted">Stück</span>
+            <span className="muted">{tr('Stück')}</span>
             <input
               className="input"
               type="number"
               min={1}
               max={a.menge}
               value={teil}
-              aria-label="Wie viele zurück"
+              aria-label={tr('Wie viele zurück')}
               onChange={(e) => setTeil(e.target.value)}
             />
           </label>
@@ -237,9 +245,9 @@ function AusleiheZeile({
             type="button"
             className="btn btn-sm btn-primary"
             disabled={busy}
-            onClick={() => void tun(() => ausleiheApi.aktion(a.id, 'bestaetigen'), 'Bestätigt')}
+            onClick={() => void tun(() => ausleiheApi.aktion(a.id, 'bestaetigen'), tr('Bestätigt'))}
           >
-            Bestätigen
+            {tr('Bestätigen')}
           </button>
         )}
         {darf.ablehnen && (
@@ -247,9 +255,9 @@ function AusleiheZeile({
             type="button"
             className="btn btn-sm"
             disabled={busy}
-            onClick={() => void tun(() => ausleiheApi.aktion(a.id, 'ablehnen'), 'Abgelehnt')}
+            onClick={() => void tun(() => ausleiheApi.aktion(a.id, 'ablehnen'), tr('Abgelehnt'))}
           >
-            Ablehnen
+            {tr('Ablehnen')}
           </button>
         )}
         {darf.uebergeben && (
@@ -257,9 +265,9 @@ function AusleiheZeile({
             type="button"
             className="btn btn-sm btn-primary"
             disabled={busy}
-            onClick={() => void tun(() => ausleiheApi.aktion(a.id, 'uebergeben'), 'Übergeben')}
+            onClick={() => void tun(() => ausleiheApi.aktion(a.id, 'uebergeben'), tr('Übergeben'))}
           >
-            Übergeben
+            {tr('Übergeben')}
           </button>
         )}
         {darf.zurueckgeben && (
@@ -270,11 +278,13 @@ function AusleiheZeile({
             onClick={() =>
               void tun(
                 () => ausleiheApi.aktion(a.id, 'zurueckgeben', { menge }),
-                g.rechte.verwalten ? 'Zurückgegeben' : 'Rückgabe gemeldet – der Besitzer bestätigt',
+                g.rechte.verwalten
+                  ? tr('Zurückgegeben')
+                  : tr('Rückgabe gemeldet – der Besitzer bestätigt'),
               )
             }
           >
-            Zurückgeben
+            {tr('Zurückgeben')}
           </button>
         )}
         {darf.empfangen && (
@@ -283,10 +293,13 @@ function AusleiheZeile({
             className="btn btn-sm btn-primary"
             disabled={busy}
             onClick={() =>
-              void tun(() => ausleiheApi.aktion(a.id, 'empfangen', { menge }), 'Zurück erhalten')
+              void tun(
+                () => ausleiheApi.aktion(a.id, 'empfangen', { menge }),
+                tr('Zurück erhalten'),
+              )
             }
           >
-            {a.status === 'rueckgabe' ? 'Rückgabe bestätigen' : 'Zurück erhalten'}
+            {a.status === 'rueckgabe' ? tr('Rückgabe bestätigen') : tr('Zurück erhalten')}
           </button>
         )}
         {darf.zurueckfordern && !a.zurueckgefordertAt && (
@@ -296,17 +309,20 @@ function AusleiheZeile({
             disabled={busy}
             onClick={() => {
               const grund = window.prompt(
-                `„${g.name}“ jetzt zurückfordern? Optional ein Satz an ${wer(a, myId)}:`,
+                tr('„{name}“ jetzt zurückfordern? Optional ein Satz an {wer}:', {
+                  name: g.name,
+                  wer: wer(a, myId),
+                }),
                 '',
               );
               if (grund === null) return;
               void tun(
                 () => ausleiheApi.aktion(a.id, 'zurueckfordern', { notiz: grund.trim() || null }),
-                'Zurückgefordert',
+                tr('Zurückgefordert'),
               );
             }}
           >
-            Zurückfordern
+            {tr('Zurückfordern')}
           </button>
         )}
         {darf.verlaengern && neuBis === null && (
@@ -316,7 +332,7 @@ function AusleiheZeile({
             disabled={busy}
             onClick={() => setNeuBis(isoNachLokal(a.bis))}
           >
-            Datum ändern
+            {tr('Datum ändern')}
           </button>
         )}
         {darf.stornieren && (
@@ -324,9 +340,9 @@ function AusleiheZeile({
             type="button"
             className="btn btn-sm btn-ghost"
             disabled={busy}
-            onClick={() => void tun(() => ausleiheApi.aktion(a.id, 'stornieren'), 'Abgesagt')}
+            onClick={() => void tun(() => ausleiheApi.aktion(a.id, 'stornieren'), tr('Abgesagt'))}
           >
-            Absagen
+            {tr('Absagen')}
           </button>
         )}
       </div>
@@ -335,7 +351,7 @@ function AusleiheZeile({
           <input
             className="input"
             type="datetime-local"
-            aria-label="Neues Rückgabedatum"
+            aria-label={tr('Neues Rückgabedatum')}
             value={neuBis}
             onChange={(e) => setNeuBis(e.target.value)}
           />
@@ -346,14 +362,14 @@ function AusleiheZeile({
             onClick={() =>
               void tun(
                 () => ausleiheApi.ausleiheAendern(a.id, { bis: lokalNachIso(neuBis) }),
-                'Datum geändert',
+                tr('Datum geändert'),
               ).then(() => setNeuBis(null))
             }
           >
-            Speichern
+            {tr('Speichern')}
           </button>
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => setNeuBis(null)}>
-            Abbrechen
+            {tr('Abbrechen')}
           </button>
         </div>
       )}

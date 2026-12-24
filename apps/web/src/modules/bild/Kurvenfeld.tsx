@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { KURVE_STUETZEN, kurveTabelle, xImRahmen, type Kurvenpunkt } from './fein.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Das Kurvenfeld – der Regler, der keiner ist.
@@ -267,9 +268,9 @@ export function Kurvenfeld({
           className="btn btn-sm"
           onClick={entfernen}
           disabled={!innen}
-          data-tipp="Den gewählten Punkt aus der Kurve nehmen"
+          data-tipp={tr('Den gewählten Punkt aus der Kurve nehmen')}
         >
-          Punkt entfernen
+          {tr('Punkt entfernen')}
         </button>
         <button
           type="button"
@@ -280,9 +281,9 @@ export function Kurvenfeld({
             setGewaehlt(null);
           }}
           disabled={punkte.length === 0}
-          data-tipp="Die Kurve wieder gerade ziehen"
+          data-tipp={tr('Die Kurve wieder gerade ziehen')}
         >
-          Gerade
+          {tr('Gerade')}
         </button>
       </div>
     </div>

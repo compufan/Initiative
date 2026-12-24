@@ -42,6 +42,8 @@ import { ergebnisAnzeige } from './pressenErgebnis.js';
 import { usePressenVollbild, vollbildWunschLesen } from './pressenVollbild.js';
 import { getruemmertMerken, getruemmertZaehler, usePressenLauf } from './pressenLauf.js';
 import { Ersthinweis, useEinmalHinweis } from '../../../components/Ersthinweis.js';
+import { komma, tr } from '../../../lib/sprache.js';
+import { trx } from '../../../lib/trx.js';
 
 /** Liest den Spielstand vorsichtig – ein unbekannter Stand wird zu einer leeren Runde. */
 function lesen(session: GameSessionDto): PressenAnsicht {
@@ -59,8 +61,9 @@ function lesen(session: GameSessionDto): PressenAnsicht {
   ) as PressenAnsicht;
 }
 
-const sek = (ms: number) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
-const ml = (dezi: number) => `${(dezi / 10).toFixed(1).replace('.', ',')} ml`;
+const sek = (ms: number) => `${(ms / 1000).toFixed(1).replace('.', komma())} s`;
+const ml = (dezi: number) =>
+  tr('{replace} ml', { replace: (dezi / 10).toFixed(1).replace('.', komma()) });
 
 /** Zeigt ein Ergebnis nur, wenn es offen vorliegt (nicht „verborgen“). */
 function offen(
@@ -92,10 +95,10 @@ function knopfOrt(runde: number, sitz: number): { links: number; oben: number } 
 }
 
 function rolle(state: PressenAnsicht, sitz: number): string | null {
-  if (state.ampel === sitz) return 'Ampel';
+  if (state.ampel === sitz) return tr('Ampel');
   if (state.modus === 'staffette') {
     const team = state.teams.findIndex((t) => t.includes(sitz));
-    return team >= 0 ? `Team ${'AB'[team]}` : null;
+    return team >= 0 ? tr('Team {wert}', { wert: 'AB'[team] }) : null;
   }
   return null;
 }
@@ -123,8 +126,8 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
   const users = useUserLookup(spielende);
   const nameVon = (sitz: number) => {
     const userId = session.players.find((p) => p.seat === sitz)?.userId;
-    if (!userId) return `Spieler ${sitz + 1}`;
-    return userId === myId ? 'Du' : nameFrom(users, userId);
+    if (!userId) return tr('Spieler {sitz}', { sitz: sitz + 1 });
+    return userId === myId ? tr('Du') : nameFrom(users, userId);
   };
 
   /* ---- Figuren: eigene aus dem Konto, fremde aus der Partie ---- */
@@ -316,7 +319,7 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
       }
       vergeben.current.add(runde);
       setZaehlerAuszeichnung(getruemmertMerken());
-      toast('🏅 Auszeichnung: getrümmert!', 'success');
+      toast(tr('🏅 Auszeichnung: getrümmert!'), 'success');
     }
   }, [state, mySeat]);
 
@@ -370,18 +373,23 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
     if (lauf.phase === 'laeuft') {
       if (!leerGemeldet.current && lauf.zustand.tick < 3) {
         setAnsage(
-          'Los! Pfeiltasten bewegen das Glas links, rechts, vor und zurück, die Leertaste neigt es.',
+          tr(
+            'Los! Pfeiltasten bewegen das Glas links, rechts, vor und zurück, die Leertaste neigt es.',
+          ),
         );
       }
       if (lauf.zustand.leerTick != null && !leerGemeldet.current) {
         leerGemeldet.current = true;
-        setAnsage('Glas leer. Der Abstellen-Knopf ist erschienen – schnell drücken.');
+        setAnsage(tr('Glas leer. Der Abstellen-Knopf ist erschienen – schnell drücken.'));
       }
     }
     if (lauf.phase === 'bereit') leerGemeldet.current = false;
     if (lauf.phase === 'fertig' && lauf.ergebnis) {
       setAnsage(
-        `Abgestellt nach ${sek(lauf.ergebnis.dauerMs + (laufVersatz.current ?? 0))}, ${ml(lauf.ergebnis.verschuettetDezi)} verschüttet.`,
+        tr('Abgestellt nach {sek}, {ml} verschüttet.', {
+          sek: sek(lauf.ergebnis.dauerMs + (laufVersatz.current ?? 0)),
+          ml: ml(lauf.ergebnis.verschuettetDezi),
+        }),
       );
     }
   }, [lauf.phase, lauf.zustand.tick, lauf.zustand.leerTick, lauf.ergebnis]);
@@ -390,12 +398,13 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
   useEffect(() => {
     if (startAngesagt.current === startKey) return;
     startAngesagt.current = startKey;
-    if (startKey === 'wahl') setAnsage('Zusammen in Echtzeit oder jeder, wann er will?');
-    if (startKey === 'wartet') setAnsage('Bereit. Warte auf die anderen, höchstens zehn Sekunden.');
-    if (startKey === 'zaehlt') setAnsage('Alle bereit. Gleich geht es los.');
-    if (startKey === 'gestartet') setAnsage('Los! Drücke Anstoßen – die Zeit läuft schon.');
+    if (startKey === 'wahl') setAnsage(tr('Zusammen in Echtzeit oder jeder, wann er will?'));
+    if (startKey === 'wartet')
+      setAnsage(tr('Bereit. Warte auf die anderen, höchstens zehn Sekunden.'));
+    if (startKey === 'zaehlt') setAnsage(tr('Alle bereit. Gleich geht es los.'));
+    if (startKey === 'gestartet') setAnsage(tr('Los! Drücke Anstoßen – die Zeit läuft schon.'));
     if (startKey === 'asynchron')
-      setAnsage('Ihr spielt unabhängig. Drücke Anstoßen, wenn du bereit bist.');
+      setAnsage(tr('Ihr spielt unabhängig. Drücke Anstoßen, wenn du bereit bist.'));
   }, [startKey]);
 
   /* ---- Anzeige ---- */
@@ -435,7 +444,7 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
     .sort((a, b) => a - b);
 
   const z = lauf.zustand;
-  const verschuettetText = z.verschuettet.toFixed(1).replace('.', ',');
+  const verschuettetText = z.verschuettet.toFixed(1).replace('.', komma());
   const versatz = laufVersatz.current ?? 0;
   // Das große Ergebnis: bei entschiedener Partie immer, bei Atempo bis zum nächsten Anstoßen.
   const ergebnis = ergebnisAnzeige(state, mySeat, nameVon);
@@ -482,7 +491,6 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
       <p className="visually-hidden" role="status" aria-live="polite" data-testid="pressen-ansage">
         {ansage}
       </p>
-
       {mySeat != null && (
         <div className="pressen-vollbild-zeile">
           <button
@@ -492,11 +500,10 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
             aria-pressed={vollbild.aktiv}
             onClick={() => (vollbild.aktiv ? vollbild.beenden(true) : vollbild.betreten(true))}
           >
-            {vollbild.aktiv ? '✕ Vollbild beenden' : '⛶ Vollbild'}
+            {vollbild.aktiv ? tr('✕ Vollbild beenden') : tr('⛶ Vollbild')}
           </button>
         </div>
       )}
-
       {mySeat != null && (
         <div
           className="pressen-feld"
@@ -522,7 +529,9 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
               figur={figurVon(mySeat)}
               bewegt={!reduziert}
               stimmung={meineStimmung}
-              titel={`Dein Strichmännchen, ${Math.round(meineAnsicht.fuellung)} Milliliter im Glas`}
+              titel={tr('Dein Strichmännchen, {fuellung} Milliliter im Glas', {
+                fuellung: Math.round(meineAnsicht.fuellung),
+              })}
             />
             {spiegel && (
               <PressenFigur
@@ -534,17 +543,15 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
                 bewegt={!reduziert}
                 stimmung={meineStimmung}
                 farbe="var(--warning)"
-                titel="Spiegelbild: trinkt synchron zu dir"
+                titel={tr('Spiegelbild: trinkt synchron zu dir')}
               />
             )}
           </div>
-
           {startP?.phase === 'zaehlt' && runde1Sek > 0 && (
             <div className="pressen-zaehler" aria-hidden="true" data-testid="pressen-zaehler">
               {runde1Sek}
             </div>
           )}
-
           {leer && (
             <button
               ref={abstellKnopf}
@@ -568,41 +575,53 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
                 if (e.detail === 0) lauf.abstellen();
               }}
             >
-              🍺 Abstellen!
+              {tr('🍺 Abstellen!')}
             </button>
           )}
-
           {(lauf.phase === 'laeuft' ||
             (startP?.phase === 'gestartet' && lauf.phase === 'bereit')) && (
             <div className="pressen-hud" aria-hidden="true">
               <span>
-                Glas <strong>{Math.round(z.fuellung)}</strong>/{GLAS_ML} ml
+                {trx('Glas {fuellung}/{GLAS_ML} ml', {
+                  fuellung: <strong>{Math.round(z.fuellung)}</strong>,
+                  GLAS_ML,
+                })}
               </span>
               <span className={z.mund > MUND_KAPAZITAET_ML * 0.8 ? 'is-warn' : undefined}>
-                Mund <strong>{Math.round((z.mund / MUND_KAPAZITAET_ML) * 100)}</strong> %
+                {trx('Mund {mund} %', {
+                  mund: <strong>{Math.round((z.mund / MUND_KAPAZITAET_ML) * 100)}</strong>,
+                })}
               </span>
               <span>
-                Verschüttet <strong>{verschuettetText}</strong> ml
+                {trx('Verschüttet {verschuettetText} ml', {
+                  verschuettetText: <strong>{verschuettetText}</strong>,
+                })}
               </span>
               <span>
-                Zeit{' '}
-                <strong>
-                  {lauf.phase === 'laeuft' ? sek(z.tick * 20 + versatz) : sek(gestartetSek * 1000)}
-                </strong>
+                {trx('Zeit {wert}', {
+                  wert: (
+                    <strong>
+                      {lauf.phase === 'laeuft'
+                        ? sek(z.tick * 20 + versatz)
+                        : sek(gestartetSek * 1000)}
+                    </strong>
+                  ),
+                })}
               </span>
               <span className={malusJetzt > MALUS_MAX_MS * 0.5 ? 'is-warn' : undefined}>
-                Malus{' '}
-                <strong>{lauf.phase === 'laeuft' ? lauf.verzoegerungMs : malusJetzt} ms</strong>
+                {trx('Malus <b>{wert} ms</b>', {
+                  b: (x) => <strong>{x}</strong>,
+                  wert: lauf.phase === 'laeuft' ? lauf.verzoegerungMs : malusJetzt,
+                })}
               </span>
             </div>
           )}
         </div>
       )}
-
       {zeigeErgebnis && ergebnis && (
         <section
           className={`pressen-ergebnis is-${ergebnis.art}`}
-          aria-label="Ergebnis"
+          aria-label={tr('Ergebnis')}
           data-testid="pressen-ergebnis"
           data-art={ergebnis.art}
         >
@@ -634,22 +653,25 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
                     aria-current={zeile.ich ? 'true' : undefined}
                   >
                     <span className="pressen-wertung-name truncate">
-                      {zeile.sieger ? '👑 ' : ''}
-                      {zeile.name}
-                      {zeile.rolle ? ` · ${zeile.rolle}` : ''}
-                      {zeile.nichtGewertet ? ' (nicht gewertet)' : ''}
+                      {zeile.nichtGewertet
+                        ? tr('{wert}{name}{wert2} (nicht gewertet)', {
+                            wert: zeile.sieger ? '👑 ' : '',
+                            name: zeile.name,
+                            wert2: zeile.rolle ? ` · ${zeile.rolle}` : '',
+                          })
+                        : `${zeile.sieger ? '👑 ' : ''}${zeile.name}${zeile.rolle ? ` · ${zeile.rolle}` : ''}`}
                     </span>
                     <dl className="pressen-wertung-werte">
                       <div>
-                        <dt>Zeit</dt>
+                        <dt>{tr('Zeit')}</dt>
                         <dd>{sek(zeile.dauerMs)}</dd>
                       </div>
                       <div>
-                        <dt>Verschüttet</dt>
+                        <dt>{tr('Verschüttet')}</dt>
                         <dd>{ml(zeile.verschuettetDezi)}</dd>
                       </div>
                       <div>
-                        <dt>Score</dt>
+                        <dt>{tr('Score')}</dt>
                         <dd>
                           <strong>{sek(zeile.wertungMs)}</strong>
                           {zeile.getruemmert ? ' 🏅' : ''}
@@ -667,7 +689,7 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
               to="/spiele/pressen/statistik"
               data-testid="pressen-ergebnis-statistik"
             >
-              📊 Statistik
+              {tr('📊 Statistik')}
             </Link>
           )}
           {state.fertig && mySeat != null && onRematch && (
@@ -678,12 +700,11 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
               onClick={onRematch}
               data-testid="pressen-revanche"
             >
-              🔁 Revanche
+              {tr('🔁 Revanche')}
             </button>
           )}
         </section>
       )}
-
       {mySeat != null && lauf.phase === 'laeuft' && (
         <div className="pressen-steuerung">
           {/* Nicht im Vollbild: Dort ist die Steuerung Teil eines Rasters
@@ -691,48 +712,50 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
           {steuerHinweis && !vollbild.aktiv && (
             <Ersthinweis
               klasse="pressen-ersthinweis"
-              text="Pfeile gedrückt halten bewegt das Glas, „Neigen“ halten neigt es. Loslassen hört auf."
+              text={tr(
+                'Pfeile gedrückt halten bewegt das Glas, „Neigen“ halten neigt es. Loslassen hört auf.',
+              )}
               onSchliessen={steuerHinweisErledigt}
             />
           )}
-          <div className="pressen-kreuz" role="group" aria-label="Glas bewegen">
+          <div className="pressen-kreuz" role="group" aria-label={tr('Glas bewegen')}>
             <button
               type="button"
               className={`pressen-taste pressen-hoch${gedrueckt.hoch ? ' is-gedrueckt' : ''}`}
-              aria-label="Glas nach hinten, im Bild nach oben (Pfeiltaste hoch)"
+              aria-label={tr('Glas nach hinten, im Bild nach oben (Pfeiltaste hoch)')}
               aria-pressed={gedrueckt.hoch}
               {...halten('hoch')}
-              data-tipp-zeigen="Halten: Glas nach hinten (Pfeil hoch)"
+              data-tipp-zeigen={tr('Halten: Glas nach hinten (Pfeil hoch)')}
             >
               ▲
             </button>
             <button
               type="button"
               className={`pressen-taste pressen-links${gedrueckt.links ? ' is-gedrueckt' : ''}`}
-              aria-label="Glas nach links (Pfeiltaste links)"
+              aria-label={tr('Glas nach links (Pfeiltaste links)')}
               aria-pressed={gedrueckt.links}
               {...halten('links')}
-              data-tipp-zeigen="Halten: Glas nach links (Pfeil links)"
+              data-tipp-zeigen={tr('Halten: Glas nach links (Pfeil links)')}
             >
               ◀
             </button>
             <button
               type="button"
               className={`pressen-taste pressen-rechts${gedrueckt.rechts ? ' is-gedrueckt' : ''}`}
-              aria-label="Glas nach rechts (Pfeiltaste rechts)"
+              aria-label={tr('Glas nach rechts (Pfeiltaste rechts)')}
               aria-pressed={gedrueckt.rechts}
               {...halten('rechts')}
-              data-tipp-zeigen="Halten: Glas nach rechts (Pfeil rechts)"
+              data-tipp-zeigen={tr('Halten: Glas nach rechts (Pfeil rechts)')}
             >
               ▶
             </button>
             <button
               type="button"
               className={`pressen-taste pressen-runter${gedrueckt.runter ? ' is-gedrueckt' : ''}`}
-              aria-label="Glas nach vorn, im Bild nach unten (Pfeiltaste runter)"
+              aria-label={tr('Glas nach vorn, im Bild nach unten (Pfeiltaste runter)')}
               aria-pressed={gedrueckt.runter}
               {...halten('runter')}
-              data-tipp-zeigen="Halten: Glas nach vorn (Pfeil runter)"
+              data-tipp-zeigen={tr('Halten: Glas nach vorn (Pfeil runter)')}
             >
               ▼
             </button>
@@ -740,35 +763,36 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
           <button
             type="button"
             className={`pressen-taste pressen-neigen${gedrueckt.neigen ? ' is-gedrueckt' : ''}`}
-            aria-label="Glas neigen – gedrückt halten (Leertaste)"
+            aria-label={tr('Glas neigen – gedrückt halten (Leertaste)')}
             aria-pressed={gedrueckt.neigen}
             {...halten('neigen')}
-            data-tipp-zeigen="Halten: Glas neigen (Leertaste)"
+            data-tipp-zeigen={tr('Halten: Glas neigen (Leertaste)')}
           >
-            Neigen
+            {tr('Neigen')}
           </button>
         </div>
       )}
-
       {mySeat != null && lauf.phase === 'laeuft' && (
         <button
           type="button"
           className="btn pressen-vorzeitig"
           onClick={() => lauf.vorzeitigAbstellen()}
-          data-tipp={`Stellt das Glas sofort ab – was noch drin ist, zählt als verschüttet${vollbild.aktiv ? '' : ' (Esc)'}`}
+          data-tipp={
+            vollbild.aktiv
+              ? tr('Stellt das Glas sofort ab – was noch drin ist, zählt als verschüttet')
+              : tr('Stellt das Glas sofort ab – was noch drin ist, zählt als verschüttet (Esc)')
+          }
         >
-          Vorzeitig abstellen{vollbild.aktiv ? '' : ' (Esc)'}
+          {vollbild.aktiv ? tr('Vorzeitig abstellen') : tr('Vorzeitig abstellen (Esc)')}
         </button>
       )}
-
       {ichDran && lauf.phase === 'bereit' && !meinErgebnis && startP?.phase === 'wahl' && (
         <div className="stack pressen-start" data-testid="pressen-wahl">
           <p className="game-hint">
-            Wie wollt ihr antreten? <strong>Zusammen</strong>: alle bestätigen innerhalb von{' '}
-            {START_FRIST_MS / 1000} Sekunden, dann zählt ein gemeinsamer Countdown, und die Zeit
-            läuft für alle ab dem Beginn – wer später anstößt, ist langsamer.{' '}
-            <strong>Wann ich will</strong>: jeder spielt, wann er mag; die Zeit zählt ab deinem
-            Anstoßen.
+            {trx(
+              'Wie wollt ihr antreten? <b>Zusammen</b>: alle bestätigen innerhalb von {START_FRIST_MS} Sekunden, dann zählt ein gemeinsamer Countdown, und die Zeit läuft für alle ab dem Beginn – wer später anstößt, ist langsamer. <b>Wann ich will</b>: jeder spielt, wann er mag; die Zeit zählt ab deinem Anstoßen.',
+              { b: (x) => <strong>{x}</strong>, START_FRIST_MS: START_FRIST_MS / 1000 },
+            )}
           </p>
           <div className="pressen-wahl-knoepfe">
             <button
@@ -777,7 +801,7 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
               disabled={busy}
               onClick={() => waehle('echtzeit')}
             >
-              Zusammen (Echtzeit)
+              {tr('Zusammen (Echtzeit)')}
             </button>
             <button
               type="button"
@@ -785,43 +809,47 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
               disabled={busy}
               onClick={() => waehle('asynchron')}
             >
-              Wann ich will (asynchron)
+              {tr('Wann ich will (asynchron)')}
             </button>
           </div>
         </div>
       )}
-
       {ichDran && lauf.phase === 'bereit' && !meinErgebnis && startP?.phase === 'wartet' && (
         <div className="stack pressen-start" data-testid="pressen-wartet">
           <p className="game-hint" role="status">
-            Bereit! Warte auf die anderen ({startP.bereit} von {startP.von}) – noch{' '}
-            <strong>{fristSek} s</strong>, dann spielt ihr unabhängig.
+            {trx(
+              'Bereit! Warte auf die anderen ({bereit} von {von}) – noch <b>{fristSek} s</b>, dann spielt ihr unabhängig.',
+              { bereit: startP.bereit, von: startP.von, b: (x) => <strong>{x}</strong>, fristSek },
+            )}
           </p>
           <button type="button" className="btn" disabled={busy} onClick={() => waehle('asynchron')}>
-            Doch lieber: Wann ich will
+            {tr('Doch lieber: Wann ich will')}
           </button>
         </div>
       )}
-
       {zeigeAnstossen && (
         <div className="stack pressen-start">
           {startP?.phase === 'zaehlt' && (
             <p className="game-hint" role="status">
-              Gleich geht es los – alle sind bereit.
+              {tr('Gleich geht es los – alle sind bereit.')}
             </p>
           )}
           {startP?.phase === 'gestartet' && (
             <p className="game-hint" role="status">
-              Die Zeit läuft:{' '}
-              <strong data-testid="pressen-versatz">{sek(gestartetSek * 1000)}</strong>. Jede
-              Sekunde bis zum Anstoßen kostet dich Zeit.
+              {trx('Die Zeit läuft: {sek}. Jede Sekunde bis zum Anstoßen kostet dich Zeit.', {
+                sek: <strong data-testid="pressen-versatz">{sek(gestartetSek * 1000)}</strong>,
+              })}
             </p>
           )}
           {startP?.phase === 'asynchron' && (
             <p className="game-hint" role="status" data-testid="pressen-async-hinweis">
               {wirdZurueckgefallen
-                ? 'Nicht alle waren rechtzeitig bereit – ihr spielt unabhängig. Deine Zeit zählt ab deinem Anstoßen.'
-                : 'Ihr spielt unabhängig, jeder wann er will. Deine Zeit zählt ab deinem Anstoßen.'}
+                ? tr(
+                    'Nicht alle waren rechtzeitig bereit – ihr spielt unabhängig. Deine Zeit zählt ab deinem Anstoßen.',
+                  )
+                : tr(
+                    'Ihr spielt unabhängig, jeder wann er will. Deine Zeit zählt ab deinem Anstoßen.',
+                  )}
             </p>
           )}
           <button
@@ -831,20 +859,25 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
             disabled={!kannAnstossen}
             data-testid="pressen-anstossen"
           >
-            🍻 Anstoßen
+            {tr('🍻 Anstoßen')}
           </button>
           <p className="game-hint">
-            Pfeiltasten: Glas bewegen (links, rechts, vor, zurück) · Leertaste (oder Knopf) halten:
-            neigen · {vollbild.aktiv ? 'Esc: Vollbild verlassen' : 'Esc: vorzeitig abstellen'}. Je
-            länger du hältst, desto schneller wird es.
+            {vollbild.aktiv
+              ? tr(
+                  'Pfeiltasten: Glas bewegen (links, rechts, vor, zurück) · Leertaste (oder Knopf) halten: neigen · Esc: Vollbild verlassen. Je länger du hältst, desto schneller wird es.',
+                )
+              : tr(
+                  'Pfeiltasten: Glas bewegen (links, rechts, vor, zurück) · Leertaste (oder Knopf) halten: neigen · Esc: vorzeitig abstellen. Je länger du hältst, desto schneller wird es.',
+                )}
           </p>
         </div>
       )}
-
       {lauf.phase === 'fertig' && !meinErgebnis && aktiv && (
         <div className="stack">
           <p className="game-hint" role="status">
-            {busy ? 'Ergebnis wird gesendet …' : 'Dein Ergebnis ist noch nicht beim Server.'}
+            {busy
+              ? tr('Ergebnis wird gesendet …')
+              : tr('Dein Ergebnis ist noch nicht beim Server.')}
           </p>
           {!busy && lauf.ergebnis && (
             <button
@@ -852,36 +885,68 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
               className="btn btn-primary"
               onClick={() => senden(lauf.ergebnis!)}
             >
-              Ergebnis erneut senden
+              {tr('Ergebnis erneut senden')}
             </button>
           )}
         </div>
       )}
-
       {aktiv && mySeat != null && !ichDran && !meinSitzFertig && wartet && (
         <p className="game-hint" role="status">
           {wartet === 'ampel'
-            ? `${nameVon(state.ampel ?? 0)} macht die Ampel – du startest, sobald das Glas abgestellt ist. Deine Zeit zählt ab deinem Anstoßen.`
-            : 'Dein Teamkollege ist noch dran – du startest, sobald er abgestellt hat. Deine Zeit zählt ab deinem Anstoßen.'}
+            ? tr(
+                '{nameVon} macht die Ampel – du startest, sobald das Glas abgestellt ist. Deine Zeit zählt ab deinem Anstoßen.',
+                { nameVon: nameVon(state.ampel ?? 0) },
+              )
+            : tr(
+                'Dein Teamkollege ist noch dran – du startest, sobald er abgestellt hat. Deine Zeit zählt ab deinem Anstoßen.',
+              )}
         </p>
       )}
-
       {aktiv && meinErgebnis && (
         <p className="game-hint" role="status" data-testid="pressen-eigenes-ergebnis">
-          Dein Lauf: {sek(meinErgebnis.dauerMs)}, {ml(meinErgebnis.verschuettetDezi)} verschüttet →
-          Wertung {sek(meinErgebnis.wertungMs)}
           {meinErgebnis.versatzMs > 0
-            ? ` (davon ${sek(meinErgebnis.versatzMs)} bis zum Anstoßen)`
-            : ''}
-          {meinErgebnis.getruemmert ? ' · 🏅 getrümmert!' : ''}. Die Ergebnisse der anderen siehst
-          du, sobald alle fertig sind.
+            ? meinErgebnis.getruemmert
+              ? tr(
+                  'Dein Lauf: {sek}, {ml} verschüttet → Wertung {sek2} (davon {sek3} bis zum Anstoßen) · 🏅 getrümmert!. Die Ergebnisse der anderen siehst du, sobald alle fertig sind.',
+                  {
+                    sek: sek(meinErgebnis.dauerMs),
+                    ml: ml(meinErgebnis.verschuettetDezi),
+                    sek2: sek(meinErgebnis.wertungMs),
+                    sek3: sek(meinErgebnis.versatzMs),
+                  },
+                )
+              : tr(
+                  'Dein Lauf: {sek}, {ml} verschüttet → Wertung {sek2} (davon {sek3} bis zum Anstoßen). Die Ergebnisse der anderen siehst du, sobald alle fertig sind.',
+                  {
+                    sek: sek(meinErgebnis.dauerMs),
+                    ml: ml(meinErgebnis.verschuettetDezi),
+                    sek2: sek(meinErgebnis.wertungMs),
+                    sek3: sek(meinErgebnis.versatzMs),
+                  },
+                )
+            : meinErgebnis.getruemmert
+              ? tr(
+                  'Dein Lauf: {sek}, {ml} verschüttet → Wertung {sek2} · 🏅 getrümmert!. Die Ergebnisse der anderen siehst du, sobald alle fertig sind.',
+                  {
+                    sek: sek(meinErgebnis.dauerMs),
+                    ml: ml(meinErgebnis.verschuettetDezi),
+                    sek2: sek(meinErgebnis.wertungMs),
+                  },
+                )
+              : tr(
+                  'Dein Lauf: {sek}, {ml} verschüttet → Wertung {sek2}. Die Ergebnisse der anderen siehst du, sobald alle fertig sind.',
+                  {
+                    sek: sek(meinErgebnis.dauerMs),
+                    ml: ml(meinErgebnis.verschuettetDezi),
+                    sek2: sek(meinErgebnis.wertungMs),
+                  },
+                )}
         </p>
       )}
-
       {andere.length > 0 && (
         <ul
           className={`pressen-bahnen${mySeat == null ? ' ist-zuschauer' : ''}`}
-          aria-label="Bahnen der Mitspielenden"
+          aria-label={tr('Bahnen der Mitspielenden')}
         >
           {andere.map((sitz) => {
             const e = state.ergebnisse[sitz];
@@ -897,7 +962,7 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
                   bewegt={!reduziert}
                   stimmung={stimmungFuer(sitz)}
                   farbe="var(--seat)"
-                  titel={`${nameVon(sitz)}: ${e ? 'fertig' : aktiv && dran.includes(sitz) ? 'trinkt gerade' : 'wartet'}`}
+                  titel={`${nameVon(sitz)}: ${e ? tr('fertig') : aktiv && dran.includes(sitz) ? tr('trinkt gerade') : tr('wartet')}`}
                 />
                 <span className="pressen-bahn-name truncate">
                   {nameVon(sitz)}
@@ -907,20 +972,19 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
                   {offenesE
                     ? `${sek(offenesE.dauerMs)} · ${ml(offenesE.verschuettetDezi)}`
                     : e
-                      ? 'fertig'
+                      ? tr('fertig')
                       : aktiv && dran.includes(sitz)
-                        ? 'trinkt …'
-                        : 'wartet'}
+                        ? tr('trinkt …')
+                        : tr('wartet')}
                 </span>
               </li>
             );
           })}
         </ul>
       )}
-
       {mySeat != null && (
         <div className="pressen-malus" data-testid="pressen-malus">
-          <span id="pressen-malus-label">Malus (Ermüdung)</span>
+          <span id="pressen-malus-label">{tr('Malus (Ermüdung)')}</span>
           <div
             className="pressen-malus-balken"
             role="meter"
@@ -931,52 +995,50 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
             aria-valuenow={malusJetzt}
             aria-valuetext={
               spiegel
-                ? 'aus, solange du gegen den Spiegel übst'
-                : `${malusJetzt} Millisekunden Verzögerung`
+                ? tr('aus, solange du gegen den Spiegel übst')
+                : tr('{malusJetzt} Millisekunden Verzögerung', { malusJetzt })
             }
           >
             <span style={{ width: `${(malusJetzt / MALUS_MAX_MS) * 100}%` }} />
           </div>
           <span className="pressen-malus-wert">
-            {spiegel ? 'aus (Spiegel)' : `${malusJetzt} ms`}
+            {spiegel ? tr('aus (Spiegel)') : tr('{malusJetzt} ms', { malusJetzt })}
           </span>
           <span id="pressen-malus-erklaerung" className="visually-hidden">
-            Je mehr du in kurzer Zeit spielst, desto später reagieren die Tasten, desto weiter
-            gleitet das Glas nach dem Loslassen und desto stärker driftet es. Der Malus klingt in{' '}
-            {Math.round(MALUS_HALBWERTSZEIT_MS / 60000)} Minuten zur Hälfte ab.
+            {tr(
+              'Je mehr du in kurzer Zeit spielst, desto später reagieren die Tasten, desto weiter gleitet das Glas nach dem Loslassen und desto stärker driftet es. Der Malus klingt in {MALUS_HALBWERTSZEIT_MS} Minuten zur Hälfte ab.',
+              { MALUS_HALBWERTSZEIT_MS: Math.round(MALUS_HALBWERTSZEIT_MS / 60000) },
+            )}
           </span>
         </div>
       )}
       {mySeat != null && !spiegel && (
         <p className="game-hint pressen-malus-text">
-          Der Malus wächst mit jedem Lauf: Tasten reagieren später, das Glas gleitet weiter, die
-          Bewegung wird träger. In {Math.round(MALUS_HALBWERTSZEIT_MS / 60000)} Minuten ist er zur
-          Hälfte weg.
+          {tr(
+            'Der Malus wächst mit jedem Lauf: Tasten reagieren später, das Glas gleitet weiter, die Bewegung wird träger. In {MALUS_HALBWERTSZEIT_MS} Minuten ist er zur Hälfte weg.',
+            { MALUS_HALBWERTSZEIT_MS: Math.round(MALUS_HALBWERTSZEIT_MS / 60000) },
+          )}
         </p>
       )}
-
       {mySeat != null && !vollbild.aktiv && lauf.phase === 'bereit' && !meinErgebnis && (
         <div className="pressen-figur-zeile">
           <Link className="btn" to="/spiele?figur=1" data-testid="pressen-figur-aendern">
-            🎨 Mein Strichmännchen
+            {tr('🎨 Mein Strichmännchen')}
           </Link>
         </div>
       )}
-
       {zaehlerAuszeichnung > 0 && (
         <p className="game-hint" data-testid="pressen-auszeichnung">
-          🏅 getrümmert × {zaehlerAuszeichnung}
+          {tr('🏅 getrümmert × {zaehlerAuszeichnung}', { zaehlerAuszeichnung })}
         </p>
       )}
-
       {mySeat != null && spiegel && (
         <p className="game-hint pressen-spiegel-hinweis">
-          Gegen den Spiegel trinkt das zweite Männchen genau wie du – es gibt immer Atempo. Jede
-          weitere Runde beginnt erst, wenn du auf „Anstoßen“ drückst; „Aufgeben“ beendet die Übung.
-          Der Malus wächst dabei nicht.
+          {tr(
+            'Gegen den Spiegel trinkt das zweite Männchen genau wie du – es gibt immer Atempo. Jede weitere Runde beginnt erst, wenn du auf „Anstoßen“ drückst; „Aufgeben“ beendet die Übung. Der Malus wächst dabei nicht.',
+          )}
         </p>
       )}
-
       <BoardStatus session={session} />
     </div>
   );

@@ -4,6 +4,7 @@ import {
   type SelfUserDto,
   type TerminMail,
 } from '@initiative/shared';
+import { tr } from '../../lib/sprache.js';
 
 /** `settings.mail` mit Vorgaben aufgefüllt – ältere Konten haben noch nichts. */
 export function mailEinstellungen(user: SelfUserDto | null): MailEinstellungen {
@@ -36,23 +37,23 @@ export function mailPatch(
 }
 
 export const WOCHENTAGE = [
-  'Montag',
-  'Dienstag',
-  'Mittwoch',
-  'Donnerstag',
-  'Freitag',
-  'Samstag',
-  'Sonntag',
+  tr('Montag'),
+  tr('Dienstag'),
+  tr('Mittwoch'),
+  tr('Donnerstag'),
+  tr('Freitag'),
+  tr('Samstag'),
+  tr('Sonntag'),
 ] as const;
 
 export const TERMIN_WAHL: { wert: TerminMail; text: string }[] = [
-  { wert: 'aus', text: 'Nie' },
-  { wert: 'immer', text: 'Immer' },
-  { wert: 'selten', text: 'Nur wenn ich selten online bin' },
+  { wert: 'aus', text: tr('Nie') },
+  { wert: 'immer', text: tr('Immer') },
+  { wert: 'selten', text: tr('Nur wenn ich selten online bin') },
 ];
 
 /** „montags um 18 Uhr“ – Zusammenfassung in einem Satz. */
 export function zusammenfassungZeit(tag: number, stunde: number): string {
   const name = WOCHENTAGE[Math.min(Math.max(tag, 1), 7) - 1]!;
-  return `${name.toLowerCase()}s um ${stunde} Uhr`;
+  return tr('{toLowerCase}s um {stunde} Uhr', { toLowerCase: name.toLowerCase(), stunde });
 }

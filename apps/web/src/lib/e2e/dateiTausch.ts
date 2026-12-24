@@ -52,9 +52,10 @@ import {
 import { fuerAblage, schluesselFuer } from './sammlungen.js';
 import { geheimAblegen, geheimLesen } from './schluesselbund.js';
 import { abonnieren, istTresor, tresorInhalt, tresorInhaltMerken } from './tresorSpeicher.js';
+import { tr } from '../sprache.js';
 
 /** Was ein Gerät zeigt, solange ihm der Schlüssel einer Datei fehlt. */
-export const SCHLUESSEL_FEHLT_TEXT = '🔐 Schlüssel wird noch übertragen';
+export const SCHLUESSEL_FEHLT_TEXT = tr('🔐 Schlüssel wird noch übertragen');
 
 export type DateiInhalt = Omit<E2eDatei, 'id'>;
 
@@ -82,7 +83,7 @@ async function direktPaeckchen(
   inhalt: DateiInhalt,
 ): Promise<DirektPaeckchen[]> {
   const konto = await kontoschluessel();
-  if (!konto) throw new Error('Richte zuerst die Verschlüsselung ein');
+  if (!konto) throw new Error(tr('Richte zuerst die Verschlüsselung ein'));
   const roh = enc.encode(JSON.stringify(inhalt));
   const liste: DirektPaeckchen[] = [];
   for (const m of empfaenger) {
@@ -239,13 +240,13 @@ export async function dateiSichern(attachmentId: string): Promise<E2eDatei> {
     return da;
   }
   if (!info.darfVerschluesseln) {
-    throw new Error(info.grund ?? 'Diese Datei kannst du nicht verschlüsseln');
+    throw new Error(info.grund ?? tr('Diese Datei kannst du nicht verschlüsseln'));
   }
   const a = info.anhang;
   // `no-store`: Der Klartext soll nicht im Browser-Cache unter der Adresse
   // liegen bleiben, unter der gleich der Geheimtext steht.
   const antwort = await fetch(a.url, { credentials: 'include', cache: 'no-store' });
-  if (!antwort.ok) throw new Error('Die Datei ließ sich nicht laden');
+  if (!antwort.ok) throw new Error(tr('Die Datei ließ sich nicht laden'));
   const klar = await antwort.blob();
   const neu = await dateischluesselErzeugen();
   const geheim = await dateiVerschluesseln(neu.schluessel, klar);
@@ -311,7 +312,7 @@ export async function inSammlungHochladen(
   if (!bereit) return null;
   const ich = kennung();
   const konto = await kontoschluessel();
-  if (!ich || !konto) throw new Error('Richte zuerst die Verschlüsselung ein');
+  if (!ich || !konto) throw new Error(tr('Richte zuerst die Verschlüsselung ein'));
   const neu = await dateischluesselErzeugen();
   const inhalt: DateiInhalt = {
     k: b64(neu.roh),
@@ -381,7 +382,7 @@ export async function eigenVerschluesseltHochladen(
 ): Promise<AttachmentDto> {
   const ich = kennung();
   const konto = await kontoschluessel();
-  if (!ich || !konto) throw new Error('Richte zuerst die Verschlüsselung ein');
+  if (!ich || !konto) throw new Error(tr('Richte zuerst die Verschlüsselung ein'));
   const neu = await dateischluesselErzeugen();
   const inhalt: DateiInhalt = {
     k: b64(neu.roh),

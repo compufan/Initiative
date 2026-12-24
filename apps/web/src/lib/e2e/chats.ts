@@ -36,6 +36,7 @@ import {
 } from './krypto.js';
 import { kreisPruefen, kreisVergessen } from './kreis.js';
 import { geheimAblegen, geheimLesen } from './schluesselbund.js';
+import { tr } from '../sprache.js';
 
 /** Was in einer verschlüsselten Nachricht steckt. */
 export interface Geheiminhalt {
@@ -249,7 +250,7 @@ async function epocheMerken(conversationId: string, nummer: number, roh: Uint8Ar
 
 export class KeineSchluessel extends Error {
   constructor() {
-    super('Richte zuerst die Verschlüsselung ein (Einstellungen → Verschlüsselung)');
+    super(tr('Richte zuerst die Verschlüsselung ein (Einstellungen → Verschlüsselung)'));
   }
 }
 
@@ -268,7 +269,7 @@ export async function einschalten(conversationId: string): Promise<ChatE2eDto> {
       if (stand.an) return merken(conversationId, stand);
     }
   }
-  throw new Error('Die Mitglieder haben sich gerade geändert – bitte noch einmal');
+  throw new Error(tr('Die Mitglieder haben sich gerade geändert – bitte noch einmal'));
 }
 
 export async function ausschalten(conversationId: string): Promise<ChatE2eDto> {
@@ -304,7 +305,7 @@ export async function fuerSenden(
       if (!stand.an) return null;
     }
   }
-  throw new Error('Der Schlüssel dieses Chats ließ sich nicht erneuern');
+  throw new Error(tr('Der Schlüssel dieses Chats ließ sich nicht erneuern'));
 }
 
 /** Päckchen für Mitglieder nachreichen, denen Epochen fehlen. */

@@ -10,6 +10,7 @@ import { memberName } from './helpers.js';
 import { suchbegriffSetzen } from './suchbegriff.js';
 import { SuchFilter } from './SuchFilter.js';
 import { JEDERZEIT, useNachrichtenSuche, type ZeitraumWahl } from './nachrichtenSuche.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Suche im Chat: Treffer hervorheben (auch Wortteile: „geh“ in „Ausgehen“),
@@ -89,34 +90,38 @@ export function ChatSuche({
   // „Weiter“ in der Liste heisst bei „neueste zuerst“ älter.
   const weiterText =
     sortierung === 'neu'
-      ? 'Älterer Treffer'
+      ? tr('Älterer Treffer')
       : sortierung === 'alt'
-        ? 'Neuerer Treffer'
-        : 'Nächster Treffer';
+        ? tr('Neuerer Treffer')
+        : tr('Nächster Treffer');
   const zurueckText =
     sortierung === 'neu'
-      ? 'Neuerer Treffer'
+      ? tr('Neuerer Treffer')
       : sortierung === 'alt'
-        ? 'Älterer Treffer'
-        : 'Vorheriger Treffer';
+        ? tr('Älterer Treffer')
+        : tr('Vorheriger Treffer');
   const status =
     treffer.length > 0
-      ? `${index + 1} von ${treffer.length}${suche.hatMehr ? '+' : ''}`
+      ? tr('{index} von {anzahl}{wert}', {
+          index: index + 1,
+          anzahl: treffer.length,
+          wert: suche.hatMehr ? '+' : '',
+        })
       : laeuft
-        ? 'Suche …'
+        ? tr('Suche …')
         : begriff.trim().length >= 2 || art || absender || zeitraum.art !== 'immer'
-          ? 'Keine Treffer'
+          ? tr('Keine Treffer')
           : '';
 
   return (
-    <div className="msg-suche" role="search" aria-label="Im Chat suchen">
+    <div className="msg-suche" role="search" aria-label={tr('Im Chat suchen')}>
       <div className="msg-suche-zeile">
         <input
           ref={eingabe}
           type="search"
           className="input"
-          placeholder="Im Chat suchen"
-          aria-label="Suchbegriff"
+          placeholder={tr('Im Chat suchen')}
+          aria-label={tr('Suchbegriff')}
           value={begriff}
           onChange={(event) => setBegriff(event.target.value)}
           onKeyDown={(event) => {
@@ -154,7 +159,7 @@ export function ChatSuche({
         <button
           type="button"
           className="icon-btn"
-          aria-label="Suche schliessen"
+          aria-label={tr('Suche schliessen')}
           onClick={onSchliessen}
         >
           ✕
@@ -169,7 +174,7 @@ export function ChatSuche({
         onZeitraum={setZeitraum}
         absender={conversation?.members.map((member) => ({
           wert: member.userId,
-          label: member.userId === myId ? 'Ich' : memberName(member),
+          label: member.userId === myId ? tr('Ich') : memberName(member),
         }))}
         absenderId={absender}
         onAbsender={setAbsender}

@@ -29,6 +29,7 @@ import { LinkVorschauKarte, ersterLink } from './LinkVorschauKarte.js';
 import { PlanenSheet } from './GeplantSheet.js';
 import { api } from '../../lib/api.js';
 import { useChatE2e } from './VerschluesselungInfo.js';
+import { tr } from '../../lib/sprache.js';
 
 const TYPING_THROTTLE_MS = 2500;
 const TYPING_IDLE_MS = 3000;
@@ -52,11 +53,16 @@ interface ComposerProps {
 }
 
 const FORMATE: { art: Umschliessen; zeichen: string; label: string; titel: string }[] = [
-  { art: 'fett', zeichen: 'B', label: 'Fett', titel: 'Fett (*Text*)' },
-  { art: 'kursiv', zeichen: 'I', label: 'Kursiv', titel: 'Kursiv (_Text_)' },
-  { art: 'durch', zeichen: 'S', label: 'Durchgestrichen', titel: 'Durchgestrichen (~Text~)' },
-  { art: 'mono', zeichen: '</>', label: 'Monospace', titel: 'Monospace (`Text`)' },
-  { art: 'spoiler', zeichen: '▒', label: 'Spoiler', titel: 'Spoiler (||Text||)' },
+  { art: 'fett', zeichen: 'B', label: tr('Fett'), titel: tr('Fett (*Text*)') },
+  { art: 'kursiv', zeichen: 'I', label: tr('Kursiv'), titel: tr('Kursiv (_Text_)') },
+  {
+    art: 'durch',
+    zeichen: 'S',
+    label: tr('Durchgestrichen'),
+    titel: tr('Durchgestrichen (~Text~)'),
+  },
+  { art: 'mono', zeichen: '</>', label: tr('Monospace'), titel: tr('Monospace (`Text`)') },
+  { art: 'spoiler', zeichen: '▒', label: tr('Spoiler'), titel: tr('Spoiler (||Text||)') },
 ];
 
 export function Composer({
@@ -351,7 +357,7 @@ export function Composer({
     try {
       await useChat.getState().editMessage(nachricht, body, mentions);
     } catch {
-      toast('Nachricht konnte nicht bearbeitet werden', 'error');
+      toast(tr('Nachricht konnte nicht bearbeitet werden'), 'error');
     }
   }
 
@@ -385,10 +391,10 @@ export function Composer({
         silent,
         ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
       });
-      if (silent) toast('Ohne Ton gesendet', 'success');
+      if (silent) toast(tr('Ohne Ton gesendet'), 'success');
       onScrollToBottom();
     } catch {
-      toast('Nachricht konnte nicht gesendet werden', 'error');
+      toast(tr('Nachricht konnte nicht gesendet werden'), 'error');
       setText(body);
       window.requestAnimationFrame(resize);
     }
@@ -496,35 +502,35 @@ export function Composer({
       {bearbeiten && (
         <div className="msg-composer-reply msg-composer-bearbeiten" role="status">
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div className="msg-quote-name">✏️ Nachricht bearbeiten</div>
+            <div className="msg-quote-name">{tr('✏️ Nachricht bearbeiten')}</div>
             <div className="msg-quote-text truncate">{messagePreview(bearbeiten)}</div>
           </div>
           <button
             type="button"
             className="icon-btn"
-            aria-label="Bearbeiten abbrechen"
-            data-tipp="Bearbeiten abbrechen"
+            aria-label={tr('Bearbeiten abbrechen')}
+            data-tipp={tr('Bearbeiten abbrechen')}
             onClick={() => bearbeitenBeenden()}
           >
             ✕
           </button>
         </div>
       )}
-
       {nurAdminsGesperrt && (
         <div className="msg-composer-hinweis" role="status">
-          🔒 Nur Admins dürfen in dieser Gruppe schreiben.
+          {tr('🔒 Nur Admins dürfen in dieser Gruppe schreiben.')}
         </div>
       )}
       {!nurAdminsGesperrt && restSekunden > 0 && !bearbeiten && (
         <div className="msg-composer-hinweis" role="status" aria-live="off">
-          🐢 Langsamer Modus: nächste Nachricht in{' '}
           {restSekunden >= 60
-            ? `${Math.floor(restSekunden / 60)}:${String(restSekunden % 60).padStart(2, '0')} min`
-            : `${restSekunden} s`}
+            ? tr('🐢 Langsamer Modus: nächste Nachricht in {restSekunden}:{padStart} min', {
+                restSekunden: Math.floor(restSekunden / 60),
+                padStart: String(restSekunden % 60).padStart(2, '0'),
+              })
+            : tr('🐢 Langsamer Modus: nächste Nachricht in {restSekunden} s', { restSekunden })}
         </div>
       )}
-
       {replyTo && !bearbeiten && (
         <div className="msg-composer-reply">
           <div style={{ minWidth: 0, flex: 1 }}>
@@ -534,22 +540,20 @@ export function Composer({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Antwort verwerfen"
-            data-tipp="Antwort verwerfen"
+            aria-label={tr('Antwort verwerfen')}
+            data-tipp={tr('Antwort verwerfen')}
             onClick={onCancelReply}
           >
             ✕
           </button>
         </div>
       )}
-
       <ErwaehnungsVorschlaege
         id={listeId}
         vorschlaege={anfrage ? vorschlaege : []}
         aktiv={aktivIndex}
         onWaehlen={erwaehnen}
       />
-
       {vorschauAnbieten && (
         <div className="msg-action-hint" data-testid="e2e-vorschau-anbieten">
           <button
@@ -557,12 +561,11 @@ export function Composer({
             className="btn btn-sm btn-ghost"
             onClick={() => setVorschauErlaubt(kandidat)}
           >
-            🔗 Link-Vorschau laden
+            {tr('🔗 Link-Vorschau laden')}
           </button>{' '}
-          Die Adresse geht dafür an den Server – sonst bleibt sie verschlüsselt.
+          {tr('Die Adresse geht dafür an den Server – sonst bleibt sie verschlüsselt.')}
         </div>
       )}
-
       {vorschau && !bearbeiten && (
         <LinkVorschauKarte
           vorschau={vorschau}
@@ -573,9 +576,8 @@ export function Composer({
           }}
         />
       )}
-
       {auswahl && (
-        <div className="msg-formathilfe" role="toolbar" aria-label="Formatierung">
+        <div className="msg-formathilfe" role="toolbar" aria-label={tr('Formatierung')}>
           {FORMATE.map((format) => (
             <button
               key={format.art}
@@ -593,15 +595,14 @@ export function Composer({
           ))}
         </div>
       )}
-
       <div className="msg-composer-row">
         <textarea
           ref={textareaRef}
           className="msg-composer-input"
           rows={1}
-          placeholder={bearbeiten ? 'Nachricht bearbeiten' : 'Nachricht schreiben'}
+          placeholder={bearbeiten ? tr('Nachricht bearbeiten') : tr('Nachricht schreiben')}
           disabled={nurAdminsGesperrt}
-          aria-label={bearbeiten ? 'Nachricht bearbeiten' : 'Nachricht schreiben'}
+          aria-label={bearbeiten ? tr('Nachricht bearbeiten') : tr('Nachricht schreiben')}
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={Boolean(anfrage && vorschlaege.length > 0)}
@@ -621,7 +622,7 @@ export function Composer({
           <button
             type="button"
             className="msg-send"
-            aria-label={bearbeiten ? 'Änderung speichern' : 'Senden'}
+            aria-label={bearbeiten ? tr('Änderung speichern') : tr('Senden')}
             aria-haspopup={bearbeiten ? undefined : 'menu'}
             // Das Menü auch ohne langes Drücken: Kontextmenü-Taste oder Umschalt+F10.
             aria-keyshortcuts={bearbeiten ? undefined : 'Shift+F10'}
@@ -629,8 +630,8 @@ export function Composer({
             // steht die Erklärung oben im Menü selbst.
             data-tipp-zeigen={
               bearbeiten
-                ? 'Änderung speichern'
-                : 'Senden · Lange drücken oder Rechtsklick: ohne Ton oder später senden'
+                ? tr('Änderung speichern')
+                : tr('Senden · Lange drücken oder Rechtsklick: ohne Ton oder später senden')
             }
             disabled={!canSend}
             onPointerDown={druckAnfang}
@@ -656,12 +657,13 @@ export function Composer({
             <div
               className="msg-leise-menue"
               role="menu"
-              aria-label="Senden-Optionen"
+              aria-label={tr('Senden-Optionen')}
               aria-describedby="senden-erklaerung"
             >
               <HalteErklaerung id="senden-erklaerung">
-                Ohne Ton: kommt ohne Benachrichtigungston an. Später senden: du wählst, wann die
-                Nachricht rausgeht.
+                {tr(
+                  'Ohne Ton: kommt ohne Benachrichtigungston an. Später senden: du wählst, wann die Nachricht rausgeht.',
+                )}
               </HalteErklaerung>
               <button
                 type="button"
@@ -677,7 +679,7 @@ export function Composer({
                 }}
               >
                 <span aria-hidden="true">🔕</span>
-                <span>Ohne Ton senden</span>
+                <span>{tr('Ohne Ton senden')}</span>
               </button>
               {!imStrang && (
                 <button
@@ -690,7 +692,7 @@ export function Composer({
                   }}
                 >
                   <span aria-hidden="true">🕒</span>
-                  <span>Später senden …</span>
+                  <span>{tr('Später senden …')}</span>
                 </button>
               )}
               <button
@@ -700,13 +702,12 @@ export function Composer({
                 onClick={() => setLeiseMenue(false)}
               >
                 <span aria-hidden="true">✕</span>
-                <span>Abbrechen</span>
+                <span>{tr('Abbrechen')}</span>
               </button>
             </div>
           )}
         </div>
       </div>
-
       {/* Fußleiste unter dem Textfeld: alles ausser Schreiben und Senden. So
           bleibt dem Textfeld die ganze Breite, auch auf schmalen Handys. */}
       {!bearbeiten && (actions.length > 0 || pinned.length > 0) && (
@@ -717,8 +718,8 @@ export function Composer({
             <button
               type="button"
               className="icon-btn msg-composer-plus"
-              aria-label="Mehr hinzufügen"
-              data-tipp="Foto, Datei, Umfrage, Termin und mehr anhängen"
+              aria-label={tr('Mehr hinzufügen')}
+              data-tipp={tr('Foto, Datei, Umfrage, Termin und mehr anhängen')}
               onClick={() => setActionsOpen(true)}
             >
               ＋
@@ -750,8 +751,7 @@ export function Composer({
             )}
         </div>
       )}
-
-      <Sheet open={actionsOpen} onClose={() => setActionsOpen(false)} title="Hinzufügen">
+      <Sheet open={actionsOpen} onClose={() => setActionsOpen(false)} title={tr('Hinzufügen')}>
         <div className="msg-action-grid">
           {actions.map((action) => (
             <AktionsKachel
@@ -765,7 +765,6 @@ export function Composer({
           ))}
         </div>
       </Sheet>
-
       <PlanenSheet
         conversationId={conversationId}
         entwurf={planen}
@@ -780,7 +779,6 @@ export function Composer({
           window.requestAnimationFrame(resize);
         }}
       />
-
       {ActiveActionView && (
         <ActiveActionView
           key={activeAction?.key}

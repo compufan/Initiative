@@ -16,6 +16,8 @@ import { api } from '../../lib/api.js';
 import { useChat } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * Die drei Sichtbarkeiten in Worten.
@@ -25,9 +27,9 @@ import { toast } from '../../state/ui.js';
  * schriebe, verspräche mehr, als die App halten kann.
  */
 const SICHT_TEXT: Record<ExpenseVisibility, string> = {
-  participants: 'Nur wer mitzahlt',
-  conversation: 'Alle im Chat',
-  listed: 'Ausgewählte Personen zusätzlich',
+  participants: tr('Nur wer mitzahlt'),
+  conversation: tr('Alle im Chat'),
+  listed: tr('Ausgewählte Personen zusätzlich'),
 };
 
 interface ExpenseSheetProps {
@@ -191,20 +193,22 @@ export function ExpenseSheet({
   }, [cents, beteiligte.length]);
 
   const name = (id: string) =>
-    id === myId ? 'Du' : (leute.find((person) => person.id === id)?.displayName ?? 'Unbekannt');
+    id === myId
+      ? tr('Du')
+      : (leute.find((person) => person.id === id)?.displayName ?? tr('Unbekannt'));
 
   async function speichern() {
     const sauber = title.trim();
     if (!sauber) {
-      toast('Die Ausgabe braucht einen Namen.');
+      toast(tr('Die Ausgabe braucht einen Namen.'));
       return;
     }
     if (cents == null || cents <= 0) {
-      toast('Trag einen Betrag ein, zum Beispiel 12,50.');
+      toast(tr('Trag einen Betrag ein, zum Beispiel 12,50.'));
       return;
     }
     if (beteiligte.length === 0) {
-      toast('Wähle mindestens eine Person, die mitzahlt.');
+      toast(tr('Wähle mindestens eine Person, die mitzahlt.'));
       return;
     }
     setBusy(true);
@@ -225,7 +229,7 @@ export function ExpenseSheet({
       onSaved?.(expense);
       onClose();
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Speichern fehlgeschlagen');
+      toast(error instanceof Error ? error.message : tr('Speichern fehlgeschlagen'));
     } finally {
       setBusy(false);
     }
@@ -250,7 +254,7 @@ export function ExpenseSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title="Ausgabe eintragen"
+      title={tr('Ausgabe eintragen')}
       actions={
         <button
           type="button"
@@ -258,25 +262,24 @@ export function ExpenseSheet({
           disabled={busy}
           onClick={() => void speichern()}
         >
-          {busy ? 'Speichert …' : 'Speichern'}
+          {busy ? tr('Speichert …') : tr('Speichern')}
         </button>
       }
     >
       <div className="stack">
         <div className="field">
-          <label htmlFor="exp-title">Wofür?</label>
+          <label htmlFor="exp-title">{tr('Wofür?')}</label>
           <input
             id="exp-title"
             className="input"
             value={title}
             maxLength={160}
-            placeholder="Kohle und Fleisch"
+            placeholder={tr('Kohle und Fleisch')}
             onChange={(event) => setTitle(event.target.value)}
           />
         </div>
-
         <div className="field">
-          <label htmlFor="exp-amount">Betrag</label>
+          <label htmlFor="exp-amount">{tr('Betrag')}</label>
           <input
             id="exp-amount"
             className="input"
@@ -289,14 +292,13 @@ export function ExpenseSheet({
             onChange={(event) => setBetrag(event.target.value)}
           />
           {betrag.trim() !== '' && cents == null && (
-            <span className="exp-warn">Das ist kein Betrag. Zum Beispiel: 12,50</span>
+            <span className="exp-warn">{tr('Das ist kein Betrag. Zum Beispiel: 12,50')}</span>
           )}
         </div>
-
         {/* Ohne Wahl war jede Ausgabe Euro – auch die 60 Dollar im Diner. Die
             Salden rechnen je Währung getrennt; umgerechnet wird nichts. */}
         <div className="field">
-          <label htmlFor="exp-currency">Währung</label>
+          <label htmlFor="exp-currency">{tr('Währung')}</label>
           <select
             id="exp-currency"
             className="select"
@@ -310,17 +312,16 @@ export function ExpenseSheet({
             ))}
           </select>
         </div>
-
         {!conversationId && (
           <div className="field">
-            <label htmlFor="exp-chat">Für welchen Chat?</label>
+            <label htmlFor="exp-chat">{tr('Für welchen Chat?')}</label>
             <select
               id="exp-chat"
               className="select"
               value={chatId}
               onChange={(event) => setChatId(event.target.value)}
             >
-              <option value="">Nur für mich</option>
+              <option value="">{tr('Nur für mich')}</option>
               {conversations.map((eintrag) => (
                 <option key={eintrag.id} value={eintrag.id}>
                   {chatName(eintrag)}
@@ -329,10 +330,9 @@ export function ExpenseSheet({
             </select>
           </div>
         )}
-
         {leute.length > 0 && (
           <div className="field">
-            <label htmlFor="exp-payer">Wer hat ausgelegt?</label>
+            <label htmlFor="exp-payer">{tr('Wer hat ausgelegt?')}</label>
             <select
               id="exp-payer"
               className="select"
@@ -347,14 +347,13 @@ export function ExpenseSheet({
             </select>
           </div>
         )}
-
         <fieldset className="field">
-          <legend>Wer zahlt mit?</legend>
+          <legend>{tr('Wer zahlt mit?')}</legend>
           {leute.length === 0 ? (
-            <p className="exp-hint">Wähle oben einen Chat.</p>
+            <p className="exp-hint">{tr('Wähle oben einen Chat.')}</p>
           ) : (
             <PersonenWahl
-              label="Wer zahlt mit?"
+              label={tr('Wer zahlt mit?')}
               vorschlaege={leute.map((person) => ({
                 id: person.id,
                 displayName: name(person.id),
@@ -376,20 +375,21 @@ export function ExpenseSheet({
             <p className="exp-hint">
               {/* Vorrechnen statt hinterher erklaeren: 10 Euro auf drei sind
                   3,34 + 3,33 + 3,33 – kein Cent geht verloren. */}
-              Aufgeteilt: {vorschau.map((wert) => formatCents(wert, waehrung)).join(' + ')} ={' '}
-              {formatCents(
-                vorschau.reduce((summe, wert) => summe + wert, 0),
-                waehrung,
-              )}
+              {tr('Aufgeteilt: {map} = {formatCents}', {
+                map: vorschau.map((wert) => formatCents(wert, waehrung)).join(' + '),
+                formatCents: formatCents(
+                  vorschau.reduce((summe, wert) => summe + wert, 0),
+                  waehrung,
+                ),
+              })}
             </p>
           )}
         </fieldset>
-
         {/* Bisher entstand jede Ausgabe stillschweigend als 'participants' –
             die Sichtbarkeit war in Schema und Server da, aber ueber die App
             nicht erreichbar. */}
         <fieldset className="field">
-          <legend>Wer darf sie sehen?</legend>
+          <legend>{tr('Wer darf sie sehen?')}</legend>
           {EXPENSE_VISIBILITIES.map((wert) => (
             <label key={wert} className="exp-check">
               <input
@@ -402,17 +402,17 @@ export function ExpenseSheet({
             </label>
           ))}
           <p className="exp-hint">
-            Wer mitzahlt, sieht die Ausgabe immer – das lässt sich hier nicht wegnehmen, sonst
-            stimmte sein Saldo nicht mehr. Die Wahl entscheidet nur, wer sie <em>zusätzlich</em>{' '}
-            sieht.
+            {trx(
+              'Wer mitzahlt, sieht die Ausgabe immer – das lässt sich hier nicht wegnehmen, sonst stimmte sein Saldo nicht mehr. Die Wahl entscheidet nur, wer sie <em>zusätzlich</em> sieht.',
+              { em: (x) => <em>{x}</em> },
+            )}
           </p>
         </fieldset>
-
         {sichtbarkeit === 'listed' && (
           <fieldset className="field">
-            <legend>Diese Personen zusätzlich</legend>
+            <legend>{tr('Diese Personen zusätzlich')}</legend>
             <PersonenWahl
-              label="Wer die Ausgabe zusätzlich sehen darf"
+              label={tr('Wer die Ausgabe zusätzlich sehen darf')}
               vorschlaege={leute.map((person) => ({
                 id: person.id,
                 displayName: name(person.id),
@@ -422,16 +422,16 @@ export function ExpenseSheet({
             />
           </fieldset>
         )}
-
         {verbergbar.length > 0 && (
           <fieldset className="field">
-            <legend>Verbergen vor …</legend>
+            <legend>{tr('Verbergen vor …')}</legend>
             <p className="exp-hint">
-              Für Geschenke: Diese Personen sehen die Ausgabe nicht. Zur Wahl stehen nur Leute, die
-              nicht mitzahlen – sonst würde ihr Saldo nicht mehr stimmen.
+              {tr(
+                'Für Geschenke: Diese Personen sehen die Ausgabe nicht. Zur Wahl stehen nur Leute, die nicht mitzahlen – sonst würde ihr Saldo nicht mehr stimmen.',
+              )}
             </p>
             <PersonenWahl
-              label="Verbergen vor"
+              label={tr('Verbergen vor')}
               vorschlaege={verbergbar.map((person) => ({
                 id: person.id,
                 displayName: name(person.id),
@@ -445,9 +445,8 @@ export function ExpenseSheet({
             />
           </fieldset>
         )}
-
         <div className="field">
-          <label htmlFor="exp-note">Notiz (freiwillig)</label>
+          <label htmlFor="exp-note">{tr('Notiz (freiwillig)')}</label>
           <textarea
             id="exp-note"
             className="textarea"
@@ -463,5 +462,5 @@ export function ExpenseSheet({
 }
 
 function chatName(chat: ConversationDto): string {
-  return chat.title ?? (chat.type === 'group' ? 'Gruppe' : 'Chat');
+  return chat.title ?? (chat.type === 'group' ? tr('Gruppe') : tr('Chat'));
 }

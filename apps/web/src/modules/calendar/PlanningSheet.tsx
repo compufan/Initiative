@@ -8,6 +8,7 @@ import { useMyId } from '../../state/session.js';
 import { useChat } from '../../state/chat.js';
 import { toast } from '../../state/ui.js';
 import { conversationLabel, toLocalInput } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface PlanningSheetProps {
   open: boolean;
@@ -99,16 +100,16 @@ export function PlanningSheet({ open, onClose, initialDate, onSaved }: PlanningS
   async function speichern() {
     const sauber = title.trim();
     if (!sauber) {
-      toast('Der Termin braucht einen Namen.');
+      toast(tr('Der Termin braucht einen Namen.'));
       return;
     }
     if (!conversationId) {
-      toast('Wähle den Chat, in dem abgestimmt wird.');
+      toast(tr('Wähle den Chat, in dem abgestimmt wird.'));
       return;
     }
     const gefuellt = slots.filter((slot) => slot.startsAt);
     if (gefuellt.length < 2) {
-      toast('Es braucht mindestens zwei Vorschläge – sonst gibt es nichts zu entscheiden.');
+      toast(tr('Es braucht mindestens zwei Vorschläge – sonst gibt es nichts zu entscheiden.'));
       return;
     }
 
@@ -132,7 +133,7 @@ export function PlanningSheet({ open, onClose, initialDate, onSaved }: PlanningS
       onClose();
       navigate(`/kalender/termin/${event.id}`);
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Anlegen fehlgeschlagen');
+      toast(error instanceof Error ? error.message : tr('Anlegen fehlgeschlagen'));
     } finally {
       setBusy(false);
     }
@@ -142,7 +143,7 @@ export function PlanningSheet({ open, onClose, initialDate, onSaved }: PlanningS
     <Sheet
       open={open}
       onClose={onClose}
-      title="Termin abstimmen"
+      title={tr('Termin abstimmen')}
       actions={
         <button
           type="button"
@@ -150,37 +151,36 @@ export function PlanningSheet({ open, onClose, initialDate, onSaved }: PlanningS
           disabled={busy}
           onClick={() => void speichern()}
         >
-          {busy ? 'Legt an …' : 'Abstimmen lassen'}
+          {busy ? tr('Legt an …') : tr('Abstimmen lassen')}
         </button>
       }
     >
       <div className="stack">
         <p className="cal-hint">
-          Der Termin steht schon im Kalender – mit dem frühesten Vorschlag und dem Vermerk „in
-          Abstimmung“. Sobald entschieden ist, rückt er an seinen Platz.
+          {tr(
+            'Der Termin steht schon im Kalender – mit dem frühesten Vorschlag und dem Vermerk „in Abstimmung“. Sobald entschieden ist, rückt er an seinen Platz.',
+          )}
         </p>
-
         <div className="field">
-          <label htmlFor="plan-title">Worum geht es?</label>
+          <label htmlFor="plan-title">{tr('Worum geht es?')}</label>
           <input
             id="plan-title"
             className="input"
             value={title}
             maxLength={LIMITS.eventTitleMax}
-            placeholder="Grillabend"
+            placeholder={tr('Grillabend')}
             onChange={(event) => setTitle(event.target.value)}
           />
         </div>
-
         <div className="field">
-          <label htmlFor="plan-chat">Abstimmen im Chat</label>
+          <label htmlFor="plan-chat">{tr('Abstimmen im Chat')}</label>
           <select
             id="plan-chat"
             className="select"
             value={conversationId}
             onChange={(event) => setConversationId(event.target.value)}
           >
-            <option value="">Bitte wählen</option>
+            <option value="">{tr('Bitte wählen')}</option>
             {conversations.map((chat) => (
               <option key={chat.id} value={chat.id}>
                 {chatName(chat, myId)}
@@ -188,23 +188,22 @@ export function PlanningSheet({ open, onClose, initialDate, onSaved }: PlanningS
             ))}
           </select>
         </div>
-
         <fieldset className="field">
-          <legend>Vorschläge</legend>
+          <legend>{tr('Vorschläge')}</legend>
           {slots.map((slot, index) => (
             <div key={slot.key} className="cal-slot">
               <span className="cal-slot-nr">{index + 1}.</span>
               <input
                 type="datetime-local"
                 className="input"
-                aria-label={`Vorschlag ${index + 1}, Beginn`}
+                aria-label={tr('Vorschlag {index}, Beginn', { index: index + 1 })}
                 value={slot.startsAt}
                 onChange={(event) => setSlot(slot.key, 'startsAt', event.target.value)}
               />
               <input
                 type="datetime-local"
                 className="input"
-                aria-label={`Vorschlag ${index + 1}, Ende`}
+                aria-label={tr('Vorschlag {index}, Ende', { index: index + 1 })}
                 value={slot.endsAt}
                 onChange={(event) => setSlot(slot.key, 'endsAt', event.target.value)}
               />
@@ -212,8 +211,8 @@ export function PlanningSheet({ open, onClose, initialDate, onSaved }: PlanningS
                 <button
                   type="button"
                   className="icon-btn"
-                  aria-label={`Vorschlag ${index + 1} entfernen`}
-                  data-tipp={`Vorschlag ${index + 1} entfernen`}
+                  aria-label={tr('Vorschlag {index} entfernen', { index: index + 1 })}
+                  data-tipp={tr('Vorschlag {index} entfernen', { index: index + 1 })}
                   onClick={() => setSlots((liste) => liste.filter((s) => s.key !== slot.key))}
                 >
                   ✕
@@ -232,16 +231,16 @@ export function PlanningSheet({ open, onClose, initialDate, onSaved }: PlanningS
               setSlots((liste) => [...liste, neuerSlot(basis)]);
             }}
           >
-            Vorschlag hinzufügen
+            {tr('Vorschlag hinzufügen')}
           </button>
         </fieldset>
-
         {gruppen.length > 0 && (
           <fieldset className="field">
-            <legend>Auch in diesen Chats fragen</legend>
+            <legend>{tr('Auch in diesen Chats fragen')}</legend>
             <p className="cal-hint">
-              Dieselbe Abstimmung, ein Ergebnis. Wer dort antwortet, hat damit auch hier geantwortet
-              – niemand muss zweimal abstimmen.
+              {tr(
+                'Dieselbe Abstimmung, ein Ergebnis. Wer dort antwortet, hat damit auch hier geantwortet – niemand muss zweimal abstimmen.',
+              )}
             </p>
             {gruppen.map((chat) => (
               <label key={chat.id} className="cal-check">
@@ -261,9 +260,8 @@ export function PlanningSheet({ open, onClose, initialDate, onSaved }: PlanningS
             ))}
           </fieldset>
         )}
-
         <div className="field">
-          <label htmlFor="plan-location">Ort (freiwillig)</label>
+          <label htmlFor="plan-location">{tr('Ort (freiwillig)')}</label>
           <OrtFeld
             id="plan-location"
             wert={location}
@@ -272,9 +270,8 @@ export function PlanningSheet({ open, onClose, initialDate, onSaved }: PlanningS
             maxLaenge={200}
           />
         </div>
-
         <div className="field">
-          <label htmlFor="plan-desc">Beschreibung (freiwillig)</label>
+          <label htmlFor="plan-desc">{tr('Beschreibung (freiwillig)')}</label>
           <textarea
             id="plan-desc"
             className="textarea"
@@ -300,5 +297,5 @@ export function PlanningSheet({ open, onClose, initialDate, onSaved }: PlanningS
  * Der richtige Helfer lag daneben und wurde nur nicht benutzt.
  */
 function chatName(chat: ConversationDto, myId: string): string {
-  return conversationLabel(chat, myId) ?? 'Chat';
+  return conversationLabel(chat, myId) ?? tr('Chat');
 }

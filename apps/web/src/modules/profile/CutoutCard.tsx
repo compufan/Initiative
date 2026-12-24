@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { readEngineSettings, writeEngineSetting } from '../stickers/engines/settings.js';
 import { ENGINE_INFO, downloadHint, type EngineKey } from '../stickers/engines/types.js';
 import { Toggle } from './Toggle.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Welche Freistell-Verfahren dieses Gerät benutzen darf.
@@ -20,13 +21,13 @@ export function CutoutCard() {
   return (
     <section className="card stack" aria-labelledby="prf-cutout-title">
       <h2 className="prf-block-title" id="prf-cutout-title">
-        Freistellen für Sticker
+        {tr('Freistellen für Sticker')}
       </h2>
       <p className="prf-hint">
-        Gilt nur für dieses Gerät. Die Erkennung läuft im Gerät selbst – es werden keine Bilder
-        irgendwohin geschickt, und es entstehen keine laufenden Kosten.
+        {tr(
+          'Gilt nur für dieses Gerät. Die Erkennung läuft im Gerät selbst – es werden keine Bilder irgendwohin geschickt, und es entstehen keine laufenden Kosten.',
+        )}
       </p>
-
       {ENGINE_INFO.filter(
         (engine) => engine.key !== 'tap' && (engine.zweck ?? 'freistellen') === 'freistellen',
       ).map((engine) => (
@@ -38,10 +39,10 @@ export function CutoutCard() {
           onChange={(next) => toggle(engine.key, next)}
         />
       ))}
-
       <p className="prf-hint">
-        „Antippen“ ist immer verfügbar und braucht keinen Download – es bleibt der Rückfall, wenn
-        ein Modell abgeschaltet ist oder mit einem Motiv nicht zurechtkommt.
+        {tr(
+          '„Antippen“ ist immer verfügbar und braucht keinen Download – es bleibt der Rückfall, wenn ein Modell abgeschaltet ist oder mit einem Motiv nicht zurechtkommt.',
+        )}
       </p>
     </section>
   );

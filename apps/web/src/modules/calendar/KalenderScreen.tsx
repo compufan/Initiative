@@ -31,20 +31,21 @@ import {
   startOfMonth,
   type Occurrence,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 type View = 'month' | 'agenda';
 
 const STATUS_TEXT: Record<EventStatus, string> = {
-  planning: 'In Abstimmung',
-  confirmed: 'Steht fest',
-  cancelled: 'Abgesagt',
+  planning: tr('In Abstimmung'),
+  confirmed: tr('Steht fest'),
+  cancelled: tr('Abgesagt'),
 };
 
 const RSVP_TEXT: Record<RsvpStatus, string> = {
-  yes: 'Zugesagt',
-  no: 'Abgesagt',
-  maybe: 'Vielleicht',
-  pending: 'Noch offen',
+  yes: tr('Zugesagt'),
+  no: tr('Abgesagt'),
+  maybe: tr('Vielleicht'),
+  pending: tr('Noch offen'),
 };
 
 /** Calendar home: month grid, agenda, subscription card and the new-event FAB. */
@@ -89,16 +90,16 @@ export function KalenderScreen() {
     // bevorzugt den Spitznamen. Eine eigene Fassung nannte den Anzeigenamen –
     // und dann widersprach der Filterknopf dem, was in der Liste stand.
     const namen = new Map(
-      conversations.map((chat) => [chat.id, conversationLabel(chat, myId) ?? 'Chat']),
+      conversations.map((chat) => [chat.id, conversationLabel(chat, myId) ?? tr('Chat')]),
     );
-    return (id: string) => namen.get(id) ?? 'Chat';
+    return (id: string) => namen.get(id) ?? tr('Chat');
   }, [conversations, myId]);
 
   const facetten: Facette<Occurrence>[] = useMemo(
     () => [
       {
         key: 'status',
-        label: 'Zustand',
+        label: tr('Zustand'),
         reihenfolge: [...EVENT_STATUSES],
         werte: (vorkommen) => [
           { id: vorkommen.event.status, label: STATUS_TEXT[vorkommen.event.status] },
@@ -106,27 +107,27 @@ export function KalenderScreen() {
       },
       {
         key: 'chat',
-        label: 'Chat',
+        label: tr('Chat'),
         werte: (vorkommen) => {
           const { conversationId, attendees } = vorkommen.event;
           if (conversationId) return [{ id: conversationId, label: chatNamen(conversationId) }];
           // Ohne Gruppenkarte hat ein Termin keinen Chat – auch nicht, wenn er
           // viele Eingeladene und Einzelkarten hat.
           return attendees.length > 1
-            ? [{ id: 'ohne-gruppe', label: 'Ohne Gruppenchat' }]
-            : [{ id: 'ohne', label: 'Nur für mich' }];
+            ? [{ id: 'ohne-gruppe', label: tr('Ohne Gruppenchat') }]
+            : [{ id: 'ohne', label: tr('Nur für mich') }];
         },
       },
       {
         key: 'antwort',
-        label: 'Meine Antwort',
+        label: tr('Meine Antwort'),
         reihenfolge: [...RSVP_STATUSES, 'keine'],
         werte: (vorkommen) => {
           const eigene = vorkommen.event.attendees.find((gast) => gast.userId === myId);
           return [
             eigene
               ? { id: eigene.status, label: RSVP_TEXT[eigene.status] }
-              : { id: 'keine', label: 'Nicht eingeladen' },
+              : { id: 'keine', label: tr('Nicht eingeladen') },
           ];
         },
       },
@@ -135,7 +136,7 @@ export function KalenderScreen() {
   );
 
   const filter = useListenfilter(occurrences, {
-    suchePlatzhalter: 'Termin suchen …',
+    suchePlatzhalter: tr('Termin suchen …'),
     suchtext: (vorkommen) =>
       `${vorkommen.event.title} ${vorkommen.event.location ?? ''} ${vorkommen.event.description ?? ''}`,
     facetten,
@@ -162,22 +163,22 @@ export function KalenderScreen() {
 
   return (
     <Screen
-      title="Kalender"
+      title={tr('Kalender')}
       actions={
         <>
           <Link to="/aufgaben" className="btn btn-sm">
-            ☑️ Meine Aufgaben
+            {tr('☑️ Meine Aufgaben')}
           </Link>
           <Link to="/dienste" className="btn btn-sm">
-            🔁 Meine Dienste
+            {tr('🔁 Meine Dienste')}
           </Link>
           <button type="button" className="btn btn-sm" onClick={goToday}>
-            Heute
+            {tr('Heute')}
           </button>
         </>
       }
     >
-      <div className="cal-segment cal-segment-view" role="tablist" aria-label="Ansicht">
+      <div className="cal-segment cal-segment-view" role="tablist" aria-label={tr('Ansicht')}>
         <button
           type="button"
           role="tab"
@@ -185,7 +186,7 @@ export function KalenderScreen() {
           className={view === 'month' ? 'is-active' : undefined}
           onClick={() => setView('month')}
         >
-          Monat
+          {tr('Monat')}
         </button>
         <button
           type="button"
@@ -194,30 +195,27 @@ export function KalenderScreen() {
           className={view === 'agenda' ? 'is-active' : undefined}
           onClick={() => setView('agenda')}
         >
-          Agenda
+          {tr('Agenda')}
         </button>
       </div>
-
       {/* Die Leiste gilt fuer beide Ansichten. Sonst zeigte das Monatsraster
           nach dem Umschalten wieder alles, obwohl ein Filter gesetzt ist. */}
       {events.length > 0 && filter.steuerung}
       <AboEbenen ebenen={ebenen} />
-
       {failed && (
         <div className="card cal-notice">
           <p>
             {offline
-              ? 'Keine Verbindung – die Termine sind gerade nicht abrufbar.'
-              : 'Die Termine konnten nicht geladen werden.'}
+              ? tr('Keine Verbindung – die Termine sind gerade nicht abrufbar.')
+              : tr('Die Termine konnten nicht geladen werden.')}
           </p>
           <button type="button" className="btn btn-sm" onClick={() => void reload()}>
-            Erneut versuchen
+            {tr('Erneut versuchen')}
           </button>
         </div>
       )}
-
       {loading && events.length === 0 ? (
-        <Spinner label="Termine werden geladen" />
+        <Spinner label={tr('Termine werden geladen')} />
       ) : view === 'month' ? (
         <MonthView
           month={month}
@@ -237,32 +235,27 @@ export function KalenderScreen() {
           onPlan={() => setPlanOpen(true)}
         />
       )}
-
       <SubscribeCard />
-
       <div className="cal-fab-spacer" aria-hidden="true" />
-
       {/* Zwei Wege zu einem Termin: Zeitpunkt steht fest, oder er wird
           abgestimmt. Beides gehoert hierher - der abgestimmte Termin steht
           von Anfang an im Kalender, nur eben als "in Abstimmung". */}
       <div className="cal-fab-group">
         <button type="button" className="cal-fab cal-fab-plan" onClick={() => setPlanOpen(true)}>
           <span aria-hidden="true">🗳️</span>
-          <span>Abstimmen</span>
+          <span>{tr('Abstimmen')}</span>
         </button>
         <button type="button" className="cal-fab" onClick={() => setEditorOpen(true)}>
           <span aria-hidden="true">＋</span>
-          <span>Neuer Termin</span>
+          <span>{tr('Neuer Termin')}</span>
         </button>
       </div>
-
       <EventEditor
         open={editorOpen}
         onClose={() => setEditorOpen(false)}
         initialDate={selectedDay}
         onSaved={apply}
       />
-
       <PlanningSheet
         open={planOpen}
         onClose={() => setPlanOpen(false)}

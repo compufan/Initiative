@@ -7,6 +7,7 @@ import {
 import type { GameBoardProps, GameMiniBoardProps } from './registry.js';
 import { BoardStatus } from './BoardStatus.js';
 import { seatClass } from '../helpers.js';
+import { tr } from '../../../lib/sprache.js';
 
 const DIRECTIONS: [number, number][] = [
   [1, 0],
@@ -71,9 +72,13 @@ function winningCells(state: ConnectFourState): Set<string> {
 }
 
 function columnLabel(column: number[], index: number): string {
-  if (column.length === 0) return `Spalte ${index + 1}, leer`;
-  if (column.length >= ROWS) return `Spalte ${index + 1}, voll`;
-  return `Spalte ${index + 1}, ${column.length} von ${ROWS} Feldern belegt`;
+  if (column.length === 0) return tr('Spalte {index}, leer', { index: index + 1 });
+  if (column.length >= ROWS) return tr('Spalte {index}, voll', { index: index + 1 });
+  return tr('Spalte {index}, {anzahl} von {ROWS} Feldern belegt', {
+    index: index + 1,
+    anzahl: column.length,
+    ROWS,
+  });
 }
 
 /** 7x6 board: tapping a column drops the stone, full columns are disabled. */
@@ -84,7 +89,7 @@ export function ConnectFourBoard({ session, mySeat, onMove, busy }: GameBoardPro
 
   return (
     <div className="game-board-wrap">
-      <div className="c4-board" role="grid" aria-label="Vier gewinnt Spielbrett">
+      <div className="c4-board" role="grid" aria-label={tr('Vier gewinnt Spielbrett')}>
         <div className="c4-cols" role="row">
           {state.columns.map((column, col) => {
             const full = column.length >= ROWS;
@@ -121,7 +126,6 @@ export function ConnectFourBoard({ session, mySeat, onMove, busy }: GameBoardPro
           })}
         </div>
       </div>
-
       {mySeat != null && state.winner == null && !state.draw && (
         /*
          * Der Stein trägt die ganze Aussage – und war für eine Vorlesehilfe
@@ -133,17 +137,18 @@ export function ConnectFourBoard({ session, mySeat, onMove, busy }: GameBoardPro
          */
         <p
           className="game-hint"
-          data-tipp="Diese Steine gehören dir – tippe auf eine Spalte, um einen davon einzuwerfen"
+          data-tipp={tr(
+            'Diese Steine gehören dir – tippe auf eine Spalte, um einen davon einzuwerfen',
+          )}
         >
-          Du spielst{' '}
+          {tr('Du spielst')}{' '}
           <span className={`c4-disc c4-disc-inline ${seatClass(mySeat)}`} aria-hidden="true" />
           <span className="visually-hidden">
-            {mySeat === 0 ? 'die erste Farbe' : 'die zweite Farbe'}
+            {mySeat === 0 ? tr('die erste Farbe') : tr('die zweite Farbe')}
           </span>{' '}
-          – tippe auf eine Spalte, um einen Stein einzuwerfen.
+          {tr('– tippe auf eine Spalte, um einen Stein einzuwerfen.')}
         </p>
       )}
-
       <BoardStatus session={session} />
     </div>
   );

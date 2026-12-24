@@ -1,4 +1,5 @@
 import { Bytepuffer } from '../../lib/bytes.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Ein WebM-Behälter von Hand – damit aus bearbeiteten Bildern wieder ein
@@ -208,8 +209,8 @@ export function webmSchreiben(bilder: readonly WebmBild[], auftrag: WebmAuftrag)
 
   const info = [
     ...zahlKnoten(TIMECODE_SCALE, ZEITEINHEIT_NS),
-    ...textKnoten(MUXING_APP, 'Initiative'),
-    ...textKnoten(WRITING_APP, 'Initiative'),
+    ...textKnoten(MUXING_APP, tr('Initiative')),
+    ...textKnoten(WRITING_APP, tr('Initiative')),
     ...kommaKnoten(DURATION, Math.max(1, auftrag.dauerMs)),
   ];
 

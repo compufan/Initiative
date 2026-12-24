@@ -10,6 +10,7 @@ import { AufgabeSheet } from './AufgabeSheet.js';
 import { aufgabenApi } from './aufgabenApi.js';
 import { fristText, istUeberfaellig, prioritaetLabel, rechte } from './helpers.js';
 import { useIchAdmin } from './useAufgaben.js';
+import { tr } from '../../lib/sprache.js';
 
 interface Props {
   aufgabe: AufgabeDto;
@@ -38,7 +39,7 @@ function haken(aufgabe: AufgabeDto, erledigt: boolean, myId: string): Promise<Au
       methode: 'POST',
       pfad: `/aufgaben/${aufgabe.id}/${erledigt ? 'erledigt' : 'oeffnen'}`,
       kopfzeilen: { 'x-initiative-stand': aufgabe.updatedAt },
-      bezeichnung: `„${aufgabe.titel}“ ${erledigt ? 'abhaken' : 'wieder öffnen'}`,
+      bezeichnung: `„${aufgabe.titel}“ ${erledigt ? 'abhaken' : tr('wieder öffnen')}`,
     },
     {
       ...aufgabe,
@@ -75,12 +76,12 @@ export function AufgabeKarte({ aufgabe, onAenderung, onGeloescht, kompakt, chatN
   const wer =
     aufgabe.zustaendig.length > 0
       ? aufgabe.zustaendig.map((id) => memberName(members, id, myId)).join(', ')
-      : 'Wer will?';
+      : tr('Wer will?');
 
   return (
     <article
       className={`aufgabe-karte${erledigt ? ' is-erledigt' : ''}${ueberfaellig ? ' is-ueberfaellig' : ''}`}
-      aria-label={`Aufgabe: ${aufgabe.titel}`}
+      aria-label={tr('Aufgabe: {titel}', { titel: aufgabe.titel })}
     >
       <div className="aufgabe-kopf">
         <button
@@ -88,10 +89,10 @@ export function AufgabeKarte({ aufgabe, onAenderung, onGeloescht, kompakt, chatN
           className="aufgabe-haken"
           role="checkbox"
           aria-checked={erledigt}
-          aria-label={erledigt ? 'Wieder öffnen' : 'Abhaken'}
+          aria-label={erledigt ? tr('Wieder öffnen') : tr('Abhaken')}
           disabled={!r.abhaken || busy}
           onClick={() =>
-            void ausfuehren(() => haken(aufgabe, !erledigt, myId), 'Nicht gespeichert')
+            void ausfuehren(() => haken(aufgabe, !erledigt, myId), tr('Nicht gespeichert'))
           }
         >
           {erledigt ? '✓' : ''}
@@ -102,8 +103,9 @@ export function AufgabeKarte({ aufgabe, onAenderung, onGeloescht, kompakt, chatN
             <span>👤 {wer}</span>
             {aufgabe.frist && (
               <span className={ueberfaellig ? 'aufgabe-ueberfaellig' : undefined}>
-                {ueberfaellig ? '⚠️ überfällig seit ' : '⏰ bis '}
-                {fristText(aufgabe.frist)}
+                {ueberfaellig
+                  ? tr('⚠️ überfällig seit {fristText}', { fristText: fristText(aufgabe.frist) })
+                  : tr('⏰ bis {fristText}', { fristText: fristText(aufgabe.frist) })}
               </span>
             )}
             {prio && aufgabe.prioritaet === 3 && <span className="badge aufgabe-prio">{prio}</span>}
@@ -124,9 +126,12 @@ export function AufgabeKarte({ aufgabe, onAenderung, onGeloescht, kompakt, chatN
           )}
           {erledigt && aufgabe.erledigtAt && (
             <p className="aufgabe-meta">
-              Erledigt von{' '}
-              {aufgabe.erledigtVon ? memberName(members, aufgabe.erledigtVon, myId) : 'jemandem'} ·{' '}
-              {fristText(aufgabe.erledigtAt)}
+              {tr('Erledigt von {wert} · {fristText}', {
+                wert: aufgabe.erledigtVon
+                  ? memberName(members, aufgabe.erledigtVon, myId)
+                  : tr('jemandem'),
+                fristText: fristText(aufgabe.erledigtAt),
+              })}
             </p>
           )}
         </div>
@@ -139,15 +144,15 @@ export function AufgabeKarte({ aufgabe, onAenderung, onGeloescht, kompakt, chatN
               className="btn btn-sm btn-primary"
               disabled={busy}
               onClick={() =>
-                void ausfuehren(() => aufgabenApi.uebernehmen(aufgabe.id), 'Nicht übernommen')
+                void ausfuehren(() => aufgabenApi.uebernehmen(aufgabe.id), tr('Nicht übernommen'))
               }
             >
-              Übernehmen
+              {tr('Übernehmen')}
             </button>
           )}
           {r.bearbeiten && (
             <button type="button" className="btn btn-sm" onClick={() => setBearbeiten(true)}>
-              Bearbeiten
+              {tr('Bearbeiten')}
             </button>
           )}
           {r.loeschen && (
@@ -156,14 +161,15 @@ export function AufgabeKarte({ aufgabe, onAenderung, onGeloescht, kompakt, chatN
               className="btn btn-sm btn-ghost"
               disabled={busy}
               onClick={() => {
-                if (!window.confirm(`Aufgabe „${aufgabe.titel}“ löschen?`)) return;
+                if (!window.confirm(tr('Aufgabe „{titel}“ löschen?', { titel: aufgabe.titel })))
+                  return;
                 void ausfuehren(async () => {
                   await aufgabenApi.loeschen(aufgabe.id);
                   onGeloescht?.();
-                }, 'Nicht gelöscht');
+                }, tr('Nicht gelöscht'));
               }}
             >
-              Löschen
+              {tr('Löschen')}
             </button>
           )}
         </div>

@@ -8,6 +8,7 @@ import { DIAGNOSE_TEXT, diagnoseSammeln, wertText, type Diagnose } from './diagn
 import { fehlerApi, type FehlermeldungDto } from './fehlerApi.js';
 import { hilfeOeffnen } from './hilfeStore.js';
 import './hilfe.css';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 const BESCHREIBUNG_MAX = 4000;
 
@@ -79,11 +80,11 @@ export function FehlerMeldenSheet({ open, onClose }: { open: boolean; onClose: (
         bildschirmfotoId = anhang.id;
       }
       await fehlerApi.melden({ beschreibung: beschreibung.trim(), diagnose, bildschirmfotoId });
-      toast('Danke! Deine Meldung ist bei den Admins.', 'success');
+      toast(tr('Danke! Deine Meldung ist bei den Admins.'), 'success');
       zuruecksetzen();
       onClose();
     } catch (error) {
-      toast(errorMessage(error, 'Die Meldung konnte nicht gesendet werden'), 'error');
+      toast(errorMessage(error, tr('Die Meldung konnte nicht gesendet werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -92,14 +93,15 @@ export function FehlerMeldenSheet({ open, onClose }: { open: boolean; onClose: (
   const fehlerAnzahl = diagnose?.fehler.length ?? 0;
 
   return (
-    <Sheet open={open} onClose={onClose} title="Fehler melden">
+    <Sheet open={open} onClose={onClose} title={tr('Fehler melden')}>
       <form className="stack" onSubmit={senden} aria-describedby={hinweisId}>
         <p className="prf-hint" id={hinweisId}>
-          Was hat nicht geklappt? Je genauer, desto schneller finden wir es: Was wolltest du tun,
-          was ist stattdessen passiert?
+          {tr(
+            'Was hat nicht geklappt? Je genauer, desto schneller finden wir es: Was wolltest du tun, was ist stattdessen passiert?',
+          )}
         </p>
         <div className="field">
-          <label htmlFor={textId}>Beschreibung</label>
+          <label htmlFor={textId}>{tr('Beschreibung')}</label>
           <textarea
             id={textId}
             className="input"
@@ -109,15 +111,16 @@ export function FehlerMeldenSheet({ open, onClose }: { open: boolean; onClose: (
             maxLength={BESCHREIBUNG_MAX}
             value={beschreibung}
             onChange={(event) => setBeschreibung(event.target.value)}
-            placeholder="Zum Beispiel: Ich tippe auf „Senden“, aber die Nachricht bleibt grau."
+            placeholder={tr(
+              'Zum Beispiel: Ich tippe auf „Senden“, aber die Nachricht bleibt grau.',
+            )}
           />
         </div>
-
         <div className="stack" style={{ gap: 6 }}>
-          <span className="prf-field-label">Bildschirmfoto (freiwillig)</span>
+          <span className="prf-field-label">{tr('Bildschirmfoto (freiwillig)')}</span>
           {fotoUrl ? (
             <div className="hlf-foto">
-              <img src={fotoUrl} alt="Ausgewähltes Bildschirmfoto" />
+              <img src={fotoUrl} alt={tr('Ausgewähltes Bildschirmfoto')} />
               <button
                 type="button"
                 className="btn btn-sm"
@@ -126,12 +129,12 @@ export function FehlerMeldenSheet({ open, onClose }: { open: boolean; onClose: (
                   if (dateiRef.current) dateiRef.current.value = '';
                 }}
               >
-                Entfernen
+                {tr('Entfernen')}
               </button>
             </div>
           ) : (
             <label className="btn btn-block hlf-datei">
-              🖼️ Bildschirmfoto aus der Galerie wählen
+              {tr('🖼️ Bildschirmfoto aus der Galerie wählen')}
               <input
                 ref={dateiRef}
                 type="file"
@@ -143,17 +146,18 @@ export function FehlerMeldenSheet({ open, onClose }: { open: boolean; onClose: (
             </label>
           )}
           <p className="prf-hint">
-            Mach vorher mit den Tasten deines Geräts ein Bildschirmfoto. Prüfe, ob darauf etwas
-            Privates zu sehen ist – es sehen nur die Admins.
+            {tr(
+              'Mach vorher mit den Tasten deines Geräts ein Bildschirmfoto. Prüfe, ob darauf etwas Privates zu sehen ist – es sehen nur die Admins.',
+            )}
           </p>
         </div>
-
         <details className="hlf-details" data-testid="fehler-diagnose">
           <summary>
-            Das wird mitgesendet{' '}
+            {tr('Das wird mitgesendet')}{' '}
             <span className="prf-hint">
-              (Gerätedaten
-              {fehlerAnzahl > 0 ? `, ${fehlerAnzahl} Browserfehler` : ''})
+              {fehlerAnzahl > 0
+                ? tr('(Gerätedaten, {fehlerAnzahl} Browserfehler)', { fehlerAnzahl })
+                : tr('(Gerätedaten)')}
             </span>
           </summary>
           {diagnose ? (
@@ -167,43 +171,46 @@ export function FehlerMeldenSheet({ open, onClose }: { open: boolean; onClose: (
                 ))}
               </dl>
               <span className="prf-field-label">
-                Letzte Browserfehler ({fehlerAnzahl === 0 ? 'keine' : fehlerAnzahl})
+                {tr('Letzte Browserfehler ({wert})', {
+                  wert: fehlerAnzahl === 0 ? tr('keine') : fehlerAnzahl,
+                })}
               </span>
               {fehlerAnzahl > 0 && (
                 <ol className="hlf-fehler">
                   {diagnose.fehler.map((eintrag, index) => (
                     <li key={`${eintrag.zeit}-${index}`}>
                       <code>
-                        {eintrag.zeit.slice(11, 19)} {eintrag.name}: {eintrag.text}
-                        {eintrag.ort ? ` (${eintrag.ort})` : ''} · {eintrag.route}
+                        {eintrag.zeit.slice(11, 19)}
+                        {eintrag.name}: {eintrag.text}
+                        {eintrag.ort ? ` (${eintrag.ort})` : ''}· {eintrag.route}
                       </code>
                     </li>
                   ))}
                 </ol>
               )}
               <p className="prf-hint">
-                Keine Nachrichten, keine Passwörter, keine Anmeldedaten. Adressen und lange
-                Kennungen werden vorher gekürzt.
+                {tr(
+                  'Keine Nachrichten, keine Passwörter, keine Anmeldedaten. Adressen und lange Kennungen werden vorher gekürzt.',
+                )}
               </p>
             </div>
           ) : (
-            <Spinner label="Gerätedaten werden gesammelt …" />
+            <Spinner label={tr('Gerätedaten werden gesammelt …')} />
           )}
         </details>
-
         <button
           type="submit"
           className="btn btn-primary btn-block"
           disabled={busy || !diagnose || beschreibung.trim().length < 3}
         >
-          {busy ? 'Wird gesendet …' : 'Meldung senden'}
+          {busy ? tr('Wird gesendet …') : tr('Meldung senden')}
         </button>
         <button
           type="button"
           className="btn btn-ghost btn-block"
           onClick={() => hilfeOeffnen('meineFehler')}
         >
-          Meine bisherigen Meldungen
+          {tr('Meine bisherigen Meldungen')}
         </button>
       </form>
     </Sheet>
@@ -211,12 +218,12 @@ export function FehlerMeldenSheet({ open, onClose }: { open: boolean; onClose: (
 }
 
 const STATUS_TEXT: Record<FehlermeldungDto['status'], string> = {
-  offen: 'Offen',
-  erledigt: 'Erledigt',
+  offen: tr('Offen'),
+  erledigt: tr('Erledigt'),
 };
 
 export function datumZeit(iso: string): string {
-  return new Date(iso).toLocaleString('de-DE', {
+  return new Date(iso).toLocaleString(gebiet(), {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -241,7 +248,7 @@ export function MeineFehlerSheet({ open, onClose }: { open: boolean; onClose: ()
       .catch((error) => {
         if (!weg) {
           setListe([]);
-          toast(errorMessage(error, 'Deine Meldungen konnten nicht geladen werden'), 'error');
+          toast(errorMessage(error, tr('Deine Meldungen konnten nicht geladen werden')), 'error');
         }
       });
     return () => {
@@ -250,12 +257,12 @@ export function MeineFehlerSheet({ open, onClose }: { open: boolean; onClose: ()
   }, [open]);
 
   return (
-    <Sheet open={open} onClose={onClose} title="Meine Fehlermeldungen">
+    <Sheet open={open} onClose={onClose} title={tr('Meine Fehlermeldungen')}>
       <div className="stack">
         {liste === null ? (
-          <Spinner label="Wird geladen …" />
+          <Spinner label={tr('Wird geladen …')} />
         ) : liste.length === 0 ? (
-          <p className="prf-hint">Du hast noch nichts gemeldet.</p>
+          <p className="prf-hint">{tr('Du hast noch nichts gemeldet.')}</p>
         ) : (
           <ul className="hlf-meldungen">
             {liste.map((meldung) => (
@@ -269,7 +276,8 @@ export function MeineFehlerSheet({ open, onClose }: { open: boolean; onClose: ()
                 <p className="hlf-text">{meldung.beschreibung}</p>
                 {meldung.antwort && (
                   <p className="hlf-antwort">
-                    <strong>Antwort:</strong> {meldung.antwort}
+                    <strong>{tr('Antwort:')}</strong>
+                    {meldung.antwort}
                   </p>
                 )}
               </li>
@@ -277,7 +285,7 @@ export function MeineFehlerSheet({ open, onClose }: { open: boolean; onClose: ()
           </ul>
         )}
         <button type="button" className="btn btn-block" onClick={() => hilfeOeffnen('fehler')}>
-          Neuen Fehler melden
+          {tr('Neuen Fehler melden')}
         </button>
       </div>
     </Sheet>

@@ -49,6 +49,7 @@ import {
   modelleLaden,
   useGeheimIndex,
 } from './zustand.js';
+import { tr } from '../sprache.js';
 
 const MB = 1024 * 1024;
 /** Grössere Dateien liest ein Handy nicht mehr ohne Not für den Arbeitsspeicher. */
@@ -116,7 +117,7 @@ async function dateiLaden(a: GeraeteAuftrag, meta: E2eDatei, signal: AbortSignal
     const token = await validAccessToken();
     if (token) antwort = await holen({ authorization: `Bearer ${token}` });
   }
-  if (!antwort.ok) throw new Error(`Datei nicht ladbar (${antwort.status})`);
+  if (!antwort.ok) throw new Error(tr('Datei nicht ladbar ({status})', { status: antwort.status }));
   const datei = await dateiEntschluesseln(k, await antwort.blob(), meta.mime);
   zuletzt = { wurzel: a.wurzelId, datei };
   return datei;
@@ -378,8 +379,9 @@ async function arbeiten(): Promise<void> {
     merken(false);
     einstellen({
       pause: true,
-      grund:
+      grund: tr(
         'Beim Erfassen ist die App zweimal beendet worden, vermutlich reicht der Arbeitsspeicher nicht. Entferne ein Suchmodell oder nimm ein anderes Gerät, dann „Weiter“.',
+      ),
     });
     return;
   }
@@ -399,8 +401,9 @@ async function arbeiten(): Promise<void> {
       workerBeenden();
       einstellen({
         pause: true,
-        grund:
+        grund: tr(
           'Der Arbeitsspeicher reicht gerade nicht. Schliesse andere Apps oder entferne ein Suchmodell, dann „Weiter“.',
+        ),
       });
     } else if (
       !(fehler instanceof Aufhoeren) &&

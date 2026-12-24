@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Spinner } from './Feedback.js';
+import { tr } from '../lib/sprache.js';
 
 /**
  * Nachgeladene Teile der App – und was passiert, wenn das Nachladen scheitert.
@@ -59,7 +60,7 @@ interface GrenzeZustand {
  */
 export class LadeFehler extends Error {
   constructor(ursache: unknown) {
-    super('Ein Teil der App konnte nicht geladen werden', { cause: ursache });
+    super(tr('Ein Teil der App konnte nicht geladen werden'), { cause: ursache });
     this.name = 'LadeFehler';
   }
 }
@@ -84,16 +85,16 @@ export class LadeGrenze extends Component<GrenzeProps, GrenzeZustand> {
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
     const inhalt = (
       <div className="nachladen-fehler" role="alert">
-        <strong>Dieser Teil der App konnte nicht geladen werden.</strong>
+        <strong>{tr('Dieser Teil der App konnte nicht geladen werden.')}</strong>
         <span>
           {offline
-            ? 'Du bist gerade offline. Sobald du wieder Netz hast, lade die App neu.'
-            : 'Vermutlich gibt es eine neue Fassung der App. Neu laden behebt das.'}
+            ? tr('Du bist gerade offline. Sobald du wieder Netz hast, lade die App neu.')
+            : tr('Vermutlich gibt es eine neue Fassung der App. Neu laden behebt das.')}
         </span>
         <div className="row" style={{ gap: 8, justifyContent: 'center' }}>
           {this.props.onSchliessen && (
             <button type="button" className="btn" onClick={this.props.onSchliessen}>
-              Schließen
+              {tr('Schließen')}
             </button>
           )}
           <button
@@ -101,7 +102,7 @@ export class LadeGrenze extends Component<GrenzeProps, GrenzeZustand> {
             className="btn btn-primary"
             onClick={() => window.location.reload()}
           >
-            Neu laden
+            {tr('Neu laden')}
           </button>
         </div>
       </div>
@@ -128,7 +129,7 @@ function Platzhalter({ art }: { art: LadeArt }) {
   if (art === 'blatt') return null;
   return (
     <Rahmen art={art}>
-      <Spinner label="Wird geladen …" />
+      <Spinner label={tr('Wird geladen …')} />
     </Rahmen>
   );
 }

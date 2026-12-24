@@ -1,5 +1,6 @@
 import type { ConversationDto } from '@initiative/shared';
 import { roleLabel } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Wer welche Nachricht für alle löschen darf – dieselbe Regel wie der Server
@@ -64,8 +65,8 @@ export function fremdGeloeschtText(
 ): string {
   const zusatz = rolle === 'owner' || rolle === 'admin' ? ` (${roleLabel(rolle)})` : '';
   return absender
-    ? `Nachricht von ${absender} wurde von ${von}${zusatz} gelöscht`
-    : `Eine Nachricht wurde von ${von}${zusatz} gelöscht`;
+    ? tr('Nachricht von {absender} wurde von {von}{zusatz} gelöscht', { absender, von, zusatz })
+    : tr('Eine Nachricht wurde von {von}{zusatz} gelöscht', { von, zusatz });
 }
 
 /**
@@ -74,6 +75,6 @@ export function fremdGeloeschtText(
  * heisst „Gruppe“.
  */
 export function gruppenNameBestaetigt(eingabe: string, titel: string | null | undefined): boolean {
-  const erwartet = titel?.trim() ? titel : 'Gruppe';
+  const erwartet = titel?.trim() ? titel : tr('Gruppe');
   return eingabe.trim().toLowerCase() === erwartet.trim().toLowerCase();
 }

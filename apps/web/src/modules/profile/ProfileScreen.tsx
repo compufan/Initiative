@@ -15,6 +15,7 @@ import { GeburtstagCard } from './GeburtstagCard.js';
 import { AbwesenheitCard } from './AbwesenheitCard.js';
 import { BildEditor } from '../werkstaetten.js';
 import { useAbmeldeWarnung } from '../../lib/e2e/abmeldeWarnung.js';
+import { tr } from '../../lib/sprache.js';
 
 type EditField = 'displayName' | 'bio' | null;
 
@@ -37,11 +38,13 @@ export function ProfileScreen() {
 
   if (!user) {
     return (
-      <Screen title="Profil">
+      <Screen title={tr('Profil')}>
         <EmptyState
           emoji="👤"
-          title="Profil noch nicht geladen"
-          description="Du bist angemeldet, aber dein Profil konnte nicht vom Server geholt werden. Prüfe deine Verbindung und versuche es noch einmal."
+          title={tr('Profil noch nicht geladen')}
+          description={tr(
+            'Du bist angemeldet, aber dein Profil konnte nicht vom Server geholt werden. Prüfe deine Verbindung und versuche es noch einmal.',
+          )}
           action={
             /*
                 Der Knopf sagt, ob es geklappt hat.
@@ -64,13 +67,13 @@ export function ProfileScreen() {
                     // Klappt es, ersetzt das geladene Profil diesen ganzen
                     // Bildschirm – dann sieht die Meldung niemand mehr.
                     if (!useSession.getState().user) {
-                      toast('Das Profil kam nicht durch. Prüfe deine Verbindung.', 'error');
+                      toast(tr('Das Profil kam nicht durch. Prüfe deine Verbindung.'), 'error');
                     }
                   })
                   .finally(() => setHolt(false));
               }}
             >
-              {holt ? 'Wird geholt …' : 'Erneut versuchen'}
+              {holt ? tr('Wird geholt …') : tr('Erneut versuchen')}
             </button>
           }
         />
@@ -90,7 +93,7 @@ export function ProfileScreen() {
     if (!editing || !user) return;
     const value = draft.trim();
     if (editing === 'displayName' && value.length === 0) {
-      toast('Der Anzeigename darf nicht leer sein', 'error');
+      toast(tr('Der Anzeigename darf nicht leer sein'), 'error');
       return;
     }
     const unchanged =
@@ -107,9 +110,12 @@ export function ProfileScreen() {
           : { bio: value.length > 0 ? value : null },
       );
       setEditing(null);
-      toast(editing === 'displayName' ? 'Name gespeichert' : 'Über mich gespeichert', 'success');
+      toast(
+        editing === 'displayName' ? tr('Name gespeichert') : tr('Über mich gespeichert'),
+        'success',
+      );
     } catch (error) {
-      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -131,7 +137,7 @@ export function ProfileScreen() {
     event.target.value = '';
     if (!file) return;
     if (file.type && !file.type.startsWith('image/')) {
-      toast('Bitte wähle ein Foto aus', 'error');
+      toast(tr('Bitte wähle ein Foto aus'), 'error');
       return;
     }
     setAvatarRoh(file);
@@ -152,9 +158,9 @@ export function ProfileScreen() {
         previewDataUrl: prepared.previewDataUrl,
       });
       await patchMe({ avatarAttachmentId: attachment.id });
-      toast('Profilbild aktualisiert', 'success');
+      toast(tr('Profilbild aktualisiert'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Profilbild konnte nicht gespeichert werden'), 'error');
+      toast(errorMessage(error, tr('Profilbild konnte nicht gespeichert werden')), 'error');
     } finally {
       setUploading(false);
     }
@@ -164,9 +170,9 @@ export function ProfileScreen() {
     setUploading(true);
     try {
       await patchMe({ avatarAttachmentId: null });
-      toast('Profilbild entfernt', 'success');
+      toast(tr('Profilbild entfernt'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Profilbild konnte nicht entfernt werden'), 'error');
+      toast(errorMessage(error, tr('Profilbild konnte nicht entfernt werden')), 'error');
     } finally {
       setUploading(false);
     }
@@ -177,7 +183,7 @@ export function ProfileScreen() {
     try {
       await useSession.getState().logout();
     } catch (error) {
-      toast(errorMessage(error, 'Abmelden fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Abmelden fehlgeschlagen')), 'error');
       setBusy(false);
       setConfirmLogout(false);
     }
@@ -185,13 +191,13 @@ export function ProfileScreen() {
 
   return (
     <Screen
-      title="Profil"
+      title={tr('Profil')}
       actions={
         <button
           type="button"
           className="icon-btn"
-          aria-label="Einstellungen"
-          data-tipp="Einstellungen"
+          aria-label={tr('Einstellungen')}
+          data-tipp={tr('Einstellungen')}
           onClick={() => navigate('/profil/einstellungen')}
         >
           ⚙️
@@ -204,13 +210,13 @@ export function ProfileScreen() {
           className="prf-avatar-btn"
           onClick={() => fileRef.current?.click()}
           disabled={uploading}
-          data-tipp="Foto auswählen und den Ausschnitt selbst festlegen"
+          data-tipp={tr('Foto auswählen und den Ausschnitt selbst festlegen')}
         >
           {/* Das Bild selbst ist hier Schmuck – der Knopf heisst, was er tut. */}
           <span aria-hidden="true">
             <Avatar name={user.displayName} id={user.id} url={user.avatarUrl} size={104} />
           </span>
-          <span className="visually-hidden">Profilbild ändern</span>
+          <span className="visually-hidden">{tr('Profilbild ändern')}</span>
           <span className="prf-avatar-badge" aria-hidden="true">
             {uploading ? '…' : '📷'}
           </span>
@@ -227,30 +233,29 @@ export function ProfileScreen() {
             quelle={avatarRoh}
             name={avatarRoh.name}
             startVerhaeltnis={1}
-            zielName="Als Profilbild"
+            zielName={tr('Als Profilbild')}
             onClose={() => setAvatarRoh(null)}
             onFertig={avatarFertig}
           />
         )}
         {uploading ? (
-          <Spinner label="Profilbild wird hochgeladen …" />
+          <Spinner label={tr('Profilbild wird hochgeladen …')} />
         ) : user.avatarUrl ? (
           <button
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => void removeAvatar()}
-            data-tipp="Zurück zu den Initialen in deiner Farbe"
+            data-tipp={tr('Zurück zu den Initialen in deiner Farbe')}
           >
-            Profilbild entfernen
+            {tr('Profilbild entfernen')}
           </button>
         ) : (
-          <span className="prf-hint">Tippe auf das Bild, um ein Foto auszuwählen.</span>
+          <span className="prf-hint">{tr('Tippe auf das Bild, um ein Foto auszuwählen.')}</span>
         )}
-
         {editing === 'displayName' ? (
           <div className="stack prf-edit">
             <label className="prf-field-label" htmlFor="prf-display-name">
-              Anzeigename
+              {tr('Anzeigename')}
             </label>
             <input
               id="prf-display-name"
@@ -271,7 +276,7 @@ export function ProfileScreen() {
                 disabled={busy}
                 onClick={() => setEditing(null)}
               >
-                Abbrechen
+                {tr('Abbrechen')}
               </button>
               <button
                 type="button"
@@ -279,7 +284,7 @@ export function ProfileScreen() {
                 disabled={busy}
                 onClick={() => void saveEdit()}
               >
-                Speichern
+                {tr('Speichern')}
               </button>
             </div>
           </div>
@@ -288,22 +293,20 @@ export function ProfileScreen() {
             type="button"
             className="prf-name-btn"
             onClick={() => startEdit('displayName')}
-            data-tipp="Anzeigenamen ändern"
+            data-tipp={tr('Anzeigenamen ändern')}
           >
             <span className="prf-name">{user.displayName}</span>
-            <span className="visually-hidden"> – Anzeigenamen ändern</span>
+            <span className="visually-hidden">{tr('– Anzeigenamen ändern')}</span>
             <span className="prf-pencil" aria-hidden="true">
               ✏️
             </span>
           </button>
         )}
-
         <span className="prf-handle">@{user.username}</span>
         {since && <span className="prf-meta">{since}</span>}
       </section>
-
       <section className="card stack">
-        <h2 className="prf-block-title">Über mich</h2>
+        <h2 className="prf-block-title">{tr('Über mich')}</h2>
         {editing === 'bio' ? (
           <div className="stack">
             <textarea
@@ -311,8 +314,8 @@ export function ProfileScreen() {
               value={draft}
               autoFocus
               maxLength={LIMITS.bioMax}
-              placeholder="Ein, zwei Sätze über dich."
-              aria-label="Über mich"
+              placeholder={tr('Ein, zwei Sätze über dich.')}
+              aria-label={tr('Über mich')}
               onChange={(event) => setDraft(event.target.value)}
             />
             <div className="row row-between">
@@ -326,7 +329,7 @@ export function ProfileScreen() {
                   disabled={busy}
                   onClick={() => setEditing(null)}
                 >
-                  Abbrechen
+                  {tr('Abbrechen')}
                 </button>
                 <button
                   type="button"
@@ -334,7 +337,7 @@ export function ProfileScreen() {
                   disabled={busy}
                   onClick={() => void saveEdit()}
                 >
-                  Speichern
+                  {tr('Speichern')}
                 </button>
               </div>
             </div>
@@ -342,7 +345,7 @@ export function ProfileScreen() {
         ) : (
           <button type="button" className="prf-bio-btn" onClick={() => startEdit('bio')}>
             <span className={user.bio ? 'prf-bio' : 'prf-bio prf-bio-empty'}>
-              {user.bio ?? 'Erzähl den anderen kurz, wer du bist. Tippen zum Schreiben.'}
+              {user.bio ?? tr('Erzähl den anderen kurz, wer du bist. Tippen zum Schreiben.')}
             </span>
             <span className="prf-pencil" aria-hidden="true">
               ✏️
@@ -350,20 +353,17 @@ export function ProfileScreen() {
           </button>
         )}
       </section>
-
       <GeburtstagCard />
       <AbwesenheitCard />
       <ProfilFreigabeCard />
-
-      <section className="card prf-connection" aria-label="Verbindungsstatus">
+      <section className="card prf-connection" aria-label={tr('Verbindungsstatus')}>
         <span className={`prf-dot is-${status.tone}`} aria-hidden="true" />
         <span className="stack prf-connection-text">
           <strong>{status.label}</strong>
           <span className="prf-hint">{status.description}</span>
         </span>
       </section>
-
-      <nav className="card prf-menu" aria-label="Weitere Bereiche">
+      <nav className="card prf-menu" aria-label={tr('Weitere Bereiche')}>
         <button
           type="button"
           className="list-row prf-menu-row"
@@ -373,8 +373,8 @@ export function ProfileScreen() {
             ⚙️
           </span>
           <span className="prf-menu-text">
-            <strong>Einstellungen</strong>
-            <span className="prf-hint">Aussehen, Benachrichtigungen, Konto</span>
+            <strong>{tr('Einstellungen')}</strong>
+            <span className="prf-hint">{tr('Aussehen, Benachrichtigungen, Konto')}</span>
           </span>
           <span className="prf-chevron" aria-hidden="true">
             ›
@@ -394,13 +394,15 @@ export function ProfileScreen() {
             ✉️
           </span>
           <span className="prf-menu-text">
-            <strong>E-Mail-Adresse ändern</strong>
+            <strong>{tr('E-Mail-Adresse ändern')}</strong>
             <span className="prf-hint">
               {user.emailNeu
-                ? `${user.emailNeu} wartet auf Bestätigung`
+                ? tr('{emailNeu} wartet auf Bestätigung', { emailNeu: user.emailNeu })
                 : user.email
-                  ? `${user.email}${user.emailBestaetigt ? '' : ' (noch nicht bestätigt)'}`
-                  : 'Noch keine Adresse hinterlegt'}
+                  ? user.emailBestaetigt
+                    ? `${user.email}`
+                    : tr('{email} (noch nicht bestätigt)', { email: user.email })
+                  : tr('Noch keine Adresse hinterlegt')}
             </span>
           </span>
           <span className="prf-chevron" aria-hidden="true">
@@ -416,8 +418,8 @@ export function ProfileScreen() {
             ❓
           </span>
           <span className="prf-menu-text">
-            <strong>Hilfe: Bots</strong>
-            <span className="prf-hint">Anleitung: Bots einrichten, Bausteine, Rezepte</span>
+            <strong>{tr('Hilfe: Bots')}</strong>
+            <span className="prf-hint">{tr('Anleitung: Bots einrichten, Bausteine, Rezepte')}</span>
           </span>
           <span className="prf-chevron" aria-hidden="true">
             ›
@@ -426,15 +428,17 @@ export function ProfileScreen() {
         <button
           type="button"
           className="list-row prf-menu-row"
-          data-tipp="Etwas klappt nicht? Beschreibung, Bildschirmfoto und Gerätedaten gehen an die Admins"
+          data-tipp={tr(
+            'Etwas klappt nicht? Beschreibung, Bildschirmfoto und Gerätedaten gehen an die Admins',
+          )}
           onClick={() => hilfeOeffnen('fehler')}
         >
           <span className="prf-menu-icon" aria-hidden="true">
             🐞
           </span>
           <span className="prf-menu-text">
-            <strong>Fehler melden</strong>
-            <span className="prf-hint">Etwas klappt nicht? Sag den Admins Bescheid</span>
+            <strong>{tr('Fehler melden')}</strong>
+            <span className="prf-hint">{tr('Etwas klappt nicht? Sag den Admins Bescheid')}</span>
           </span>
           <span className="prf-chevron" aria-hidden="true">
             ›
@@ -449,8 +453,8 @@ export function ProfileScreen() {
             🌟
           </span>
           <span className="prf-menu-text">
-            <strong>Sticker-Pakete</strong>
-            <span className="prf-hint">Eigene Sticker erstellen und Pakete verwalten</span>
+            <strong>{tr('Sticker-Pakete')}</strong>
+            <span className="prf-hint">{tr('Eigene Sticker erstellen und Pakete verwalten')}</span>
           </span>
           <span className="prf-chevron" aria-hidden="true">
             ›
@@ -465,8 +469,8 @@ export function ProfileScreen() {
             📆
           </span>
           <span className="prf-menu-text">
-            <strong>Kalender abonnieren</strong>
-            <span className="prf-hint">Termine in der Kalender-App deines Handys</span>
+            <strong>{tr('Kalender abonnieren')}</strong>
+            <span className="prf-hint">{tr('Termine in der Kalender-App deines Handys')}</span>
           </span>
           <span className="prf-chevron" aria-hidden="true">
             ›
@@ -481,17 +485,19 @@ export function ProfileScreen() {
             🚪
           </span>
           <span className="prf-menu-text">
-            <strong>Abmelden</strong>
-            <span className="prf-hint">Meldet dich auf diesem Gerät ab</span>
+            <strong>{tr('Abmelden')}</strong>
+            <span className="prf-hint">{tr('Meldet dich auf diesem Gerät ab')}</span>
           </span>
         </button>
       </nav>
-
       <ConfirmDialog
         open={confirmLogout}
-        title="Abmelden?"
-        description={`Die auf diesem Gerät gespeicherten Chats werden dabei gelöscht. Deine Nachrichten bleiben auf dem Server.${e2eWarnung}`}
-        confirmLabel="Abmelden"
+        title={tr('Abmelden?')}
+        description={tr(
+          'Die auf diesem Gerät gespeicherten Chats werden dabei gelöscht. Deine Nachrichten bleiben auf dem Server.{e2eWarnung}',
+          { e2eWarnung },
+        )}
+        confirmLabel={tr('Abmelden')}
         danger
         busy={busy}
         onCancel={() => setConfirmLogout(false)}

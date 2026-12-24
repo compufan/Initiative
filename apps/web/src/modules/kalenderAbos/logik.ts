@@ -1,5 +1,6 @@
 /** Reine Hilfen für abonnierte Kalender – ohne React, damit sie testbar bleiben. */
 import type { AboTerminDto } from './kalenderAboApi.js';
+import { tr } from '../../lib/sprache.js';
 
 function pad(wert: number): string {
   return String(wert).padStart(2, '0');
@@ -82,27 +83,27 @@ export function aboTerminSchluessel(t: Pick<AboTerminDto, 'aboId' | 'uid' | 'beg
  */
 export function adresseFehler(roh: string): string | null {
   const text = roh.trim();
-  if (!text) return 'Bitte die Adresse des Kalenders eintragen';
+  if (!text) return tr('Bitte die Adresse des Kalenders eintragen');
   let url: URL;
   try {
     url = new URL(text.replace(/^webcals?:\/\//i, 'https://'));
   } catch {
-    return 'Das ist keine gültige Adresse';
+    return tr('Das ist keine gültige Adresse');
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    return 'Nur https- oder webcal-Adressen';
+    return tr('Nur https- oder webcal-Adressen');
   }
-  if (url.username || url.password) return 'Diese Adresse ist nicht erlaubt';
+  if (url.username || url.password) return tr('Diese Adresse ist nicht erlaubt');
   return null;
 }
 
 /** Wann zuletzt geholt – „vor 3 Std.“ statt eines Zeitstempels. */
 export function abgerufenText(wann: string | null, jetzt = new Date()): string {
-  if (!wann) return 'noch nicht abgerufen';
+  if (!wann) return tr('noch nicht abgerufen');
   const minuten = Math.max(0, Math.round((jetzt.getTime() - new Date(wann).getTime()) / 60_000));
-  if (minuten < 1) return 'gerade abgerufen';
-  if (minuten < 60) return `vor ${minuten} Min. abgerufen`;
+  if (minuten < 1) return tr('gerade abgerufen');
+  if (minuten < 60) return tr('vor {minuten} Min. abgerufen', { minuten });
   const stunden = Math.round(minuten / 60);
-  if (stunden < 48) return `vor ${stunden} Std. abgerufen`;
-  return `vor ${Math.round(stunden / 24)} Tagen abgerufen`;
+  if (stunden < 48) return tr('vor {stunden} Std. abgerufen', { stunden });
+  return tr('vor {stunden} Tagen abgerufen', { stunden: Math.round(stunden / 24) });
 }

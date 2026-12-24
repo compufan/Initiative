@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { tr } from './sprache.js';
 
 /**
  * Anmelden mit Face ID, Fingerabdruck oder Geräte-PIN.
@@ -67,10 +68,10 @@ function deviceLabel(): string {
   const ua = navigator.userAgent;
   if (/iPhone/i.test(ua)) return 'iPhone';
   if (/iPad/i.test(ua)) return 'iPad';
-  if (/Android/i.test(ua)) return 'Android-Gerät';
-  if (/Macintosh/i.test(ua)) return 'Mac';
-  if (/Windows/i.test(ua)) return 'Windows-PC';
-  return 'Dieses Gerät';
+  if (/Android/i.test(ua)) return tr('Android-Gerät');
+  if (/Macintosh/i.test(ua)) return tr('Mac');
+  if (/Windows/i.test(ua)) return tr('Windows-PC');
+  return tr('Dieses Gerät');
 }
 
 export async function registerPasskey(label?: string) {
@@ -78,7 +79,7 @@ export async function registerPasskey(label?: string) {
   const credential = (await navigator.credentials.create(
     decodeCreateOptions(start.options),
   )) as PublicKeyCredential | null;
-  if (!credential) throw new Error('Es wurde kein Schlüssel angelegt.');
+  if (!credential) throw new Error(tr('Es wurde kein Schlüssel angelegt.'));
 
   const response = credential.response as AuthenticatorAttestationResponse;
   return api.passkeys.registerFinish({
@@ -102,7 +103,7 @@ export async function loginWithPasskey(username: string) {
   const credential = (await navigator.credentials.get(
     decodeRequestOptions(start.options),
   )) as PublicKeyCredential | null;
-  if (!credential) throw new Error('Anmeldung abgebrochen.');
+  if (!credential) throw new Error(tr('Anmeldung abgebrochen.'));
 
   const response = credential.response as AuthenticatorAssertionResponse;
   return api.passkeys.loginFinish({

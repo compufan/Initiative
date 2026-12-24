@@ -10,6 +10,7 @@ import { dateiHolen, freierPlatz } from '../spracheZuText.js';
 import { ablageAdresse, dateiEntfernen, speicher } from '../spracheZuText/ablage.js';
 import { schalterLesen, schalterSchluessel, type Gemerkt } from './schalter.js';
 import { netz, type GeraeteStand, type SuchModell } from './netz.js';
+import { tr } from '../sprache.js';
 
 export type ModellId = SuchModell['id'];
 
@@ -79,7 +80,9 @@ export function kannErfassen(): string | null {
     typeof OffscreenCanvas === 'undefined' ||
     typeof DecompressionStream === 'undefined'
   ) {
-    return 'Dieser Browser kann Dateien nicht im Hintergrund lesen. Aktualisiere ihn oder nimm ein anderes Gerät.';
+    return tr(
+      'Dieser Browser kann Dateien nicht im Hintergrund lesen. Aktualisiere ihn oder nimm ein anderes Gerät.',
+    );
   }
   return null;
 }
@@ -147,7 +150,7 @@ export async function modellHolen(id: ModellId): Promise<void> {
   if (abbrueche.has(id)) return;
   const m = useGeheimIndex.getState().modelle?.find((x) => x.id === id);
   const ablage = await speicher();
-  if (!m || !ablage) throw new Error('Dieser Browser kann keine Modelle speichern.');
+  if (!m || !ablage) throw new Error(tr('Dieser Browser kann keine Modelle speichern.'));
   const abbruch = new AbortController();
   abbrueche.set(id, abbruch);
   const stand = (geladen: number) =>
@@ -159,7 +162,10 @@ export async function modellHolen(id: ModellId): Promise<void> {
     const frei = await freierPlatz();
     if (frei !== null && frei < m.groesse * 1.05) {
       throw new Error(
-        `Auf diesem Gerät ist zu wenig Platz frei: ${formatBytes(m.groesse)} nötig, ${formatBytes(Math.max(0, frei))} frei.`,
+        tr('Auf diesem Gerät ist zu wenig Platz frei: {formatBytes} nötig, {formatBytes2} frei.', {
+          formatBytes: formatBytes(m.groesse),
+          formatBytes2: formatBytes(Math.max(0, frei)),
+        }),
       );
     }
     let fertig = 0;

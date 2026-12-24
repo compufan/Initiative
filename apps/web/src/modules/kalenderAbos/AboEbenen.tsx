@@ -6,6 +6,7 @@ import { conversationLabel } from '../calendar/helpers.js';
 import type { AboDto } from './kalenderAboApi.js';
 import { ebeneUmschalten } from './useKalenderAbos.js';
 import './kalenderAbos.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die abonnierten Kalender als Ebenen über dem Kalender: antippen blendet
@@ -16,7 +17,7 @@ export function AboEbenen({ ebenen }: { ebenen: AboDto[] }) {
   const chats = useChat((s) => s.conversations);
   const [busy, setBusy] = useState<string | null>(null);
   const namen = useMemo(
-    () => new Map(chats.map((c) => [c.id, conversationLabel(c, myId) ?? 'Gruppe'])),
+    () => new Map(chats.map((c) => [c.id, conversationLabel(c, myId) ?? tr('Gruppe')])),
     [chats, myId],
   );
   if (ebenen.length === 0) return null;
@@ -27,14 +28,14 @@ export function AboEbenen({ ebenen }: { ebenen: AboDto[] }) {
     try {
       await ebeneUmschalten(abo, !abo.ausgeblendet);
     } catch {
-      toast('Das hat nicht geklappt', 'error');
+      toast(tr('Das hat nicht geklappt'), 'error');
     } finally {
       setBusy(null);
     }
   }
 
   return (
-    <div className="abo-ebenen" role="group" aria-label="Abonnierte Kalender">
+    <div className="abo-ebenen" role="group" aria-label={tr('Abonnierte Kalender')}>
       {ebenen.map((abo) => (
         <button
           key={abo.id}
@@ -44,14 +45,14 @@ export function AboEbenen({ ebenen }: { ebenen: AboDto[] }) {
           disabled={busy === abo.id}
           title={
             abo.ausgeblendet
-              ? 'Für mich ausgeblendet – antippen zum Einblenden'
-              : 'Antippen zum Ausblenden'
+              ? tr('Für mich ausgeblendet – antippen zum Einblenden')
+              : tr('Antippen zum Ausblenden')
           }
           onClick={() => void umschalten(abo)}
         >
           <span className="abo-punkt" style={{ background: abo.farbe }} aria-hidden="true" />
           {abo.name}
-          {mehrereGruppen && <span className="muted"> · {namen.get(abo.conversationId)}</span>}
+          {mehrereGruppen && <span className="muted">· {namen.get(abo.conversationId)}</span>}
         </button>
       ))}
     </div>

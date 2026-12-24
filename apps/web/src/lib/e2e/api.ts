@@ -1,6 +1,7 @@
 import type { AttachmentDto } from '@initiative/shared';
 import { request } from '../api.js';
 import { fingerabdruck } from './krypto.js';
+import { tr } from '../sprache.js';
 
 /** Öffentliche Schlüssel eines Kontos, wie der Server sie kennt. */
 export interface KontoDto {
@@ -181,7 +182,7 @@ export const e2eApi = {
     sicherung?: string | null;
   }) => {
     const k = await kontoGeprueft(await request<KontoDto>('PUT', '/e2e/konto', { body }));
-    if (!k) throw new Error('Der Server hat einen unlesbaren Schlüssel zurückgegeben');
+    if (!k) throw new Error(tr('Der Server hat einen unlesbaren Schlüssel zurückgegeben'));
     return k;
   },
   sicherung: () => request<{ sicherung: string | null }>('GET', '/e2e/konto/sicherung'),

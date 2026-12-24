@@ -41,6 +41,7 @@ import {
   tresorIdSetzen,
   tresorSchluessel,
 } from './tresorSpeicher.js';
+import { tr } from '../sprache.js';
 
 export const PBKDF2_ITERATIONEN = 600_000;
 export const VORGABE_AUTO_SPERRE_MIN = 5;
@@ -183,15 +184,15 @@ export async function huelleOeffnen(
 ): Promise<Uint8Array<ArrayBuffer>> {
   try {
     const roh = await aesEntschluesseln(schluessel, unb64(huelle), ZWECK[zweck]);
-    if (roh.length !== 32) throw new Error('Länge');
+    if (roh.length !== 32) throw new Error(tr('Länge'));
     return roh;
   } catch {
     throw new FalschesSchloss(
       zweck === 'passwort'
-        ? 'Das Passwort stimmt nicht.'
+        ? tr('Das Passwort stimmt nicht.')
         : zweck === 'passkey'
-          ? 'Dieser Passkey öffnet den Tresor nicht.'
-          : 'Dieser Wiederherstellungsschlüssel öffnet den Tresor nicht.',
+          ? tr('Dieser Passkey öffnet den Tresor nicht.')
+          : tr('Dieser Wiederherstellungsschlüssel öffnet den Tresor nicht.'),
     );
   }
 }
@@ -248,7 +249,7 @@ async function prfHolen(credentialId: string, salz: Uint8Array): Promise<Uint8Ar
   const prf = (antwort?.getClientExtensionResults() as PrfErgebnis | undefined)?.prf;
   const first = prf?.results?.first;
   if (!first)
-    throw new Error('Dieser Passkey kann den Tresor nicht öffnen (keine PRF-Unterstützung).');
+    throw new Error(tr('Dieser Passkey kann den Tresor nicht öffnen (keine PRF-Unterstützung).'));
   return new Uint8Array(first);
 }
 
@@ -259,11 +260,13 @@ export async function passkeyHuelle(roh: Uint8Array, name: string): Promise<Pass
   const neu = (await navigator.credentials.create({
     publicKey: {
       challenge: zufall(32),
-      rp: { name: 'Initiative – Tresor', id: location.hostname },
+      rp: { name: tr('Initiative – Tresor'), id: location.hostname },
       user: {
         id: zufall(16),
-        name: `${ich?.username ?? 'tresor'} (Tresor)`,
-        displayName: `${ich?.displayName ?? 'Tresor'} – Tresor`,
+        name: tr('{username} (Tresor)', { username: ich?.username ?? 'tresor' }),
+        displayName: tr('{displayName} – Tresor', {
+          displayName: ich?.displayName ?? tr('Tresor'),
+        }),
       },
       pubKeyCredParams: [
         { type: 'public-key', alg: -7 },
@@ -273,12 +276,12 @@ export async function passkeyHuelle(roh: Uint8Array, name: string): Promise<Pass
       extensions: { prf: { eval: { first: kopie(salz) } } } as AuthenticationExtensionsClientInputs,
     },
   })) as PublicKeyCredential | null;
-  if (!neu) throw new Error('Kein Passkey angelegt');
+  if (!neu) throw new Error(tr('Kein Passkey angelegt'));
   const credentialId = b64(new Uint8Array(neu.rawId));
   const ergebnis = (neu.getClientExtensionResults() as PrfErgebnis).prf;
   if (ergebnis && ergebnis.enabled === false) {
     throw new Error(
-      'Dieser Passkey unterstützt kein PRF – damit lässt sich der Tresor nicht schützen.',
+      tr('Dieser Passkey unterstützt kein PRF – damit lässt sich der Tresor nicht schützen.'),
     );
   }
   // Manche Geräte liefern die PRF-Ausgabe erst bei der ersten Anmeldung.
@@ -290,7 +293,7 @@ export async function passkeyHuelle(roh: Uint8Array, name: string): Promise<Pass
     credentialId,
     prfSalz: b64(salz),
     huelle: await huelleBauen(schluessel, roh, 'passkey'),
-    name: name.trim() || 'Passkey',
+    name: name.trim() || tr('Passkey'),
   };
 }
 
@@ -300,18 +303,18 @@ export async function passkeyHuelle(roh: Uint8Array, name: string): Promise<Pass
 
 function meineId(): string {
   const id = useSession.getState().user?.id;
-  if (!id) throw new Error('Nicht angemeldet');
+  if (!id) throw new Error(tr('Nicht angemeldet'));
   return id;
 }
 
 async function kontoHuelle(collectionId: string, roh: Uint8Array): Promise<KontoHuelle> {
   const konto = await kontoschluessel();
   if (!konto)
-    throw new Error('Richte zuerst die Verschlüsselung ein (Einstellungen → Verschlüsselung).');
+    throw new Error(tr('Richte zuerst die Verschlüsselung ein (Einstellungen → Verschlüsselung).'));
   const ich = meineId();
   const [eigen] = await e2eApi.schluessel([ich]);
   if (!eigen)
-    throw new Error('Richte zuerst die Verschlüsselung ein (Einstellungen → Verschlüsselung).');
+    throw new Error(tr('Richte zuerst die Verschlüsselung ein (Einstellungen → Verschlüsselung).'));
   const verpackt = await verpacken(eigen.ecdhPublic, roh, 'sammlung');
   return {
     verpackt,
@@ -325,13 +328,15 @@ async function kontoHuelle(collectionId: string, roh: Uint8Array): Promise<Konto
 /** Den Wiederherstellungsschlüssel prüfen (passt er zur Kontosicherung?) und lesen. */
 export async function wiederherstellungLesen(eingabe: string): Promise<Uint8Array<ArrayBuffer>> {
   const roh = await wiederherstellungsschluesselLesen(eingabe);
-  if (!roh) throw new FalschesSchloss('Das ist kein gültiger Wiederherstellungsschlüssel.');
+  if (!roh) throw new FalschesSchloss(tr('Das ist kein gültiger Wiederherstellungsschlüssel.'));
   const { sicherung } = await e2eApi.sicherung();
-  if (!sicherung) throw new Error('Für dein Konto liegt keine Sicherung vor.');
+  if (!sicherung) throw new Error(tr('Für dein Konto liegt keine Sicherung vor.'));
   try {
     await sicherungEntschluesseln(sicherung, roh);
   } catch {
-    throw new FalschesSchloss('Dieser Wiederherstellungsschlüssel gehört nicht zu deinem Konto.');
+    throw new FalschesSchloss(
+      tr('Dieser Wiederherstellungsschlüssel gehört nicht zu deinem Konto.'),
+    );
   }
   return roh;
 }
@@ -386,22 +391,24 @@ export async function mitKontoOeffnen(stand: TresorStand): Promise<void> {
   if (istOffen()) return;
   const konto = await kontoschluessel();
   if (!konto)
-    throw new Error('Auf diesem Gerät fehlen deine Schlüssel (Einstellungen → Verschlüsselung).');
+    throw new Error(
+      tr('Auf diesem Gerät fehlen deine Schlüssel (Einstellungen → Verschlüsselung).'),
+    );
   const e2e = await e2eApi.sammlung(stand.collectionId);
   const p = e2e.schluessel.find((s) => s.epoche === 1);
-  if (!p || !p.vonEcdsaPublic) throw new Error('Der Tresorschlüssel fehlt.');
+  if (!p || !p.vonEcdsaPublic) throw new Error(tr('Der Tresorschlüssel fehlt.'));
   const echt = await pruefen(
     p.vonEcdsaPublic,
     sammlungVerteilText(stand.collectionId, 1, meineId(), p.verpackt),
     p.signatur,
   );
-  if (!echt) throw new Error('Die Unterschrift des Tresorschlüssels passt nicht.');
+  if (!echt) throw new Error(tr('Die Unterschrift des Tresorschlüssels passt nicht.'));
   await oeffnenMitRoh(await auspacken(konto.ecdh.privateKey, p.verpackt, 'sammlung'));
 }
 
 export async function mitPasswortOeffnen(passwort: string): Promise<void> {
   const h = await tresorApi.oeffnen({ art: 'passwort' });
-  if (!h.salz || !h.iterationen) throw new Error('Kein Passwort hinterlegt');
+  if (!h.salz || !h.iterationen) throw new Error(tr('Kein Passwort hinterlegt'));
   const schluessel = await passwortSchluessel(passwort, unb64(h.salz), h.iterationen);
   await oeffnenMitRoh(await huelleOeffnen(schluessel, h.huelle, 'passwort'));
 }
@@ -429,7 +436,7 @@ export async function mitWiederherstellungOeffnen(eingabe: string): Promise<void
 
 function offenRoh(): Uint8Array {
   const s = tresorSchluessel();
-  if (!s) throw new Error('Entsperre den Tresor zuerst.');
+  if (!s) throw new Error(tr('Entsperre den Tresor zuerst.'));
   return s.roh;
 }
 

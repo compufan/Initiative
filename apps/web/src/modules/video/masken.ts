@@ -17,6 +17,7 @@ import { bildBereich, bildIndex, bildMitte, filmZuBild } from './raster.js';
 import { META_LEER, metaLeer, metaMessen, type MaskenMeta } from './rle.js';
 import type { Abschnitt } from './schnitt.js';
 import { punktVor, type Lage } from './verfolgung.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Masken für den ganzen Film – als Spuren über die Quellbilder, nicht als
@@ -603,13 +604,16 @@ export function hoechstJeBild(
  */
 export function grenzeVerletzt(masken: readonly Maske[], bezug: Bezug): string | null {
   if (masken.length > MASKEN_MAX) {
-    return `Höchstens ${MASKEN_MAX} Bereiche im ganzen Film – lösch einen, wenn du einen neuen brauchst.`;
+    return tr(
+      'Höchstens {MASKEN_MAX} Bereiche im ganzen Film – lösch einen, wenn du einen neuen brauchst.',
+      { MASKEN_MAX },
+    );
   }
   const { anzahl, k } = hoechstJeBild(masken, bezug);
   if (anzahl > BEREICHE_MAX) {
-    return (
-      `Bei ${quellZeitText(bildMitte(k, bezug.s))} wirkten dann ${anzahl} Bereiche – an einem Bild ` +
-      `gehen höchstens ${BEREICHE_MAX}. Grenz einen in der Zeitleiste ein oder lösch ihn.`
+    return tr(
+      'Bei {quellZeitText} wirkten dann {anzahl} Bereiche – an einem Bild gehen höchstens {BEREICHE_MAX}. Grenz einen in der Zeitleiste ein oder lösch ihn.',
+      { quellZeitText: quellZeitText(bildMitte(k, bezug.s)), anzahl, BEREICHE_MAX },
     );
   }
   return null;
@@ -667,16 +671,29 @@ export function bereichePlatz(
   }
   const warten =
     z.fehlend.length > 0
-      ? `${z.fehlend.length === 1 ? 'Ein Bereich wirkt hier noch nicht – er wird' : `${z.fehlend.length} Bereiche wirken hier noch nicht – sie werden`} verfolgt. `
+      ? z.fehlend.length === 1
+        ? tr('Ein Bereich wirkt hier noch nicht – er wird verfolgt. ')
+        : tr('{anzahl} Bereiche wirken hier noch nicht – sie werden verfolgt. ', {
+            anzahl: z.fehlend.length,
+          })
       : '';
   const draussen =
     z.jenseits.length > 0
-      ? `${z.jenseits.length === 1 ? 'Ein Bereich fehlt' : `${z.jenseits.length} Bereiche fehlen`} hier – das Bild liegt hinter dem Ende des Films. `
+      ? z.jenseits.length === 1
+        ? tr('Ein Bereich fehlt hier – das Bild liegt hinter dem Ende des Films. ')
+        : tr('{anzahl} Bereiche fehlen hier – das Bild liegt hinter dem Ende des Films. ', {
+            anzahl: z.jenseits.length,
+          })
       : '';
   const grund =
     imFilm <= 0
-      ? `${MASKEN_MAX} Bereiche im Film – mehr gehen nicht. In der Zeitleiste einen löschen.`
-      : `An einer Stelle im Film wirken schon ${BEREICHE_MAX} Bereiche – ein neuer gälte auch dort. In der Zeitleiste einen eingrenzen oder löschen.`;
+      ? tr('{MASKEN_MAX} Bereiche im Film – mehr gehen nicht. In der Zeitleiste einen löschen.', {
+          MASKEN_MAX,
+        })
+      : tr(
+          'An einer Stelle im Film wirken schon {BEREICHE_MAX} Bereiche – ein neuer gälte auch dort. In der Zeitleiste einen eingrenzen oder löschen.',
+          { BEREICHE_MAX },
+        );
   return { max: imEditor, grund: warten + draussen + grund };
 }
 
@@ -1472,7 +1489,7 @@ const OFFEN: Aufloesung = {
   stand: 'offen',
   zeichen: 'offen',
   bauen: () => {
-    throw new Error('Ein offenes Teil wird nicht gebaut');
+    throw new Error(tr('Ein offenes Teil wird nicht gebaut'));
   },
 };
 
@@ -1906,8 +1923,10 @@ export function bildDocAn(
       if (art === 'bild') {
         const anzahl = masken.filter((m) => m.aktiv && giltAn(m.geltung, k, rahmen)).length;
         throw new Error(
-          `Bei ${quellZeitText(bildMitte(k, rahmen.s))} wirken ${anzahl} Bereiche – an einem Bild ` +
-            `gehen höchstens ${BEREICHE_MAX}. Grenz einen in der Zeitleiste ein oder lösch ihn.`,
+          tr(
+            'Bei {quellZeitText} wirken {anzahl} Bereiche – an einem Bild gehen höchstens {BEREICHE_MAX}. Grenz einen in der Zeitleiste ein oder lösch ihn.',
+            { quellZeitText: quellZeitText(bildMitte(k, rahmen.s)), anzahl, BEREICHE_MAX },
+          ),
         );
       }
       ueberzaehlig.push(maske.id);
@@ -1919,7 +1938,10 @@ export function bildDocAn(
     const fehlt = staende.some((stand) => !nimmt(art, stand));
     if (art === 'bild' && (fehlt || staende.includes('grob'))) {
       throw new Error(
-        `Der Bereich ‚${maske.name}' ist bei ${quellZeitText(bildMitte(k, rahmen.s))} noch nicht fertig.`,
+        tr("Der Bereich ‚{name}' ist bei {quellZeitText} noch nicht fertig.", {
+          name: maske.name,
+          quellZeitText: quellZeitText(bildMitte(k, rahmen.s)),
+        }),
       );
     }
     if (fehlt) {
@@ -2586,7 +2608,7 @@ export function editorAenderung(
         masken,
         geloescht,
         neu: [],
-        abgelehnt: 'Die Bereiche passten nicht mehr zum Bild – es wird neu geladen.',
+        abgelehnt: tr('Die Bereiche passten nicht mehr zum Bild – es wird neu geladen.'),
       };
     } else {
       const vergeben = [...aktuell.values(), ...geordnet];
@@ -2832,20 +2854,25 @@ export function maskeTrennen(
 ): { masken: readonly Maske[]; neu: string } | { abgelehnt: string } {
   const stelle = masken.findIndex((maske) => maske.id === id);
   const maske = masken[stelle];
-  if (!maske) return { abgelehnt: 'Diesen Bereich gibt es nicht mehr.' };
+  if (!maske) return { abgelehnt: tr('Diesen Bereich gibt es nicht mehr.') };
   if (masken.length >= MASKEN_MAX) {
     return {
-      abgelehnt: `Höchstens ${MASKEN_MAX} Bereiche im ganzen Film – zum Trennen erst einen löschen.`,
+      abgelehnt: tr(
+        'Höchstens {MASKEN_MAX} Bereiche im ganzen Film – zum Trennen erst einen löschen.',
+        { MASKEN_MAX },
+      ),
     };
   }
   const stellen = stellenVon(bezug);
   const hier = stelleAn(bezug, stellen, filmMs);
-  if (hier === null) return { abgelehnt: 'Hier ist kein Film.' };
+  if (hier === null) return { abgelehnt: tr('Hier ist kein Film.') };
   const alle = geltungStuecke(maske.geltung, bezug);
   const hinten = stueckeSchnitt(alle, filmStrecke(stellen, hier, stellen.gesamt - 1));
   const vorn = stueckeOhne(stueckeSchnitt(alle, filmStrecke(stellen, 0, hier - 1)), hinten);
   if (vorn.length === 0 || hinten.length === 0) {
-    return { abgelehnt: 'Hier gibt es nichts zu trennen – der Bereich gilt nur auf einer Seite.' };
+    return {
+      abgelehnt: tr('Hier gibt es nichts zu trennen – der Bereich gilt nur auf einer Seite.'),
+    };
   }
   const erste: Maske = { ...maske, geltung: { art: 'stuecke', stuecke: vorn } };
   const zweite: Maske = {

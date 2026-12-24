@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { LIMITS, POLL_KINDS, VOTE_VALUES, type PollKind, type VoteValue } from '../constants.js';
 import { isoDateSchema } from './common.js';
+import { tr } from '../sprache.js';
 
 export interface PollOptionDto {
   id: string;
@@ -93,7 +94,7 @@ export const createPollSchema = z
         !v.allowAddOptions
       );
     },
-    { message: 'Ein Quiz braucht richtige und falsche Antworten', path: ['options'] },
+    { message: tr('Ein Quiz braucht richtige und falsche Antworten'), path: ['options'] },
   );
 export type CreatePollInput = z.infer<typeof createPollSchema>;
 

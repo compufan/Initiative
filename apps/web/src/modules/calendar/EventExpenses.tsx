@@ -6,6 +6,8 @@ import { api } from '../../lib/api.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { ExpenseSheet } from '../expenses/ExpenseSheet.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 interface EventExpensesProps {
   eventId: string;
@@ -29,7 +31,7 @@ export function EventExpenses({ eventId, conversationId }: EventExpensesProps) {
     try {
       setItems((await api.expenses.list({ eventId })).items);
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Ausgaben nicht ladbar');
+      toast(error instanceof Error ? error.message : tr('Ausgaben nicht ladbar'));
     } finally {
       setLaedt(false);
     }
@@ -55,19 +57,19 @@ export function EventExpenses({ eventId, conversationId }: EventExpensesProps) {
     <section className="card stack" aria-labelledby="cal-exp-title">
       <div className="row row-between">
         <h2 id="cal-exp-title" className="cal-block-title">
-          Ausgaben
+          {tr('Ausgaben')}
         </h2>
         <button type="button" className="btn btn-sm" onClick={() => setNeu(true)}>
-          Ausgabe eintragen
+          {tr('Ausgabe eintragen')}
         </button>
       </div>
-
       {laedt && items.length === 0 ? (
-        <Spinner label="Ausgaben werden geladen …" />
+        <Spinner label={tr('Ausgaben werden geladen …')} />
       ) : items.length === 0 ? (
         <p className="cal-hint">
-          Noch nichts eingetragen. Was hier landet, taucht auch unter „Ausgaben“ auf – es ist
-          dieselbe Kasse.
+          {tr(
+            'Noch nichts eingetragen. Was hier landet, taucht auch unter „Ausgaben“ auf – es ist dieselbe Kasse.',
+          )}
         </p>
       ) : (
         <>
@@ -82,12 +84,14 @@ export function EventExpenses({ eventId, conversationId }: EventExpensesProps) {
             ))}
           </ul>
           <p className="cal-hint">
-            Zusammen {summe} · dein Anteil {meins} ·{' '}
-            <Link to="/ausgaben">alle Ausgaben und Salden</Link>
+            {trx('Zusammen {summe} · dein Anteil {meins} · <a>alle Ausgaben und Salden</a>', {
+              summe,
+              meins,
+              a: (x) => <Link to="/ausgaben">{x}</Link>,
+            })}
           </p>
         </>
       )}
-
       <ExpenseSheet
         open={neu}
         onClose={() => setNeu(false)}
@@ -103,5 +107,5 @@ export function EventExpenses({ eventId, conversationId }: EventExpensesProps) {
 function betraegeText(posten: { currency: string; netCents: number }[]): string {
   const summen = saldenJeWaehrung(posten);
   if (summen.length === 0) return formatCents(0);
-  return summen.map(({ currency, netCents }) => formatCents(netCents, currency)).join(' und ');
+  return summen.map(({ currency, netCents }) => formatCents(netCents, currency)).join(tr(' und '));
 }

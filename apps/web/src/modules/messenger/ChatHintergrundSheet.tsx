@@ -43,6 +43,7 @@ import {
 import { darfHintergrundAendern, istGruppe } from './gruppenRechte.js';
 import { useChatE2e } from './VerschluesselungInfo.js';
 import './chatHintergrund.css';
+import { tr } from '../../lib/sprache.js';
 
 /** Die Adresse des Servers ladbar machen (die API kann auf einem anderen Host liegen). */
 export function hintergrundAdresse(url: string): string {
@@ -121,7 +122,7 @@ export function ChatHintergrundSheet({
       useChat.getState().upsertConversation(neu);
       return true;
     } catch (fehler) {
-      toast(fehlertext(fehler, 'Ändern fehlgeschlagen'), 'error');
+      toast(fehlertext(fehler, tr('Ändern fehlgeschlagen')), 'error');
       return false;
     } finally {
       setBusy(false);
@@ -129,7 +130,7 @@ export function ChatHintergrundSheet({
   }
 
   async function vorlageWaehlen(wahl: HintergrundWahl) {
-    if (await setzen(wahl)) toast('Hintergrund geändert – für alle im Chat', 'success');
+    if (await setzen(wahl)) toast(tr('Hintergrund geändert – für alle im Chat'), 'success');
   }
 
   function bildGewaehlt(event: ChangeEvent<HTMLInputElement>) {
@@ -137,7 +138,7 @@ export function ChatHintergrundSheet({
     event.target.value = '';
     if (!file) return;
     if (file.type && !file.type.startsWith('image/')) {
-      toast('Bitte wähle ein Foto aus', 'error');
+      toast(tr('Bitte wähle ein Foto aus'), 'error');
       return;
     }
     setRoh({ blob: file, name: file.name });
@@ -152,7 +153,7 @@ export function ChatHintergrundSheet({
       setRoh({ blob, name: anhang.fileName ?? 'hintergrund' });
       setSchritt('editor');
     } catch (fehler) {
-      toast(fehlertext(fehler, 'Das Foto konnte nicht geladen werden'), 'error');
+      toast(fehlertext(fehler, tr('Das Foto konnte nicht geladen werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -221,11 +222,11 @@ export function ChatHintergrundSheet({
       );
       hochgeladen = null;
       useChat.getState().upsertConversation(neu);
-      toast('Hintergrund gespeichert – alle im Chat sehen ihn', 'success');
+      toast(tr('Hintergrund gespeichert – alle im Chat sehen ihn'), 'success');
       zuruecksetzen();
       onClose();
     } catch (fehler) {
-      toast(fehlertext(fehler, 'Speichern fehlgeschlagen'), 'error');
+      toast(fehlertext(fehler, tr('Speichern fehlgeschlagen')), 'error');
     } finally {
       // Hochgeladen, aber nicht übernommen: nicht liegen lassen.
       if (hochgeladen) void request<void>('DELETE', `/media/${hochgeladen}`).catch(() => undefined);
@@ -235,8 +236,8 @@ export function ChatHintergrundSheet({
 
   const sperrgrund = !darf
     ? istGruppe(chat)
-      ? 'In dieser Gruppe ändern nur Admins den Hintergrund.'
-      : 'Nur Mitglieder dieses Chats ändern den Hintergrund.'
+      ? tr('In dieser Gruppe ändern nur Admins den Hintergrund.')
+      : tr('Nur Mitglieder dieses Chats ändern den Hintergrund.')
     : null;
 
   return (
@@ -244,7 +245,7 @@ export function ChatHintergrundSheet({
       <Sheet
         open={open}
         onClose={schliessen}
-        title={schritt === 'vorschau' ? 'Vorschau' : 'Hintergrund'}
+        title={schritt === 'vorschau' ? tr('Vorschau') : tr('Hintergrund')}
         beiseite={schritt === 'editor' || sammlungOffen}
       >
         {schritt === 'vorschau' && vorschau ? (
@@ -253,32 +254,38 @@ export function ChatHintergrundSheet({
               className="chg-vorschau hat-hintergrundbild"
               style={bildStil(vorschau.url, wert)}
               role="img"
-              aria-label="Vorschau: So sieht der Chat mit diesem Hintergrund aus"
+              aria-label={tr('Vorschau: So sieht der Chat mit diesem Hintergrund aus')}
               data-testid="hintergrund-vorschau"
             >
               <div className="msg-system">
-                <span>Heute</span>
+                <span>{tr('Heute')}</span>
               </div>
               <div className="msg-row msg-row-theirs msg-row-start">
                 <div className="msg-col">
-                  <span className="msg-sender">Anna</span>
-                  <div className="msg-bubble msg-bubble-theirs">Treffen wir uns um sieben?</div>
+                  <span className="msg-sender">{tr('Anna')}</span>
+                  <div className="msg-bubble msg-bubble-theirs">
+                    {tr('Treffen wir uns um sieben?')}
+                  </div>
                 </div>
               </div>
               <div className="msg-row msg-row-mine msg-row-start">
                 <div className="msg-col">
-                  <div className="msg-bubble msg-bubble-mine">Gern – bis dann! 👋</div>
+                  <div className="msg-bubble msg-bubble-mine">{tr('Gern – bis dann! 👋')}</div>
                 </div>
               </div>
               <div className="msg-row msg-row-theirs msg-row-start">
                 <div className="msg-col">
-                  <span className="msg-sender">Bodo</span>
-                  <div className="msg-bubble msg-bubble-theirs">Ich bringe den Kuchen mit.</div>
+                  <span className="msg-sender">{tr('Bodo')}</span>
+                  <div className="msg-bubble msg-bubble-theirs">
+                    {tr('Ich bringe den Kuchen mit.')}
+                  </div>
                 </div>
               </div>
             </div>
             <div className="field">
-              <label htmlFor={schleierId}>Bild dämpfen (für die Lesbarkeit): {wert} %</label>
+              <label htmlFor={schleierId}>
+                {tr('Bild dämpfen (für die Lesbarkeit): {wert} %', { wert })}
+              </label>
               <input
                 id={schleierId}
                 type="range"
@@ -290,8 +297,9 @@ export function ChatHintergrundSheet({
               />
             </div>
             <p className="msg-action-hint">
-              Gilt für alle im Chat. Die Blasen behalten ihre Farbe – nur das Bild dahinter wird
-              ruhiger.
+              {tr(
+                'Gilt für alle im Chat. Die Blasen behalten ihre Farbe – nur das Bild dahinter wird ruhiger.',
+              )}
             </p>
             <div className="row chg-knoepfe">
               <button
@@ -300,7 +308,7 @@ export function ChatHintergrundSheet({
                 disabled={busy}
                 onClick={zuruecksetzen}
               >
-                Abbrechen
+                {tr('Abbrechen')}
               </button>
               {roh && (
                 <button
@@ -312,7 +320,7 @@ export function ChatHintergrundSheet({
                     setSchritt('editor');
                   }}
                 >
-                  Nochmal bearbeiten
+                  {tr('Nochmal bearbeiten')}
                 </button>
               )}
               <button
@@ -321,16 +329,22 @@ export function ChatHintergrundSheet({
                 disabled={busy}
                 onClick={() => void speichern()}
               >
-                {busy ? 'Speichere …' : 'Speichern'}
+                {busy ? tr('Speichere …') : tr('Speichern')}
               </button>
             </div>
           </div>
         ) : (
           <div className="stack">
             <p className="msg-action-hint">
-              Gilt für alle im Chat. „Standard“ zeigt das Hintergrundbild aus der Verwaltung.
+              {tr(
+                'Gilt für alle im Chat. „Standard“ zeigt das Hintergrundbild aus der Verwaltung.',
+              )}
             </p>
-            <div className="gv-hintergruende chg-wahl" role="group" aria-label="Hintergrund wählen">
+            <div
+              className="gv-hintergruende chg-wahl"
+              role="group"
+              aria-label={tr('Hintergrund wählen')}
+            >
               <button
                 type="button"
                 className="gv-hintergrund chg-standard"
@@ -338,7 +352,7 @@ export function ChatHintergrundSheet({
                 disabled={!darf || busy}
                 onClick={() => void vorlageWaehlen({ art: 'standard' })}
               >
-                Standard
+                {tr('Standard')}
               </button>
               {HINTERGRUENDE.map((name) => (
                 <button
@@ -360,9 +374,11 @@ export function ChatHintergrundSheet({
                   aria-pressed={jetzt.art === 'bild'}
                   disabled={!darf || busy}
                   onClick={vorhandenesZeigen}
-                  data-tipp="Das jetzige Bild – tippen, um es stärker oder schwächer zu dämpfen"
+                  data-tipp={tr(
+                    'Das jetzige Bild – tippen, um es stärker oder schwächer zu dämpfen',
+                  )}
                 >
-                  Eigenes
+                  {tr('Eigenes')}
                 </button>
               )}
             </div>
@@ -374,7 +390,7 @@ export function ChatHintergrundSheet({
                 onClick={() => datei.current?.click()}
               >
                 <span aria-hidden="true">🖼️</span>
-                <span>Eigenes Bild …</span>
+                <span>{tr('Eigenes Bild …')}</span>
               </button>
               <button
                 type="button"
@@ -383,7 +399,7 @@ export function ChatHintergrundSheet({
                 onClick={() => setSammlungOffen(true)}
               >
                 <span aria-hidden="true">📁</span>
-                <span>Foto aus einer Sammlung …</span>
+                <span>{tr('Foto aus einer Sammlung …')}</span>
               </button>
             </div>
             <input
@@ -401,26 +417,25 @@ export function ChatHintergrundSheet({
             )}
             {darf && verschluesselt && (
               <p className="msg-action-hint" role="note">
-                🔐 Dieser Chat ist Ende-zu-Ende-verschlüsselt – als Hintergrund gehen hier nur die
-                Vorlagen. Ein eigenes Bild läge sonst lesbar beim Server.
+                {tr(
+                  '🔐 Dieser Chat ist Ende-zu-Ende-verschlüsselt – als Hintergrund gehen hier nur die Vorlagen. Ein eigenes Bild läge sonst lesbar beim Server.',
+                )}
               </p>
             )}
           </div>
         )}
       </Sheet>
-
       {open && schritt === 'editor' && roh && (
         <BildEditor
           quelle={roh.blob}
           name={roh.name}
           startVerhaeltnis={HOCHFORMAT}
-          titel="Hintergrund zuschneiden"
-          zielName="Zur Vorschau"
+          titel={tr('Hintergrund zuschneiden')}
+          zielName={tr('Zur Vorschau')}
           onClose={editorZu}
           onFertig={editorFertig}
         />
       )}
-
       {open && sammlungOffen && (
         <AusSammlungSheet
           conversationId={chat.id}

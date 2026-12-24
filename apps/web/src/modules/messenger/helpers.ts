@@ -1,4 +1,5 @@
 import type { ConversationDto, ConversationMemberDto, MessageDto } from '@initiative/shared';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 /** The other side of a direct chat (null for groups). */
 export function counterpartOf(
@@ -19,10 +20,10 @@ export function memberName(member: ConversationMemberDto): string {
 export function conversationTitle(conversation: ConversationDto, myId: string): string {
   if (conversation.type === 'group') {
     const title = conversation.title?.trim();
-    return title && title.length > 0 ? title : 'Gruppe';
+    return title && title.length > 0 ? title : tr('Gruppe');
   }
   const other = counterpartOf(conversation, myId);
-  return other ? memberName(other) : 'Chat';
+  return other ? memberName(other) : tr('Chat');
 }
 
 export interface AvatarSource {
@@ -42,26 +43,26 @@ export function conversationAvatar(conversation: ConversationDto, myId: string):
   }
   const other = counterpartOf(conversation, myId);
   return {
-    name: other ? memberName(other) : 'Chat',
+    name: other ? memberName(other) : tr('Chat'),
     id: other?.userId ?? conversation.id,
     url: other?.user.avatarUrl ?? null,
   };
 }
 
 export function senderName(conversation: ConversationDto | null, senderId: string | null): string {
-  if (!senderId) return 'Du';
+  if (!senderId) return tr('Du');
   const member = conversation?.members.find((item) => item.userId === senderId);
-  return member ? memberName(member) : 'Unbekannt';
+  return member ? memberName(member) : tr('Unbekannt');
 }
 
 export function roleLabel(role: ConversationMemberDto['role']): string {
   switch (role) {
     case 'owner':
-      return 'Ersteller';
+      return tr('Ersteller');
     case 'admin':
-      return 'Admin';
+      return tr('Admin');
     default:
-      return 'Mitglied';
+      return tr('Mitglied');
   }
 }
 
@@ -72,19 +73,19 @@ export function canModerate(conversation: ConversationDto | null, myId: string):
 
 /* ---------- dates ---------- */
 
-const timeFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
-const weekdayFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'long' });
-const shortDateFormat = new Intl.DateTimeFormat('de-DE', {
+const timeFormat = new Intl.DateTimeFormat(gebiet(), { hour: '2-digit', minute: '2-digit' });
+const weekdayFormat = new Intl.DateTimeFormat(gebiet(), { weekday: 'long' });
+const shortDateFormat = new Intl.DateTimeFormat(gebiet(), {
   day: '2-digit',
   month: '2-digit',
   year: '2-digit',
 });
-const longDateFormat = new Intl.DateTimeFormat('de-DE', {
+const longDateFormat = new Intl.DateTimeFormat(gebiet(), {
   weekday: 'long',
   day: 'numeric',
   month: 'long',
 });
-const longDateYearFormat = new Intl.DateTimeFormat('de-DE', {
+const longDateYearFormat = new Intl.DateTimeFormat(gebiet(), {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
@@ -118,7 +119,7 @@ export function formatListStamp(iso: string): string {
   if (Number.isNaN(date.getTime())) return '';
   const diff = daysAgo(iso);
   if (diff <= 0) return timeFormat.format(date);
-  if (diff === 1) return 'Gestern';
+  if (diff === 1) return tr('Gestern');
   if (diff < 7) return weekdayFormat.format(date);
   return shortDateFormat.format(date);
 }
@@ -128,8 +129,8 @@ export function formatDayLabel(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
   const diff = daysAgo(iso);
-  if (diff <= 0) return 'Heute';
-  if (diff === 1) return 'Gestern';
+  if (diff <= 0) return tr('Heute');
+  if (diff === 1) return tr('Gestern');
   if (diff < 7) return weekdayFormat.format(date);
   if (date.getFullYear() === new Date().getFullYear()) return longDateFormat.format(date);
   return longDateYearFormat.format(date);
@@ -141,16 +142,22 @@ export function formatLastSeen(lastSeenAt: string | null): string {
   if (Number.isNaN(date.getTime())) return 'offline';
   const diff = daysAgo(lastSeenAt);
   const minutes = Math.round((Date.now() - date.getTime()) / 60_000);
-  if (minutes < 1) return 'zuletzt gesehen gerade eben';
-  if (minutes < 60) return `zuletzt gesehen vor ${minutes} Min.`;
-  if (diff <= 0) return `zuletzt gesehen um ${timeFormat.format(date)} Uhr`;
-  if (diff === 1) return `zuletzt gesehen gestern um ${timeFormat.format(date)} Uhr`;
-  return `zuletzt gesehen am ${shortDateFormat.format(date)}`;
+  if (minutes < 1) return tr('zuletzt gesehen gerade eben');
+  if (minutes < 60) return tr('zuletzt gesehen vor {minutes} Min.', { minutes });
+  if (diff <= 0)
+    return tr('zuletzt gesehen um {timeFormat} Uhr', { timeFormat: timeFormat.format(date) });
+  if (diff === 1)
+    return tr('zuletzt gesehen gestern um {timeFormat} Uhr', {
+      timeFormat: timeFormat.format(date),
+    });
+  return tr('zuletzt gesehen am {shortDateFormat}', {
+    shortDateFormat: shortDateFormat.format(date),
+  });
 }
 
 export function memberCountLabel(conversation: ConversationDto): string {
   const count = conversation.members.length;
-  return count === 1 ? '1 Mitglied' : `${count} Mitglieder`;
+  return count === 1 ? tr('1 Mitglied') : tr('{count} Mitglieder', { count });
 }
 
 /* ---------- message helpers ---------- */
@@ -170,17 +177,20 @@ export function isGrouped(previous: MessageDto | undefined, message: MessageDto)
  * das: Es dauert länger und sagt mehr darüber, was gleich kommt.
  */
 export function typingLabel(names: string[], aufnehmend: string[] = []): string {
-  if (aufnehmend.length === 1) return `${aufnehmend[0]} nimmt Sprachnachricht auf …`;
-  if (aufnehmend.length > 1) return `${aufnehmend.length} Personen nehmen Sprachnachrichten auf …`;
+  if (aufnehmend.length === 1)
+    return tr('{aufnehmend} nimmt Sprachnachricht auf …', { aufnehmend: aufnehmend[0] });
+  if (aufnehmend.length > 1)
+    return tr('{anzahl} Personen nehmen Sprachnachrichten auf …', { anzahl: aufnehmend.length });
   if (names.length === 0) return '';
-  if (names.length === 1) return `${names[0]} tippt …`;
-  if (names.length === 2) return `${names[0]} und ${names[1]} tippen …`;
-  return `${names.length} Personen tippen …`;
+  if (names.length === 1) return tr('{names} tippt …', { names: names[0] });
+  if (names.length === 2)
+    return tr('{names} und {names2} tippen …', { names: names[0], names2: names[1] });
+  return tr('{anzahl} Personen tippen …', { anzahl: names.length });
 }
 
 export function mutedLabel(mutedUntil: string | null): string | null {
   if (!mutedUntil) return null;
   const until = new Date(mutedUntil).getTime();
   if (Number.isNaN(until) || until <= Date.now()) return null;
-  return 'stumm';
+  return tr('stumm');
 }

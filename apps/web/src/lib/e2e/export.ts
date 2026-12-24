@@ -10,6 +10,7 @@
 import type { ConversationDto, MessageDto } from '@initiative/shared';
 import { api } from '../api.js';
 import { standImSpeicher, standLaden } from './chats.js';
+import { tr } from '../sprache.js';
 
 export async function exportAufGeraet(chat: string): Promise<boolean> {
   const stand = standImSpeicher(chat) ?? (await standLaden(chat).catch(() => null));
@@ -25,8 +26,8 @@ function zeit(iso: string): string {
 /** Eine Zeile wie im WhatsApp-Export: „TT.MM.JJJJ, HH:MM - Name: Text“. */
 export function exportZeile(m: MessageDto, namen: Map<string, string>): string | null {
   if (m.deletedAt) return null;
-  const name = m.senderId ? (namen.get(m.senderId) ?? 'Unbekannt') : 'System';
-  const anhaenge = (m.attachments ?? []).map((a) => `<${a.fileName ?? 'Anhang'}>`);
+  const name = m.senderId ? (namen.get(m.senderId) ?? tr('Unbekannt')) : tr('System');
+  const anhaenge = (m.attachments ?? []).map((a) => `<${a.fileName ?? tr('Anhang')}>`);
   const teile = [m.body ?? '', ...anhaenge].filter(Boolean);
   if (teile.length === 0) return null;
   return `${zeit(m.createdAt)} - ${name}: ${teile.join(' ')}`;

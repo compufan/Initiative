@@ -5,6 +5,7 @@ import { AufgabeKarte } from './AufgabeKarte.js';
 import { AufgabeSheet } from './AufgabeSheet.js';
 import { aufgabenApi } from './aufgabenApi.js';
 import { useAufgabenListe } from './useAufgaben.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Aufgaben am Termin, und „Aufgabe zum Termin“ im Chat des Termins. */
 export function EventAufgaben({ event }: { event: CalendarEventDto }) {
@@ -20,16 +21,18 @@ export function EventAufgaben({ event }: { event: CalendarEventDto }) {
     <section className="card stack" aria-labelledby="cal-aufgaben-titel">
       <div className="row row-between">
         <h2 id="cal-aufgaben-titel" className="cal-block-title">
-          Aufgaben
+          {tr('Aufgaben')}
         </h2>
         {chatDabei && event.conversationId && (
           <button type="button" className="btn btn-sm" onClick={() => setNeu(true)}>
-            Aufgabe zum Termin
+            {tr('Aufgabe zum Termin')}
           </button>
         )}
       </div>
       {liste.length === 0 ? (
-        <p className="cal-hint">Noch keine Aufgaben – wer bringt was mit, wer kümmert sich?</p>
+        <p className="cal-hint">
+          {tr('Noch keine Aufgaben – wer bringt was mit, wer kümmert sich?')}
+        </p>
       ) : (
         <ul className="aufgabe-liste">
           {liste.map((a) => (

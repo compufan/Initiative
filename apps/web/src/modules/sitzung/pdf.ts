@@ -1,3 +1,5 @@
+import { tr } from '../../lib/sprache.js';
+
 /**
  * Ein kleiner PDF-Schreiber für Text: Titel, Überschriften, Absätze,
  * Aufzählungen und Unterschriftslinien – genug für ein Protokoll.
@@ -206,7 +208,7 @@ export function pdfAusBloecken(bloecke: Block[], optionen: PdfOptionen = {}): Ui
 
   // Fusszeilen, jetzt da die Seitenzahl feststeht.
   seiten.forEach((inhalt, index) => {
-    const rechts = `Seite ${index + 1} von ${seiten.length}`;
+    const rechts = tr('Seite {index} von {anzahl}', { index: index + 1, anzahl: seiten.length });
     inhalt.push(
       `0.4 g BT /F1 8 Tf ${zahl(SEITE_B - RAND - textBreite(rechts, 8))} 36 Td ${pdfText(rechts)} Tj ET`,
     );
@@ -232,7 +234,7 @@ export function pdfAusBloecken(bloecke: Block[], optionen: PdfOptionen = {}): Ui
   const zwei = (n: number) => String(n).padStart(2, '0');
   const datum = `D:${d.getUTCFullYear()}${zwei(d.getUTCMonth() + 1)}${zwei(d.getUTCDate())}${zwei(d.getUTCHours())}${zwei(d.getUTCMinutes())}${zwei(d.getUTCSeconds())}Z`;
   objekte.push(
-    `<< /Title ${pdfText(optionen.titel ?? 'Protokoll')} /Producer (Initiative) /CreationDate (${datum}) >>`,
+    `<< /Title ${pdfText(optionen.titel ?? tr('Protokoll'))} /Producer (Initiative) /CreationDate (${datum}) >>`,
   );
   seiten.forEach((inhalt, i) => {
     const strom = inhalt.join('\n');

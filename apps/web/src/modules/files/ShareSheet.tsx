@@ -15,6 +15,7 @@ import { api } from '../../lib/api.js';
 import { useNamen } from '../../state/leute.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 interface ShareSheetProps {
   open: boolean;
@@ -32,8 +33,8 @@ interface ShareSheetProps {
 
 const STUFEN_TEXT: Record<GrantableLevel, string> = {
   view: 'ansehen',
-  edit: 'ansehen und ändern',
-  own: 'alles, auch Rechte vergeben',
+  edit: tr('ansehen und ändern'),
+  own: tr('alles, auch Rechte vergeben'),
 };
 
 /**
@@ -76,7 +77,8 @@ export function ShareSheet({ open, onClose, collection, personen, vorgewaehlt }:
         setGrants(rechte.items);
         setChats(unterhaltungen.items);
       } catch (error) {
-        if (!abgebrochen) toast(error instanceof Error ? error.message : 'Laden fehlgeschlagen');
+        if (!abgebrochen)
+          toast(error instanceof Error ? error.message : tr('Laden fehlgeschlagen'));
       } finally {
         if (!abgebrochen) setLaedt(false);
       }
@@ -91,7 +93,7 @@ export function ShareSheet({ open, onClose, collection, personen, vorgewaehlt }:
   // halten. Der Name entsteht erst aus dem Gegenueber.
   const chatName = useMemo(() => {
     const namen = new Map(chats.map((chat) => [chat.id, conversationTitle(chat, myId)]));
-    return (id: string) => namen.get(id) ?? 'Chat';
+    return (id: string) => namen.get(id) ?? tr('Chat');
   }, [chats, myId]);
 
   // Alle, mit denen ich einen Chat teile, stehen ohne Suchen zur Wahl – die
@@ -133,7 +135,7 @@ export function ShareSheet({ open, onClose, collection, personen, vorgewaehlt }:
     try {
       einsortieren(await api.collections.grant(collection.id, { ...ziel, level: stufe }));
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Freigeben fehlgeschlagen');
+      toast(error instanceof Error ? error.message : tr('Freigeben fehlgeschlagen'));
     } finally {
       setBusy(false);
     }
@@ -161,11 +163,16 @@ export function ShareSheet({ open, onClose, collection, personen, vorgewaehlt }:
     setAuswahl([]);
     if (gescheitert.length === 0) {
       toast(
-        auswahl.length === 1 ? 'Recht vergeben.' : `${auswahl.length} Rechte vergeben.`,
+        auswahl.length === 1
+          ? tr('Recht vergeben.')
+          : tr('{anzahl} Rechte vergeben.', { anzahl: auswahl.length }),
         'success',
       );
     } else {
-      toast(`Nicht geklappt bei: ${gescheitert.join(', ')}`, 'error');
+      toast(
+        tr('Nicht geklappt bei: {gescheitert}', { gescheitert: gescheitert.join(', ') }),
+        'error',
+      );
     }
   }
 
@@ -175,31 +182,31 @@ export function ShareSheet({ open, onClose, collection, personen, vorgewaehlt }:
       await api.collections.revoke(collection.id, grant.id);
       setGrants((liste) => liste.filter((eintrag) => eintrag.id !== grant.id));
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Zurücknehmen fehlgeschlagen');
+      toast(error instanceof Error ? error.message : tr('Zurücknehmen fehlgeschlagen'));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title={`„${collection.name}“ teilen`}>
+    <Sheet open={open} onClose={onClose} title={tr('„{name}“ teilen', { name: collection.name })}>
       {laedt ? (
-        <Spinner label="Rechte werden geladen …" />
+        <Spinner label={tr('Rechte werden geladen …')} />
       ) : (
         <div className="stack">
           {!darfVergeben && (
             <p className="fil-hint">
-              Rechte vergeben darf nur, wem die Sammlung gehört. Du siehst hier, wer bereits Zugriff
-              hat.
+              {tr(
+                'Rechte vergeben darf nur, wem die Sammlung gehört. Du siehst hier, wer bereits Zugriff hat.',
+              )}
             </p>
           )}
-
           {grants.length === 0 ? (
             <p className="fil-hint">
-              Bisher hat niemand ein ausdrückliches Recht.
+              {tr('Bisher hat niemand ein ausdrückliches Recht.')}
               {collection.conversationId &&
                 collection.memberLevel !== 'none' &&
-                ' Alle im zugehörigen Chat haben trotzdem Zugriff.'}
+                tr(' Alle im zugehörigen Chat haben trotzdem Zugriff.')}
             </p>
           ) : (
             <ul className="list">
@@ -207,9 +214,9 @@ export function ShareSheet({ open, onClose, collection, personen, vorgewaehlt }:
                 <li key={grant.id} className="fil-grant">
                   <span className="truncate">
                     {grant.conversationId
-                      ? `Alle in „${chatName(grant.conversationId)}“`
+                      ? tr('Alle in „{chatName}“', { chatName: chatName(grant.conversationId) })
                       : namen(grant.userId)}
-                    {grant.itemId && ' (nur eine Datei)'}
+                    {grant.itemId && tr(' (nur eine Datei)')}
                   </span>
                   <span className="fil-badge">{STUFEN_TEXT[grant.level]}</span>
                   {darfVergeben && (
@@ -219,18 +226,17 @@ export function ShareSheet({ open, onClose, collection, personen, vorgewaehlt }:
                       disabled={busy}
                       onClick={() => void entziehen(grant)}
                     >
-                      Zurücknehmen
+                      {tr('Zurücknehmen')}
                     </button>
                   )}
                 </li>
               ))}
             </ul>
           )}
-
           {darfVergeben && (
             <>
               <fieldset className="field">
-                <legend>Neu vergeben – die Stufe gilt für alle unten Gewählten</legend>
+                <legend>{tr('Neu vergeben – die Stufe gilt für alle unten Gewählten')}</legend>
                 {GRANTABLE_LEVELS.map((wert) => (
                   <label key={wert} className="fil-radio">
                     <input
@@ -243,12 +249,11 @@ export function ShareSheet({ open, onClose, collection, personen, vorgewaehlt }:
                   </label>
                 ))}
               </fieldset>
-
               <PersonenWahl
-                label="Wem die Sammlung freigegeben wird"
+                label={tr('Wem die Sammlung freigegeben wird')}
                 vorschlaege={vorschlaege}
                 filtern
-                suchePlatzhalter="Name eingeben – filtert die Liste und sucht weitere …"
+                suchePlatzhalter={tr('Name eingeben – filtert die Liste und sucht weitere …')}
                 gewaehlt={auswahl}
                 onChange={setAuswahl}
                 zusatz={(id) => {
@@ -266,11 +271,13 @@ export function ShareSheet({ open, onClose, collection, personen, vorgewaehlt }:
                 onClick={() => void alleVergeben()}
               >
                 {auswahl.length <= 1
-                  ? `Freigeben: ${STUFEN_TEXT[stufe]}`
-                  : `${auswahl.length} Personen freigeben: ${STUFEN_TEXT[stufe]}`}
+                  ? tr('Freigeben: {STUFEN_TEXT}', { STUFEN_TEXT: STUFEN_TEXT[stufe] })
+                  : tr('{anzahl} Personen freigeben: {STUFEN_TEXT}', {
+                      anzahl: auswahl.length,
+                      STUFEN_TEXT: STUFEN_TEXT[stufe],
+                    })}
               </button>
-
-              <p className="fil-section">Oder alle in einem Chat</p>
+              <p className="fil-section">{tr('Oder alle in einem Chat')}</p>
               {/*
                   Auch hier steht das bestehende Recht dabei.
 
@@ -290,8 +297,13 @@ export function ShareSheet({ open, onClose, collection, personen, vorgewaehlt }:
                         disabled={busy}
                         data-tipp={
                           bestehend
-                            ? `Recht auf „${STUFEN_TEXT[stufe]}“ ändern (jetzt: ${STUFEN_TEXT[bestehend.level]})`
-                            : `Allen in diesem Chat „${STUFEN_TEXT[stufe]}“ geben`
+                            ? tr('Recht auf „{STUFEN_TEXT}“ ändern (jetzt: {STUFEN_TEXT2})', {
+                                STUFEN_TEXT: STUFEN_TEXT[stufe],
+                                STUFEN_TEXT2: STUFEN_TEXT[bestehend.level],
+                              })
+                            : tr('Allen in diesem Chat „{STUFEN_TEXT}“ geben', {
+                                STUFEN_TEXT: STUFEN_TEXT[stufe],
+                              })
                         }
                         onClick={() => void vergeben({ conversationId: chat.id })}
                       >

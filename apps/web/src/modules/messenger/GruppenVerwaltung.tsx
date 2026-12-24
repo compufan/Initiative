@@ -38,6 +38,7 @@ import { geburtstagText, NamensZusatz } from './profilAnzeige.js';
 import { AbwesendHinweis } from './AbwesendHinweis.js';
 import { AmtMarken } from '../aemter/AmtMarken.js';
 import { useAemter } from '../aemter/useAemter.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 function fehlertext(fehler: unknown, ersatz: string): string {
   return fehler instanceof Error && fehler.message ? fehler.message : ersatz;
@@ -91,7 +92,12 @@ export function GruppenInfo({ chat, myId }: { chat: ConversationDto; myId: strin
       return;
     }
     setBusy(true);
-    const neu = await aendern(chat, patch, 'Gruppeninfo gespeichert', 'Speichern fehlgeschlagen');
+    const neu = await aendern(
+      chat,
+      patch,
+      tr('Gruppeninfo gespeichert'),
+      tr('Speichern fehlgeschlagen'),
+    );
     setBusy(false);
     if (neu) setBearbeiten(false);
   }
@@ -101,7 +107,7 @@ export function GruppenInfo({ chat, myId }: { chat: ConversationDto; myId: strin
     event.target.value = '';
     if (!file) return;
     if (file.type && !file.type.startsWith('image/')) {
-      toast('Bitte wähle ein Bild aus', 'error');
+      toast(tr('Bitte wähle ein Bild aus'), 'error');
       return;
     }
     setBusy(true);
@@ -121,11 +127,11 @@ export function GruppenInfo({ chat, myId }: { chat: ConversationDto; myId: strin
       await aendern(
         chat,
         { avatarAttachmentId: anhang.id },
-        'Gruppenbild geändert',
-        'Bild fehlgeschlagen',
+        tr('Gruppenbild geändert'),
+        tr('Bild fehlgeschlagen'),
       );
     } catch (error) {
-      toast(fehlertext(error, 'Bild konnte nicht hochgeladen werden'), 'error');
+      toast(fehlertext(error, tr('Bild konnte nicht hochgeladen werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -135,14 +141,14 @@ export function GruppenInfo({ chat, myId }: { chat: ConversationDto; myId: strin
     return (
       <form
         className="stack"
-        aria-label="Gruppeninfo bearbeiten"
+        aria-label={tr('Gruppeninfo bearbeiten')}
         onSubmit={(event) => {
           event.preventDefault();
           void speichern();
         }}
       >
         <div className="field">
-          <label htmlFor={titelId}>Gruppenname</label>
+          <label htmlFor={titelId}>{tr('Gruppenname')}</label>
           <input
             id={titelId}
             className="input"
@@ -154,23 +160,23 @@ export function GruppenInfo({ chat, myId }: { chat: ConversationDto; myId: strin
           />
         </div>
         <div className="field">
-          <label htmlFor={textId}>Beschreibung</label>
+          <label htmlFor={textId}>{tr('Beschreibung')}</label>
           <textarea
             id={textId}
             className="textarea"
             value={beschreibung}
             maxLength={BESCHREIBUNG_MAX}
             aria-describedby={`${textId}-zaehler`}
-            placeholder="Worum geht es in dieser Gruppe?"
+            placeholder={tr('Worum geht es in dieser Gruppe?')}
             onChange={(event) => setBeschreibung(event.target.value)}
           />
           <span id={`${textId}-zaehler`} className="faint" style={{ fontSize: '0.75rem' }}>
-            {beschreibung.length} / {BESCHREIBUNG_MAX}
+            {beschreibung.length}/ {BESCHREIBUNG_MAX}
           </span>
         </div>
         <div className="row" style={{ gap: 'var(--space-2)' }}>
           <button type="button" className="btn" onClick={() => setBearbeiten(false)}>
-            Abbrechen
+            {tr('Abbrechen')}
           </button>
           <button
             type="submit"
@@ -178,7 +184,7 @@ export function GruppenInfo({ chat, myId }: { chat: ConversationDto; myId: strin
             style={{ flex: 1 }}
             disabled={busy || !titel.trim()}
           >
-            Speichern
+            {tr('Speichern')}
           </button>
         </div>
       </form>
@@ -186,20 +192,20 @@ export function GruppenInfo({ chat, myId }: { chat: ConversationDto; myId: strin
   }
 
   return (
-    <section className="stack" aria-label="Gruppeninfo">
+    <section className="stack" aria-label={tr('Gruppeninfo')}>
       {chat.description ? (
         <p className="gv-beschreibung">{chat.description}</p>
       ) : (
         darf && (
           <p className="muted" style={{ margin: 0, fontSize: '0.88rem' }}>
-            Noch keine Beschreibung.
+            {tr('Noch keine Beschreibung.')}
           </p>
         )
       )}
       {darf && (
         <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-sm" onClick={() => setBearbeiten(true)}>
-            ✏️ Name und Beschreibung
+            {tr('✏️ Name und Beschreibung')}
           </button>
           <button
             type="button"
@@ -207,7 +213,7 @@ export function GruppenInfo({ chat, myId }: { chat: ConversationDto; myId: strin
             disabled={busy}
             onClick={() => datei.current?.click()}
           >
-            🖼️ Gruppenbild ändern
+            {tr('🖼️ Gruppenbild ändern')}
           </button>
           {chat.avatarUrl && (
             <button
@@ -218,12 +224,12 @@ export function GruppenInfo({ chat, myId }: { chat: ConversationDto; myId: strin
                 void aendern(
                   chat,
                   { avatarAttachmentId: null },
-                  'Gruppenbild entfernt',
-                  'Entfernen fehlgeschlagen',
+                  tr('Gruppenbild entfernt'),
+                  tr('Entfernen fehlgeschlagen'),
                 )
               }
             >
-              Bild entfernen
+              {tr('Bild entfernen')}
             </button>
           )}
           <input
@@ -244,13 +250,13 @@ export function GruppenInfo({ chat, myId }: { chat: ConversationDto; myId: strin
 /* ---------- Mitteilungen je Chat ---------- */
 
 const STUFEN: { wert: NotifyLevel; label: string; hinweis?: string }[] = [
-  { wert: 'alle', label: 'Alle' },
+  { wert: 'alle', label: tr('Alle') },
   {
     wert: 'erwaehnungen',
-    label: 'Nur @Erwähnungen',
-    hinweis: 'Erwähnungen folgen – bis dahin bleibt es in diesem Chat still.',
+    label: tr('Nur @Erwähnungen'),
+    hinweis: tr('Erwähnungen folgen – bis dahin bleibt es in diesem Chat still.'),
   },
-  { wert: 'aus', label: 'Aus' },
+  { wert: 'aus', label: tr('Aus') },
 ];
 
 export function ChatMitteilungen({ chat }: { chat: ConversationDto }) {
@@ -260,7 +266,7 @@ export function ChatMitteilungen({ chat }: { chat: ConversationDto }) {
 
   async function tun(patch: Record<string, unknown>, erfolg: string) {
     setBusy(true);
-    await aendern(chat, patch, erfolg, 'Ändern fehlgeschlagen');
+    await aendern(chat, patch, erfolg, tr('Ändern fehlgeschlagen'));
     setBusy(false);
   }
 
@@ -269,18 +275,20 @@ export function ChatMitteilungen({ chat }: { chat: ConversationDto }) {
   return (
     <section className="stack" aria-labelledby={`${gruppenName}-titel`}>
       <span id={`${gruppenName}-titel`} className="msg-info-label">
-        Mitteilungen
+        {tr('Mitteilungen')}
       </span>
-      <div className="msg-chip-row" role="group" aria-label="Stummschalten">
+      <div className="msg-chip-row" role="group" aria-label={tr('Stummschalten')}>
         {STUMM_VORGABEN.map((vorgabe) => (
           <button
             key={vorgabe.wert}
             type="button"
             className="btn btn-sm"
             disabled={busy}
-            onClick={() => void tun({ mutedUntil: stummBis(vorgabe.wert) }, 'Chat stummgeschaltet')}
+            onClick={() =>
+              void tun({ mutedUntil: stummBis(vorgabe.wert) }, tr('Chat stummgeschaltet'))
+            }
           >
-            {vorgabe.wert === 'immer' ? 'Immer' : vorgabe.label}
+            {vorgabe.wert === 'immer' ? tr('Immer') : vorgabe.label}
           </button>
         ))}
         <button
@@ -288,9 +296,9 @@ export function ChatMitteilungen({ chat }: { chat: ConversationDto }) {
           className={`btn btn-sm ${stumm ? '' : 'btn-primary'}`}
           aria-pressed={!stumm}
           disabled={busy}
-          onClick={() => void tun({ mutedUntil: null }, 'Mitteilungen wieder an')}
+          onClick={() => void tun({ mutedUntil: null }, tr('Mitteilungen wieder an'))}
         >
-          Nicht stumm
+          {tr('Nicht stumm')}
         </button>
       </div>
       {stumm && (
@@ -298,7 +306,7 @@ export function ChatMitteilungen({ chat }: { chat: ConversationDto }) {
           {stummText(chat)}
         </span>
       )}
-      <div className="msg-chip-row" role="radiogroup" aria-label="Wann eine Mitteilung kommt">
+      <div className="msg-chip-row" role="radiogroup" aria-label={tr('Wann eine Mitteilung kommt')}>
         {STUFEN.map((eintrag) => (
           <button
             key={eintrag.wert}
@@ -308,7 +316,10 @@ export function ChatMitteilungen({ chat }: { chat: ConversationDto }) {
             className={`btn btn-sm ${chat.notifyLevel === eintrag.wert ? 'btn-primary' : ''}`}
             disabled={busy}
             onClick={() =>
-              void tun({ notifyLevel: eintrag.wert }, `Mitteilungen: ${eintrag.label}`)
+              void tun(
+                { notifyLevel: eintrag.wert },
+                tr('Mitteilungen: {label}', { label: eintrag.label }),
+              )
             }
           >
             {eintrag.label}
@@ -321,14 +332,16 @@ export function ChatMitteilungen({ chat }: { chat: ConversationDto }) {
         </span>
       )}
       <Toggle
-        label="Vorschau anzeigen"
-        description="Text der Nachricht in der Mitteilung – nur, wenn er auch in den Einstellungen an ist."
+        label={tr('Vorschau anzeigen')}
+        description={tr(
+          'Text der Nachricht in der Mitteilung – nur, wenn er auch in den Einstellungen an ist.',
+        )}
         checked={chat.notifyPreview}
         busy={busy}
         onChange={(an) =>
           void tun(
             { notifyPreview: an },
-            an ? 'Vorschau an' : 'Vorschau aus – nur „Neue Nachricht“',
+            an ? tr('Vorschau an') : tr('Vorschau aus – nur „Neue Nachricht“'),
           )
         }
       />
@@ -354,13 +367,13 @@ export function HintergrundWahl({
   onOeffnen?: () => void;
 }) {
   return (
-    <section className="stack" aria-label="Hintergrund">
-      <span className="msg-info-label">Hintergrund (für alle im Chat)</span>
+    <section className="stack" aria-label={tr('Hintergrund')}>
+      <span className="msg-info-label">{tr('Hintergrund (für alle im Chat)')}</span>
       <button type="button" className="list-row" onClick={onOeffnen} disabled={!onOeffnen}>
         <span aria-hidden="true">🖼️</span>
         <span>{hintergrundBeschreibung(chat)}</span>
         <span className="muted" style={{ marginLeft: 'auto' }}>
-          Ändern …
+          {tr('Ändern …')}
         </span>
       </button>
     </section>
@@ -377,30 +390,30 @@ export function GruppenSchalter({ chat }: { chat: ConversationDto }) {
     await aendern(
       chat,
       { settings: teil },
-      'Gruppeneinstellung gespeichert',
-      'Ändern fehlgeschlagen',
+      tr('Gruppeneinstellung gespeichert'),
+      tr('Ändern fehlgeschlagen'),
     );
     setBusy(false);
   }
   return (
-    <section className="stack" aria-label="Gruppeneinstellungen">
-      <span className="msg-info-label">Gruppeneinstellungen</span>
+    <section className="stack" aria-label={tr('Gruppeneinstellungen')}>
+      <span className="msg-info-label">{tr('Gruppeneinstellungen')}</span>
       <Toggle
-        label="Nur Admins dürfen senden"
-        description="Alle anderen lesen nur mit – für Ankündigungen."
+        label={tr('Nur Admins dürfen senden')}
+        description={tr('Alle anderen lesen nur mit – für Ankündigungen.')}
         checked={chat.settings.nurAdminsSenden}
         busy={busy}
         onChange={(an) => void setzen({ nurAdminsSenden: an })}
       />
       <Toggle
-        label="Nur Admins dürfen die Gruppeninfo ändern"
-        description="Name, Bild und Beschreibung."
+        label={tr('Nur Admins dürfen die Gruppeninfo ändern')}
+        description={tr('Name, Bild und Beschreibung.')}
         checked={chat.settings.nurAdminsInfo}
         busy={busy}
         onChange={(an) => void setzen({ nurAdminsInfo: an })}
       />
       <div className="field">
-        <label htmlFor={langsamId}>Langsamer Modus</label>
+        <label htmlFor={langsamId}>{tr('Langsamer Modus')}</label>
         <select
           id={langsamId}
           className="select"
@@ -411,12 +424,14 @@ export function GruppenSchalter({ chat }: { chat: ConversationDto }) {
         >
           {LANGSAM_STUFEN.map((sekunden) => (
             <option key={sekunden} value={sekunden}>
-              {sekunden === 0 ? 'Aus' : `Eine Nachricht je ${langsamText(sekunden)}`}
+              {sekunden === 0
+                ? tr('Aus')
+                : tr('Eine Nachricht je {langsamText}', { langsamText: langsamText(sekunden) })}
             </option>
           ))}
         </select>
         <span id={`${langsamId}-hinweis`} className="faint" style={{ fontSize: '0.75rem' }}>
-          Gilt je Mitglied; Admins sind ausgenommen.
+          {tr('Gilt je Mitglied; Admins sind ausgenommen.')}
         </span>
       </div>
     </section>
@@ -426,11 +441,11 @@ export function GruppenSchalter({ chat }: { chat: ConversationDto }) {
 /* ---------- Einladungslinks und Anfragen ---------- */
 
 const GUELTIGKEITEN: { stunden: number | null; label: string }[] = [
-  { stunden: 1, label: '1 Stunde' },
-  { stunden: 24, label: '1 Tag' },
-  { stunden: 24 * 7, label: '1 Woche' },
-  { stunden: 24 * 30, label: '30 Tage' },
-  { stunden: null, label: 'Bis ich ihn zurückziehe' },
+  { stunden: 1, label: tr('1 Stunde') },
+  { stunden: 24, label: tr('1 Tag') },
+  { stunden: 24 * 7, label: tr('1 Woche') },
+  { stunden: 24 * 30, label: tr('30 Tage') },
+  { stunden: null, label: tr('Bis ich ihn zurückziehe') },
 ];
 
 export function linkAdresse(token: string): string {
@@ -441,7 +456,11 @@ export function linkAdresse(token: string): string {
 async function teilen(adresse: string, titel: string) {
   try {
     if (navigator.share) {
-      await navigator.share({ title: titel, text: `Tritt „${titel}“ bei`, url: adresse });
+      await navigator.share({
+        title: titel,
+        text: tr('Tritt „{titel}“ bei', { titel }),
+        url: adresse,
+      });
       return;
     }
   } catch (error) {
@@ -449,9 +468,9 @@ async function teilen(adresse: string, titel: string) {
   }
   try {
     await navigator.clipboard.writeText(adresse);
-    toast('Link kopiert', 'success');
+    toast(tr('Link kopiert'), 'success');
   } catch {
-    toast('Kopieren nicht möglich – markier den Link von Hand', 'error');
+    toast(tr('Kopieren nicht möglich – markier den Link von Hand'), 'error');
   }
 }
 
@@ -497,9 +516,9 @@ export function Einladungslinks({ chat, titel }: { chat: ConversationDto; titel:
       });
       setLinks((alt) => [link, ...(alt ?? [])]);
       setNeuOffen(false);
-      toast('Einladungslink erstellt', 'success');
+      toast(tr('Einladungslink erstellt'), 'success');
     } catch (error) {
-      toast(fehlertext(error, 'Link konnte nicht erstellt werden'), 'error');
+      toast(fehlertext(error, tr('Link konnte nicht erstellt werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -510,9 +529,9 @@ export function Einladungslinks({ chat, titel }: { chat: ConversationDto; titel:
     try {
       await verwaltung.links.zurueckziehen(chat.id, link.id);
       setLinks((alt) => (alt ?? []).filter((eintrag) => eintrag.id !== link.id));
-      toast('Link zurückgezogen – er öffnet nichts mehr', 'success');
+      toast(tr('Link zurückgezogen – er öffnet nichts mehr'), 'success');
     } catch (error) {
-      toast(fehlertext(error, 'Zurückziehen fehlgeschlagen'), 'error');
+      toast(fehlertext(error, tr('Zurückziehen fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -523,9 +542,14 @@ export function Einladungslinks({ chat, titel }: { chat: ConversationDto; titel:
     try {
       await verwaltung.links.entscheiden(chat.id, anfrage.id, annehmen);
       setAnfragen((alt) => alt.filter((eintrag) => eintrag.id !== anfrage.id));
-      toast(annehmen ? `${anfrage.user.displayName} ist dabei` : 'Anfrage abgelehnt', 'success');
+      toast(
+        annehmen
+          ? tr('{displayName} ist dabei', { displayName: anfrage.user.displayName })
+          : tr('Anfrage abgelehnt'),
+        'success',
+      );
     } catch (error) {
-      toast(fehlertext(error, 'Entscheiden fehlgeschlagen'), 'error');
+      toast(fehlertext(error, tr('Entscheiden fehlgeschlagen')), 'error');
       void laden();
     } finally {
       setBusy(false);
@@ -533,10 +557,12 @@ export function Einladungslinks({ chat, titel }: { chat: ConversationDto; titel:
   }
 
   return (
-    <section className="stack" aria-label="Einladungslinks">
+    <section className="stack" aria-label={tr('Einladungslinks')}>
       {anfragen.length > 0 && (
-        <div className="stack" aria-label="Beitrittsanfragen">
-          <span className="msg-info-label">Beitrittsanfragen ({anfragen.length})</span>
+        <div className="stack" aria-label={tr('Beitrittsanfragen')}>
+          <span className="msg-info-label">
+            {tr('Beitrittsanfragen ({anzahl})', { anzahl: anfragen.length })}
+          </span>
           {anfragen.map((anfrage) => (
             <div key={anfrage.id} className="gv-zeile">
               <Avatar
@@ -555,44 +581,50 @@ export function Einladungslinks({ chat, titel }: { chat: ConversationDto; titel:
                 type="button"
                 className="btn btn-sm"
                 disabled={busy}
-                aria-label={`Anfrage von ${anfrage.user.displayName} ablehnen`}
+                aria-label={tr('Anfrage von {displayName} ablehnen', {
+                  displayName: anfrage.user.displayName,
+                })}
                 onClick={() => void entscheiden(anfrage, false)}
               >
-                Ablehnen
+                {tr('Ablehnen')}
               </button>
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
                 disabled={busy}
-                aria-label={`${anfrage.user.displayName} aufnehmen`}
+                aria-label={tr('{displayName} aufnehmen', {
+                  displayName: anfrage.user.displayName,
+                })}
                 onClick={() => void entscheiden(anfrage, true)}
               >
-                Aufnehmen
+                {tr('Aufnehmen')}
               </button>
             </div>
           ))}
         </div>
       )}
-
-      <span className="msg-info-label">Einladungslinks</span>
-      {links === null && <span className="muted">Wird geladen …</span>}
+      <span className="msg-info-label">{tr('Einladungslinks')}</span>
+      {links === null && <span className="muted">{tr('Wird geladen …')}</span>}
       {links?.length === 0 && !neuOffen && (
         <span className="muted" style={{ fontSize: '0.85rem' }}>
-          Mit einem Link kann jemand beitreten, ohne dass du ihn einzeln hinzufügst. Vor dem
-          Beitritt sieht man nur Name, Bild und Mitgliederzahl.
+          {tr(
+            'Mit einem Link kann jemand beitreten, ohne dass du ihn einzeln hinzufügst. Vor dem Beitritt sieht man nur Name, Bild und Mitgliederzahl.',
+          )}
         </span>
       )}
       {links?.map((link) => (
         <div key={link.id} className="gv-link">
           <code>{linkAdresse(link.token)}</code>
-          <span className="faint" style={{ fontSize: '0.78rem' }}>
-            {link.expiresAt
-              ? `gilt bis ${new Date(link.expiresAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}`
-              : 'gilt bis zum Zurückziehen'}
-            {' · '}
-            {link.maxUses ? `${link.uses} von ${link.maxUses} genutzt` : `${link.uses}× genutzt`}
-            {link.freigabe ? ' · nur nach Freigabe' : ''}
-          </span>
+          <span className="faint" style={{ fontSize: '0.78rem' }}>{`${
+            link.expiresAt
+              ? tr('gilt bis {expiresAt}', {
+                  expiresAt: new Date(link.expiresAt).toLocaleString(gebiet(), {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  }),
+                })
+              : tr('gilt bis zum Zurückziehen')
+          } · ${link.maxUses ? tr('{uses} von {maxUses} genutzt', { uses: link.uses, maxUses: link.maxUses }) : tr('{uses}× genutzt', { uses: link.uses })}${link.freigabe ? tr(' · nur nach Freigabe') : ''}`}</span>
           <div className="row" style={{ gap: 'var(--space-2)' }}>
             <button
               type="button"
@@ -600,7 +632,7 @@ export function Einladungslinks({ chat, titel }: { chat: ConversationDto; titel:
               style={{ flex: 1 }}
               onClick={() => void teilen(linkAdresse(link.token), titel)}
             >
-              Teilen
+              {tr('Teilen')}
             </button>
             <button
               type="button"
@@ -608,7 +640,7 @@ export function Einladungslinks({ chat, titel }: { chat: ConversationDto; titel:
               disabled={busy}
               onClick={() => void zurueckziehen(link)}
             >
-              Zurückziehen
+              {tr('Zurückziehen')}
             </button>
           </div>
         </div>
@@ -616,14 +648,14 @@ export function Einladungslinks({ chat, titel }: { chat: ConversationDto; titel:
       {neuOffen ? (
         <form
           className="stack gv-link"
-          aria-label="Neuer Einladungslink"
+          aria-label={tr('Neuer Einladungslink')}
           onSubmit={(event) => {
             event.preventDefault();
             void anlegen();
           }}
         >
           <div className="field">
-            <label htmlFor={gueltigId}>Gültig</label>
+            <label htmlFor={gueltigId}>{tr('Gültig')}</label>
             <select
               id={gueltigId}
               className="select"
@@ -640,7 +672,7 @@ export function Einladungslinks({ chat, titel }: { chat: ConversationDto; titel:
             </select>
           </div>
           <div className="field">
-            <label htmlFor={nutzId}>Höchstens so oft nutzbar (leer: unbegrenzt)</label>
+            <label htmlFor={nutzId}>{tr('Höchstens so oft nutzbar (leer: unbegrenzt)')}</label>
             <input
               id={nutzId}
               className="input"
@@ -653,23 +685,23 @@ export function Einladungslinks({ chat, titel }: { chat: ConversationDto; titel:
             />
           </div>
           <Toggle
-            label="Beitritt nur nach Freigabe"
-            description="Wer den Link öffnet, stellt eine Anfrage; ein Admin nimmt auf."
+            label={tr('Beitritt nur nach Freigabe')}
+            description={tr('Wer den Link öffnet, stellt eine Anfrage; ein Admin nimmt auf.')}
             checked={freigabe}
             onChange={setFreigabe}
           />
           <div className="row" style={{ gap: 'var(--space-2)' }}>
             <button type="button" className="btn" onClick={() => setNeuOffen(false)}>
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
             <button type="submit" className="btn btn-primary" style={{ flex: 1 }} disabled={busy}>
-              Link erstellen
+              {tr('Link erstellen')}
             </button>
           </div>
         </form>
       ) : (
         <button type="button" className="btn btn-block" onClick={() => setNeuOffen(true)}>
-          🔗 Einladungslink erstellen
+          {tr('🔗 Einladungslink erstellen')}
         </button>
       )}
     </section>
@@ -739,7 +771,7 @@ export function MitgliedSheet({
       onClose();
       navigate(`/chats/${neu.id}`);
     } catch (error) {
-      toast(fehlertext(error, 'Chat konnte nicht gestartet werden'), 'error');
+      toast(fehlertext(error, tr('Chat konnte nicht gestartet werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -753,7 +785,7 @@ export function MitgliedSheet({
       toast(erfolg, 'success');
       onClose();
     } catch (error) {
-      toast(fehlertext(error, 'Ändern fehlgeschlagen'), 'error');
+      toast(fehlertext(error, tr('Ändern fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -763,10 +795,10 @@ export function MitgliedSheet({
     setBusy(true);
     try {
       await verwaltung.gruppe.entfernen(chat.id, mitglied.userId);
-      toast(`${name} entfernt`, 'success');
+      toast(tr('{name} entfernt', { name }), 'success');
       onClose();
     } catch (error) {
-      toast(fehlertext(error, 'Entfernen fehlgeschlagen'), 'error');
+      toast(fehlertext(error, tr('Entfernen fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -778,9 +810,12 @@ export function MitgliedSheet({
       if (gesperrt) await verwaltung.sperren.freigeben(mitglied.userId);
       else await verwaltung.sperren.blockieren(mitglied.userId);
       onSperreGeaendert(!gesperrt);
-      toast(gesperrt ? `${name} freigegeben` : `${name} blockiert`, 'success');
+      toast(
+        gesperrt ? tr('{name} freigegeben', { name }) : tr('{name} blockiert', { name }),
+        'success',
+      );
     } catch (error) {
-      toast(fehlertext(error, 'Das hat nicht geklappt'), 'error');
+      toast(fehlertext(error, tr('Das hat nicht geklappt')), 'error');
     } finally {
       setBusy(false);
     }
@@ -799,7 +834,7 @@ export function MitgliedSheet({
   }
 
   return (
-    <Sheet open onClose={onClose} title={fremd ? 'Profil' : 'Dein Profil'}>
+    <Sheet open onClose={onClose} title={fremd ? tr('Profil') : tr('Dein Profil')}>
       <div className="stack chat-aktionen" data-testid="profil-sheet">
         <div className="profil-kopf">
           <Avatar name={name} id={mitglied.userId} url={profil.avatarUrl} size={88} />
@@ -818,19 +853,19 @@ export function MitgliedSheet({
           <dl className="profil-angaben">
             {profil.spitzname && (
               <>
-                <dt>Spitzname</dt>
+                <dt>{tr('Spitzname')}</dt>
                 <dd>{profil.spitzname}</dd>
               </>
             )}
             {profil.bio && (
               <>
-                <dt>Über mich</dt>
+                <dt>{tr('Über mich')}</dt>
                 <dd>{profil.bio}</dd>
               </>
             )}
             {profil.geburtstag && (
               <>
-                <dt>Geburtstag</dt>
+                <dt>{tr('Geburtstag')}</dt>
                 <dd data-testid="profil-geburtstag">🎂 {geburtstagText(profil.geburtstag)}</dd>
               </>
             )}
@@ -843,20 +878,21 @@ export function MitgliedSheet({
             disabled={busy}
             onClick={() => void schreiben()}
           >
-            💬 Nachricht schreiben
+            {tr('💬 Nachricht schreiben')}
           </button>
         )}
-
         {frage ? (
           <>
             <p style={{ margin: 0 }}>
               {frage === 'entfernen'
-                ? `${name} aus der Gruppe entfernen?`
-                : `Die Gruppe an ${name} übergeben? Du bleibst Admin, ${name} wird Besitzer.`}
+                ? tr('{name} aus der Gruppe entfernen?', { name })
+                : tr('Die Gruppe an {name} übergeben? Du bleibst Admin, {name} wird Besitzer.', {
+                    name,
+                  })}
             </p>
             <div className="row" style={{ gap: 'var(--space-2)' }}>
               <button type="button" className="btn" onClick={() => setFrage(null)}>
-                Abbrechen
+                {tr('Abbrechen')}
               </button>
               <button
                 type="button"
@@ -867,10 +903,10 @@ export function MitgliedSheet({
                 onClick={() =>
                   void (frage === 'entfernen'
                     ? entfernen()
-                    : rolle({ role: 'owner' }, `${name} ist jetzt Besitzer`))
+                    : rolle({ role: 'owner' }, tr('{name} ist jetzt Besitzer', { name })))
                 }
               >
-                {frage === 'entfernen' ? 'Entfernen' : 'Übergeben'}
+                {frage === 'entfernen' ? tr('Entfernen') : tr('Übergeben')}
               </button>
             </div>
           </>
@@ -878,7 +914,7 @@ export function MitgliedSheet({
           <>
             {darfNamen && !namenOffen && (
               <button type="button" className="btn btn-block" onClick={() => setNamenOffen(true)}>
-                ✏️ Im Chat: Spitzname, Beiname, Titel ändern
+                {tr('✏️ Im Chat: Spitzname, Beiname, Titel ändern')}
               </button>
             )}
             {darfNamen && namenOffen && (
@@ -892,12 +928,12 @@ export function MitgliedSheet({
                     setNamenOffen(false);
                     return;
                   }
-                  void rolle(patch, 'Gespeichert');
+                  void rolle(patch, tr('Gespeichert'));
                 }}
               >
                 {darf.spitzname && (
                   <div className="field">
-                    <label htmlFor={spitzId}>Spitzname in diesem Chat</label>
+                    <label htmlFor={spitzId}>{tr('Spitzname in diesem Chat')}</label>
                     <input
                       id={spitzId}
                       className="input"
@@ -910,7 +946,7 @@ export function MitgliedSheet({
                 )}
                 {darf.beiname && (
                   <div className="field">
-                    <label htmlFor={beinameId}>Beiname (z. B. „die Schnelle“)</label>
+                    <label htmlFor={beinameId}>{tr('Beiname (z. B. „die Schnelle“)')}</label>
                     <input
                       id={beinameId}
                       className="input"
@@ -922,23 +958,23 @@ export function MitgliedSheet({
                 )}
                 {darf.titel && (
                   <div className="field">
-                    <label htmlFor={titelId}>Titel (Abzeichen am Namen)</label>
+                    <label htmlFor={titelId}>{tr('Titel (Abzeichen am Namen)')}</label>
                     <input
                       id={titelId}
                       className="input"
                       value={titel}
                       maxLength={LIMITS.kurznameMax}
-                      placeholder="z. B. Kassenwart"
+                      placeholder={tr('z. B. Kassenwart')}
                       onChange={(event) => setTitel(event.target.value)}
                     />
                   </div>
                 )}
                 <span className="muted" style={{ fontSize: '0.8rem' }}>
-                  Gilt nur in diesem Chat. Leer lassen entfernt den Eintrag.
+                  {tr('Gilt nur in diesem Chat. Leer lassen entfernt den Eintrag.')}
                 </span>
                 <div className="row" style={{ gap: 'var(--space-2)' }}>
                   <button type="button" className="btn" onClick={() => setNamenOffen(false)}>
-                    Abbrechen
+                    {tr('Abbrechen')}
                   </button>
                   <button
                     type="submit"
@@ -946,7 +982,7 @@ export function MitgliedSheet({
                     style={{ flex: 1 }}
                     disabled={busy}
                   >
-                    Speichern
+                    {tr('Speichern')}
                   </button>
                 </div>
               </form>
@@ -956,9 +992,11 @@ export function MitgliedSheet({
                 type="button"
                 className="btn btn-block"
                 disabled={busy}
-                onClick={() => void rolle({ role: 'admin' }, `${name} ist jetzt Admin`)}
+                onClick={() =>
+                  void rolle({ role: 'admin' }, tr('{name} ist jetzt Admin', { name }))
+                }
               >
-                ⭐ Zum Admin machen
+                {tr('⭐ Zum Admin machen')}
               </button>
             )}
             {darf.adminEntziehen && (
@@ -966,9 +1004,11 @@ export function MitgliedSheet({
                 type="button"
                 className="btn btn-block"
                 disabled={busy}
-                onClick={() => void rolle({ role: 'member' }, `${name} ist kein Admin mehr`)}
+                onClick={() =>
+                  void rolle({ role: 'member' }, tr('{name} ist kein Admin mehr', { name }))
+                }
               >
-                Admin entziehen
+                {tr('Admin entziehen')}
               </button>
             )}
             {darf.besitzUebergeben && (
@@ -978,7 +1018,7 @@ export function MitgliedSheet({
                 disabled={busy}
                 onClick={() => setFrage('besitz')}
               >
-                👑 Besitz übergeben
+                {tr('👑 Besitz übergeben')}
               </button>
             )}
             {darf.entfernen && (
@@ -988,7 +1028,7 @@ export function MitgliedSheet({
                 disabled={busy}
                 onClick={() => setFrage('entfernen')}
               >
-                Aus der Gruppe entfernen
+                {tr('Aus der Gruppe entfernen')}
               </button>
             )}
             {fremd && (
@@ -999,10 +1039,10 @@ export function MitgliedSheet({
                   disabled={busy}
                   onClick={() => void sperreUmschalten()}
                 >
-                  {gesperrt ? '✅ Freigeben' : '⛔ Blockieren'}
+                  {gesperrt ? tr('✅ Freigeben') : tr('⛔ Blockieren')}
                 </button>
                 <button type="button" className="btn btn-block" onClick={() => setMelden(true)}>
-                  🚩 Melden
+                  {tr('🚩 Melden')}
                 </button>
               </>
             )}
@@ -1016,11 +1056,11 @@ export function MitgliedSheet({
 /* ---------- Melden ---------- */
 
 const GRUND_TEXT: Record<MeldeGrund, string> = {
-  spam: 'Spam oder Werbung',
-  belaestigung: 'Belästigung oder Drohung',
-  unangemessen: 'Unangemessene Inhalte',
-  gewalt: 'Gewalt oder Gefahr',
-  sonstiges: 'Etwas anderes',
+  spam: tr('Spam oder Werbung'),
+  belaestigung: tr('Belästigung oder Drohung'),
+  unangemessen: tr('Unangemessene Inhalte'),
+  gewalt: tr('Gewalt oder Gefahr'),
+  sonstiges: tr('Etwas anderes'),
 };
 
 /**
@@ -1048,10 +1088,10 @@ export function MeldenSheet({
         grund,
         freitext: freitext.trim() || undefined,
       });
-      toast('Danke – die Verwaltung sieht sich das an', 'success');
+      toast(tr('Danke – die Verwaltung sieht sich das an'), 'success');
       onClose();
     } catch (error) {
-      toast(fehlertext(error, 'Melden fehlgeschlagen'), 'error');
+      toast(fehlertext(error, tr('Melden fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -1061,7 +1101,7 @@ export function MeldenSheet({
     <Sheet
       open
       onClose={onClose}
-      title={ziel.messageId ? 'Nachricht melden' : `${ziel.name} melden`}
+      title={ziel.messageId ? tr('Nachricht melden') : tr('{name} melden', { name: ziel.name })}
     >
       <form
         className="stack"
@@ -1071,7 +1111,7 @@ export function MeldenSheet({
         }}
       >
         <fieldset className="chat-aktionen-ordner">
-          <legend className="msg-info-label">Grund</legend>
+          <legend className="msg-info-label">{tr('Grund')}</legend>
           {MELDE_GRUENDE.map((wert) => (
             <label key={wert} className="row" style={{ gap: 'var(--space-2)' }}>
               <input
@@ -1086,7 +1126,7 @@ export function MeldenSheet({
           ))}
         </fieldset>
         <div className="field">
-          <label htmlFor={textId}>Was ist passiert? (freiwillig)</label>
+          <label htmlFor={textId}>{tr('Was ist passiert? (freiwillig)')}</label>
           <textarea
             id={textId}
             className="textarea"
@@ -1096,10 +1136,10 @@ export function MeldenSheet({
           />
         </div>
         <p className="faint" style={{ margin: 0, fontSize: '0.78rem' }}>
-          Die gemeldete Person erfährt nicht, wer gemeldet hat.
+          {tr('Die gemeldete Person erfährt nicht, wer gemeldet hat.')}
         </p>
         <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
-          Meldung senden
+          {tr('Meldung senden')}
         </button>
       </form>
     </Sheet>

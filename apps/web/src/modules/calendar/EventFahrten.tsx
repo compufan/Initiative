@@ -7,6 +7,8 @@ import { toast } from '../../state/ui.js';
 import { isoNachLokal, lokalNachIso } from '../aufgaben/helpers.js';
 import { kannAnfragen, meinStand, plaetzeText } from './fahrten.js';
 import { fahrtenApi } from './fahrtenApi.js';
+import { gebiet, tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 interface Props {
   event: CalendarEventDto;
@@ -14,7 +16,7 @@ interface Props {
 }
 
 function zeit(iso: string): string {
-  return new Date(iso).toLocaleString('de-DE', {
+  return new Date(iso).toLocaleString(gebiet(), {
     weekday: 'short',
     day: 'numeric',
     month: 'numeric',
@@ -88,7 +90,7 @@ export function EventFahrten({ event, name }: Props) {
             ? { abfahrt: lokalNachIso(abfahrt), plaetze, autoBestaetigen: auto }
             : {}),
         }),
-      'Nicht eingetragen',
+      tr('Nicht eingetragen'),
     );
     setForm(null);
   }
@@ -100,11 +102,11 @@ export function EventFahrten({ event, name }: Props) {
   return (
     <section className="card stack" aria-labelledby="cal-fahrten-titel">
       <h2 id="cal-fahrten-titel" className="cal-block-title">
-        Mitfahrgelegenheiten
+        {tr('Mitfahrgelegenheiten')}
       </h2>
-
-      {leer && <p className="cal-hint">Noch niemand hat eine Fahrt angeboten oder gesucht.</p>}
-
+      {leer && (
+        <p className="cal-hint">{tr('Noch niemand hat eine Fahrt angeboten oder gesucht.')}</p>
+      )}
       {fahrten.angebote.length > 0 && (
         <ul className="fahrt-liste">
           {fahrten.angebote.map((a) => {
@@ -113,55 +115,61 @@ export function EventFahrten({ event, name }: Props) {
             const offen = a.anfragen.filter((x) => x.status === 'offen');
             const meineAnfrage = a.anfragen.find((x) => x.userId === myId);
             return (
-              <li key={a.id} className="fahrt" aria-label={`Fahrt von ${name(a.userId)}`}>
+              <li
+                key={a.id}
+                className="fahrt"
+                aria-label={tr('Fahrt von {name}', { name: name(a.userId) })}
+              >
                 <p className="fahrt-kopf">
-                  🚗 <strong>{name(a.userId)}</strong> fährt
-                  {a.ort && <> ab {a.ort}</>}
-                  {a.abfahrt && <> · {zeit(a.abfahrt)}</>}
+                  {trx('🚗 {name} fährt', { name: <strong>{name(a.userId)}</strong> })}
+                  {a.ort && <> {tr('ab {ort}', { ort: a.ort })}</>}
+                  {a.abfahrt && <>· {zeit(a.abfahrt)}</>}
                 </p>
                 <p className="muted fahrt-plaetze">
                   {plaetzeText(a)}
-                  {a.autoBestaetigen && ' · ohne Rückfrage'}
+                  {a.autoBestaetigen && tr(' · ohne Rückfrage')}
                 </p>
                 {bestaetigt.length > 0 && (
                   <p className="fahrt-mit">
-                    Mit dabei: {bestaetigt.map((x) => name(x.userId)).join(', ')}
+                    {tr('Mit dabei: {map}', {
+                      map: bestaetigt.map((x) => name(x.userId)).join(', '),
+                    })}
                   </p>
                 )}
                 {meins && offen.length > 0 && (
                   <ul className="fahrt-anfragen">
                     {offen.map((x) => (
                       <li key={x.id}>
-                        <span>{name(x.userId)} möchte mit</span>
+                        <span>{tr('{name} möchte mit', { name: name(x.userId) })}</span>
                         <button
                           type="button"
                           className="btn btn-sm btn-primary"
                           disabled={busy || a.frei === 0}
                           onClick={() =>
-                            void tun(() => fahrtenApi.bestaetigen(x.id), 'Nicht bestätigt')
+                            void tun(() => fahrtenApi.bestaetigen(x.id), tr('Nicht bestätigt'))
                           }
                         >
-                          Mitnehmen
+                          {tr('Mitnehmen')}
                         </button>
                         <button
                           type="button"
                           className="btn btn-sm btn-ghost"
                           disabled={busy}
                           onClick={() =>
-                            void tun(() => fahrtenApi.ablehnen(x.id), 'Nicht abgelehnt')
+                            void tun(() => fahrtenApi.ablehnen(x.id), tr('Nicht abgelehnt'))
                           }
                         >
-                          Ablehnen
+                          {tr('Ablehnen')}
                         </button>
                       </li>
                     ))}
                   </ul>
                 )}
                 {!meins && meineAnfrage?.status === 'offen' && (
-                  <p className="muted">Angefragt – wartet auf Bestätigung.</p>
+                  <p className="muted">{tr('Angefragt – wartet auf Bestätigung.')}</p>
                 )}
                 {!meins && meineAnfrage?.status === 'bestaetigt' && (
-                  <p className="fahrt-mit">✓ Du fährst hier mit.</p>
+                  <p className="fahrt-mit">{tr('✓ Du fährst hier mit.')}</p>
                 )}
                 <div className="fahrt-aktionen">
                   {!abgesagt && kannAnfragen(a, myId, stand) && (
@@ -169,9 +177,11 @@ export function EventFahrten({ event, name }: Props) {
                       type="button"
                       className="btn btn-sm btn-primary"
                       disabled={busy}
-                      onClick={() => void tun(() => fahrtenApi.anfragen(a.id), 'Nicht angefragt')}
+                      onClick={() =>
+                        void tun(() => fahrtenApi.anfragen(a.id), tr('Nicht angefragt'))
+                      }
                     >
-                      Platz anfragen
+                      {tr('Platz anfragen')}
                     </button>
                   )}
                   {meineAnfrage && meineAnfrage.status !== 'abgelehnt' && (
@@ -180,12 +190,15 @@ export function EventFahrten({ event, name }: Props) {
                       className="btn btn-sm btn-ghost"
                       disabled={busy}
                       onClick={() =>
-                        void tun(() => fahrtenApi.zurueckziehen(meineAnfrage.id), 'Nicht abgesagt')
+                        void tun(
+                          () => fahrtenApi.zurueckziehen(meineAnfrage.id),
+                          tr('Nicht abgesagt'),
+                        )
                       }
                     >
                       {meineAnfrage.status === 'bestaetigt'
-                        ? 'Doch nicht mitfahren'
-                        : 'Anfrage zurückziehen'}
+                        ? tr('Doch nicht mitfahren')
+                        : tr('Anfrage zurückziehen')}
                     </button>
                   )}
                   {meins && (
@@ -198,11 +211,11 @@ export function EventFahrten({ event, name }: Props) {
                           onChange={(e) =>
                             void tun(
                               () => fahrtenApi.aendern(a.id, { autoBestaetigen: e.target.checked }),
-                              'Nicht gespeichert',
+                              tr('Nicht gespeichert'),
                             )
                           }
                         />
-                        <span>Ohne Rückfrage mitnehmen</span>
+                        <span>{tr('Ohne Rückfrage mitnehmen')}</span>
                       </label>
                       {bestaetigt.map((x) => (
                         <button
@@ -211,10 +224,10 @@ export function EventFahrten({ event, name }: Props) {
                           className="btn btn-sm btn-ghost"
                           disabled={busy}
                           onClick={() =>
-                            void tun(() => fahrtenApi.zurueckziehen(x.id), 'Nicht ausgetragen')
+                            void tun(() => fahrtenApi.zurueckziehen(x.id), tr('Nicht ausgetragen'))
                           }
                         >
-                          {name(x.userId)} austragen
+                          {tr('{name} austragen', { name: name(x.userId) })}
                         </button>
                       ))}
                       <button
@@ -222,12 +235,14 @@ export function EventFahrten({ event, name }: Props) {
                         className="btn btn-sm btn-ghost"
                         disabled={busy}
                         onClick={() => {
-                          if (!window.confirm('Fahrt absagen? Mitfahrende werden benachrichtigt.'))
+                          if (
+                            !window.confirm(tr('Fahrt absagen? Mitfahrende werden benachrichtigt.'))
+                          )
                             return;
-                          void tun(() => fahrtenApi.austragen(a.id), 'Nicht abgesagt');
+                          void tun(() => fahrtenApi.austragen(a.id), tr('Nicht abgesagt'));
                         }}
                       >
-                        Fahrt absagen
+                        {tr('Fahrt absagen')}
                       </button>
                     </>
                   )}
@@ -237,50 +252,47 @@ export function EventFahrten({ event, name }: Props) {
           })}
         </ul>
       )}
-
       {fahrten.gesuche.length > 0 && (
         <ul className="fahrt-liste">
           {fahrten.gesuche.map((g) => (
             <li key={g.id} className="fahrt">
               <span>
-                🙋 <strong>{name(g.userId)}</strong> sucht eine Mitfahrt
-                {g.ort && <> ab {g.ort}</>}
+                {trx('🙋 {name} sucht eine Mitfahrt', { name: <strong>{name(g.userId)}</strong> })}
+                {g.ort && <> {tr('ab {ort}', { ort: g.ort })}</>}
               </span>
               {g.userId === myId && (
                 <button
                   type="button"
                   className="btn btn-sm btn-ghost"
                   disabled={busy}
-                  onClick={() => void tun(() => fahrtenApi.austragen(g.id), 'Nicht entfernt')}
+                  onClick={() => void tun(() => fahrtenApi.austragen(g.id), tr('Nicht entfernt'))}
                 >
-                  Nicht mehr suchen
+                  {tr('Nicht mehr suchen')}
                 </button>
               )}
             </li>
           ))}
         </ul>
       )}
-
       {!abgesagt && form === null && (
         <div className="fahrt-aktionen">
           {!stand.angebot && (
             <button type="button" className="btn btn-sm" onClick={() => oeffnen('angebot')}>
-              🚗 Ich fahre
+              {tr('🚗 Ich fahre')}
             </button>
           )}
           {!stand.gesuchId && !stand.anfrage && !stand.angebot && (
             <button type="button" className="btn btn-sm" onClick={() => oeffnen('gesuch')}>
-              🙋 Suche Mitfahrt
+              {tr('🙋 Suche Mitfahrt')}
             </button>
           )}
         </div>
       )}
-
       {form && (
         <div className="stack fahrt-form">
           <div className="field">
             <label htmlFor="fahrt-ort">
-              {form === 'angebot' ? 'Abfahrtsort' : 'Von wo?'} (optional)
+              {form === 'angebot' ? tr('Abfahrtsort (optional)') : tr('Von wo? (optional)')}
             </label>
             <input
               id="fahrt-ort"
@@ -293,7 +305,7 @@ export function EventFahrten({ event, name }: Props) {
           {form === 'angebot' && (
             <>
               <div className="field">
-                <label htmlFor="fahrt-abfahrt">Abfahrtszeit</label>
+                <label htmlFor="fahrt-abfahrt">{tr('Abfahrtszeit')}</label>
                 <input
                   id="fahrt-abfahrt"
                   type="datetime-local"
@@ -303,7 +315,7 @@ export function EventFahrten({ event, name }: Props) {
                 />
               </div>
               <div className="field">
-                <label htmlFor="fahrt-plaetze">Freie Plätze</label>
+                <label htmlFor="fahrt-plaetze">{tr('Freie Plätze')}</label>
                 <input
                   id="fahrt-plaetze"
                   type="number"
@@ -318,13 +330,13 @@ export function EventFahrten({ event, name }: Props) {
               </div>
               <label className="aufgabe-option">
                 <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
-                <span>Ohne Rückfrage mitnehmen</span>
+                <span>{tr('Ohne Rückfrage mitnehmen')}</span>
               </label>
             </>
           )}
           <div className="fahrt-aktionen">
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => setForm(null)}>
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
             <button
               type="button"
@@ -332,7 +344,7 @@ export function EventFahrten({ event, name }: Props) {
               disabled={busy}
               onClick={() => void eintragen()}
             >
-              {form === 'angebot' ? 'Fahrt anbieten' : 'Gesuch eintragen'}
+              {form === 'angebot' ? tr('Fahrt anbieten') : tr('Gesuch eintragen')}
             </button>
           </div>
         </div>

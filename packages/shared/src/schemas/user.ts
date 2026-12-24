@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LIMITS } from '../constants.js';
+import { tr } from '../sprache.js';
 
 export interface UserDto {
   id: string;
@@ -41,6 +42,10 @@ export interface SelfUserDto extends UserDto {
   /** Opaque token for the personal ICS calendar feed. */
   calendarToken: string;
   settings: UserSettings;
+  /** Sprache der Oberfläche; `null`, solange nie gewählt (dann wie „automatisch“). */
+  sprache?: 'auto' | 'de' | 'en' | null;
+  /** Sprache des zuletzt benutzten Geräts – für Push und Mail bei „automatisch“. */
+  spracheGeraet?: 'de' | 'en';
   /** Eigene Adresse (nie bei anderen sichtbar); `null` bei Bestandskonten ohne. */
   email?: string | null;
   /** Nur eine bestätigte Adresse kann das Passwort zurücksetzen. */
@@ -250,10 +255,12 @@ export const updateProfileSchema = z.object({
   settings: userSettingsSchema.optional(),
   geburtstag: z
     .string()
-    .regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Geburtstag als MM-TT')
+    .regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, tr('Geburtstag als MM-TT'))
     .nullable()
     .optional(),
   spitzname: z.string().trim().max(LIMITS.kurznameMax).nullable().optional(),
+  sprache: z.enum(['auto', 'de', 'en']).optional(),
+  spracheGeraet: z.enum(['de', 'en']).optional(),
 });
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 
@@ -327,7 +334,9 @@ export const meldungSchema = z
     grund: z.enum(MELDE_GRUENDE),
     freitext: z.string().trim().max(1000).optional(),
   })
-  .refine((wert) => wert.userId || wert.messageId, { message: 'Person oder Nachricht angeben' });
+  .refine((wert) => wert.userId || wert.messageId, {
+    message: tr('Person oder Nachricht angeben'),
+  });
 export type MeldungInput = z.infer<typeof meldungSchema>;
 
 /** Eine Meldung, wie die Verwaltung sie sieht. */

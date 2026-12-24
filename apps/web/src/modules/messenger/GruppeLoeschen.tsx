@@ -9,6 +9,8 @@ import { toast } from '../../state/ui.js';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
 import { conversationTitle } from './helpers.js';
 import { gruppenNameBestaetigt } from './loeschRechte.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * „Gruppe für alle löschen“ in der Chat-Info – nur für den Besitzer.
@@ -46,12 +48,12 @@ export function GruppeLoeschen({
     try {
       await api.conversations.gruppeLoeschen(conversation.id, eingabe);
       useChat.getState().removeConversation(conversation.id);
-      toast(`Gruppe „${name}“ gelöscht`, 'success');
+      toast(tr('Gruppe „{name}“ gelöscht', { name }), 'success');
       schliessen();
       onGeloescht();
       navigate('/chats', { replace: true });
     } catch (fehler) {
-      toast(fehler instanceof Error ? fehler.message : 'Löschen hat nicht geklappt', 'error');
+      toast(fehler instanceof Error ? fehler.message : tr('Löschen hat nicht geklappt'), 'error');
     } finally {
       setBusy(false);
     }
@@ -66,14 +68,16 @@ export function GruppeLoeschen({
         disabled={busy}
         onClick={() => setSchritt('frage')}
       >
-        🗑️ Gruppe für alle löschen
+        {tr('🗑️ Gruppe für alle löschen')}
       </button>
       <ConfirmDialog
         open={schritt === 'frage'}
         danger
-        title={`„${name}“ für alle löschen?`}
-        description="Die Gruppe verschwindet bei allen Mitgliedern – mit allen Nachrichten, Dateien im Chat, Terminen, Umfragen, Aufgaben, Dienstplänen, Kasse und Dokumenten. Dateien, die jemand in eine eigene Sammlung gelegt hat, bleiben dort. Das lässt sich nicht rückgängig machen."
-        confirmLabel="Weiter"
+        title={tr('„{name}“ für alle löschen?', { name })}
+        description={tr(
+          'Die Gruppe verschwindet bei allen Mitgliedern – mit allen Nachrichten, Dateien im Chat, Terminen, Umfragen, Aufgaben, Dienstplänen, Kasse und Dokumenten. Dateien, die jemand in eine eigene Sammlung gelegt hat, bleiben dort. Das lässt sich nicht rückgängig machen.',
+        )}
+        confirmLabel={tr('Weiter')}
         onCancel={schliessen}
         onConfirm={() => setSchritt('name')}
       />
@@ -81,7 +85,7 @@ export function GruppeLoeschen({
         open={schritt === 'name'}
         onClose={schliessen}
         variant="modal"
-        title="Zur Bestätigung den Namen eingeben"
+        title={tr('Zur Bestätigung den Namen eingeben')}
       >
         <form
           className="stack"
@@ -92,7 +96,9 @@ export function GruppeLoeschen({
         >
           <div className="field">
             <label htmlFor="gruppe-loeschen-name">
-              Tippe <strong>{name}</strong> ein, um die Gruppe für alle zu löschen.
+              {trx('Tippe {name} ein, um die Gruppe für alle zu löschen.', {
+                name: <strong>{name}</strong>,
+              })}
             </label>
             <input
               id="gruppe-loeschen-name"
@@ -105,10 +111,10 @@ export function GruppeLoeschen({
           </div>
           <div className="prf-dialog-actions">
             <button type="button" className="btn btn-ghost" disabled={busy} onClick={schliessen}>
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
             <button type="submit" className="btn btn-danger" disabled={busy || !passt}>
-              Gruppe für alle löschen
+              {tr('Gruppe für alle löschen')}
             </button>
           </div>
         </form>

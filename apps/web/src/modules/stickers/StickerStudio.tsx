@@ -66,6 +66,8 @@ import {
 import { kanteWeichzeichnen, maskeTraegt, vorlageAus } from './engines/prepare.js';
 import { maskeAus, teilAn, teileFinden } from './engines/teile.js';
 import { letzteMessung, messungText, type Messung } from './engines/stockung.js';
+import { gebiet, tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 type Tool = 'move' | 'erase' | 'keep' | 'teile';
 
@@ -83,22 +85,22 @@ const VERFAHREN: EngineKey[] = ['face', 'person'];
 type Tab = 'source' | 'move' | 'shape' | 'cutout' | 'detail' | 'outline' | 'text';
 
 const TABS: { key: Tab; icon: string; label: string }[] = [
-  { key: 'source', icon: '🖼️', label: 'Quelle' },
-  { key: 'move', icon: '✋', label: 'Bewegen' },
-  { key: 'shape', icon: '⬜', label: 'Form' },
-  { key: 'cutout', icon: '🪄', label: 'Freistellen' },
-  { key: 'detail', icon: '🔍', label: 'Detail' },
-  { key: 'outline', icon: '✨', label: 'Kontur' },
-  { key: 'text', icon: '🅣', label: 'Text' },
+  { key: 'source', icon: '🖼️', label: tr('Quelle') },
+  { key: 'move', icon: '✋', label: tr('Bewegen') },
+  { key: 'shape', icon: '⬜', label: tr('Form') },
+  { key: 'cutout', icon: '🪄', label: tr('Freistellen') },
+  { key: 'detail', icon: '🔍', label: tr('Detail') },
+  { key: 'outline', icon: '✨', label: tr('Kontur') },
+  { key: 'text', icon: '🅣', label: tr('Text') },
 ];
 
 /** Die Farben für den Saum. Weiss bleibt der klassische Sticker-Rand. */
 const KONTUR_FARBEN: { wert: string; label: string }[] = [
-  { wert: '#ffffff', label: 'Weiss' },
-  { wert: '#111827', label: 'Schwarz' },
-  { wert: '#fde047', label: 'Gelb' },
-  { wert: '#f43f5e', label: 'Rot' },
-  { wert: '#22d3ee', label: 'Türkis' },
+  { wert: '#ffffff', label: tr('Weiss') },
+  { wert: '#111827', label: tr('Schwarz') },
+  { wert: '#fde047', label: tr('Gelb') },
+  { wert: '#f43f5e', label: tr('Rot') },
+  { wert: '#22d3ee', label: tr('Türkis') },
 ];
 
 /**
@@ -112,19 +114,19 @@ const SCHATTEN_VORGABE = { farbe: '#111827', x: 4, y: 8, weite: 12 };
 
 /** Die Farben für die Fläche hinter der Form – wenige, dafür brauchbare. */
 const FORM_FARBEN: { wert: string; label: string }[] = [
-  { wert: '#ffffff', label: 'Weiss' },
-  { wert: '#111827', label: 'Schwarz' },
-  { wert: '#fde047', label: 'Gelb' },
-  { wert: '#38bdf8', label: 'Blau' },
-  { wert: '#fb7185', label: 'Rosa' },
+  { wert: '#ffffff', label: tr('Weiss') },
+  { wert: '#111827', label: tr('Schwarz') },
+  { wert: '#fde047', label: tr('Gelb') },
+  { wert: '#38bdf8', label: tr('Blau') },
+  { wert: '#fb7185', label: tr('Rosa') },
 ];
 
 const SHAPES: { key: ShapeKind; label: string; icon: string }[] = [
-  { key: 'square', label: 'Quadrat', icon: '⬜' },
-  { key: 'rounded', label: 'Karte', icon: '▢' },
-  { key: 'circle', label: 'Kreis', icon: '⚪' },
-  { key: 'bubble', label: 'Sprechblase', icon: '💬' },
-  { key: 'free', label: 'Frei', icon: '🧽' },
+  { key: 'square', label: tr('Quadrat'), icon: '⬜' },
+  { key: 'rounded', label: tr('Karte'), icon: '▢' },
+  { key: 'circle', label: tr('Kreis'), icon: '⚪' },
+  { key: 'bubble', label: tr('Sprechblase'), icon: '💬' },
+  { key: 'free', label: tr('Frei##form'), icon: '🧽' },
 ];
 
 /** Um wieviel Grad zwei Finger sich drehen dürfen, ohne dass etwas passiert. */
@@ -419,7 +421,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
    * die auch in den Einstellungen steht, damit die beiden Zahlen nicht
    * auseinanderlaufen.
    */
-  const netzMb = firstUseMb(engineInfo('tippen')).toLocaleString('de-DE');
+  const netzMb = firstUseMb(engineInfo('tippen')).toLocaleString(gebiet());
   /**
    * Ob das Netz schon im Gerät liegt.
    *
@@ -494,7 +496,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
         setGrafikAus(
           laufzeit.taugt
             ? null
-            : { grund: laufzeit.grund ?? 'Keine Grafikeinheit.', gemerkt: !!laufzeit.gemerkt },
+            : { grund: laufzeit.grund ?? tr('Keine Grafikeinheit.'), gemerkt: !!laufzeit.gemerkt },
         );
       })
       .catch(() => {
@@ -843,7 +845,9 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
           keep: value.keep.map((p) => (p.gruppe === gruppe ? { ...p, quelle: 'flutung' } : p)),
         }));
         setModellFehler(
-          `Das Netz ging nicht (${error instanceof Error ? error.message : 'unbekannt'}). Dieser Tipp wurde nach Farbe gemacht.`,
+          tr('Das Netz ging nicht ({wert}). Dieser Tipp wurde nach Farbe gemacht.', {
+            wert: error instanceof Error ? error.message : tr('unbekannt'),
+          }),
         );
       } finally {
         // Auch hier der Merker von Hand: Der Effekt, der ihn dem Zustand
@@ -914,7 +918,10 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
         );
         if (!maskeTraegt(alpha)) {
           throw new EngineError(
-            `„${engineInfo(key).label}“ hat nichts gefunden, was sich freistellen lässt. Versuche ein anderes Verfahren oder tippe das Motiv an.`,
+            tr(
+              '„{label}“ hat nichts gefunden, was sich freistellen lässt. Versuche ein anderes Verfahren oder tippe das Motiv an.',
+              { label: engineInfo(key).label },
+            ),
             key,
           );
         }
@@ -953,13 +960,15 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
         const abgebrochen =
           error instanceof AbbruchError ||
           (error instanceof DOMException && error.name === 'AbortError') ||
-          (error instanceof EngineError && error.message === 'Abgebrochen');
+          (error instanceof EngineError && error.message === tr('Abgebrochen'));
         setModellFehler(
           abgebrochen
             ? null
             : error instanceof EngineError
               ? error.message
-              : `Freistellen fehlgeschlagen: ${errorMessage(error, 'Unbekannter Fehler')}`,
+              : tr('Freistellen fehlgeschlagen: {errorMessage}', {
+                  errorMessage: errorMessage(error, tr('Unbekannter Fehler')),
+                }),
         );
       } finally {
         abbruchRef.current = null;
@@ -1162,7 +1171,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
       })
       .catch((error: unknown) => {
         if (!abgebrochen)
-          toast(errorMessage(error, 'Das Bild konnte nicht geladen werden'), 'error');
+          toast(errorMessage(error, tr('Das Bild konnte nicht geladen werden')), 'error');
       })
       .finally(() => {
         if (!abgebrochen) setBusy(false);
@@ -1196,7 +1205,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
         lage.bewegt ? { datei: file, format: lage.format, bilder: lage.bilder } : null,
       );
     } catch (error) {
-      toast(errorMessage(error, 'Das Bild konnte nicht geladen werden'), 'error');
+      toast(errorMessage(error, tr('Das Bild konnte nicht geladen werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -1232,7 +1241,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
         lage.bewegt ? { datei, format: lage.format, bilder: lage.bilder } : null,
       );
     } catch (error) {
-      toast(errorMessage(error, 'Das GIF konnte nicht übernommen werden'), 'error');
+      toast(errorMessage(error, tr('Das GIF konnte nicht übernommen werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -1256,12 +1265,14 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
       setTab(lage.bewegt ? 'source' : 'move');
       toast(
         verbleibend > 0
-          ? `Gespeichert. Noch ${verbleibend + 1} Bilder in der Reihe.`
-          : 'Gespeichert. Das ist das letzte Bild.',
+          ? tr('Gespeichert. Noch {verbleibend} Bilder in der Reihe.', {
+              verbleibend: verbleibend + 1,
+            })
+          : tr('Gespeichert. Das ist das letzte Bild.'),
         'success',
       );
     } catch (error) {
-      toast(errorMessage(error, 'Das nächste Bild konnte nicht geladen werden'), 'error');
+      toast(errorMessage(error, tr('Das nächste Bild konnte nicht geladen werden')), 'error');
       setWarteschlange([]);
     } finally {
       setBusy(false);
@@ -2001,7 +2012,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
     const canvas = canvasRef.current;
     if (!canvas) return;
     if (isEmptyDoc(source, doc)) {
-      toast('Wähle zuerst ein Foto, ein Emoji oder schreibe einen Text', 'info');
+      toast(tr('Wähle zuerst ein Foto, ein Emoji oder schreibe einen Text'), 'info');
       setTab('source');
       return;
     }
@@ -2031,9 +2042,10 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
         };
         if (durchgereicht.blob.size > LIMITS.maxUploadBytes.sticker) {
           toast(
-            `Der bewegte Sticker ist zu groß (${formatBytes(
-              durchgereicht.blob.size,
-            )}, erlaubt sind ${formatBytes(LIMITS.maxUploadBytes.sticker)})`,
+            tr('Der bewegte Sticker ist zu groß ({formatBytes}, erlaubt sind {formatBytes2})', {
+              formatBytes: formatBytes(durchgereicht.blob.size),
+              formatBytes2: formatBytes(LIMITS.maxUploadBytes.sticker),
+            }),
             'error',
           );
           return;
@@ -2071,9 +2083,13 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
         if (bewegt) {
           if (bewegt.blob.size > LIMITS.maxUploadBytes.sticker) {
             toast(
-              `Der bewegte Sticker ist zu groß (${formatBytes(bewegt.blob.size)}, erlaubt sind ` +
-                `${formatBytes(LIMITS.maxUploadBytes.sticker)}). Mit weniger Teilbildern oder ` +
-                'kleinerem Ausschnitt wird er leichter.',
+              tr(
+                'Der bewegte Sticker ist zu groß ({formatBytes}, erlaubt sind {formatBytes2}). Mit weniger Teilbildern oder kleinerem Ausschnitt wird er leichter.',
+                {
+                  formatBytes: formatBytes(bewegt.blob.size),
+                  formatBytes2: formatBytes(LIMITS.maxUploadBytes.sticker),
+                },
+              ),
               'error',
             );
             return;
@@ -2082,22 +2098,26 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
           return;
         }
         // Ging nicht – dann wie bisher ein Standbild, und zwar mit Ansage.
-        toast('Dieses Gerät kann bewegte Bilder nicht bearbeiten – es wird ein Standbild.', 'info');
+        toast(
+          tr('Dieses Gerät kann bewegte Bilder nicht bearbeiten – es wird ein Standbild.'),
+          'info',
+        );
       }
       renderSticker(canvas, sourceRef.current, docRef.current, { fast: false });
       const exported = await exportSticker(canvas, supportsWebp());
       if (exported.blob.size > LIMITS.maxUploadBytes.sticker) {
         toast(
-          `Der Sticker ist zu groß (${formatBytes(exported.blob.size)}, erlaubt sind ${formatBytes(
-            LIMITS.maxUploadBytes.sticker,
-          )})`,
+          tr('Der Sticker ist zu groß ({formatBytes}, erlaubt sind {formatBytes2})', {
+            formatBytes: formatBytes(exported.blob.size),
+            formatBytes2: formatBytes(LIMITS.maxUploadBytes.sticker),
+          }),
           'error',
         );
         return;
       }
       setResult(exported);
     } catch (error) {
-      toast(errorMessage(error, 'Sticker konnte nicht erstellt werden'), 'error');
+      toast(errorMessage(error, tr('Sticker konnte nicht erstellt werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -2114,8 +2134,8 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
           type="button"
           className="stk-round-btn"
           onClick={schliessenVersuchen}
-          aria-label="Editor schließen"
-          data-tipp="Editor schließen"
+          aria-label={tr('Editor schließen')}
+          data-tipp={tr('Editor schließen')}
         >
           ✕
         </button>
@@ -2124,8 +2144,8 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
           className="stk-round-btn"
           onClick={undo}
           disabled={!canUndo}
-          aria-label="Rückgängig"
-          data-tipp="Rückgängig"
+          aria-label={tr('Rückgängig')}
+          data-tipp={tr('Rückgängig')}
         >
           ↶
         </button>
@@ -2134,12 +2154,17 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
           className="stk-round-btn"
           onClick={redo}
           disabled={!canRedo}
-          aria-label="Wiederherstellen"
-          data-tipp="Wiederherstellen"
+          aria-label={tr('Wiederherstellen')}
+          data-tipp={tr('Wiederherstellen')}
         >
           ↷
         </button>
-        <button type="button" className="stk-round-btn" onClick={reset} aria-label="Zurücksetzen">
+        <button
+          type="button"
+          className="stk-round-btn"
+          onClick={reset}
+          aria-label={tr('Zurücksetzen')}
+        >
           ⟲
         </button>
         <span className="stk-studio-title truncate">
@@ -2150,18 +2175,18 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
           */}
           {warteschlange.length > 0 ? (
             <>
-              Noch {warteschlange.length} in der Reihe{' '}
+              {tr('Noch {anzahl} in der Reihe', { anzahl: warteschlange.length })}{' '}
               <button
                 type="button"
                 className="btn btn-sm"
                 onClick={() => setWarteschlange([])}
-                title="Die restlichen Bilder verwerfen"
+                title={tr('Die restlichen Bilder verwerfen')}
               >
-                Beenden
+                {tr('Beenden')}
               </button>
             </>
           ) : (
-            'Sticker erstellen'
+            tr('Sticker erstellen')
           )}
         </span>
         <button
@@ -2170,10 +2195,9 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
           onClick={() => void openSave()}
           disabled={busy}
         >
-          {busy ? '…' : 'Weiter'}
+          {busy ? '…' : tr('Weiter')}
         </button>
       </div>
-
       <div className="stk-stage">
         <div className="stk-canvas-wrap">
           <canvas
@@ -2203,10 +2227,10 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
               <span className="stk-canvas-emoji" aria-hidden="true">
                 🌟
               </span>
-              <strong>Womit fängst du an?</strong>
+              <strong>{tr('Womit fängst du an?')}</strong>
               <div className="stk-btn-row">
                 <label className="btn btn-sm">
-                  📷 Kamera
+                  {tr('📷 Kamera')}
                   <input
                     type="file"
                     accept="image/*"
@@ -2216,7 +2240,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   />
                 </label>
                 <label className="btn btn-sm">
-                  🖼️ Galerie
+                  {tr('🖼️ Galerie')}
                   <input
                     type="file"
                     accept="image/*"
@@ -2226,7 +2250,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   />
                 </label>
                 <label className="btn btn-sm">
-                  🎞️ Video
+                  {tr('🎞️ Video')}
                   <input
                     type="file"
                     accept="video/*"
@@ -2239,7 +2263,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   className="btn btn-sm"
                   onClick={() => quelleWechseln({ kind: 'text' }, 'text')}
                 >
-                  🅣 Text
+                  {tr('🅣 Text')}
                 </button>
               </div>
             </div>
@@ -2253,26 +2277,25 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
             <span className="stk-mode-badge">
               {tool === 'erase'
                 ? pinsel === 'weg'
-                  ? '🧽 Radieren'
-                  : '↩️ Zurückholen'
+                  ? tr('🧽 Radieren')
+                  : tr('↩️ Zurückholen')
                 : tool === 'keep'
                   ? tippRechnet
-                    ? '⏳ Antippen rechnet …'
-                    : '👆 Antippen'
+                    ? tr('⏳ Antippen rechnet …')
+                    : tr('👆 Antippen')
                   : tool === 'teile'
-                    ? '🎯 Teile antippen'
-                    : '✋ Verschieben'}
+                    ? tr('🎯 Teile antippen')
+                    : tr('✋ Verschieben')}
             </span>
           )}
         </div>
       </div>
-
       <div className="stk-panel">
         {tab === 'source' && (
           <>
             <div className="stk-btn-row">
               <label className="btn btn-sm">
-                📷 Kamera
+                {tr('📷 Kamera')}
                 <input
                   type="file"
                   accept="image/*"
@@ -2282,7 +2305,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 />
               </label>
               <label className="btn btn-sm">
-                🖼️ Galerie
+                {tr('🖼️ Galerie')}
                 <input
                   type="file"
                   accept="image/*"
@@ -2292,7 +2315,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 />
               </label>
               <label className="btn btn-sm">
-                🎞️ Video
+                {tr('🎞️ Video')}
                 <input
                   type="file"
                   accept="video/*"
@@ -2305,10 +2328,9 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 className="btn btn-sm"
                 onClick={() => quelleWechseln({ kind: 'text' }, 'text')}
               >
-                🅣 Text
+                {tr('🅣 Text')}
               </button>
             </div>
-
             {/*
                 Bewegte Bilder: sagen, was Sache ist.
                 
@@ -2322,9 +2344,13 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
             {bewegteQuelle && (
               <p className={`stk-hint ${kannBewegtBleiben ? '' : 'stk-hint-warn'}`}>
                 {(() => {
-                  const zahl = bewegteQuelle.bilder ? ` (${bewegteQuelle.bilder} Teilbilder)` : '';
+                  const zahl = bewegteQuelle.bilder
+                    ? tr(' ({bilder} Teilbilder)', { bilder: bewegteQuelle.bilder })
+                    : '';
                   if (bewegtUnveraendert(doc)) {
-                    return `Dieses Bild bewegt sich${zahl} und wird unverändert übernommen.`;
+                    return tr('Dieses Bild bewegt sich{zahl} und wird unverändert übernommen.', {
+                      zahl,
+                    });
                   }
                   /*
                    * Der Satz hing bis eben an einer Einschränkung, die es
@@ -2357,13 +2383,25 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                    */
                   const gekappt =
                     bewegteQuelle.bilder === null
-                      ? ` Dabei bleiben höchstens die ersten ${TEILBILDER_MAX} Teilbilder; wie viele es sind, steht in dieser Datei nicht. Unverändert übernommen wäre sie vollständig.`
+                      ? tr(
+                          ' Dabei bleiben höchstens die ersten {TEILBILDER_MAX} Teilbilder; wie viele es sind, steht in dieser Datei nicht. Unverändert übernommen wäre sie vollständig.',
+                          { TEILBILDER_MAX },
+                        )
                       : bewegteQuelle.bilder > TEILBILDER_MAX
-                        ? ` Von ${bewegteQuelle.bilder} Teilbildern bleiben dabei die ersten ${TEILBILDER_MAX} – der Rest fällt weg. Unverändert übernommen wäre es vollständig.`
+                        ? tr(
+                            ' Von {bilder} Teilbildern bleiben dabei die ersten {TEILBILDER_MAX} – der Rest fällt weg. Unverändert übernommen wäre es vollständig.',
+                            { bilder: bewegteQuelle.bilder, TEILBILDER_MAX },
+                          )
                         : '';
                   return kannBewegtBleiben
-                    ? `Dieses Bild bewegt sich${zahl} und bleibt bewegt: Jedes Teilbild bekommt deine Bearbeitung. Als GIF hat es 255 Farben und harte Ränder – mehr gibt das Format nicht her.${gekappt}`
-                    : `Dieses Bild bewegt sich${zahl}, aber du hast es bearbeitet – auf diesem Gerät wird daraus ein Standbild. Nimm die Änderungen zurück, wenn die Bewegung bleiben soll.`;
+                    ? tr(
+                        'Dieses Bild bewegt sich{zahl} und bleibt bewegt: Jedes Teilbild bekommt deine Bearbeitung. Als GIF hat es 255 Farben und harte Ränder – mehr gibt das Format nicht her.{gekappt}',
+                        { zahl, gekappt },
+                      )
+                    : tr(
+                        'Dieses Bild bewegt sich{zahl}, aber du hast es bearbeitet – auf diesem Gerät wird daraus ein Standbild. Nimm die Änderungen zurück, wenn die Bewegung bleiben soll.',
+                        { zahl },
+                      );
                 })()}
               </p>
             )}
@@ -2374,7 +2412,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   type="button"
                   className="stk-emoji-btn"
                   onClick={() => chooseEmoji(value)}
-                  aria-label={`Emoji-Sticker ${value}`}
+                  aria-label={tr('Emoji-Sticker {value}', { value })}
                 >
                   {value}
                 </button>
@@ -2385,8 +2423,8 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 className="input"
                 value={emojiInput}
                 maxLength={8}
-                placeholder="Eigenes Emoji einfügen"
-                aria-label="Eigenes Emoji"
+                placeholder={tr('Eigenes Emoji einfügen')}
+                aria-label={tr('Eigenes Emoji')}
                 onChange={(event) => setEmojiInput(event.target.value)}
               />
               <button
@@ -2395,16 +2433,15 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 onClick={() => chooseEmoji(emojiInput)}
                 disabled={firstEmoji(emojiInput).length === 0}
               >
-                Nehmen
+                {tr('Nehmen')}
               </button>
             </div>
           </>
         )}
-
         {tab === 'move' && (
           <>
             <label className="stk-slider">
-              <span>Zoom</span>
+              <span>{tr('Zoom')}</span>
               <input
                 type="range"
                 min={MIN_SCALE * 100}
@@ -2412,10 +2449,10 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 value={Math.round(doc.scale * 100)}
                 onChange={(event) => setZoom(Number(event.target.value) / 100)}
               />
-              <span className="stk-slider-value">{Math.round(doc.scale * 100)} %</span>
+              <span className="stk-slider-value">{Math.round(doc.scale * 100)}%</span>
             </label>
             <label className="stk-slider">
-              <span>Drehen</span>
+              <span>{tr('Drehen')}</span>
               <input
                 type="range"
                 min={-180}
@@ -2430,7 +2467,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 type="button"
                 className="btn btn-sm"
                 onClick={() => drehungSetzen(doc.drehung - 90, true)}
-                aria-label="Eine Vierteldrehung nach links"
+                aria-label={tr('Eine Vierteldrehung nach links')}
               >
                 ↺ 90°
               </button>
@@ -2438,7 +2475,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 type="button"
                 className="btn btn-sm"
                 onClick={() => drehungSetzen(doc.drehung + 90, true)}
-                aria-label="Eine Vierteldrehung nach rechts"
+                aria-label={tr('Eine Vierteldrehung nach rechts')}
               >
                 ↻ 90°
               </button>
@@ -2448,7 +2485,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 onClick={() => drehungSetzen(0, true)}
                 disabled={doc.drehung === 0}
               >
-                Gerade
+                {tr('Gerade')}
               </button>
             </div>
             <div className="stk-btn-row">
@@ -2465,7 +2502,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                     drehung: 0,
                   }));
                 }}
-                data-tipp="Setzt Lage, Zoom und Drehung auf den Anfang zurück"
+                data-tipp={tr('Setzt Lage, Zoom und Drehung auf den Anfang zurück')}
               >
                 {/*
                   Er hiess „Zentrieren" und setzte auch `scale` und `drehung`
@@ -2473,30 +2510,30 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   und seine Drehung dazu. Der Knopf tut das Richtige, er hiess
                   nur falsch.
                 */}
-                Alles zurücksetzen
+                {tr('Alles zurücksetzen')}
               </button>
               <button
                 type="button"
                 className={`btn btn-sm ${tool === 'move' ? 'stk-chip-active' : ''}`}
                 onClick={() => setTool('move')}
               >
-                ✋ Verschieben
+                {tr('✋ Verschieben')}
               </button>
               <button
                 type="button"
                 className={`btn btn-sm ${tool === 'erase' ? 'stk-chip-active' : ''}`}
                 onClick={() => setTool('erase')}
               >
-                🧽 Radieren
+                {tr('🧽 Radieren')}
               </button>
             </div>
             <p className="stk-hint">
-              Ein Finger verschiebt, zwei Finger zoomen und drehen. Nahe an einer Vierteldrehung
-              rastet es ein. Mit der Maus: ziehen und scrollen.
+              {tr(
+                'Ein Finger verschiebt, zwei Finger zoomen und drehen. Nahe an einer Vierteldrehung rastet es ein. Mit der Maus: ziehen und scrollen.',
+              )}
             </p>
           </>
         )}
-
         {tab === 'shape' && (
           <>
             <div className="stk-btn-row">
@@ -2507,11 +2544,11 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   className={`btn btn-sm ${doc.shape === shape.key ? 'stk-chip-active' : ''}`}
                   onClick={() => chooseShape(shape.key)}
                 >
-                  <span aria-hidden="true">{shape.icon}</span> {shape.label}
+                  <span aria-hidden="true">{shape.icon}</span>
+                  {shape.label}
                 </button>
               ))}
             </div>
-
             {/*
                 Die Füllung steht nur dort, wo es eine Form gibt, die sie
                 tragen kann: „Quadrat“ ist die volle Fläche und „Frei“
@@ -2528,7 +2565,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                       setDoc((value) => ({ ...value, formFuellung: null }));
                     }}
                   >
-                    Ohne Fläche
+                    {tr('Ohne Fläche')}
                   </button>
                   {FORM_FARBEN.map((farbe) => (
                     <button
@@ -2546,13 +2583,17 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 </div>
                 <p className="stk-hint">
                   {doc.shape === 'bubble'
-                    ? 'Die Fläche ist der Körper der Blase – ohne sie bleibt nur ein unsichtbarer Umriss um dein Motiv.'
-                    : 'Eine Fläche legt sich hinter das Motiv und macht aus der Form eine Karte.'}
+                    ? tr(
+                        'Die Fläche ist der Körper der Blase – ohne sie bleibt nur ein unsichtbarer Umriss um dein Motiv.',
+                      )
+                    : tr(
+                        'Eine Fläche legt sich hinter das Motiv und macht aus der Form eine Karte.',
+                      )}
                 </p>
               </>
             )}
             <label className="stk-slider">
-              <span>Pinsel</span>
+              <span>{tr('Pinsel')}</span>
               <input
                 type="range"
                 min={12}
@@ -2571,7 +2612,9 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   setTool(tool === 'erase' && pinsel === 'weg' ? 'move' : 'erase');
                 }}
               >
-                🧽 Radiergummi {tool === 'erase' && pinsel === 'weg' ? 'an' : 'aus'}
+                {tool === 'erase' && pinsel === 'weg'
+                  ? tr('🧽 Radiergummi an')
+                  : tr('🧽 Radiergummi aus')}
               </button>
               <button
                 type="button"
@@ -2582,12 +2625,11 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 }}
                 disabled={doc.strokes.length === 0}
               >
-                Radierer zurücknehmen
+                {tr('Radierer zurücknehmen')}
               </button>
             </div>
           </>
         )}
-
         {tab === 'cutout' && (
           <>
             {/*
@@ -2603,7 +2645,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 – aus fünf wurden nach jedem Lauf sechs. Der Knopf steht jetzt
                 weiter unten, wo er hingehört.
             */}
-            <div className="stk-btn-row" role="group" aria-label="Freistellen">
+            <div className="stk-btn-row" role="group" aria-label={tr('Freistellen')}>
               {VERFAHREN.map((schluessel) => {
                 const engine = engineInfo(schluessel);
                 // „Hohe Qualität“ rechnet ausschliesslich auf der
@@ -2626,15 +2668,21 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                     disabled={!hasImage || !verfuegbar || rechnet !== null || tippRechnet}
                     title={
                       ohneGrafik
-                        ? `${ohneGrafik.grund} Ohne sie rechnet dieses Verfahren an einem Bild eine Viertelstunde – nimm „Niedrige Qualität“.`
+                        ? tr(
+                            '{grund} Ohne sie rechnet dieses Verfahren an einem Bild eine Viertelstunde – nimm „Niedrige Qualität“.',
+                            { grund: ohneGrafik.grund },
+                          )
                         : verfuegbar
                           ? engine.description
-                          : 'In den Einstellungen unter „Freistellen für Sticker“ einschaltbar.'
+                          : tr('In den Einstellungen unter „Freistellen für Sticker“ einschaltbar.')
                     }
                   >
-                    {rechnet === schluessel ? '⏳ ' : '🪄 '}
-                    {engine.label}
-                    {rechnet === schluessel ? ' rechnet …' : ''}
+                    {rechnet === schluessel
+                      ? tr('{wert}{label} rechnet …', {
+                          wert: rechnet === schluessel ? '⏳ ' : '🪄 ',
+                          label: engine.label,
+                        })
+                      : `${rechnet === schluessel ? '⏳ ' : '🪄 '}${engine.label}`}
                   </button>
                 );
               })}
@@ -2665,11 +2713,11 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   tippRechnet ||
                   gewaehlterFreisteller(qualitaet, grafikAus === null) === null
                 }
-                title="Trennt das Motiv vom Hintergrund – egal was darauf ist."
+                title={tr('Trennt das Motiv vom Hintergrund – egal was darauf ist.')}
               >
-                {rechnet === 'object' || rechnet === 'birefnet' ? '⏳ ' : '🪄 '}
-                Freistellen
-                {rechnet === 'object' || rechnet === 'birefnet' ? ' rechnet …' : ''}
+                {rechnet === 'object' || rechnet === 'birefnet'
+                  ? tr('{wert}Freistellen rechnet …', { wert: '⏳ ' })
+                  : tr('{wert}Freistellen', { wert: '🪄 ' })}
               </button>
               {/* Der letzte: kein Verfahren, sondern ein Modus. */}
               <button
@@ -2677,9 +2725,11 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 className={`btn btn-sm ${tool === 'keep' ? 'stk-chip-active' : ''}`}
                 onClick={() => setTool(tool === 'keep' ? 'move' : 'keep')}
                 disabled={!hasImage || rechnet !== null}
-                title="Tippe an, was zusätzlich im Sticker bleiben soll. Wirkt zusammen mit den anderen Verfahren, statt sie zu ersetzen."
+                title={tr(
+                  'Tippe an, was zusätzlich im Sticker bleiben soll. Wirkt zusammen mit den anderen Verfahren, statt sie zu ersetzen.',
+                )}
               >
-                👆 Antippen {tool === 'keep' ? 'an' : 'aus'}
+                {tool === 'keep' ? tr('👆 Antippen an') : tr('👆 Antippen aus')}
               </button>
             </div>
             {/*
@@ -2698,13 +2748,15 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   if (naechst === 'hoch') writeEngineSetting('birefnet', true);
                 }}
               >
-                ✨ Hohe Qualität {qualitaet === 'hoch' ? 'an' : 'aus'}
+                {qualitaet === 'hoch' ? tr('✨ Hohe Qualität an') : tr('✨ Hohe Qualität aus')}
                 {qualitaet !== 'hoch' &&
                   !isEngineEnabled('birefnet') &&
-                  ` — einmalig ${firstUseMb(engineInfo('birefnet'))} MB`}
+                  tr(' — einmalig {firstUseMb} MB', {
+                    firstUseMb: firstUseMb(engineInfo('birefnet')),
+                  })}
               </button>
               <span className="stk-hint stk-hint-inline">
-                Die genaueste Kante – an Haaren, Zäunen, Brillenbügeln.
+                {tr('Die genaueste Kante – an Haaren, Zäunen, Brillenbügeln.')}
               </span>
             </div>
             {/* Warum „Hohe Qualität“ nicht geht – als SICHTBARER Satz.
@@ -2718,9 +2770,10 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 das hier auslösen sollte. */}
             {grafikAus && (
               <p className="stk-hint" role="status">
-                „Hohe Qualität“ geht auf diesem Gerät nicht: {grafikAus.grund} Dieses Verfahren
-                rechnet ausschließlich auf der Grafikeinheit – auf dem Prozessor bräuchte ein Bild
-                eine Viertelstunde. „Niedrige Qualität“ macht dieselbe Art Ausschnitt in Sekunden.
+                {tr(
+                  '„Hohe Qualität“ geht auf diesem Gerät nicht: {grund} Dieses Verfahren rechnet ausschließlich auf der Grafikeinheit – auf dem Prozessor bräuchte ein Bild eine Viertelstunde. „Niedrige Qualität“ macht dieselbe Art Ausschnitt in Sekunden.',
+                  { grund: grafikAus.grund },
+                )}
                 {/* Ein gemerkter Abbruch gilt sonst sieben Tage, ohne jeden Weg
                     zurück. Ein Treiber wird erneuert, ein anderes Bild ist
                     kleiner – eine Sperre ohne Ausweg ist kein Schutz, sondern
@@ -2738,7 +2791,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                         });
                       }}
                     >
-                      Trotzdem noch einmal versuchen
+                      {tr('Trotzdem noch einmal versuchen')}
                     </button>
                   </>
                 )}
@@ -2780,9 +2833,11 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                       setDoc((value) => ({ ...value, ...passend }));
                     }}
                     disabled={rechnet !== null || tippRechnet}
-                    title="Zoom und Ausschnitt so setzen, dass das Freigestellte die Fläche füllt."
+                    title={tr(
+                      'Zoom und Ausschnitt so setzen, dass das Freigestellte die Fläche füllt.',
+                    )}
                   >
-                    ⤢ Motiv füllen
+                    {tr('⤢ Motiv füllen')}
                   </button>
                   <button
                     type="button"
@@ -2794,7 +2849,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                     }}
                     disabled={rechnet !== null || tippRechnet}
                   >
-                    Freistellen zurücknehmen
+                    {tr('Freistellen zurücknehmen')}
                   </button>
                 </div>
                 {/*
@@ -2803,7 +2858,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                     Weichzeichner war vorher fest auf 1 verdrahtet.
                 */}
                 <label className="stk-slider">
-                  <span>Kante</span>
+                  <span>{tr('Kante')}</span>
                   <input
                     type="range"
                     min={-8}
@@ -2821,9 +2876,11 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 </label>
                 <label
                   className="stk-slider"
-                  data-tipp="Macht die Kante des Freigestellten weicher, damit sie nicht wie Treppen aussieht"
+                  data-tipp={tr(
+                    'Macht die Kante des Freigestellten weicher, damit sie nicht wie Treppen aussieht',
+                  )}
                 >
-                  <span>Weichheit</span>
+                  <span>{tr('Weichheit')}</span>
                   <input
                     type="range"
                     min={0}
@@ -2838,8 +2895,9 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   <span className="stk-slider-value">{doc.weicher}</span>
                 </label>
                 <p className="stk-hint">
-                  „Kante“ holt einen Saum dazu (gegen den hellen Rand an Haaren) oder zieht ihn
-                  herein (gegen einen Hof vom Hintergrund).
+                  {tr(
+                    '„Kante“ holt einen Saum dazu (gegen den hellen Rand an Haaren) oder zieht ihn herein (gegen einen Hof vom Hintergrund).',
+                  )}
                 </p>
               </>
             )}
@@ -2875,7 +2933,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   className="btn btn-sm"
                   onClick={() => abbruchRef.current?.abort()}
                 >
-                  Abbrechen
+                  {tr('Abbrechen')}
                 </button>
               </div>
             )}
@@ -2886,8 +2944,10 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
             )}
             {doc.autoMask && !modellFehler && (
               <p className="stk-hint" role="status">
-                Freigestellt mit „{engineInfo(doc.autoMask.engine as EngineKey).label}“. Verschieben
-                und Zoomen geht weiterhin – der Ausschnitt bleibt am Motiv.
+                {tr(
+                  'Freigestellt mit „{label}“. Verschieben und Zoomen geht weiterhin – der Ausschnitt bleibt am Motiv.',
+                  { label: engineInfo(doc.autoMask.engine as EngineKey).label },
+                )}
               </p>
             )}
             {messung && !modellFehler && (
@@ -2905,7 +2965,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                     className={`btn btn-sm ${tool === 'teile' ? 'stk-chip-active' : ''}`}
                     onClick={() => setTool(tool === 'teile' ? 'move' : 'teile')}
                   >
-                    🎯 Teile antippen {tool === 'teile' ? 'an' : 'aus'}
+                    {tool === 'teile' ? tr('🎯 Teile antippen an') : tr('🎯 Teile antippen aus')}
                   </button>
                   <button
                     type="button"
@@ -2916,20 +2976,27 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                     }}
                     disabled={doc.maskParts.length === 0}
                   >
-                    Alle Teile behalten
+                    {tr('Alle Teile behalten')}
                   </button>
                 </div>
                 <p className="stk-hint">
                   {doc.maskParts.length === 0
-                    ? `${teileAnzahl} getrennte Flächen erkannt. Tippe im Bild an, was bleiben soll – etwa erst die Flasche, dann die Person. Ohne Antippen bleibt alles.`
-                    : `${doc.maskParts.length} von ${teileAnzahl} Flächen ausgewählt. Das Schraffierte fällt weg – tippe es an, um es dazuzunehmen.`}
+                    ? tr(
+                        '{teileAnzahl} getrennte Flächen erkannt. Tippe im Bild an, was bleiben soll – etwa erst die Flasche, dann die Person. Ohne Antippen bleibt alles.',
+                        { teileAnzahl },
+                      )
+                    : tr(
+                        '{anzahl} von {teileAnzahl} Flächen ausgewählt. Das Schraffierte fällt weg – tippe es an, um es dazuzunehmen.',
+                        { anzahl: doc.maskParts.length, teileAnzahl },
+                      )}
                 </p>
               </>
             )}
             {!doc.autoMask && hasImage && rechnet === null && (
               <p className="stk-hint">
-                Beim ersten Mal wird das Modell geladen (einmalig, danach im Gerät). Es rechnet auf
-                deinem Gerät – es wird kein Bild irgendwohin geschickt.
+                {tr(
+                  'Beim ersten Mal wird das Modell geladen (einmalig, danach im Gerät). Es rechnet auf deinem Gerät – es wird kein Bild irgendwohin geschickt.',
+                )}
               </p>
             )}
             {/*
@@ -2942,10 +3009,14 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
               <div className="stk-unterzeile">
                 <p className="stk-hint" role="status">
                   {tippRechnet
-                    ? '⏳ Das Netz sieht sich das Bild an …'
+                    ? tr('⏳ Das Netz sieht sich das Bild an …')
                     : tippModus === 'weg'
-                      ? 'Tippe auf etwas Farbiges, um es herauszunehmen – auch aus dem, was ein Modell gefunden hat.'
-                      : 'Das Graue ist weg. Tippe hinein, um es dazuzunehmen – das schon Freigestellte bleibt.'}
+                      ? tr(
+                          'Tippe auf etwas Farbiges, um es herauszunehmen – auch aus dem, was ein Modell gefunden hat.',
+                        )
+                      : tr(
+                          'Das Graue ist weg. Tippe hinein, um es dazuzunehmen – das schon Freigestellte bleibt.',
+                        )}
                 </p>
                 <div className="stk-btn-row">
                   {/*
@@ -2963,10 +3034,12 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                       writeEngineSetting('tippen', naechst);
                     }}
                     disabled={!hasImage || tippRechnet}
-                    title="Statt nach Farbe zu fluten, versteht ein Netz, was ein Gegenstand ist – für Gegenstände wie für Personen."
+                    title={tr(
+                      'Statt nach Farbe zu fluten, versteht ein Netz, was ein Gegenstand ist – für Gegenstände wie für Personen.',
+                    )}
                   >
-                    {mitNetz ? '☑' : '☐'} mit Netz
-                    {!netzBereit && ` — einmalig ${netzMb} MB`}
+                    {tr('{wert} mit Netz', { wert: mitNetz ? '☑' : '☐' })}
+                    {!netzBereit && tr(' — einmalig {netzMb} MB', { netzMb })}
                   </button>
                   {/*
                       Plus und Minus gelten jetzt IMMER, nicht nur mit Netz.
@@ -2980,7 +3053,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                     onClick={() => setTippModus(tippModus === 'weg' ? 'dazu' : 'weg')}
                     disabled={!hasImage || tippRechnet}
                   >
-                    {tippModus === 'weg' ? '➖ Wegnehmen' : '➕ Dazunehmen'}
+                    {tippModus === 'weg' ? tr('➖ Wegnehmen') : tr('➕ Dazunehmen')}
                   </button>
                   <button
                     type="button"
@@ -3002,7 +3075,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                     }}
                     disabled={!hasImage || doc.keep.length === 0 || tippRechnet}
                   >
-                    Letzten Tipp zurück
+                    {tr('Letzten Tipp zurück')}
                   </button>
                   <button
                     type="button"
@@ -3019,16 +3092,20 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                       tippRechnet
                     }
                   >
-                    Auswahl zurücksetzen
+                    {tr('Auswahl zurücksetzen')}
                   </button>
                 </div>
                 {doc.keep.length > 0 && (
                   <p className="stk-hint">
-                    {dazuZahl === 1 ? '1 Stelle' : `${dazuZahl} Stellen`} dazu
-                    {wegZahl > 0 && `, ${wegZahl} weggenommen`}.{' '}
+                    {dazuZahl === 1
+                      ? tr('1 Stelle dazu')
+                      : tr('{dazuZahl} Stellen dazu', { dazuZahl })}
+                    {wegZahl > 0 && tr(', {wegZahl} weggenommen', { wegZahl })}
                     {mitNetz
-                      ? 'Sitzt etwas nicht, tippe mit „Wegnehmen“ darauf – der Rest bleibt.'
-                      : 'Tippe weitere Bereiche an, die dazugehören – etwa Haare oder Pullover. Mit „Wegnehmen“ geht auch das Gegenteil.'}
+                      ? tr('. Sitzt etwas nicht, tippe mit „Wegnehmen“ darauf – der Rest bleibt.')
+                      : tr(
+                          '. Tippe weitere Bereiche an, die dazugehören – etwa Haare oder Pullover. Mit „Wegnehmen“ geht auch das Gegenteil.',
+                        )}
                   </p>
                 )}
               </div>
@@ -3042,22 +3119,27 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   setDoc((value) => ({ ...value, removeBg: !value.removeBg }));
                 }}
                 disabled={!hasImage || flutungAktiv || tippRechnet}
-                data-tipp="Nimmt weg, was farblich zu den vier Ecken passt – gut für einen einfarbigen Hintergrund."
+                data-tipp={tr(
+                  'Nimmt weg, was farblich zu den vier Ecken passt – gut für einen einfarbigen Hintergrund.',
+                )}
               >
-                🪄 Ecken entfernen {eckenWirkt ? 'an' : 'aus'}
+                {eckenWirkt ? tr('🪄 Ecken entfernen an') : tr('🪄 Ecken entfernen aus')}
               </button>
             </div>
             {flutungAktiv && doc.removeBg && (
               <p className="stk-hint">
-                „Ecken entfernen“ ruht, solange deine Tipps sagen, was bleiben soll. Nimm die Tipps
-                zurück, und es greift wieder.
+                {tr(
+                  '„Ecken entfernen“ ruht, solange deine Tipps sagen, was bleiben soll. Nimm die Tipps zurück, und es greift wieder.',
+                )}
               </p>
             )}
             <label
               className="stk-slider"
-              data-tipp="Wie ähnlich eine Farbe sein muss, damit sie beim Freistellen mit weggenommen wird"
+              data-tipp={tr(
+                'Wie ähnlich eine Farbe sein muss, damit sie beim Freistellen mit weggenommen wird',
+              )}
             >
-              <span>Toleranz</span>
+              <span>{tr('Toleranz')}</span>
               <input
                 type="range"
                 min={5}
@@ -3074,21 +3156,24 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
             </label>
             <p className="stk-hint">
               {!hasImage
-                ? 'Freistellen gibt es nur für Fotos.'
+                ? tr('Freistellen gibt es nur für Fotos.')
                 : doc.keep.length > 0
-                  ? 'Die Toleranz bestimmt, wie weit ein Antippen ins Bild wächst. Bleibt zu wenig stehen: erhöhen. Greift es auf den Hintergrund über: senken.'
-                  : 'Tippe oben auf „Antippen“ und dann im Bild auf das, was zusätzlich im Sticker bleiben soll. „Ecken entfernen“ ist die einfachere Variante für einfarbige Hintergründe.'}
+                  ? tr(
+                      'Die Toleranz bestimmt, wie weit ein Antippen ins Bild wächst. Bleibt zu wenig stehen: erhöhen. Greift es auf den Hintergrund über: senken.',
+                    )
+                  : tr(
+                      'Tippe oben auf „Antippen“ und dann im Bild auf das, was zusätzlich im Sticker bleiben soll. „Ecken entfernen“ ist die einfachere Variante für einfarbige Hintergründe.',
+                    )}
             </p>
           </>
         )}
-
         {tab === 'detail' && (
           <>
             {/* Detailarbeit heisst: nah heran und mit kleinem Pinsel. Die Lupe
                 vergroessert nur die Ansicht – am Sticker aendert sie nichts,
                 deshalb landet sie auch nicht im Rueckgaengig-Verlauf. */}
             <label className="stk-slider">
-              <span>Lupe</span>
+              <span>{tr('Lupe')}</span>
               <input
                 type="range"
                 min={10}
@@ -3109,7 +3194,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 }}
                 disabled={!source}
               >
-                🧽 Wegradieren
+                {tr('🧽 Wegradieren')}
               </button>
               <button
                 type="button"
@@ -3119,9 +3204,11 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   setTool('erase');
                 }}
                 disabled={!hasImage}
-                title="Holt das Original an dieser Stelle zurück – gegen ein Modell, das zu viel weggenommen hat."
+                title={tr(
+                  'Holt das Original an dieser Stelle zurück – gegen ein Modell, das zu viel weggenommen hat.',
+                )}
               >
-                ↩️ Zurückholen
+                {tr('↩️ Zurückholen')}
               </button>
               <button
                 type="button"
@@ -3129,11 +3216,11 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 onClick={() => setTool('move')}
                 disabled={!source}
               >
-                ✋ Nur schauen
+                {tr('✋ Nur schauen')}
               </button>
             </div>
             <label className="stk-slider">
-              <span>Pinsel</span>
+              <span>{tr('Pinsel')}</span>
               <input
                 type="range"
                 min={2}
@@ -3154,7 +3241,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 }}
                 disabled={doc.strokes.length === 0}
               >
-                Letzten Strich zurück
+                {tr('Letzten Strich zurück')}
               </button>
               <button
                 type="button"
@@ -3165,7 +3252,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 }}
                 disabled={doc.strokes.length === 0}
               >
-                Alle Striche zurück
+                {tr('Alle Striche zurück')}
               </button>
               <button
                 type="button"
@@ -3173,25 +3260,30 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 onClick={() => lupeSetzen({ zoom: 1, x: STICKER_SIZE / 2, y: STICKER_SIZE / 2 })}
                 disabled={lupe.zoom === 1}
               >
-                Lupe aus
+                {tr('Lupe aus')}
               </button>
             </div>
             <p className="stk-hint">
               {!source
-                ? 'Erst ein Bild wählen.'
+                ? tr('Erst ein Bild wählen.')
                 : lupe.zoom === 1
-                  ? 'Zieh die Lupe auf, um an eine Kontur heranzukommen. Ein kleiner Pinsel und viel Vergrösserung sind zusammen so genau, wie es mit dem Finger geht.'
-                  : 'Solange die Lupe an ist, gehören die Finger ihr: Ziehen verschiebt den Ausschnitt, zwei Finger zoomen. Der Sticker selbst bleibt unberührt – zum Verschieben des Motivs die Lupe wieder aus.'}
+                  ? tr(
+                      'Zieh die Lupe auf, um an eine Kontur heranzukommen. Ein kleiner Pinsel und viel Vergrösserung sind zusammen so genau, wie es mit dem Finger geht.',
+                    )
+                  : tr(
+                      'Solange die Lupe an ist, gehören die Finger ihr: Ziehen verschiebt den Ausschnitt, zwei Finger zoomen. Der Sticker selbst bleibt unberührt – zum Verschieben des Motivs die Lupe wieder aus.',
+                    )}
             </p>
             {lupe.zoom >= 4 && (
               <p className="stk-hint">
-                Ab hier siehst du einzelne Bildpunkte. Feiner als das wird der Sticker nicht – er
-                ist {STICKER_SIZE} Punkte breit.
+                {tr(
+                  'Ab hier siehst du einzelne Bildpunkte. Feiner als das wird der Sticker nicht – er ist {STICKER_SIZE} Punkte breit.',
+                  { STICKER_SIZE },
+                )}
               </p>
             )}
           </>
         )}
-
         {tab === 'outline' && (
           <>
             <div className="stk-btn-row">
@@ -3203,11 +3295,11 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   setDoc((value) => ({ ...value, outline: !value.outline }));
                 }}
               >
-                ✨ Weiße Kontur {doc.outline ? 'an' : 'aus'}
+                {doc.outline ? tr('✨ Weiße Kontur an') : tr('✨ Weiße Kontur aus')}
               </button>
             </div>
             <label className="stk-slider">
-              <span>Stärke</span>
+              <span>{tr('Stärke')}</span>
               <input
                 type="range"
                 min={2}
@@ -3222,7 +3314,6 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
               />
               <span className="stk-slider-value">{doc.outlineWidth}</span>
             </label>
-
             {/*
                 Die Farbe des Saums. Der Ablauf konnte sie immer – sie stand
                 nur als `255,255,255` fest im Zeichencode.
@@ -3233,7 +3324,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   <button
                     key={farbe.wert}
                     type="button"
-                    aria-label={`Kontur ${farbe.label}`}
+                    aria-label={tr('Kontur {label}', { label: farbe.label })}
                     className={`stk-farbknopf ${doc.outlineColor === farbe.wert ? 'is-active' : ''}`}
                     style={{ background: farbe.wert }}
                     onClick={() => {
@@ -3244,7 +3335,6 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 ))}
               </div>
             )}
-
             {/*
                 Der Schatten: derselbe Ablauf wie die Kontur, nur versetzt und
                 dunkel. Er hebt den Sticker von einem unruhigen Hintergrund ab,
@@ -3262,13 +3352,13 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   }));
                 }}
               >
-                🌑 Schatten {doc.schatten ? 'an' : 'aus'}
+                {doc.schatten ? tr('🌑 Schatten an') : tr('🌑 Schatten aus')}
               </button>
             </div>
             {doc.schatten && (
               <>
                 <label className="stk-slider">
-                  <span>Weite</span>
+                  <span>{tr('Weite')}</span>
                   <input
                     type="range"
                     min={2}
@@ -3286,7 +3376,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   <span className="stk-slider-value">{doc.schatten.weite}</span>
                 </label>
                 <label className="stk-slider">
-                  <span>Versatz</span>
+                  <span>{tr('Versatz')}</span>
                   <input
                     type="range"
                     min={0}
@@ -3309,7 +3399,6 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
             )}
           </>
         )}
-
         {tab === 'text' && (
           <>
             <div className="stk-btn-row">
@@ -3317,9 +3406,9 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 type="button"
                 className="btn btn-sm"
                 onClick={textHinzufuegen}
-                data-tipp="Legt einen Schriftzug an – du kannst ihn danach frei verschieben"
+                data-tipp={tr('Legt einen Schriftzug an – du kannst ihn danach frei verschieben')}
               >
-                ＋ Text
+                {tr('＋ Text')}
               </button>
               {doc.texte.map((text, index) => (
                 <button
@@ -3327,17 +3416,18 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   type="button"
                   className={`btn btn-sm ${text.id === aktiverText ? 'stk-chip-active' : ''}`}
                   onClick={() => setAktiverText(text.id)}
-                  data-tipp="Diesen Schriftzug bearbeiten"
+                  data-tipp={tr('Diesen Schriftzug bearbeiten')}
                 >
-                  {text.value.trim() || `Text ${index + 1}`}
+                  {text.value.trim() || tr('Text {index}', { index: index + 1 })}
                 </button>
               ))}
             </div>
-
             {!layer ? (
               <p className="stk-hint">
-                Noch kein Text. <b>＋ Text</b> legt einen an – danach ziehst du ihn auf der Fläche
-                dorthin, wo er stehen soll.
+                {trx(
+                  'Noch kein Text. <b>＋ Text</b> legt einen an – danach ziehst du ihn auf der Fläche dorthin, wo er stehen soll.',
+                  { b: (x) => <b>{x}</b> },
+                )}
               </p>
             ) : (
               <>
@@ -3345,12 +3435,12 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   className="input"
                   value={layer.value}
                   maxLength={60}
-                  placeholder="Was soll dastehen?"
-                  aria-label="Text"
+                  placeholder={tr('Was soll dastehen?')}
+                  aria-label={tr('Text')}
                   onChange={(event) => updateText({ value: event.target.value })}
                 />
                 <label className="stk-slider">
-                  <span>Größe</span>
+                  <span>{tr('Größe')}</span>
                   {/*
                     Der Regler reicht weiter, als man von Hand einstellen
                     würde – bis 400 statt bis 140.
@@ -3374,7 +3464,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   <span className="stk-slider-value">{Math.round(layer.size)}</span>
                 </label>
                 <label className="stk-slider">
-                  <span>Drehen</span>
+                  <span>{tr('Drehen')}</span>
                   <input
                     type="range"
                     min={-180}
@@ -3425,42 +3515,45 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                       className={`stk-swatch ${layer.color === color ? 'is-active' : ''}`}
                       style={{ background: color }}
                       onClick={() => updateText({ color })}
-                      aria-label={`Textfarbe ${color}`}
+                      aria-label={tr('Textfarbe {color}', { color })}
                     />
                   ))}
                   <input
                     type="color"
                     className="stk-swatch stk-swatch-picker"
                     value={layer.color}
-                    aria-label="Eigene Textfarbe"
+                    aria-label={tr('Eigene Textfarbe')}
                     onChange={(event) => updateText({ color: event.target.value })}
                   />
                   <button
                     type="button"
                     className={`btn btn-sm ${layer.outline ? 'stk-chip-active' : ''}`}
                     onClick={() => updateText({ outline: !layer.outline })}
-                    data-tipp="Ein Rand in der Gegenfarbe – damit der Text auf jedem Grund lesbar bleibt"
+                    data-tipp={tr(
+                      'Ein Rand in der Gegenfarbe – damit der Text auf jedem Grund lesbar bleibt',
+                    )}
                   >
-                    Kontur {layer.outline ? 'an' : 'aus'}
+                    {layer.outline ? tr('Kontur an') : tr('Kontur aus')}
                   </button>
                   <button
                     type="button"
                     className="btn btn-sm"
                     onClick={() => textLoeschen(layer.id)}
-                    aria-label="Schriftzug entfernen"
-                    data-tipp="Diesen Schriftzug entfernen"
+                    aria-label={tr('Schriftzug entfernen')}
+                    data-tipp={tr('Diesen Schriftzug entfernen')}
                   >
                     🗑
                   </button>
                 </div>
-                <p className="stk-hint">Zieh den Text auf der Fläche dorthin, wo er stehen soll.</p>
+                <p className="stk-hint">
+                  {tr('Zieh den Text auf der Fläche dorthin, wo er stehen soll.')}
+                </p>
               </>
             )}
           </>
         )}
       </div>
-
-      <div className="stk-tabs" role="tablist" aria-label="Werkzeuge">
+      <div className="stk-tabs" role="tablist" aria-label={tr('Werkzeuge')}>
         {TABS.map((item) => (
           <button
             key={item.key}
@@ -3477,22 +3570,19 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
           </button>
         ))}
       </div>
-
       {busy && (
         <div className="stk-busy" role="status" aria-live="polite">
           <span className="spinner" aria-hidden="true" />
         </div>
       )}
-
       {videoQuelle && (
         <VideoGifSheet
           video={videoQuelle}
           alsSticker={(blob) => void videoGifUebernehmen(blob)}
-          stickerText="😀 Damit weiterarbeiten"
+          stickerText={tr('😀 Damit weiterarbeiten')}
           onClose={() => setVideoQuelle(null)}
         />
       )}
-
       {result && (
         <SavePackSheet
           blob={result.blob}
@@ -3520,13 +3610,14 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
           }}
         />
       )}
-
       <ConfirmDialog
         open={schliessFrage}
-        title="Sticker verwerfen?"
-        description="Freistellung, Striche und Schrift gehen verloren. Ein Modelllauf, der schon gerechnet hat, ist danach noch einmal fällig."
-        confirmLabel="Verwerfen"
-        cancelLabel="Weiter bearbeiten"
+        title={tr('Sticker verwerfen?')}
+        description={tr(
+          'Freistellung, Striche und Schrift gehen verloren. Ein Modelllauf, der schon gerechnet hat, ist danach noch einmal fällig.',
+        )}
+        confirmLabel={tr('Verwerfen')}
+        cancelLabel={tr('Weiter bearbeiten')}
         danger
         onCancel={() => setSchliessFrage(false)}
         onConfirm={() => {
@@ -3534,13 +3625,14 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
           onClose();
         }}
       />
-
       <ConfirmDialog
         open={quellWechsel !== null}
-        title="Von vorn anfangen?"
-        description="Freistellung, Striche und Schrift gehen dabei verloren – auch der Rückgängig-Verlauf."
-        confirmLabel="Neu anfangen"
-        cancelLabel="Weiter bearbeiten"
+        title={tr('Von vorn anfangen?')}
+        description={tr(
+          'Freistellung, Striche und Schrift gehen dabei verloren – auch der Rückgängig-Verlauf.',
+        )}
+        confirmLabel={tr('Neu anfangen')}
+        cancelLabel={tr('Weiter bearbeiten')}
         danger
         onCancel={() => setQuellWechsel(null)}
         onConfirm={() => {

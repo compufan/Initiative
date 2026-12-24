@@ -1,3 +1,5 @@
+import { tr } from '../../lib/sprache.js';
+
 /**
  * Das vollständige Änderungsprotokoll – jedes Update mit Datum.
  *
@@ -84,7 +86,7 @@ export function einordnen(betreff: string): { bereich: string; text: string } | 
   if (!roh || INTERN.test(roh)) return null;
   if (REVIEW.test(roh)) {
     const text = grossAnfang(saeubern(roh.replace(REVIEW, '')));
-    return text ? { bereich: 'Fehler behoben', text } : null;
+    return text ? { bereich: tr('Fehler behoben'), text } : null;
   }
   const doppelpunkt = roh.indexOf(':');
   // „Bereich: Text“ – der Bereich ist kurz und hat keinen eigenen Satzbau.
@@ -95,7 +97,7 @@ export function einordnen(betreff: string): { bereich: string; text: string } | 
     if (bereich && !text) return null;
   }
   const text = grossAnfang(saeubern(roh));
-  return text ? { bereich: 'Sonstiges', text } : null;
+  return text ? { bereich: tr('Sonstiges'), text } : null;
 }
 
 /** Commits (neueste zuerst) → Tage mit Bereichen, neueste zuerst. */

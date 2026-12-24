@@ -5,6 +5,7 @@ import { CameraSheet } from '../media/CameraSheet.js';
 import { supportsCapture, supportsRecorder } from '../media/helpers.js';
 import { NotizSheet } from './NotizSheet.js';
 import { inSammlungAblegen } from './sammlungAblegen.js';
+import { tr } from '../../lib/sprache.js';
 
 type Was = 'menue' | 'notiz' | 'sprachnotiz' | 'foto' | 'video' | null;
 
@@ -30,34 +31,42 @@ export function NeuInSammlung({
       <button
         type="button"
         className={als === 'icon' ? 'icon-btn' : 'btn'}
-        aria-label="Neu: Notiz, Sprachnotiz oder Aufnahme"
-        data-tipp="Notiz, Sprachnotiz, Foto oder Video hier anlegen"
+        aria-label={tr('Neu: Notiz, Sprachnotiz oder Aufnahme')}
+        data-tipp={tr('Notiz, Sprachnotiz, Foto oder Video hier anlegen')}
         onClick={() => setWas('menue')}
       >
-        {als === 'icon' ? '📝' : '📝 Notiz oder Aufnahme'}
+        {als === 'icon' ? '📝' : tr('📝 Notiz oder Aufnahme')}
       </button>
-      <Sheet open={was === 'menue'} onClose={() => setWas(null)} title="Neu in dieser Sammlung">
+      <Sheet
+        open={was === 'menue'}
+        onClose={() => setWas(null)}
+        title={tr('Neu in dieser Sammlung')}
+      >
         <div className="stack">
           <button type="button" className="list-row" onClick={() => setWas('notiz')}>
-            <span aria-hidden="true">📝</span> Notiz
+            <span aria-hidden="true">📝</span>
+            {tr('Notiz')}
           </button>
           {supportsRecorder() && (
             <button type="button" className="list-row" onClick={() => setWas('sprachnotiz')}>
-              <span aria-hidden="true">🎙️</span> Sprachnotiz
+              <span aria-hidden="true">🎙️</span>
+              {tr('Sprachnotiz')}
             </button>
           )}
           {kamera && (
             <button type="button" className="list-row" onClick={() => setWas('foto')}>
-              <span aria-hidden="true">📷</span> Foto aufnehmen
+              <span aria-hidden="true">📷</span>
+              {tr('Foto aufnehmen')}
             </button>
           )}
           {kamera && supportsRecorder() && (
             <button type="button" className="list-row" onClick={() => setWas('video')}>
-              <span aria-hidden="true">🎥</span> Video aufnehmen
+              <span aria-hidden="true">🎥</span>
+              {tr('Video aufnehmen')}
             </button>
           )}
           <p className="fil-hint">
-            Eine Notiz kann auch beides sein: kurzer Text mit angehängter Sprachaufnahme.
+            {tr('Eine Notiz kann auch beides sein: kurzer Text mit angehängter Sprachaufnahme.')}
           </p>
         </div>
       </Sheet>
@@ -90,10 +99,13 @@ export function NeuInSammlung({
                 },
                 { titel: beschriftung },
               );
-              toast('Abgelegt.', 'success');
+              toast(tr('Abgelegt.'), 'success');
               return true;
             } catch (fehler) {
-              toast(fehler instanceof Error ? fehler.message : 'Ablegen fehlgeschlagen', 'error');
+              toast(
+                fehler instanceof Error ? fehler.message : tr('Ablegen fehlgeschlagen'),
+                'error',
+              );
               return false;
             }
           }}

@@ -10,6 +10,7 @@ import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { conversationTitle, formatListStamp, senderName } from './helpers.js';
 import { FormatierterText } from './TextBubble.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Gespeicherte Nachrichten („Sternchen“) über alle Chats.
@@ -33,7 +34,7 @@ export function GespeichertScreen() {
       setListe((bisher) => (before ? [...(bisher ?? []), ...items] : items));
       setWeiter(nextCursor ?? null);
     } catch {
-      toast('Gespeicherte Nachrichten liessen sich nicht laden', 'error');
+      toast(tr('Gespeicherte Nachrichten liessen sich nicht laden'), 'error');
       setListe((bisher) => bisher ?? []);
     } finally {
       setLaeuft(false);
@@ -45,26 +46,30 @@ export function GespeichertScreen() {
   }, [laden]);
 
   // Auf einem anderen Gerät (oder im Chat) entfernt: hier auch weg.
-  const sichtbar = (liste ?? []).filter((item) => sterne[item.id] || Object.keys(sterne).length === 0);
+  const sichtbar = (liste ?? []).filter(
+    (item) => sterne[item.id] || Object.keys(sterne).length === 0,
+  );
 
   async function entfernen(item: MessageDto) {
     try {
       await useChat.getState().toggleStern(item, false);
       setListe((bisher) => (bisher ?? []).filter((x) => x.id !== item.id));
     } catch {
-      toast('Entfernen hat nicht geklappt', 'error');
+      toast(tr('Entfernen hat nicht geklappt'), 'error');
     }
   }
 
   return (
-    <Screen title="Gespeicherte Nachrichten" back>
+    <Screen title={tr('Gespeicherte Nachrichten')} back>
       <div className="stack">
-        {liste === null && <Spinner label="Wird geladen" />}
+        {liste === null && <Spinner label={tr('Wird geladen')} />}
         {liste !== null && sichtbar.length === 0 && (
           <EmptyState
             emoji="⭐"
-            title="Noch nichts gespeichert"
-            description="Halte eine Nachricht gedrückt oder öffne ihr Menü und wähle „Speichern“ – sie erscheint dann hier."
+            title={tr('Noch nichts gespeichert')}
+            description={tr(
+              'Halte eine Nachricht gedrückt oder öffne ihr Menü und wähle „Speichern“ – sie erscheint dann hier.',
+            )}
           />
         )}
         <ul className="list">
@@ -75,14 +80,16 @@ export function GespeichertScreen() {
                 <Link
                   className="gespeichert-link"
                   to={`/chats/${item.conversationId}?m=${item.id}`}
-                  aria-label={`Im Chat zeigen: ${messagePreview(item)}`}
+                  aria-label={tr('Im Chat zeigen: {messagePreview}', {
+                    messagePreview: messagePreview(item),
+                  })}
                 >
                   <span className="gespeichert-kopf">
                     <strong className="truncate">
-                      {item.senderId === myId ? 'Du' : senderName(chat, item.senderId)}
+                      {item.senderId === myId ? tr('Du') : senderName(chat, item.senderId)}
                     </strong>
                     <span className="faint">
-                      {chat ? conversationTitle(chat, myId) : 'Chat'} ·{' '}
+                      {chat ? conversationTitle(chat, myId) : tr('Chat')}·{' '}
                       {formatListStamp(item.createdAt)}
                     </span>
                   </span>
@@ -97,9 +104,9 @@ export function GespeichertScreen() {
                 <button
                   type="button"
                   className="icon-btn"
-                  aria-label="Nicht mehr speichern"
-                  data-tipp="Nicht mehr speichern"
-                  title="Nicht mehr speichern"
+                  aria-label={tr('Nicht mehr speichern')}
+                  data-tipp={tr('Nicht mehr speichern')}
+                  title={tr('Nicht mehr speichern')}
                   onClick={() => void entfernen(item)}
                 >
                   ☆
@@ -115,7 +122,7 @@ export function GespeichertScreen() {
             disabled={laeuft}
             onClick={() => void laden(weiter)}
           >
-            {laeuft ? 'Lädt …' : 'Ältere laden'}
+            {laeuft ? tr('Lädt …') : tr('Ältere laden')}
           </button>
         )}
       </div>

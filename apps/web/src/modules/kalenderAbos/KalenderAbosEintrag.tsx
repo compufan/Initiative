@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ConversationDto } from '@initiative/shared';
 import { KalenderAbosSheet } from './KalenderAbosSheet.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Der Eintrag in der Chat-Info einer Gruppe. */
 export function KalenderAbosEintrag({ chat }: { chat: ConversationDto }) {
@@ -8,7 +9,7 @@ export function KalenderAbosEintrag({ chat }: { chat: ConversationDto }) {
   return (
     <section className="stack">
       <button type="button" className="btn btn-block" onClick={() => setOffen(true)}>
-        🗓️ Abonnierte Kalender
+        {tr('🗓️ Abonnierte Kalender')}
       </button>
       <KalenderAbosSheet open={offen} chat={chat} onClose={() => setOffen(false)} />
     </section>

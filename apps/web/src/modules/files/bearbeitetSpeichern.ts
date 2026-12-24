@@ -4,6 +4,7 @@ import { prepareImage, uploadBlob, videoPreview } from '../../lib/upload.js';
 import { MAX_KANTE } from '../bild/kennwerte.js';
 import { toast } from '../../state/ui.js';
 import { ablageSatz, ablageZiel, type AblageOrt, type AblageZiel } from './bearbeitetZiel.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Eine bearbeitete Fassung speichern – für jeden Editor gleich (Foto, Video,
@@ -67,7 +68,7 @@ export async function bearbeitenVerwehrt(anhang: AttachmentDto): Promise<string 
     const auskunft = await api.media.bearbeitung(anhang.id);
     return auskunft.darfBearbeiten
       ? null
-      : (auskunft.grund ?? 'Diese Datei darfst du nicht bearbeiten');
+      : (auskunft.grund ?? tr('Diese Datei darfst du nicht bearbeiten'));
   } catch {
     return null;
   }
@@ -76,7 +77,7 @@ export async function bearbeitenVerwehrt(anhang: AttachmentDto): Promise<string 
 /** „Im Chat teilen“: als Nachricht – verschlüsselt, wo der Chat es ist. */
 export async function imChatTeilen(anhangId: string, chatId: string): Promise<void> {
   await api.media.teilen([anhangId], chatId);
-  toast('Im Chat geteilt.', 'success');
+  toast(tr('Im Chat geteilt.'), 'success');
 }
 
 async function vorbereiten(blob: Blob, name: string) {

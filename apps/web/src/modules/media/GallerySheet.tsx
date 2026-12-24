@@ -18,6 +18,7 @@ import {
   sendMedia,
   withinUploadLimit,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface GalleryItem {
   id: string;
@@ -106,12 +107,17 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
     try {
       for (const file of files) {
         if (items.length + next.length >= MAX_SELECTION) {
-          toast(`Es können höchstens ${MAX_SELECTION} Dateien auf einmal gesendet werden`, 'info');
+          toast(
+            tr('Es können höchstens {MAX_SELECTION} Dateien auf einmal gesendet werden', {
+              MAX_SELECTION,
+            }),
+            'info',
+          );
           break;
         }
         const kind = kindForFile(file);
         if (kind !== 'image' && kind !== 'video') {
-          toast(`„${file.name}“ ist kein Foto und kein Video`, 'error');
+          toast(tr('„{name}“ ist kein Foto und kein Video', { name: file.name }), 'error');
           continue;
         }
         if (!withinUploadLimit(kind, file.size, file.name)) continue;
@@ -164,7 +170,10 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
             });
           }
         } catch (error) {
-          toast(errorMessage(error, `„${file.name}“ konnte nicht gelesen werden`), 'error');
+          toast(
+            errorMessage(error, tr('„{name}“ konnte nicht gelesen werden', { name: file.name })),
+            'error',
+          );
         }
       }
       if (next.length > 0) setItems((current) => [...current, ...next]);
@@ -212,7 +221,7 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
         }),
       );
     } catch (error) {
-      toast(errorMessage(error, 'Die Bilder konnten nicht neu berechnet werden'), 'error');
+      toast(errorMessage(error, tr('Die Bilder konnten nicht neu berechnet werden')), 'error');
     } finally {
       setUmrechnen(false);
     }
@@ -285,7 +294,7 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
         };
       }),
     );
-    toast('Bearbeitete Fassung übernommen.', 'success');
+    toast(tr('Bearbeitete Fassung übernommen.'), 'success');
   };
 
   /**
@@ -360,13 +369,15 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
         }),
       );
       toast(
-        `Licht und Farbe auf ${ziele.length} ${ziele.length === 1 ? 'Bild' : 'Bilder'} übertragen.`,
+        ziele.length === 1
+          ? tr('Licht und Farbe auf {anzahl} Bild übertragen.', { anzahl: ziele.length })
+          : tr('Licht und Farbe auf {anzahl} Bilder übertragen.', { anzahl: ziele.length }),
         'success',
       );
     } catch (error) {
       if (abbruchArt && error instanceof abbruchArt)
-        toast('Abgebrochen – nichts geändert.', 'info');
-      else toast(errorMessage(error, 'Das Übertragen ist fehlgeschlagen'), 'error');
+        toast(tr('Abgebrochen – nichts geändert.'), 'info');
+      else toast(errorMessage(error, tr('Das Übertragen ist fehlgeschlagen')), 'error');
     } finally {
       reihenAbbruch.current = null;
       setReihe(null);
@@ -431,9 +442,9 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
   const totalSize = items.reduce((sum, item) => sum + item.size, 0);
 
   return (
-    <Sheet open onClose={onClose} title="Foto oder Video" beiseite={editorOffen}>
+    <Sheet open onClose={onClose} title={tr('Foto oder Video')} beiseite={editorOffen}>
       <label className="btn btn-primary btn-block">
-        {items.length === 0 ? 'Dateien auswählen' : 'Weitere auswählen'}
+        {items.length === 0 ? tr('Dateien auswählen') : tr('Weitere auswählen')}
         <input
           type="file"
           accept="image/*,video/*"
@@ -442,7 +453,6 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
           onChange={(event) => void pick(event)}
         />
       </label>
-
       <label className="media-hd-schalter">
         <input
           type="checkbox"
@@ -452,24 +462,23 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
           onChange={(event) => void hdSetzen(event.target.checked)}
         />
         <span className="media-hd-abzeichen" aria-hidden="true">
-          HD
+          {tr('HD')}
         </span>
         <span>
-          Fotos in HD senden
-          <span className="muted"> · bis 4096 statt 1920 Punkte</span>
+          {tr('Fotos in HD senden')}
+          <span className="muted">{tr('· bis 4096 statt 1920 Punkte')}</span>
         </span>
       </label>
-
-      {(loading || umrechnen) && <Spinner label="Vorschau wird erstellt …" />}
-
+      {(loading || umrechnen) && <Spinner label={tr('Vorschau wird erstellt …')} />}
       {!loading && items.length === 0 && (
         <EmptyState
           emoji="🖼️"
-          title="Noch nichts ausgewählt"
-          description="Wähle Fotos oder Videos aus deiner Galerie. Mehrfachauswahl ist möglich."
+          title={tr('Noch nichts ausgewählt')}
+          description={tr(
+            'Wähle Fotos oder Videos aus deiner Galerie. Mehrfachauswahl ist möglich.',
+          )}
         />
       )}
-
       {items.length > 0 && (
         <>
           <div className="media-grid media-grid-3">
@@ -487,13 +496,13 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
                       </span>
                     )}
                     <span className="media-badge">
-                      ▶ {item.durationMs ? formatDuration(item.durationMs) : 'Video'}
+                      ▶ {item.durationMs ? formatDuration(item.durationMs) : tr('Video')}
                     </span>
                   </>
                 )}
                 {item.kind === 'image' && istHd(item.width, item.height) && (
-                  <span className="media-hd-abzeichen media-tile-hd" title="In HD">
-                    HD
+                  <span className="media-hd-abzeichen media-tile-hd" title={tr('In HD')}>
+                    {tr('HD')}
                   </span>
                 )}
                 {item.kind === 'image' && (
@@ -502,7 +511,7 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
                       blob={item.blob}
                       name={item.fileName}
                       className="media-tile-knopf"
-                      tipp="Zuschneiden, geraderichten, Licht und Farbe – vor dem Senden"
+                      tipp={tr('Zuschneiden, geraderichten, Licht und Farbe – vor dem Senden')}
                       onFertig={(fertig, fertigName) => ersetzen(item.id, fertig, fertigName)}
                       onOffen={setEditorOffen}
                       stapelAnzahl={items.filter((e) => e.kind === 'image').length - 1}
@@ -539,8 +548,8 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
                   type="button"
                   className="media-tile-remove"
                   onClick={() => remove(item.id)}
-                  aria-label={`${item.fileName} entfernen`}
-                  data-tipp="Diese Datei aus der Auswahl nehmen"
+                  aria-label={tr('{fileName} entfernen', { fileName: item.fileName })}
+                  data-tipp={tr('Diese Datei aus der Auswahl nehmen')}
                 >
                   <span className="media-tile-x" aria-hidden="true">
                     ✕
@@ -549,11 +558,17 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
               </div>
             ))}
           </div>
-
           <p className="muted" style={{ margin: 0, fontSize: '0.82rem' }}>
-            {items.length} {items.length === 1 ? 'Datei' : 'Dateien'} · {formatBytes(totalSize)}
+            {items.length === 1
+              ? tr('{anzahl} Datei · {formatBytes}', {
+                  anzahl: items.length,
+                  formatBytes: formatBytes(totalSize),
+                })
+              : tr('{anzahl} Dateien · {formatBytes}', {
+                  anzahl: items.length,
+                  formatBytes: formatBytes(totalSize),
+                })}
           </p>
-
           {/*
             Der Stand der Reihe – mit Abbruch.
 
@@ -567,34 +582,35 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
             <div className="media-reihe" role="status">
               <progress value={reihe.fertig} max={reihe.gesamt} />
               <span>
-                Licht und Farbe übertragen … {reihe.fertig} von {reihe.gesamt}
+                {tr('Licht und Farbe übertragen … {fertig} von {gesamt}', {
+                  fertig: reihe.fertig,
+                  gesamt: reihe.gesamt,
+                })}
               </span>
               <button
                 type="button"
                 className="btn btn-sm"
                 onClick={() => reihenAbbruch.current?.abort()}
               >
-                Abbrechen
+                {tr('Abbrechen')}
               </button>
             </div>
           )}
-
           <input
             className="input"
             value={caption}
             onChange={(event) => setCaption(event.target.value)}
-            placeholder="Bildunterschrift (optional)"
-            aria-label="Bildunterschrift"
+            placeholder={tr('Bildunterschrift (optional)')}
+            aria-label={tr('Bildunterschrift')}
           />
           {haekchen.steuerung}
-
           <button
             type="button"
             className="btn btn-primary btn-block"
             onClick={() => void send()}
             disabled={sending || reihe !== null || umrechnen}
           >
-            {sending ? 'Wird gesendet …' : `Senden (${items.length})`}
+            {sending ? tr('Wird gesendet …') : tr('Senden ({anzahl})', { anzahl: items.length })}
           </button>
           <button
             type="button"
@@ -602,11 +618,12 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
             onClick={() => void alsDateiSenden()}
             disabled={sending || reihe !== null}
           >
-            📎 Als Datei senden (Original)
+            {tr('📎 Als Datei senden (Original)')}
           </button>
           <p className="muted" style={{ margin: 0, fontSize: '0.78rem' }}>
-            Als Datei geht jedes Foto und Video unverändert hinaus – in voller Grösse und mit allen
-            Angaben, die die Kamera hineinschreibt (etwa der Ort).
+            {tr(
+              'Als Datei geht jedes Foto und Video unverändert hinaus – in voller Grösse und mit allen Angaben, die die Kamera hineinschreibt (etwa der Ort).',
+            )}
           </p>
         </>
       )}

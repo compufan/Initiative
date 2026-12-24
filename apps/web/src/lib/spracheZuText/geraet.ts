@@ -9,6 +9,7 @@
 
 import type { WhisperPaket } from './ablage.js';
 import { tonEntpacken } from './audio.js';
+import { tr } from '../sprache.js';
 
 const LEERLAUF_MS = 3 * 60_000;
 
@@ -34,28 +35,29 @@ export function sttFaehigkeit(): SttFaehigkeit {
   if (typeof WebAssembly === 'undefined' || typeof Worker === 'undefined') {
     return {
       bereit: false,
-      grund: 'Dieser Browser kann kein WebAssembly im Hintergrund ausführen.',
+      grund: tr('Dieser Browser kann kein WebAssembly im Hintergrund ausführen.'),
     };
   }
   try {
     if (!WebAssembly.validate(SIMD_PROBE)) {
-      return { bereit: false, grund: 'Dieser Browser unterstützt kein WebAssembly-SIMD.' };
+      return { bereit: false, grund: tr('Dieser Browser unterstützt kein WebAssembly-SIMD.') };
     }
   } catch {
-    return { bereit: false, grund: 'Dieser Browser unterstützt kein WebAssembly-SIMD.' };
+    return { bereit: false, grund: tr('Dieser Browser unterstützt kein WebAssembly-SIMD.') };
   }
   if (typeof caches === 'undefined') {
-    return { bereit: false, grund: 'Dieser Browser kann keine Sprachmodelle speichern.' };
+    return { bereit: false, grund: tr('Dieser Browser kann keine Sprachmodelle speichern.') };
   }
   if (typeof OfflineAudioContext === 'undefined') {
-    return { bereit: false, grund: 'Dieser Browser kann Sprachnachrichten nicht entpacken.' };
+    return { bereit: false, grund: tr('Dieser Browser kann Sprachnachrichten nicht entpacken.') };
   }
   const speicher = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   if (speicher !== undefined && speicher <= 2) {
     return {
       bereit: true,
-      warnung:
+      warnung: tr(
         'Dieses Gerät hat wenig Arbeitsspeicher. Nimm „Whisper Tiny“ oder „Whisper Base“ – größere Modelle können hier abbrechen.',
+      ),
     };
   }
   return { bereit: true };
@@ -186,7 +188,7 @@ function beenden(): void {
   arbeiter?.terminate();
   arbeiter = null;
   for (const [id, antwort] of offen) {
-    antwort({ id, art: 'fehler', meldung: 'Abgebrochen', speicher: false, abgebrochen: true });
+    antwort({ id, art: 'fehler', meldung: tr('Abgebrochen'), speicher: false, abgebrochen: true });
   }
   offen.clear();
 }
@@ -199,7 +201,9 @@ function holen(): Worker {
   neu.onmessage = (event: MessageEvent<Rueckmeldung>) => offen.get(event.data.id)?.(event.data);
   neu.onerror = () => {
     sttAbschalten(
-      'Die Umwandlung auf dem Gerät ist abgestürzt. Lade die App neu, um es noch einmal zu versuchen.',
+      tr(
+        'Die Umwandlung auf dem Gerät ist abgestürzt. Lade die App neu, um es noch einmal zu versuchen.',
+      ),
     );
     beenden();
   };
@@ -318,12 +322,14 @@ function auswerten(ergebnis: Rueckmeldung): Umgewandelt {
     // frisch. Mit einem kleineren Modell geht es meist.
     beenden();
     throw new Error(
-      'Für dieses Sprachmodell reicht der Speicher hier nicht. Nimm in den Einstellungen ein kleineres.',
+      tr(
+        'Für dieses Sprachmodell reicht der Speicher hier nicht. Nimm in den Einstellungen ein kleineres.',
+      ),
     );
   }
   throw new Error(
     ergebnis.art === 'fehler' && ergebnis.meldung
       ? ergebnis.meldung
-      : 'Die Umwandlung hat nicht geklappt.',
+      : tr('Die Umwandlung hat nicht geklappt.'),
   );
 }

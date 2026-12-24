@@ -27,6 +27,7 @@ const PressenLaufScreen = nachladbar(
   'bildschirm',
 );
 import './styles.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Mini games – the playful module of Initiative.
@@ -38,11 +39,11 @@ import './styles.css';
  */
 export default defineWebModule({
   key: 'games',
-  title: 'Spiele',
-  description: 'Tic Tac Toe, Vier gewinnt und alles, was noch dazukommt – direkt im Chat.',
+  title: tr('Spiele'),
+  description: tr('Tic Tac Toe, Vier gewinnt und alles, was noch dazukommt – direkt im Chat.'),
   // Nur, wenn diese Instanz mindestens ein Spiel eingeschaltet hat.
   nav: [
-    { path: '/spiele', label: 'Spiele', icon: '🎮', order: 30, useSichtbar: useSpieleSichtbar },
+    { path: '/spiele', label: tr('Spiele'), icon: '🎮', order: 30, useSichtbar: useSpieleSichtbar },
   ],
   init: verdrahten,
   routes: [
@@ -57,7 +58,7 @@ export default defineWebModule({
   composerActions: [
     {
       key: 'game',
-      label: 'Spiel',
+      label: tr('Spiel'),
       icon: '🎮',
       order: 80,
       useSichtbar: useSpieleSichtbar,

@@ -28,6 +28,7 @@ import {
 import { geheimAblegen, geheimLesen } from './schluesselbund.js';
 import { KeineSchluessel } from './chats.js';
 import { istTresor, tresorSchluessel } from './tresorSpeicher.js';
+import { tr } from '../sprache.js';
 
 const staende = new Map<string, SammlungE2eDto>();
 const schluessel = new Map<string, Promise<Epochenschluessel | null>>();
@@ -182,7 +183,7 @@ export async function einschalten(id: string): Promise<SammlungE2eDto> {
       if (stand.an) return stand;
     }
   }
-  throw new Error('Wer Zugriff hat, hat sich gerade geändert – bitte noch einmal');
+  throw new Error(tr('Wer Zugriff hat, hat sich gerade geändert – bitte noch einmal'));
 }
 
 export async function ausschalten(id: string): Promise<SammlungE2eDto> {
@@ -201,7 +202,7 @@ export async function fuerAblage(
   if (istTresor(id)) {
     // Eine Epoche, ein Kreis (die Besitzerin) – nie eine neue anlegen.
     const s = tresorSchluessel();
-    if (!s) throw new Error('Der Tresor ist gesperrt – entsperre ihn zuerst.');
+    if (!s) throw new Error(tr('Der Tresor ist gesperrt – entsperre ihn zuerst.'));
     return { epoche: 1, schluessel: s };
   }
   let stand = await standLaden(id);
@@ -223,7 +224,7 @@ export async function fuerAblage(
       if (!stand.an) return null;
     }
   }
-  throw new Error('Der Schlüssel dieser Sammlung ließ sich nicht erneuern');
+  throw new Error(tr('Der Schlüssel dieser Sammlung ließ sich nicht erneuern'));
 }
 
 /** Päckchen für Leute mit neuem Zugriff nachreichen. */

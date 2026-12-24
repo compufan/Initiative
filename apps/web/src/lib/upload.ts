@@ -11,6 +11,7 @@ import {
 import { direktMaxFuer, grenzenLaden } from './uploadGrenzen.js';
 import { videoBereinigen } from './videoMetadaten.js';
 import { aufnahmeLesen, aufnahmeMerken, aufnahmeVon } from './aufnahme.js';
+import { tr } from './sprache.js';
 
 /**
  * Geht diese Datei in Stücken hoch?
@@ -29,7 +30,7 @@ export function inStuecken(attachment: Pick<OutboxAttachment, 'kind'>, groesse: 
 /** Die Datei liegt nicht mehr vor (Neustart) – sie muss neu ausgewählt werden. */
 export class DateiFehltError extends Error {
   constructor(name: string) {
-    super(`„${name}“ muss neu ausgewählt werden, damit der Upload weitergehen kann`);
+    super(tr('„{name}“ muss neu ausgewählt werden, damit der Upload weitergehen kann', { name }));
     this.name = 'DateiFehltError';
   }
 }
@@ -201,19 +202,27 @@ export async function uploadBlob(
     } catch (error) {
       if (error instanceof DOMException && error.name === 'TimeoutError') {
         throw new Error(
-          `Upload abgebrochen: Der Speicher hat innerhalb von ${Math.round(UPLOAD_TIMEOUT_MS / 1000)} Sekunden nicht geantwortet.`,
+          tr(
+            'Upload abgebrochen: Der Speicher hat innerhalb von {UPLOAD_TIMEOUT_MS} Sekunden nicht geantwortet.',
+            { UPLOAD_TIMEOUT_MS: Math.round(UPLOAD_TIMEOUT_MS / 1000) },
+          ),
         );
       }
       // Der Browser lädt hier direkt in den Bucket. Fehlt dort die CORS-Regel
       // für diese Domain, bricht er ohne Statuscode ab – die blanke
       // fetch-Meldung ("Failed to fetch") sagt niemandem, was zu tun ist.
       throw new Error(
-        'Upload zum Speicher blockiert. Meist fehlt im Bucket die CORS-Regel für ' +
-          `${window.location.origin} (AllowedMethods PUT und GET, AllowedHeaders content-type). ` +
-          `Ursprüngliche Meldung: ${error instanceof Error ? error.message : String(error)}`,
+        tr(
+          'Upload zum Speicher blockiert. Meist fehlt im Bucket die CORS-Regel für {origin} (AllowedMethods PUT und GET, AllowedHeaders content-type). Ursprüngliche Meldung: {wert}',
+          {
+            origin: window.location.origin,
+            wert: error instanceof Error ? error.message : String(error),
+          },
+        ),
       );
     }
-    if (!response.ok) throw new Error(`Upload fehlgeschlagen (${response.status})`);
+    if (!response.ok)
+      throw new Error(tr('Upload fehlgeschlagen ({status})', { status: response.status }));
     return api.media.completeUpload(target.attachmentId, {
       width: attachment.width,
       height: attachment.height,
@@ -264,7 +273,7 @@ async function loadBitmap(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
     };
     image.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error('Bild konnte nicht gelesen werden'));
+      reject(new Error(tr('Bild konnte nicht gelesen werden')));
     };
     image.src = url;
   });
@@ -287,7 +296,7 @@ function drawTo(
    * irgendwo etwas danach aussähe. Siehe `modules/bild/farbraum.ts`.
    */
   const context = flaeche2d(canvas);
-  if (!context) throw new Error('Canvas nicht verfügbar');
+  if (!context) throw new Error(tr('Canvas nicht verfügbar'));
   context.imageSmoothingQuality = 'high';
   context.drawImage(source as CanvasImageSource, 0, 0, canvas.width, canvas.height);
   return canvas;
@@ -296,7 +305,7 @@ function drawTo(
 function toBlob(canvas: HTMLCanvasElement, mime: string, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('Bild konnte nicht kodiert werden'))),
+      (blob) => (blob ? resolve(blob) : reject(new Error(tr('Bild konnte nicht kodiert werden')))),
       mime,
       quality,
     );

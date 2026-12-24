@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { PollDto, VoteValue } from '@initiative/shared';
 import { optionLabel, percentOf, tallyOf } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface ChoiceOptionsProps {
   poll: PollDto;
@@ -56,7 +57,7 @@ export function ChoiceOptions({ poll, disabled, onVote }: ChoiceOptionsProps) {
                 </span>
                 <span className="poll-option-label">{optionLabel(option)}</span>
                 <span className="poll-option-count">
-                  {count} · {percent}%
+                  {count}· {percent}%
                 </span>
               </span>
             </button>
@@ -105,7 +106,7 @@ function QuizOptionen({ poll, disabled, onVote }: ChoiceOptionsProps) {
           const istRichtig = aufgeloest && richtig.has(option.id);
           const istFalsch = aufgeloest && mine.has(option.id) && !richtig.has(option.id);
           const percent = percentOf(poll, option.id);
-          const zustand = istRichtig ? ', richtige Antwort' : istFalsch ? ', falsch' : '';
+          const zustand = istRichtig ? tr(', richtige Antwort') : istFalsch ? tr(', falsch') : '';
           return (
             <li key={option.id}>
               <button
@@ -117,7 +118,11 @@ function QuizOptionen({ poll, disabled, onVote }: ChoiceOptionsProps) {
                 onClick={() => waehlen(option.id)}
               >
                 {aufgeloest && (
-                  <span className="poll-option-fill" style={{ width: `${percent}%` }} aria-hidden="true" />
+                  <span
+                    className="poll-option-fill"
+                    style={{ width: `${percent}%` }}
+                    aria-hidden="true"
+                  />
                 )}
                 <span className="poll-option-body">
                   <span className="poll-option-mark" aria-hidden="true">
@@ -126,7 +131,7 @@ function QuizOptionen({ poll, disabled, onVote }: ChoiceOptionsProps) {
                   <span className="poll-option-label">{optionLabel(option)}</span>
                   {aufgeloest && (
                     <span className="poll-option-count">
-                      {tallyOf(poll, option.id).yes} · {percent}%
+                      {tallyOf(poll, option.id).yes}· {percent}%
                     </span>
                   )}
                 </span>
@@ -140,20 +145,25 @@ function QuizOptionen({ poll, disabled, onVote }: ChoiceOptionsProps) {
           type="button"
           className="btn btn-sm btn-primary"
           disabled={auswahl.size === 0}
-          onClick={() => onVote([...auswahl].map((optionId) => ({ optionId, value: 'yes' as VoteValue })))}
+          onClick={() =>
+            onVote([...auswahl].map((optionId) => ({ optionId, value: 'yes' as VoteValue })))
+          }
         >
-          Antwort abgeben
+          {tr('Antwort abgeben')}
         </button>
       )}
       {aufgeloest && beantwortet && (
-        <p className={`poll-quiz-ergebnis ${alleRichtig ? 'is-richtig' : 'is-falsch'}`} role="status">
-          {alleRichtig ? '🎉 Richtig!' : 'Leider falsch.'}
+        <p
+          className={`poll-quiz-ergebnis ${alleRichtig ? 'is-richtig' : 'is-falsch'}`}
+          role="status"
+        >
+          {alleRichtig ? tr('🎉 Richtig!') : tr('Leider falsch.')}
         </p>
       )}
       {aufgeloest && poll.aufloesung?.erklaerung && (
         <p className="poll-quiz-erklaerung">💡 {poll.aufloesung.erklaerung}</p>
       )}
-      {!beantwortet && <p className="poll-hint">Quiz – die erste Antwort zählt.</p>}
+      {!beantwortet && <p className="poll-hint">{tr('Quiz – die erste Antwort zählt.')}</p>}
     </>
   );
 }

@@ -9,6 +9,8 @@ import { useChat } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { conversationLabel, errorMessage, pressenAufstellung, useGameCatalog } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 interface GameSetupProps {
   open: boolean;
@@ -23,7 +25,7 @@ interface GameSetupProps {
 
 function memberLabel(conversation: ConversationDto, userId: string): string {
   const member = conversation.members.find((item) => item.userId === userId);
-  if (!member) return 'Mitglied';
+  if (!member) return tr('Mitglied');
   const nickname = member.nickname?.trim();
   return nickname && nickname.length > 0 ? nickname : member.user.displayName;
 }
@@ -146,7 +148,7 @@ export function GameSetup({
       if (current.includes(userId)) return current.filter((item) => item !== userId);
       if (maxOpponents === 1) return [userId];
       if (current.length >= maxOpponents) {
-        toast(`Höchstens ${maxOpponents} Mitspielende`, 'info');
+        toast(tr('Höchstens {maxOpponents} Mitspielende', { maxOpponents }), 'info');
         return current;
       }
       return [...current, userId];
@@ -156,7 +158,7 @@ export function GameSetup({
   async function create() {
     if (!chat || !info || saving) return;
     if (mitspielende.length < minOpponents) {
-      toast('Wähle mindestens eine Person aus', 'error');
+      toast(tr('Wähle mindestens eine Person aus'), 'error');
       return;
     }
     setSaving(true);
@@ -166,28 +168,28 @@ export function GameSetup({
         gameKey: info.key,
         opponentIds: mitspielende,
       });
-      toast(`${info.name} gestartet`, 'success');
+      toast(tr('{name} gestartet', { name: info.name }), 'success');
       onClose();
       onCreated?.(session);
     } catch (error) {
-      toast(errorMessage(error, 'Spiel konnte nicht gestartet werden'), 'error');
+      toast(errorMessage(error, tr('Spiel konnte nicht gestartet werden')), 'error');
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Spiel starten">
-      {loading && games.length === 0 && <Spinner label="Spiele werden geladen …" />}
-
+    <Sheet open={open} onClose={onClose} title={tr('Spiel starten')}>
+      {loading && games.length === 0 && <Spinner label={tr('Spiele werden geladen …')} />}
       {failed && games.length > 0 && (
         <p className="game-note">
-          Der Katalog konnte nicht geladen werden – du siehst die Spiele, die deine App kennt.
+          {tr(
+            'Der Katalog konnte nicht geladen werden – du siehst die Spiele, die deine App kennt.',
+          )}
         </p>
       )}
-
       {games.length > 0 && (
-        <div className="game-pick" role="radiogroup" aria-label="Spiel">
+        <div className="game-pick" role="radiogroup" aria-label={tr('Spiel')}>
           {games.map((game) => (
             <button
               key={game.key}
@@ -203,29 +205,32 @@ export function GameSetup({
               <span className="game-pick-name">{game.name}</span>
               <span className="game-pick-players">
                 {game.minPlayers === game.maxPlayers
-                  ? `${game.minPlayers} Spielende`
-                  : `${game.minPlayers}–${game.maxPlayers} Spielende`}
+                  ? tr('{minPlayers} Spielende', { minPlayers: game.minPlayers })
+                  : tr('{minPlayers}–{maxPlayers} Spielende', {
+                      minPlayers: game.minPlayers,
+                      maxPlayers: game.maxPlayers,
+                    })}
               </span>
             </button>
           ))}
         </div>
       )}
-
       {info && <p className="game-note">{info.description}</p>}
       {info && info.key === 'pressen' && chat && mitspielende.length > 0 && (
         <p className="game-note" data-testid="pressen-aufstellung">
           {pressenAufstellung(mitspielende.length + 1)}
         </p>
       )}
-
       {chats.length === 0 ? (
         <EmptyState
           emoji="💬"
-          title="Noch kein Chat"
-          description="Spiele laufen immer in einem Chat. Starte zuerst einen Chat mit jemandem."
+          title={tr('Noch kein Chat')}
+          description={tr(
+            'Spiele laufen immer in einem Chat. Starte zuerst einen Chat mit jemandem.',
+          )}
           action={
             <Link className="btn btn-primary" to="/chats" onClick={onClose}>
-              Zu den Chats
+              {tr('Zu den Chats')}
             </Link>
           }
         />
@@ -233,11 +238,13 @@ export function GameSetup({
         <>
           {lockConversation && chat ? (
             <p className="game-note">
-              Die Partie läuft in <strong>{conversationLabel(chat, myId)}</strong>.
+              {trx('Die Partie läuft in {conversationLabel}.', {
+                conversationLabel: <strong>{conversationLabel(chat, myId)}</strong>,
+              })}
             </p>
           ) : (
             <div className="field">
-              <label htmlFor="game-chat">Chat</label>
+              <label htmlFor="game-chat">{tr('Chat')}</label>
               <select
                 id="game-chat"
                 className="select"
@@ -252,17 +259,17 @@ export function GameSetup({
               </select>
             </div>
           )}
-
           {chat && chat.type === 'direct' && candidates[0] && (
             <p className="game-note">
-              Gegner: <strong>{memberLabel(chat, candidates[0].userId)}</strong>
+              {trx('Gegner: {memberLabel}', {
+                memberLabel: <strong>{memberLabel(chat, candidates[0].userId)}</strong>,
+              })}
             </p>
           )}
-
           {chat && chat.type === 'group' && (
             <div className="stack">
               <span className="game-label">
-                Wer spielt mit?{' '}
+                {tr('Wer spielt mit?')}{' '}
                 <span className="muted">
                   ({opponents.length}/{maxOpponents})
                 </span>
@@ -276,7 +283,7 @@ export function GameSetup({
               <div
                 className="list game-member-list"
                 role={maxOpponents === 1 ? 'radiogroup' : undefined}
-                aria-label={maxOpponents === 1 ? 'Wer spielt mit?' : undefined}
+                aria-label={maxOpponents === 1 ? tr('Wer spielt mit?') : undefined}
               >
                 {candidates.map((member) => {
                   const checked = opponents.includes(member.userId);
@@ -310,14 +317,13 @@ export function GameSetup({
               </div>
             </div>
           )}
-
           <button
             type="button"
             className="btn btn-primary btn-block"
             disabled={!ready || saving}
             onClick={() => void create()}
           >
-            {saving ? 'Wird gestartet …' : 'Spiel starten'}
+            {saving ? tr('Wird gestartet …') : tr('Spiel starten')}
           </button>
         </>
       )}

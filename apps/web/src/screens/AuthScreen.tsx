@@ -1,6 +1,6 @@
+import { rechtsSeite } from '../lib/rechtliches.js';
 import { useEffect, useState, type FormEvent } from 'react';
-import { ApiError, API_BASE, api } from '../lib/api.js';
-import { mitInstanz } from '../lib/instanz.js';
+import { ApiError, api } from '../lib/api.js';
 import { loginWithPasskey, passkeysUsable } from '../lib/passkeys.js';
 import { useSession } from '../state/session.js';
 import {
@@ -9,6 +9,8 @@ import {
   useAppName,
   useInstanz,
 } from '../modules/instanzen/stand.js';
+import { sprachWahl, tr, VOR_ANMELDUNG, wahlMerken, type SprachWahl } from '../lib/sprache.js';
+import { SPRACH_NAMEN } from '../modules/profile/sprachNamen.js';
 
 /**
  * `vergessen`: Link zum Zurücksetzen per E-Mail anfordern (der Regelweg).
@@ -86,7 +88,7 @@ export function AuthScreen() {
   /** Anmelden mit Face ID, Fingerabdruck oder Geräte-PIN. */
   async function signInWithDevice() {
     if (!username.trim()) {
-      setError('Bitte zuerst den Benutzernamen eintragen.');
+      setError(tr('Bitte zuerst den Benutzernamen eintragen.'));
       return;
     }
     setBusy(true);
@@ -101,7 +103,7 @@ export function AuthScreen() {
       } else if (caught instanceof ApiError) {
         setError(caught.message);
       } else {
-        setError('Anmeldung mit diesem Gerät hat nicht geklappt.');
+        setError(tr('Anmeldung mit diesem Gerät hat nicht geklappt.'));
       }
     } finally {
       setBusy(false);
@@ -132,7 +134,7 @@ export function AuthScreen() {
           );
         } catch (caught) {
           // Abgelaufen oder zu oft vertippt: zurück zum Passwort.
-          if (caught instanceof ApiError && /abgelaufen/.test(caught.message)) {
+          if (caught instanceof ApiError && /abgelaufen/.test(caught.original)) {
             setAnfrage(null);
             setPassword('');
             setMode('login');
@@ -143,7 +145,10 @@ export function AuthScreen() {
         const antwort = await api.auth.passwortVergessen(email.trim());
         setMode('login');
         setErfolg(
-          `${antwort.hinweis} Schau in dein Postfach (auch in den Spam-Ordner); der Link gilt eine Stunde.`,
+          tr(
+            '{hinweis} Schau in dein Postfach (auch in den Spam-Ordner); der Link gilt eine Stunde.',
+            { hinweis: antwort.hinweis },
+          ),
         );
       } else if (mode === 'code') {
         await api.auth.passwortCodeEinloesen({
@@ -154,7 +159,7 @@ export function AuthScreen() {
         setAdminCode('');
         setPassword('');
         setMode('login');
-        setErfolg('Neues Passwort gesetzt. Melde dich jetzt damit an.');
+        setErfolg(tr('Neues Passwort gesetzt. Melde dich jetzt damit an.'));
       } else {
         await register({
           username,
@@ -171,7 +176,9 @@ export function AuthScreen() {
         setError(
           ohneCode.trim()
             ? caught.message
-            : 'Dein Konto gibt es noch, aber es gehört zu keiner Instanz mehr. Gib einen Einladungscode ein, um einer beizutreten.',
+            : tr(
+                'Dein Konto gibt es noch, aber es gehört zu keiner Instanz mehr. Gib einen Einladungscode ein, um einer beizutreten.',
+              ),
         );
         return;
       }
@@ -182,14 +189,16 @@ export function AuthScreen() {
         setMode('login');
         setError(null);
         setErfolg(
-          'Zu dieser E-Mail-Adresse gibt es schon ein Konto. Melde dich damit an – der Einladungscode macht dich danach Mitglied der neuen Instanz, ohne zweites Konto.',
+          tr(
+            'Zu dieser E-Mail-Adresse gibt es schon ein Konto. Melde dich damit an – der Einladungscode macht dich danach Mitglied der neuen Instanz, ohne zweites Konto.',
+          ),
         );
         return;
       }
       setError(
         caught instanceof ApiError
           ? caught.message
-          : 'Etwas ist schiefgelaufen. Bitte erneut versuchen.',
+          : tr('Etwas ist schiefgelaufen. Bitte erneut versuchen.'),
       );
     } finally {
       setBusy(false);
@@ -226,20 +235,20 @@ export function AuthScreen() {
           </div>
           <h1 style={{ margin: 0, fontSize: '1.5rem' }}>{appName}</h1>
           <p className="muted" style={{ marginTop: 6 }}>
-            Chatten, planen, spielen – alles an einem Ort.
+            {tr('Chatten, planen, spielen – alles an einem Ort.')}
           </p>
         </div>
-
         <form className="card stack" onSubmit={submit}>
           {mode === 'vergessen' && (
             <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }}>
-              Wir schicken dir einen Link an deine bestätigte E-Mail-Adresse. Damit setzt du selbst
-              ein neues Passwort.
+              {tr(
+                'Wir schicken dir einen Link an deine bestätigte E-Mail-Adresse. Damit setzt du selbst ein neues Passwort.',
+              )}
             </p>
           )}
           {(mode === 'register' || mode === 'vergessen') && (
             <div className="field">
-              <label htmlFor="email">E-Mail-Adresse</label>
+              <label htmlFor="email">{tr('E-Mail-Adresse')}</label>
               <input
                 id="email"
                 className="input"
@@ -259,16 +268,16 @@ export function AuthScreen() {
                   className="muted"
                   style={{ margin: '4px 0 0', fontSize: '0.8rem' }}
                 >
-                  Nur für Anmeldung, Bestätigung, Passwort-Reset und Sicherheitshinweise. Andere
-                  sehen sie nicht.
+                  {tr(
+                    'Nur für Anmeldung, Bestätigung, Passwort-Reset und Sicherheitshinweise. Andere sehen sie nicht.',
+                  )}
                 </p>
               )}
             </div>
           )}
-
           {mode === 'faktor' && (
             <div className="field">
-              <label htmlFor="faktorCode">Code aus der Authenticator-App</label>
+              <label htmlFor="faktorCode">{tr('Code aus der Authenticator-App')}</label>
               <input
                 id="faktorCode"
                 className="input"
@@ -289,16 +298,16 @@ export function AuthScreen() {
                 className="muted"
                 style={{ margin: '4px 0 0', fontSize: '0.8rem' }}
               >
-                Für dein Konto ist ein zweiter Faktor eingeschaltet. Handy nicht zur Hand? Dann gib
-                einen deiner Ersatzcodes ein (XXXX-XXXX-XXXX).
+                {tr(
+                  'Für dein Konto ist ein zweiter Faktor eingeschaltet. Handy nicht zur Hand? Dann gib einen deiner Ersatzcodes ein (XXXX-XXXX-XXXX).',
+                )}
               </p>
             </div>
           )}
-
           {mode !== 'vergessen' && mode !== 'faktor' && (
             <div className="field">
               <label htmlFor="username">
-                {mode === 'login' ? 'Benutzername oder E-Mail' : 'Benutzername'}
+                {mode === 'login' ? tr('Benutzername oder E-Mail') : tr('Benutzername')}
               </label>
               <input
                 id="username"
@@ -314,24 +323,22 @@ export function AuthScreen() {
               />
             </div>
           )}
-
           {mode === 'register' && (
             <div className="field">
-              <label htmlFor="displayName">Anzeigename</label>
+              <label htmlFor="displayName">{tr('Anzeigename')}</label>
               <input
                 id="displayName"
                 className="input"
                 autoComplete="nickname"
                 value={displayName}
                 onChange={(event) => setDisplayName(event.target.value)}
-                placeholder="Wie sollen dich andere sehen?"
+                placeholder={tr('Wie sollen dich andere sehen?')}
               />
             </div>
           )}
-
           {mode === 'code' && (
             <div className="field">
-              <label htmlFor="adminCode">Code vom Admin</label>
+              <label htmlFor="adminCode">{tr('Code vom Admin')}</label>
               <input
                 id="adminCode"
                 className="input"
@@ -340,16 +347,17 @@ export function AuthScreen() {
                 autoCorrect="off"
                 spellCheck={false}
                 required
-                placeholder="XXXX-XXXX-XXXX"
+                placeholder={tr('XXXX-XXXX-XXXX')}
                 value={adminCode}
                 onChange={(event) => setAdminCode(event.target.value)}
               />
             </div>
           )}
-
           {mode !== 'vergessen' && mode !== 'faktor' && (
             <div className="field">
-              <label htmlFor="password">{mode === 'code' ? 'Neues Passwort' : 'Passwort'}</label>
+              <label htmlFor="password">
+                {mode === 'code' ? tr('Neues Passwort') : tr('Passwort')}
+              </label>
               <input
                 id="password"
                 className="input"
@@ -364,10 +372,9 @@ export function AuthScreen() {
               />
             </div>
           )}
-
           {mode === 'login' && ohneInstanz && (
             <div className="field">
-              <label htmlFor="ohne-instanz-code">Einladungscode einer Instanz</label>
+              <label htmlFor="ohne-instanz-code">{tr('Einladungscode einer Instanz')}</label>
               <input
                 id="ohne-instanz-code"
                 className="input"
@@ -375,37 +382,34 @@ export function AuthScreen() {
                 autoCorrect="off"
                 spellCheck={false}
                 required
-                placeholder="XXXX-XXXX-XXXX"
+                placeholder={tr('XXXX-XXXX-XXXX')}
                 aria-describedby={beschrieben()}
                 value={ohneCode}
                 onChange={(event) => setOhneCode(event.target.value)}
               />
             </div>
           )}
-
           {mode === 'register' && (
             <div className="field">
-              <label htmlFor="invite">Einladungscode</label>
+              <label htmlFor="invite">{tr('Einladungscode')}</label>
               <input
                 id="invite"
                 className="input"
                 autoCapitalize="characters"
                 autoCorrect="off"
                 spellCheck={false}
-                placeholder="XXXX-XXXX-XXXX"
+                placeholder={tr('XXXX-XXXX-XXXX')}
                 required={pflicht.einladung}
                 value={inviteCode}
                 onChange={(event) => setInviteCode(event.target.value)}
               />
             </div>
           )}
-
           {erfolg && mode === 'login' && (
             <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }} role="status">
               {erfolg}
             </p>
           )}
-
           {error && (
             <p
               id="auth-fehler"
@@ -415,24 +419,22 @@ export function AuthScreen() {
               {error}
             </p>
           )}
-
-          <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
-            {busy
+          <button type="submit" className="btn btn-primary btn-block" disabled={busy}>{`${
+            busy
               ? '…'
               : mode === 'login'
                 ? beitritt
-                  ? 'Anmelden und beitreten'
-                  : 'Anmelden'
+                  ? tr('Anmelden und beitreten')
+                  : tr('Anmelden')
                 : mode === 'faktor'
-                  ? 'Bestätigen'
+                  ? tr('Bestätigen')
                   : mode === 'code'
-                    ? 'Passwort neu setzen'
+                    ? tr('Passwort neu setzen')
                     : mode === 'vergessen'
-                      ? 'Link schicken'
-                      : 'Konto erstellen'}
-          </button>
+                      ? tr('Link schicken')
+                      : tr('Konto erstellen')
+          }`}</button>
         </form>
-
         {mode === 'login' && biometricsReady && (
           <button
             type="button"
@@ -440,10 +442,9 @@ export function AuthScreen() {
             disabled={busy}
             onClick={() => void signInWithDevice()}
           >
-            🔐 Mit diesem Gerät anmelden
+            {tr('🔐 Mit diesem Gerät anmelden')}
           </button>
         )}
-
         <button
           type="button"
           className="btn btn-ghost btn-block"
@@ -456,12 +457,11 @@ export function AuthScreen() {
           }}
         >
           {mode === 'login'
-            ? 'Noch kein Konto? Registrieren'
+            ? tr('Noch kein Konto? Registrieren')
             : mode === 'faktor'
-              ? 'Abbrechen'
-              : 'Schon registriert? Anmelden'}
+              ? tr('Abbrechen')
+              : tr('Schon registriert? Anmelden')}
         </button>
-
         {mode === 'login' && (
           <button
             type="button"
@@ -473,10 +473,9 @@ export function AuthScreen() {
               setErfolg(null);
             }}
           >
-            Passwort vergessen?
+            {tr('Passwort vergessen?')}
           </button>
         )}
-
         {(mode === 'login' || mode === 'vergessen') && (
           /*
             Der Notfallweg für Mitglieder ohne Zugriff auf ihre E-Mails: Ein
@@ -488,7 +487,9 @@ export function AuthScreen() {
               type="button"
               className="btn btn-ghost btn-sm"
               style={{ fontSize: '0.8rem', opacity: 0.75 }}
-              data-tipp="Nur wenn du keinen Zugriff mehr auf deine E-Mails hast: Ein Admin prüft persönlich, wer du bist, und gibt dir einen Einmal-Code."
+              data-tipp={tr(
+                'Nur wenn du keinen Zugriff mehr auf deine E-Mails hast: Ein Admin prüft persönlich, wer du bist, und gibt dir einen Einmal-Code.',
+              )}
               onClick={() => {
                 setMode('code');
                 setPassword('');
@@ -496,11 +497,10 @@ export function AuthScreen() {
                 setErfolg(null);
               }}
             >
-              Notfall-Code vom Admin
+              {tr('Notfall-Code vom Admin')}
             </button>
           </p>
         )}
-
         {/*
           Impressum und Datenschutz gehören VOR die Anmeldung.
           § 5 DDG verlangt „leicht erkennbar, unmittelbar erreichbar und
@@ -510,13 +510,33 @@ export function AuthScreen() {
           Benutzername und Passwort erhoben werden.
         */}
         <p className="muted" style={{ textAlign: 'center', fontSize: '0.82rem', margin: 0 }}>
-          <a href={mitInstanz(`${API_BASE}/impressum`)} target="_blank" rel="noreferrer noopener">
-            Impressum
+          <a href={rechtsSeite('impressum')} target="_blank" rel="noreferrer noopener">
+            {tr('Impressum')}
           </a>
           {' · '}
-          <a href={mitInstanz(`${API_BASE}/datenschutz`)} target="_blank" rel="noreferrer noopener">
-            Datenschutz
+          <a href={rechtsSeite('datenschutz')} target="_blank" rel="noreferrer noopener">
+            {tr('Datenschutz')}
           </a>
+        </p>
+        <p style={{ textAlign: 'center', margin: 0 }}>
+          <select
+            className="input"
+            style={{ width: 'auto', fontSize: '0.82rem', minHeight: 40, padding: '6px 10px' }}
+            aria-label="Sprache / Language"
+            defaultValue={sprachWahl()}
+            onChange={(event) => {
+              if (wahlMerken(event.target.value as SprachWahl, VOR_ANMELDUNG)) {
+                window.location.reload();
+              }
+            }}
+          >
+            {SPRACH_NAMEN.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.value === 'auto' ? '🌐 ' : ''}
+                {option.label}
+              </option>
+            ))}
+          </select>
         </p>
       </div>
     </div>

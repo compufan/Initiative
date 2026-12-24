@@ -5,6 +5,7 @@ import { SitzungBubble } from './SitzungBubble.js';
 import { SitzungScreen } from './SitzungScreen.js';
 import { SitzungenScreen } from './SitzungenScreen.js';
 import './styles.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Sitzungen: Tagesordnung vorab sammeln, in der Sitzung Beschlüsse mit
@@ -13,14 +14,14 @@ import './styles.css';
  */
 export default defineWebModule({
   key: 'sitzung',
-  title: 'Sitzungen',
-  description: 'Tagesordnung, Beschlüsse und Protokoll für Versammlungen im Chat.',
+  title: tr('Sitzungen'),
+  description: tr('Tagesordnung, Beschlüsse und Protokoll für Versammlungen im Chat.'),
   routes: [
     { path: '/sitzung/:sitzungId', element: createElement(SitzungScreen) },
     { path: '/chats/:conversationId/sitzungen', element: createElement(SitzungenScreen) },
   ],
   messageRenderers: { sitzung: SitzungBubble },
   composerActions: [
-    { key: 'sitzung', label: 'Sitzung', icon: '📋', order: 72, render: SitzungAnlegenSheet },
+    { key: 'sitzung', label: tr('Sitzung'), icon: '📋', order: 72, render: SitzungAnlegenSheet },
   ],
 });

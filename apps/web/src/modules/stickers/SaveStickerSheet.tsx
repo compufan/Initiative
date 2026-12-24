@@ -4,6 +4,7 @@ import { herunterladen } from '../../lib/herunterladen.js';
 import { toast } from '../../state/ui.js';
 import type { MessageActionProps } from '../types.js';
 import { errorMessage, stickerBytes, stickerFileName, stickerSrc } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Einen Sticker aus dem Chat auf dem Gerät speichern.
@@ -36,7 +37,7 @@ export function SaveStickerSheet({ message, onClose }: MessageActionProps) {
         if (!weg) setDaten(blob);
       })
       .catch((error: unknown) => {
-        if (!weg) setFehler(errorMessage(error, 'Der Sticker konnte nicht geladen werden'));
+        if (!weg) setFehler(errorMessage(error, tr('Der Sticker konnte nicht geladen werden')));
       });
     return () => {
       weg = true;
@@ -53,8 +54,8 @@ export function SaveStickerSheet({ message, onClose }: MessageActionProps) {
 
   if (!sticker) {
     return (
-      <Sheet open onClose={onClose} title="Sticker">
-        <p className="muted">Dieser Sticker ist nicht mehr verfügbar.</p>
+      <Sheet open onClose={onClose} title={tr('Sticker')}>
+        <p className="muted">{tr('Dieser Sticker ist nicht mehr verfügbar.')}</p>
       </Sheet>
     );
   }
@@ -65,16 +66,18 @@ export function SaveStickerSheet({ message, onClose }: MessageActionProps) {
       const weg = await herunterladen(daten, stickerFileName(daten.type));
       if (weg !== 'abgebrochen') setFertig(true);
     } catch (error) {
-      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error');
     }
   }
 
   return (
-    <Sheet open onClose={onClose} title="Sticker speichern">
+    <Sheet open onClose={onClose} title={tr('Sticker speichern')}>
       <div className="stk-save-preview">
         <img src={stickerSrc(sticker.url)} alt="" width={128} height={128} loading="lazy" />
       </div>
-      <p className="muted stk-save-note">Aus dem Paket „{sticker.packName}“.</p>
+      <p className="muted stk-save-note">
+        {tr('Aus dem Paket „{packName}“.', { packName: sticker.packName })}
+      </p>
       {fehler && <p className="stk-hint stk-hint-warn">{fehler}</p>}
       <button
         type="button"
@@ -82,10 +85,14 @@ export function SaveStickerSheet({ message, onClose }: MessageActionProps) {
         onClick={() => void speichern()}
         disabled={!daten || fertig}
       >
-        {fertig ? '✓ Gespeichert' : daten ? '⬇ Aufs Handy speichern' : 'Wird vorbereitet …'}
+        {fertig
+          ? tr('✓ Gespeichert')
+          : daten
+            ? tr('⬇ Aufs Handy speichern')
+            : tr('Wird vorbereitet …')}
       </button>
       <button type="button" className="btn btn-ghost btn-block" onClick={onClose}>
-        Schließen
+        {tr('Schließen')}
       </button>
     </Sheet>
   );

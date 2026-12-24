@@ -6,6 +6,7 @@ import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { senderName } from './helpers.js';
 import { albumReaktionen } from '../media/album.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * „Wer hat reagiert“ – mit Filter je Emoji. Die eigene Reaktion lässt sich
@@ -21,7 +22,7 @@ export function ReaktionenSheet({
   onClose: () => void;
 }) {
   return (
-    <Sheet open={message != null} onClose={onClose} title="Reaktionen">
+    <Sheet open={message != null} onClose={onClose} title={tr('Reaktionen')}>
       {message && <Liste message={message} conversation={conversation} onClose={onClose} />}
     </Sheet>
   );
@@ -65,15 +66,15 @@ function Liste({
       }
       if (reaktionen.reduce((s, r) => s + r.userIds.length, 0) <= 1) onClose();
     } catch {
-      toast('Reaktion konnte nicht entfernt werden', 'error');
+      toast(tr('Reaktion konnte nicht entfernt werden'), 'error');
     }
   }
 
-  if (gesamt === 0) return <p className="muted">Keine Reaktionen.</p>;
+  if (gesamt === 0) return <p className="muted">{tr('Keine Reaktionen.')}</p>;
 
   return (
     <div className="stack">
-      <div className="reaktion-filter" role="tablist" aria-label="Nach Emoji filtern">
+      <div className="reaktion-filter" role="tablist" aria-label={tr('Nach Emoji filtern')}>
         <button
           type="button"
           role="tab"
@@ -81,7 +82,7 @@ function Liste({
           className={`chip ${filter === null ? 'is-aktiv' : ''}`}
           onClick={() => setFilter(null)}
         >
-          Alle {gesamt}
+          {tr('Alle {gesamt}', { gesamt })}
         </button>
         {reaktionen.map((r) => (
           <button
@@ -93,7 +94,8 @@ function Liste({
             className={`chip ${filter === r.emoji ? 'is-aktiv' : ''}`}
             onClick={() => setFilter(r.emoji)}
           >
-            {r.emoji} {r.userIds.length}
+            {r.emoji}
+            {r.userIds.length}
           </button>
         ))}
       </div>
@@ -106,16 +108,16 @@ function Liste({
                 {emoji}
               </span>
               <span className="truncate" style={{ flex: 1 }}>
-                {ich ? 'Du' : senderName(conversation, userId)}
+                {ich ? tr('Du') : senderName(conversation, userId)}
               </span>
               {ich && (
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={() => void entfernen(emoji)}
-                  aria-label={`Deine Reaktion ${emoji} entfernen`}
+                  aria-label={tr('Deine Reaktion {emoji} entfernen', { emoji })}
                 >
-                  Entfernen
+                  {tr('Entfernen')}
                 </button>
               )}
             </li>

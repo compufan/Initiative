@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
-import { messagePreview, ohneFormatierung, type ConversationDto, type MessageDto } from '@initiative/shared';
+import {
+  messagePreview,
+  ohneFormatierung,
+  type ConversationDto,
+  type MessageDto,
+} from '@initiative/shared';
 import { angeheftetLaden, useChatZusatz } from '../../state/angeheftet.js';
 import { senderName } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 const KEINE: MessageDto[] = [];
 
@@ -32,7 +38,7 @@ export function AngeheftetBanner({
   const text = ohneFormatierung(messagePreview(aktuell));
 
   return (
-    <div className="msg-angeheftet" role="region" aria-label="Angeheftete Nachrichten">
+    <div className="msg-angeheftet" role="region" aria-label={tr('Angeheftete Nachrichten')}>
       <span className="msg-angeheftet-striche" aria-hidden="true">
         {liste.map((m, i) => (
           <span key={m.id} className={i === stelle ? 'is-aktiv' : undefined} />
@@ -45,11 +51,16 @@ export function AngeheftetBanner({
           onSprung(aktuell.id);
           setStelle((s) => (s + 1) % liste.length);
         }}
-        aria-label={`Angeheftet ${stelle + 1} von ${liste.length}: ${text}. Antippen springt zur Nachricht.`}
+        aria-label={tr(
+          'Angeheftet {stelle} von {anzahl}: {text}. Antippen springt zur Nachricht.',
+          { stelle: stelle + 1, anzahl: liste.length, text },
+        )}
       >
         <span className="msg-angeheftet-titel">
-          📌 Angeheftet{liste.length > 1 ? ` · ${stelle + 1}/${liste.length}` : ''} ·{' '}
-          {senderName(conversation, aktuell.senderId)}
+          {tr('📌 Angeheftet{wert} · {senderName}', {
+            wert: liste.length > 1 ? ` · ${stelle + 1}/${liste.length}` : '',
+            senderName: senderName(conversation, aktuell.senderId),
+          })}
         </span>
         <span className="msg-angeheftet-text truncate">{text}</span>
       </button>

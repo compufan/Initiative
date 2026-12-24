@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { FernsehSheet } from './FernsehSheet.js';
 import { useFernseher } from './state.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Der Weg zurück zur Fernbedienung.
@@ -115,7 +116,7 @@ export function FernsehBalken() {
       <div className="tv-balken">
         <span className="tv-balken-text">
           <span aria-hidden="true">📺</span>{' '}
-          {laufend.art === 'chat' ? 'Chat auf dem Fernseher' : 'Läuft auf dem Fernseher'}
+          {laufend.art === 'chat' ? tr('Chat auf dem Fernseher') : tr('Läuft auf dem Fernseher')}
           {/*
               Bei einem Chat steht hier KEINE Stückzahl.
 
@@ -127,8 +128,10 @@ export function FernsehBalken() {
           {laufend.art !== 'chat' && (
             <span className="tv-balken-klein">
               {' '}
-              · {laufend.stueckzahl} {laufend.stueckzahl === 1 ? 'Stück' : 'Stücke'}
-              {laufend.pausiert && ' · pausiert'}
+              {laufend.stueckzahl === 1
+                ? tr('· {stueckzahl} Stück', { stueckzahl: laufend.stueckzahl })
+                : tr('· {stueckzahl} Stücke', { stueckzahl: laufend.stueckzahl })}
+              {laufend.pausiert && tr(' · pausiert')}
             </span>
           )}
         </span>
@@ -137,7 +140,7 @@ export function FernsehBalken() {
           className="btn btn-sm btn-primary"
           onClick={() => fernbedienung(true)}
         >
-          Fernbedienung
+          {tr('Fernbedienung')}
         </button>
       </div>
       {offen && <FernsehSheet open onClose={() => fernbedienung(false)} />}

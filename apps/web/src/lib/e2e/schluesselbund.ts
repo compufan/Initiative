@@ -17,6 +17,7 @@
  */
 import { aesEntschluesseln, aesVerschluesseln } from './krypto.js';
 import { imSpeicher } from '../instanz.js';
+import { tr } from '../sprache.js';
 
 /**
  * Der Name des Bundes einer Instanz (`lib/instanz.ts`): Jede hat ihre eigenen
@@ -126,7 +127,7 @@ function geraet(): Promise<CryptoKey> {
       } catch {
         const anderer = await lesen<CryptoKey>('geraet');
         if (anderer) return anderer;
-        throw new Error('Geräteschlüssel ließ sich nicht ablegen');
+        throw new Error(tr('Geräteschlüssel ließ sich nicht ablegen'));
       }
     })();
     // Nur gleichzeitige Aufrufe teilen sich das Ergebnis; danach wird wieder

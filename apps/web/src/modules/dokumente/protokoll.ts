@@ -2,6 +2,7 @@
  * Die Pakete der Dokument-Leitung (`/ws/dok/{id}`) – Gegenstück zu
  * `apps/api/src/modules/dokumente.rs`. Erstes Byte = Art.
  */
+import { tr } from '../../lib/sprache.js';
 
 export const ART = {
   /** S→C: Stand + Änderungen, verpackt. */
@@ -18,9 +19,9 @@ export const ART = {
 
 /** Schlusscodes, nach denen kein neuer Versuch hilft. */
 export const ENDGUELTIG: Record<number, string> = {
-  4403: 'Du hast keinen Zugang (mehr) zu diesem Dokument.',
-  4410: 'Das Dokument wurde gelöscht.',
-  4413: 'Das Dokument ist zu groß geworden. Lösche Inhalte oder lege ein neues an.',
+  4403: tr('Du hast keinen Zugang (mehr) zu diesem Dokument.'),
+  4410: tr('Das Dokument wurde gelöscht.'),
+  4413: tr('Das Dokument ist zu groß geworden. Lösche Inhalte oder lege ein neues an.'),
 };
 
 export function mitArt(art: number, rest: Uint8Array): Uint8Array {

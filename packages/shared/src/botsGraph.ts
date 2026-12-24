@@ -38,6 +38,7 @@ import {
   type Lage,
   type Regel,
 } from './bots.js';
+import { tr } from './sprache.js';
 
 /** Kennung des Auslöser-Kästchens. `@` kommt in anderen Kennungen nie vor. */
 export const START = FLUSS_START;
@@ -79,29 +80,31 @@ export interface BotGraph {
 export function ausgangText(a: Ausgang, k?: GraphKnoten): string {
   switch (a) {
     case 'weiter':
-      return 'danach';
+      return tr('danach');
     case 'dann':
-      return 'dann (ja)';
+      return tr('dann (ja)');
     case 'sonst':
-      return 'sonst (nein)';
+      return tr('sonst (nein)');
     case 'jeder':
-      return 'je Eintrag';
+      return tr('je Eintrag');
     case 'fertig':
-      return 'danach (fertig)';
+      return tr('danach (fertig)');
   }
   const i = Number(a.slice(1));
   const g = k?.typ === 'aktion' && k.aktion.art === 'zufallsweiche' ? k.aktion.gewichte : null;
   const summe = g?.reduce((x, y) => x + y, 0) ?? 0;
-  return g && summe > 0 ? `Weg ${i + 1} (${Math.round((g[i]! * 100) / summe)} %)` : `Weg ${i + 1}`;
+  return g && summe > 0
+    ? tr('Weg {i} ({g} %)', { i: i + 1, g: Math.round((g[i]! * 100) / summe) })
+    : tr('Weg {i}', { i: i + 1 });
 }
 
 /** Kurzform an der Linie. */
 export function ausgangKurz(a: Ausgang): string | null {
   if (a === 'weiter') return null;
-  if (a === 'dann') return 'ja';
-  if (a === 'sonst') return 'nein';
+  if (a === 'dann') return tr('ja');
+  if (a === 'sonst') return tr('nein');
   if (a === 'jeder') return 'je';
-  if (a === 'fertig') return 'fertig';
+  if (a === 'fertig') return tr('fertig');
   return `${Number(a.slice(1)) + 1}`;
 }
 
@@ -278,7 +281,7 @@ function reihenfolge(g: BotGraph): string[] {
 }
 
 function knotenZuAktion(k: GraphKnoten): Aktion {
-  if (k.typ === 'ausloeser') throw new Error('Auslöser ist keine Aktion');
+  if (k.typ === 'ausloeser') throw new Error(tr('Auslöser ist keine Aktion'));
   const eingang = k.eingang === 'eine' ? { eingang: 'eine' as const } : {};
   if (k.typ === 'bedingung') {
     return {
@@ -296,7 +299,7 @@ function knotenZuAktion(k: GraphKnoten): Aktion {
 /** Der Graph als Regel mit `kanten` – immer, auch für eine Kette. */
 export function graphZuFluss(g: BotGraph, basis: Pick<Regel, 'id' | 'name' | 'aktiv'>): Regel {
   const ausloeser = knotenFinden(g, START);
-  if (!ausloeser || ausloeser.typ !== 'ausloeser') throw new Error('Auslöser fehlt');
+  if (!ausloeser || ausloeser.typ !== 'ausloeser') throw new Error(tr('Auslöser fehlt'));
   const ordnung = reihenfolge(g).filter((id) => id !== START);
   const kanten: FlussKante[] = g.kanten.map((k) => ({
     von: k.von,
@@ -403,16 +406,17 @@ export function verbindungPruefen(
 ): string | null {
   const quelle = knotenFinden(g, von);
   const ziel = knotenFinden(g, nach);
-  if (!quelle || !ziel) return 'Unbekanntes Kästchen';
-  if (!ausgaenge(quelle).includes(ausgang)) return 'Dieses Kästchen hat keinen solchen Ausgang';
-  if (ziel.typ === 'ausloeser') return 'Der Auslöser hat keinen Eingang';
+  if (!quelle || !ziel) return tr('Unbekanntes Kästchen');
+  if (!ausgaenge(quelle).includes(ausgang)) return tr('Dieses Kästchen hat keinen solchen Ausgang');
+  if (ziel.typ === 'ausloeser') return tr('Der Auslöser hat keinen Eingang');
   if (von === nach && !(quelle.typ === 'aktion' && quelle.aktion.art === 'warten')) {
-    return 'Ein Kästchen kann nicht auf sich selbst folgen';
+    return tr('Ein Kästchen kann nicht auf sich selbst folgen');
   }
   if (g.kanten.some((k) => k.von === von && k.ausgang === ausgang && k.nach === nach)) {
-    return 'Diese Verbindung gibt es schon';
+    return tr('Diese Verbindung gibt es schon');
   }
-  if (g.kanten.length >= BOT_GRENZEN.kanten) return `Höchstens ${BOT_GRENZEN.kanten} Verbindungen`;
+  if (g.kanten.length >= BOT_GRENZEN.kanten)
+    return tr('Höchstens {kanten} Verbindungen', { kanten: BOT_GRENZEN.kanten });
   return null;
 }
 
@@ -557,30 +561,30 @@ export function automatischAnordnen(g: BotGraph): BotGraph {
 /* ---------- Prüfen --------------------------------------------------------- */
 
 const FELDNAMEN: Record<string, string> = {
-  text: 'Text',
-  frage: 'Frage',
-  muster: 'Muster',
-  titel: 'Titel',
-  url: 'Adresse',
-  name: 'Name',
-  variable: 'Variable',
-  optionen: 'Antworten',
-  emoji: 'Emoji',
-  uhrzeit: 'Uhrzeit',
-  befehl: 'Befehl',
+  text: tr('Text'),
+  frage: tr('Frage'),
+  muster: tr('Muster'),
+  titel: tr('Titel'),
+  url: tr('Adresse'),
+  name: tr('Name'),
+  variable: tr('Variable'),
+  optionen: tr('Antworten'),
+  emoji: tr('Emoji'),
+  uhrzeit: tr('Uhrzeit'),
+  befehl: tr('Befehl'),
   von: 'von',
   bis: 'bis',
-  tage: 'Wochentage',
-  wochentage: 'Wochentage',
-  gleich: 'Wert',
-  prozent: 'Prozent',
-  seiten: 'Seiten',
-  sekunden: 'Sekunden',
-  minuten: 'Minuten',
-  inMinuten: 'Minuten',
-  wert: 'Wert',
-  zeitzone: 'Zeitzone',
-  datum: 'Datum',
+  tage: tr('Wochentage'),
+  wochentage: tr('Wochentage'),
+  gleich: tr('Wert'),
+  prozent: tr('Prozent'),
+  seiten: tr('Seiten'),
+  sekunden: tr('Sekunden'),
+  minuten: tr('Minuten'),
+  inMinuten: tr('Minuten'),
+  wert: tr('Wert'),
+  zeitzone: tr('Zeitzone'),
+  datum: tr('Datum'),
 };
 
 type ZodErgebnis =
@@ -596,24 +600,24 @@ type ZodErgebnis =
 function zodText(e: ZodErgebnis): string | null {
   if (e.success) return null;
   const f = e.error.issues[0];
-  if (!f) return 'Ungültig';
+  if (!f) return tr('Ungültig');
   const schluessel = f.path.find((p) => typeof p === 'string') as string | undefined;
-  const feld = schluessel ? (FELDNAMEN[schluessel] ?? schluessel) : 'Feld';
+  const feld = schluessel ? (FELDNAMEN[schluessel] ?? schluessel) : tr('Feld');
   if (f.code === 'custom') return f.message;
   if (f.code === 'too_small') {
     return f.type === 'string' || f.type === 'array'
-      ? `„${feld}“ fehlt oder ist zu kurz`
-      : `„${feld}“ ist zu klein`;
+      ? tr('„{feld}“ fehlt oder ist zu kurz', { feld })
+      : tr('„{feld}“ ist zu klein', { feld });
   }
   if (f.code === 'too_big') {
     return f.type === 'string' || f.type === 'array'
-      ? `„${feld}“ ist zu lang`
-      : `„${feld}“ ist zu gross`;
+      ? tr('„{feld}“ ist zu lang', { feld })
+      : tr('„{feld}“ ist zu gross', { feld });
   }
   if (f.code === 'invalid_string' && f.message && !f.message.startsWith('Invalid')) {
-    return `„${feld}“: ${f.message}`;
+    return `${tr('„{name}“', { name: feld })}: ${f.message}`;
   }
-  return `„${feld}“ ist ungültig`;
+  return tr('„{feld}“ ist ungültig', { feld });
 }
 
 export interface GraphPruefung {
@@ -634,12 +638,14 @@ export function graphPruefen(g: BotGraph): GraphPruefung {
   const aktionen = g.knoten.filter((k) => k.typ === 'aktion');
   const kaestchen = g.knoten.filter((k) => k.typ !== 'ausloeser');
 
-  if (aktionen.length === 0) allgemein.push('Die Regel braucht mindestens einen Schritt');
+  if (aktionen.length === 0) allgemein.push(tr('Die Regel braucht mindestens einen Schritt'));
   if (kaestchen.length > BOT_GRENZEN.aktionen) {
-    allgemein.push(`Höchstens ${BOT_GRENZEN.aktionen} Kästchen je Regel`);
+    allgemein.push(
+      tr('Höchstens {aktionen} Kästchen je Regel', { aktionen: BOT_GRENZEN.aktionen }),
+    );
   }
   if (g.kanten.length > BOT_GRENZEN.kanten) {
-    allgemein.push(`Höchstens ${BOT_GRENZEN.kanten} Verbindungen je Regel`);
+    allgemein.push(tr('Höchstens {kanten} Verbindungen je Regel', { kanten: BOT_GRENZEN.kanten }));
   }
 
   // Erreichbarkeit vom Auslöser.
@@ -655,11 +661,11 @@ export function graphPruefen(g: BotGraph): GraphPruefung {
     }
   }
   if (!g.kanten.some((k) => k.von === START)) {
-    melde(START, 'Nicht verbunden: Ziehe vom Ausgang des Auslösers zum ersten Kästchen');
+    melde(START, tr('Nicht verbunden: Ziehe vom Ausgang des Auslösers zum ersten Kästchen'));
   }
   for (const k of g.knoten) {
     if (k.id !== START && !erreicht.has(k.id)) {
-      melde(k.id, 'Nicht verbunden – dieses Kästchen wird nie ausgeführt');
+      melde(k.id, tr('Nicht verbunden – dieses Kästchen wird nie ausgeführt'));
     }
   }
 
@@ -678,28 +684,30 @@ export function graphPruefen(g: BotGraph): GraphPruefung {
 
   const alle = [knotenFinden(g, START), ...(g.weitere ?? [])];
   if (alle.length > BOT_GRENZEN.ausloeser) {
-    allgemein.push(`Höchstens ${BOT_GRENZEN.ausloeser} Auslöser je Regel`);
+    allgemein.push(
+      tr('Höchstens {ausloeser} Auslöser je Regel', { ausloeser: BOT_GRENZEN.ausloeser }),
+    );
   }
   (g.weitere ?? []).forEach((w, i) => {
     const m = zodText(ausloeserSchema.safeParse(w.ausloeser) as ZodErgebnis);
-    if (m) allgemein.push(`Auslöser ${i + 2}: ${m}`);
+    if (m) allgemein.push(tr('Auslöser {i}: {m}', { i: i + 2, m }));
   });
   const zeit = alle.filter(
     (k) =>
       k && 'ausloeser' in k && ['zeitplan', 'monatsende', 'geburtstag'].includes(k.ausloeser.art),
   );
-  if (zeit.length > 1) allgemein.push('Höchstens ein zeitgesteuerter Auslöser je Regel');
+  if (zeit.length > 1) allgemein.push(tr('Höchstens ein zeitgesteuerter Auslöser je Regel'));
 
   // Verbindungen: Kreise, Zusammenflüsse – genau wie der Server.
   try {
     const regel = graphZuFluss(g, { id: 'pruefung' });
     for (const f of flussPruefen(regel)) {
-      if (f.text.startsWith('Der Auslöser ist mit keinem')) continue; // schon gemeldet
+      if (f.text === tr('Der Auslöser ist mit keinem Kästchen verbunden')) continue; // schon gemeldet
       if (f.id && knotenFinden(g, f.id)) melde(f.id, f.text);
       else if (!allgemein.includes(f.text)) allgemein.push(f.text);
     }
   } catch {
-    allgemein.push('Der Auslöser fehlt');
+    allgemein.push(tr('Der Auslöser fehlt'));
   }
 
   return {
@@ -714,13 +722,16 @@ export function graphPruefen(g: BotGraph): GraphPruefung {
 /** „sendet der Bot: …“ → „Der Bot sendet: …“ */
 function alsSatz(t: string): string {
   const m = /^(.+?) der Bot(.*)$/.exec(t);
-  return m ? `Der Bot ${m[1]}${m[2]}` : t.charAt(0).toUpperCase() + t.slice(1);
+  return m ? tr('Der Bot {m}{m2}', { m: m[1], m2: m[2] }) : t.charAt(0).toUpperCase() + t.slice(1);
 }
 
 const aufzaehlen = (teile: string[]) =>
   teile.length <= 1
     ? (teile[0] ?? '')
-    : `${teile.slice(0, -1).join(', ')} und ${teile[teile.length - 1]}`;
+    : tr('{teile} und {teile2}', {
+        teile: teile.slice(0, -1).join(', '),
+        teile2: teile[teile.length - 1],
+      });
 
 /**
  * Die ganze Regel als nummerierte Schritte – auch verzweigt verständlich:
@@ -737,31 +748,51 @@ export function graphZusammenfassung(regel: Regel): string[] {
       .map((k) => nr.get(k.nach))
       .filter((n): n is number => n !== undefined)
       .sort((a, b) => a - b);
-    return z.length === 0 ? 'Schluss' : `Schritt ${aufzaehlen(z.map(String))}`;
+    return z.length === 0
+      ? tr('Schluss')
+      : tr('Schritt {aufzaehlen}', { aufzaehlen: aufzaehlen(z.map(String)) });
   };
   const start = ziele(START);
-  const kopf = `${ausloeserText(regel.ausloeser)}:${start === 'Schritt 1' ? '' : ` zuerst ${start}.`}`;
+  const kopf = `${ausloeserText(regel.ausloeser)}:${start === tr('Schritt {aufzaehlen}', { aufzaehlen: '1' }) ? '' : tr(' zuerst {start}.', { start })}`;
   const zeilen = liste.map((a, i) => {
     const ein = (fluss.kanten ?? []).filter((k) => k.nach === a.id).length;
     const fluss2 =
       ein > 1
         ? a.eingang === 'eine'
-          ? ` (sobald einer der ${ein} Wege ankommt)`
-          : ` (erst wenn alle ${ein} Wege ankommen)`
+          ? tr(' (sobald einer der {ein} Wege ankommt)', { ein })
+          : tr(' (erst wenn alle {ein} Wege ankommen)', { ein })
         : '';
     const satz = `${i + 1}. ${alsSatz(aktionText(a))}${fluss2}.`;
     if (a.art === 'verzweigen')
-      return `${satz} Wenn ja: ${ziele(a.id, 'dann')}, sonst: ${ziele(a.id, 'sonst')}.`;
+      return tr('{satz} Wenn ja: {ziele}, sonst: {ziele2}.', {
+        satz,
+        ziele: ziele(a.id, 'dann'),
+        ziele2: ziele(a.id, 'sonst'),
+      });
     const wohin = ziele(a.id);
     if (a.art === 'zufallsweiche')
-      return `${satz} ${a.gewichte.map((_, w) => `Weg ${w + 1}: ${ziele(a.id, `w${w}`)}`).join(', ')}.`;
+      return `${satz} ${a.gewichte.map((_, w) => tr('Weg {w}: {ziele}', { w: w + 1, ziele: ziele(a.id, `w${w}`) })).join(', ')}.`;
     if (a.art === 'fuer_jeden')
-      return `${satz} Je Eintrag: ${ziele(a.id, 'jeder')}${a.teilablauf ? ` und Teilablauf „${a.teilablauf}“` : ''}, danach: ${ziele(a.id, 'fertig')}.`;
-    if (a.art === 'warten') return `${satz} Nach der Antwort: ${wohin}.`;
-    if (a.art === 'verzoegern') return `${satz} Danach: ${wohin}.`;
-    if (wohin === `Schritt ${i + 2}` || (wohin === 'Schluss' && i === liste.length - 1))
+      return a.teilablauf
+        ? tr('{satz} Je Eintrag: {ziele} und Teilablauf „{teilablauf}“, danach: {ziele2}.', {
+            satz,
+            ziele: ziele(a.id, 'jeder'),
+            teilablauf: a.teilablauf,
+            ziele2: ziele(a.id, 'fertig'),
+          })
+        : tr('{satz} Je Eintrag: {ziele}, danach: {ziele2}.', {
+            satz,
+            ziele: ziele(a.id, 'jeder'),
+            ziele2: ziele(a.id, 'fertig'),
+          });
+    if (a.art === 'warten') return tr('{satz} Nach der Antwort: {wohin}.', { satz, wohin });
+    if (a.art === 'verzoegern') return tr('{satz} Danach: {wohin}.', { satz, wohin });
+    if (
+      wohin === tr('Schritt {aufzaehlen}', { aufzaehlen: String(i + 2) }) ||
+      (wohin === tr('Schluss') && i === liste.length - 1)
+    )
       return satz;
-    return `${satz} Danach: ${wohin}.`;
+    return tr('{satz} Danach: {wohin}.', { satz, wohin });
   });
   return [kopf, ...zeilen];
 }

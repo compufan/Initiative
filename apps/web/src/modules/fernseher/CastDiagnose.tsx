@@ -1,6 +1,8 @@
 import { Sheet } from '../../components/Sheet.js';
 import { castGrund, castLadeFehler, type CastZustand } from './cast.js';
 import { browserAuskunft } from './castAnzeige.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * „Warum wird kein Chromecast gefunden?“
@@ -67,83 +69,93 @@ export function CastDiagnose({
   const ohneCast = castLadeFehler() === 'browser';
 
   return (
-    <Sheet open={offen} onClose={zu} title="Warum wird kein Fernseher gefunden?" variant="modal">
+    <Sheet
+      open={offen}
+      onClose={zu}
+      title={tr('Warum wird kein Fernseher gefunden?')}
+      variant="modal"
+    >
       <div className="stack cast-diagnose">
         <p>
-          <strong>YouTube und Chromecast sind zwei verschiedene Sachen.</strong> Dass ein Fernseher
-          YouTube oder Disney+ abspielen kann, heisst nicht, dass er Chromecast versteht.
+          {trx(
+            '<b>YouTube und Chromecast sind zwei verschiedene Sachen.</b> Dass ein Fernseher YouTube oder Disney+ abspielen kann, heisst nicht, dass er Chromecast versteht.',
+            { b: (x) => <strong>{x}</strong> },
+          )}
         </p>
         <p className="cast-frage-klein">
-          YouTube startet seine eigene App auf dem Fernseher (über ein älteres Verfahren namens
-          DIAL, das fast jeder Smart-TV kann). Chromecast schickt dem Gerät dagegen eine Adresse,
-          die es selbst abruft – und das können nur Fernseher, die Google Cast eingebaut haben:
-          Google TV und Android TV immer,{' '}
-          <strong>Samsung nur bei einzelnen Modellen ab 2023</strong>, <strong>LG ab 2024</strong>{' '}
-          (und einzelne 2023er), Fire TV und Roku gar nicht.
+          {trx(
+            'YouTube startet seine eigene App auf dem Fernseher (über ein älteres Verfahren namens DIAL, das fast jeder Smart-TV kann). Chromecast schickt dem Gerät dagegen eine Adresse, die es selbst abruft – und das können nur Fernseher, die Google Cast eingebaut haben: Google TV und Android TV immer, <b>Samsung nur bei einzelnen Modellen ab 2023</b>, <b>LG ab 2024</b> (und einzelne 2023er), Fire TV und Roku gar nicht.',
+            { b: (x) => <strong>{x}</strong> },
+          )}
         </p>
-
-        <h3 className="cast-diagnose-titel">Was hier gerade gilt</h3>
+        <h3 className="cast-diagnose-titel">{tr('Was hier gerade gilt')}</h3>
         <dl className="cast-diagnose-liste">
           <Zeile
-            name="Dieser Browser"
-            wert={ohneCast ? `${browser.text} – meldet selbst: kein Chromecast` : browser.text}
+            name={tr('Dieser Browser')}
+            wert={
+              ohneCast
+                ? tr('{text} – meldet selbst: kein Chromecast', { text: browser.text })
+                : browser.text
+            }
             gut={browser.gut && !ohneCast}
           />
           <Zeile
-            name="Adresse"
+            name={tr('Adresse')}
             wert={
               grund === 'kein-sicherer-kontext'
-                ? `${ort} – ohne https geht Chromecast nicht`
-                : `${ort} – in Ordnung`
+                ? tr('{ort} – ohne https geht Chromecast nicht', { ort })
+                : tr('{ort} – in Ordnung', { ort })
             }
             gut={grund !== 'kein-sicherer-kontext'}
           />
           <Zeile
-            name="Skript von Google"
+            name={tr('Skript von Google')}
             wert={
               zustand === 'aus'
-                ? 'wird gerade geladen'
+                ? tr('wird gerade geladen')
                 : zustand === 'fehlgeschlagen'
                   ? ohneCast
-                    ? 'geladen – aber dieser Browser hat kein Chromecast eingebaut'
-                    : 'nicht geladen – ein Inhaltsblocker oder kein Netz?'
-                  : 'geladen'
+                    ? tr('geladen – aber dieser Browser hat kein Chromecast eingebaut')
+                    : tr('nicht geladen – ein Inhaltsblocker oder kein Netz?')
+                  : tr('geladen')
             }
             gut={zustand !== 'fehlgeschlagen'}
           />
           <Zeile
-            name="Gerätesuche"
+            name={tr('Gerätesuche')}
             wert={
               zustand === 'keine-geraete'
-                ? 'läuft – bisher nichts gefunden'
+                ? tr('läuft – bisher nichts gefunden')
                 : zustand === 'bereit'
-                  ? 'mindestens ein Gerät gefunden'
+                  ? tr('mindestens ein Gerät gefunden')
                   : zustand === 'verbunden'
-                    ? 'verbunden'
+                    ? tr('verbunden')
                     : '–'
             }
             gut={zustand === 'bereit' || zustand === 'verbunden'}
           />
-          <Zeile name="Empfänger" wert={empfaenger} gut />
+          <Zeile name={tr('Empfänger')} wert={empfaenger} gut />
         </dl>
-
-        <h3 className="cast-diagnose-titel">Was noch helfen kann</h3>
+        <h3 className="cast-diagnose-titel">{tr('Was noch helfen kann')}</h3>
         <ul className="cast-diagnose-tipps">
           <li>
-            Telefon und Fernseher müssen im <strong>selben WLAN</strong> sein – nicht das eine im
-            Gäste-Netz und das andere im normalen.
+            {trx(
+              'Telefon und Fernseher müssen im <b>selben WLAN</b> sein – nicht das eine im Gäste-Netz und das andere im normalen.',
+              { b: (x) => <strong>{x}</strong> },
+            )}
           </li>
           <li>
-            Manche Router trennen die Geräte voneinander („AP-Isolation“, „Client-Isolation“). Dann
-            findet kein Gerät ein anderes.
+            {tr(
+              'Manche Router trennen die Geräte voneinander („AP-Isolation“, „Client-Isolation“). Dann findet kein Gerät ein anderes.',
+            )}
           </li>
-          <li>Der Fernseher muss wirklich an sein – Standby genügt nicht immer.</li>
+          <li>{tr('Der Fernseher muss wirklich an sein – Standby genügt nicht immer.')}</li>
           <li>
-            Tippe auf das Cast-Symbol. Erst das löst eine gründliche Suche aus; im Hintergrund sucht
-            der Browser sparsam.
+            {tr(
+              'Tippe auf das Cast-Symbol. Erst das löst eine gründliche Suche aus; im Hintergrund sucht der Browser sparsam.',
+            )}
           </li>
         </ul>
-
         <button
           type="button"
           className="btn btn-primary btn-block"
@@ -152,11 +164,12 @@ export function CastDiagnose({
             zumCodeWeg();
           }}
         >
-          Ohne Chromecast: Code am Fernseher
+          {tr('Ohne Chromecast: Code am Fernseher')}
         </button>
         <p className="cast-frage-klein">
-          Der Weg funktioniert auf jedem Fernseher mit Browser – und zeigt Fotos sogar in voller
-          Grösse statt in 1280 × 720.
+          {tr(
+            'Der Weg funktioniert auf jedem Fernseher mit Browser – und zeigt Fotos sogar in voller Grösse statt in 1280 × 720.',
+          )}
         </p>
       </div>
     </Sheet>
@@ -168,7 +181,8 @@ function Zeile({ name, wert, gut }: { name: string; wert: string; gut: boolean }
     <>
       <dt>{name}</dt>
       <dd className={gut ? 'ist-gut' : 'ist-schlecht'}>
-        <span aria-hidden="true">{gut ? '✓' : '✗'}</span> {wert}
+        <span aria-hidden="true">{gut ? '✓' : '✗'}</span>
+        {wert}
       </dd>
     </>
   );

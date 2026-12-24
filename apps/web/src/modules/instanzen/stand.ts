@@ -12,6 +12,7 @@ import {
 } from '../../lib/instanz.js';
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 /** „Anmelden und beitreten“: der Code wartet hier, bis die Anmeldung steht. */
 const BEITRITT_SCHLUESSEL = 'initiative.beitritt';
@@ -40,13 +41,13 @@ async function beitrittAusfuehren(): Promise<void> {
   if (!code) return;
   try {
     const instanz = await instanzApi.beitreten(code);
-    toast(`Willkommen in „${instanz.name}“`, 'success');
+    toast(tr('Willkommen in „{name}“', { name: instanz.name }), 'success');
     wechseln(instanz.slug);
   } catch (error) {
     // Schon Mitglied – etwa weil die Anmeldung den Code gleich mitgenommen
     // hat (Konto ohne Instanz): nichts mehr zu tun.
     if (error instanceof ApiError && error.status === 409) return;
-    toast(error instanceof Error ? error.message : 'Beitreten hat nicht geklappt', 'error');
+    toast(error instanceof Error ? error.message : tr('Beitreten hat nicht geklappt'), 'error');
   }
 }
 

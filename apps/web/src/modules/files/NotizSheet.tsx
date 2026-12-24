@@ -17,6 +17,7 @@ import {
 } from './notiz.js';
 import { inSammlungAblegen } from './sammlungAblegen.js';
 import { useFiles } from './state.js';
+import { tr } from '../../lib/sprache.js';
 
 interface Props {
   collectionId: string;
@@ -53,11 +54,11 @@ export function NotizSheet({ collectionId, mitTon, eintrag, verschluesselt, onCl
     if (!eintrag || !istText) return;
     let aus = false;
     void fetch(eintrag.attachment.url, { credentials: 'include' })
-      .then((r) => (r.ok ? r.text() : Promise.reject(new Error('Laden fehlgeschlagen'))))
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(tr('Laden fehlgeschlagen')))))
       .then((t) => {
         if (!aus) setText(t);
       })
-      .catch(() => toast('Die Notiz ließ sich nicht laden'))
+      .catch(() => toast(tr('Die Notiz ließ sich nicht laden')))
       .finally(() => {
         if (!aus) setGeladen(true);
       });
@@ -135,7 +136,7 @@ export function NotizSheet({ collectionId, mitTon, eintrag, verschluesselt, onCl
         // Nur der Text einer Sprachnotiz ändert sich.
         if (verschluesselt) {
           const r = await fetch(eintrag.attachment.url, { credentials: 'include' });
-          if (!r.ok) throw new Error('Die Aufnahme ließ sich nicht laden');
+          if (!r.ok) throw new Error(tr('Die Aufnahme ließ sich nicht laden'));
           await inSammlungAblegen(
             collectionId,
             {
@@ -168,10 +169,10 @@ export function NotizSheet({ collectionId, mitTon, eintrag, verschluesselt, onCl
           eintrag?.id,
         );
       }
-      toast(eintrag ? 'Notiz gespeichert.' : 'Notiz abgelegt.', 'success');
+      toast(eintrag ? tr('Notiz gespeichert.') : tr('Notiz abgelegt.'), 'success');
       onClose();
     } catch (fehler) {
-      toast(fehler instanceof Error ? fehler.message : 'Speichern fehlgeschlagen', 'error');
+      toast(fehler instanceof Error ? fehler.message : tr('Speichern fehlgeschlagen'), 'error');
     } finally {
       setBusy(false);
     }
@@ -179,11 +180,11 @@ export function NotizSheet({ collectionId, mitTon, eintrag, verschluesselt, onCl
 
   const titel = eintrag
     ? darfAendern
-      ? 'Notiz bearbeiten'
-      : 'Notiz'
+      ? tr('Notiz bearbeiten')
+      : tr('Notiz')
     : mitTon
-      ? 'Sprachnotiz'
-      : 'Notiz';
+      ? tr('Sprachnotiz')
+      : tr('Notiz');
 
   return (
     <Sheet
@@ -198,7 +199,7 @@ export function NotizSheet({ collectionId, mitTon, eintrag, verschluesselt, onCl
             disabled={leer || zuLang || busy || !!aufnahme || !geladen}
             onClick={() => void speichern()}
           >
-            {busy ? 'Speichert …' : 'Speichern'}
+            {busy ? tr('Speichert …') : tr('Speichern')}
           </button>
         ) : undefined
       }
@@ -211,14 +212,16 @@ export function NotizSheet({ collectionId, mitTon, eintrag, verschluesselt, onCl
           readOnly={!darfAendern}
           disabled={!geladen}
           placeholder={
-            mitTon ? 'Text zur Aufnahme (optional)' : 'Deine Notiz – die erste Zeile wird der Titel'
+            mitTon
+              ? tr('Text zur Aufnahme (optional)')
+              : tr('Deine Notiz – die erste Zeile wird der Titel')
           }
-          aria-label="Text der Notiz"
+          aria-label={tr('Text der Notiz')}
           onChange={(e) => setText(e.target.value)}
         />
         {zuLang && (
           <p className="fil-hint fil-hint-warn" role="alert">
-            Höchstens 64 KB Text – kürze die Notiz.
+            {tr('Höchstens 64 KB Text – kürze die Notiz.')}
           </p>
         )}
         {vorhandenerTon && !ton && (
@@ -233,7 +236,7 @@ export function NotizSheet({ collectionId, mitTon, eintrag, verschluesselt, onCl
             <audio controls src={tonUrl} />
             <span className="fil-meta">{dauerText(ton.durationMs)}</span>
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => setTon(null)}>
-              Verwerfen
+              {tr('Verwerfen')}
             </button>
           </div>
         )}
@@ -241,17 +244,19 @@ export function NotizSheet({ collectionId, mitTon, eintrag, verschluesselt, onCl
           <div className="row">
             {aufnahme ? (
               <button type="button" className="btn btn-danger" onClick={() => void stoppen()}>
-                ■ Aufnahme beenden ({dauerText(sekunden * 1000)})
+                {tr('■ Aufnahme beenden ({dauerText})', { dauerText: dauerText(sekunden * 1000) })}
               </button>
             ) : (
               <button type="button" className="btn" onClick={() => void aufnehmen()}>
-                🎙️ {ton || vorhandenerTon ? 'Neu aufnehmen' : 'Sprachaufnahme anhängen'}
+                {ton || vorhandenerTon ? tr('🎙️ Neu aufnehmen') : tr('🎙️ Sprachaufnahme anhängen')}
               </button>
             )}
           </div>
         )}
         {verschluesselt && (
-          <p className="fil-hint">🔒 Text und Aufnahme werden auf deinem Gerät verschlüsselt.</p>
+          <p className="fil-hint">
+            {tr('🔒 Text und Aufnahme werden auf deinem Gerät verschlüsselt.')}
+          </p>
         )}
       </div>
     </Sheet>

@@ -15,6 +15,7 @@ import './styles.css';
 import '../fernseher/styles.css';
 // „GIF aus Video" hängt an der Videoblase – also kommen seine Formen mit ihr.
 import '../video/styles.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Media module – camera, gallery, voice messages and files.
@@ -24,8 +25,8 @@ import '../video/styles.css';
  */
 export default defineWebModule({
   key: 'media',
-  title: 'Medien',
-  description: 'Kamera, Fotos, Videos, Sprachnachrichten und Dateien im Chat.',
+  title: tr('Medien'),
+  description: tr('Kamera, Fotos, Videos, Sprachnachrichten und Dateien im Chat.'),
   messageRenderers: {
     image: ImageBubble,
     rezept: RezeptBubble,
@@ -34,11 +35,11 @@ export default defineWebModule({
     file: FileBubble,
   },
   composerActions: [
-    { key: 'camera', label: 'Kamera', icon: '📷', order: 10, render: CameraSheet },
-    { key: 'gallery', label: 'Foto/Video', icon: '🖼️', order: 20, render: GallerySheet },
+    { key: 'camera', label: tr('Kamera'), icon: '📷', order: 10, render: CameraSheet },
+    { key: 'gallery', label: tr('Foto/Video'), icon: '🖼️', order: 20, render: GallerySheet },
     {
       key: 'voice',
-      label: 'Sprachnachricht',
+      label: tr('Sprachnachricht'),
       icon: '🎤',
       order: 30,
       // Eigener Knopf in der Eingabezeile: gedrückt halten nimmt auf.
@@ -48,11 +49,11 @@ export default defineWebModule({
     },
     {
       key: 'videonachricht',
-      label: 'Videonachricht',
+      label: tr('Videonachricht'),
       icon: '⭕',
       order: 35,
       render: VideoNachrichtSheet,
     },
-    { key: 'file', label: 'Datei', icon: '📎', order: 40, render: FileSheet },
+    { key: 'file', label: tr('Datei'), icon: '📎', order: 40, render: FileSheet },
   ],
 });

@@ -1,3 +1,5 @@
+import { tr } from '../../../lib/sprache.js';
+
 /**
  * Den Text-Export von WhatsApp lesen („Chat exportieren“ → `_chat.txt` bzw.
  * `WhatsApp-Chat mit X.txt`).
@@ -156,7 +158,12 @@ function inhaltDeuten(
   const getrimmt = text.trim();
 
   if (GELOESCHT.test(getrimmt)) {
-    return { text: 'Diese Nachricht wurde gelöscht.', art: 'geloescht', anhang: null, bearbeitet };
+    return {
+      text: tr('Diese Nachricht wurde gelöscht.'),
+      art: 'geloescht',
+      anhang: null,
+      bearbeitet,
+    };
   }
   const ios = ANHANG_IOS.exec(text);
   if (ios) {
@@ -175,7 +182,9 @@ function inhaltDeuten(
       .replace(/\s*•\s*$/, '')
       .trim();
     return {
-      text: vorne ? `${vorne} – Medien nicht im Export` : 'Medien nicht im Export',
+      text: vorne
+        ? tr('{vorne} – Medien nicht im Export', { vorne })
+        : tr('Medien nicht im Export'),
       art: 'medienFehlen',
       anhang: null,
       bearbeitet,

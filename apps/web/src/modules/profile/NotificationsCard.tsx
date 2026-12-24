@@ -14,16 +14,17 @@ import { toast } from '../../state/ui.js';
 import { useAppName } from '../instanzen/stand.js';
 import { Toggle } from './Toggle.js';
 import { errorMessage, mitteilungsInhalt, notificationSettings, patchMe } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 type Pending = 'push' | 'sound' | 'inhalt' | 'test' | null;
 
 const INHALT_STUFEN = [
-  { wert: 'voll', label: 'Name und Text', beispiel: '„Anna: Treffen um 8?“' },
-  { wert: 'name', label: 'Nur der Name', beispiel: '„Anna – Neue Nachricht“' },
+  { wert: 'voll', label: tr('Name und Text'), beispiel: tr('„Anna: Treffen um 8?“') },
+  { wert: 'name', label: tr('Nur der Name'), beispiel: tr('„Anna – Neue Nachricht“') },
   {
     wert: 'nichts',
-    label: 'Nichts',
-    beispiel: '„Es gibt neue Nachrichten (4)“ – alles in einer Mitteilung',
+    label: tr('Nichts'),
+    beispiel: tr('„Es gibt neue Nachrichten (4)“ – alles in einer Mitteilung'),
   },
 ] as const;
 
@@ -86,15 +87,15 @@ export function NotificationsCard() {
         }
         setHatAbo(true);
         await save({ push: true });
-        toast('Benachrichtigungen sind an', 'success');
+        toast(tr('Benachrichtigungen sind an'), 'success');
       } else {
         await disablePush();
         setHatAbo(false);
         await save({ push: false });
-        toast('Benachrichtigungen sind aus', 'success');
+        toast(tr('Benachrichtigungen sind aus'), 'success');
       }
     } catch (error) {
-      toast(errorMessage(error, 'Einstellung konnte nicht gespeichert werden'), 'error');
+      toast(errorMessage(error, tr('Einstellung konnte nicht gespeichert werden')), 'error');
     } finally {
       setPending(null);
     }
@@ -107,7 +108,7 @@ export function NotificationsCard() {
       // lesen noch diesen Schalter.
       await save({ inhalt, previews: inhalt !== 'nichts' });
     } catch (error) {
-      toast(errorMessage(error, 'Einstellung konnte nicht gespeichert werden'), 'error');
+      toast(errorMessage(error, tr('Einstellung konnte nicht gespeichert werden')), 'error');
     } finally {
       setPending(null);
     }
@@ -118,7 +119,7 @@ export function NotificationsCard() {
     try {
       await save({ sound: next });
     } catch (error) {
-      toast(errorMessage(error, 'Einstellung konnte nicht gespeichert werden'), 'error');
+      toast(errorMessage(error, tr('Einstellung konnte nicht gespeichert werden')), 'error');
     } finally {
       setPending(null);
     }
@@ -130,14 +131,19 @@ export function NotificationsCard() {
       const { delivered } = await api.push.test();
       if (delivered > 0) {
         toast(
-          `Testbenachrichtigung an ${delivered} ${delivered === 1 ? 'Gerät' : 'Geräte'} gesendet`,
+          delivered === 1
+            ? tr('Testbenachrichtigung an {delivered} Gerät gesendet', { delivered })
+            : tr('Testbenachrichtigung an {delivered} Geräte gesendet', { delivered }),
           'success',
         );
       } else {
-        toast('Kein Gerät registriert – schalte Benachrichtigungen hier noch einmal ein', 'info');
+        toast(
+          tr('Kein Gerät registriert – schalte Benachrichtigungen hier noch einmal ein'),
+          'info',
+        );
       }
     } catch (error) {
-      toast(errorMessage(error, 'Testbenachrichtigung fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Testbenachrichtigung fehlgeschlagen')), 'error');
     } finally {
       setPending(null);
     }
@@ -146,36 +152,37 @@ export function NotificationsCard() {
   return (
     <section className="card stack" aria-labelledby="prf-notifications-title">
       <h2 className="prf-block-title" id="prf-notifications-title">
-        Benachrichtigungen
+        {tr('Benachrichtigungen')}
       </h2>
       <p className="prf-hint">
-        Damit erfährst du von neuen Nachrichten, auch wenn {appName} gerade nicht offen ist.
+        {tr(
+          'Damit erfährst du von neuen Nachrichten, auch wenn {appName} gerade nicht offen ist.',
+          { appName },
+        )}
       </p>
-
       <div className="prf-toggles">
         <Toggle
-          label="Push-Benachrichtigungen"
-          description="Meldungen auf dem Sperrbildschirm dieses Geräts"
+          label={tr('Push-Benachrichtigungen')}
+          description={tr('Meldungen auf dem Sperrbildschirm dieses Geräts')}
           checked={pushOn}
           disabled={blocked}
           busy={pending === 'push'}
           onChange={(next) => void togglePush(next)}
         />
         <Toggle
-          label="Ton"
-          description="Kurzer Signalton bei neuen Nachrichten"
+          label={tr('Ton')}
+          description={tr('Kurzer Signalton bei neuen Nachrichten')}
           checked={settings.sound}
           busy={pending === 'sound'}
           onChange={(next) => void toggleFlag('sound', next)}
         />
       </div>
-
       <fieldset className="prf-inhalt" disabled={pending === 'inhalt'}>
-        <legend className="prf-block-title">Inhalt in Mitteilungen</legend>
+        <legend className="prf-block-title">{tr('Inhalt in Mitteilungen')}</legend>
         <p className="prf-hint">
-          Was auf dem Sperrbildschirm steht. Bei „Nichts“ schickt der Server weder Namen noch Text
-          an den Push-Dienst von Apple oder Google. Je Chat lässt sich der Text zusätzlich in der
-          Chat-Info abschalten.
+          {tr(
+            'Was auf dem Sperrbildschirm steht. Bei „Nichts“ schickt der Server weder Namen noch Text an den Push-Dienst von Apple oder Google. Je Chat lässt sich der Text zusätzlich in der Chat-Info abschalten.',
+          )}
         </p>
         {INHALT_STUFEN.map((stufe) => (
           <label key={stufe.wert} className="prf-inhalt-wahl">
@@ -193,38 +200,38 @@ export function NotificationsCard() {
           </label>
         ))}
       </fieldset>
-
       {status === 'needs-install' && (
         <div className="prf-note">
-          <strong>Auf dem iPhone nur als installierte App</strong>
+          <strong>{tr('Auf dem iPhone nur als installierte App')}</strong>
           <p className="prf-hint">
-            Safari darf Benachrichtigungen erst schicken, wenn {appName} auf dem Home-Bildschirm
-            liegt: unten auf das Teilen-Symbol tippen → „Zum Home-Bildschirm“ → „Hinzufügen“. Danach
-            {appName} über das neue Symbol öffnen und den Schalter hier erneut umlegen.
+            {tr(
+              'Safari darf Benachrichtigungen erst schicken, wenn {appName} auf dem Home-Bildschirm liegt: unten auf das Teilen-Symbol tippen → „Zum Home-Bildschirm“ → „Hinzufügen“. Danach{appName} über das neue Symbol öffnen und den Schalter hier erneut umlegen.',
+              { appName },
+            )}
           </p>
         </div>
       )}
-
       {status === 'denied' && (
         <div className="prf-note is-warn">
-          <strong>Im Browser blockiert</strong>
+          <strong>{tr('Im Browser blockiert')}</strong>
           <p className="prf-hint">
-            iPhone: Einstellungen → Mitteilungen → {appName} → „Mitteilungen erlauben“. Android
-            (Chrome): auf das Schloss-Symbol neben der Adresse tippen → Berechtigungen →
-            Benachrichtigungen zulassen. Danach die Seite neu laden.
+            {tr(
+              'iPhone: Einstellungen → Mitteilungen → {appName} → „Mitteilungen erlauben“. Android (Chrome): auf das Schloss-Symbol neben der Adresse tippen → Berechtigungen → Benachrichtigungen zulassen. Danach die Seite neu laden.',
+              { appName },
+            )}
           </p>
         </div>
       )}
-
       {status === 'unsupported' && (
         <div className="prf-note">
-          <strong>Dieser Browser kann keine Benachrichtigungen</strong>
+          <strong>{tr('Dieser Browser kann keine Benachrichtigungen')}</strong>
           <p className="prf-hint">
-            Probiere es mit Chrome, Firefox, Edge oder – auf dem iPhone – mit der installierten App.
+            {tr(
+              'Probiere es mit Chrome, Firefox, Edge oder – auf dem iPhone – mit der installierten App.',
+            )}
           </p>
         </div>
       )}
-
       {pushOn && (
         <button
           type="button"
@@ -232,7 +239,7 @@ export function NotificationsCard() {
           disabled={pending === 'test'}
           onClick={() => void sendTest()}
         >
-          🔔 Testbenachrichtigung senden
+          {tr('🔔 Testbenachrichtigung senden')}
         </button>
       )}
     </section>

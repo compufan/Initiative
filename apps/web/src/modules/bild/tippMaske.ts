@@ -50,6 +50,7 @@ import { flutmaske } from '../stickers/engines/flutung.js';
 import { maskeTraegt, vorlageAus } from '../stickers/engines/prepare.js';
 import { naechsteMarke } from './maske.js';
 import { TOLERANZ_VORGABE, type Maskenmodus, type Maskenteil, type TippTeil } from './doc.js';
+import { tr } from '../../lib/sprache.js';
 
 export { TOLERANZ_VORGABE };
 
@@ -195,7 +196,7 @@ export async function tippTeilRechnen(
 ): Promise<Maskenteil | null> {
   if (punkte.length === 0) return null;
 
-  melden?.('Bild wird vorbereitet …');
+  melden?.(tr('Bild wird vorbereitet …'));
   const vorlage = tippVorlage(bild);
   const { width, height } = vorlage.image;
 
@@ -203,7 +204,9 @@ export async function tippTeilRechnen(
   if (wahl.mitNetz) {
     if (!tippNetzVerfuegbar()) {
       throw new EngineError(
-        '„Antippen mit Netz“ ist auf diesem Gerät abgeschaltet. Du kannst es in den Einstellungen einschalten – oder den Haken wegnehmen, dann wird nach Farbe getippt.',
+        tr(
+          '„Antippen mit Netz“ ist auf diesem Gerät abgeschaltet. Du kannst es in den Einstellungen einschalten – oder den Haken wegnehmen, dann wird nach Farbe getippt.',
+        ),
         'tippen',
       );
     }
@@ -228,12 +231,12 @@ export async function tippTeilRechnen(
         seeds: [{ x: punkte[i].x, y: punkte[i].y, dazu: true }],
         vorrang: wahl.vorrang,
         fortschritt: (_anteil, text) =>
-          melden?.(offen > 1 ? `${text} (${nummer} von ${offen})` : text),
+          melden?.(offen > 1 ? tr('{text} ({nummer} von {offen})', { text, nummer, offen }) : text),
       });
       vereinigen(alpha, roh);
     }
   } else {
-    melden?.('Farben werden verfolgt …');
+    melden?.(tr('Farben werden verfolgt …'));
     /*
      * Alle Punkte in EINEM Aufruf – anders als beim Netz, und das ist kein
      * Versehen: Die Flutung behandelt jeden Saatpunkt ohnehin für sich
@@ -246,8 +249,12 @@ export async function tippTeilRechnen(
   if (!maskeTraegt(alpha)) {
     throw new NichtsGefunden(
       wahl.mitNetz
-        ? 'An dieser Stelle wurde nichts gefunden. Tipp mitten auf das Ding – oder nimm den Haken weg, dann wird nach Farbe getippt.'
-        : 'An dieser Stelle ist nichts aufgegangen. Zieh die Toleranz höher, dann greift die Farbe weiter.',
+        ? tr(
+            'An dieser Stelle wurde nichts gefunden. Tipp mitten auf das Ding – oder nimm den Haken weg, dann wird nach Farbe getippt.',
+          )
+        : tr(
+            'An dieser Stelle ist nichts aufgegangen. Zieh die Toleranz höher, dann greift die Farbe weiter.',
+          ),
       'tippen',
     );
   }

@@ -12,6 +12,7 @@ import { useLocation } from 'react-router-dom';
 import { Screen } from '../../components/Screen.js';
 import { ANLEITUNG, ANLEITUNG_TITEL, type AnleitungsBlock } from './anleitung.js';
 import './bots.css';
+import { tr } from '../../lib/sprache.js';
 
 type Ebene = 2 | 3;
 
@@ -112,15 +113,16 @@ export function BotsAnleitung({ ebene = 2, offen }: { ebene?: Ebene; offen?: str
   return (
     <div className="bh stack">
       <p className="muted bot-hinweis">
-        Alles über Bots: wer sie einrichten darf, welche Bausteine es gibt, und fertige Rezepte zum
-        Nachbauen. Tippe auf einen Abschnitt, um ihn aufzuklappen.
+        {tr(
+          'Alles über Bots: wer sie einrichten darf, welche Bausteine es gibt, und fertige Rezepte zum Nachbauen. Tippe auf einen Abschnitt, um ihn aufzuklappen.',
+        )}
       </p>
       <div className="row">
         <button type="button" className="btn btn-sm" onClick={() => setAlleOffen(true)}>
-          Alle aufklappen
+          {tr('Alle aufklappen')}
         </button>
         <button type="button" className="btn btn-sm" onClick={() => setAlleOffen(false)}>
-          Alle zuklappen
+          {tr('Alle zuklappen')}
         </button>
       </div>
       {ANLEITUNG.map((a, index) => (

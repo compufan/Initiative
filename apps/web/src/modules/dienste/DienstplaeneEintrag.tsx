@@ -7,6 +7,7 @@ import { DienstplanSheet } from './DienstplanSheet.js';
 import { diensteApi } from './diensteApi.js';
 import { tagText } from './hilfen.js';
 import type { DienstplanDto } from './typen.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die Dienstpläne eines Chats in der Chat-Info: je Plan, wer als Nächstes
@@ -41,7 +42,7 @@ export function DienstplaeneEintrag({ conversationId }: { conversationId: string
   const chat = useChat((s) => s.conversations.find((c) => c.id === conversationId) ?? null);
   const namen = (ids: string[]) =>
     ids.length === 0
-      ? 'niemand'
+      ? tr('niemand')
       : ids
           .map((id) =>
             id === myId
@@ -51,16 +52,16 @@ export function DienstplaeneEintrag({ conversationId }: { conversationId: string
           .join(', ');
 
   return (
-    <section className="stack" aria-label="Dienstpläne">
+    <section className="stack" aria-label={tr('Dienstpläne')}>
       <div className="row-between">
-        <strong>🔁 Dienstpläne</strong>
+        <strong>{tr('🔁 Dienstpläne')}</strong>
         <button type="button" className="btn btn-sm" onClick={() => setNeu(true)}>
-          ＋ Neu
+          {tr('＋ Neu')}
         </button>
       </div>
       {plaene && plaene.length === 0 && (
         <p className="muted dienst-hinweis">
-          Noch keine – etwa für Putz-, Fahr- oder Thekendienst.
+          {tr('Noch keine – etwa für Putz-, Fahr- oder Thekendienst.')}
         </p>
       )}
       {plaene?.map((plan) => {
@@ -77,10 +78,10 @@ export function DienstplaeneEintrag({ conversationId }: { conversationId: string
             <span className="muted">
               {naechster
                 ? `${tagText(naechster.beginn, plan.zeitzone)}: ${namen(naechster.personen)}`
-                : 'keine Dienste mehr'}
+                : tr('keine Dienste mehr')}
               {meiner &&
                 meiner !== naechster &&
-                ` · du am ${tagText(meiner.beginn, plan.zeitzone)}`}
+                tr(' · du am {tagText}', { tagText: tagText(meiner.beginn, plan.zeitzone) })}
             </span>
           </button>
         );

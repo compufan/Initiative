@@ -9,6 +9,7 @@ import {
 } from './aenderungen.js';
 import { datumText, type Neuigkeit } from './neuigkeiten.js';
 import './hilfe.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * „Was ist neu“: nach einem Update nur das Neue, aus den Einstellungen alles.
@@ -26,16 +27,22 @@ export function NeuigkeitenSheet({
   nurNeue: boolean;
 }) {
   return (
-    <Sheet open={open} onClose={onClose} title={nurNeue ? 'Neu in dieser Version' : 'Was ist neu'}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={nurNeue ? tr('Neu in dieser Version') : tr('Was ist neu')}
+    >
       <div className="stack">
         {/* Das Band oben liegt hinter dem Blatt – hier noch einmal greifbar. */}
         <AktualisierenKnopf className="btn btn-primary btn-block" />
         {nurNeue && (
-          <p className="prf-hint">Die App wurde gerade aktualisiert. Das hat sich geändert:</p>
+          <p className="prf-hint">
+            {tr('Die App wurde gerade aktualisiert. Das hat sich geändert:')}
+          </p>
         )}
         {!nurNeue && <Aenderungsprotokoll offen={open} />}
         {!nurNeue && eintraege.length > 0 && (
-          <h3 className="hlf-zwischentitel">Größere Neuerungen</h3>
+          <h3 className="hlf-zwischentitel">{tr('Größere Neuerungen')}</h3>
         )}
         {eintraege.map((eintrag) => (
           <section key={eintrag.nr} className="hlf-neu" aria-labelledby={`hlf-neu-${eintrag.nr}`}>
@@ -52,7 +59,7 @@ export function NeuigkeitenSheet({
         ))}
         {nurNeue && <Aenderungsprotokoll offen={open} />}
         <button type="button" className="btn btn-primary btn-block" onClick={onClose}>
-          Alles klar
+          {tr('Alles klar')}
         </button>
       </div>
     </Sheet>
@@ -85,16 +92,20 @@ function Aenderungsprotokoll({ offen }: { offen: boolean }) {
   if (!tage?.length) return null;
   const anzahlNeu = neu.size;
   return (
-    <section className="hlf-protokoll" aria-label="Änderungsprotokoll">
+    <section className="hlf-protokoll" aria-label={tr('Änderungsprotokoll')}>
       <h3 className="hlf-zwischentitel">
-        Neueste Änderungen
-        {anzahlNeu > 0 && <span className="hlf-neu-marke">{anzahlNeu} neu</span>}
+        {tr('Neueste Änderungen')}
+        {anzahlNeu > 0 && (
+          <span className="hlf-neu-marke">{tr('{anzahlNeu} neu', { anzahlNeu })}</span>
+        )}
       </h3>
       {(aufgeklappt ? tage : tage.slice(0, SOFORT_TAGE)).map((tag, i) => (
         <details key={tag.datum} className="hlf-tag" open={i === 0}>
           <summary>
             {datumText(tag.datum)}
-            {tag.commits.some((c) => neu.has(c)) && <span className="hlf-neu-marke">neu</span>}
+            {tag.commits.some((c) => neu.has(c)) && (
+              <span className="hlf-neu-marke">{tr('neu')}</span>
+            )}
           </summary>
           {tag.bereiche.map((bereich) => (
             <div key={bereich.name} className="hlf-bereich">
@@ -120,7 +131,7 @@ function Aenderungsprotokoll({ offen }: { offen: boolean }) {
           aria-expanded={aufgeklappt}
           onClick={() => setAufgeklappt((a) => !a)}
         >
-          {aufgeklappt ? 'Ältere Änderungen ausblenden' : 'Alle Änderungen anzeigen'}
+          {aufgeklappt ? tr('Ältere Änderungen ausblenden') : tr('Alle Änderungen anzeigen')}
         </button>
       )}
     </section>

@@ -1,3 +1,5 @@
+import { gebiet, tr } from '../sprache.js';
+
 /**
  * Minimal RRULE support (subset of RFC 5545) – enough for "every day / week /
  * month / year", optional interval, BYDAY for weekly rules and COUNT or UNTIL
@@ -316,16 +318,22 @@ export function expandOccurrences(
 export function describeRrule(rrule: string | null | undefined): string | null {
   const rule = parseRrule(rrule);
   if (!rule) return null;
-  const every = rule.interval > 1 ? `alle ${rule.interval} ` : 'jede';
-  const unit = { DAILY: 'Tage', WEEKLY: 'Wochen', MONTHLY: 'Monate', YEARLY: 'Jahre' }[rule.freq];
-  const singular = { DAILY: 'n Tag', WEEKLY: ' Woche', MONTHLY: 'n Monat', YEARLY: 's Jahr' }[
+  const every =
+    rule.interval > 1 ? tr('alle {interval} ', { interval: rule.interval }) : tr('jede');
+  const unit = {
+    DAILY: tr('Tage'),
+    WEEKLY: tr('Wochen'),
+    MONTHLY: tr('Monate'),
+    YEARLY: tr('Jahre'),
+  }[rule.freq];
+  const singular = { DAILY: 'n Tag', WEEKLY: tr(' Woche'), MONTHLY: 'n Monat', YEARLY: 's Jahr' }[
     rule.freq
   ];
   const base = rule.interval > 1 ? `${every}${unit}` : `${every}${singular}`;
   const suffix = rule.count
     ? `, ${rule.count}×`
     : rule.until
-      ? ` bis ${rule.until.toLocaleDateString('de-DE')}`
+      ? tr(' bis {until}', { until: rule.until.toLocaleDateString(gebiet()) })
       : '';
   return base + suffix;
 }

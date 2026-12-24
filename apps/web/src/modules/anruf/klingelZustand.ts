@@ -1,3 +1,5 @@
+import { tr } from '../../lib/sprache.js';
+
 /**
  * Die Zustandsmaschine eines 1:1-Anrufs auf dem Gerät – rein, ohne WebRTC.
  *
@@ -152,23 +154,23 @@ export function uebergang(zustand: AnrufZustand, ereignis: Ereignis): AnrufZusta
 export function endeText(grund: EndeGrund | null, richtung: 'aus' | 'ein' | null): string {
   switch (grund) {
     case 'aufgelegt':
-      return 'Anruf beendet';
+      return tr('Anruf beendet');
     case 'abgebrochen':
-      return richtung === 'ein' ? 'Verpasster Anruf' : 'Anruf abgebrochen';
+      return richtung === 'ein' ? tr('Verpasster Anruf') : tr('Anruf abgebrochen');
     case 'abgelehnt':
-      return richtung === 'aus' ? 'Abgelehnt' : 'Anruf abgelehnt';
+      return richtung === 'aus' ? tr('Abgelehnt') : tr('Anruf abgelehnt');
     case 'besetzt':
-      return 'Besetzt';
+      return tr('Besetzt');
     case 'zeitlimit':
-      return richtung === 'aus' ? 'Keine Antwort' : 'Verpasster Anruf';
+      return richtung === 'aus' ? tr('Keine Antwort') : tr('Verpasster Anruf');
     case 'getrennt':
-      return 'Verbindung verloren';
+      return tr('Verbindung verloren');
     case 'anderswo':
-      return 'Auf einem anderen Gerät angenommen';
+      return tr('Auf einem anderen Gerät angenommen');
     case 'fehler':
-      return 'Anruf nicht möglich';
+      return tr('Anruf nicht möglich');
     default:
-      return 'Anruf beendet';
+      return tr('Anruf beendet');
   }
 }
 

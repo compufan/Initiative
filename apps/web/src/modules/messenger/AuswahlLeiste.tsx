@@ -9,6 +9,7 @@ import { senderName } from './helpers.js';
 import { darfFremdLoeschen } from './loeschRechte.js';
 import { weiterleitbar } from './WeiterleitenSheet.js';
 import { SammlungAblegenSheet } from '../files/AddToCollectionSheet.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 /**
  * Die Kopfleiste der Mehrfachauswahl: wie viele, und was mit ihnen geschehen
@@ -58,14 +59,14 @@ export function AuswahlLeiste({
     const text = nachrichten
       .filter((item) => item.type !== 'system')
       .map((item) => {
-        const zeit = new Date(item.createdAt).toLocaleString('de-DE', {
+        const zeit = new Date(item.createdAt).toLocaleString(gebiet(), {
           day: '2-digit',
           month: '2-digit',
           year: '2-digit',
           hour: '2-digit',
           minute: '2-digit',
         });
-        const name = item.senderId === myId ? 'Ich' : senderName(conversation, item.senderId);
+        const name = item.senderId === myId ? tr('Ich') : senderName(conversation, item.senderId);
         const inhalt = item.body?.trim()
           ? item.body.trim()
           : ohneFormatierung(messagePreview(item));
@@ -75,10 +76,13 @@ export function AuswahlLeiste({
     try {
       if (!navigator.clipboard) throw new Error('clipboard');
       await navigator.clipboard.writeText(text);
-      toast(anzahl === 1 ? 'Nachricht kopiert' : `${anzahl} Nachrichten kopiert`, 'success');
+      toast(
+        anzahl === 1 ? tr('Nachricht kopiert') : tr('{anzahl} Nachrichten kopiert', { anzahl }),
+        'success',
+      );
       onAbbrechen();
     } catch {
-      toast('Kopieren wird von diesem Browser nicht unterstützt', 'error');
+      toast(tr('Kopieren wird von diesem Browser nicht unterstützt'), 'error');
     }
   }
 
@@ -88,10 +92,10 @@ export function AuswahlLeiste({
       for (const item of lebend) {
         if (Boolean(sterne[item.id]) !== setzen) await useChat.getState().toggleStern(item, setzen);
       }
-      toast(setzen ? 'Gespeichert' : 'Nicht mehr gespeichert', 'success');
+      toast(setzen ? tr('Gespeichert') : tr('Nicht mehr gespeichert'), 'success');
       onAbbrechen();
     } catch {
-      toast('Speichern hat nicht geklappt', 'error');
+      toast(tr('Speichern hat nicht geklappt'), 'error');
     }
   }
 
@@ -105,22 +109,27 @@ export function AuswahlLeiste({
         fehler += 1;
       }
     }
-    if (fehler > 0) toast(`${fehler} liessen sich nicht löschen`, 'error');
+    if (fehler > 0) toast(tr('{fehler} liessen sich nicht löschen', { fehler }), 'error');
     onAbbrechen();
   }
 
   return (
-    <header className="app-header msg-header msg-auswahl-leiste" aria-label="Auswahl">
-      <button type="button" className="icon-btn" aria-label="Auswahl beenden" onClick={onAbbrechen}>
+    <header className="app-header msg-header msg-auswahl-leiste" aria-label={tr('Auswahl')}>
+      <button
+        type="button"
+        className="icon-btn"
+        aria-label={tr('Auswahl beenden')}
+        onClick={onAbbrechen}
+      >
         ✕
       </button>
       <span className="msg-auswahl-zahl" aria-live="polite">
-        {anzahl === 1 ? '1 ausgewählt' : `${anzahl} ausgewählt`}
+        {anzahl === 1 ? tr('1 ausgewählt') : tr('{anzahl} ausgewählt', { anzahl })}
         {/* WARUM nur bei einer: Gleich nach dem langen Drücken ist unklar,
             was passiert ist; wer schon mehrere gewählt hat, weiss es. */}
         {anzahl === 1 && (
           <small className="msg-auswahl-erklaerung">
-            Auswahl: tippe weitere Nachrichten an, um sie dazuzunehmen.
+            {tr('Auswahl: tippe weitere Nachrichten an, um sie dazuzunehmen.')}
           </small>
         )}
       </span>
@@ -129,9 +138,9 @@ export function AuswahlLeiste({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Antworten"
-            data-tipp="Antworten"
-            title="Antworten"
+            aria-label={tr('Antworten')}
+            data-tipp={tr('Antworten')}
+            title={tr('Antworten')}
             onClick={() => onAntworten(eine)}
           >
             ↩️
@@ -141,9 +150,9 @@ export function AuswahlLeiste({
           <button
             type="button"
             className="icon-btn"
-            aria-label={alleGespeichert ? 'Nicht mehr speichern' : 'Speichern'}
-            data-tipp={alleGespeichert ? 'Nicht mehr speichern' : 'Speichern'}
-            title={alleGespeichert ? 'Nicht mehr speichern' : 'Speichern (Stern)'}
+            aria-label={alleGespeichert ? tr('Nicht mehr speichern') : tr('Speichern')}
+            data-tipp={alleGespeichert ? tr('Nicht mehr speichern') : tr('Speichern')}
+            title={alleGespeichert ? tr('Nicht mehr speichern') : tr('Speichern (Stern)')}
             aria-pressed={alleGespeichert}
             onClick={() => void speichern()}
           >
@@ -153,9 +162,9 @@ export function AuswahlLeiste({
         <button
           type="button"
           className="icon-btn"
-          aria-label="Kopieren"
-          data-tipp="Kopieren"
-          title="Als Text mit Absender und Zeit kopieren"
+          aria-label={tr('Kopieren')}
+          data-tipp={tr('Kopieren')}
+          title={tr('Als Text mit Absender und Zeit kopieren')}
           onClick={() => void kopieren()}
         >
           📋
@@ -164,9 +173,9 @@ export function AuswahlLeiste({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Zur Sammlung hinzufügen"
-            data-tipp="Zur Sammlung hinzufügen"
-            title="Zur Sammlung hinzufügen"
+            aria-label={tr('Zur Sammlung hinzufügen')}
+            data-tipp={tr('Zur Sammlung hinzufügen')}
+            title={tr('Zur Sammlung hinzufügen')}
             onClick={() => setSammlungOffen(true)}
           >
             📁
@@ -176,9 +185,9 @@ export function AuswahlLeiste({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Weiterleiten"
-            data-tipp="Weiterleiten"
-            title="Weiterleiten"
+            aria-label={tr('Weiterleiten')}
+            data-tipp={tr('Weiterleiten')}
+            title={tr('Weiterleiten')}
             onClick={() => onWeiterleiten(nachrichten)}
           >
             ↪️
@@ -187,9 +196,9 @@ export function AuswahlLeiste({
         <button
           type="button"
           className="icon-btn"
-          aria-label="Löschen"
-          data-tipp="Löschen"
-          title="Löschen"
+          aria-label={tr('Löschen')}
+          data-tipp={tr('Löschen')}
+          title={tr('Löschen')}
           onClick={() => setLoeschenFrage(true)}
         >
           🗑️
@@ -198,27 +207,28 @@ export function AuswahlLeiste({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Weitere Aktionen"
-            data-tipp="Weitere Aktionen"
-            title="Weitere Aktionen"
+            aria-label={tr('Weitere Aktionen')}
+            data-tipp={tr('Weitere Aktionen')}
+            title={tr('Weitere Aktionen')}
             onClick={() => onMehr(eine)}
           >
             ⋯
           </button>
         )}
       </span>
-
       <Sheet
         open={loeschenFrage}
         onClose={() => setLoeschenFrage(false)}
-        title={anzahl === 1 ? 'Nachricht löschen?' : `${anzahl} Nachrichten löschen?`}
+        title={
+          anzahl === 1 ? tr('Nachricht löschen?') : tr('{anzahl} Nachrichten löschen?', { anzahl })
+        }
       >
         <div className="list msg-action-list">
           <button type="button" className="list-row" onClick={() => void loeschen('me')}>
             <span aria-hidden="true">🙈</span>
             <span>
-              Nur für mich löschen
-              <small className="msg-action-hint">Die anderen sehen sie weiterhin</small>
+              {tr('Nur für mich löschen')}
+              <small className="msg-action-hint">{tr('Die anderen sehen sie weiterhin')}</small>
             </span>
           </button>
           {kannFuerAlle && (
@@ -229,14 +239,14 @@ export function AuswahlLeiste({
             >
               <span aria-hidden="true">🗑️</span>
               <span>
-                Für alle löschen
-                <small className="msg-action-hint">Verschwindet bei allen im Chat</small>
+                {tr('Für alle löschen')}
+                <small className="msg-action-hint">{tr('Verschwindet bei allen im Chat')}</small>
               </span>
             </button>
           )}
           <button type="button" className="list-row" onClick={() => setLoeschenFrage(false)}>
             <span aria-hidden="true">✕</span>
-            <span>Abbrechen</span>
+            <span>{tr('Abbrechen')}</span>
           </button>
         </div>
       </Sheet>

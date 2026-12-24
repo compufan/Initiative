@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { LIMITS } from '../constants.js';
 import type { AttachmentDto } from './media.js';
+import { tr } from '../sprache.js';
 
 /**
  * Dateien & Sammlungen.
@@ -160,7 +161,7 @@ export const grantCollectionSchema = z
     level: z.enum(GRANTABLE_LEVELS),
   })
   .refine((value) => Boolean(value.userId) !== Boolean(value.conversationId), {
-    message: 'Entweder eine Person oder ein Chat – nicht beides',
+    message: tr('Entweder eine Person oder ein Chat – nicht beides'),
     path: ['userId'],
   });
 export type GrantCollectionInput = z.infer<typeof grantCollectionSchema>;

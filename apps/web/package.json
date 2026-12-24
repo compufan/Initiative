@@ -11,6 +11,7 @@
     "preview": "vite preview --host",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "texte": "node scripts/texte.mjs",
     "marke": "node scripts/marke.mjs",
     "check:cutout": "node scripts/check-cutout.mjs",
     "e2e": "playwright test",

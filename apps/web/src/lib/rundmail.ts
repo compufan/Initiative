@@ -1,4 +1,5 @@
 import { request } from './api.js';
+import { tr } from './sprache.js';
 
 /**
  * Rundmail: Admins einer Gruppe schicken eine Ankündigung per Mail an die
@@ -79,30 +80,33 @@ export function rundmailFehler(
   verschluesselt: boolean,
   klartextBestaetigt: boolean,
 ): string | null {
-  if (!betreff.trim()) return 'Bitte einen Betreff eingeben.';
+  if (!betreff.trim()) return tr('Bitte einen Betreff eingeben.');
   if (betreff.trim().length > BETREFF_MAX)
-    return `Der Betreff ist zu lang (höchstens ${BETREFF_MAX} Zeichen).`;
-  if (!text.trim()) return 'Bitte einen Text eingeben.';
-  if (text.trim().length > TEXT_MAX) return `Der Text ist zu lang (höchstens ${TEXT_MAX} Zeichen).`;
+    return tr('Der Betreff ist zu lang (höchstens {BETREFF_MAX} Zeichen).', { BETREFF_MAX });
+  if (!text.trim()) return tr('Bitte einen Text eingeben.');
+  if (text.trim().length > TEXT_MAX)
+    return tr('Der Text ist zu lang (höchstens {TEXT_MAX} Zeichen).', { TEXT_MAX });
   if (verschluesselt && !klartextBestaetigt) {
-    return 'Bitte bestätigen, dass der Text dafür unverschlüsselt an den Server geht.';
+    return tr('Bitte bestätigen, dass der Text dafür unverschlüsselt an den Server geht.');
   }
   return null;
 }
 
 /** „2 von 3 Rundmails heute übrig“ – oder dass für heute keine mehr geht. */
 export function verbleibendText(verbleibend: number, jeTag: number): string {
-  if (verbleibend <= 0) return `Heute gehen keine Rundmails mehr (höchstens ${jeTag} am Tag).`;
-  return `Heute noch ${verbleibend} von ${jeTag} Rundmails.`;
+  if (verbleibend <= 0)
+    return tr('Heute gehen keine Rundmails mehr (höchstens {jeTag} am Tag).', { jeTag });
+  return tr('Heute noch {verbleibend} von {jeTag} Rundmails.', { verbleibend, jeTag });
 }
 
 /** „an 12 Mitglieder“ samt denen, die keine bekommen. */
 export function empfaengerText(empfaenger: number, nichtErreichbar: number): string {
-  const an = empfaenger === 1 ? 'an 1 Mitglied' : `an ${empfaenger} Mitglieder`;
+  const an =
+    empfaenger === 1 ? tr('an 1 Mitglied') : tr('an {empfaenger} Mitglieder', { empfaenger });
   if (nichtErreichbar <= 0) return an;
   const ohne =
     nichtErreichbar === 1
-      ? '1 Mitglied bekommt sie nicht'
-      : `${nichtErreichbar} Mitglieder bekommen sie nicht`;
-  return `${an} (${ohne}: keine bestätigte Adresse oder abbestellt)`;
+      ? tr('1 Mitglied bekommt sie nicht')
+      : tr('{nichtErreichbar} Mitglieder bekommen sie nicht', { nichtErreichbar });
+  return tr('{an} ({ohne}: keine bestätigte Adresse oder abbestellt)', { an, ohne });
 }

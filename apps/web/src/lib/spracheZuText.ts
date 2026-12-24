@@ -36,6 +36,9 @@ import {
   type Stand,
 } from './spracheZuText/geraet.js';
 import { empfehlungAus, modellVorwahl, type GeraeteKlasse } from './spracheZuText/wahl.js';
+import { tr } from './sprache.js';
+
+const BESCHAEDIGT = tr('Das Sprachmodell kam beschädigt an. Bitte noch einmal versuchen.');
 
 export type { WhisperPaket } from './spracheZuText/ablage.js';
 export { modellVorwahl } from './spracheZuText/wahl.js';
@@ -286,7 +289,7 @@ const ladeAbbrueche = new Map<string, AbortController>();
 /** Ein Modell lädt nur einmal; wer währenddessen fragt, wartet mit. */
 const ladeLaeufe = new Map<string, Promise<void>>();
 
-function ladeFehler(meldung = 'Das Sprachmodell ließ sich nicht laden.'): Error {
+function ladeFehler(meldung = tr('Das Sprachmodell ließ sich nicht laden.')): Error {
   return new Error(meldung);
 }
 
@@ -335,14 +338,16 @@ export async function dateiHolen(
       });
     } catch (fehler) {
       if (signal.aborted) throw fehler;
-      throw ladeFehler('Keine Verbindung zum Server. Es geht später an derselben Stelle weiter.');
+      throw ladeFehler(
+        tr('Keine Verbindung zum Server. Es geht später an derselben Stelle weiter.'),
+      );
     }
     if (da > 0 && antwort.status === 200) {
       await vonVorn(); // Server ohne Weiterladen: alles noch einmal
       geladen(0);
     } else if (antwort.status === 416) {
       await vonVorn();
-      throw ladeFehler('Das Sprachmodell war nur halb da. Bitte noch einmal laden.');
+      throw ladeFehler(tr('Das Sprachmodell war nur halb da. Bitte noch einmal laden.'));
     } else if (!antwort.ok || !antwort.body) {
       let meldung: string | undefined;
       try {
@@ -374,7 +379,7 @@ export async function dateiHolen(
         if (done) break;
         if (da + value.byteLength > datei.groesse) {
           await vonVorn();
-          throw ladeFehler('Das Sprachmodell kam beschädigt an. Bitte noch einmal versuchen.');
+          throw ladeFehler(BESCHAEDIGT);
         }
         hash.update(value);
         offen.push(value);
@@ -386,20 +391,24 @@ export async function dateiHolen(
     } catch (fehler) {
       // Was ganz angekommen ist, bleibt – beim nächsten Mal geht es dort weiter.
       // Teile werden nur ganz abgelegt, also passt die Prüfsumme dann wieder.
-      if (signal.aborted || (fehler instanceof Error && fehler.message.includes('beschädigt'))) {
+      if (signal.aborted || (fehler instanceof Error && fehler.message === BESCHAEDIGT)) {
         throw fehler;
       }
-      throw ladeFehler('Die Verbindung ist abgerissen. Es geht später an derselben Stelle weiter.');
+      throw ladeFehler(
+        tr('Die Verbindung ist abgerissen. Es geht später an derselben Stelle weiter.'),
+      );
     }
     await ablegen();
     if (da < datei.groesse) {
       // Sauber, aber zu früh zu Ende (Proxy, Funkloch): wie ein Abriss.
-      throw ladeFehler('Die Verbindung ist abgerissen. Es geht später an derselben Stelle weiter.');
+      throw ladeFehler(
+        tr('Die Verbindung ist abgerissen. Es geht später an derselben Stelle weiter.'),
+      );
     }
   }
   if (da !== datei.groesse || hash.hex() !== datei.sha256) {
     await vonVorn();
-    throw ladeFehler('Das Sprachmodell kam beschädigt an. Bitte noch einmal versuchen.');
+    throw ladeFehler(BESCHAEDIGT);
   }
   // Erst jetzt gilt die Datei als da.
   await ablage.put(
@@ -435,9 +444,9 @@ export function paketLaden(id: string): Promise<void> {
 
 async function paketHolen(id: string): Promise<void> {
   const paket = useSpracheZuText.getState().katalog?.pakete.find((p) => p.id === id);
-  if (!paket) throw new Error('Dieses Sprachmodell gibt es nicht.');
+  if (!paket) throw new Error(tr('Dieses Sprachmodell gibt es nicht.'));
   const ablage = await speicher();
-  if (!ablage) throw new Error('Dieser Browser kann keine Sprachmodelle speichern.');
+  if (!ablage) throw new Error(tr('Dieser Browser kann keine Sprachmodelle speichern.'));
   const abbruch = new AbortController();
   ladeAbbrueche.set(id, abbruch);
   const stand = (geladen: number, gesamt: number) =>
@@ -452,7 +461,10 @@ async function paketHolen(id: string): Promise<void> {
     const frei = await freierPlatz();
     if (frei !== null && frei < gesamt * 1.05) {
       throw new Error(
-        `Auf diesem Gerät ist zu wenig Platz frei: ${formatBytes(gesamt)} nötig, ${formatBytes(Math.max(0, frei))} frei.`,
+        tr('Auf diesem Gerät ist zu wenig Platz frei: {formatBytes} nötig, {formatBytes2} frei.', {
+          formatBytes: formatBytes(gesamt),
+          formatBytes2: formatBytes(Math.max(0, frei)),
+        }),
       );
     }
     // Grosse Modelle soll der Browser nicht von sich aus wegräumen.
@@ -580,8 +592,8 @@ export async function nachrichtUmwandeln(
   if (!paket) {
     throw new Error(
       wunsch.paket
-        ? 'Dieses Sprachmodell gibt es nicht.'
-        : 'Auf diesem Gerät ist noch kein Sprachmodell.',
+        ? tr('Dieses Sprachmodell gibt es nicht.')
+        : tr('Auf diesem Gerät ist noch kein Sprachmodell.'),
     );
   }
   const abbruch = new AbortController();
@@ -600,7 +612,7 @@ export async function nachrichtUmwandeln(
       }
       if (abbruch.signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
       if (!useSpracheZuText.getState().installiert.has(paket.id)) {
-        throw new Error('Das Sprachmodell ließ sich nicht laden.');
+        throw new Error(tr('Das Sprachmodell ließ sich nicht laden.'));
       }
     }
     // Gemerkt wird erst, was wirklich auf dem Gerät ist – das schlägt das
@@ -637,7 +649,7 @@ export async function nachrichtUmwandeln(
     if (!(fehler instanceof DOMException && fehler.name === 'AbortError')) {
       setzeFehler(
         messageId,
-        fehler instanceof Error ? fehler.message : 'Die Umwandlung hat nicht geklappt.',
+        fehler instanceof Error ? fehler.message : tr('Die Umwandlung hat nicht geklappt.'),
       );
     }
   } finally {

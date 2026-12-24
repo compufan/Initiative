@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
+import { tr } from '../lib/sprache.js';
 
 /**
  * Mehr braucht die Wahl nicht zu wissen. Absichtlich nicht `UserDto`: Die
@@ -81,7 +82,7 @@ export function PersonenWahl({
   ausschluss = [],
   label,
   suchbar = true,
-  suchePlatzhalter = 'Jemanden suchen (auch ausserhalb des Chats) …',
+  suchePlatzhalter = tr('Jemanden suchen (auch ausserhalb des Chats) …'),
   zusatz,
   filtern = false,
   einzeln = false,
@@ -172,7 +173,7 @@ export function PersonenWahl({
       .catch(() => [] as { id: string; displayName: string }[])
       .then((gefunden) => {
         const nachId = new Map(gefunden.map((person) => [person.id, person.displayName]));
-        return ids.map((id) => ({ id, displayName: nachId.get(id) ?? 'Unbekannt' }));
+        return ids.map((id) => ({ id, displayName: nachId.get(id) ?? tr('Unbekannt') }));
       })
       .then((geladen) => {
         if (abgebrochen) return;
@@ -237,10 +238,10 @@ export function PersonenWahl({
               )
             }
           >
-            {alleGewaehlt ? 'Auswahl leeren' : 'Alle auswählen'}
+            {alleGewaehlt ? tr('Auswahl leeren') : tr('Alle auswählen')}
           </button>
           <span className="pw-zahl">
-            {anzahl} {anzahl === 1 ? 'Person' : 'Personen'}
+            {anzahl === 1 ? tr('{anzahl} Person', { anzahl }) : tr('{anzahl} Personen', { anzahl })}
           </span>
         </div>
       )}
@@ -254,16 +255,14 @@ export function PersonenWahl({
           onChange={(event) => setSuche(event.target.value)}
         />
       )}
-
-      {sucht && <p className="pw-hinweis">Wird gesucht …</p>}
+      {sucht && <p className="pw-hinweis">{tr('Wird gesucht …')}</p>}
       {suchbar &&
         suche.trim().length >= 2 &&
         !sucht &&
         treffer.length === 0 &&
         !(filtern && liste.some((person) => !gewaehlt.includes(person.id))) && (
-          <p className="pw-hinweis">Niemand gefunden.</p>
+          <p className="pw-hinweis">{tr('Niemand gefunden.')}</p>
         )}
-
       <div className="pw-liste">
         {liste.map((person) => {
           const gesperrt = fest.includes(person.id);

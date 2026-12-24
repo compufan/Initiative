@@ -2,6 +2,7 @@ import { API_BASE, echtzeitZugang } from '../../lib/api.js';
 import { ENDGUELTIG, wartezeit } from './protokoll.js';
 import type { DokSync } from './sync.js';
 import { aktiveInstanz } from '../../lib/instanz.js';
+import { tr } from '../../lib/sprache.js';
 
 export type LeitungsZustand = 'verbinde' | 'online' | 'offline' | 'ende';
 
@@ -68,7 +69,7 @@ export class DokVerbindung {
     this.unterwegs = false;
     if (this.aus) return;
     if (!ticket) {
-      this.setze('ende', 'Bitte melde dich erneut an.');
+      this.setze('ende', tr('Bitte melde dich erneut an.'));
       return;
     }
     const url = new URL(`/ws/dok/${this.id}`, API_BASE || window.location.origin);

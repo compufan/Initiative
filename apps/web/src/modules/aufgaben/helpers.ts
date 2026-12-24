@@ -1,4 +1,5 @@
 import type { AufgabeDto } from '@initiative/shared';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 /** Grenzen wie in `services/aufgaben.rs`. */
 export const TITEL_MAX = 200;
@@ -6,17 +7,17 @@ export const BESCHREIBUNG_MAX = 2000;
 
 /** Erinnerung vor der Frist – die Auswahl im Formular (Minuten). */
 export const ERINNERN_WAHL: { minuten: number; label: string }[] = [
-  { minuten: 60, label: '1 Stunde vorher' },
-  { minuten: 180, label: '3 Stunden vorher' },
-  { minuten: 1440, label: '1 Tag vorher' },
-  { minuten: 2880, label: '2 Tage vorher' },
-  { minuten: 10080, label: '1 Woche vorher' },
+  { minuten: 60, label: tr('1 Stunde vorher') },
+  { minuten: 180, label: tr('3 Stunden vorher') },
+  { minuten: 1440, label: tr('1 Tag vorher') },
+  { minuten: 2880, label: tr('2 Tage vorher') },
+  { minuten: 10080, label: tr('1 Woche vorher') },
 ];
 
 export const PRIORITAETEN: { wert: 1 | 2 | 3; label: string }[] = [
-  { wert: 3, label: 'Hoch' },
-  { wert: 2, label: 'Normal' },
-  { wert: 1, label: 'Niedrig' },
+  { wert: 3, label: tr('Hoch') },
+  { wert: 2, label: tr('Normal') },
+  { wert: 1, label: tr('Niedrig') },
 ];
 
 export function prioritaetLabel(p: AufgabeDto['prioritaet']): string | null {
@@ -72,12 +73,12 @@ export function fristText(iso: string, jetzt: Date = new Date()): string {
   const d = new Date(iso);
   const tag = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const tage = Math.round((tag(d) - tag(jetzt)) / 86_400_000);
-  const uhr = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  if (tage === 0) return `heute ${uhr}`;
-  if (tage === 1) return `morgen ${uhr}`;
-  if (tage === -1) return `gestern ${uhr}`;
-  if (tage < -1 && tage >= -14) return `vor ${-tage} Tagen`;
-  const datum = d.toLocaleDateString('de-DE', {
+  const uhr = d.toLocaleTimeString(gebiet(), { hour: '2-digit', minute: '2-digit' });
+  if (tage === 0) return tr('heute {uhr}', { uhr });
+  if (tage === 1) return tr('morgen {uhr}', { uhr });
+  if (tage === -1) return tr('gestern {uhr}', { uhr });
+  if (tage < -1 && tage >= -14) return tr('vor {wert} Tagen', { wert: -tage });
+  const datum = d.toLocaleDateString(gebiet(), {
     weekday: 'short',
     day: 'numeric',
     month: 'numeric',

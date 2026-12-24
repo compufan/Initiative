@@ -8,6 +8,7 @@ import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage, patchMe } from '../profile/helpers.js';
 import { Toggle } from '../profile/Toggle.js';
+import { tr } from '../../lib/sprache.js';
 
 export function BotMailSchalter() {
   const an = useSession(
@@ -16,13 +17,17 @@ export function BotMailSchalter() {
   );
   function setzen(neu: boolean) {
     patchMe({ settings: { mail: { bots: neu } } })
-      .then(() => toast(neu ? 'E-Mails von Bots an' : 'E-Mails von Bots aus', 'success'))
-      .catch((error: unknown) => toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error'));
+      .then(() => toast(neu ? tr('E-Mails von Bots an') : tr('E-Mails von Bots aus'), 'success'))
+      .catch((error: unknown) =>
+        toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error'),
+      );
   }
   return (
     <Toggle
-      label="E-Mails von Bots"
-      description="Bots in deinen Chats dürfen dir eine E-Mail schicken (höchstens 3 am Tag), wenn deine Adresse bestätigt ist."
+      label={tr('E-Mails von Bots')}
+      description={tr(
+        'Bots in deinen Chats dürfen dir eine E-Mail schicken (höchstens 3 am Tag), wenn deine Adresse bestätigt ist.',
+      )}
       checked={an}
       onChange={setzen}
     />

@@ -5,6 +5,7 @@
  */
 
 import type { WhisperPaket } from './ablage.js';
+import { tr } from '../sprache.js';
 
 export type GeraeteKlasse = 'grafik' | 'prozessor' | 'schwach';
 
@@ -73,11 +74,11 @@ export function modellVorwahl(
 export function sttTempo(paket: Pick<WhisperPaket, 'fuer'>, grafik: boolean | null): string {
   if (paket.fuer === 'grafik') {
     return grafik
-      ? 'mit der Grafikeinheit dieses Geräts zügig'
-      : 'ohne Grafikeinheit sehr langsam (ein Vielfaches der Nachrichtenlänge)';
+      ? tr('mit der Grafikeinheit dieses Geräts zügig')
+      : tr('ohne Grafikeinheit sehr langsam (ein Vielfaches der Nachrichtenlänge)');
   }
   if (paket.fuer === 'prozessor') {
-    return grafik ? 'zügig' : 'dauert etwa so lange wie die Nachricht';
+    return grafik ? 'zügig' : tr('dauert etwa so lange wie die Nachricht');
   }
   return 'schnell';
 }
@@ -106,8 +107,8 @@ export function wlanHinweis(
   verbindung: Verbindung | null | undefined,
 ): string | null {
   if (verbindung?.type === 'cellular' || verbindung?.saveData) {
-    return 'Du bist im Mobilfunknetz oder sparst Daten – lade das Modell lieber im WLAN.';
+    return tr('Du bist im Mobilfunknetz oder sparst Daten – lade das Modell lieber im WLAN.');
   }
   if (verbindung?.type === 'wifi' || verbindung?.type === 'ethernet') return null;
-  return groesse >= WLAN_AB ? 'Am besten im WLAN laden.' : null;
+  return groesse >= WLAN_AB ? tr('Am besten im WLAN laden.') : null;
 }

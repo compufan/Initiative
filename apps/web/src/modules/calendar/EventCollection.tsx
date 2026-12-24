@@ -19,6 +19,7 @@ import {
   type TerminSammlungPlan,
   type ZugErgebnis,
 } from './terminSammlung.js';
+import { tr } from '../../lib/sprache.js';
 
 interface Props {
   event: CalendarEventDto;
@@ -44,9 +45,12 @@ interface Rest {
 
 function knopfText(stand: Fortschritt | null): string | null {
   if (!stand) return null;
-  if (stand.schritt === 'anlegen') return 'Legt an …';
-  if (stand.schritt === 'verknuepfen') return 'Verknüpft …';
-  return `Gibt frei … ${Math.min(stand.erledigt + 1, stand.gesamt)} von ${stand.gesamt}`;
+  if (stand.schritt === 'anlegen') return tr('Legt an …');
+  if (stand.schritt === 'verknuepfen') return tr('Verknüpft …');
+  return tr('Gibt frei … {erledigt} von {gesamt}', {
+    erledigt: Math.min(stand.erledigt + 1, stand.gesamt),
+    gesamt: stand.gesamt,
+  });
 }
 
 /** Der Text des Servers ohne den Schlusspunkt, damit ein Satz daran nicht doppelt endet. */
@@ -157,11 +161,13 @@ export function EventCollection({ event, canManage, onChanged }: Props) {
       if (collectionId === null && vorher) {
         // Gelöst wird nichts als die Verknüpfung – das darf nicht überraschen.
         toast(
-          'Verknüpfung gelöst. Wer schon Zugriff bekam, behält ihn – das lässt sich in Dateien unter „Teilen“ zurücknehmen.',
+          tr(
+            'Verknüpfung gelöst. Wer schon Zugriff bekam, behält ihn – das lässt sich in Dateien unter „Teilen“ zurücknehmen.',
+          ),
         );
       }
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Nicht verknüpft');
+      toast(error instanceof Error ? error.message : tr('Nicht verknüpft'));
     } finally {
       setBusy(false);
     }
@@ -183,13 +189,17 @@ export function EventCollection({ event, canManage, onChanged }: Props) {
       setMeldung(null);
       setBlatt(false);
       toast(
-        `„${pfadText(useFiles.getState().collections, ergebnis.sammlung.id)}“ angelegt und verknüpft.`,
+        tr('„{pfadText}“ angelegt und verknüpft.', {
+          pfadText: pfadText(useFiles.getState().collections, ergebnis.sammlung.id),
+        }),
         'success',
       );
       if (ergebnis.nichtFreigegeben.length > 0) {
         // Der Abschnitt „Zugriff der Eingeladenen“ zeigt es danach dauerhaft.
         toast(
-          `Verknüpft, aber nicht freigegeben für: ${ergebnis.nichtFreigegeben.map((person) => person.name).join(', ')}.`,
+          tr('Verknüpft, aber nicht freigegeben für: {map}.', {
+            map: ergebnis.nichtFreigegeben.map((person) => person.name).join(', '),
+          }),
           'error',
         );
       }
@@ -202,12 +212,14 @@ export function EventCollection({ event, canManage, onChanged }: Props) {
         // Ein „es wurde nichts angelegt“ wäre hier geraten.
         melden({
           feld: 'allgemein',
-          text: 'Der Server antwortet nicht. Ob die Sammlung angelegt wurde, ist unklar – sieh in Dateien nach, bevor du es noch einmal versuchst.',
+          text: tr(
+            'Der Server antwortet nicht. Ob die Sammlung angelegt wurde, ist unklar – sieh in Dateien nach, bevor du es noch einmal versuchst.',
+          ),
         });
       } else if (fehler instanceof ApiError && fehler.isOffline) {
         melden({
           feld: 'allgemein',
-          text: 'Keine Verbindung zum Server – es wurde nichts angelegt.',
+          text: tr('Keine Verbindung zum Server – es wurde nichts angelegt.'),
         });
       } else if (fehler instanceof ApiError && fehler.status === 400 && plan.parentId) {
         // Die Rechnung des Clients war eine Untergrenze (ein Elternordner war
@@ -223,7 +235,7 @@ export function EventCollection({ event, canManage, onChanged }: Props) {
       } else {
         melden({
           feld: 'allgemein',
-          text: fehler instanceof Error ? fehler.message : 'Anlegen fehlgeschlagen',
+          text: fehler instanceof Error ? fehler.message : tr('Anlegen fehlgeschlagen'),
         });
       }
       return;
@@ -234,14 +246,18 @@ export function EventCollection({ event, canManage, onChanged }: Props) {
     if (!ergebnis.aufgeraeumt) dateien.upsert(sammlung);
 
     if (ergebnis.endgueltig) {
-      const grund = ohnePunkt(ergebnis.fehler, 'Der Server hat es abgelehnt');
+      const grund = ohnePunkt(ergebnis.fehler, tr('Der Server hat es abgelehnt'));
       melden({
         feld: 'allgemein',
-        text: `Das Verknüpfen hat nicht geklappt: ${grund}. ${
-          ergebnis.aufgeraeumt
-            ? 'Die neue Sammlung wurde wieder entfernt.'
-            : `Die Sammlung „${sammlung.name}“ liegt noch in Dateien und lässt sich dort löschen.`
-        }`,
+        text: ergebnis.aufgeraeumt
+          ? tr(
+              'Das Verknüpfen hat nicht geklappt: {grund}. Die neue Sammlung wurde wieder entfernt.',
+              { grund },
+            )
+          : tr(
+              'Das Verknüpfen hat nicht geklappt: {grund}. Die Sammlung „{name}“ liegt noch in Dateien und lässt sich dort löschen.',
+              { grund, name: sammlung.name },
+            ),
       });
       return;
     }
@@ -297,11 +313,13 @@ export function EventCollection({ event, canManage, onChanged }: Props) {
         } catch {
           // Der Abgleich ist eine Zugabe – die Sammlung ist weg, das war gewollt.
         }
-        toast(`„${angelegt.sammlung.name}“ wurde verworfen.`);
+        toast(tr('„{name}“ wurde verworfen.', { name: angelegt.sammlung.name }));
       } else {
         setRest(null);
         toast(
-          `Die Sammlung „${angelegt.sammlung.name}“ liegt noch in Dateien und lässt sich dort löschen.`,
+          tr('Die Sammlung „{name}“ liegt noch in Dateien und lässt sich dort löschen.', {
+            name: angelegt.sammlung.name,
+          }),
           'error',
         );
       }
@@ -331,9 +349,8 @@ export function EventCollection({ event, canManage, onChanged }: Props) {
   return (
     <section className="card stack" aria-labelledby="cal-coll-title">
       <h2 id="cal-coll-title" className="cal-block-title">
-        Sammlung
+        {tr('Sammlung')}
       </h2>
-
       {/*
           `Link`, kein rohes `href`: Ein echter Seitenaufruf lädt die ganze
           PWA neu – Zustand fort, Verlauf fort, und auf einem Telefon dauert
@@ -348,22 +365,26 @@ export function EventCollection({ event, canManage, onChanged }: Props) {
           to={`/dateien/${event.collectionId}`}
           data-tipp={
             vollerPfad
-              ? `Öffnet „${vollerPfad}“ mit allen Dateien und Bildern, die zu diesem Termin gehören`
-              : 'Öffnet den Ordner mit allen Dateien und Bildern, die zu diesem Termin gehören'
+              ? tr(
+                  'Öffnet „{vollerPfad}“ mit allen Dateien und Bildern, die zu diesem Termin gehören',
+                  { vollerPfad },
+                )
+              : tr('Öffnet den Ordner mit allen Dateien und Bildern, die zu diesem Termin gehören')
           }
         >
           <span aria-hidden="true">📁</span>
-          <span className="truncate">{pfad ?? 'Zur Sammlung'}</span>
+          <span className="truncate">{pfad ?? tr('Zur Sammlung')}</span>
         </Link>
       )}
-
       {unerreichbar && (
         <div className="stack">
           <p className="cal-hint" role="status">
-            Zu diesem Termin gehört eine Sammlung, die dir nicht freigegeben ist.{' '}
             {canManage
-              ? ''
-              : `Frag ${ersteller(event.createdBy)}, ob die Sammlung für dich freigegeben wird.`}
+              ? tr('Zu diesem Termin gehört eine Sammlung, die dir nicht freigegeben ist. ')
+              : tr(
+                  'Zu diesem Termin gehört eine Sammlung, die dir nicht freigegeben ist. Frag {ersteller}, ob die Sammlung für dich freigegeben wird.',
+                  { ersteller: ersteller(event.createdBy) },
+                )}
           </p>
           {canManage && (
             <button
@@ -372,29 +393,26 @@ export function EventCollection({ event, canManage, onChanged }: Props) {
               disabled={busy}
               onClick={() => void setzen(null)}
             >
-              Verknüpfung lösen
+              {tr('Verknüpfung lösen')}
             </button>
           )}
         </div>
       )}
-
       {ladeFehler && (
         <p className="cal-hint">
-          Die Sammlungen konnten nicht geladen werden.{' '}
+          {tr('Die Sammlungen konnten nicht geladen werden.')}{' '}
           <button type="button" className="btn btn-sm" onClick={() => setLadeVersuch((n) => n + 1)}>
-            Erneut versuchen
+            {tr('Erneut versuchen')}
           </button>
         </p>
       )}
-
       {canManage && verknuepft && (
         <SammlungZugriff event={event} sammlung={verknuepft} collections={collections} />
       )}
-
       {canManage && (
         <>
           <div className="field">
-            <label htmlFor="cal-coll-select">Bestehende Sammlung verknüpfen</label>
+            <label htmlFor="cal-coll-select">{tr('Bestehende Sammlung verknüpfen')}</label>
             <select
               id="cal-coll-select"
               className="select"
@@ -402,7 +420,7 @@ export function EventCollection({ event, canManage, onChanged }: Props) {
               disabled={busy || laeuft}
               onChange={(änderung) => void setzen(änderung.target.value || null)}
             >
-              <option value="">Keine</option>
+              <option value="">{tr('Keine')}</option>
               {auswahl.map((eintrag) => (
                 <option key={eintrag.id} value={eintrag.id}>
                   {pfadText(collections, eintrag.id)}
@@ -411,14 +429,13 @@ export function EventCollection({ event, canManage, onChanged }: Props) {
               {/* Eine Verknüpfung, die man nicht sieht, bleibt in der Auswahl
                   stehen – sonst zeigte das Feld „Keine“, wo etwas verknüpft ist. */}
               {event.collectionId && !verknuepft && (
-                <option value={event.collectionId}>Nicht freigegebene Sammlung</option>
+                <option value={event.collectionId}>{tr('Nicht freigegebene Sammlung')}</option>
               )}
             </select>
             <p className="cal-hint">
-              Verknüpfen vergibt keine Rechte: Wer in die Sammlung darf, bleibt, wie es ist.
+              {tr('Verknüpfen vergibt keine Rechte: Wer in die Sammlung darf, bleibt, wie es ist.')}
             </p>
           </div>
-
           <button
             type="button"
             className="btn btn-block"
@@ -428,9 +445,8 @@ export function EventCollection({ event, canManage, onChanged }: Props) {
               setBlatt(true);
             }}
           >
-            ＋ Neue Sammlung anlegen …
+            {tr('＋ Neue Sammlung anlegen …')}
           </button>
-
           <TerminSammlungSheet
             open={blatt}
             onClose={blattSchliessen}

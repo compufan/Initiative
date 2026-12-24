@@ -10,6 +10,7 @@ import { fehlerApi, type FehlerStatus, type FehlermeldungDto } from './fehlerApi
 import { datumZeit } from './FehlerMeldenSheet.js';
 import type { ProtokollEintrag } from './fehlerProtokoll.js';
 import './hilfe.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Verwaltung → Fehlermeldungen.
@@ -44,7 +45,7 @@ export function FehlermeldungenVerwaltung() {
       .catch((error) => {
         if (!weg) {
           setListe([]);
-          toast(errorMessage(error, 'Fehlermeldungen konnten nicht geladen werden'), 'error');
+          toast(errorMessage(error, tr('Fehlermeldungen konnten nicht geladen werden')), 'error');
         }
       });
     return () => {
@@ -63,23 +64,23 @@ export function FehlermeldungenVerwaltung() {
   return (
     <section className="card stack" id="fehlermeldungen" aria-labelledby="adm-fehler-titel">
       <h2 id="adm-fehler-titel" className="card-title">
-        Fehlermeldungen
+        {tr('Fehlermeldungen')}
       </h2>
       <div className="field">
-        <label htmlFor={filterId}>Zeigen</label>
+        <label htmlFor={filterId}>{tr('Zeigen')}</label>
         <select
           id={filterId}
           className="select"
           value={status}
           onChange={(event) => setStatus(event.target.value as FehlerStatus | '')}
         >
-          <option value="offen">Offen</option>
-          <option value="erledigt">Erledigt</option>
-          <option value="">Alle</option>
+          <option value="offen">{tr('Offen')}</option>
+          <option value="erledigt">{tr('Erledigt')}</option>
+          <option value="">{tr('Alle')}</option>
         </select>
       </div>
-      {liste === null && <span className="muted">Wird geladen …</span>}
-      {liste?.length === 0 && <span className="muted">Keine Fehlermeldungen.</span>}
+      {liste === null && <span className="muted">{tr('Wird geladen …')}</span>}
+      {liste?.length === 0 && <span className="muted">{tr('Keine Fehlermeldungen.')}</span>}
       {liste?.map((meldung) => (
         <FehlerZeile key={meldung.id} meldung={meldung} onGeaendert={ersetzt} />
       ))}
@@ -114,7 +115,7 @@ function FehlerZeile({
       onGeaendert(await fehlerApi.bearbeiten(meldung.id, teil));
       toast(meldungText, 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -125,7 +126,7 @@ function FehlerZeile({
       const blob = await fehlerApi.bildschirmfoto(meldung.id);
       setFotoUrl(URL.createObjectURL(blob));
     } catch (error) {
-      toast(errorMessage(error, 'Bildschirmfoto konnte nicht geladen werden'), 'error');
+      toast(errorMessage(error, tr('Bildschirmfoto konnte nicht geladen werden')), 'error');
     }
   }
 
@@ -138,7 +139,7 @@ function FehlerZeile({
       useChat.getState().upsertConversation(chat);
       navigate(`/chats/${chat.id}`);
     } catch (error) {
-      toast(errorMessage(error, 'Chat konnte nicht gestartet werden'), 'error');
+      toast(errorMessage(error, tr('Chat konnte nicht gestartet werden')), 'error');
     }
   }
 
@@ -149,32 +150,46 @@ function FehlerZeile({
     <article className="stack hlf-verwaltung" data-testid="fehlermeldung">
       <div className="row row-between">
         <strong>
-          {meldung.reporterName ?? 'Unbekannt'}
+          {meldung.reporterName ?? tr('Unbekannt')}
           {meldung.reporterUsername ? ` (@${meldung.reporterUsername})` : ''}
         </strong>
         <span className={meldung.status === 'erledigt' ? 'badge hlf-ok' : 'badge'}>
-          {meldung.status === 'erledigt' ? 'Erledigt' : 'Offen'}
+          {meldung.status === 'erledigt' ? tr('Erledigt') : tr('Offen')}
         </span>
       </div>
       <span className="faint" style={{ fontSize: '0.78rem' }}>
-        {datumZeit(meldung.createdAt)}
-        {typeof diagnose.seite === 'string' ? ` · Seite ${diagnose.seite}` : ''}
-        {typeof diagnose.appStand === 'string' ? ` · App ${diagnose.appStand}` : ''}
+        {typeof diagnose.seite === 'string'
+          ? typeof diagnose.appStand === 'string'
+            ? tr('{datumZeit} · Seite {seite} · App {appStand}', {
+                datumZeit: datumZeit(meldung.createdAt),
+                seite: diagnose.seite,
+                appStand: diagnose.appStand,
+              })
+            : tr('{datumZeit} · Seite {seite}', {
+                datumZeit: datumZeit(meldung.createdAt),
+                seite: diagnose.seite,
+              })
+          : typeof diagnose.appStand === 'string'
+            ? tr('{datumZeit} · App {appStand}', {
+                datumZeit: datumZeit(meldung.createdAt),
+                appStand: diagnose.appStand,
+              })
+            : `${datumZeit(meldung.createdAt)}`}
       </span>
       <p className="hlf-text">{meldung.beschreibung}</p>
-
       {meldung.bildschirmfotoId &&
         (fotoUrl ? (
-          <img className="hlf-foto-gross" src={fotoUrl} alt="Bildschirmfoto zur Meldung" />
+          <img className="hlf-foto-gross" src={fotoUrl} alt={tr('Bildschirmfoto zur Meldung')} />
         ) : (
           <button type="button" className="btn btn-sm" onClick={() => void fotoLaden()}>
-            🖼️ Bildschirmfoto ansehen
+            {tr('🖼️ Bildschirmfoto ansehen')}
           </button>
         ))}
-
       <details className="hlf-details">
         <summary>
-          Gerätedaten{fehler.length > 0 ? ` und ${fehler.length} Browserfehler` : ''}
+          {fehler.length > 0
+            ? tr('Gerätedaten und {anzahl} Browserfehler', { anzahl: fehler.length })
+            : tr('Gerätedaten')}
         </summary>
         <dl className="hlf-liste">
           {(Object.keys(DIAGNOSE_TEXT) as (keyof typeof DIAGNOSE_TEXT)[])
@@ -191,25 +206,25 @@ function FehlerZeile({
             {fehler.map((eintrag, index) => (
               <li key={`${eintrag.zeit}-${index}`}>
                 <code>
-                  {String(eintrag.zeit ?? '').slice(11, 19)} {eintrag.name}: {eintrag.text}
-                  {eintrag.ort ? ` (${eintrag.ort})` : ''} · {eintrag.route}
+                  {String(eintrag.zeit ?? '').slice(11, 19)}
+                  {eintrag.name}: {eintrag.text}
+                  {eintrag.ort ? ` (${eintrag.ort})` : ''}· {eintrag.route}
                 </code>
               </li>
             ))}
           </ol>
         )}
       </details>
-
       <form
         className="stack"
         style={{ gap: 'var(--space-2)' }}
         onSubmit={(event) => {
           event.preventDefault();
-          void speichern({ antwort }, 'Antwort gespeichert – der Meldende wird benachrichtigt');
+          void speichern({ antwort }, tr('Antwort gespeichert – der Meldende wird benachrichtigt'));
         }}
       >
         <div className="field">
-          <label htmlFor={antwortId}>Antwort an den Meldenden</label>
+          <label htmlFor={antwortId}>{tr('Antwort an den Meldenden')}</label>
           <textarea
             id={antwortId}
             className="input"
@@ -221,30 +236,30 @@ function FehlerZeile({
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button type="submit" className="btn btn-sm" disabled={busy}>
-            Antwort speichern
+            {tr('Antwort speichern')}
           </button>
           {meldung.status === 'offen' ? (
             <button
               type="button"
               className="btn btn-sm btn-primary"
               disabled={busy}
-              onClick={() => void speichern({ status: 'erledigt' }, 'Als erledigt markiert')}
+              onClick={() => void speichern({ status: 'erledigt' }, tr('Als erledigt markiert'))}
             >
-              ✓ Erledigt
+              {tr('✓ Erledigt')}
             </button>
           ) : (
             <button
               type="button"
               className="btn btn-sm"
               disabled={busy}
-              onClick={() => void speichern({ status: 'offen' }, 'Wieder geöffnet')}
+              onClick={() => void speichern({ status: 'offen' }, tr('Wieder geöffnet'))}
             >
-              Wieder öffnen
+              {tr('Wieder öffnen')}
             </button>
           )}
           {meldung.reporterId !== ich && (
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => void imChat()}>
-              💬 Im Chat schreiben
+              {tr('💬 Im Chat schreiben')}
             </button>
           )}
         </div>

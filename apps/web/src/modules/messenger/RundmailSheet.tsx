@@ -18,6 +18,8 @@ import { toast } from '../../state/ui.js';
 import { senderName } from './helpers.js';
 import { Toggle } from '../profile/Toggle.js';
 import './strang.css';
+import { gebiet, tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * ⋮ → „Rundmail an alle“: eine Ankündigung per Mail an die Mitglieder der
@@ -34,7 +36,7 @@ export function RundmailSheet({
   onClose: () => void;
 }) {
   return (
-    <Sheet open={open && conversation != null} onClose={onClose} title="Rundmail an alle">
+    <Sheet open={open && conversation != null} onClose={onClose} title={tr('Rundmail an alle')}>
       {open && conversation && <RundmailInhalt conversation={conversation} onClose={onClose} />}
     </Sheet>
   );
@@ -66,8 +68,8 @@ function RundmailInhalt({
     } catch (error) {
       toast(
         error instanceof ApiError && error.status === 403
-          ? 'Rundmails schicken nur Admins der Gruppe'
-          : 'Rundmails konnten nicht geladen werden',
+          ? tr('Rundmails schicken nur Admins der Gruppe')
+          : tr('Rundmails konnten nicht geladen werden'),
         'error',
       );
       onClose();
@@ -82,7 +84,7 @@ function RundmailInhalt({
   if (!stand) {
     return (
       <div className="msg-loader">
-        <Spinner label="Rundmails werden geladen" />
+        <Spinner label={tr('Rundmails werden geladen')} />
       </div>
     );
   }
@@ -99,7 +101,7 @@ function RundmailInhalt({
     try {
       setVorschau(await rundmailApi.vorschau(conversationId, { betreff, text }));
     } catch {
-      toast('Die Vorschau hat nicht geklappt', 'error');
+      toast(tr('Die Vorschau hat nicht geklappt'), 'error');
     } finally {
       setLaeuft(false);
     }
@@ -117,8 +119,10 @@ function RundmailInhalt({
       });
       toast(
         eintrag.empfaenger === 1
-          ? 'Rundmail an 1 Mitglied verschickt'
-          : `Rundmail an ${eintrag.empfaenger} Mitglieder verschickt`,
+          ? tr('Rundmail an 1 Mitglied verschickt')
+          : tr('Rundmail an {empfaenger} Mitglieder verschickt', {
+              empfaenger: eintrag.empfaenger,
+            }),
         'success',
       );
       setBetreff('');
@@ -131,10 +135,10 @@ function RundmailInhalt({
     } catch (error) {
       toast(
         error instanceof ApiError && error.status === 429
-          ? 'Für heute sind keine Rundmails mehr frei'
+          ? tr('Für heute sind keine Rundmails mehr frei')
           : error instanceof ApiError
             ? error.message
-            : 'Die Rundmail ging nicht hinaus',
+            : tr('Die Rundmail ging nicht hinaus'),
         'error',
       );
     } finally {
@@ -146,8 +150,10 @@ function RundmailInhalt({
     return (
       <div className="stack rundmail" data-testid="rundmail-vorschau">
         <p className="muted">
-          So kommt sie an – {empfaengerText(vorschau.empfaenger, stand.nichtErreichbar)}, als
-          Absender „{conversation.title ?? 'Gruppe'}“.
+          {tr('So kommt sie an – {empfaengerText}, als Absender „{title}“.', {
+            empfaengerText: empfaengerText(vorschau.empfaenger, stand.nichtErreichbar),
+            title: conversation.title ?? tr('Gruppe'),
+          })}
         </p>
         <div className="card rundmail-vorschau">
           <strong>{vorschau.betreff}</strong>
@@ -156,7 +162,7 @@ function RundmailInhalt({
         <p className="faint">{verbleibendText(vorschau.verbleibend, stand.jeTag)}</p>
         <div className="row" style={{ gap: 'var(--space-2)' }}>
           <button type="button" className="btn" onClick={() => setVorschau(null)}>
-            Zurück
+            {tr('Zurück')}
           </button>
           <button
             type="button"
@@ -165,7 +171,7 @@ function RundmailInhalt({
             disabled={laeuft || gesperrt || vorschau.empfaenger === 0}
             onClick={() => void senden()}
           >
-            {laeuft ? 'Sende …' : 'Jetzt senden'}
+            {laeuft ? tr('Sende …') : tr('Jetzt senden')}
           </button>
         </div>
       </div>
@@ -175,14 +181,16 @@ function RundmailInhalt({
   return (
     <div className="stack rundmail">
       <p className="muted">
-        Eine Ankündigung per Mail an die Mitglieder –{' '}
-        {empfaengerText(stand.empfaenger, stand.nichtErreichbar)}. Jeder kann Rundmails abbestellen
-        (Link in der Mail, Einstellungen → E-Mails).
+        {tr(
+          'Eine Ankündigung per Mail an die Mitglieder – {empfaengerText}. Jeder kann Rundmails abbestellen (Link in der Mail, Einstellungen → E-Mails).',
+          { empfaengerText: empfaengerText(stand.empfaenger, stand.nichtErreichbar) },
+        )}
       </p>
       {!stand.mailAktiv && (
         <p className="card rundmail-warnung">
-          Auf diesem Server ist der Mailversand ausgeschaltet. Ein Server-Admin kann ihn in der
-          Verwaltung einrichten.
+          {tr(
+            'Auf diesem Server ist der Mailversand ausgeschaltet. Ein Server-Admin kann ihn in der Verwaltung einrichten.',
+          )}
         </p>
       )}
       <form
@@ -193,7 +201,7 @@ function RundmailInhalt({
         }}
       >
         <div className="field">
-          <label htmlFor={betreffId}>Betreff</label>
+          <label htmlFor={betreffId}>{tr('Betreff')}</label>
           <input
             id={betreffId}
             className="input"
@@ -204,7 +212,7 @@ function RundmailInhalt({
           />
         </div>
         <div className="field">
-          <label htmlFor={textId}>Text</label>
+          <label htmlFor={textId}>{tr('Text')}</label>
           <textarea
             id={textId}
             className="textarea"
@@ -215,7 +223,7 @@ function RundmailInhalt({
             onChange={(event) => setText(event.target.value)}
           />
           <span className="faint" style={{ fontSize: '0.75rem' }}>
-            {text.length} / {TEXT_MAX}
+            {text.length}/ {TEXT_MAX}
           </span>
         </div>
         {stand.verschluesselt ? (
@@ -226,9 +234,10 @@ function RundmailInhalt({
               onChange={(event) => setKlartext(event.target.checked)}
             />
             <span>
-              <strong>Dieser Chat ist Ende-zu-Ende-verschlüsselt.</strong> Eine Rundmail geht
-              trotzdem <strong>unverschlüsselt</strong> an den Server und per Mail hinaus. Ich
-              bestätige das für diesen Text.
+              {trx(
+                '<b>Dieser Chat ist Ende-zu-Ende-verschlüsselt.</b> Eine Rundmail geht trotzdem <b>unverschlüsselt</b> an den Server und per Mail hinaus. Ich bestätige das für diesen Text.',
+                { b: (x) => <strong>{x}</strong> },
+              )}
             </span>
           </label>
         ) : (
@@ -238,7 +247,7 @@ function RundmailInhalt({
               checked={alsNachricht}
               onChange={(event) => setAlsNachricht(event.target.checked)}
             />
-            <span>Auch angeheftet im Chat zeigen</span>
+            <span>{tr('Auch angeheftet im Chat zeigen')}</span>
           </label>
         )}
         <p className="faint">{verbleibendText(stand.verbleibend, stand.jeTag)}</p>
@@ -247,31 +256,38 @@ function RundmailInhalt({
           className="btn btn-primary"
           disabled={laeuft || gesperrt || fehler != null}
         >
-          {laeuft ? 'Lade Vorschau …' : 'Vorschau'}
+          {laeuft ? tr('Lade Vorschau …') : tr('Vorschau')}
         </button>
       </form>
-
       {stand.protokoll.length > 0 && (
-        <section className="stack" aria-label="Zuletzt verschickt">
-          <h3 className="rundmail-titel">Zuletzt verschickt</h3>
+        <section className="stack" aria-label={tr('Zuletzt verschickt')}>
+          <h3 className="rundmail-titel">{tr('Zuletzt verschickt')}</h3>
           <ul className="list rundmail-protokoll">
             {stand.protokoll.map((eintrag) => (
               <li key={eintrag.id} className="list-row rundmail-eintrag">
                 <span className="rundmail-eintrag-kopf">
                   <strong>{eintrag.betreff}</strong>
                   <span className="faint">
-                    {new Date(eintrag.createdAt).toLocaleString('de-DE', {
+                    {new Date(eintrag.createdAt).toLocaleString(gebiet(), {
                       dateStyle: 'short',
                       timeStyle: 'short',
                     })}
                   </span>
                 </span>
                 <span className="faint">
-                  {eintrag.absenderId
-                    ? senderName(conversation, eintrag.absenderId)
-                    : 'Gelöschtes Konto'}{' '}
-                  · an {eintrag.empfaenger}
-                  {eintrag.klartextBestaetigt ? ' · unverschlüsselt bestätigt' : ''}
+                  {eintrag.klartextBestaetigt
+                    ? tr('{wert} · an {empfaenger} · unverschlüsselt bestätigt', {
+                        wert: eintrag.absenderId
+                          ? senderName(conversation, eintrag.absenderId)
+                          : tr('Gelöschtes Konto'),
+                        empfaenger: eintrag.empfaenger,
+                      })
+                    : tr('{wert} · an {empfaenger}', {
+                        wert: eintrag.absenderId
+                          ? senderName(conversation, eintrag.absenderId)
+                          : tr('Gelöschtes Konto'),
+                        empfaenger: eintrag.empfaenger,
+                      })}
                 </span>
               </li>
             ))}
@@ -306,8 +322,10 @@ export function RundmailAbo({ conversationId }: { conversationId: string }) {
   if (an == null) return null;
   return (
     <Toggle
-      label="Rundmails per E-Mail"
-      description="Ankündigungen der Admins dieser Gruppe zusätzlich per Mail – nur an eine bestätigte Adresse"
+      label={tr('Rundmails per E-Mail')}
+      description={tr(
+        'Ankündigungen der Admins dieser Gruppe zusätzlich per Mail – nur an eine bestätigte Adresse',
+      )}
       checked={an}
       busy={busy}
       onChange={(neu) => {
@@ -316,9 +334,12 @@ export function RundmailAbo({ conversationId }: { conversationId: string }) {
           .aboSetzen(conversationId, neu)
           .then((abo) => {
             setAn(abo.an);
-            toast(abo.an ? 'Rundmails an' : 'Keine Rundmails mehr aus dieser Gruppe', 'success');
+            toast(
+              abo.an ? tr('Rundmails an') : tr('Keine Rundmails mehr aus dieser Gruppe'),
+              'success',
+            );
           })
-          .catch(() => toast('Ändern fehlgeschlagen', 'error'))
+          .catch(() => toast(tr('Ändern fehlgeschlagen'), 'error'))
           .finally(() => setBusy(false));
       }}
     />

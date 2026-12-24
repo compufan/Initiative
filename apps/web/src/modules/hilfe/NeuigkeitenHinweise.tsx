@@ -3,6 +3,7 @@ import { useHilfe, hilfeOeffnen } from './hilfeStore.js';
 import { alleNeuigkeiten, bandAusblenden, bandEintrag, datumText } from './neuigkeiten.js';
 import { aenderungenLaden, type AenderungsTag } from './aenderungen.js';
 import './hilfe.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Band oben in der Chatliste: „✨ Neu: …“ – zwei Wochen lang für den neuesten
@@ -19,24 +20,25 @@ export function NeuigkeitenBand() {
 
   if (!eintrag) return null;
   return (
-    <div className="hlf-band" role="region" aria-label="Neu in der App">
+    <div className="hlf-band" role="region" aria-label={tr('Neu in der App')}>
       <button
         type="button"
         className="hlf-band-haupt"
-        data-tipp="Was sich in den letzten Versionen geändert hat"
+        data-tipp={tr('Was sich in den letzten Versionen geändert hat')}
         onClick={() => hilfeOeffnen('neuigkeiten')}
       >
         <span aria-hidden="true">✨</span>
         <span className="hlf-band-text">
-          <strong>Neu:</strong> {eintrag.titel}
+          <strong>{tr('Neu:')}</strong>
+          {eintrag.titel}
         </span>
-        <span className="hlf-band-mehr">Ansehen ›</span>
+        <span className="hlf-band-mehr">{tr('Ansehen ›')}</span>
       </button>
       <button
         type="button"
         className="icon-btn"
-        aria-label="Hinweis ausblenden"
-        data-tipp="Hinweis ausblenden – „Was ist neu“ bleibt in den Einstellungen"
+        aria-label={tr('Hinweis ausblenden')}
+        data-tipp={tr('Hinweis ausblenden – „Was ist neu“ bleibt in den Einstellungen')}
         onClick={() => {
           bandAusblenden(eintrag.nr);
           setEintrag(null);
@@ -63,7 +65,7 @@ export function NeuigkeitenKarte() {
   const neueste =
     protokoll && (!hoehepunkt || protokoll.datum > hoehepunkt.datum)
       ? {
-          titel: 'Neueste Änderungen',
+          titel: tr('Neueste Änderungen'),
           datum: protokoll.datum,
           punkte: protokoll.bereiche.flatMap((b) => b.punkte.map((p) => `${b.name}: ${p.text}`)),
         }
@@ -72,7 +74,7 @@ export function NeuigkeitenKarte() {
   return (
     <section className="card stack" id="neuigkeiten" aria-labelledby="hlf-neu-karte-titel">
       <h2 className="prf-block-title" id="hlf-neu-karte-titel">
-        ✨ Was ist neu
+        {tr('✨ Was ist neu')}
       </h2>
       <div>
         <p className="hlf-neu-titel">{neueste.titel}</p>
@@ -84,7 +86,7 @@ export function NeuigkeitenKarte() {
         ))}
       </ul>
       <button type="button" className="btn btn-block" onClick={() => hilfeOeffnen('neuigkeiten')}>
-        Alle Neuigkeiten
+        {tr('Alle Neuigkeiten')}
       </button>
     </section>
   );

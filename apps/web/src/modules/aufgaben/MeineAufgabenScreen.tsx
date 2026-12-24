@@ -7,6 +7,7 @@ import { conversationTitle } from '../messenger/helpers.js';
 import { AufgabenListe } from './AufgabenListe.js';
 import { aufgabenApi } from './aufgabenApi.js';
 import { useAufgabenListe } from './useAufgaben.js';
+import { tr } from '../../lib/sprache.js';
 
 /** „Meine Aufgaben“: was mir zugewiesen ist, über alle Chats. */
 export function MeineAufgabenScreen() {
@@ -20,12 +21,12 @@ export function MeineAufgabenScreen() {
   const passt = useCallback((a: AufgabeDto) => a.zustaendig.includes(myId), [myId]);
   const l = useAufgabenListe(laden, passt);
   return (
-    <Screen title="Meine Aufgaben" back="/kalender">
+    <Screen title={tr('Meine Aufgaben')} back="/kalender">
       <AufgabenListe
         {...l}
         meineFilter={false}
         chatNamen={chatNamen}
-        leer="Dir ist gerade nichts zugewiesen."
+        leer={tr('Dir ist gerade nichts zugewiesen.')}
       />
     </Screen>
   );

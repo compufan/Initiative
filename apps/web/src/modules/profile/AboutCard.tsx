@@ -8,6 +8,8 @@ import { ConfirmDialog } from './ConfirmDialog.js';
 import { hilfeOeffnen } from '../hilfe/hilfeStore.js';
 import { api } from '../../lib/api.js';
 import { ladeAppStand, APP_VERSION, REPO_URL, errorMessage } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /** Version, source code and the emergency button for the offline cache. */
 export function AboutCard() {
@@ -37,10 +39,10 @@ export function AboutCard() {
     void api
       .health()
       .then((value) => {
-        if (!cancelled) setApiCommit(value.version ?? 'unbekannt');
+        if (!cancelled) setApiCommit(value.version ?? tr('unbekannt'));
       })
       .catch(() => {
-        if (!cancelled) setApiCommit('nicht erreichbar');
+        if (!cancelled) setApiCommit(tr('nicht erreichbar'));
       });
     return () => {
       cancelled = true;
@@ -69,18 +71,18 @@ export function AboutCard() {
       // vorher „Du hast schon den neuesten Stand“ auch dann, wenn es gar
       // keine Service-Worker-Anmeldung gab und niemand irgendwo nachgesehen
       // hatte.
-      if (stand === 'aktuell') toast('Du hast schon den neuesten Stand', 'success');
+      if (stand === 'aktuell') toast(tr('Du hast schon den neuesten Stand'), 'success');
       // Gefunden und fertig geladen, aber das Band kam nicht (iOS meldet den
       // wartenden Arbeiter nicht immer an workbox-window): Wer hier tippt,
       // will aktualisieren – also gleich anwenden statt auf das Band zu warten.
       if (stand === 'neu' && !useUi.getState().swUpdateReady) {
-        toast('Neue Version wird geladen …', 'info');
+        toast(tr('Neue Version wird geladen …'), 'info');
         neueFassungAnwenden();
       }
       // „Gefunden, aber noch nicht fertig geladen" ist ein eigener Fall: Als
       // Erfolg gemeldet, widerspräche er dem Band, das kurz darauf erscheint.
       if (stand === 'laedt') {
-        toast('Eine neue Fassung wird gerade geladen – gleich meldet sie sich oben.', 'info');
+        toast(tr('Eine neue Fassung wird gerade geladen – gleich meldet sie sich oben.'), 'info');
       }
       /*
           „Es hat nicht geklappt" deckt beide Fälle ehrlich ab.
@@ -90,10 +92,10 @@ export function AboutCard() {
           für den zweiten Fall etwas Falsches: Nachgesehen wurde sehr wohl.
       */
       if (stand === 'unmoeglich') {
-        toast('Hat gerade nicht geklappt – lade die Seite neu und versuch es dann.', 'error');
+        toast(tr('Hat gerade nicht geklappt – lade die Seite neu und versuch es dann.'), 'error');
       }
     } catch (error) {
-      toast(errorMessage(error, 'Nach Updates suchen ging gerade nicht'), 'error');
+      toast(errorMessage(error, tr('Nach Updates suchen ging gerade nicht')), 'error');
     } finally {
       setSucht(false);
     }
@@ -104,9 +106,9 @@ export function AboutCard() {
     try {
       await clearOfflineData();
       setConfirmClear(false);
-      toast('Offline-Daten gelöscht', 'success');
+      toast(tr('Offline-Daten gelöscht'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Offline-Daten konnten nicht gelöscht werden'), 'error');
+      toast(errorMessage(error, tr('Offline-Daten konnten nicht gelöscht werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -115,78 +117,82 @@ export function AboutCard() {
   return (
     <section className="card stack" aria-labelledby="prf-about-title">
       <h2 className="prf-block-title" id="prf-about-title">
-        Über
+        {tr('Über')}
       </h2>
       <div className="row row-between">
         <span>
           <strong>{appName}</strong>
-          <span className="prf-hint"> · Messenger, Kalender, Umfragen und Mini-Spiele</span>
+          <span className="prf-hint"> {tr('· Messenger, Kalender, Umfragen und Mini-Spiele')}</span>
         </span>
-        <span className="badge">Version {APP_VERSION}</span>
+        <span className="badge">{tr('Version {APP_VERSION}', { APP_VERSION })}</span>
       </div>
-
       <div className="stack" style={{ gap: 2 }}>
         <span className="prf-hint">
-          App-Stand: <code>{appCommit ?? '…'}</code>
-          {veraltet && ' – hier läuft noch eine ältere Fassung'}
+          {trx('App-Stand: {appCommit}', { appCommit: <code>{appCommit ?? '…'}</code> })}
+          {veraltet && tr(' – hier läuft noch eine ältere Fassung')}
         </span>
         <span className="prf-hint">
-          API-Stand: <code>{apiCommit ?? '…'}</code>
+          {trx('API-Stand: {apiCommit}', { apiCommit: <code>{apiCommit ?? '…'}</code> })}
         </span>
         <span className="prf-hint">
-          Das sind die kurzen Commit-Kennungen. Nach einem Push müssen sie zu dem passen, was hier
-          im Chat steht.
+          {tr(
+            'Das sind die kurzen Commit-Kennungen. Nach einem Push müssen sie zu dem passen, was hier im Chat steht.',
+          )}
         </span>
       </div>
-
       <button
         type="button"
         className={bereit ? 'btn btn-primary btn-block' : 'btn btn-block'}
         disabled={sucht}
         onClick={() => void updateSuchen()}
       >
-        {bereit ? '⬆️ Jetzt aktualisieren' : sucht ? 'Wird gesucht …' : '🔄 Nach Updates suchen'}
+        {bereit
+          ? tr('⬆️ Jetzt aktualisieren')
+          : sucht
+            ? tr('Wird gesucht …')
+            : tr('🔄 Nach Updates suchen')}
       </button>
       <p className="prf-hint">
         {bereit
-          ? 'Eine neue Fassung liegt bereit. Die App lädt dabei einmal neu.'
-          : 'Die App sieht von allein nach, aber nur alle halbe Stunde. Wer auf etwas Bestimmtes wartet, drückt hier.'}
+          ? tr('Eine neue Fassung liegt bereit. Die App lädt dabei einmal neu.')
+          : tr(
+              'Die App sieht von allein nach, aber nur alle halbe Stunde. Wer auf etwas Bestimmtes wartet, drückt hier.',
+            )}
       </p>
-
       <button type="button" className="btn btn-block" onClick={() => hilfeOeffnen('neuigkeiten')}>
-        ✨ Was ist neu
+        {tr('✨ Was ist neu')}
       </button>
-
       <a className="btn btn-block" href={REPO_URL} target="_blank" rel="noreferrer noopener">
-        ⌨️ Quellcode auf GitHub
+        {tr('⌨️ Quellcode auf GitHub')}
       </a>
-
       <Link className="btn btn-block" to="/profil/lizenzen">
-        ⚖️ Verwendete Software
+        {tr('⚖️ Verwendete Software')}
       </Link>
       <p className="prf-hint">
-        Diese App steht auf fremder Arbeit – Bibliotheken, Rechenwerke und Modelle von anderen.
-        Deren Lizenzen verlangen, dass sie genannt werden. Hier stehen sie.
+        {tr(
+          'Diese App steht auf fremder Arbeit – Bibliotheken, Rechenwerke und Modelle von anderen. Deren Lizenzen verlangen, dass sie genannt werden. Hier stehen sie.',
+        )}
       </p>
-
       <button
         type="button"
         className="btn btn-ghost btn-block"
         disabled={busy}
         onClick={() => setConfirmClear(true)}
       >
-        🧹 Offline-Daten löschen
+        {tr('🧹 Offline-Daten löschen')}
       </button>
       <p className="prf-hint">
-        Löscht die zwischengespeicherten Chats auf diesem Gerät. Angemeldet bleibst du; alles Nötige
-        wird beim nächsten Öffnen wieder geladen.
+        {tr(
+          'Löscht die zwischengespeicherten Chats auf diesem Gerät. Angemeldet bleibst du; alles Nötige wird beim nächsten Öffnen wieder geladen.',
+        )}
       </p>
-
       <ConfirmDialog
         open={confirmClear}
-        title="Offline-Daten löschen?"
-        description="Noch nicht gesendete Nachrichten in der Warteschlange gehen dabei verloren."
-        confirmLabel="Löschen"
+        title={tr('Offline-Daten löschen?')}
+        description={tr(
+          'Noch nicht gesendete Nachrichten in der Warteschlange gehen dabei verloren.',
+        )}
+        confirmLabel={tr('Löschen')}
         danger
         busy={busy}
         onCancel={() => setConfirmClear(false)}

@@ -4,6 +4,8 @@ import { toast } from '../../state/ui.js';
 import { BildEditor } from '../werkstaetten.js';
 import { instanzApi, instanzLaden, useInstanz, type BildArt } from './stand.js';
 import './instanzen.css';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /** Die Akzentfarbe der App ohne eigene (`tokens.css`, dunkles Thema). */
 const STANDARD_AKZENT = '#5361f0';
@@ -22,9 +24,9 @@ const EINGEBAUT = {
 };
 
 const TITEL: Record<BildArt, string> = {
-  logo: 'App-Symbol',
-  hintergrund: 'Hintergrundbild',
-  abzeichen: 'Symbol für Mitteilungen',
+  logo: tr('App-Symbol'),
+  hintergrund: tr('Hintergrundbild'),
+  abzeichen: tr('Symbol für Mitteilungen'),
 };
 
 /** Ein neues Bild, noch nicht gespeichert. */
@@ -167,9 +169,9 @@ export function InstanzMarkeCard() {
       if (Object.keys(marke).length > 0) await instanzApi.markeSetzen(marke);
       // Neuer Stand für die ganze App – die Karte zeigt ihn sofort.
       await instanzLaden();
-      toast('Marke gespeichert', 'success');
+      toast(tr('Marke gespeichert'), 'success');
     } catch (error) {
-      toast(error instanceof ApiError ? error.message : 'Das hat nicht geklappt', 'error');
+      toast(error instanceof ApiError ? error.message : tr('Das hat nicht geklappt'), 'error');
     } finally {
       setBusy(false);
     }
@@ -200,7 +202,11 @@ export function InstanzMarkeCard() {
           <strong>{TITEL[art]}</strong>
           <br />
           <span className="prf-hint">
-            {neu ? 'Neu gewählt – noch nicht gespeichert.' : eigen ? 'Eigenes Bild.' : standard}{' '}
+            {neu
+              ? tr('Neu gewählt – noch nicht gespeichert.')
+              : eigen
+                ? tr('Eigenes Bild.')
+                : standard}{' '}
             {hinweis}
           </span>
         </span>
@@ -210,7 +216,7 @@ export function InstanzMarkeCard() {
           disabled={busy}
           onClick={() => dateien.current[art]?.click()}
         >
-          {eigen ? 'Anderes Bild' : 'Bild wählen'}
+          {eigen ? tr('Anderes Bild') : tr('Bild wählen')}
         </button>
         <input
           ref={(element) => {
@@ -220,7 +226,7 @@ export function InstanzMarkeCard() {
           type="file"
           accept="image/png,image/jpeg,image/webp,image/gif"
           hidden
-          aria-label={`${TITEL[art]} wählen`}
+          aria-label={tr('{TITEL} wählen', { TITEL: TITEL[art] })}
           onChange={(event) => {
             const datei = event.target.files?.[0];
             event.target.value = '';
@@ -234,7 +240,7 @@ export function InstanzMarkeCard() {
             disabled={busy}
             onClick={() => setEditor({ art, quelle: entwurf.bilder[art]!.blob, name: TITEL[art] })}
           >
-            Bild anpassen
+            {tr('Bild anpassen')}
           </button>
         )}
         {eigen && (
@@ -244,7 +250,7 @@ export function InstanzMarkeCard() {
             disabled={busy}
             onClick={() => zumStandard(art)}
           >
-            Zurück zum Standard
+            {tr('Zurück zum Standard')}
           </button>
         )}
       </div>
@@ -254,17 +260,16 @@ export function InstanzMarkeCard() {
   return (
     <section className="card stack" aria-labelledby="adm-marke-title" id="instanz-marke">
       <h2 className="prf-block-title" id="adm-marke-title">
-        Marke von „{stand.name}“
+        {tr('Marke von „{name}“', { name: stand.name })}
       </h2>
       <p className="prf-hint">
-        Farbe, Symbole und Hintergrund gelten nur in dieser Instanz. Erst „Speichern“ übernimmt sie
-        für alle – vorher siehst du sie hier in der Vorschau.
+        {tr(
+          'Farbe, Symbole und Hintergrund gelten nur in dieser Instanz. Erst „Speichern“ übernimmt sie für alle – vorher siehst du sie hier in der Vorschau.',
+        )}
       </p>
-
       <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <label htmlFor="instanz-akzent" style={{ flex: 1 }}>
-          Akzentfarbe
-          {entwurf.akzent ? '' : ' (Standard)'}
+          {entwurf.akzent ? tr('Akzentfarbe') : tr('Akzentfarbe (Standard)')}
         </label>
         <input
           id="instanz-akzent"
@@ -279,27 +284,28 @@ export function InstanzMarkeCard() {
             disabled={busy}
             onClick={() => setEntwurf((alt) => ({ ...alt, akzent: null }))}
           >
-            Standardfarbe
+            {tr('Standardfarbe')}
           </button>
         )}
       </div>
-
       {bildZeile(
         'logo',
-        'Auf dem Startbildschirm, beim Installieren und gross in Mitteilungen.',
+        tr('Auf dem Startbildschirm, beim Installieren und gross in Mitteilungen.'),
         erste
-          ? 'Standard: das eingebaute Symbol der App.'
-          : 'Standard: Anfangsbuchstaben in der Akzentfarbe.',
+          ? tr('Standard: das eingebaute Symbol der App.')
+          : tr('Standard: Anfangsbuchstaben in der Akzentfarbe.'),
       )}
       {bildZeile(
         'abzeichen',
-        'Klein und einfarbig in der Statusleiste – aus dem Bild wird eine weisse Silhouette.',
-        erste ? 'Standard: das eingebaute Zeichen.' : 'Standard: aus dem App-Symbol.',
+        tr('Klein und einfarbig in der Statusleiste – aus dem Bild wird eine weisse Silhouette.'),
+        erste ? tr('Standard: das eingebaute Zeichen.') : tr('Standard: aus dem App-Symbol.'),
       )}
       {bildZeile(
         'hintergrund',
-        'Hinter jedem Chat und der Anmeldung.',
-        erste ? 'Standard: das eingebaute Zeichen der App.' : 'Standard: schlicht, ohne Bild.',
+        tr('Hinter jedem Chat und der Anmeldung.'),
+        erste
+          ? tr('Standard: das eingebaute Zeichen der App.')
+          : tr('Standard: schlicht, ohne Bild.'),
       )}
       {hintergrund && (
         <div className="stack" style={{ gap: 8 }}>
@@ -309,19 +315,22 @@ export function InstanzMarkeCard() {
               checked={entwurf.fuellen}
               onChange={(event) => setEntwurf((alt) => ({ ...alt, fuellen: event.target.checked }))}
             />
-            Bild füllt den ganzen Bildschirm (für Fotos)
+            {tr('Bild füllt den ganzen Bildschirm (für Fotos)')}
           </label>
           {entwurf.fuellen && (
             <>
               <span className="prf-hint" id="mrk-fokus-hinweis">
-                Tippe ins Bild auf die Stelle, die auf jedem Bildschirm sichtbar bleiben soll – auf
-                schmalen Handys wird links und rechts abgeschnitten, auf breiten oben und unten.
+                {tr(
+                  'Tippe ins Bild auf die Stelle, die auf jedem Bildschirm sichtbar bleiben soll – auf schmalen Handys wird links und rechts abgeschnitten, auf breiten oben und unten.',
+                )}
               </span>
               <button
                 type="button"
                 className="mrk-fokus"
                 aria-describedby="mrk-fokus-hinweis"
-                aria-label={`Bildpunkt wählen, jetzt ${entwurf.fokus ?? 'Mitte'}`}
+                aria-label={tr('Bildpunkt wählen, jetzt {fokus}', {
+                  fokus: entwurf.fokus ?? tr('Mitte'),
+                })}
                 onClick={fokusSetzen}
               >
                 <img src={hintergrund} alt="" />
@@ -337,15 +346,14 @@ export function InstanzMarkeCard() {
           )}
         </div>
       )}
-
       <h3 className="prf-block-title" id="mrk-vorschau-titel">
-        Vorschau
+        {tr('Vorschau')}
       </h3>
-      <div className="prf-segment" role="group" aria-label="Vorschau auf">
+      <div className="prf-segment" role="group" aria-label={tr('Vorschau auf')}>
         {(
           [
-            ['telefon', 'Handy'],
-            ['rechner', 'Computer'],
+            ['telefon', tr('Handy')],
+            ['rechner', tr('Computer')],
           ] as const
         ).map(([wert, name]) => (
           <button
@@ -364,7 +372,7 @@ export function InstanzMarkeCard() {
           className={`mrk-geraet${geraet === 'rechner' ? ' is-rechner' : ''}`}
           style={geraetStil}
           data-testid="marke-vorschau-chat"
-          aria-label={`Beispielchat in „${stand.name}“`}
+          aria-label={tr('Beispielchat in „{name}“', { name: stand.name })}
           role="img"
         >
           <div className="mrk-kopf">
@@ -373,30 +381,29 @@ export function InstanzMarkeCard() {
           </div>
           <div className="mrk-verlauf" aria-hidden="true">
             <div className="mrk-blase">
-              <small>Anna</small>
-              Treffen wir uns morgen um 18 Uhr?
+              <small>{tr('Anna')}</small>
+              {tr('Treffen wir uns morgen um 18 Uhr?')}
             </div>
-            <div className="mrk-blase is-ich">Gern – ich bringe Kuchen mit 🎂</div>
+            <div className="mrk-blase is-ich">{tr('Gern – ich bringe Kuchen mit 🎂')}</div>
             <div className="mrk-blase">
-              <small>Ben</small>
-              Super, bis dann!
+              <small>{tr('Ben')}</small>
+              {tr('Super, bis dann!')}
             </div>
           </div>
           <div className="mrk-eingabe" aria-hidden="true">
-            <span>Nachricht</span>
+            <span>{tr('Nachricht')}</span>
             <b />
           </div>
         </figure>
-
         <div className="stack" style={{ gap: 10 }}>
           <figure
             className="mrk-start"
             data-testid="marke-vorschau-symbol"
-            aria-label={`App-Symbol „${stand.name}“ auf dem Startbildschirm`}
+            aria-label={tr('App-Symbol „{name}“ auf dem Startbildschirm', { name: stand.name })}
             role="img"
           >
             {[
-              ['is-rund', 'Android'],
+              ['is-rund', tr('Android')],
               ['is-ios', 'iPhone'],
             ].map(([form, system]) => (
               <span key={form}>
@@ -416,12 +423,12 @@ export function InstanzMarkeCard() {
               checked={zone}
               onChange={(event) => setZone(event.target.checked)}
             />
-            Sichere Zone zeigen (Android schneidet ausserhalb des Kreises ab)
+            {tr('Sichere Zone zeigen (Android schneidet ausserhalb des Kreises ab)')}
           </label>
           <figure
             className="mrk-leiste"
             data-testid="marke-vorschau-mitteilung"
-            aria-label="Mitteilung in der Statusleiste"
+            aria-label={tr('Mitteilung in der Statusleiste')}
             role="img"
           >
             <div className="mrk-leiste-oben">
@@ -439,15 +446,15 @@ export function InstanzMarkeCard() {
             <div className="mrk-mitteilung">
               {symbol && <img src={symbol} alt="" />}
               <span>
-                <strong>{stand.name}</strong>
-                <br />
-                Anna: Treffen wir uns morgen um 18 Uhr?
+                {trx('{name}{br}Anna: Treffen wir uns morgen um 18 Uhr?', {
+                  name: <strong>{stand.name}</strong>,
+                  br: <br />,
+                })}
               </span>
             </div>
           </figure>
         </div>
       </div>
-
       <div className="row" style={{ gap: 10, justifyContent: 'flex-end' }}>
         <button
           type="button"
@@ -455,7 +462,7 @@ export function InstanzMarkeCard() {
           disabled={busy || !geaendert}
           onClick={abbrechen}
         >
-          Abbrechen
+          {tr('Abbrechen')}
         </button>
         <button
           type="button"
@@ -463,19 +470,20 @@ export function InstanzMarkeCard() {
           disabled={busy || !geaendert}
           onClick={() => void speichern()}
         >
-          {busy ? 'Speichert …' : 'Speichern'}
+          {busy ? tr('Speichert …') : tr('Speichern')}
         </button>
       </div>
-
       {editor && (
         <BildEditor
           quelle={editor.quelle}
           name={editor.name}
           titel={
-            editor.art === 'hintergrund' ? 'Hintergrund anpassen' : `${TITEL[editor.art]} anpassen`
+            editor.art === 'hintergrund'
+              ? tr('Hintergrund anpassen')
+              : tr('{TITEL} anpassen', { TITEL: TITEL[editor.art] })
           }
           startVerhaeltnis={editor.art === 'hintergrund' ? undefined : 1}
-          zielName="Übernehmen"
+          zielName={tr('Übernehmen##anwenden')}
           ohneEntwurf
           onClose={() => {
             // Ohne Anpassen übernommen: das Bild, wie es gewählt wurde.

@@ -1,3 +1,5 @@
+import { tr } from '../../lib/sprache.js';
+
 /**
  * Wie man die App in welchem Browser auf den Startbildschirm bekommt.
  *
@@ -25,38 +27,44 @@ export function installWege(appName: string): Weg[] {
   return [
     {
       browser: 'samsung',
-      name: 'Samsung Internet',
+      name: tr('Samsung Internet'),
       schritte: [
-        'Unten rechts auf das Menü tippen (☰ bzw. ⋮).',
-        '„Seite hinzufügen zu“ wählen, dann „Startbildschirm“.',
-        `Den Namen „${appName}“ lassen und „Hinzufügen“ bestätigen.`,
+        tr('Unten rechts auf das Menü tippen (☰ bzw. ⋮).'),
+        tr('„Seite hinzufügen zu“ wählen, dann „Startbildschirm“.'),
+        tr('Den Namen „{appName}“ lassen und „Hinzufügen“ bestätigen.', { appName }),
       ],
     },
     {
       browser: 'firefox-android',
-      name: 'Firefox (Android)',
+      name: tr('Firefox (Android)'),
       schritte: [
-        'Oben oder unten rechts auf ⋮ tippen.',
-        '„Installieren“ wählen (in älteren Fassungen „Zum Startbildschirm hinzufügen“).',
-        '„Hinzufügen“ bestätigen.',
+        tr('Oben oder unten rechts auf ⋮ tippen.'),
+        tr('„Installieren“ wählen (in älteren Fassungen „Zum Startbildschirm hinzufügen“).'),
+        tr('„Hinzufügen“ bestätigen.'),
       ],
     },
     {
       browser: 'ios',
-      name: 'iPhone und iPad (Safari)',
+      name: tr('iPhone und iPad (Safari)'),
       schritte: [
-        'Die Seite in Safari öffnen – andere Browser können das auf dem iPhone nicht.',
-        'Unten in der Leiste auf das Teilen-Symbol tippen (das Quadrat mit dem Pfeil nach oben).',
-        '„Zum Home-Bildschirm“ wählen.',
-        `Oben rechts „Hinzufügen“ bestätigen und „${appName}“ über das neue Symbol öffnen.`,
+        tr('Die Seite in Safari öffnen – andere Browser können das auf dem iPhone nicht.'),
+        tr(
+          'Unten in der Leiste auf das Teilen-Symbol tippen (das Quadrat mit dem Pfeil nach oben).',
+        ),
+        tr('„Zum Home-Bildschirm“ wählen.'),
+        tr('Oben rechts „Hinzufügen“ bestätigen und „{appName}“ über das neue Symbol öffnen.', {
+          appName,
+        }),
       ],
     },
     {
       browser: 'chromium',
-      name: 'Chrome und Edge',
+      name: tr('Chrome und Edge'),
       schritte: [
-        'Auf dem Handy: ⋮ → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.',
-        'Am Computer: das Installieren-Symbol rechts in der Adressleiste, oder im Menü „App installieren“ (Edge: … → Apps → „Diese Seite als App installieren“).',
+        tr('Auf dem Handy: ⋮ → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.'),
+        tr(
+          'Am Computer: das Installieren-Symbol rechts in der Adressleiste, oder im Menü „App installieren“ (Edge: … → Apps → „Diese Seite als App installieren“).',
+        ),
       ],
     },
   ];

@@ -5,6 +5,7 @@ import { gemerkteApp, schreibeKartenApp, useKartenApp, usePlattform } from '../l
 import { copyText } from '../modules/calendar/helpers.js';
 import { toast } from '../state/ui.js';
 import { Sheet } from './Sheet.js';
+import { tr } from '../lib/sprache.js';
 
 interface KartenBlattProps {
   open: boolean;
@@ -76,29 +77,28 @@ export function KartenBlatt({ open, onClose, ziel, offen, ausloeser, ersatz }: K
   }, [open, ausloeser]);
 
   async function kopieren() {
-    if (await copyText(zielText(ziel))) toast('Adresse kopiert', 'success');
-    else toast('Kopieren hat nicht geklappt', 'error');
+    if (await copyText(zielText(ziel))) toast(tr('Adresse kopiert'), 'success');
+    else toast(tr('Kopieren hat nicht geklappt'), 'error');
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title={offen ? 'Auf Karte suchen' : 'Öffnen mit'}>
+    <Sheet open={open} onClose={onClose} title={offen ? tr('Auf Karte suchen') : tr('Öffnen mit')}>
       <div className="stack karten-blatt">
         <p className="karten-ziel">{zielText(ziel)}</p>
         {offen && (
           <p className="fil-hint">
-            Das sieht nicht nach einer Adresse aus. Die Suche kann ins Leere laufen.
+            {tr('Das sieht nicht nach einer Adresse aus. Die Suche kann ins Leere laufen.')}
           </p>
         )}
-
         <div
           className="prf-segment karten-modus"
           role="group"
-          aria-label="Was soll geöffnet werden?"
+          aria-label={tr('Was soll geöffnet werden?')}
         >
           {(
             [
-              ['karte', 'Karte zeigen'],
-              ['route', 'Route hierher'],
+              ['karte', tr('Karte zeigen')],
+              ['route', tr('Route hierher')],
             ] as const
           ).map(([wert, beschriftung]) => (
             <button
@@ -114,11 +114,11 @@ export function KartenBlatt({ open, onClose, ziel, offen, ausloeser, ersatz }: K
         </div>
         {modus === 'route' && (
           <p className="fil-hint">
-            Nicht jede App lässt sich per Link zu einer Route auffordern: Es stehen nur die hier
-            gelisteten zur Wahl.
+            {tr(
+              'Nicht jede App lässt sich per Link zu einer Route auffordern: Es stehen nur die hier gelisteten zur Wahl.',
+            )}
           </p>
         )}
-
         <ul className="list karten-liste" ref={liste}>
           {apps.map((app) => {
             const url = urlFuer(app.key, modus, ziel);
@@ -144,7 +144,9 @@ export function KartenBlatt({ open, onClose, ziel, offen, ausloeser, ersatz }: K
                   <span className="karten-app-text">
                     <span className="karten-app-name">
                       {app.name}
-                      {istStandard && <span className="karten-app-standard"> · Standard</span>}
+                      {istStandard && (
+                        <span className="karten-app-standard"> {tr('· Standard')}</span>
+                      )}
                     </span>
                     <span className="karten-app-hinweis">{app.hinweis}</span>
                   </span>
@@ -153,11 +155,9 @@ export function KartenBlatt({ open, onClose, ziel, offen, ausloeser, ersatz }: K
             );
           })}
         </ul>
-
         <button type="button" className="btn btn-block" onClick={() => void kopieren()}>
-          Adresse kopieren
+          {tr('Adresse kopieren')}
         </button>
-
         <div className="karten-merken-zeile">
           <label className="karten-merken">
             <input
@@ -165,7 +165,7 @@ export function KartenBlatt({ open, onClose, ziel, offen, ausloeser, ersatz }: K
               checked={merken}
               onChange={(aenderung) => setMerken(aenderung.target.checked)}
             />
-            <span>Diese Wahl merken</span>
+            <span>{tr('Diese Wahl merken')}</span>
           </label>
           {standard && (
             <button
@@ -173,21 +173,21 @@ export function KartenBlatt({ open, onClose, ziel, offen, ausloeser, ersatz }: K
               className="btn btn-ghost btn-sm"
               onClick={() => schreibeKartenApp(null)}
             >
-              Jedes Mal fragen
+              {tr('Jedes Mal fragen')}
             </button>
           )}
         </div>
-
         <p className="fil-hint">
-          Beim Öffnen geht die Adresse an die gewählte Karten-App und deren Anbieter. Die App selbst
-          lädt keine Karte und schickt nichts, bevor du tippst.
+          {tr(
+            'Beim Öffnen geht die Adresse an die gewählte Karten-App und deren Anbieter. Die App selbst lädt keine Karte und schickt nichts, bevor du tippst.',
+          )}
         </p>
         <Link
           className="karten-aendern"
           to="/profil/einstellungen#karten-app"
           onClick={() => window.setTimeout(onClose, 0)}
         >
-          Karten-App ändern: Profil → Einstellungen
+          {tr('Karten-App ändern: Profil → Einstellungen')}
         </Link>
       </div>
     </Sheet>

@@ -10,6 +10,7 @@
 import { isEngineEnabled } from './settings.js';
 import { ENGINE_INFO, type EngineInfo, type EngineKey } from './types.js';
 import { runtimeSupported } from './runtime.js';
+import { tr } from '../../../lib/sprache.js';
 
 export type { EngineKey, EngineInfo } from './types.js';
 export { ENGINE_INFO, downloadHint, firstUseMb } from './types.js';
@@ -59,7 +60,7 @@ export interface MaskRequest {
 /** Wurde abgebrochen? Dann keine Fehlermeldung, sondern Stille. */
 export class AbbruchError extends Error {
   constructor() {
-    super('Abgebrochen');
+    super(tr('Abgebrochen'));
     this.name = 'AbbruchError';
   }
 }
@@ -99,7 +100,7 @@ export class NichtsGefunden extends EngineError {
 
 export function engineInfo(key: EngineKey): EngineInfo {
   const info = ENGINE_INFO.find((entry) => entry.key === key);
-  if (!info) throw new Error(`Unbekanntes Verfahren: ${key}`);
+  if (!info) throw new Error(tr('Unbekanntes Verfahren: {key}', { key }));
   return info;
 }
 
@@ -122,7 +123,7 @@ export function engineAvailable(key: EngineKey): boolean {
  */
 export async function runEngine(key: EngineKey, request: MaskRequest): Promise<Uint8Array> {
   if (key === 'tap') {
-    throw new EngineError('„Antippen“ läuft direkt im Editor, nicht über ein Modell.', key);
+    throw new EngineError(tr('„Antippen“ läuft direkt im Editor, nicht über ein Modell.'), key);
   }
   if (key === 'tiefe') {
     // Kein Freisteller: Das Tiefenmodell liefert eine Entfernung je
@@ -130,13 +131,16 @@ export async function runEngine(key: EngineKey, request: MaskRequest): Promise<U
     // teilt sich mit den Freistellern nur die Verwaltung – Schalter,
     // Downloadgrösse, Laufzeit.
     throw new EngineError(
-      '„Tiefenschärfe“ läuft über den Foto-Editor, nicht über diese Liste.',
+      tr('„Tiefenschärfe“ läuft über den Foto-Editor, nicht über diese Liste.'),
       key,
     );
   }
   if (!engineAvailable(key)) {
     throw new EngineError(
-      `„${engineInfo(key).label}“ ist auf diesem Gerät abgeschaltet. Du kannst es in den Einstellungen einschalten.`,
+      tr(
+        '„{label}“ ist auf diesem Gerät abgeschaltet. Du kannst es in den Einstellungen einschalten.',
+        { label: engineInfo(key).label },
+      ),
       key,
     );
   }
@@ -161,7 +165,7 @@ export async function runEngine(key: EngineKey, request: MaskRequest): Promise<U
   } catch (error) {
     if (error instanceof AbbruchError) throw error;
     if (error instanceof EngineError) throw error;
-    const grund = error instanceof Error ? error.message : 'Unbekannter Fehler';
+    const grund = error instanceof Error ? error.message : tr('Unbekannter Fehler');
     throw new EngineError(grund, key);
   }
 }
@@ -189,7 +193,7 @@ async function rechnen(key: EngineKey, request: MaskRequest): Promise<Uint8Array
       return await birefnetMask(request.image, request.fortschritt, request.abbruch);
     }
     default:
-      throw new EngineError('Unbekanntes Verfahren.', key);
+      throw new EngineError(tr('Unbekanntes Verfahren.'), key);
   }
 }
 

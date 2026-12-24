@@ -10,6 +10,7 @@ import {
   fristKurz,
   fristText,
 } from './erinnern.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Der Block „Erinnerung bei offener Antwort“ im Terminblatt.
@@ -74,7 +75,7 @@ export function ErinnernWahl({
     const stunden = Number(text);
     const fehlerText =
       text.trim() === ''
-        ? 'Bitte Stunden eintragen.'
+        ? tr('Bitte Stunden eintragen.')
         : erinnernPruefen(stunden, wert?.anzahl ?? null);
     melden(fehlerText);
     if (!fehlerText && wert) onChange({ ...wert, nachStunden: stunden });
@@ -94,7 +95,7 @@ export function ErinnernWahl({
   return (
     <div className="field cal-erinn">
       <label className="cal-switch">
-        <span>Ausstehende erinnern</span>
+        <span>{tr('Ausstehende erinnern')}</span>
         <input
           type="checkbox"
           role="switch"
@@ -105,19 +106,17 @@ export function ErinnernWahl({
         />
         <span className="cal-switch-track" aria-hidden="true" />
       </label>
-      <span className="cal-field-label">Erinnerung bei offener Antwort</span>
-
+      <span className="cal-field-label">{tr('Erinnerung bei offener Antwort')}</span>
       {gesperrt && !an && <p className="cal-hint">{gesperrt}</p>}
       {!an && !gesperrt && (
         <p className="cal-hint" id={`${id}-zusammen`}>
-          Aus: Wer nicht antwortet, wird nicht erinnert.
+          {tr('Aus: Wer nicht antwortet, wird nicht erinnert.')}
         </p>
       )}
-
       {an && wert && (
         <>
           <fieldset className="cal-erinn-gruppe">
-            <legend>Erste Erinnerung nach</legend>
+            <legend>{tr('Erste Erinnerung nach')}</legend>
             <div className="cal-chip-row">
               {FRIST_VORGABEN.map((stunden) => (
                 <label
@@ -143,7 +142,7 @@ export function ErinnernWahl({
                     eigeneDauer(eigenText || String(wert.nachStunden));
                   }}
                 />
-                <span>Eigene Dauer</span>
+                <span>{tr('Eigene Dauer')}</span>
               </label>
             </div>
             {eigen && (
@@ -156,27 +155,28 @@ export function ErinnernWahl({
                   max={720}
                   step={1}
                   value={eigenText}
-                  aria-label="Eigene Dauer in Stunden"
+                  aria-label={tr('Eigene Dauer in Stunden')}
                   aria-invalid={fehler !== null}
                   aria-describedby={fehler ? `${id}-fehler` : `${id}-tipp`}
                   onChange={(changed) => eigeneDauer(changed.target.value)}
                 />
-                <span className="cal-inline-label">Stunden</span>
+                <span className="cal-inline-label">{tr('Stunden')}</span>
                 {fehler ? (
                   <p className="cal-error" id={`${id}-fehler`}>
                     {fehler}
                   </p>
                 ) : (
                   <p className="cal-hint" id={`${id}-tipp`}>
-                    Vielfache von 24 Stunden erinnern zur selben Tageszeit wie die Einladung.
+                    {tr(
+                      'Vielfache von 24 Stunden erinnern zur selben Tageszeit wie die Einladung.',
+                    )}
                   </p>
                 )}
               </div>
             )}
           </fieldset>
-
           <fieldset className="cal-erinn-gruppe">
-            <legend>Wie oft insgesamt</legend>
+            <legend>{tr('Wie oft insgesamt')}</legend>
             <div className="cal-chip-row">
               {anzahlen.map((wahl) => (
                 <label
@@ -191,21 +191,20 @@ export function ErinnernWahl({
                   />
                   <span>
                     {wahl === null
-                      ? 'Bis zum Termin'
+                      ? tr('Bis zum Termin')
                       : wahl === 1
-                        ? 'Einmal'
+                        ? tr('Einmal')
                         : wahl === 2
-                          ? 'Zweimal'
+                          ? tr('Zweimal')
                           : wahl === 3
-                            ? 'Dreimal'
-                            : `${wahl}-mal`}
+                            ? tr('Dreimal')
+                            : tr('{wahl}-mal', { wahl })}
                   </span>
                 </label>
               ))}
             </div>
-            {wert.anzahl === null && <p className="cal-hint">Höchstens 10-mal.</p>}
+            {wert.anzahl === null && <p className="cal-hint">{tr('Höchstens 10-mal.')}</p>}
           </fieldset>
-
           <p
             className="cal-hint"
             id={`${id}-zusammen`}
@@ -213,10 +212,15 @@ export function ErinnernWahl({
             aria-live="polite"
             aria-atomic="true"
           >
-            Wer nach {fristText(wert.nachStunden)} noch nicht geantwortet hat, bekommt im Einzelchat
-            eine automatische Erinnerung – {anzahlText(wert.anzahl)}
-            {wert.anzahl === 1 ? '' : ', jeweils nach derselben Frist'}. Wer antwortet, wird nicht
-            mehr erinnert.
+            {wert.anzahl === 1
+              ? tr(
+                  'Wer nach {fristText} noch nicht geantwortet hat, bekommt im Einzelchat eine automatische Erinnerung – {anzahlText}. Wer antwortet, wird nicht mehr erinnert.',
+                  { fristText: fristText(wert.nachStunden), anzahlText: anzahlText(wert.anzahl) },
+                )
+              : tr(
+                  'Wer nach {fristText} noch nicht geantwortet hat, bekommt im Einzelchat eine automatische Erinnerung – {anzahlText}, jeweils nach derselben Frist. Wer antwortet, wird nicht mehr erinnert.',
+                  { fristText: fristText(wert.nachStunden), anzahlText: anzahlText(wert.anzahl) },
+                )}
           </p>
           {hinweise.map((zeile) => (
             <p className="cal-hint" key={zeile}>

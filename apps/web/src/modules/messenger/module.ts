@@ -18,6 +18,7 @@ import { EinmalSendenAktion } from './EinmalSendenAktion.js';
 import { BotsAktion } from '../bots/BotsAktion.js';
 import './styles.css';
 import './welle2.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Messenger – the first feature module of Initiative.
@@ -27,12 +28,12 @@ import './welle2.css';
  */
 export default defineWebModule({
   key: 'messenger',
-  title: 'Chats',
-  description: 'Direktnachrichten, Gruppen und der gemeinsame Verlauf',
+  title: tr('Chats'),
+  description: tr('Direktnachrichten, Gruppen und der gemeinsame Verlauf'),
   nav: [
     {
       path: '/chats',
-      label: 'Chats',
+      label: tr('Chats'),
       icon: '💬',
       order: 10,
       // Ein als ungelesen markierter Chat zählt eins (siehe `reiterZahl`).
@@ -52,7 +53,7 @@ export default defineWebModule({
   messageActions: [
     {
       key: 'melden',
-      label: 'Melden',
+      label: tr('Melden'),
       icon: '🚩',
       order: 90,
       // Eigene, gelöschte und Systemzeilen meldet man nicht.
@@ -62,7 +63,7 @@ export default defineWebModule({
     },
     {
       key: 'datei-ohne-besitz',
-      label: 'Datei eines gelöschten Kontos entfernen',
+      label: tr('Datei eines gelöschten Kontos entfernen'),
       icon: '🧹',
       order: 85,
       applies: dateiOhneBesitzMoeglich,
@@ -78,9 +79,15 @@ export default defineWebModule({
     location: StandortBubble,
   },
   composerActions: [
-    { key: 'einmal', label: 'Einmal ansehen', icon: '①', order: 25, render: EinmalSendenAktion },
-    { key: 'standort', label: 'Standort', icon: '📍', order: 45, render: StandortTeilenAktion },
-    { key: 'kontakt', label: 'Kontakt', icon: '👤', order: 46, render: KontaktTeilenAktion },
-    { key: 'bots', label: 'Bots', icon: '🤖', order: 95, render: BotsAktion },
+    {
+      key: 'einmal',
+      label: tr('Einmal ansehen'),
+      icon: '①',
+      order: 25,
+      render: EinmalSendenAktion,
+    },
+    { key: 'standort', label: tr('Standort'), icon: '📍', order: 45, render: StandortTeilenAktion },
+    { key: 'kontakt', label: tr('Kontakt'), icon: '👤', order: 46, render: KontaktTeilenAktion },
+    { key: 'bots', label: tr('Bots'), icon: '🤖', order: 95, render: BotsAktion },
   ],
 });

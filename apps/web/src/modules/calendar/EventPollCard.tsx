@@ -7,6 +7,7 @@ import { useChat } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { conversationLabel, formatFullDate, formatTime } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface EventPollCardProps {
   event: CalendarEventDto;
@@ -16,9 +17,9 @@ interface EventPollCardProps {
 }
 
 const ANTWORTEN = [
-  { wert: 'yes' as const, label: 'Passt', symbol: '✅' },
-  { wert: 'maybe' as const, label: 'Vielleicht', symbol: '🤔' },
-  { wert: 'no' as const, label: 'Passt nicht', symbol: '❌' },
+  { wert: 'yes' as const, label: tr('Passt'), symbol: '✅' },
+  { wert: 'maybe' as const, label: tr('Vielleicht'), symbol: '🤔' },
+  { wert: 'no' as const, label: tr('Passt nicht'), symbol: '❌' },
 ];
 
 /**
@@ -52,7 +53,8 @@ export function EventPollCard({ event, canManage, onConfirmed }: EventPollCardPr
         setPoll(geladen);
         setOrte(auftritte?.conversationIds ?? []);
       } catch (error) {
-        if (!abgebrochen) toast(error instanceof Error ? error.message : 'Abstimmung nicht ladbar');
+        if (!abgebrochen)
+          toast(error instanceof Error ? error.message : tr('Abstimmung nicht ladbar'));
       } finally {
         if (!abgebrochen) setLaedt(false);
       }
@@ -89,7 +91,7 @@ export function EventPollCard({ event, canManage, onConfirmed }: EventPollCardPr
         setOrte((liste) => liste.filter((id) => id !== conversationId));
       }
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Nicht geändert');
+      toast(error instanceof Error ? error.message : tr('Nicht geändert'));
     } finally {
       setBusy(false);
     }
@@ -111,7 +113,7 @@ export function EventPollCard({ event, canManage, onConfirmed }: EventPollCardPr
     try {
       setPoll(await api.polls.vote(pollId, [{ optionId, value: wert }]));
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Antwort nicht gespeichert');
+      toast(error instanceof Error ? error.message : tr('Antwort nicht gespeichert'));
     } finally {
       setBusy(false);
     }
@@ -122,7 +124,7 @@ export function EventPollCard({ event, canManage, onConfirmed }: EventPollCardPr
     try {
       onConfirmed(await api.calendar.confirm(event.id, { optionId }));
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Festlegen fehlgeschlagen');
+      toast(error instanceof Error ? error.message : tr('Festlegen fehlgeschlagen'));
     } finally {
       setBusy(false);
     }
@@ -136,13 +138,12 @@ export function EventPollCard({ event, canManage, onConfirmed }: EventPollCardPr
   return (
     <section className="card stack" aria-labelledby="cal-poll-title">
       <h2 id="cal-poll-title" className="cal-block-title">
-        Zeitpunkt wird abgestimmt
+        {tr('Zeitpunkt wird abgestimmt')}
       </h2>
-
       {laedt ? (
-        <Spinner label="Abstimmung wird geladen …" />
+        <Spinner label={tr('Abstimmung wird geladen …')} />
       ) : !poll ? (
-        <p className="cal-hint">Die Abstimmung ist nicht mehr verfügbar.</p>
+        <p className="cal-hint">{tr('Die Abstimmung ist nicht mehr verfügbar.')}</p>
       ) : (
         <>
           <ul className="cal-poll-list">
@@ -166,14 +167,15 @@ export function EventPollCard({ event, canManage, onConfirmed }: EventPollCardPr
                         aria-pressed={meine === antwort.wert}
                         onClick={() => void stimmen(option.id, antwort.wert)}
                       >
-                        {antwort.symbol} {antwort.label}
+                        {antwort.symbol}
+                        {antwort.label}
                       </button>
                     ))}
                   </div>
                   <div className="cal-poll-counts">
-                    <span title="Passt">✅ {zahlen?.yes ?? 0}</span>
-                    <span title="Vielleicht">🤔 {zahlen?.maybe ?? 0}</span>
-                    <span title="Passt nicht">❌ {zahlen?.no ?? 0}</span>
+                    <span title={tr('Passt')}>✅ {zahlen?.yes ?? 0}</span>
+                    <span title={tr('Vielleicht')}>🤔 {zahlen?.maybe ?? 0}</span>
+                    <span title={tr('Passt nicht')}>❌ {zahlen?.no ?? 0}</span>
                     {canManage && (
                       <button
                         type="button"
@@ -181,7 +183,7 @@ export function EventPollCard({ event, canManage, onConfirmed }: EventPollCardPr
                         disabled={busy}
                         onClick={() => void festlegen(option.id)}
                       >
-                        Diesen nehmen
+                        {tr('Diesen nehmen')}
                       </button>
                     )}
                   </div>
@@ -189,14 +191,14 @@ export function EventPollCard({ event, canManage, onConfirmed }: EventPollCardPr
               );
             })}
           </ul>
-
           {chatNamen.length > 0 && (
             <p className="cal-hint">
-              Dieselbe Abstimmung läuft in: {chatNamen.join(', ')}. Ein Ergebnis für alle – wer dort
-              antwortet, hat auch hier geantwortet.
+              {tr(
+                'Dieselbe Abstimmung läuft in: {chatNamen}. Ein Ergebnis für alle – wer dort antwortet, hat auch hier geantwortet.',
+                { chatNamen: chatNamen.join(', ') },
+              )}
             </p>
           )}
-
           {/*
             Spiegeln liess sich bisher nur im Augenblick des Anlegens. Wer
             hinterher merkte, dass noch jemand gefragt werden muss, hatte keine
@@ -205,9 +207,9 @@ export function EventPollCard({ event, canManage, onConfirmed }: EventPollCardPr
           */}
           {canManage && (
             <details className="cal-mirror">
-              <summary>Wo wird gefragt?</summary>
+              <summary>{tr('Wo wird gefragt?')}</summary>
               <p className="cal-hint">
-                Ein Ergebnis für alle. Eine Antwort in einem dieser Chats zählt überall.
+                {tr('Ein Ergebnis für alle. Eine Antwort in einem dieser Chats zählt überall.')}
               </p>
               {conversations.map((chat) => (
                 <label key={chat.id} className="cal-check">
@@ -239,6 +241,6 @@ function chatName(conversations: ConversationDto[], id: string, myId: string): s
     conversationLabel(
       conversations.find((chat) => chat.id === id),
       myId,
-    ) ?? 'Chat'
+    ) ?? tr('Chat')
   );
 }

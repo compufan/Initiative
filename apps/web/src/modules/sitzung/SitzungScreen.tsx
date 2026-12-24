@@ -41,6 +41,8 @@ import {
   type TopDto,
 } from './sitzungApi.js';
 import { fehlertext, useSitzung } from './useSitzung.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 type Ausfuehren = (aktion: () => Promise<SitzungDto>, fehlerSonst?: string) => Promise<boolean>;
 
@@ -51,7 +53,7 @@ interface Teil {
 
 function nameVon(s: SitzungDto, id: string | null): string {
   if (!id) return '–';
-  return s.teilnehmer.find((t) => t.userId === id)?.name ?? 'unbekannt';
+  return s.teilnehmer.find((t) => t.userId === id)?.name ?? tr('unbekannt');
 }
 
 /**
@@ -67,20 +69,20 @@ export function SitzungScreen() {
 
   if (fehlt || geloescht) {
     return (
-      <Screen title="Sitzung" back>
+      <Screen title={tr('Sitzung')} back>
         <div className="empty-state">
           <div className="emoji" aria-hidden="true">
             📋
           </div>
-          <p>Diese Sitzung gibt es nicht (mehr), oder du bist nicht im Chat.</p>
+          <p>{tr('Diese Sitzung gibt es nicht (mehr), oder du bist nicht im Chat.')}</p>
         </div>
       </Screen>
     );
   }
   if (!s) {
     return (
-      <Screen title="Sitzung" back>
-        <p className="muted">Wird geladen …</p>
+      <Screen title={tr('Sitzung')} back>
+        <p className="muted">{tr('Wird geladen …')}</p>
       </Screen>
     );
   }
@@ -92,12 +94,17 @@ export function SitzungScreen() {
   }
 
   async function loeschen() {
-    if (!window.confirm(`Sitzung „${s!.titel}“ mit Tagesordnung und Beschlüssen löschen?`)) return;
+    if (
+      !window.confirm(
+        tr('Sitzung „{titel}“ mit Tagesordnung und Beschlüssen löschen?', { titel: s!.titel }),
+      )
+    )
+      return;
     try {
       await sitzungApi.loeschen(s!.id);
       navigate(`/chats/${s!.conversationId}`);
     } catch (fehler) {
-      toast(fehlertext(fehler, 'Nicht gelöscht'), 'error');
+      toast(fehlertext(fehler, tr('Nicht gelöscht')), 'error');
     }
   }
 
@@ -110,37 +117,39 @@ export function SitzungScreen() {
         <Link
           className="icon-btn"
           to={`/chats/${s.conversationId}/sitzungen`}
-          aria-label="Alle Sitzungen und Beschlüsse"
-          data-tipp="Alle Sitzungen und Beschlüsse"
+          aria-label={tr('Alle Sitzungen und Beschlüsse')}
+          data-tipp={tr('Alle Sitzungen und Beschlüsse')}
         >
           📚
         </Link>
       }
     >
-      <section className="card sitzung-kopf" aria-label="Eckdaten">
+      <section className="card sitzung-kopf" aria-label={tr('Eckdaten')}>
         <dl className="sitzung-daten">
-          <dt>Datum</dt>
+          <dt>{tr('Datum')}</dt>
           <dd>{datumText(s.beginn)}</dd>
           {s.ort && (
             <>
-              <dt>Ort</dt>
+              <dt>{tr('Ort')}</dt>
               <dd>{s.ort}</dd>
             </>
           )}
-          <dt>Sitzungsleitung</dt>
+          <dt>{tr('Sitzungsleitung')}</dt>
           <dd>{nameVon(s, s.leitungId)}</dd>
-          <dt>Protokollführung</dt>
+          <dt>{tr('Protokollführung')}</dt>
           <dd>
             {s.protokollAmtId
-              ? `${protokollAmt ?? 'Ein Amt'} – wer es gerade hat`
+              ? tr('{protokollAmt} – wer es gerade hat', {
+                  protokollAmt: protokollAmt ?? tr('Ein Amt'),
+                })
               : nameVon(s, s.protokollId)}
           </dd>
-          <dt>Mehrheit</dt>
+          <dt>{tr('Mehrheit')}</dt>
           <dd>{MEHRHEIT_TEXT[s.mehrheit]}</dd>
         </dl>
         {s.eventId && (
           <Link className="btn btn-sm btn-ghost" to={`/kalender/termin/${s.eventId}`}>
-            📅 Zum Termin
+            {tr('📅 Zum Termin')}
           </Link>
         )}
         {s.rechte.leiten && (
@@ -151,12 +160,12 @@ export function SitzungScreen() {
                 className="btn btn-primary"
                 onClick={() => void status('laufend')}
               >
-                ▶ Sitzung starten
+                {tr('▶ Sitzung starten')}
               </button>
             )}
             {live && (
               <button type="button" className="btn" onClick={() => void status('beendet')}>
-                ■ Sitzung beenden
+                {tr('■ Sitzung beenden')}
               </button>
             )}
             {s.status === 'beendet' && (
@@ -165,31 +174,30 @@ export function SitzungScreen() {
                 className="btn btn-ghost"
                 onClick={() => void status('laufend')}
               >
-                Wieder aufnehmen
+                {tr('Wieder aufnehmen')}
               </button>
             )}
             <button type="button" className="btn btn-ghost" onClick={() => setKopfOffen(true)}>
-              Bearbeiten
+              {tr('Bearbeiten')}
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => void loeschen()}>
-              Löschen
+              {tr('Löschen')}
             </button>
           </div>
         )}
       </section>
-
       {live && s.rechte.protokollieren && <LiveBereich s={s} ausfuehren={ausfuehren} />}
       {live && !s.rechte.protokollieren && s.aktuellerTop && (
         <p className="sitzung-jetzt" role="status">
-          Gerade dran: <strong>{s.tops.find((t) => t.id === s.aktuellerTop)?.titel}</strong>
+          {trx('Gerade dran: {titel}', {
+            titel: <strong>{s.tops.find((t) => t.id === s.aktuellerTop)?.titel}</strong>,
+          })}
         </p>
       )}
-
       <Tagesordnung s={s} ausfuehren={ausfuehren} />
       <Beschluesse s={s} ausfuehren={ausfuehren} />
       <AnwesenheitBereich s={s} ausfuehren={ausfuehren} />
       <ProtokollBereich s={s} ausfuehren={ausfuehren} />
-
       {kopfOffen && <KopfSheet s={s} ausfuehren={ausfuehren} onClose={() => setKopfOffen(false)} />}
     </Screen>
   );
@@ -225,20 +233,20 @@ function KopfSheet({ s, ausfuehren, onClose }: Teil & { onClose: () => void }) {
     <Sheet
       open
       onClose={onClose}
-      title="Sitzung bearbeiten"
+      title={tr('Sitzung bearbeiten')}
       actions={
         <>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Abbrechen
+            {tr('Abbrechen')}
           </button>
           <button type="button" className="btn btn-primary" onClick={() => void speichern()}>
-            Speichern
+            {tr('Speichern')}
           </button>
         </>
       }
     >
       <div className="field">
-        <label htmlFor="kopf-titel">Titel</label>
+        <label htmlFor="kopf-titel">{tr('Titel')}</label>
         <input
           id="kopf-titel"
           className="input"
@@ -248,7 +256,7 @@ function KopfSheet({ s, ausfuehren, onClose }: Teil & { onClose: () => void }) {
         />
       </div>
       <div className="field">
-        <label htmlFor="kopf-beginn">Datum und Uhrzeit</label>
+        <label htmlFor="kopf-beginn">{tr('Datum und Uhrzeit')}</label>
         <input
           id="kopf-beginn"
           className="input"
@@ -258,7 +266,7 @@ function KopfSheet({ s, ausfuehren, onClose }: Teil & { onClose: () => void }) {
         />
       </div>
       <div className="field">
-        <label htmlFor="kopf-ort">Ort</label>
+        <label htmlFor="kopf-ort">{tr('Ort')}</label>
         <input
           id="kopf-ort"
           className="input"
@@ -268,14 +276,14 @@ function KopfSheet({ s, ausfuehren, onClose }: Teil & { onClose: () => void }) {
         />
       </div>
       <div className="field">
-        <label htmlFor="kopf-leitung">Sitzungsleitung</label>
+        <label htmlFor="kopf-leitung">{tr('Sitzungsleitung')}</label>
         <select
           id="kopf-leitung"
           className="input"
           value={leitung}
           onChange={(e) => setLeitung(e.target.value)}
         >
-          <option value="">– niemand –</option>
+          <option value="">{tr('– niemand –')}</option>
           {personen.map((p) => (
             <option key={p.userId} value={p.userId}>
               {p.name}
@@ -284,14 +292,14 @@ function KopfSheet({ s, ausfuehren, onClose }: Teil & { onClose: () => void }) {
         </select>
       </div>
       <div className="field">
-        <label htmlFor="kopf-protokoll">Protokollführung</label>
+        <label htmlFor="kopf-protokoll">{tr('Protokollführung')}</label>
         <select
           id="kopf-protokoll"
           className="input"
           value={protokoll}
           onChange={(e) => setProtokoll(e.target.value)}
         >
-          <option value="">– niemand –</option>
+          <option value="">{tr('– niemand –')}</option>
           {personen.map((p) => (
             <option key={p.userId} value={p.userId}>
               {p.name}
@@ -301,7 +309,7 @@ function KopfSheet({ s, ausfuehren, onClose }: Teil & { onClose: () => void }) {
         </select>
       </div>
       <div className="field">
-        <label htmlFor="kopf-mehrheit">Beschlüsse brauchen</label>
+        <label htmlFor="kopf-mehrheit">{tr('Beschlüsse brauchen')}</label>
         <select
           id="kopf-mehrheit"
           className="input"
@@ -324,12 +332,12 @@ function KopfSheet({ s, ausfuehren, onClose }: Teil & { onClose: () => void }) {
 function Anhaenge({ top }: { top: TopDto }) {
   if (top.anhaenge.length === 0) return null;
   return (
-    <ul className="sitzung-anhaenge" aria-label="Unterlagen">
+    <ul className="sitzung-anhaenge" aria-label={tr('Unterlagen')}>
       {top.anhaenge.map((a) => (
         <li key={a.id}>
           <a href={mediaSrc(a)} target="_blank" rel="noreferrer">
             <span aria-hidden="true">{fileIconFor(a.mime, a.fileName)}</span>{' '}
-            {a.fileName ?? 'Datei'}
+            {a.fileName ?? tr('Datei')}
           </a>
         </li>
       ))}
@@ -356,8 +364,8 @@ function Tagesordnung({ s, ausfuehren }: Teil) {
 
   return (
     <section className="sitzung-bereich" aria-labelledby="sitzung-to">
-      <h2 id="sitzung-to">Tagesordnung</h2>
-      {liste.length === 0 && <p className="muted">Noch keine Tagesordnungspunkte.</p>}
+      <h2 id="sitzung-to">{tr('Tagesordnung')}</h2>
+      {liste.length === 0 && <p className="muted">{tr('Noch keine Tagesordnungspunkte.')}</p>}
       <ol className="sitzung-tops">
         {liste.map((t, i) => (
           <li
@@ -365,14 +373,18 @@ function Tagesordnung({ s, ausfuehren }: Teil) {
             className={`card sitzung-top${t.id === s.aktuellerTop && s.status === 'laufend' ? ' is-aktuell' : ''}`}
           >
             <div className="row row-between">
-              <strong>
-                TOP {i + 1}: {t.titel}
-              </strong>
-              {t.dauerMin != null && <span className="badge">{t.dauerMin} min</span>}
+              <strong>{tr('TOP {i}: {titel}', { i: i + 1, titel: t.titel })}</strong>
+              {t.dauerMin != null && (
+                <span className="badge">{tr('{dauerMin} min', { dauerMin: t.dauerMin })}</span>
+              )}
             </div>
             {t.beschreibung && <p className="sitzung-text">{t.beschreibung}</p>}
             {t.vorgeschlagenVonName && (
-              <div className="faint">Vorgeschlagen von {t.vorgeschlagenVonName}</div>
+              <div className="faint">
+                {tr('Vorgeschlagen von {vorgeschlagenVonName}', {
+                  vorgeschlagenVonName: t.vorgeschlagenVonName,
+                })}
+              </div>
             )}
             <Anhaenge top={t} />
             {t.notizen.trim() && (
@@ -385,7 +397,7 @@ function Tagesordnung({ s, ausfuehren }: Teil) {
                 <button
                   type="button"
                   className="btn btn-sm btn-ghost"
-                  aria-label={`TOP ${i + 1} nach oben`}
+                  aria-label={tr('TOP {i} nach oben', { i: i + 1 })}
                   disabled={i === 0}
                   onClick={() => verschieben(i, i - 1)}
                 >
@@ -394,7 +406,7 @@ function Tagesordnung({ s, ausfuehren }: Teil) {
                 <button
                   type="button"
                   className="btn btn-sm btn-ghost"
-                  aria-label={`TOP ${i + 1} nach unten`}
+                  aria-label={tr('TOP {i} nach unten', { i: i + 1 })}
                   disabled={i === liste.length - 1}
                   onClick={() => verschieben(i, i + 1)}
                 >
@@ -409,25 +421,26 @@ function Tagesordnung({ s, ausfuehren }: Teil) {
                     )
                   }
                 >
-                  Absetzen
+                  {tr('Absetzen')}
                 </button>
               </div>
             )}
           </li>
         ))}
       </ol>
-
       {vorschlaege.length > 0 && (
         <>
-          <h3>Vorschläge</h3>
+          <h3>{tr('Vorschläge')}</h3>
           <ul className="sitzung-tops">
             {vorschlaege.map((t) => (
               <li key={t.id} className="card sitzung-top is-vorschlag">
                 <strong>{t.titel}</strong>
                 {t.beschreibung && <p className="sitzung-text">{t.beschreibung}</p>}
                 <div className="faint">
-                  von {t.vorgeschlagenVonName ?? 'unbekannt'}
-                  {t.dauerMin != null && ` · etwa ${t.dauerMin} min`}
+                  {tr('von {vorgeschlagenVonName}', {
+                    vorgeschlagenVonName: t.vorgeschlagenVonName ?? tr('unbekannt'),
+                  })}
+                  {t.dauerMin != null && tr(' · etwa {dauerMin} min', { dauerMin: t.dauerMin })}
                 </div>
                 <Anhaenge top={t} />
                 <div className="sitzung-knoepfe">
@@ -442,7 +455,7 @@ function Tagesordnung({ s, ausfuehren }: Teil) {
                           )
                         }
                       >
-                        Aufnehmen
+                        {tr('Aufnehmen')}
                       </button>
                       <button
                         type="button"
@@ -453,20 +466,20 @@ function Tagesordnung({ s, ausfuehren }: Teil) {
                           )
                         }
                       >
-                        Ablehnen
+                        {tr('Ablehnen')}
                       </button>
                       {liste.length > 0 && (
                         <span className="sitzung-zusammen">
                           <select
                             className="input"
-                            aria-label="Zusammenführen mit"
+                            aria-label={tr('Zusammenführen mit')}
                             value={zielWahl[t.id] ?? ''}
                             onChange={(e) => setZielWahl((z) => ({ ...z, [t.id]: e.target.value }))}
                           >
-                            <option value="">Zusammenführen mit …</option>
+                            <option value="">{tr('Zusammenführen mit …')}</option>
                             {liste.map((z, i) => (
                               <option key={z.id} value={z.id}>
-                                TOP {i + 1}: {z.titel}
+                                {tr('TOP {i}: {titel}', { i: i + 1, titel: z.titel })}
                               </option>
                             ))}
                           </select>
@@ -480,7 +493,7 @@ function Tagesordnung({ s, ausfuehren }: Teil) {
                               )
                             }
                           >
-                            Zusammenführen
+                            {tr('Zusammenführen')}
                           </button>
                         </span>
                       )}
@@ -492,7 +505,7 @@ function Tagesordnung({ s, ausfuehren }: Teil) {
                       className="btn btn-sm btn-ghost"
                       onClick={() => void ausfuehren(() => sitzungApi.topLoeschen(s.id, t.id))}
                     >
-                      Zurückziehen
+                      {tr('Zurückziehen')}
                     </button>
                   )}
                 </div>
@@ -501,18 +514,21 @@ function Tagesordnung({ s, ausfuehren }: Teil) {
           </ul>
         </>
       )}
-
       {abgelehnt.length > 0 && (
         <details className="sitzung-abgelehnt">
-          <summary>Abgesetzt und zusammengeführt ({abgelehnt.length})</summary>
+          <summary>
+            {tr('Abgesetzt und zusammengeführt ({anzahl})', { anzahl: abgelehnt.length })}
+          </summary>
           <ul>
             {abgelehnt.map((t) => (
               <li key={t.id}>
                 {t.titel}{' '}
                 <span className="faint">
                   {t.status === 'zusammengefuehrt'
-                    ? `→ in „${s.tops.find((z) => z.id === t.zusammengefuehrtIn)?.titel ?? '…'}“`
-                    : '(abgesetzt)'}
+                    ? tr('→ in „{titel}“', {
+                        titel: s.tops.find((z) => z.id === t.zusammengefuehrtIn)?.titel ?? '…',
+                      })
+                    : tr('(abgesetzt)')}
                 </span>
                 {s.rechte.leiten && t.status === 'abgelehnt' && (
                   <button
@@ -524,7 +540,7 @@ function Tagesordnung({ s, ausfuehren }: Teil) {
                       )
                     }
                   >
-                    Wieder aufnehmen
+                    {tr('Wieder aufnehmen')}
                   </button>
                 )}
               </li>
@@ -532,7 +548,6 @@ function Tagesordnung({ s, ausfuehren }: Teil) {
           </ul>
         </details>
       )}
-
       {s.rechte.vorschlagen && <TopVorschlagen s={s} ausfuehren={ausfuehren} />}
     </section>
   );
@@ -574,7 +589,7 @@ function TopVorschlagen({ s, ausfuehren }: Teil) {
             dauerMin: dauer && Number.isFinite(minuten) && minuten > 0 ? Math.round(minuten) : null,
             attachmentIds: ids,
           }),
-        'Der TOP wurde nicht eingetragen',
+        tr('Der TOP wurde nicht eingetragen'),
       );
       if (ok) {
         setTitel('');
@@ -584,12 +599,12 @@ function TopVorschlagen({ s, ausfuehren }: Teil) {
         setOffen(false);
         toast(
           s.rechte.leiten
-            ? 'TOP aufgenommen'
-            : 'TOP vorgeschlagen – die Sitzungsleitung entscheidet',
+            ? tr('TOP aufgenommen')
+            : tr('TOP vorgeschlagen – die Sitzungsleitung entscheidet'),
         );
       }
     } catch (fehler) {
-      toast(fehlertext(fehler, 'Hochladen fehlgeschlagen'), 'error');
+      toast(fehlertext(fehler, tr('Hochladen fehlgeschlagen')), 'error');
     } finally {
       setLaeuft(false);
     }
@@ -598,14 +613,14 @@ function TopVorschlagen({ s, ausfuehren }: Teil) {
   if (!offen) {
     return (
       <button type="button" className="btn" onClick={() => setOffen(true)}>
-        ＋ {s.rechte.leiten ? 'TOP hinzufügen' : 'TOP vorschlagen'}
+        {s.rechte.leiten ? tr('＋ TOP hinzufügen') : tr('＋ TOP vorschlagen')}
       </button>
     );
   }
   return (
     <div className="card sitzung-formular">
       <div className="field">
-        <label htmlFor="top-titel">Titel des TOP</label>
+        <label htmlFor="top-titel">{tr('Titel des TOP')}</label>
         <input
           id="top-titel"
           className="input"
@@ -615,7 +630,7 @@ function TopVorschlagen({ s, ausfuehren }: Teil) {
         />
       </div>
       <div className="field">
-        <label htmlFor="top-beschreibung">Kurze Beschreibung (optional)</label>
+        <label htmlFor="top-beschreibung">{tr('Kurze Beschreibung (optional)')}</label>
         <textarea
           id="top-beschreibung"
           className="textarea"
@@ -626,7 +641,7 @@ function TopVorschlagen({ s, ausfuehren }: Teil) {
         />
       </div>
       <div className="field">
-        <label htmlFor="top-dauer">Zeitbedarf in Minuten (optional)</label>
+        <label htmlFor="top-dauer">{tr('Zeitbedarf in Minuten (optional)')}</label>
         <input
           id="top-dauer"
           className="input"
@@ -650,7 +665,7 @@ function TopVorschlagen({ s, ausfuehren }: Teil) {
           }}
         />
         <button type="button" className="btn btn-sm" onClick={() => feld.current?.click()}>
-          📎 Unterlagen anhängen
+          {tr('📎 Unterlagen anhängen')}
         </button>
         {dateien.length > 0 && (
           <ul className="sitzung-anhaenge">
@@ -660,7 +675,7 @@ function TopVorschlagen({ s, ausfuehren }: Teil) {
                 <button
                   type="button"
                   className="btn btn-sm btn-ghost"
-                  aria-label={`${d.name} entfernen`}
+                  aria-label={tr('{name} entfernen', { name: d.name })}
                   onClick={() => setDateien((alt) => alt.filter((_, j) => j !== i))}
                 >
                   ✕
@@ -669,11 +684,13 @@ function TopVorschlagen({ s, ausfuehren }: Teil) {
             ))}
           </ul>
         )}
-        {dateien.length > 0 && <p className="faint">Die Unterlagen erscheinen auch im Chat.</p>}
+        {dateien.length > 0 && (
+          <p className="faint">{tr('Die Unterlagen erscheinen auch im Chat.')}</p>
+        )}
       </div>
       <div className="sitzung-knoepfe">
         <button type="button" className="btn btn-ghost" onClick={() => setOffen(false)}>
-          Abbrechen
+          {tr('Abbrechen')}
         </button>
         <button
           type="button"
@@ -681,7 +698,7 @@ function TopVorschlagen({ s, ausfuehren }: Teil) {
           disabled={!titel.trim() || laeuft}
           onClick={() => void senden()}
         >
-          {s.rechte.leiten ? 'Aufnehmen' : 'Vorschlagen'}
+          {s.rechte.leiten ? tr('Aufnehmen') : tr('Vorschlagen')}
         </button>
       </div>
     </div>
@@ -709,7 +726,7 @@ function LiveBereich({ s, ausfuehren }: Teil) {
     if (!top || !geaendert) return true;
     const ok = await ausfuehren(
       () => sitzungApi.topAendern(s.id, top.id, { notizen }),
-      'Notizen nicht gespeichert',
+      tr('Notizen nicht gespeichert'),
     );
     if (ok) setGeaendert(false);
     return ok;
@@ -726,8 +743,8 @@ function LiveBereich({ s, ausfuehren }: Teil) {
   if (!top) {
     return (
       <section className="card sitzung-live">
-        <h2>Live</h2>
-        <p className="muted">Nimm erst einen TOP in die Tagesordnung auf.</p>
+        <h2>{tr('Live')}</h2>
+        <p className="muted">{tr('Nimm erst einen TOP in die Tagesordnung auf.')}</p>
       </section>
     );
   }
@@ -740,10 +757,10 @@ function LiveBereich({ s, ausfuehren }: Teil) {
           disabled={index === 0}
           onClick={() => void gehe(index - 1)}
         >
-          ‹ Zurück
+          {tr('‹ Zurück')}
         </button>
         <span className="faint">
-          TOP {index + 1} von {liste.length}
+          {tr('TOP {index} von {anzahl}', { index: index + 1, anzahl: liste.length })}
         </span>
         <button
           type="button"
@@ -751,23 +768,23 @@ function LiveBereich({ s, ausfuehren }: Teil) {
           disabled={index >= liste.length - 1}
           onClick={() => void gehe(index + 1)}
         >
-          Weiter ›
+          {tr('Weiter ›')}
         </button>
       </div>
       <h2 id="sitzung-live">
-        TOP {index + 1}: {top.titel}
+        {tr('TOP {index}: {titel}', { index: index + 1, titel: top.titel })}
       </h2>
       {top.beschreibung && <p className="sitzung-text">{top.beschreibung}</p>}
       <Anhaenge top={top} />
       <div className="field">
-        <label htmlFor="live-notizen">Notizen zum TOP</label>
+        <label htmlFor="live-notizen">{tr('Notizen zum TOP')}</label>
         <textarea
           id="live-notizen"
           className="textarea"
           rows={5}
           maxLength={20000}
           value={notizen}
-          placeholder="Was besprochen wurde. *fett* und _kursiv_ wie im Chat."
+          placeholder={tr('Was besprochen wurde. *fett* und _kursiv_ wie im Chat.')}
           onChange={(e) => {
             setNotizen(e.target.value);
             setGeaendert(true);
@@ -776,11 +793,11 @@ function LiveBereich({ s, ausfuehren }: Teil) {
         />
         {geaendert && (
           <button type="button" className="btn btn-sm" onClick={() => void speichern()}>
-            Notizen speichern
+            {tr('Notizen speichern')}
           </button>
         )}
       </div>
-      <h3>Beschlüsse zu diesem TOP</h3>
+      <h3>{tr('Beschlüsse zu diesem TOP')}</h3>
       {s.beschluesse
         .filter((b) => b.topId === top.id)
         .map((b) => (
@@ -830,7 +847,7 @@ function BeschlussFormular({ s, topId, ausfuehren }: Teil & { topId: string | nu
               : {}),
         });
       } catch (fehler) {
-        toast(fehlertext(fehler, 'Beschluss nicht festgehalten'), 'error');
+        toast(fehlertext(fehler, tr('Beschluss nicht festgehalten')), 'error');
         return;
       }
       if (art === 'abstimmung') {
@@ -840,7 +857,7 @@ function BeschlussFormular({ s, topId, ausfuehren }: Teil & { topId: string | nu
         if (b)
           await ausfuehren(
             () => sitzungApi.abstimmungStarten(s.id, b.id, geheim),
-            'Abstimmung nicht gestartet',
+            tr('Abstimmung nicht gestartet'),
           );
       } else {
         await ausfuehren(async () => neu);
@@ -857,19 +874,19 @@ function BeschlussFormular({ s, topId, ausfuehren }: Teil & { topId: string | nu
   return (
     <div className="sitzung-formular">
       <div className="field">
-        <label htmlFor={`beschluss-text-${topId ?? 'frei'}`}>Beschlusstext</label>
+        <label htmlFor={`beschluss-text-${topId ?? 'frei'}`}>{tr('Beschlusstext')}</label>
         <textarea
           id={`beschluss-text-${topId ?? 'frei'}`}
           className="textarea"
           rows={2}
           maxLength={4000}
           value={text}
-          placeholder="Die Versammlung beschließt …"
+          placeholder={tr('Die Versammlung beschließt …')}
           onChange={(e) => setText(e.target.value)}
         />
       </div>
       <fieldset className="sitzung-art">
-        <legend>Abstimmung</legend>
+        <legend>{tr('Abstimmung')}</legend>
         <label>
           <input
             type="radio"
@@ -877,7 +894,7 @@ function BeschlussFormular({ s, topId, ausfuehren }: Teil & { topId: string | nu
             checked={art === 'zahlen'}
             onChange={() => setArt('zahlen')}
           />{' '}
-          Stimmen eintragen
+          {tr('Stimmen eintragen')}
         </label>
         <label>
           <input
@@ -886,7 +903,7 @@ function BeschlussFormular({ s, topId, ausfuehren }: Teil & { topId: string | nu
             checked={art === 'abstimmung'}
             onChange={() => setArt('abstimmung')}
           />{' '}
-          Abstimmung im Chat
+          {tr('Abstimmung im Chat')}
         </label>
         <label>
           <input
@@ -895,13 +912,13 @@ function BeschlussFormular({ s, topId, ausfuehren }: Teil & { topId: string | nu
             checked={art === 'ohne'}
             onChange={() => setArt('ohne')}
           />{' '}
-          Ohne Zählung
+          {tr('Ohne Zählung')}
         </label>
       </fieldset>
       {art === 'zahlen' && (
         <div className="sitzung-stimmen">
           <label>
-            Ja
+            {tr('Ja')}
             <input
               className="input"
               type="number"
@@ -912,7 +929,7 @@ function BeschlussFormular({ s, topId, ausfuehren }: Teil & { topId: string | nu
             />
           </label>
           <label>
-            Nein
+            {tr('Nein')}
             <input
               className="input"
               type="number"
@@ -923,7 +940,7 @@ function BeschlussFormular({ s, topId, ausfuehren }: Teil & { topId: string | nu
             />
           </label>
           <label>
-            Enthaltung
+            {tr('Enthaltung')}
             <input
               className="input"
               type="number"
@@ -943,9 +960,9 @@ function BeschlussFormular({ s, topId, ausfuehren }: Teil & { topId: string | nu
       {art === 'abstimmung' && (
         <label className="poll-switch">
           <span>
-            Geheim
+            {tr('Geheim')}
             <span className="poll-hint">
-              Niemand sieht, wer wie gestimmt hat – auch die Leitung nicht.
+              {tr('Niemand sieht, wer wie gestimmt hat – auch die Leitung nicht.')}
             </span>
           </span>
           <input type="checkbox" checked={geheim} onChange={(e) => setGeheim(e.target.checked)} />
@@ -954,13 +971,13 @@ function BeschlussFormular({ s, topId, ausfuehren }: Teil & { topId: string | nu
       {art === 'ohne' && (
         <select
           className="input"
-          aria-label="Ergebnis"
+          aria-label={tr('Ergebnis')}
           value={manuell}
           onChange={(e) => setManuell(e.target.value as Ergebnis | '')}
         >
-          <option value="angenommen">angenommen</option>
-          <option value="abgelehnt">abgelehnt</option>
-          <option value="">ohne Ergebnis (zur Kenntnis)</option>
+          <option value="angenommen">{tr('angenommen')}</option>
+          <option value="abgelehnt">{tr('abgelehnt')}</option>
+          <option value="">{tr('ohne Ergebnis (zur Kenntnis)')}</option>
         </select>
       )}
       <button
@@ -969,7 +986,7 @@ function BeschlussFormular({ s, topId, ausfuehren }: Teil & { topId: string | nu
         disabled={!text.trim() || laeuft}
         onClick={() => void festhalten()}
       >
-        {art === 'abstimmung' ? 'Abstimmung starten' : 'Beschluss festhalten'}
+        {art === 'abstimmung' ? tr('Abstimmung starten') : tr('Beschluss festhalten')}
       </button>
     </div>
   );
@@ -995,8 +1012,13 @@ function Zwischenstand({ pollId }: { pollId: string }) {
   if (!poll) return null;
   return (
     <span className="faint">
-      {poll.voterCount} {poll.voterCount === 1 ? 'Stimme' : 'Stimmen'} abgegeben
-      {poll.closedAt ? ' · beendet' : ''}
+      {poll.voterCount === 1
+        ? poll.closedAt
+          ? tr('{voterCount} Stimme abgegeben · beendet', { voterCount: poll.voterCount })
+          : tr('{voterCount} Stimme abgegeben', { voterCount: poll.voterCount })
+        : poll.closedAt
+          ? tr('{voterCount} Stimmen abgegeben · beendet', { voterCount: poll.voterCount })
+          : tr('{voterCount} Stimmen abgegeben', { voterCount: poll.voterCount })}
     </span>
   );
 }
@@ -1009,7 +1031,9 @@ function BeschlussZeile({ s, b, ausfuehren }: Teil & { b: BeschlussDto }) {
       <div className="row row-between">
         {laeuft ? (
           <span>
-            🗳️ Abstimmung läuft im Chat{b.geheim ? ' (geheim)' : ''} ·{' '}
+            {b.geheim
+              ? tr('🗳️ Abstimmung läuft im Chat (geheim) ·')
+              : tr('🗳️ Abstimmung läuft im Chat ·')}{' '}
             <Zwischenstand pollId={b.pollId!} />
           </span>
         ) : (
@@ -1025,15 +1049,15 @@ function BeschlussZeile({ s, b, ausfuehren }: Teil & { b: BeschlussDto }) {
                 className="btn btn-sm btn-primary"
                 onClick={() => void ausfuehren(() => sitzungApi.abstimmungUebernehmen(s.id, b.id))}
               >
-                Beenden und übernehmen
+                {tr('Beenden und übernehmen')}
               </button>
             )}
             <button
               type="button"
               className="btn btn-sm btn-ghost"
-              aria-label="Beschluss löschen"
+              aria-label={tr('Beschluss löschen')}
               onClick={() => {
-                if (window.confirm('Diesen Beschluss löschen?'))
+                if (window.confirm(tr('Diesen Beschluss löschen?')))
                   void ausfuehren(() => sitzungApi.beschlussLoeschen(s.id, b.id));
               }}
             >
@@ -1052,12 +1076,12 @@ function Beschluesse({ s, ausfuehren }: Teil) {
   if (s.beschluesse.length === 0 && !s.rechte.protokollieren) return null;
   const topTitel = (id: string | null) => {
     const i = liste.findIndex((t) => t.id === id);
-    return i >= 0 ? `TOP ${i + 1}: ${liste[i]!.titel}` : 'Ohne TOP';
+    return i >= 0 ? tr('TOP {i}: {titel}', { i: i + 1, titel: liste[i]!.titel }) : tr('Ohne TOP');
   };
   return (
     <section className="sitzung-bereich" aria-labelledby="sitzung-beschluesse">
-      <h2 id="sitzung-beschluesse">Beschlüsse</h2>
-      {s.beschluesse.length === 0 && <p className="muted">Noch keine Beschlüsse.</p>}
+      <h2 id="sitzung-beschluesse">{tr('Beschlüsse')}</h2>
+      {s.beschluesse.length === 0 && <p className="muted">{tr('Noch keine Beschlüsse.')}</p>}
       {s.beschluesse.map((b) => (
         <div key={b.id} className="card">
           <div className="faint">{topTitel(b.topId)}</div>
@@ -1072,7 +1096,7 @@ function Beschluesse({ s, ausfuehren }: Teil) {
           </div>
         ) : (
           <button type="button" className="btn" onClick={() => setNeu(true)}>
-            ＋ Beschluss festhalten
+            {tr('＋ Beschluss festhalten')}
           </button>
         ))}
     </section>
@@ -1082,9 +1106,9 @@ function Beschluesse({ s, ausfuehren }: Teil) {
 /* ---------- Anwesenheit ----------------------------------------------------- */
 
 const ANWESENHEIT_TEXT: Record<Anwesenheit, string> = {
-  anwesend: 'anwesend',
-  entschuldigt: 'entschuldigt',
-  abwesend: 'abwesend',
+  anwesend: tr('anwesend'),
+  entschuldigt: tr('entschuldigt'),
+  abwesend: tr('abwesend'),
 };
 
 function AnwesenheitBereich({ s, ausfuehren }: Teil) {
@@ -1100,7 +1124,10 @@ function AnwesenheitBereich({ s, ausfuehren }: Teil) {
   return (
     <section className="sitzung-bereich" aria-labelledby="sitzung-anwesenheit">
       <h2 id="sitzung-anwesenheit">
-        Anwesenheit <span className="faint">({anwesend + s.gaeste.length} anwesend)</span>
+        {tr('Anwesenheit')}{' '}
+        <span className="faint">
+          {tr('({anwesend} anwesend)', { anwesend: anwesend + s.gaeste.length })}
+        </span>
       </h2>
       <ul className="sitzung-anwesenheit">
         {s.teilnehmer.map((t) => (
@@ -1109,7 +1136,7 @@ function AnwesenheitBereich({ s, ausfuehren }: Teil) {
             {darf ? (
               <select
                 className="input"
-                aria-label={`Anwesenheit ${t.name}`}
+                aria-label={tr('Anwesenheit {name}', { name: t.name })}
                 value={t.anwesenheit ?? ''}
                 onChange={(e) =>
                   void ausfuehren(() =>
@@ -1134,8 +1161,8 @@ function AnwesenheitBereich({ s, ausfuehren }: Teil) {
           </li>
         ))}
       </ul>
-      <h3>Gäste</h3>
-      {s.gaeste.length === 0 && <p className="faint">Keine Gäste.</p>}
+      <h3>{tr('Gäste')}</h3>
+      {s.gaeste.length === 0 && <p className="faint">{tr('Keine Gäste.')}</p>}
       <ul className="sitzung-gaeste">
         {s.gaeste.map((g, i) => (
           <li key={`${g}-${i}`}>
@@ -1144,7 +1171,7 @@ function AnwesenheitBereich({ s, ausfuehren }: Teil) {
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
-                aria-label={`${g} entfernen`}
+                aria-label={tr('{g} entfernen', { g })}
                 onClick={() => gaesteSetzen(s.gaeste.filter((_, j) => j !== i))}
               >
                 ✕
@@ -1165,14 +1192,14 @@ function AnwesenheitBereich({ s, ausfuehren }: Teil) {
         >
           <input
             className="input"
-            aria-label="Gast hinzufügen"
-            placeholder="Name eines Gastes"
+            aria-label={tr('Gast hinzufügen')}
+            placeholder={tr('Name eines Gastes')}
             maxLength={200}
             value={gast}
             onChange={(e) => setGast(e.target.value)}
           />
           <button type="submit" className="btn btn-sm" disabled={!gast.trim()}>
-            Hinzufügen
+            {tr('Hinzufügen')}
           </button>
         </form>
       )}
@@ -1199,13 +1226,15 @@ function ProtokollBereich({ s, ausfuehren }: Teil) {
     if (
       s.protokollText &&
       !window.confirm(
-        'Den Entwurf aus den Sitzungsdaten neu schreiben? Eigene Berichtigungen gehen verloren.',
+        tr(
+          'Den Entwurf aus den Sitzungsdaten neu schreiben? Eigene Berichtigungen gehen verloren.',
+        ),
       )
     )
       return;
     const ok = await ausfuehren(
       () => sitzungApi.protokollSpeichern(s.id, protokollText(s)),
-      'Protokoll nicht erstellt',
+      tr('Protokoll nicht erstellt'),
     );
     if (ok) setGeaendert(false);
   }
@@ -1213,7 +1242,7 @@ function ProtokollBereich({ s, ausfuehren }: Teil) {
   async function speichern() {
     const ok = await ausfuehren(
       () => sitzungApi.protokollSpeichern(s.id, entwurf),
-      'Protokoll nicht gespeichert',
+      tr('Protokoll nicht gespeichert'),
     );
     if (ok) setGeaendert(false);
   }
@@ -1235,7 +1264,9 @@ function ProtokollBereich({ s, ausfuehren }: Teil) {
     if (!s.protokollText || laeuft) return;
     if (
       !window.confirm(
-        'Protokoll freigeben? Es erscheint als Notiz und PDF im Chat und lässt sich danach nicht mehr ändern.',
+        tr(
+          'Protokoll freigeben? Es erscheint als Notiz und PDF im Chat und lässt sich danach nicht mehr ändern.',
+        ),
       )
     )
       return;
@@ -1251,11 +1282,11 @@ function ProtokollBereich({ s, ausfuehren }: Teil) {
       });
       const ok = await ausfuehren(
         () => sitzungApi.freigeben(s.id, s.protokollFassung, anhang.id),
-        'Nicht freigegeben',
+        tr('Nicht freigegeben'),
       );
-      if (ok) toast('Protokoll freigegeben und in den Chat gestellt');
+      if (ok) toast(tr('Protokoll freigegeben und in den Chat gestellt'));
     } catch (fehler) {
-      toast(fehlertext(fehler, 'Das PDF konnte nicht hochgeladen werden'), 'error');
+      toast(fehlertext(fehler, tr('Das PDF konnte nicht hochgeladen werden')), 'error');
     } finally {
       setLaeuft(false);
     }
@@ -1265,25 +1296,31 @@ function ProtokollBereich({ s, ausfuehren }: Teil) {
 
   return (
     <section className="sitzung-bereich" aria-labelledby="sitzung-protokoll">
-      <h2 id="sitzung-protokoll">Protokoll</h2>
+      <h2 id="sitzung-protokoll">{tr('Protokoll')}</h2>
       {s.protokollText && (
         <p className="faint" role="note">
-          Fassung {s.protokollFassung}
           {freigegeben && s.freigegebenAt
-            ? ` · freigegeben am ${datumText(s.freigegebenAt)} von ${nameVon(s, s.freigegebenVon)} – unveränderlich`
-            : ' · Entwurf'}
+            ? tr(
+                'Fassung {protokollFassung} · freigegeben am {datumText} von {nameVon} – unveränderlich',
+                {
+                  protokollFassung: s.protokollFassung,
+                  datumText: datumText(s.freigegebenAt),
+                  nameVon: nameVon(s, s.freigegebenVon),
+                },
+              )
+            : tr('Fassung {protokollFassung} · Entwurf', { protokollFassung: s.protokollFassung })}
         </p>
       )}
       {!s.protokollText && darf && (
         <button type="button" className="btn btn-primary" onClick={() => void erstellen()}>
-          Protokoll erstellen
+          {tr('Protokoll erstellen')}
         </button>
       )}
       {s.protokollText && darf && !freigegeben ? (
         <>
           <textarea
             className="textarea sitzung-protokolltext"
-            aria-label="Protokolltext"
+            aria-label={tr('Protokolltext')}
             rows={16}
             value={entwurf}
             onChange={(e) => {
@@ -1292,20 +1329,21 @@ function ProtokollBereich({ s, ausfuehren }: Teil) {
             }}
           />
           <p className="faint">
-            # Titel, ## Überschrift, - Aufzählung; eine Zeile aus Punkten wird zur
-            Unterschriftslinie.
+            {tr(
+              '# Titel, ## Überschrift, - Aufzählung; eine Zeile aus Punkten wird zur Unterschriftslinie.',
+            )}
           </p>
           <div className="sitzung-knoepfe">
             {geaendert && (
               <button type="button" className="btn" onClick={() => void speichern()}>
-                Berichtigung speichern
+                {tr('Berichtigung speichern')}
               </button>
             )}
             <button type="button" className="btn btn-ghost" onClick={() => void erstellen()}>
-              Neu aus Sitzungsdaten
+              {tr('Neu aus Sitzungsdaten')}
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => void pdfHerunterladen()}>
-              PDF-Vorschau
+              {tr('PDF-Vorschau')}
             </button>
             <button
               type="button"
@@ -1313,7 +1351,7 @@ function ProtokollBereich({ s, ausfuehren }: Teil) {
               disabled={geaendert || laeuft}
               onClick={() => void freigeben()}
             >
-              {laeuft ? 'Wird freigegeben …' : 'Freigeben'}
+              {laeuft ? tr('Wird freigegeben …') : tr('Freigeben')}
             </button>
           </div>
         </>
@@ -1333,10 +1371,10 @@ function ProtokollBereich({ s, ausfuehren }: Teil) {
             </div>
             <div className="sitzung-knoepfe">
               <button type="button" className="btn" onClick={() => void pdfHerunterladen()}>
-                PDF herunterladen
+                {tr('PDF herunterladen')}
               </button>
               <Link className="btn btn-ghost" to={`/chats/${s.conversationId}`}>
-                Zum Chat
+                {tr('Zum Chat')}
               </Link>
             </div>
           </>

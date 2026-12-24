@@ -51,6 +51,7 @@
 
 import { glRaum } from './farbraum.js';
 import type { Kern } from './entfaltung.js';
+import { tr } from '../../lib/sprache.js';
 
 /* ---------- GLSL ---------- */
 
@@ -78,16 +79,7 @@ vec3 zuSrgb(vec3 c) {
 }`;
 
 /** sRGB hinein, lineares Licht heraus – der Start beider Bilder. */
-const START = `#version 300 es
-precision highp float;
-uniform sampler2D uQuelle;
-in vec2 vUv;
-out vec4 fFarbe;
-${FARBRAUM}
-void main() {
-  vec4 c = texture(uQuelle, vUv);
-  fFarbe = vec4(zuLinear(c.rgb), c.a);
-}`;
+const START = `#version 300 es\nprecision highp float;\nuniform sampler2D uQuelle;\nin vec2 vUv;\nout vec4 fFarbe;\n${FARBRAUM}\nvoid main() {\n  vec4 c = texture(uQuelle, vUv);\n  fFarbe = vec4(zuLinear(c.rgb), c.a);\n}`;
 
 /**
  * Erster Durchgang: das Verhältnis zwischen Beobachtung und Vorhersage.
@@ -99,36 +91,7 @@ void main() {
  * grieselig.
  */
 function verhaeltnisQuelle(taps: number): string {
-  return `#version 300 es
-precision highp float;
-uniform sampler2D uSchaetzung;
-uniform sampler2D uBeobachtet;
-uniform vec2 uSchritt;
-uniform int uAnzahl;
-uniform float uDaempfung;
-uniform vec3 uTaps[${taps}];
-in vec2 vUv;
-out vec4 fFarbe;
-void main() {
-  vec3 summe = vec3(0.0);
-  for (int i = 0; i < uAnzahl; i++) {
-    vec3 tap = uTaps[i];
-    summe += texture(uSchaetzung, vUv + tap.xy * uSchritt).rgb * tap.z;
-  }
-  vec3 b = texture(uBeobachtet, vUv).rgb;
-  // Unter diesem Wert ist die Division nicht mehr sinnvoll – dort ist ohnehin
-  // nichts. Dieselbe Schwelle wie auf dem Prozessorweg.
-  vec3 v = mix(vec3(1.0), b / max(summe, vec3(1e-6)), step(vec3(1e-6), summe));
-  if (uDaempfung > 0.0) {
-    vec3 ab = abs(v - 1.0);
-    vec3 t = clamp(ab / uDaempfung, 0.0, 1.0);
-    // Weich gegen eins, nicht abgeschnitten: Ein harter Schnitt erzeugt an
-    // der Schwelle eine sichtbare Grenze im Bild.
-    vec3 weich = 1.0 + (v - 1.0) * t * t;
-    v = mix(weich, v, step(uDaempfung, ab));
-  }
-  fFarbe = vec4(v, 1.0);
-}`;
+  return `#version 300 es\nprecision highp float;\nuniform sampler2D uSchaetzung;\nuniform sampler2D uBeobachtet;\nuniform vec2 uSchritt;\nuniform int uAnzahl;\nuniform float uDaempfung;\nuniform vec3 uTaps[${taps}];\nin vec2 vUv;\nout vec4 fFarbe;\nvoid main() {\n  vec3 summe = vec3(0.0);\n  for (int i = 0; i < uAnzahl; i++) {\n    vec3 tap = uTaps[i];\n    summe += texture(uSchaetzung, vUv + tap.xy * uSchritt).rgb * tap.z;\n  }\n  vec3 b = texture(uBeobachtet, vUv).rgb;\n  // Unter diesem Wert ist die Division nicht mehr sinnvoll – dort ist ohnehin\n  // nichts. Dieselbe Schwelle wie auf dem Prozessorweg.\n  vec3 v = mix(vec3(1.0), b / max(summe, vec3(1e-6)), step(vec3(1e-6), summe));\n  if (uDaempfung > 0.0) {\n    vec3 ab = abs(v - 1.0);\n    vec3 t = clamp(ab / uDaempfung, 0.0, 1.0);\n    // Weich gegen eins, nicht abgeschnitten: Ein harter Schnitt erzeugt an\n    // der Schwelle eine sichtbare Grenze im Bild.\n    vec3 weich = 1.0 + (v - 1.0) * t * t;\n    v = mix(weich, v, step(uDaempfung, ab));\n  }\n  fFarbe = vec4(v, 1.0);\n}`;
 }
 
 /**
@@ -141,26 +104,7 @@ void main() {
  * entgleist das Verfahren nicht: Eine Schätzung kann nie negativ werden.
  */
 function schrittQuelle(taps: number): string {
-  return `#version 300 es
-precision highp float;
-uniform sampler2D uVerhaeltnis;
-uniform sampler2D uSchaetzung;
-uniform vec2 uSchritt;
-uniform int uAnzahl;
-uniform vec3 uTaps[${taps}];
-in vec2 vUv;
-out vec4 fFarbe;
-void main() {
-  vec3 summe = vec3(0.0);
-  for (int i = 0; i < uAnzahl; i++) {
-    vec3 tap = uTaps[i];
-    summe += texture(uVerhaeltnis, vUv - tap.xy * uSchritt).rgb * tap.z;
-  }
-  vec3 neu = texture(uSchaetzung, vUv).rgb * summe;
-  // Nicht negativ und nicht unendlich – beides ist rechnerisch möglich und im
-  // Bild eine Katastrophe.
-  fFarbe = vec4(clamp(neu, 0.0, 64.0), 1.0);
-}`;
+  return `#version 300 es\nprecision highp float;\nuniform sampler2D uVerhaeltnis;\nuniform sampler2D uSchaetzung;\nuniform vec2 uSchritt;\nuniform int uAnzahl;\nuniform vec3 uTaps[${taps}];\nin vec2 vUv;\nout vec4 fFarbe;\nvoid main() {\n  vec3 summe = vec3(0.0);\n  for (int i = 0; i < uAnzahl; i++) {\n    vec3 tap = uTaps[i];\n    summe += texture(uVerhaeltnis, vUv - tap.xy * uSchritt).rgb * tap.z;\n  }\n  vec3 neu = texture(uSchaetzung, vUv).rgb * summe;\n  // Nicht negativ und nicht unendlich – beides ist rechnerisch möglich und im\n  // Bild eine Katastrophe.\n  fFarbe = vec4(clamp(neu, 0.0, 64.0), 1.0);\n}`;
 }
 
 /**
@@ -207,22 +151,7 @@ void main() {
  * vorkommen, nimmt ihm die Spitze, ohne die zurückgeholte Struktur
  * anzutasten.
  */
-const AUSGABE = `#version 300 es
-precision highp float;
-uniform sampler2D uSchaetzung;
-uniform sampler2D uKlein;
-uniform sampler2D uGross;
-uniform bool uBegrenzen;
-in vec2 vUv;
-out vec4 fFarbe;
-${FARBRAUM}
-void main() {
-  vec3 c = texture(uSchaetzung, vUv).rgb;
-  if (uBegrenzen) {
-    c = clamp(c, texture(uKlein, vUv).rgb, texture(uGross, vUv).rgb);
-  }
-  fFarbe = vec4(zuSrgb(clamp(c, 0.0, 1.0)), 1.0);
-}`;
+const AUSGABE = `#version 300 es\nprecision highp float;\nuniform sampler2D uSchaetzung;\nuniform sampler2D uKlein;\nuniform sampler2D uGross;\nuniform bool uBegrenzen;\nin vec2 vUv;\nout vec4 fFarbe;\n${FARBRAUM}\nvoid main() {\n  vec3 c = texture(uSchaetzung, vUv).rgb;\n  if (uBegrenzen) {\n    c = clamp(c, texture(uKlein, vUv).rgb, texture(uGross, vUv).rgb);\n  }\n  fFarbe = vec4(zuSrgb(clamp(c, 0.0, 1.0)), 1.0);\n}`;
 
 /* ---------- Stützstellen ---------- */
 
@@ -492,14 +421,17 @@ async function entfaltenJetzt(
   const w = werkzeug();
   if (!w) {
     throw new EntfaltungFehler(
-      'Dieses Gerät kann nicht entfalten – dafür braucht es WebGL 2 mit Gleitkommazielen.',
+      tr('Dieses Gerät kann nicht entfalten – dafür braucht es WebGL 2 mit Gleitkommazielen.'),
     );
   }
   const { gl } = w;
   const punkte = stuetzen(auftrag.kern);
   if (punkte.length > w.taps) {
     throw new EntfaltungFehler(
-      `Diese Unschärfe ist für dieses Gerät zu gross (${punkte.length} Stützstellen, ${w.taps} gehen).`,
+      tr('Diese Unschärfe ist für dieses Gerät zu gross ({anzahl} Stützstellen, {taps} gehen).', {
+        anzahl: punkte.length,
+        taps: w.taps,
+      }),
     );
   }
 
@@ -515,7 +447,7 @@ async function entfaltenJetzt(
   const spanneP = programm(w, SPANNE);
   const ausgabeP = programm(w, AUSGABE);
   if (!start || !verhaeltnisP || !schrittP || !spanneP || !ausgabeP) {
-    throw new EntfaltungFehler('Die Schattierer liessen sich nicht bauen.');
+    throw new EntfaltungFehler(tr('Die Schattierer liessen sich nicht bauen.'));
   }
 
   const eck = gl.createBuffer();
@@ -560,7 +492,7 @@ async function entfaltenJetzt(
 
   if (!beobachtet || !ersteSchaetzung || !zweiteSchaetzung || !verhaeltnis) {
     aufraeumen();
-    throw new EntfaltungFehler('Für dieses Bild reichte der Speicher der Grafikeinheit nicht.');
+    throw new EntfaltungFehler(tr('Für dieses Bild reichte der Speicher der Grafikeinheit nicht.'));
   }
   // Das Ping-Pong-Paar: aus der einen wird gelesen, in die andere geschrieben.
   let schaetzung: Ziel = ersteSchaetzung;
@@ -705,7 +637,7 @@ async function entfaltenJetzt(
      * lauter Nullen – ein schwarzes Bild, das wie ein Ergebnis aussieht.
      */
     if (gl.isContextLost()) {
-      throw new EntfaltungFehler('Die Grafikeinheit wurde zurückgesetzt – bitte noch einmal.');
+      throw new EntfaltungFehler(tr('Die Grafikeinheit wurde zurückgesetzt – bitte noch einmal.'));
     }
     const bytes = new Uint8ClampedArray(breite * hoehe * 4);
     gl.readPixels(0, 0, breite, hoehe, gl.RGBA, gl.UNSIGNED_BYTE, bytes);

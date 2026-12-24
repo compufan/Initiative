@@ -44,6 +44,7 @@ import type { InferenceSession, Tensor } from 'onnxruntime-web';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import ortMjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
 import { briefkasten, type Bildpunkte } from './prepare.js';
+import { tr } from '../../../lib/sprache.js';
 
 /** Kantenlänge, mit der das **Bild** in den Encoder geht. */
 const BILD = 512;
@@ -112,7 +113,7 @@ async function laden(melden?: Fortschritt): Promise<void> {
   if (encoder && decoder) return;
   if (!ladend) {
     ladend = (async () => {
-      melden?.(0, 'Rechenwerk wird geladen …');
+      melden?.(0, tr('Rechenwerk wird geladen …'));
       const ort = await import('onnxruntime-web/wasm');
       ort.env.wasm.wasmPaths = { wasm: ortWasmUrl, mjs: ortMjsUrl };
       ort.env.wasm.numThreads = 1;
@@ -125,7 +126,7 @@ async function laden(melden?: Fortschritt): Promise<void> {
       // deshalb nie auf `false` fallen.
       ort.env.wasm.proxy = true;
 
-      melden?.(0.2, 'Modell wird geladen …');
+      melden?.(0.2, tr('Modell wird geladen …'));
       // `allSettled` statt `all`: Scheitert nur eine der beiden, wäre die
       // andere mit `all` geladen und unerreichbar – ein Encoder sind gut zehn
       // Megabyte im WASM-Speicher, und jeder neue Versuch legte einen dazu.
@@ -171,22 +172,22 @@ export async function tippenMask(
   melden?: Fortschritt,
 ): Promise<Uint8Array> {
   if (punkte.length === 0) {
-    throw new Error('Tippe auf das, was bleiben soll.');
+    throw new Error(tr('Tippe auf das, was bleiben soll.'));
   }
   if (!punkte.some((p) => p.dazu)) {
     // Nur Minus-Tipps ergeben nichts: Das Netz braucht mindestens einen Punkt,
     // von dem aus es wachsen kann.
-    throw new Error('Tippe zuerst auf das, was bleiben soll – dann kannst du wegnehmen.');
+    throw new Error(tr('Tippe zuerst auf das, was bleiben soll – dann kannst du wegnehmen.'));
   }
   await laden(melden);
   const ort = await import('onnxruntime-web/wasm');
-  if (!encoder || !decoder) throw new Error('Das Modell steht nicht bereit.');
+  if (!encoder || !decoder) throw new Error(tr('Das Modell steht nicht bereit.'));
 
   const { width, height } = image;
 
   // --- Der teure Teil, einmal je Bild --------------------------------------
   if (letztesBild !== image || !einbettung) {
-    melden?.(0.6, 'Bild wird angesehen …');
+    melden?.(0.6, tr('Bild wird angesehen …'));
     const { tensor } = briefkasten(image, BILD);
     const eingabe = new ort.Tensor('float32', tensor, [1, 3, BILD, BILD]);
     const antwort = await encoder.run({ [encoder.inputNames[0]]: eingabe });
@@ -204,7 +205,7 @@ export async function tippenMask(
   // Rückgängig trivial: Punkt aus der Liste nehmen, neu rechnen. Ein
   // mitgeführtes `mask_input` müsste bei jedem Rückgängig verworfen werden,
   // weil es dann nicht mehr zur Punktliste passt.
-  melden?.(0.9, 'Wird freigestellt …');
+  melden?.(0.9, tr('Wird freigestellt …'));
 
   // Punkte im 1024er Maßstab – der Decoder stammt aus MobileSAM und rechnet
   // in dessen Koordinaten, nicht in denen des Encoders.

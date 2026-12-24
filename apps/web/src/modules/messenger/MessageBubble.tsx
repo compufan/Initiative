@@ -37,6 +37,7 @@ import './abwesenheit.css';
 import { AbsenderMarke } from './AbsenderMarke.js';
 import { FremdGeloeschtBubble } from './FremdGeloescht.js';
 import { istGeloeschtesKonto, istLokal as lokal } from './loeschRechte.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 let rendererCache: Record<string, ComponentType<MessageRendererProps>> | null = null;
 
@@ -81,9 +82,9 @@ function MessageBubbleInnen({
   // heisst „Gelöschtes Konto“. Ohne Absender „meine“ ist nur, was lokal ist.
   const gastName =
     importiert && message.type !== 'system' && message.senderId == null
-      ? (importiert.name ?? 'Gast')
+      ? (importiert.name ?? tr('Gast'))
       : istGeloeschtesKonto(message)
-        ? 'Gelöschtes Konto'
+        ? tr('Gelöschtes Konto')
         : null;
   const isMine =
     !bot &&
@@ -149,7 +150,7 @@ function MessageBubbleInnen({
     try {
       await useChat.getState().retryFailed(message.conversationId, message.clientId);
     } catch {
-      toast('Erneutes Senden fehlgeschlagen', 'error');
+      toast(tr('Erneutes Senden fehlgeschlagen'), 'error');
     }
   }
 
@@ -158,7 +159,7 @@ function MessageBubbleInnen({
     try {
       await useChat.getState().unverschluesseltSenden(message.conversationId, message.clientId);
     } catch {
-      toast('Senden fehlgeschlagen', 'error');
+      toast(tr('Senden fehlgeschlagen'), 'error');
     }
   }
 
@@ -166,9 +167,9 @@ function MessageBubbleInnen({
     if (!message.clientId) return;
     try {
       await useChat.getState().discardFailed(message.conversationId, message.clientId);
-      toast('Nachricht verworfen', 'success');
+      toast(tr('Nachricht verworfen'), 'success');
     } catch {
-      toast('Verwerfen fehlgeschlagen', 'error');
+      toast(tr('Verwerfen fehlgeschlagen'), 'error');
     }
   }
 
@@ -184,7 +185,7 @@ function MessageBubbleInnen({
       }
       await useChat.getState().toggleReaction(message, emoji, mine);
     } catch {
-      toast('Reaktion konnte nicht gespeichert werden', 'error');
+      toast(tr('Reaktion konnte nicht gespeichert werden'), 'error');
     }
   }
 
@@ -240,7 +241,9 @@ function MessageBubbleInnen({
           type="checkbox"
           className="msg-auswahl"
           checked={auswahl}
-          aria-label={`Nachricht auswählen: ${ohneFormatierung(messagePreview(message)).slice(0, 60)}`}
+          aria-label={tr('Nachricht auswählen: {ohneFormatierung}', {
+            ohneFormatierung: ohneFormatierung(messagePreview(message)).slice(0, 60),
+          })}
           onChange={() => onAuswahl?.(message)}
         />
       )}
@@ -253,7 +256,9 @@ function MessageBubbleInnen({
             <button
               type="button"
               className="avatar-tipp"
-              aria-label={`Profil von ${gastName ?? senderName(conversation, message.senderId)}`}
+              aria-label={tr('Profil von {gastName}', {
+                gastName: gastName ?? senderName(conversation, message.senderId),
+              })}
               data-testid="nachricht-avatar"
               disabled={!conversation || !message.senderId}
               onClick={(event) => {
@@ -273,7 +278,6 @@ function MessageBubbleInnen({
           )}
         </span>
       )}
-
       <div className="msg-col" {...gesten}>
         {/*
           Vorlesereihenfolge: wer, wann, was, Zustand.
@@ -285,9 +289,9 @@ function MessageBubbleInnen({
         */}
         <span className="visually-hidden">
           {isMine
-            ? 'Du'
+            ? tr('Du')
             : bot
-              ? `Bot ${bot.name}`
+              ? tr('Bot {name}', { name: bot.name })
               : (gastName ?? senderName(conversation, message.senderId))}
           , {formatTime(message.createdAt)}:
         </span>
@@ -297,7 +301,8 @@ function MessageBubbleInnen({
           <span className="msg-sender msg-bot-kennung" aria-hidden="true">
             {botHinweis ? (
               <>
-                <span aria-hidden="true">🤖 </span>Bot: {bot.name}
+                <span aria-hidden="true">🤖 </span>
+                {tr('Bot: {name}', { name: bot.name })}
               </>
             ) : (
               bot.name
@@ -311,20 +316,20 @@ function MessageBubbleInnen({
             </span>
           )
         )}
-
         {message.metadata?.abwesenheit === true && (
           <span className="msg-automatisch" data-testid="msg-automatisch">
-            <span aria-hidden="true">🌴 </span>Automatische Antwort
+            <span aria-hidden="true">🌴 </span>
+            {tr('Automatische Antwort')}
           </span>
         )}
-
         {weitergeleitet && (
           <span className="msg-weitergeleitet">
             <span aria-hidden="true">↪ </span>
-            {weitergeleitet.von ? `Weitergeleitet von ${weitergeleitet.von}` : 'Weitergeleitet'}
+            {weitergeleitet.von
+              ? tr('Weitergeleitet von {von}', { von: weitergeleitet.von })
+              : tr('Weitergeleitet')}
           </span>
         )}
-
         {message.replyTo && (
           <button
             type="button"
@@ -337,15 +342,13 @@ function MessageBubbleInnen({
             <span className="msg-quote-text truncate">{messagePreview(message.replyTo)}</span>
           </button>
         )}
-
         <Renderer message={message} conversation={conversation} isMine={isMine} />
         {/* Bei Text steht die Übersetzung in der Blase selbst (TextBubble);
             bei Medien gehört sie zur Bildunterschrift darüber. */}
         {message.type !== 'text' && <UebersetzungsZeile message={message} />}
-
         <div className="msg-meta">
           {gespeichert && (
-            <span className="msg-stern" aria-label="gespeichert" title="gespeichert">
+            <span className="msg-stern" aria-label={tr('gespeichert')} title={tr('gespeichert')}>
               ⭐
             </span>
           )}
@@ -353,8 +356,12 @@ function MessageBubbleInnen({
             <span
               className="msg-ablauf"
               role="img"
-              aria-label={`Verschwindet ${new Date(message.expiresAt).toLocaleString('de-DE')}`}
-              title={`Verschwindet ${new Date(message.expiresAt).toLocaleString('de-DE')}`}
+              aria-label={tr('Verschwindet {expiresAt}', {
+                expiresAt: new Date(message.expiresAt).toLocaleString(gebiet()),
+              })}
+              title={tr('Verschwindet {expiresAt}', {
+                expiresAt: new Date(message.expiresAt).toLocaleString(gebiet()),
+              })}
             >
               ⏱
             </span>
@@ -365,46 +372,61 @@ function MessageBubbleInnen({
           {botMeta?.botFilter && !message.deletedAt && (
             <span
               className="msg-bot-filter"
-              title={`Wortfilter des Bots „${botMeta.botFilter.name}“`}
+              title={tr('Wortfilter des Bots „{name}“', { name: botMeta.botFilter.name })}
             >
               {botMeta.botFilter.art === 'markiert'
-                ? 'markiert vom Bot-Filter'
+                ? tr('markiert vom Bot-Filter')
                 : botMeta.botFilter.art === 'ausgeblendet'
-                  ? 'ausgeblendet durch Bot-Filter'
-                  : 'bearbeitet durch Bot-Filter'}
+                  ? tr('ausgeblendet durch Bot-Filter')
+                  : tr('bearbeitet durch Bot-Filter')}
             </span>
           )}
           {botMeta?.botMarkiert && !message.deletedAt && (
             <span className="msg-bot-markiert">
-              ⚠️ markiert von {botMeta.botMarkiert.name}
-              {botMeta.botMarkiert.grund ? `: ${botMeta.botMarkiert.grund}` : ''}
+              {tr('⚠️ markiert von {name}{wert}', {
+                name: botMeta.botMarkiert.name,
+                wert: botMeta.botMarkiert.grund ? `: ${botMeta.botMarkiert.grund}` : '',
+              })}
             </span>
           )}
           {importiert && (
             <span
               className="msg-importiert"
               data-testid="msg-importiert"
-              title={`Aus WhatsApp importiert${importiert.name ? ` – dort „${importiert.name}“` : ''}${
-                gastName != null ? ' – noch keinem Mitglied zugeordnet' : ''
-              }`}
+              title={
+                importiert.name
+                  ? gastName != null
+                    ? tr(
+                        'Aus WhatsApp importiert – dort „{name}“ – noch keinem Mitglied zugeordnet',
+                        { name: importiert.name },
+                      )
+                    : tr('Aus WhatsApp importiert – dort „{name}“', { name: importiert.name })
+                  : gastName != null
+                    ? tr('Aus WhatsApp importiert – noch keinem Mitglied zugeordnet')
+                    : tr('Aus WhatsApp importiert')
+              }
             >
-              aus WhatsApp importiert
-              {gastName != null ? ' · nicht zugeordnet' : ''}
-              {importiert.bearbeitet ? ' · bearbeitet' : ''}
+              {gastName != null
+                ? importiert.bearbeitet
+                  ? tr('aus WhatsApp importiert · nicht zugeordnet · bearbeitet')
+                  : tr('aus WhatsApp importiert · nicht zugeordnet')
+                : importiert.bearbeitet
+                  ? tr('aus WhatsApp importiert · bearbeitet')
+                  : tr('aus WhatsApp importiert')}
             </span>
           )}
           {message.editedAt && !message.deletedAt && (
             <button
               type="button"
               className="msg-bearbeitet"
-              aria-label="Bearbeitet – Bearbeitungsverlauf zeigen"
+              aria-label={tr('Bearbeitet – Bearbeitungsverlauf zeigen')}
               onClick={() => verlaufZeigen(message)}
             >
-              bearbeitet
+              {tr('bearbeitet')}
             </button>
           )}
           <span aria-hidden="true">{formatTime(message.createdAt)}</span>
-          {isMine && message.pending && <span aria-label="wird gesendet">⏳</span>}
+          {isMine && message.pending && <span aria-label={tr('wird gesendet')}>⏳</span>}
           {isMine && message.failed && (
             <>
               {message.e2eAus ? (
@@ -414,25 +436,27 @@ function MessageBubbleInnen({
                 */
                 <>
                   <span className="msg-retry" role="status" data-testid="e2e-aus-hinweis">
-                    🔓 Nicht gesendet – Verschlüsselung wurde ausgeschaltet
+                    {tr('🔓 Nicht gesendet – Verschlüsselung wurde ausgeschaltet')}
                   </span>
                   <button
                     type="button"
                     className="msg-retry"
-                    data-tipp="Schickt die Nachricht ohne Ende-zu-Ende-Verschlüsselung – der Server kann sie dann lesen"
+                    data-tipp={tr(
+                      'Schickt die Nachricht ohne Ende-zu-Ende-Verschlüsselung – der Server kann sie dann lesen',
+                    )}
                     onClick={() => void unverschluesseltSenden()}
                   >
-                    Unverschlüsselt senden
+                    {tr('Unverschlüsselt senden')}
                   </button>
                 </>
               ) : (
                 <button
                   type="button"
                   className="msg-retry"
-                  data-tipp="Schickt die Nachricht noch einmal – der Text bleibt erhalten"
+                  data-tipp={tr('Schickt die Nachricht noch einmal – der Text bleibt erhalten')}
                   onClick={() => void retry()}
                 >
-                  ⚠️ Erneut senden
+                  {tr('⚠️ Erneut senden')}
                 </button>
               )}
               {/*
@@ -448,10 +472,10 @@ function MessageBubbleInnen({
               <button
                 type="button"
                 className="msg-retry msg-retry-verwerfen"
-                data-tipp="Wirft die nicht gesendete Nachricht weg – der Text ist danach fort"
+                data-tipp={tr('Wirft die nicht gesendete Nachricht weg – der Text ist danach fort')}
                 onClick={() => setVerwerfenFrage(true)}
               >
-                Verwerfen
+                {tr('Verwerfen')}
               </button>
             </>
           )}
@@ -459,7 +483,6 @@ function MessageBubbleInnen({
             <Haekchen haken={haken ?? 'gesendet'} />
           )}
         </div>
-
         {botMeta?.botKnoepfe && !message.deletedAt && (
           <BotKnoepfe
             nachricht={message.id}
@@ -468,19 +491,18 @@ function MessageBubbleInnen({
           />
         )}
         {(botMeta?.botReaktionen?.length ?? 0) > 0 && !message.deletedAt && (
-          <div className="msg-reactions" aria-label="Reaktionen von Bots">
+          <div className="msg-reactions" aria-label={tr('Reaktionen von Bots')}>
             {botMeta?.botReaktionen?.map((r, i) => (
               <span
                 key={i}
                 className="msg-bot-reaktion"
-                title={`Reaktion des Bots „${r.bot.name}“`}
+                title={tr('Reaktion des Bots „{name}“', { name: r.bot.name })}
               >
                 🤖 {r.emoji}
               </span>
             ))}
           </div>
         )}
-
         {message.reactions.length > 0 && (
           <div className="msg-reactions">
             {message.reactions.map((reaction) => {
@@ -499,14 +521,20 @@ function MessageBubbleInnen({
                    */
                   aria-label={
                     mine
-                      ? `Deine Reaktion ${reaction.emoji} zurücknehmen (${reaction.userIds.length})`
-                      : `Mit ${reaction.emoji} reagieren (${reaction.userIds.length})`
+                      ? tr('Deine Reaktion {emoji} zurücknehmen ({anzahl})', {
+                          emoji: reaction.emoji,
+                          anzahl: reaction.userIds.length,
+                        })
+                      : tr('Mit {emoji} reagieren ({anzahl})', {
+                          emoji: reaction.emoji,
+                          anzahl: reaction.userIds.length,
+                        })
                   }
                   aria-pressed={mine}
                   data-tipp={
                     mine
-                      ? 'Nimmt deine Reaktion wieder zurück'
-                      : 'Du reagierst mit diesem Emoji – noch einmal tippen nimmt es zurück'
+                      ? tr('Nimmt deine Reaktion wieder zurück')
+                      : tr('Du reagierst mit diesem Emoji – noch einmal tippen nimmt es zurück')
                   }
                 >
                   <span aria-hidden="true">{reaction.emoji}</span>
@@ -518,8 +546,8 @@ function MessageBubbleInnen({
               <button
                 type="button"
                 className="msg-reaction msg-reaction-wer"
-                aria-label="Wer hat reagiert?"
-                data-tipp="Zeigt, wer womit reagiert hat"
+                aria-label={tr('Wer hat reagiert?')}
+                data-tipp={tr('Zeigt, wer womit reagiert hat')}
                 onClick={() => onReaktionen(message)}
               >
                 <span aria-hidden="true">⋯</span>
@@ -528,23 +556,21 @@ function MessageBubbleInnen({
           </div>
         )}
       </div>
-
       {!imAuswahlModus && (
         <button
           type="button"
           className="msg-more icon-btn"
-          aria-label="Nachrichtenoptionen"
-          data-tipp="Nachrichtenoptionen"
+          aria-label={tr('Nachrichtenoptionen')}
+          data-tipp={tr('Nachrichtenoptionen')}
           onClick={() => onOpenActions(message)}
         >
           ⋯
         </button>
       )}
-
       {verwerfenFrage && (
         <ConfirmDialog
           open
-          title="Nachricht verwerfen?"
+          title={tr('Nachricht verwerfen?')}
           /*
               Was verloren geht, hängt an der Art.
               „Der getippte Text" stimmt für eine Textnachricht; bei einem Foto,
@@ -553,11 +579,15 @@ function MessageBubbleInnen({
           */
           description={
             message.type === 'text'
-              ? 'Der getippte Text ist danach fort. Sie wurde nie gesendet – niemand sonst hat sie gesehen.'
-              : 'Der Anhang wird nicht mehr gesendet und aus dem Verlauf genommen. Niemand sonst hat ihn gesehen.'
+              ? tr(
+                  'Der getippte Text ist danach fort. Sie wurde nie gesendet – niemand sonst hat sie gesehen.',
+                )
+              : tr(
+                  'Der Anhang wird nicht mehr gesendet und aus dem Verlauf genommen. Niemand sonst hat ihn gesehen.',
+                )
           }
-          confirmLabel="Verwerfen"
-          cancelLabel="Behalten"
+          confirmLabel={tr('Verwerfen')}
+          cancelLabel={tr('Behalten')}
           danger
           onCancel={() => setVerwerfenFrage(false)}
           onConfirm={() => {

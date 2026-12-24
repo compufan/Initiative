@@ -46,6 +46,7 @@ import { KalenderAbosEintrag } from '../kalenderAbos/KalenderAbosEintrag.js';
 import { WhatsappImporteEintrag } from './whatsapp/WhatsappImporteSheet.js';
 import { GruppeLoeschen } from './GruppeLoeschen.js';
 import { ChatExport, MedienUebersicht } from '../media/MedienUebersicht.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Was addMembersSchema erlaubt (packages/shared/src/schemas/conversation.ts). */
 const HINZU_MAX = 100;
@@ -183,7 +184,7 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
       if (neue.length > HINZU_MAX) {
         // Sonst kommt die Absage erst vom Server, nachdem man ausgewaehlt hat
         // und nicht mehr weiss, welche zu viel sind.
-        toast(`Höchstens ${HINZU_MAX} auf einmal`, 'error');
+        toast(tr('Höchstens {HINZU_MAX} auf einmal', { HINZU_MAX }), 'error');
         setBusy(false);
         return;
       }
@@ -191,9 +192,9 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
       useChat.getState().upsertConversation(updated);
       setPicked([]);
       setAdding(false);
-      toast('Mitglieder hinzugefügt', 'success');
+      toast(tr('Mitglieder hinzugefügt'), 'success');
     } catch {
-      toast('Mitglieder konnten nicht hinzugefügt werden', 'error');
+      toast(tr('Mitglieder konnten nicht hinzugefügt werden'), 'error');
     } finally {
       setBusy(false);
     }
@@ -208,7 +209,7 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
       onClose();
       navigate('/chats', { replace: true });
     } catch {
-      toast('Chat konnte nicht verlassen werden', 'error');
+      toast(tr('Chat konnte nicht verlassen werden'), 'error');
     } finally {
       setBusy(false);
     }
@@ -222,9 +223,9 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
       useChat.getState().upsertConversation(neu);
       await geleertAnwenden(neu);
       setFrage(null);
-      toast('Chat geleert – nur bei dir', 'success');
+      toast(tr('Chat geleert – nur bei dir'), 'success');
     } catch {
-      toast('Leeren fehlgeschlagen', 'error');
+      toast(tr('Leeren fehlgeschlagen'), 'error');
     } finally {
       setBusy(false);
     }
@@ -238,9 +239,9 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
       useChat.getState().removeConversation(conversation.id);
       onClose();
       navigate('/chats', { replace: true });
-      toast('Chat gelöscht – nur bei dir', 'success');
+      toast(tr('Chat gelöscht – nur bei dir'), 'success');
     } catch {
-      toast('Löschen fehlgeschlagen', 'error');
+      toast(tr('Löschen fehlgeschlagen'), 'error');
     } finally {
       setBusy(false);
     }
@@ -253,9 +254,9 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
       if (war) await verwaltung.sperren.freigeben(person);
       else await verwaltung.sperren.blockieren(person);
       sperreGeaendert(person, !war);
-      toast(war ? 'Freigegeben' : 'Blockiert', 'success');
+      toast(war ? tr('Freigegeben') : tr('Blockiert'), 'success');
     } catch {
-      toast('Das hat nicht geklappt', 'error');
+      toast(tr('Das hat nicht geklappt'), 'error');
     } finally {
       setBusy(false);
     }
@@ -263,11 +264,11 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
 
   if (adding) {
     return (
-      <Sheet open={open} onClose={onClose} title="Mitglieder hinzufügen">
+      <Sheet open={open} onClose={onClose} title={tr('Mitglieder hinzufügen')}>
         <div className="stack">
           <PersonenWahl
-            label="Wer dazukommen soll"
-            suchePlatzhalter="Jemanden suchen"
+            label={tr('Wer dazukommen soll')}
+            suchePlatzhalter={tr('Jemanden suchen')}
             vorschlaege={bekannte}
             gewaehlt={picked}
             onChange={setPicked}
@@ -277,7 +278,7 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
           />
           <div className="row" style={{ gap: 'var(--space-2)' }}>
             <button type="button" className="btn btn-ghost" onClick={() => setAdding(false)}>
-              Zurück
+              {tr('Zurück')}
             </button>
             <button
               type="button"
@@ -286,7 +287,9 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
               disabled={busy || picked.length === 0}
               onClick={() => void addMembers()}
             >
-              {picked.length > 0 ? `${picked.length} hinzufügen` : 'Hinzufügen'}
+              {picked.length > 0
+                ? tr('{anzahl} hinzufügen', { anzahl: picked.length })
+                : tr('Hinzufügen')}
             </button>
           </div>
         </div>
@@ -295,7 +298,7 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Chat-Info">
+    <Sheet open={open} onClose={onClose} title={tr('Chat-Info')}>
       <div className="msg-info-head">
         <Avatar name={avatar.name} id={avatar.id} url={avatar.url} size={64} />
         <div style={{ minWidth: 0 }}>
@@ -303,21 +306,17 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
             {conversationTitle(conversation, myId)}
           </strong>
           <span className="muted" style={{ fontSize: '0.85rem' }}>
-            {isGroup ? memberCountLabel(conversation) : 'Direktchat'}
+            {isGroup ? memberCountLabel(conversation) : tr('Direktchat')}
           </span>
         </div>
       </div>
-
       {isGroup && <GruppenInfo chat={conversation} myId={myId} />}
-
       <ChatMitteilungen chat={conversation} />
-
       <VerschluesselungInfo chat={conversation} />
-
       {/* Medien, Dokumente, Links, Sprachnachrichten – und der Export. */}
-      <section className="stack" aria-label="Medien und Export">
+      <section className="stack" aria-label={tr('Medien und Export')}>
         <button type="button" className="btn btn-block" onClick={() => setMedienOffen(true)}>
-          🖼️ Medien, Links und Dokumente
+          {tr('🖼️ Medien, Links und Dokumente')}
         </button>
         {/* Dieselben Dateien als Sammlung des Chats – zum Ablegen in andere
             Sammlungen, für den Fernseher, neben den eigenen Ordnern. */}
@@ -333,13 +332,13 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
               })
               .catch((fehler: unknown) =>
                 toast(
-                  fehler instanceof Error ? fehler.message : 'Sammlung nicht erreichbar',
+                  fehler instanceof Error ? fehler.message : tr('Sammlung nicht erreichbar'),
                   'error',
                 ),
               );
           }}
         >
-          📁 Als Sammlung in „Dateien“
+          {tr('📁 Als Sammlung in „Dateien“')}
         </button>
         <ChatExport conversation={conversation} />
       </section>
@@ -349,7 +348,6 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
         onClose={() => setMedienOffen(false)}
         onSprung={onClose}
       />
-
       {/*
           „Auf den Fernseher" im Chat-Menü.
 
@@ -366,15 +364,14 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
       {/* Bots: Wiederkehrendes, Begrüßung, Abstimmungen, Befehle, Wortfilter. */}
       <section className="stack">
         <button type="button" className="btn btn-block" onClick={() => setBotsOffen(true)}>
-          🤖 Bots
+          {tr('🤖 Bots')}
         </button>
       </section>
       <BotsSheet open={botsOffen} conversation={conversation} onClose={() => setBotsOffen(false)} />
-
       {/* Aufgaben: wer macht was bis wann (offen/erledigt, nur meine). */}
       <section className="stack">
         <button type="button" className="btn btn-block" onClick={() => setAufgabenOffen(true)}>
-          ☑️ Aufgaben
+          {tr('☑️ Aufgaben')}
         </button>
       </section>
       <AufgabenSheet
@@ -382,22 +379,16 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
         conversationId={conversation.id}
         onClose={() => setAufgabenOffen(false)}
       />
-
       {/* Dienstpläne im Wechsel: wer als Nächstes dran ist, Tauschen. */}
       <DienstplaeneEintrag conversationId={conversation.id} />
-
       {/* Ausleihe und Inventar: wer hat was bis wann, Reservierungen. */}
       <InventarEintrag conversationId={conversation.id} />
-
       {/* Ämter: Kassenwart, Schriftführer … – Rechte ohne Admin-Rang. */}
       {isGroup && <AemterEintrag chat={conversation} />}
-
       {/* Öffentliche Kalender (Feiertage, Spielplan) als Ebene im Kalender. */}
       {isGroup && <KalenderAbosEintrag chat={conversation} />}
-
       {/* Wer im importierten WhatsApp-Verlauf wer ist – auch später zuordnen. */}
       <WhatsappImporteEintrag conversation={conversation} />
-
       <section className="stack">
         <FernseherKnopf chatId={conversation.id} onClick={() => setAufFernseher(true)} />
       </section>
@@ -405,12 +396,11 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
         open={aufFernseher}
         onClose={() => setAufFernseher(false)}
         gespraech={{ id: conversation.id, name: conversationTitle(conversation, myId) }}
-        titel="Chat auf den Fernseher"
+        titel={tr('Chat auf den Fernseher')}
       />
-
       <section className="stack">
         <span className="msg-info-label">
-          {isGroup ? memberCountLabel(conversation) : 'Mitglieder'}
+          {isGroup ? memberCountLabel(conversation) : tr('Mitglieder')}
         </span>
         <div className="list msg-picker-list">
           {conversation.members.map((member) => {
@@ -432,8 +422,9 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
                 />
                 <span style={{ minWidth: 0, flex: 1 }}>
                   <span className="truncate" style={{ display: 'block', fontWeight: 600 }}>
-                    {memberName(member)}
-                    {member.userId === myId ? ' (du)' : ''}
+                    {member.userId === myId
+                      ? tr('{memberName} (du)', { memberName: memberName(member) })
+                      : `${memberName(member)}`}
                     <NamensZusatz mitglied={member} />
                     <AbwesendHinweis user={member.user} kurz />
                   </span>
@@ -445,29 +436,26 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
                 <span className="badge">{roleLabel(member.role)}</span>
                 {/* Der Name kommt aus dem sichtbaren Text (WCAG 2.5.3), nur
                     der Zweck steht zusätzlich für die Vorlesehilfe da. */}
-                <span className="visually-hidden"> – Aktionen</span>
+                <span className="visually-hidden"> {tr('– Aktionen')}</span>
               </button>
             );
           })}
         </div>
         {isGroup && moderator && (
           <button type="button" className="btn btn-block" onClick={() => setAdding(true)}>
-            ＋ Mitglieder hinzufügen
+            {tr('＋ Mitglieder hinzufügen')}
           </button>
         )}
       </section>
-
       {isGroup && moderator && (
         <>
           <Einladungslinks chat={conversation} titel={conversationTitle(conversation, myId)} />
           <GruppenSchalter chat={conversation} />
         </>
       )}
-
       <HintergrundWahl chat={conversation} onOeffnen={onHintergrund} />
-
       {!isGroup && gegenueber && (
-        <section className="stack" aria-label="Sicherheit">
+        <section className="stack" aria-label={tr('Sicherheit')}>
           <button
             type="button"
             className="btn btn-block"
@@ -475,21 +463,22 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
             onClick={() => void sperreUmschalten(gegenueber.userId)}
           >
             {gesperrt.has(gegenueber.userId)
-              ? `✅ ${memberName(gegenueber)} freigeben`
-              : `⛔ ${memberName(gegenueber)} blockieren`}
+              ? tr('✅ {memberName} freigeben', { memberName: memberName(gegenueber) })
+              : tr('⛔ {memberName} blockieren', { memberName: memberName(gegenueber) })}
           </button>
           {gesperrt.has(gegenueber.userId) && (
             <span className="muted" style={{ fontSize: '0.82rem' }}>
-              Blockiert: Ihr könnt einander hier nicht schreiben, und {memberName(gegenueber)} sieht
-              weder dein Bild noch wann du online bist.
+              {tr(
+                'Blockiert: Ihr könnt einander hier nicht schreiben, und {memberName} sieht weder dein Bild noch wann du online bist.',
+                { memberName: memberName(gegenueber) },
+              )}
             </span>
           )}
           <button type="button" className="btn btn-block" onClick={() => setMelden(true)}>
-            🚩 {memberName(gegenueber)} melden
+            {tr('🚩 {memberName} melden', { memberName: memberName(gegenueber) })}
           </button>
         </section>
       )}
-
       <section className="stack">
         <button
           type="button"
@@ -498,23 +487,25 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
           onClick={() =>
             void apply(
               { archived: !conversation.archived },
-              conversation.archived ? 'Chat wiederhergestellt' : 'Chat archiviert',
-              'Archivieren fehlgeschlagen',
+              conversation.archived ? tr('Chat wiederhergestellt') : tr('Chat archiviert'),
+              tr('Archivieren fehlgeschlagen'),
             )
           }
         >
-          {conversation.archived ? '📥 Aus dem Archiv holen' : '🗄️ Chat archivieren'}
+          {conversation.archived ? tr('📥 Aus dem Archiv holen') : tr('🗄️ Chat archivieren')}
         </button>
         {frage ? (
           <div className="stack">
             <p style={{ margin: 0 }}>
               {frage === 'leeren'
-                ? 'Alle Nachrichten verschwinden – nur bei dir. Die anderen behalten alles.'
-                : 'Der Chat verschwindet aus deiner Liste und wird für dich geleert. Schreibt dir die Person wieder, taucht er neu auf.'}
+                ? tr('Alle Nachrichten verschwinden – nur bei dir. Die anderen behalten alles.')
+                : tr(
+                    'Der Chat verschwindet aus deiner Liste und wird für dich geleert. Schreibt dir die Person wieder, taucht er neu auf.',
+                  )}
             </p>
             <div className="row" style={{ gap: 'var(--space-2)' }}>
               <button type="button" className="btn" onClick={() => setFrage(null)}>
-                Abbrechen
+                {tr('Abbrechen')}
               </button>
               <button
                 type="button"
@@ -524,7 +515,7 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
                 autoFocus
                 onClick={() => void (frage === 'leeren' ? leeren() : fuerMichLoeschen())}
               >
-                {frage === 'leeren' ? 'Chat leeren' : 'Für mich löschen'}
+                {frage === 'leeren' ? tr('Chat leeren') : tr('Für mich löschen')}
               </button>
             </div>
           </div>
@@ -536,7 +527,7 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
               disabled={busy}
               onClick={() => setFrage('leeren')}
             >
-              🧹 Chat leeren
+              {tr('🧹 Chat leeren')}
             </button>
             {!isGroup && (
               <button
@@ -545,7 +536,7 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
                 disabled={busy}
                 onClick={() => setFrage('loeschen')}
               >
-                🗑️ Chat löschen
+                {tr('🗑️ Chat löschen')}
               </button>
             )}
           </>
@@ -556,11 +547,10 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
           disabled={busy}
           onClick={() => (confirmLeave ? void leave() : setConfirmLeave(true))}
         >
-          {confirmLeave ? 'Wirklich verlassen?' : 'Chat verlassen'}
+          {confirmLeave ? tr('Wirklich verlassen?') : tr('Chat verlassen')}
         </button>
         <GruppeLoeschen conversation={conversation} onGeloescht={onClose} />
       </section>
-
       {mitgliedOffen && (
         <MitgliedSheet
           chat={conversation}

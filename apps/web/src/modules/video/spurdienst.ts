@@ -6,6 +6,7 @@ import {
   type MaskenFortschritt as VerfolgerFortschritt,
   type VerfolgerStand,
 } from './verfolger.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Was der Film von der Verfolgung der Masken braucht – mehr als nur Daten.
@@ -134,7 +135,10 @@ export function leereSpuren(): Spurdienst {
       const aktiv = masken.filter((maske) => maske.aktiv);
       if (aktiv.length > 0) {
         throw new Error(
-          `Die Maske „${aktiv[0].name}" lässt sich hier nicht verfolgen – dieser Browser rechnet keine Spuren.`,
+          tr(
+            'Die Maske „{name}" lässt sich hier nicht verfolgen – dieser Browser rechnet keine Spuren.',
+            { name: aktiv[0].name },
+          ),
         );
       }
     },

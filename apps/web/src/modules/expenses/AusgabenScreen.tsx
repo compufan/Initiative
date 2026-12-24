@@ -22,6 +22,7 @@ import { toast } from '../../state/ui.js';
 import { ExpenseSheet } from './ExpenseSheet.js';
 import { AusgabenReiter, KasseBereich } from './KasseAnsicht.js';
 import { SettleSheet } from './SettleSheet.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 /**
  * „Ausgaben“ – wer hat ausgelegt, wer schuldet wem wie viel.
@@ -78,7 +79,7 @@ export function AusgabenScreen() {
       setBalances(salden.items);
     } catch (error) {
       if (nummer !== ladeNummer.current) return;
-      toast(error instanceof Error ? error.message : 'Ausgaben nicht ladbar');
+      toast(error instanceof Error ? error.message : tr('Ausgaben nicht ladbar'));
     } finally {
       if (nummer === ladeNummer.current) {
         laeuft.current = false;
@@ -170,13 +171,13 @@ export function AusgabenScreen() {
     () => [
       {
         key: 'status',
-        label: 'Zustand',
+        label: tr('Zustand'),
         reihenfolge: EXPENSE_STATUS_ORDER,
         werte: (expense) => [{ id: expense.status, label: EXPENSE_STATUS_LABEL[expense.status] }],
       },
       {
         key: 'chat',
-        label: 'Chat',
+        label: tr('Chat'),
         werte: (expense) =>
           expense.conversationId
             ? [
@@ -185,17 +186,17 @@ export function AusgabenScreen() {
                   label: chatName(conversations, expense.conversationId),
                 },
               ]
-            : [{ id: 'ohne', label: 'Nur für mich' }],
+            : [{ id: 'ohne', label: tr('Nur für mich') }],
       },
       {
         key: 'ausgelegt',
-        label: 'Ausgelegt von',
+        label: tr('Ausgelegt von'),
         werte: (expense) =>
           expense.paidBy ? [{ id: expense.paidBy, label: name(expense.paidBy) }] : [],
       },
       {
         key: 'beteiligt',
-        label: 'Beteiligt',
+        label: tr('Beteiligt'),
         werte: (expense) =>
           expense.shares.map((share) => ({ id: share.userId, label: name(share.userId) })),
       },
@@ -204,7 +205,7 @@ export function AusgabenScreen() {
   );
 
   const filter = useListenfilter(expenses, {
-    suchePlatzhalter: 'Ausgabe suchen …',
+    suchePlatzhalter: tr('Ausgabe suchen …'),
     suchtext: (expense) => `${expense.title} ${expense.note ?? ''}`,
     facetten,
   });
@@ -215,7 +216,7 @@ export function AusgabenScreen() {
 
   if (reiter === 'kasse') {
     return (
-      <Screen title="Ausgaben" subtitle="Mitgliedsbeiträge und Kasse">
+      <Screen title={tr('Ausgaben')} subtitle={tr('Mitgliedsbeiträge und Kasse')}>
         <AusgabenReiter reiter={reiter} onWechsel={setReiter} />
         <KasseBereich anfang={kasseChat} />
       </Screen>
@@ -224,14 +225,14 @@ export function AusgabenScreen() {
 
   return (
     <Screen
-      title="Ausgaben"
-      subtitle="Wer hat ausgelegt, wer schuldet wem"
+      title={tr('Ausgaben')}
+      subtitle={tr('Wer hat ausgelegt, wer schuldet wem')}
       actions={
         <button
           type="button"
           className="icon-btn"
-          aria-label="Ausgabe eintragen"
-          data-tipp="Ausgabe eintragen"
+          aria-label={tr('Ausgabe eintragen')}
+          data-tipp={tr('Ausgabe eintragen')}
           onClick={() => setNeu(true)}
         >
           ＋
@@ -240,37 +241,40 @@ export function AusgabenScreen() {
     >
       <AusgabenReiter reiter={reiter} onWechsel={setReiter} />
       <div className="field">
-        <label htmlFor="exp-filter">Chat</label>
+        <label htmlFor="exp-filter">{tr('Chat')}</label>
         <select
           id="exp-filter"
           className="select"
           value={chatId}
           onChange={(event) => setChatId(event.target.value)}
         >
-          <option value="">Alle</option>
+          <option value="">{tr('Alle')}</option>
           {conversations.map((chat) => (
             <option key={chat.id} value={chat.id}>
-              {chat.title ?? (chat.type === 'group' ? 'Gruppe' : 'Chat')}
+              {chat.title ?? (chat.type === 'group' ? tr('Gruppe') : tr('Chat'))}
             </option>
           ))}
         </select>
       </div>
-
       <section className="card stack" aria-labelledby="exp-balance-title">
         <h2 id="exp-balance-title" className="exp-title">
-          Salden
+          {tr('Salden')}
         </h2>
         {laedt && balances.length === 0 ? (
-          <Spinner label="Wird gerechnet …" />
+          <Spinner label={tr('Wird gerechnet …')} />
         ) : balances.length === 0 ? (
-          <p className="exp-hint">Alles ausgeglichen. Niemand schuldet niemandem etwas.</p>
+          <p className="exp-hint">{tr('Alles ausgeglichen. Niemand schuldet niemandem etwas.')}</p>
         ) : (
           <>
             {summen.map(({ currency, netCents }) => (
               <p key={currency} className={`exp-summe ${netCents < 0 ? 'exp-minus' : 'exp-plus'}`}>
                 {netCents >= 0
-                  ? `Dir wird ${formatCents(netCents, currency)} geschuldet`
-                  : `Du schuldest ${formatCents(-netCents, currency)}`}
+                  ? tr('Dir wird {formatCents} geschuldet', {
+                      formatCents: formatCents(netCents, currency),
+                    })
+                  : tr('Du schuldest {formatCents}', {
+                      formatCents: formatCents(-netCents, currency),
+                    })}
               </p>
             ))}
             <ul className="list">
@@ -281,14 +285,18 @@ export function AusgabenScreen() {
                   <span className="truncate">{name(eintrag.userId)}</span>
                   <span className={eintrag.netCents < 0 ? 'exp-minus' : 'exp-plus'}>
                     {eintrag.netCents < 0
-                      ? `du schuldest ${formatCents(-eintrag.netCents, eintrag.currency)}`
-                      : `schuldet dir ${formatCents(eintrag.netCents, eintrag.currency)}`}
+                      ? tr('du schuldest {formatCents}', {
+                          formatCents: formatCents(-eintrag.netCents, eintrag.currency),
+                        })
+                      : tr('schuldet dir {formatCents}', {
+                          formatCents: formatCents(eintrag.netCents, eintrag.currency),
+                        })}
                   </span>
                   {/* Beide Richtungen brauchen einen Knopf. Bisher gab es ihn
                       nur beim Schuldner – wer Geld bekam, konnte den Eingang
                       nirgends bestaetigen, obwohl der Server es erlaubt. */}
                   <button type="button" className="btn btn-sm" onClick={() => setZahlen(eintrag)}>
-                    {eintrag.netCents < 0 ? 'Zurückzahlen' : 'Erhalten?'}
+                    {eintrag.netCents < 0 ? tr('Zurückzahlen') : tr('Erhalten?')}
                   </button>
                 </li>
               ))}
@@ -296,29 +304,30 @@ export function AusgabenScreen() {
           </>
         )}
       </section>
-
       {laedt && expenses.length === 0 ? null : expenses.length === 0 ? (
         <EmptyState
           emoji="🧾"
-          title="Noch keine Ausgabe"
-          description="Trag ein, was du ausgelegt hast – die App rechnet aus, wer dir wie viel schuldet."
+          title={tr('Noch keine Ausgabe')}
+          description={tr(
+            'Trag ein, was du ausgelegt hast – die App rechnet aus, wer dir wie viel schuldet.',
+          )}
           action={
             <button type="button" className="btn btn-primary" onClick={() => setNeu(true)}>
-              Ausgabe eintragen
+              {tr('Ausgabe eintragen')}
             </button>
           }
         />
       ) : (
-        <section className="stack" aria-label="Ausgaben">
+        <section className="stack" aria-label={tr('Ausgaben')}>
           {filter.steuerung}
           {filter.gefiltert.length === 0 ? (
             <EmptyState
               emoji="🔍"
-              title="Nichts gefunden"
-              description="Zu dieser Suche passt gerade keine Ausgabe."
+              title={tr('Nichts gefunden')}
+              description={tr('Zu dieser Suche passt gerade keine Ausgabe.')}
               action={
                 <button type="button" className="btn" onClick={filter.zuruecksetzen}>
-                  Filter zurücksetzen
+                  {tr('Filter zurücksetzen')}
                 </button>
               }
             />
@@ -334,14 +343,12 @@ export function AusgabenScreen() {
           ))}
         </section>
       )}
-
       <ExpenseSheet
         open={neu}
         onClose={() => setNeu(false)}
         conversationId={chatId || null}
         onSaved={() => void laden()}
       />
-
       {zahlen && (
         <SettleSheet
           open
@@ -385,7 +392,7 @@ function ExpenseCard({
       });
       await onChanged();
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Nicht gespeichert');
+      toast(error instanceof Error ? error.message : tr('Nicht gespeichert'));
     } finally {
       setBusy(false);
     }
@@ -398,7 +405,7 @@ function ExpenseCard({
       await api.expenses.settle(expense.id, { userId, settled: true });
       await onChanged();
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Nicht gespeichert');
+      toast(error instanceof Error ? error.message : tr('Nicht gespeichert'));
     } finally {
       setBusy(false);
     }
@@ -410,7 +417,7 @@ function ExpenseCard({
       await api.expenses.remove(expense.id);
       await onChanged();
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Löschen fehlgeschlagen');
+      toast(error instanceof Error ? error.message : tr('Löschen fehlgeschlagen'));
       setBusy(false);
     }
   }
@@ -425,20 +432,20 @@ function ExpenseCard({
         <span className={`exp-status exp-status-${expense.status}`}>
           {EXPENSE_STATUS_LABEL[expense.status]}
         </span>{' '}
-        · {name(expense.paidBy)} hat ausgelegt ·{' '}
-        {new Date(expense.spentAt).toLocaleDateString('de-DE')}
+        {tr('· {name} hat ausgelegt · {spentAt}', {
+          name: name(expense.paidBy),
+          spentAt: new Date(expense.spentAt).toLocaleDateString(gebiet()),
+        })}
         {expense.hiddenFromIds.length > 0 && (
-          <span className="exp-tag" title="Diese Ausgabe ist vor jemandem verborgen">
-            verborgen
+          <span className="exp-tag" title={tr('Diese Ausgabe ist vor jemandem verborgen')}>
+            {tr('verborgen')}
           </span>
         )}
       </p>
       {/* Gehoert sie zu einem Termin? Das stand bisher nirgends – man konnte
           eine Ausgabe zuordnen und sah es hinterher nicht wieder. */}
       {expense.eventId && <TerminVermerk eventId={expense.eventId} />}
-
       {expense.note && <p className="exp-note">{expense.note}</p>}
-
       <ul className="exp-shares">
         {expense.shares.map((share) => (
           <li key={share.userId} className={share.status !== 'open' ? 'exp-settled' : undefined}>
@@ -449,18 +456,16 @@ function ExpenseCard({
                 also steht er dabei, nicht nur als Haken. */}
             {share.status !== 'open' && (
               <span className="exp-share-status" title={anteilHinweis(share, expense, name)}>
-                {share.status === 'closed' ? '✓✓' : '✓'}{' '}
                 {share.status === 'closed'
-                  ? 'erledigt'
+                  ? tr('{wert} erledigt', { wert: '✓✓' })
                   : share.status === 'reported'
-                    ? 'gemeldet'
-                    : 'bestätigt'}
+                    ? tr('{wert} gemeldet', { wert: '✓' })
+                    : tr('{wert} bestätigt', { wert: '✓' })}
               </span>
             )}
           </li>
         ))}
       </ul>
-
       <div className="row">
         {meiner && meiner.userId !== expense.paidBy && (
           <button
@@ -470,8 +475,8 @@ function ExpenseCard({
             onClick={() => void abhaken()}
           >
             {meiner.status === 'reported' || meiner.status === 'closed'
-              ? 'Doch noch offen'
-              : 'Bezahlt'}
+              ? tr('Doch noch offen')
+              : tr('Bezahlt')}
           </button>
         )}
         {/* Wer ausgelegt hat, bestaetigt den Eingang. Der Server liess das von
@@ -499,8 +504,8 @@ function ExpenseCard({
                 onClick={() => void bestaetigen(share.userId)}
               >
                 {share.status === 'reported'
-                  ? `${name(share.userId)} meldet bezahlt – bestätigen`
-                  : `${name(share.userId)} hat gezahlt`}
+                  ? tr('{name} meldet bezahlt – bestätigen', { name: name(share.userId) })
+                  : tr('{name} hat gezahlt', { name: name(share.userId) })}
               </button>
             ))}
         {expense.canEdit && (
@@ -509,17 +514,19 @@ function ExpenseCard({
             className="btn btn-sm btn-danger"
             disabled={busy}
             onClick={() => setLoeschFrage(true)}
-            data-tipp="Diese Ausgabe entfernen – bei allen, die sie sehen"
+            data-tipp={tr('Diese Ausgabe entfernen – bei allen, die sie sehen')}
           >
-            Löschen
+            {tr('Löschen')}
           </button>
         )}
       </div>
       <ConfirmDialog
         open={loeschFrage}
-        title={`„${expense.title}" löschen?`}
-        description="Die Ausgabe verschwindet bei allen, die sie sehen, samt der Aufteilung und den bereits gesetzten Haken. Rückgängig geht das nicht."
-        confirmLabel="Löschen"
+        title={tr('„{title}" löschen?', { title: expense.title })}
+        description={tr(
+          'Die Ausgabe verschwindet bei allen, die sie sehen, samt der Aufteilung und den bereits gesetzten Haken. Rückgängig geht das nicht.',
+        )}
+        confirmLabel={tr('Löschen')}
         danger
         busy={busy}
         onCancel={() => setLoeschFrage(false)}
@@ -532,8 +539,8 @@ function ExpenseCard({
 /** Der Name eines Chats, wie er im Filter stehen soll. */
 function chatName(conversations: ConversationDto[], id: string): string {
   const chat = conversations.find((eintrag) => eintrag.id === id);
-  if (!chat) return 'Chat';
-  return chat.title ?? (chat.type === 'group' ? 'Gruppe' : 'Direktchat');
+  if (!chat) return tr('Chat');
+  return chat.title ?? (chat.type === 'group' ? tr('Gruppe') : tr('Direktchat'));
 }
 
 /** Wer sich zu einem Anteil geäußert hat – im Klartext für den Hinweis. */
@@ -544,13 +551,18 @@ function anteilHinweis(
 ): string {
   switch (share.status) {
     case 'closed':
-      return `${name(share.userId)} hat bezahlt gemeldet, ${name(expense.paidBy)} hat den Eingang bestätigt`;
+      return tr('{name} hat bezahlt gemeldet, {name2} hat den Eingang bestätigt', {
+        name: name(share.userId),
+        name2: name(expense.paidBy),
+      });
     case 'reported':
-      return `${name(share.userId)} meldet, bezahlt zu haben – noch nicht bestätigt`;
+      return tr('{name} meldet, bezahlt zu haben – noch nicht bestätigt', {
+        name: name(share.userId),
+      });
     case 'confirmed':
-      return `${name(expense.paidBy)} hat den Eingang bestätigt`;
+      return tr('{name} hat den Eingang bestätigt', { name: name(expense.paidBy) });
     default:
-      return 'Noch offen';
+      return tr('Noch offen');
   }
 }
 
@@ -593,9 +605,9 @@ function TerminVermerk({ eventId }: { eventId: string }) {
          * blankes <a> laedt in einer PWA die ganze Seite neu, statt innerhalb
          * der App zu wechseln.
          */
-        <Link to={`/kalender/termin/${eventId}`}>Gehört zu „{titel}“</Link>
+        <Link to={`/kalender/termin/${eventId}`}>{tr('Gehört zu „{titel}“', { titel })}</Link>
       ) : (
-        'Gehört zu einem Termin'
+        tr('Gehört zu einem Termin')
       )}
     </p>
   );

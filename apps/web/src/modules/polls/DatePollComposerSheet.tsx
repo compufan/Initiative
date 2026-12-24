@@ -20,6 +20,7 @@ import {
   startOfMonth,
   type SlotDuration,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /** First suggestion of a freshly picked day. */
 const DEFAULT_MINUTES = 10 * 60;
@@ -116,7 +117,7 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
   function addDraft(key: string): void {
     const minutes = parseTime(drafts[key] ?? '');
     if (minutes == null) {
-      toast('Bitte gib eine gültige Uhrzeit an', 'error');
+      toast(tr('Bitte gib eine gültige Uhrzeit an'), 'error');
       return;
     }
     addTime(key, minutes);
@@ -136,20 +137,20 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
     if (saving) return;
     const trimmed = title.trim();
     if (trimmed.length === 0) {
-      toast('Die Terminfindung braucht einen Titel', 'error');
+      toast(tr('Die Terminfindung braucht einen Titel'), 'error');
       return;
     }
     if (slots.length < 2) {
-      toast('Bitte schlage mindestens zwei Termine vor', 'error');
+      toast(tr('Bitte schlage mindestens zwei Termine vor'), 'error');
       return;
     }
     if (slots.length > MAX_OPTIONS) {
-      toast(`Höchstens ${MAX_OPTIONS} Vorschläge sind möglich`, 'error');
+      toast(tr('Höchstens {MAX_OPTIONS} Vorschläge sind möglich', { MAX_OPTIONS }), 'error');
       return;
     }
     const closesAt = deadlineIso();
     if (closesAt === undefined) {
-      toast('Das Ende der Abstimmung muss in der Zukunft liegen', 'error');
+      toast(tr('Das Ende der Abstimmung muss in der Zukunft liegen'), 'error');
       return;
     }
 
@@ -169,10 +170,10 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
     } catch (error) {
       toast(
         error instanceof ApiError && error.isOffline
-          ? 'Keine Verbindung – die Terminfindung wurde nicht erstellt'
+          ? tr('Keine Verbindung – die Terminfindung wurde nicht erstellt')
           : error instanceof ApiError
             ? error.message
-            : 'Die Terminfindung konnte nicht erstellt werden',
+            : tr('Die Terminfindung konnte nicht erstellt werden'),
         'error',
       );
     } finally {
@@ -181,22 +182,21 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
   }
 
   return (
-    <Sheet open onClose={onClose} title="Terminfindung">
+    <Sheet open onClose={onClose} title={tr('Terminfindung')}>
       <div className="field">
-        <label htmlFor="poll-date-title">Titel</label>
+        <label htmlFor="poll-date-title">{tr('Titel')}</label>
         <input
           id="poll-date-title"
           className="input"
           value={title}
           maxLength={MAX_QUESTION}
-          placeholder="Wann passt es euch?"
+          placeholder={tr('Wann passt es euch?')}
           onChange={(event) => setTitle(event.target.value)}
         />
       </div>
-
       <div className="field">
-        <span className="poll-field-label">Dauer je Termin</span>
-        <div className="poll-chips" role="group" aria-label="Dauer je Termin">
+        <span className="poll-field-label">{tr('Dauer je Termin')}</span>
+        <div className="poll-chips" role="group" aria-label={tr('Dauer je Termin')}>
           {DURATION_OPTIONS.map((option) => (
             <button
               key={String(option.value)}
@@ -210,9 +210,8 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
           ))}
         </div>
       </div>
-
       <div className="field">
-        <span className="poll-field-label">Tage auswählen</span>
+        <span className="poll-field-label">{tr('Tage auswählen')}</span>
         <MiniCalendar
           month={month}
           onMonthChange={setMonth}
@@ -220,15 +219,18 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
           onToggleDay={toggleDay}
         />
       </div>
-
       {dayKeys.length === 0 ? (
-        <p className="poll-note">Tippe im Kalender auf die Tage, die infrage kommen.</p>
+        <p className="poll-note">{tr('Tippe im Kalender auf die Tage, die infrage kommen.')}</p>
       ) : (
         <>
           {duration !== 'allDay' && (
             <div className="poll-quick">
-              <span className="poll-hint">Für alle Tage:</span>
-              <div className="poll-chips" role="group" aria-label="Schnellauswahl für alle Tage">
+              <span className="poll-hint">{tr('Für alle Tage:')}</span>
+              <div
+                className="poll-chips"
+                role="group"
+                aria-label={tr('Schnellauswahl für alle Tage')}
+              >
                 {TIME_PRESETS.map((preset) => {
                   /*
                    * Der Chip muss zeigen, ob er hinzufügt oder wegnimmt.
@@ -251,8 +253,10 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
                       onClick={() => toggleTimeEverywhere(preset.minutes)}
                       data-tipp={
                         ueberall
-                          ? `${preset.label} von allen Tagen wieder entfernen`
-                          : `${preset.label} bei allen Tagen als Vorschlag eintragen`
+                          ? tr('{label} von allen Tagen wieder entfernen', { label: preset.label })
+                          : tr('{label} bei allen Tagen als Vorschlag eintragen', {
+                              label: preset.label,
+                            })
                       }
                     >
                       {ueberall ? '✓ ' : '＋ '}
@@ -263,7 +267,6 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
               </div>
             </div>
           )}
-
           <ul className="poll-days poll-scroll">
             {dayKeys.map((key) => {
               const day = dayFromKey(key);
@@ -277,16 +280,15 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
                     <button
                       type="button"
                       className="icon-btn poll-tool"
-                      aria-label={`${heading} entfernen`}
+                      aria-label={tr('{heading} entfernen', { heading })}
                       data-tipp={`${heading} entfernen`}
                       onClick={() => toggleDay(key)}
                     >
                       ✕
                     </button>
                   </div>
-
                   {duration === 'allDay' ? (
-                    <span className="poll-hint">Ganztägiger Vorschlag</span>
+                    <span className="poll-hint">{tr('Ganztägiger Vorschlag')}</span>
                   ) : (
                     <>
                       <div className="poll-chips">
@@ -295,10 +297,13 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
                             key={minutes}
                             type="button"
                             className="poll-chip is-active"
-                            aria-label={`${formatMinutes(minutes)} entfernen`}
+                            aria-label={tr('{formatMinutes} entfernen', {
+                              formatMinutes: formatMinutes(minutes),
+                            })}
                             onClick={() => removeTime(key, minutes)}
                           >
-                            {formatMinutes(minutes)} <span aria-hidden="true">✕</span>
+                            {formatMinutes(minutes)}
+                            <span aria-hidden="true">✕</span>
                           </button>
                         ))}
                         {TIME_PRESETS.filter((preset) => !times.includes(preset.minutes)).map(
@@ -314,25 +319,23 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
                           ),
                         )}
                       </div>
-
                       <div className="poll-day-add">
                         <input
                           className="input"
                           type="time"
                           value={drafts[key] ?? ''}
-                          aria-label={`Uhrzeit für ${heading}`}
+                          aria-label={tr('Uhrzeit für {heading}', { heading })}
                           onChange={(event) =>
                             setDrafts((current) => ({ ...current, [key]: event.target.value }))
                           }
                         />
                         <button type="button" className="btn btn-sm" onClick={() => addDraft(key)}>
-                          Uhrzeit
+                          {tr('Uhrzeit')}
                         </button>
                       </div>
-
                       {times.length === 0 && (
                         <span className="poll-hint">
-                          Ohne Uhrzeit entsteht für diesen Tag kein Vorschlag.
+                          {tr('Ohne Uhrzeit entsteht für diesen Tag kein Vorschlag.')}
                         </span>
                       )}
                     </>
@@ -341,17 +344,15 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
               );
             })}
           </ul>
-
           <p className={`poll-count${slots.length > MAX_OPTIONS ? ' is-over' : ''}`}>
-            {slots.length} von {MAX_OPTIONS} Vorschlägen
+            {tr('{anzahl} von {MAX_OPTIONS} Vorschlägen', { anzahl: slots.length, MAX_OPTIONS })}
           </p>
         </>
       )}
-
       <label className="poll-switch">
         <span>
-          Anonym
-          <span className="poll-hint">Nur du siehst, wer wie geantwortet hat.</span>
+          {tr('Anonym')}
+          <span className="poll-hint">{tr('Nur du siehst, wer wie geantwortet hat.')}</span>
         </span>
         <input
           type="checkbox"
@@ -359,11 +360,10 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
           onChange={(event) => setAnonymous(event.target.checked)}
         />
       </label>
-
       <label className="poll-switch">
         <span>
-          Vorschläge erlauben
-          <span className="poll-hint">Alle dürfen weitere Termine vorschlagen.</span>
+          {tr('Vorschläge erlauben')}
+          <span className="poll-hint">{tr('Alle dürfen weitere Termine vorschlagen.')}</span>
         </span>
         <input
           type="checkbox"
@@ -371,20 +371,18 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
           onChange={(event) => setAllowAddOptions(event.target.checked)}
         />
       </label>
-
       <label className="poll-switch">
-        <span>Ende der Abstimmung</span>
+        <span>{tr('Ende der Abstimmung')}</span>
         <input
           type="checkbox"
           checked={hasDeadline}
           onChange={(event) => setHasDeadline(event.target.checked)}
         />
       </label>
-
       {hasDeadline && (
         <div className="poll-deadline">
           <div className="field">
-            <label htmlFor="poll-date-end-day">Datum</label>
+            <label htmlFor="poll-date-end-day">{tr('Datum')}</label>
             <input
               id="poll-date-end-day"
               className="input"
@@ -394,7 +392,7 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
             />
           </div>
           <div className="field">
-            <label htmlFor="poll-date-end-time">Uhrzeit</label>
+            <label htmlFor="poll-date-end-time">{tr('Uhrzeit')}</label>
             <input
               id="poll-date-end-time"
               className="input"
@@ -405,10 +403,9 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
           </div>
         </div>
       )}
-
       <div className="row row-between">
         <button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving}>
-          Abbrechen
+          {tr('Abbrechen')}
         </button>
         <button
           type="button"
@@ -416,7 +413,7 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
           onClick={() => void save()}
           disabled={saving || title.trim().length === 0 || slots.length < 2}
         >
-          {saving ? 'Wird erstellt …' : 'Terminfindung senden'}
+          {saving ? tr('Wird erstellt …') : tr('Terminfindung senden')}
         </button>
       </div>
     </Sheet>

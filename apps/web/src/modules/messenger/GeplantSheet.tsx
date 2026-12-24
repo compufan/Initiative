@@ -5,6 +5,7 @@ import { Sheet } from '../../components/Sheet.js';
 import { api } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
 import { geplantLaden, useChatZusatz } from '../../state/angeheftet.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 const KEINE: GeplantDto[] = [];
 
@@ -25,7 +26,7 @@ function zeitzone(): string {
 }
 
 function zeitText(iso: string): string {
-  return new Date(iso).toLocaleString('de-DE', {
+  return new Date(iso).toLocaleString(gebiet(), {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -42,8 +43,9 @@ function vorschlaege(jetzt: Date): { label: string; wann: Date }[] {
   morgen.setDate(morgen.getDate() + 1);
   morgen.setHours(8, 0, 0, 0);
   const aus: { label: string; wann: Date }[] = [];
-  if (abend.getTime() - jetzt.getTime() > 5 * 60_000) aus.push({ label: 'Heute 18:00', wann: abend });
-  aus.push({ label: 'Morgen 8:00', wann: morgen });
+  if (abend.getTime() - jetzt.getTime() > 5 * 60_000)
+    aus.push({ label: tr('Heute 18:00'), wann: abend });
+  aus.push({ label: tr('Morgen 8:00'), wann: morgen });
   return aus;
 }
 
@@ -74,7 +76,7 @@ export function PlanenSheet({
     if (!entwurf) return;
     const zeitpunkt = new Date(wann);
     if (Number.isNaN(zeitpunkt.getTime()) || zeitpunkt.getTime() < Date.now() + 60_000) {
-      toast('Wähle einen Zeitpunkt in der Zukunft', 'error');
+      toast(tr('Wähle einen Zeitpunkt in der Zukunft'), 'error');
       return;
     }
     setBusy(true);
@@ -87,22 +89,27 @@ export function PlanenSheet({
         sendenUm: zeitpunkt.toISOString(),
         zeitzone: zeitzone(),
       });
-      toast(`Geplant für ${zeitText(zeitpunkt.toISOString())}`, 'success');
+      toast(
+        tr('Geplant für {zeitText}', { zeitText: zeitText(zeitpunkt.toISOString()) }),
+        'success',
+      );
       void geplantLaden(conversationId);
       onGeplant();
     } catch (fehler) {
-      toast(fehler instanceof Error ? fehler.message : 'Planen hat nicht geklappt', 'error');
+      toast(fehler instanceof Error ? fehler.message : tr('Planen hat nicht geklappt'), 'error');
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Sheet open={entwurf != null} onClose={onClose} title="Später senden">
+    <Sheet open={entwurf != null} onClose={onClose} title={tr('Später senden')}>
       {entwurf && (
         <div className="stack">
-          <p className="msg-geplant-vorschau">{messagePreview({ type: 'text', body: entwurf.body })}</p>
-          <div className="msg-geplant-schnell" role="group" aria-label="Schnellauswahl">
+          <p className="msg-geplant-vorschau">
+            {messagePreview({ type: 'text', body: entwurf.body })}
+          </p>
+          <div className="msg-geplant-schnell" role="group" aria-label={tr('Schnellauswahl')}>
             {vorschlaege(jetzt).map((v) => (
               <button
                 key={v.label}
@@ -115,7 +122,7 @@ export function PlanenSheet({
             ))}
           </div>
           <label className="field">
-            <span>Datum und Uhrzeit</span>
+            <span>{tr('Datum und Uhrzeit')}</span>
             <input
               className="input"
               type="datetime-local"
@@ -125,11 +132,18 @@ export function PlanenSheet({
             />
           </label>
           <p className="msg-action-hint">
-            Der Server sendet die Nachricht zum Zeitpunkt – auch wenn dein Gerät dann aus ist.
-            Zeitzone: {zeitzone()}.
+            {tr(
+              'Der Server sendet die Nachricht zum Zeitpunkt – auch wenn dein Gerät dann aus ist. Zeitzone: {zeitzone}.',
+              { zeitzone: zeitzone() },
+            )}
           </p>
-          <button type="button" className="btn btn-primary btn-block" disabled={busy} onClick={() => void planen()}>
-            🕒 Planen
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            disabled={busy}
+            onClick={() => void planen()}
+          >
+            {tr('🕒 Planen')}
           </button>
         </div>
       )}
@@ -163,16 +177,16 @@ export function GeplantListeSheet({
       await arbeit();
       toast(erfolg, 'success');
     } catch (fehler) {
-      toast(fehler instanceof Error ? fehler.message : 'Hat nicht geklappt', 'error');
+      toast(fehler instanceof Error ? fehler.message : tr('Hat nicht geklappt'), 'error');
     } finally {
       void geplantLaden(conversationId);
     }
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Geplante Nachrichten">
+    <Sheet open={open} onClose={onClose} title={tr('Geplante Nachrichten')}>
       {liste.length === 0 ? (
-        <p className="msg-action-hint">Keine geplanten Nachrichten in diesem Chat.</p>
+        <p className="msg-action-hint">{tr('Keine geplanten Nachrichten in diesem Chat.')}</p>
       ) : (
         <ul className="list msg-geplant-liste">
           {liste.map((eintrag) => (
@@ -180,21 +194,25 @@ export function GeplantListeSheet({
               {bearbeitet?.id === eintrag.id ? (
                 <div className="stack">
                   <label className="field">
-                    <span>Text</span>
+                    <span>{tr('Text')}</span>
                     <textarea
                       className="textarea"
                       value={bearbeitet.body}
                       rows={3}
-                      onChange={(event) => setBearbeitet({ ...bearbeitet, body: event.target.value })}
+                      onChange={(event) =>
+                        setBearbeitet({ ...bearbeitet, body: event.target.value })
+                      }
                     />
                   </label>
                   <label className="field">
-                    <span>Datum und Uhrzeit</span>
+                    <span>{tr('Datum und Uhrzeit')}</span>
                     <input
                       className="input"
-              type="datetime-local"
+                      type="datetime-local"
                       value={bearbeitet.wann}
-                      onChange={(event) => setBearbeitet({ ...bearbeitet, wann: event.target.value })}
+                      onChange={(event) =>
+                        setBearbeitet({ ...bearbeitet, wann: event.target.value })
+                      }
                     />
                   </label>
                   <div className="msg-geplant-knoepfe">
@@ -213,32 +231,37 @@ export function GeplantListeSheet({
                               sendenUm: new Date(ziel.wann).toISOString(),
                               zeitzone: zeitzone(),
                             }),
-                          'Geändert',
+                          tr('Geändert'),
                         );
                       }}
                     >
-                      Speichern
+                      {tr('Speichern')}
                     </button>
-                    <button type="button" className="btn btn-sm" onClick={() => setBearbeitet(null)}>
-                      Abbrechen
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setBearbeitet(null)}
+                    >
+                      {tr('Abbrechen')}
                     </button>
                   </div>
                 </div>
               ) : (
                 <>
                   <div className="msg-geplant-kopf">
-                    <span aria-hidden="true">{eintrag.status === 'fehlgeschlagen' ? '⚠️' : '🕒'}</span>
+                    <span aria-hidden="true">
+                      {eintrag.status === 'fehlgeschlagen' ? '⚠️' : '🕒'}
+                    </span>
                     <strong>{zeitText(eintrag.sendenUm)}</strong>
-                    {eintrag.status === 'sendet' && <small>wird gesendet …</small>}
+                    {eintrag.status === 'sendet' && <small>{tr('wird gesendet …')}</small>}
                   </div>
                   <p className="msg-geplant-text">
-                    {eintrag.body ??
-                      messagePreview({ type: eintrag.type, body: null })}
+                    {eintrag.body ?? messagePreview({ type: eintrag.type, body: null })}
                     {eintrag.attachmentIds.length > 0 && eintrag.body ? ' 📎' : ''}
                   </p>
                   {eintrag.status === 'fehlgeschlagen' && (
                     <p className="msg-geplant-fehler" role="alert">
-                      Nicht gesendet: {eintrag.fehler}
+                      {tr('Nicht gesendet: {fehler}', { fehler: eintrag.fehler })}
                     </p>
                   )}
                   <div className="msg-geplant-knoepfe">
@@ -247,10 +270,10 @@ export function GeplantListeSheet({
                       className="btn btn-sm"
                       disabled={eintrag.status === 'sendet'}
                       onClick={() =>
-                        void ausfuehren(() => api.messages.geplantJetzt(eintrag.id), 'Gesendet')
+                        void ausfuehren(() => api.messages.geplantJetzt(eintrag.id), tr('Gesendet'))
                       }
                     >
-                      Jetzt senden
+                      {tr('Jetzt senden')}
                     </button>
                     <button
                       type="button"
@@ -264,17 +287,20 @@ export function GeplantListeSheet({
                         })
                       }
                     >
-                      Bearbeiten
+                      {tr('Bearbeiten')}
                     </button>
                     <button
                       type="button"
                       className="btn btn-sm btn-danger"
                       disabled={eintrag.status === 'sendet'}
                       onClick={() =>
-                        void ausfuehren(() => api.messages.geplantLoeschen(eintrag.id), 'Gelöscht')
+                        void ausfuehren(
+                          () => api.messages.geplantLoeschen(eintrag.id),
+                          tr('Gelöscht'),
+                        )
                       }
                     >
-                      Löschen
+                      {tr('Löschen')}
                     </button>
                   </div>
                 </>

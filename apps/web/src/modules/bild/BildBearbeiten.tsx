@@ -3,6 +3,7 @@ import { useState } from 'react';
 // beim Tippen – siehe werkstaetten.ts.
 import { BildEditor } from '../werkstaetten.js';
 import type { Anpassung } from './ton.js';
+import { tr } from '../../lib/sprache.js';
 
 interface BildBearbeitenProps {
   /** Was bearbeitet werden soll. Liegt schon im Gerät – nichts wird geladen. */
@@ -99,12 +100,11 @@ export function BildBearbeiten({
         type="button"
         className={className ?? 'btn btn-sm'}
         onClick={() => setzen(true)}
-        aria-label={label ? undefined : 'Bild bearbeiten'}
-        data-tipp={tipp ?? 'Zuschneiden, geraderichten, Licht und Farbe – bevor du es sendest'}
+        aria-label={label ? undefined : tr('Bild bearbeiten')}
+        data-tipp={tipp ?? tr('Zuschneiden, geraderichten, Licht und Farbe – bevor du es sendest')}
       >
         {label ? `✏️ ${label}` : '✏️'}
       </button>
-
       {offen && offenesBild && (
         <BildEditor
           quelle={offenesBild}
@@ -124,7 +124,7 @@ export function BildBearbeiten({
           }
           stapelAnzahl={stapelAnzahl}
           onStapel={onStapel}
-          zielName={zielName ?? 'Übernehmen'}
+          zielName={zielName ?? tr('Übernehmen##anwenden')}
           startVerhaeltnis={startVerhaeltnis}
         />
       )}

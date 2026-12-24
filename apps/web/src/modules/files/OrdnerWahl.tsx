@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import { LIMITS, type CollectionDto } from '@initiative/shared';
 import { ordnerZeilen } from './ordner.js';
+import { tr } from '../../lib/sprache.js';
 
 interface Props {
   collections: CollectionDto[];
@@ -39,7 +40,7 @@ export function OrdnerWahl({
   label,
   nurAendern = true,
   maxTiefe,
-  obersteEbeneText = 'Oberste Ebene',
+  obersteEbeneText = tr('Oberste Ebene'),
   gesperrt,
 }: Props) {
   const name = useId();
@@ -63,19 +64,17 @@ export function OrdnerWahl({
           type="search"
           className="input"
           value={filter}
-          placeholder="Ordner suchen …"
-          aria-label="Ordner suchen"
+          placeholder={tr('Ordner suchen …')}
+          aria-label={tr('Ordner suchen')}
           onChange={(event) => setFilter(event.target.value)}
         />
       )}
-
       <div className="fil-baum-liste">
         {/* Die oberste Ebene gibt es immer und gilt, solange nichts anderes gewählt ist. */}
         <label className="fil-baum-zeile" style={{ '--tiefe': 0 } as React.CSSProperties}>
           <input type="radio" name={name} checked={wert === null} onChange={() => onChange(null)} />
           <span className="truncate">{obersteEbeneText}</span>
         </label>
-
         {zeilen.map(({ collection, depth, wahlbar, grund, gedaempft }) => (
           <label
             key={collection.id}
@@ -92,17 +91,20 @@ export function OrdnerWahl({
               onChange={() => onChange(collection.id)}
             />
             <span className="truncate">{collection.name}</span>
-            {grund === 'nurAnsehen' && <span className="fil-badge">nur ansehen</span>}
-            {grund === 'zuTief' && <span className="fil-badge">zu tief</span>}
+            {grund === 'nurAnsehen' && <span className="fil-badge">{tr('nur ansehen')}</span>}
+            {grund === 'zuTief' && <span className="fil-badge">{tr('zu tief')}</span>}
           </label>
         ))}
       </div>
-
-      {filter.trim() && zeilen.length === 0 && <p className="fil-hint">Kein Ordner gefunden.</p>}
+      {filter.trim() && zeilen.length === 0 && (
+        <p className="fil-hint">{tr('Kein Ordner gefunden.')}</p>
+      )}
       {zuTief && (
         <p className="fil-hint">
-          Mehr als {LIMITS.collectionDepthMax} Ebenen sind nicht vorgesehen. Wähle einen Ordner
-          weiter oben.
+          {tr(
+            'Mehr als {collectionDepthMax} Ebenen sind nicht vorgesehen. Wähle einen Ordner weiter oben.',
+            { collectionDepthMax: LIMITS.collectionDepthMax },
+          )}
         </p>
       )}
     </div>

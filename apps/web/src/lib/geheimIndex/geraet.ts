@@ -2,13 +2,14 @@
 import type { DateiArt } from './dokument.js';
 import type { Auftrag } from './geheim.worker.js';
 import type { Passage } from './inhalt.js';
+import { tr } from '../sprache.js';
 
 /** Danach geht der Worker – und mit ihm der Speicher von WASM und Modellen. */
 const LEERLAUF_MS = 60_000;
 
 export class SpeicherFehler extends Error {
   constructor() {
-    super('Der Arbeitsspeicher dieses Geräts reicht dafür nicht.');
+    super(tr('Der Arbeitsspeicher dieses Geräts reicht dafür nicht.'));
     this.name = 'SpeicherFehler';
   }
 }

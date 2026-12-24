@@ -6,6 +6,7 @@ import { useMyId } from '../../state/session.js';
 import { memberName } from '../messenger/helpers.js';
 import { beitreten, binDabei, useGruppenanruf, verkleinern } from './gruppenanruf.js';
 import { dauer, namensliste } from './logik.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die Karte eines Gruppenanrufs im Chat: solange er läuft mit Dauer, wer
@@ -26,17 +27,20 @@ export function GruppenanrufKarte({ message, conversation }: MessageRendererProp
   if (!karte) return null;
 
   const name = (id: string) => {
-    if (id === myId) return 'Du';
+    if (id === myId) return tr('Du');
     const m = conversation?.members.find((x) => x.userId === id);
-    return m ? memberName(m) : 'Jemand';
+    return m ? memberName(m) : tr('Jemand');
   };
-  const art = karte.video ? 'Gruppen-Videoanruf' : 'Gruppenanruf';
+  const art = karte.video ? tr('Gruppen-Videoanruf') : tr('Gruppenanruf');
   const jetztDabei = laeuft && live ? live.teilnehmer.map((t) => t.userId) : karte.teilnehmer;
   const zeile = laeuft
-    ? `läuft · ${dauer((jetzt - Date.parse(karte.begonnenAt)) / 1000)}`
+    ? tr('läuft · {dauer}', { dauer: dauer((jetzt - Date.parse(karte.begonnenAt)) / 1000) })
     : karte.teilnehmer.length <= 1
-      ? 'niemand ist beigetreten'
-      : `${dauer(karte.dauerS ?? 0)} · ${karte.teilnehmer.length} Teilnehmer`;
+      ? tr('niemand ist beigetreten')
+      : tr('{dauer} · {anzahl} Teilnehmer', {
+          dauer: dauer(karte.dauerS ?? 0),
+          anzahl: karte.teilnehmer.length,
+        });
 
   return (
     <div className="msg-system ganruf-karte-halter">
@@ -48,7 +52,10 @@ export function GruppenanrufKarte({ message, conversation }: MessageRendererProp
           <span aria-hidden="true">{karte.video ? '🎥' : '📞'}</span>
           <strong>{art}</strong>
           {karte.verschluesselt && (
-            <span title="Ende-zu-Ende verschlüsselt" aria-label="Ende-zu-Ende verschlüsselt">
+            <span
+              title={tr('Ende-zu-Ende verschlüsselt')}
+              aria-label={tr('Ende-zu-Ende verschlüsselt')}
+            >
               🔒
             </span>
           )}
@@ -81,7 +88,7 @@ export function GruppenanrufKarte({ message, conversation }: MessageRendererProp
               dabei ? verkleinern(false) : void beitreten(message.conversationId, karte.video)
             }
           >
-            {dabei ? 'Zum Anruf' : 'Beitreten'}
+            {dabei ? tr('Zum Anruf') : tr('Beitreten')}
           </button>
         )}
       </div>

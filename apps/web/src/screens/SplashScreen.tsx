@@ -1,4 +1,5 @@
 import { appName } from '../lib/instanz.js';
+import { tr } from '../lib/sprache.js';
 
 export function SplashScreen() {
   return (
@@ -22,7 +23,7 @@ export function SplashScreen() {
         ⚡
       </div>
       <strong style={{ fontSize: '1.2rem', letterSpacing: '-0.01em' }}>{appName()}</strong>
-      <span className="spinner" role="status" aria-label="Lädt" />
+      <span className="spinner" role="status" aria-label={tr('Lädt')} />
     </div>
   );
 }

@@ -11,6 +11,7 @@ import type { ComposerActionProps } from '../types.js';
 import { errorMessage, readRecentStickers, rememberSticker, stickerSrc } from './helpers.js';
 // Nachgeladen: Das Studio ist allein gut 100 kB, die Tastatur braucht es erst beim Tippen auf „Neu".
 import { StickerStudio } from '../werkstaetten.js';
+import { tr } from '../../lib/sprache.js';
 
 const RECENT_TAB = 'recent';
 
@@ -26,7 +27,7 @@ async function stickerEntwurf(conversationId: string, sticker: StickerDto): Prom
     return { type: 'sticker', metadata: { stickerId: sticker.id } };
   }
   const antwort = await fetch(stickerSrc(sticker.url), { credentials: 'include' });
-  if (!antwort.ok) throw new Error('Sticker konnte nicht geladen werden');
+  if (!antwort.ok) throw new Error(tr('Sticker konnte nicht geladen werden'));
   const blob = await antwort.blob();
   const { url: _url, tonUrl: _ton, tonDauerMs: _dauer, ...angaben } = sticker;
   return {
@@ -79,7 +80,7 @@ export function StickerPickerSheet({ conversationId, onClose }: ComposerActionPr
       } catch (error) {
         if (!alive) return;
         setFailed(true);
-        toast(errorMessage(error, 'Sticker konnten nicht geladen werden'), 'error');
+        toast(errorMessage(error, tr('Sticker konnten nicht geladen werden')), 'error');
       } finally {
         if (alive) setLoading(false);
       }
@@ -145,7 +146,7 @@ export function StickerPickerSheet({ conversationId, onClose }: ComposerActionPr
         onClose();
       }, 450);
     } catch (error) {
-      toast(errorMessage(error, 'Sticker konnte nicht gesendet werden'), 'error');
+      toast(errorMessage(error, tr('Sticker konnte nicht gesendet werden')), 'error');
     } finally {
       sendet.current = false;
       setLaeuft(null);
@@ -177,24 +178,24 @@ export function StickerPickerSheet({ conversationId, onClose }: ComposerActionPr
   }
 
   return (
-    <Sheet open onClose={onClose} title="Sticker">
-      {loading && <Spinner label="Sticker werden geladen …" />}
-
+    <Sheet open onClose={onClose} title={tr('Sticker')}>
+      {loading && <Spinner label={tr('Sticker werden geladen …')} />}
       {!loading && packs.length === 0 && (
         <EmptyState
           emoji="🌟"
-          title={failed ? 'Sticker nicht verfügbar' : 'Noch keine Sticker'}
+          title={failed ? tr('Sticker nicht verfügbar') : tr('Noch keine Sticker')}
           description={
             failed
-              ? 'Die Pakete konnten nicht geladen werden. Prüfe deine Verbindung.'
-              : 'Erstelle deinen ersten eigenen Sticker oder installiere ein öffentliches Paket.'
+              ? tr('Die Pakete konnten nicht geladen werden. Prüfe deine Verbindung.')
+              : tr(
+                  'Erstelle deinen ersten eigenen Sticker oder installiere ein öffentliches Paket.',
+                )
           }
         />
       )}
-
       {!loading && packs.length > 0 && (
         <>
-          <div className="stk-packs" role="tablist" aria-label="Sticker-Pakete">
+          <div className="stk-packs" role="tablist" aria-label={tr('Sticker-Pakete')}>
             {recentStickers.length > 0 && (
               <button
                 type="button"
@@ -202,10 +203,10 @@ export function StickerPickerSheet({ conversationId, onClose }: ComposerActionPr
                 aria-selected={active === RECENT_TAB}
                 className={`stk-pack-tab ${active === RECENT_TAB ? 'is-active' : ''}`}
                 onClick={() => setActive(RECENT_TAB)}
-                title="Zuletzt benutzt"
+                title={tr('Zuletzt benutzt')}
               >
                 <span aria-hidden="true">🕘</span>
-                <span className="stk-pack-name truncate">Zuletzt</span>
+                <span className="stk-pack-name truncate">{tr('Zuletzt')}</span>
               </button>
             )}
             {packs.map((pack) => (
@@ -233,12 +234,11 @@ export function StickerPickerSheet({ conversationId, onClose }: ComposerActionPr
               </button>
             ))}
           </div>
-
           {visible.length === 0 ? (
             <EmptyState
               emoji="✨"
-              title="Dieses Paket ist noch leer"
-              description="Erstelle einen Sticker und lege ihn in diesem Paket ab."
+              title={tr('Dieses Paket ist noch leer')}
+              description={tr('Erstelle einen Sticker und lege ihn in diesem Paket ab.')}
             />
           ) : (
             <div className="stk-grid">
@@ -250,7 +250,11 @@ export function StickerPickerSheet({ conversationId, onClose }: ComposerActionPr
                   onClick={() => void send(sticker)}
                   disabled={laeuft !== null}
                   aria-busy={laeuft === sticker.id}
-                  aria-label={sticker.emoji ? `Sticker ${sticker.emoji} senden` : 'Sticker senden'}
+                  aria-label={
+                    sticker.emoji
+                      ? tr('Sticker {emoji} senden', { emoji: sticker.emoji })
+                      : tr('Sticker senden')
+                  }
                 >
                   <img src={stickerSrc(sticker.url)} alt="" loading="lazy" decoding="async" />
                   {sticker.tonUrl && (
@@ -267,10 +271,9 @@ export function StickerPickerSheet({ conversationId, onClose }: ComposerActionPr
           )}
         </>
       )}
-
       <div className="stk-btn-row">
         <button type="button" className="btn btn-primary" onClick={() => setStudioOpen(true)}>
-          ✏️ Sticker erstellen
+          {tr('✏️ Sticker erstellen')}
         </button>
         <button
           type="button"
@@ -280,7 +283,7 @@ export function StickerPickerSheet({ conversationId, onClose }: ComposerActionPr
             navigate('/sticker');
           }}
         >
-          ⚙️ Pakete verwalten
+          {tr('⚙️ Pakete verwalten')}
         </button>
       </div>
     </Sheet>

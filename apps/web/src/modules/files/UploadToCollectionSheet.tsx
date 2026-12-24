@@ -8,6 +8,7 @@ import { toast } from '../../state/ui.js';
 import { useFiles } from './state.js';
 import { useUploadHaekchen } from './UploadHaekchen.js';
 import { sucheAus } from './dateiSuche.js';
+import { tr } from '../../lib/sprache.js';
 
 interface Props {
   open: boolean;
@@ -133,7 +134,7 @@ export function UploadToCollectionSheet({ open, onClose, collectionId }: Props) 
               ? {
                   ...eintrag,
                   zustand: 'fehler',
-                  meldung: error instanceof Error ? error.message : 'Fehlgeschlagen',
+                  meldung: error instanceof Error ? error.message : tr('Fehlgeschlagen'),
                 }
               : eintrag,
           ),
@@ -145,7 +146,9 @@ export function UploadToCollectionSheet({ open, onClose, collectionId }: Props) 
     if (geschafft > 0) {
       await useFiles.getState().loadItems(collectionId, true);
       toast(
-        geschafft === 1 ? 'Datei hinzugefügt.' : `${geschafft} Dateien hinzugefügt.`,
+        geschafft === 1
+          ? tr('Datei hinzugefügt.')
+          : tr('{geschafft} Dateien hinzugefügt.', { geschafft }),
         'success',
       );
       // Nur schliessen, wenn wirklich alles durchlief – sonst verschwaende
@@ -155,7 +158,7 @@ export function UploadToCollectionSheet({ open, onClose, collectionId }: Props) 
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Dateien hinzufügen">
+    <Sheet open={open} onClose={onClose} title={tr('Dateien hinzufügen')}>
       <div className="stack">
         {haekchen.steuerung}
         <button
@@ -164,9 +167,8 @@ export function UploadToCollectionSheet({ open, onClose, collectionId }: Props) 
           disabled={laeuft}
           onClick={() => feld.current?.click()}
         >
-          {laeuft ? 'Lädt hoch …' : 'Dateien auswählen'}
+          {laeuft ? tr('Lädt hoch …') : tr('Dateien auswählen')}
         </button>
-
         <input
           ref={feld}
           type="file"
@@ -179,7 +181,6 @@ export function UploadToCollectionSheet({ open, onClose, collectionId }: Props) 
             if (dateien.length > 0) void hochladen(dateien);
           }}
         />
-
         {posten.length > 0 && (
           <ul className="fil-upload-liste">
             {posten.map((eintrag, index) => (
@@ -187,19 +188,19 @@ export function UploadToCollectionSheet({ open, onClose, collectionId }: Props) 
                 <span className="truncate">{eintrag.datei.name}</span>
                 <span className="fil-upload-groesse">{formatBytes(eintrag.datei.size)}</span>
                 <span className={`fil-upload-zustand is-${eintrag.zustand}`}>
-                  {eintrag.zustand === 'wartet' && 'wartet'}
+                  {eintrag.zustand === 'wartet' && tr('wartet')}
                   {eintrag.zustand === 'laeuft' && '…'}
                   {eintrag.zustand === 'fertig' && '✓'}
-                  {eintrag.zustand === 'fehler' && (eintrag.meldung ?? 'Fehler')}
+                  {eintrag.zustand === 'fehler' && (eintrag.meldung ?? tr('Fehler'))}
                 </span>
               </li>
             ))}
           </ul>
         )}
-
         <p className="fil-hint">
-          Die Datei landet nur in dieser Sammlung – nicht in einem Chat. Wer die Sammlung sehen
-          darf, sieht sie.
+          {tr(
+            'Die Datei landet nur in dieser Sammlung – nicht in einem Chat. Wer die Sammlung sehen darf, sieht sie.',
+          )}
         </p>
       </div>
     </Sheet>

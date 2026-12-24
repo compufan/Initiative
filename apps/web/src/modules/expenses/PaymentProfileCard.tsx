@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { paypalMeUrl, type PaymentProfileDto } from '@initiative/shared';
 import { api } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Wie mir andere Geld zurückgeben können.
@@ -56,9 +57,9 @@ export function PaymentProfileCard() {
           note: note.trim() || null,
         }),
       );
-      toast('Zahlungswege gespeichert.');
+      toast(tr('Zahlungswege gespeichert.'));
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Speichern fehlgeschlagen');
+      toast(error instanceof Error ? error.message : tr('Speichern fehlgeschlagen'));
     } finally {
       setBusy(false);
     }
@@ -67,35 +68,39 @@ export function PaymentProfileCard() {
   return (
     <section className="card stack" aria-labelledby="exp-pay-title">
       <h2 id="exp-pay-title" className="prf-block-title">
-        Zahlungswege
+        {tr('Zahlungswege')}
       </h2>
       <p className="prf-hint">
-        Damit andere dir zurückzahlen können. Über diese App läuft kein Geld – sie zeigt nur, wohin.
-        Für PayPal reicht der persönliche PayPal.Me-Link, ein Geschäftskonto brauchst du nicht.
+        {tr(
+          'Damit andere dir zurückzahlen können. Über diese App läuft kein Geld – sie zeigt nur, wohin. Für PayPal reicht der persönliche PayPal.Me-Link, ein Geschäftskonto brauchst du nicht.',
+        )}
       </p>
-
       <div className="field">
-        <label htmlFor="pay-paypal">PayPal.Me</label>
+        <label htmlFor="pay-paypal">{tr('PayPal.Me')}</label>
         <input
           id="pay-paypal"
           className="input"
           value={paypalMe}
           maxLength={120}
-          placeholder="dein-name oder paypal.me/dein-name"
+          placeholder={tr('dein-name oder paypal.me/dein-name')}
           onChange={(event) => setPaypalMe(event.target.value)}
         />
         {paypalKaputt ? (
           <span className="exp-warn">
-            Das passt noch nicht. Erlaubt sind Buchstaben, Ziffern und Bindestriche – oder füg
-            einfach deinen ganzen Link ein.
+            {tr(
+              'Das passt noch nicht. Erlaubt sind Buchstaben, Ziffern und Bindestriche – oder füg einfach deinen ganzen Link ein.',
+            )}
           </span>
         ) : (
-          vorschau && <span className="prf-hint">Wird zu: {vorschau.replace('/12.34EUR', '')}</span>
+          vorschau && (
+            <span className="prf-hint">
+              {tr('Wird zu: {replace}', { replace: vorschau.replace('/12.34EUR', '') })}
+            </span>
+          )
         )}
       </div>
-
       <div className="field">
-        <label htmlFor="pay-holder">Kontoinhaber</label>
+        <label htmlFor="pay-holder">{tr('Kontoinhaber')}</label>
         <input
           id="pay-holder"
           className="input"
@@ -104,21 +109,19 @@ export function PaymentProfileCard() {
           onChange={(event) => setHolder(event.target.value)}
         />
       </div>
-
       <div className="field">
-        <label htmlFor="pay-iban">IBAN</label>
+        <label htmlFor="pay-iban">{tr('IBAN')}</label>
         <input
           id="pay-iban"
           className="input"
           value={iban}
           maxLength={40}
-          placeholder="DE02 1203 0000 0000 2020 51"
+          placeholder={tr('DE02 1203 0000 0000 2020 51')}
           onChange={(event) => setIban(event.target.value)}
         />
       </div>
-
       <div className="field">
-        <label htmlFor="pay-bic">BIC (freiwillig)</label>
+        <label htmlFor="pay-bic">{tr('BIC (freiwillig)')}</label>
         <input
           id="pay-bic"
           className="input"
@@ -127,32 +130,30 @@ export function PaymentProfileCard() {
           onChange={(event) => setBic(event.target.value)}
         />
       </div>
-
       <div className="field">
-        <label htmlFor="pay-note">Hinweis (freiwillig)</label>
+        <label htmlFor="pay-note">{tr('Hinweis (freiwillig)')}</label>
         <input
           id="pay-note"
           className="input"
           value={note}
           maxLength={500}
-          placeholder="z. B. „Verwendungszweck bitte mit meinem Namen“"
+          placeholder={tr('z. B. „Verwendungszweck bitte mit meinem Namen“')}
           onChange={(event) => setNote(event.target.value)}
         />
       </div>
-
       <button
         type="button"
         className="btn btn-primary"
         disabled={busy || paypalKaputt}
         onClick={() => void speichern()}
       >
-        {busy ? 'Speichert …' : 'Speichern'}
+        {busy ? tr('Speichert …') : tr('Speichern')}
       </button>
-
       {profile && !profile.paypalMe && !profile.iban && (
         <p className="prf-hint">
-          Bisher ist nichts hinterlegt. Ohne Angabe müssen andere dich fragen, wohin sie zahlen
-          sollen.
+          {tr(
+            'Bisher ist nichts hinterlegt. Ohne Angabe müssen andere dich fragen, wohin sie zahlen sollen.',
+          )}
         </p>
       )}
     </section>

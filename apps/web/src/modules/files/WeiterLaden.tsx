@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Spinner } from '../../components/Feedback.js';
 import { useFiles } from './state.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Lädt die nächste Seite einer Chat-Sammlung bzw. von „Meine Uploads“, sobald
@@ -54,10 +55,10 @@ export function WeiterMarke({
   return (
     <div ref={marke} className="fil-weiter" data-testid={testId}>
       {laedt ? (
-        <Spinner label="Weitere Dateien werden geladen …" />
+        <Spinner label={tr('Weitere Dateien werden geladen …')} />
       ) : (
         <button type="button" className="btn btn-sm" onClick={onWeiter}>
-          Weitere laden
+          {tr('Weitere laden')}
         </button>
       )}
     </div>

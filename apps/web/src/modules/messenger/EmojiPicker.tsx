@@ -1,13 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet } from '../../components/Sheet.js';
 import { Spinner } from '../../components/Feedback.js';
-import {
-  emojiLaden,
-  emojiSuchen,
-  zuletztLesen,
-  zuletztMerken,
-  type EmojiDaten,
-} from './emoji.js';
+import { emojiLaden, emojiSuchen, zuletztLesen, zuletztMerken, type EmojiDaten } from './emoji.js';
+import { tr } from '../../lib/sprache.js';
 
 interface EmojiPickerProps {
   open: boolean;
@@ -23,7 +18,12 @@ interface EmojiPickerProps {
  * Tastatur: Tab erreicht Suche, Kategorien und Raster; jedes Emoji ist ein
  * Knopf mit seinem deutschen Namen als Beschriftung.
  */
-export function EmojiPicker({ open, onClose, onWaehlen, titel = 'Emoji wählen' }: EmojiPickerProps) {
+export function EmojiPicker({
+  open,
+  onClose,
+  onWaehlen,
+  titel = tr('Emoji wählen'),
+}: EmojiPickerProps) {
   return (
     <Sheet open={open} onClose={onClose} title={titel}>
       {open && <Auswahl onWaehlen={onWaehlen} />}
@@ -75,30 +75,30 @@ function Auswahl({ onWaehlen }: { onWaehlen: (emoji: string) => void }) {
     onWaehlen(emoji);
   }
 
-  if (fehler) return <p className="muted">Die Emoji-Auswahl liess sich nicht laden.</p>;
-  if (!daten) return <Spinner label="Emoji werden geladen" />;
+  if (fehler) return <p className="muted">{tr('Die Emoji-Auswahl liess sich nicht laden.')}</p>;
+  if (!daten) return <Spinner label={tr('Emoji werden geladen')} />;
 
   return (
     <div className="stack emoji-auswahl">
       <input
         type="search"
         className="input"
-        placeholder="Emoji suchen (z. B. herz, lachen, party)"
-        aria-label="Emoji suchen"
+        placeholder={tr('Emoji suchen (z. B. herz, lachen, party)')}
+        aria-label={tr('Emoji suchen')}
         value={suche}
         onChange={(event) => setSuche(event.target.value)}
         autoFocus
       />
       {!suche.trim() && (
-        <div className="emoji-kategorien" role="tablist" aria-label="Kategorien">
+        <div className="emoji-kategorien" role="tablist" aria-label={tr('Kategorien')}>
           {zuletzt.length > 0 && (
             <button
               type="button"
               role="tab"
               aria-selected={kategorie === 'zuletzt'}
-              aria-label="Zuletzt benutzt"
-              data-tipp="Zuletzt benutzt"
-              title="Zuletzt benutzt"
+              aria-label={tr('Zuletzt benutzt')}
+              data-tipp={tr('Zuletzt benutzt')}
+              title={tr('Zuletzt benutzt')}
               className={`emoji-kategorie ${kategorie === 'zuletzt' ? 'is-aktiv' : ''}`}
               onClick={() => setKategorie('zuletzt')}
             >
@@ -125,7 +125,7 @@ function Auswahl({ onWaehlen }: { onWaehlen: (emoji: string) => void }) {
           ))}
         </div>
       )}
-      <div className="emoji-raster" ref={rasterRef} role="group" aria-label="Emoji">
+      <div className="emoji-raster" ref={rasterRef} role="group" aria-label={tr('Emoji')}>
         {sichtbar.map((eintrag) => (
           <button
             key={eintrag.emoji}
@@ -138,7 +138,7 @@ function Auswahl({ onWaehlen }: { onWaehlen: (emoji: string) => void }) {
             {eintrag.emoji}
           </button>
         ))}
-        {sichtbar.length === 0 && <p className="muted">Kein passendes Emoji gefunden.</p>}
+        {sichtbar.length === 0 && <p className="muted">{tr('Kein passendes Emoji gefunden.')}</p>}
       </div>
     </div>
   );

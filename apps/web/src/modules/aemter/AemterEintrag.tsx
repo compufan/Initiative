@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ConversationDto } from '@initiative/shared';
 import { AemterSheet } from './AemterSheet.js';
 import { useAemter } from './useAemter.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Der Eintrag in der Chat-Info einer Gruppe: wie viele Ämter vergeben sind. */
 export function AemterEintrag({ chat }: { chat: ConversationDto }) {
@@ -11,12 +12,20 @@ export function AemterEintrag({ chat }: { chat: ConversationDto }) {
   return (
     <section className="stack">
       <button type="button" className="btn btn-block" onClick={() => setOffen(true)}>
-        🎖️ Ämter
+        {tr('🎖️ Ämter')}
         {aemter.length > 0 && (
           <span className="muted">
             {' '}
-            · {aemter.length === 1 ? '1 Amt' : `${aemter.length} Ämter`}
-            {vergeben < aemter.length ? `, ${aemter.length - vergeben} frei` : ''}
+            {aemter.length === 1
+              ? vergeben < aemter.length
+                ? tr('· 1 Amt, {anzahl} frei', { anzahl: aemter.length - vergeben })
+                : tr('· 1 Amt')
+              : vergeben < aemter.length
+                ? tr('· {anzahl} Ämter, {anzahl2} frei', {
+                    anzahl: aemter.length,
+                    anzahl2: aemter.length - vergeben,
+                  })
+                : tr('· {anzahl} Ämter', { anzahl: aemter.length })}
           </span>
         )}
       </button>

@@ -3,6 +3,7 @@ import { useMyId } from '../../state/session.js';
 import type { MessageRendererProps } from '../types.js';
 import { memberName } from './helpers.js';
 import { fremdGeloeschtText } from './loeschRechte.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Platzhalter einer Nachricht, die jemand ANDERES für alle gelöscht hat –
@@ -20,7 +21,7 @@ export function FremdGeloeschtBubble({ message, isMine, conversation }: MessageR
     const mitglied = conversation?.members.find((m) => m.userId === id);
     return mitglied ? memberName(mitglied) : namen(id);
   };
-  const vonName = !von ? 'jemandem' : von === myId ? 'dir' : name(von);
+  const vonName = !von ? tr('jemandem') : von === myId ? tr('dir') : name(von);
   const absender = message.senderId
     ? message.senderId === myId
       ? null
@@ -29,8 +30,8 @@ export function FremdGeloeschtBubble({ message, isMine, conversation }: MessageR
   const text =
     message.senderId && message.senderId === myId
       ? fremdGeloeschtText(null, vonName, message.metadata?.geloeschtRolle).replace(
-          'Eine Nachricht',
-          'Deine Nachricht',
+          tr('Eine Nachricht'),
+          tr('Deine Nachricht'),
         )
       : fremdGeloeschtText(absender, vonName, message.metadata?.geloeschtRolle);
   return (

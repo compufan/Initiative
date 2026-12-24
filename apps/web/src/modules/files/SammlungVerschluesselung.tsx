@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { istFesteSammlung, type CollectionDto } from '@initiative/shared';
 import type { SammlungE2eDto } from '../../lib/e2e/api.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Ende-zu-Ende-Verschlüsselung einer Sammlung (Stufe 3) – im Blatt
@@ -43,15 +44,15 @@ export function SammlungVerschluesselung({ collection }: { collection: Collectio
       setFrage(false);
       toast(
         an
-          ? 'Sammlung ist jetzt Ende-zu-Ende-verschlüsselt'
-          : 'Neue Dateien kommen wieder unverschlüsselt',
+          ? tr('Sammlung ist jetzt Ende-zu-Ende-verschlüsselt')
+          : tr('Neue Dateien kommen wieder unverschlüsselt'),
       );
       if (an) {
         // Was schon drinliegt, gleich verschlüsseln (soweit dieses Gerät darf).
         void import('../../lib/e2e/dateiTausch.js').then((t) => t.hintergrundDurchgang());
       }
     } catch (fehler) {
-      toast(fehler instanceof Error ? fehler.message : 'Das hat nicht geklappt');
+      toast(fehler instanceof Error ? fehler.message : tr('Das hat nicht geklappt'));
     } finally {
       setBusy(false);
     }
@@ -59,25 +60,38 @@ export function SammlungVerschluesselung({ collection }: { collection: Collectio
 
   return (
     <fieldset className="field" data-testid="sammlung-e2e">
-      <legend>Ende-zu-Ende-Verschlüsselung</legend>
+      <legend>{tr('Ende-zu-Ende-Verschlüsselung')}</legend>
       {stand.an ? (
         <p className="fil-hint" data-testid="sammlung-e2e-an">
-          🔒 Verschlüsselt. Dateien liegen nur als Geheimtext auf dem Server.
+          {tr('🔒 Verschlüsselt. Dateien liegen nur als Geheimtext auf dem Server.')}
           {stand.ausstehend > 0 &&
-            ` ${stand.ausstehend} ${stand.ausstehend === 1 ? 'Datei wird' : 'Dateien werden'} noch verschlüsselt, sobald ein berechtigtes Gerät online ist.`}
+            (stand.ausstehend === 1
+              ? tr(
+                  ' {ausstehend} Datei wird noch verschlüsselt, sobald ein berechtigtes Gerät online ist.',
+                  { ausstehend: stand.ausstehend },
+                )
+              : tr(
+                  ' {ausstehend} Dateien werden noch verschlüsselt, sobald ein berechtigtes Gerät online ist.',
+                  { ausstehend: stand.ausstehend },
+                ))}
         </p>
       ) : (
         <p className="fil-hint">
-          Aus. Eingeschaltet liegen die Dateien dieser Sammlung nur noch verschlüsselt auf dem
-          Server – auch dort, wo dieselbe Datei sonst noch liegt. Dokumente gibt es dann hier nicht.
+          {tr(
+            'Aus. Eingeschaltet liegen die Dateien dieser Sammlung nur noch verschlüsselt auf dem Server – auch dort, wo dieselbe Datei sonst noch liegt. Dokumente gibt es dann hier nicht.',
+          )}
         </p>
       )}
       {stand.ohneSchluessel.length > 0 && (
         <p className="fil-hint">
           {stand.ohneSchluessel.length === 1
-            ? 'Eine Person mit Zugriff hat die Verschlüsselung noch nicht eingerichtet'
-            : `${stand.ohneSchluessel.length} Personen mit Zugriff haben die Verschlüsselung noch nicht eingerichtet`}{' '}
-          – verschlüsselte Dateien kann sie erst danach öffnen.
+            ? tr(
+                'Eine Person mit Zugriff hat die Verschlüsselung noch nicht eingerichtet – verschlüsselte Dateien kann sie erst danach öffnen.',
+              )
+            : tr(
+                '{anzahl} Personen mit Zugriff haben die Verschlüsselung noch nicht eingerichtet – verschlüsselte Dateien kann sie erst danach öffnen.',
+                { anzahl: stand.ohneSchluessel.length },
+              )}
         </p>
       )}
       {stand.darfSchalten &&
@@ -85,7 +99,7 @@ export function SammlungVerschluesselung({ collection }: { collection: Collectio
           frage ? (
             <div className="stack">
               <p className="fil-hint">
-                Abschalten gilt nur für neue Dateien – was verschlüsselt ist, bleibt es.
+                {tr('Abschalten gilt nur für neue Dateien – was verschlüsselt ist, bleibt es.')}
               </p>
               <div className="row">
                 <button
@@ -94,16 +108,16 @@ export function SammlungVerschluesselung({ collection }: { collection: Collectio
                   disabled={busy}
                   onClick={() => void schalten(false)}
                 >
-                  Abschalten
+                  {tr('Abschalten')}
                 </button>
                 <button type="button" className="btn btn-ghost" onClick={() => setFrage(false)}>
-                  Abbrechen
+                  {tr('Abbrechen')}
                 </button>
               </div>
             </div>
           ) : (
             <button type="button" className="btn btn-ghost" onClick={() => setFrage(true)}>
-              Verschlüsselung abschalten …
+              {tr('Verschlüsselung abschalten …')}
             </button>
           )
         ) : (
@@ -114,7 +128,7 @@ export function SammlungVerschluesselung({ collection }: { collection: Collectio
             data-testid="sammlung-e2e-einschalten"
             onClick={() => void schalten(true)}
           >
-            🔒 Ende-zu-Ende verschlüsseln
+            {tr('🔒 Ende-zu-Ende verschlüsseln')}
           </button>
         ))}
     </fieldset>

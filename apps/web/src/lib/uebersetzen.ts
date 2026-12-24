@@ -13,6 +13,7 @@ import {
   type Weg,
 } from './uebersetzen/pakete.js';
 import { spracheErkennen } from './uebersetzen/spracherkennung.js';
+import { gebiet, tr } from './sprache.js';
 
 /**
  * Nachrichten übersetzen – einzeln, auf Wunsch, auf zwei Wegen.
@@ -224,7 +225,7 @@ export function uebersetzenPlanen(
   const erkannt = wahl.quelle === null && text ? (spracheErkennen(text)?.code ?? null) : null;
   const quelle = wahl.quelle ?? erkannt;
   const weg: Weg = !text
-    ? { art: 'keiner', grund: 'Hier gibt es keinen Text zu übersetzen.' }
+    ? { art: 'keiner', grund: tr('Hier gibt es keinen Text zu übersetzen.') }
     : wegWaehlen({
         quelle,
         ziel: wahl.ziel,
@@ -352,7 +353,11 @@ export async function nachrichtUebersetzen(
 
   switch (weg.art) {
     case 'gleich':
-      throw new Error(`Die Nachricht ist schon auf ${sprachName(ziel, state.sprachen ?? [])}.`);
+      throw new Error(
+        tr('Die Nachricht ist schon auf {sprachName}.', {
+          sprachName: sprachName(ziel, state.sprachen ?? []),
+        }),
+      );
     case 'keiner':
       throw new Error(weg.grund);
     case 'paket-fehlt':
@@ -419,7 +424,7 @@ async function paareMitFortschritt(schluessel: string, paare: readonly Paar[]): 
 /** Ein Sprachpaket (beide Richtungen über Englisch) herunterladen. */
 export async function sprachpaketLaden(code: string): Promise<void> {
   const paket = sprachpakete(useUebersetzen.getState().katalog ?? []).find((p) => p.code === code);
-  if (!paket) throw new Error('Dieses Sprachpaket gibt es nicht.');
+  if (!paket) throw new Error(tr('Dieses Sprachpaket gibt es nicht.'));
   await paareMitFortschritt(code, paket.paare);
 }
 
@@ -450,7 +455,7 @@ export function originalZeigen(messageId: string, zeigen: boolean): void {
 export function sprachName(code: string | null, sprachen: readonly Sprache[] = []): string {
   if (!code) return '';
   try {
-    const name = new Intl.DisplayNames(['de'], { type: 'language' }).of(code);
+    const name = new Intl.DisplayNames([gebiet()], { type: 'language' }).of(code);
     if (name && name !== code) return name;
   } catch {
     /* alter Browser */

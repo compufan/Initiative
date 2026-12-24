@@ -19,6 +19,7 @@ import {
   teilablaufFehler,
   type FlussKante,
 } from './botsFluss.js';
+import { tr } from './sprache.js';
 
 export * from './botsFluss.js';
 
@@ -402,20 +403,20 @@ const kennung = z
   .string()
   .min(1)
   .max(G.kennung)
-  .regex(/^[A-Za-z0-9_-]+$/, 'nur Buchstaben, Ziffern, _ und -');
-const uhrzeit = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Uhrzeit als HH:MM');
+  .regex(/^[A-Za-z0-9_-]+$/, tr('nur Buchstaben, Ziffern, _ und -'));
+const uhrzeit = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, tr('Uhrzeit als HH:MM'));
 const zeitzone = z
   .string()
   .min(1)
   .max(64)
-  .regex(/^[A-Za-z0-9/_+-]+$/, 'Zeitzone ungültig');
+  .regex(/^[A-Za-z0-9/_+-]+$/, tr('Zeitzone ungültig'));
 const text = z.string().trim().min(1).max(G.text);
 const wochentag = z.number().int().min(1).max(7);
 const bereich = z.enum(['chat', 'person', 'lauf']);
 const zeitraum = z.enum(['stunde', 'tag', 'woche', 'monat']);
 const optKennung = kennung.nullable().optional();
 /** Ein Rechen-Eingang: Zahl, Variable oder Platzhalter. */
-const operand = z.string().trim().min(1, 'Wert fehlt').max(200);
+const operand = z.string().trim().min(1, tr('Wert fehlt')).max(200);
 export const VERGLEICHE = [
   'gleich',
   'ungleich',
@@ -456,7 +457,7 @@ export const bedingungSchema = z.discriminatedUnion('art', [
   z.object({ art: z.literal('zufall'), prozent: z.number().int().min(0).max(100) }),
   z.object({
     art: z.literal('nachricht'),
-    muster: z.string().trim().min(1, 'Muster fehlt').max(G.muster),
+    muster: z.string().trim().min(1, tr('Muster fehlt')).max(G.muster),
     modus: z.enum(['enthaelt', 'wort', 'beginnt', 'genau']).optional(),
     grossKlein: z.boolean().optional(),
   }),
@@ -492,42 +493,45 @@ export function zusatzFehler(a: AktionArt | Bedingung): string | null {
       (a.quelle === 'variable' || a.quelle === 'antwort') &&
       !/^[A-Za-z0-9_-]{1,40}$/.test(name)
     ) {
-      return 'Vergleich: Name der Variable fehlt';
+      return tr('Vergleich: Name der Variable fehlt');
     }
-    if (a.quelle === 'arg' && !/^[1-9]$/.test(name)) return 'Vergleich: Argument 1 bis 9';
-    if (a.quelle === 'vorlage' && name === '') return 'Vergleich: Vorlage fehlt';
+    if (a.quelle === 'arg' && !/^[1-9]$/.test(name)) return tr('Vergleich: Argument 1 bis 9');
+    if (a.quelle === 'vorlage' && name === '') return tr('Vergleich: Vorlage fehlt');
   }
   if (a.art === 'rechnen' && !['runden', 'abs'].includes(a.op) && !(a.b ?? '').trim()) {
-    return 'Rechnen: zweiten Wert angeben';
+    return tr('Rechnen: zweiten Wert angeben');
   }
   if (a.art === 'fuer_jeden' && a.quelle !== 'mitglieder' && !a.name) {
-    return a.quelle === 'liste' ? 'Für jeden: Liste angeben' : 'Für jeden: Variable angeben';
+    return a.quelle === 'liste'
+      ? tr('Für jeden: Liste angeben')
+      : tr('Für jeden: Variable angeben');
   }
   if (a.art === 'text_bearbeiten') {
-    if (a.op === 'ersetzen' && !a.suche) return 'Text ersetzen: Suchtext angeben';
+    if (a.op === 'ersetzen' && !a.suche) return tr('Text ersetzen: Suchtext angeben');
     if ((a.op === 'anhaengen' || a.op === 'teilen') && !a.variable) {
-      return 'Text bearbeiten: Variable angeben';
+      return tr('Text bearbeiten: Variable angeben');
     }
     if (a.op === 'teilstueck' && (a.von ?? 1) > (a.bis ?? G.text)) {
-      return 'Teilstück: „von“ muss vor „bis“ liegen';
+      return tr('Teilstück: „von“ muss vor „bis“ liegen');
     }
   }
   if (a.art === 'merken' && a.ablauf) {
     const s = a.ablauf.dauer * ZEITEINHEIT_SEKUNDEN[a.ablauf.einheit];
-    if (s < 60 || s > 365 * 86400) return 'Ablauf: 1 Minute bis 365 Tage';
+    if (s < 60 || s > 365 * 86400) return tr('Ablauf: 1 Minute bis 365 Tage');
   }
   if (a.art === 'verzoegern') {
     const s = a.dauer * ZEITEINHEIT_SEKUNDEN[a.einheit];
-    if (s < VERZOEGERUNG.min || s > VERZOEGERUNG.max) return 'Verzögerung: 10 Sekunden bis 30 Tage';
+    if (s < VERZOEGERUNG.min || s > VERZOEGERUNG.max)
+      return tr('Verzögerung: 10 Sekunden bis 30 Tage');
   }
   return null;
 }
 
 const koordinate = z
   .number()
-  .int('Lage: ganze Bildpunkte')
-  .min(-G.lage, 'Kästchen liegt zu weit aussen')
-  .max(G.lage, 'Kästchen liegt zu weit aussen');
+  .int(tr('Lage: ganze Bildpunkte'))
+  .min(-G.lage, tr('Kästchen liegt zu weit aussen'))
+  .max(G.lage, tr('Kästchen liegt zu weit aussen'));
 export const lageSchema = z.object({ x: koordinate, y: koordinate });
 
 export const ausloeserSchema = z
@@ -542,7 +546,7 @@ export const ausloeserSchema = z
       art: z.literal('befehl'),
       befehl: z
         .string()
-        .refine((b) => /^[a-z0-9_-]{1,32}$/.test(befehlNormal(b)), 'Befehl: 1 bis 32 Zeichen'),
+        .refine((b) => /^[a-z0-9_-]{1,32}$/.test(befehlNormal(b)), tr('Befehl: 1 bis 32 Zeichen')),
     }),
     z.object({
       art: z.literal('zeitplan'),
@@ -587,13 +591,13 @@ export const ausloeserSchema = z
     // Was je Rhythmus dazugehört (wie `ausloeser_pruefen` auf dem Server).
     if (a.art !== 'zeitplan') return;
     if (a.rhythmus === 'woechentlich' && (a.wochentage?.length ?? 0) === 0) {
-      ctx.addIssue({ code: 'custom', message: 'Wöchentlich: mindestens ein Wochentag' });
+      ctx.addIssue({ code: 'custom', message: tr('Wöchentlich: mindestens ein Wochentag') });
     }
     if (a.rhythmus === 'monatlich' && a.tagImMonat == null) {
-      ctx.addIssue({ code: 'custom', message: 'Monatlich: Tag 1 bis 31' });
+      ctx.addIssue({ code: 'custom', message: tr('Monatlich: Tag 1 bis 31') });
     }
     if (a.rhythmus === 'einmalig' && !a.datum) {
-      ctx.addIssue({ code: 'custom', message: 'Einmalig: Datum angeben' });
+      ctx.addIssue({ code: 'custom', message: tr('Einmalig: Datum angeben') });
     }
   });
 
@@ -721,9 +725,9 @@ export const aktionSchema = z.discriminatedUnion('art', [
     art: z.literal('knoepfe'),
     text,
     knoepfe: z
-      .array(z.string().trim().min(1, 'Knopf ohne Beschriftung').max(G.knopfText))
-      .min(2, 'Mindestens 2 Knöpfe')
-      .max(G.knoepfe, `Höchstens ${G.knoepfe} Knöpfe`),
+      .array(z.string().trim().min(1, tr('Knopf ohne Beschriftung')).max(G.knopfText))
+      .min(2, tr('Mindestens 2 Knöpfe'))
+      .max(G.knoepfe, tr('Höchstens {knoepfe} Knöpfe', { knoepfe: G.knoepfe })),
     einmal: z.boolean().optional(),
   }),
   z.object({
@@ -742,11 +746,11 @@ export const aktionSchema = z.discriminatedUnion('art', [
     url: z
       .string()
       .max(500)
-      .regex(/^https?:\/\/[^/{}\s]+/, 'Adresse: http(s)://… (der Host ohne Platzhalter)'),
+      .regex(/^https?:\/\/[^/{}\s]+/, tr('Adresse: http(s)://… (der Host ohne Platzhalter)')),
     pfad: z
       .string()
       .max(200)
-      .regex(/^[A-Za-z0-9_.\-[\]]*$/, 'Pfad wie a.b[0].c')
+      .regex(/^[A-Za-z0-9_.\-[\]]*$/, tr('Pfad wie a.b[0].c'))
       .nullable()
       .optional(),
     variable: kennung,
@@ -787,9 +791,9 @@ export const aktionSchema = z.discriminatedUnion('art', [
     ...aktionBasis,
     art: z.literal('zufallsweiche'),
     gewichte: z
-      .array(z.number().int().min(1, 'Gewicht 1 bis 100').max(100, 'Gewicht 1 bis 100'))
-      .min(2, 'Mindestens 2 Ausgänge')
-      .max(G.weichen, `Höchstens ${G.weichen} Ausgänge`),
+      .array(z.number().int().min(1, tr('Gewicht 1 bis 100')).max(100, tr('Gewicht 1 bis 100')))
+      .min(2, tr('Mindestens 2 Ausgänge'))
+      .max(G.weichen, tr('Höchstens {weichen} Ausgänge', { weichen: G.weichen })),
   }),
   z.object({
     ...aktionBasis,
@@ -828,7 +832,7 @@ const kantenSchema = z.array(
     nach: kennung,
     ausgang: z
       .string()
-      .regex(/^(dann|sonst|jeder|fertig|w[0-7])$/, 'Unbekannter Ausgang')
+      .regex(/^(dann|sonst|jeder|fertig|w[0-7])$/, tr('Unbekannter Ausgang'))
       .optional() as z.ZodType<FlussKante['ausgang']>,
   }),
 );
@@ -836,8 +840,8 @@ const kantenSchema = z.array(
 export const teilablaufSchema = z
   .object({
     id: kennung,
-    name: z.string().trim().min(1, 'Teilablauf ohne Namen').max(G.name),
-    aktionen: z.array(aktionSchema).min(1, 'Teilablauf ohne Schritte').max(G.aktionen),
+    name: z.string().trim().min(1, tr('Teilablauf ohne Namen')).max(G.name),
+    aktionen: z.array(aktionSchema).min(1, tr('Teilablauf ohne Schritte')).max(G.aktionen),
     kanten: kantenSchema,
     lagen: z.object({ ausloeser: lageSchema.optional() }).optional(),
   })
@@ -847,7 +851,11 @@ export const teilablaufSchema = z
       if (f) ctx.addIssue({ code: 'custom', message: f });
     }
     const f = teilablaufFehler(t as Teilablauf)[0];
-    if (f) ctx.addIssue({ code: 'custom', message: `Teilablauf „${t.name}“: ${f.text}` });
+    if (f)
+      ctx.addIssue({
+        code: 'custom',
+        message: tr('Teilablauf „{name}“: {text}', { name: t.name, text: f.text }),
+      });
   });
 
 export const regelSchema = z
@@ -858,10 +866,13 @@ export const regelSchema = z
     ausloeser: ausloeserSchema,
     weitereAusloeser: z
       .array(ausloeserSchema)
-      .max(G.ausloeser - 1, `Höchstens ${G.ausloeser} Auslöser je Regel`)
+      .max(
+        G.ausloeser - 1,
+        tr('Höchstens {ausloeser} Auslöser je Regel', { ausloeser: G.ausloeser }),
+      )
       .optional(),
     bedingungen: z.array(bedingungSchema).max(G.bedingungen).optional(),
-    aktionen: z.array(aktionSchema).min(1, 'Mindestens eine Aktion').max(G.aktionen),
+    aktionen: z.array(aktionSchema).min(1, tr('Mindestens eine Aktion')).max(G.aktionen),
     lagen: z
       .object({
         ausloeser: lageSchema.optional(),
@@ -876,18 +887,21 @@ export const regelSchema = z
       ZEIT_ARTEN.includes(a.art),
     );
     if (zeit.length > 1) {
-      ctx.addIssue({ code: 'custom', message: 'Höchstens ein zeitgesteuerter Auslöser je Regel' });
+      ctx.addIssue({
+        code: 'custom',
+        message: tr('Höchstens ein zeitgesteuerter Auslöser je Regel'),
+      });
     }
     if (!regel.kanten && regel.aktionen.some((a) => NUR_MIT_KANTEN.includes(a.art))) {
       ctx.addIssue({
         code: 'custom',
-        message: 'Zufallsweiche und „Für jeden“ gibt es nur im Knoten-Editor',
+        message: tr('Zufallsweiche und „Für jeden“ gibt es nur im Knoten-Editor'),
       });
     }
     const ids = new Set<string>();
     for (const a of regel.aktionen) {
       if (ids.has(a.id))
-        ctx.addIssue({ code: 'custom', message: 'Zwei Aktionen mit derselben Kennung' });
+        ctx.addIssue({ code: 'custom', message: tr('Zwei Aktionen mit derselben Kennung') });
       ids.add(a.id);
     }
     for (const t of [...(regel.bedingungen ?? []), ...regel.aktionen] as (
@@ -909,20 +923,21 @@ export const regelSchema = z
       if (ziele.some((z) => z && !ids.has(z))) {
         ctx.addIssue({
           code: 'custom',
-          message: 'Eine Aktion verweist auf einen unbekannten Schritt',
+          message: tr('Eine Aktion verweist auf einen unbekannten Schritt'),
         });
       }
     }
     for (const a of regel.aktionen as Aktion[]) {
       if (a.art === 'email' && a.an === 'mitglieder' && (a.mitglieder?.length ?? 0) === 0) {
-        ctx.addIssue({ code: 'custom', message: 'E-Mail: mindestens ein Mitglied auswählen' });
+        ctx.addIssue({ code: 'custom', message: tr('E-Mail: mindestens ein Mitglied auswählen') });
       }
     }
     if (!regel.kanten && hatEndlosschleife(regel.aktionen as Aktion[])) {
       ctx.addIssue({
         code: 'custom',
-        message:
+        message: tr(
           'Endlosschleife: Ein Kreis von Schritten muss an einem „Auf Antwort warten“ anhalten',
+        ),
       });
     }
   });
@@ -996,7 +1011,10 @@ export const botRegelnSchema = z
     regeln: z.array(regelSchema).max(G.regeln),
     teilablaeufe: z
       .array(teilablaufSchema)
-      .max(G.teilablaeufe, `Höchstens ${G.teilablaeufe} Teilabläufe`)
+      .max(
+        G.teilablaeufe,
+        tr('Höchstens {teilablaeufe} Teilabläufe', { teilablaeufe: G.teilablaeufe }),
+      )
       .optional(),
     wortfilter: z.array(wortfilterSchema).max(G.wortfilter).optional(),
     schimpfwoerter: z
@@ -1011,7 +1029,7 @@ export const botRegelnSchema = z
     const ids = new Set<string>();
     for (const r of werk.regeln) {
       if (ids.has(r.id))
-        ctx.addIssue({ code: 'custom', message: 'Zwei Regeln mit derselben Kennung' });
+        ctx.addIssue({ code: 'custom', message: tr('Zwei Regeln mit derselben Kennung') });
       ids.add(r.id);
     }
     const f = teilablaeufePruefen(werk as BotRegeln);
@@ -1023,7 +1041,7 @@ export function regelnPruefen(werk: unknown): string | null {
   const ergebnis = botRegelnSchema.safeParse(werk);
   if (ergebnis.success) return null;
   const fehler = ergebnis.error.issues[0];
-  return fehler ? fehler.message : 'Regeln ungültig';
+  return fehler ? fehler.message : tr('Regeln ungültig');
 }
 
 /* ---------- Befehle und Muster -------------------------------------------- */
@@ -1197,48 +1215,48 @@ export function wortfilterAnwenden(
 
 /** Platzhalter, die der Assistent zum Einfügen anbietet. */
 export const PLATZHALTER: { name: string; erklaerung: string }[] = [
-  { name: '{name}', erklaerung: 'Name der Person, die ausgelöst hat' },
-  { name: '{datum}', erklaerung: 'heutiges Datum' },
-  { name: '{uhrzeit}', erklaerung: 'aktuelle Uhrzeit' },
-  { name: '{wochentag}', erklaerung: 'heutiger Wochentag' },
-  { name: '{chat}', erklaerung: 'Name der Gruppe' },
-  { name: '{args}', erklaerung: 'was nach dem Befehl steht' },
-  { name: '{ergebnis}', erklaerung: 'Ergebnis von Würfeln, Zufall, Zählen' },
-  { name: '{liste}', erklaerung: 'die Anmeldeliste' },
-  { name: '{anzahl}', erklaerung: 'Einträge der Liste' },
-  { name: '{zufall:a|b|c}', erklaerung: 'zufällig eines davon' },
-  { name: '{wert:name}', erklaerung: 'eine gemerkte Variable' },
-  { name: '{webhook.feld}', erklaerung: 'ein Feld aus dem Webhook' },
-  { name: '{termin.titel}', erklaerung: 'Titel des Termins' },
-  { name: '{termin.beginn}', erklaerung: 'Beginn des Termins' },
-  { name: '{umfrage.frage}', erklaerung: 'Frage der Umfrage' },
-  { name: '{umfrage.ergebnis}', erklaerung: 'Stimmen je Antwort' },
-  { name: '{umfrage.gewinner}', erklaerung: 'Antwort mit den meisten Stimmen' },
-  { name: '{ausgabe.titel}', erklaerung: 'Titel der Ausgabe' },
-  { name: '{ausgabe.betrag}', erklaerung: 'Betrag der Ausgabe' },
-  { name: '{ausgabe.von}', erklaerung: 'wer bezahlt hat' },
-  { name: '{spiel.gewinner}', erklaerung: 'Gewinner der Partie' },
-  { name: '{aufgabe.titel}', erklaerung: 'Titel der Aufgabe' },
-  { name: '{aufgabe.frist}', erklaerung: 'Frist der Aufgabe' },
-  { name: '{aufgabe.zustaendig}', erklaerung: 'wer zuständig ist' },
-  { name: '{aufgabe.erledigt_von}', erklaerung: 'wer sie abgehakt hat' },
-  { name: '{ausleihe.gegenstand}', erklaerung: 'was ausgeliehen ist' },
-  { name: '{ausleihe.menge}', erklaerung: 'wie viele Stück' },
-  { name: '{ausleihe.bis}', erklaerung: 'Rückgabedatum' },
-  { name: '{ausleihe.entleiher}', erklaerung: 'wer es hat' },
-  { name: '{beitrag.name}', erklaerung: 'Name des Mitgliedsbeitrags' },
-  { name: '{beitrag.zeitraum}', erklaerung: 'Zeitraum des Beitrags, z. B. „Jan–Mär 2027“' },
-  { name: '{beitrag.betrag}', erklaerung: 'Betrag je Zeitraum' },
-  { name: '{beitrag.faellig}', erklaerung: 'Fälligkeitsdatum' },
+  { name: '{name}', erklaerung: tr('Name der Person, die ausgelöst hat') },
+  { name: '{datum}', erklaerung: tr('heutiges Datum') },
+  { name: '{uhrzeit}', erklaerung: tr('aktuelle Uhrzeit') },
+  { name: '{wochentag}', erklaerung: tr('heutiger Wochentag') },
+  { name: '{chat}', erklaerung: tr('Name der Gruppe') },
+  { name: '{args}', erklaerung: tr('was nach dem Befehl steht') },
+  { name: '{ergebnis}', erklaerung: tr('Ergebnis von Würfeln, Zufall, Zählen') },
+  { name: '{liste}', erklaerung: tr('die Anmeldeliste') },
+  { name: '{anzahl}', erklaerung: tr('Einträge der Liste') },
+  { name: '{zufall:a|b|c}', erklaerung: tr('zufällig eines davon') },
+  { name: '{wert:name}', erklaerung: tr('eine gemerkte Variable') },
+  { name: '{webhook.feld}', erklaerung: tr('ein Feld aus dem Webhook') },
+  { name: '{termin.titel}', erklaerung: tr('Titel des Termins') },
+  { name: '{termin.beginn}', erklaerung: tr('Beginn des Termins') },
+  { name: '{umfrage.frage}', erklaerung: tr('Frage der Umfrage') },
+  { name: '{umfrage.ergebnis}', erklaerung: tr('Stimmen je Antwort') },
+  { name: '{umfrage.gewinner}', erklaerung: tr('Antwort mit den meisten Stimmen') },
+  { name: '{ausgabe.titel}', erklaerung: tr('Titel der Ausgabe') },
+  { name: '{ausgabe.betrag}', erklaerung: tr('Betrag der Ausgabe') },
+  { name: '{ausgabe.von}', erklaerung: tr('wer bezahlt hat') },
+  { name: '{spiel.gewinner}', erklaerung: tr('Gewinner der Partie') },
+  { name: '{aufgabe.titel}', erklaerung: tr('Titel der Aufgabe') },
+  { name: '{aufgabe.frist}', erklaerung: tr('Frist der Aufgabe') },
+  { name: '{aufgabe.zustaendig}', erklaerung: tr('wer zuständig ist') },
+  { name: '{aufgabe.erledigt_von}', erklaerung: tr('wer sie abgehakt hat') },
+  { name: '{ausleihe.gegenstand}', erklaerung: tr('was ausgeliehen ist') },
+  { name: '{ausleihe.menge}', erklaerung: tr('wie viele Stück') },
+  { name: '{ausleihe.bis}', erklaerung: tr('Rückgabedatum') },
+  { name: '{ausleihe.entleiher}', erklaerung: tr('wer es hat') },
+  { name: '{beitrag.name}', erklaerung: tr('Name des Mitgliedsbeitrags') },
+  { name: '{beitrag.zeitraum}', erklaerung: tr('Zeitraum des Beitrags, z. B. „Jan–Mär 2027“') },
+  { name: '{beitrag.betrag}', erklaerung: tr('Betrag je Zeitraum') },
+  { name: '{beitrag.faellig}', erklaerung: tr('Fälligkeitsdatum') },
   {
     name: '{offene_beitraege}',
-    erklaerung: 'wer noch offene Beiträge hat (Namen nur, wenn der Chat das zeigt)',
+    erklaerung: tr('wer noch offene Beiträge hat (Namen nur, wenn der Chat das zeigt)'),
   },
-  { name: '{geburtstagskinder}', erklaerung: 'wer heute Geburtstag hat' },
-  { name: '{summe}', erklaerung: 'Summe der Ausgaben im Monat' },
-  { name: '{knopf}', erklaerung: 'Beschriftung des gedrückten Knopfs' },
-  { name: '{eintrag}', erklaerung: 'aktueller Eintrag in „Für jeden“' },
-  { name: '{nr}', erklaerung: 'Nummer des Eintrags (ab 1)' },
+  { name: '{geburtstagskinder}', erklaerung: tr('wer heute Geburtstag hat') },
+  { name: '{summe}', erklaerung: tr('Summe der Ausgaben im Monat') },
+  { name: '{knopf}', erklaerung: tr('Beschriftung des gedrückten Knopfs') },
+  { name: '{eintrag}', erklaerung: tr('aktueller Eintrag in „Für jeden“') },
+  { name: '{nr}', erklaerung: tr('Nummer des Eintrags (ab 1)') },
 ];
 
 /**
@@ -1290,31 +1308,31 @@ export function beispielWerte(name: string): Record<string, string> {
     datum: jetzt.toLocaleDateString('de-DE'),
     uhrzeit: jetzt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }),
     wochentag: jetzt.toLocaleDateString('de-DE', { weekday: 'long' }),
-    chat: 'Gruppe',
+    chat: tr('Gruppe'),
     args: '',
     ergebnis: '4',
     liste: `1. ${name}`,
     anzahl: '1',
     summe: '42,00 €',
-    'termin.titel': 'Training',
-    'termin.beginn': 'Mo, 18:00',
-    'umfrage.frage': 'Was machen wir?',
-    'umfrage.ergebnis': 'Kino: 3, Wandern: 1',
-    'umfrage.gewinner': 'Kino',
-    'ausgabe.titel': 'Pizza',
+    'termin.titel': tr('Training'),
+    'termin.beginn': tr('Mo, 18:00'),
+    'umfrage.frage': tr('Was machen wir?'),
+    'umfrage.ergebnis': tr('Kino: 3, Wandern: 1'),
+    'umfrage.gewinner': tr('Kino'),
+    'ausgabe.titel': tr('Pizza'),
     'ausgabe.betrag': '24,50 €',
     'ausgabe.von': name,
     'spiel.gewinner': name,
-    'aufgabe.titel': 'Getränke kaufen',
+    'aufgabe.titel': tr('Getränke kaufen'),
     'aufgabe.frist': '24.12.2026 18:00',
     'aufgabe.zustaendig': name,
     'aufgabe.erledigt_von': name,
-    'ausleihe.gegenstand': 'Beamer',
+    'ausleihe.gegenstand': tr('Beamer'),
     'ausleihe.menge': '1',
     'ausleihe.bis': '24.12.2026 18:00',
     'ausleihe.entleiher': name,
-    'beitrag.name': 'Mitgliedsbeitrag',
-    'beitrag.zeitraum': 'Jan 2027',
+    'beitrag.name': tr('Mitgliedsbeitrag'),
+    'beitrag.zeitraum': tr('Jan 2027'),
     'beitrag.betrag': '10,00 €',
     'beitrag.faellig': '01.01.2027',
     offene_beitraege: `• ${name}: 10,00 €`,
@@ -1324,13 +1342,21 @@ export function beispielWerte(name: string): Record<string, string> {
 
 /* ---------- Klartext ------------------------------------------------------- */
 
-const TAGE = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+const TAGE = [
+  tr('Montag'),
+  tr('Dienstag'),
+  tr('Mittwoch'),
+  tr('Donnerstag'),
+  tr('Freitag'),
+  tr('Samstag'),
+  tr('Sonntag'),
+];
 
 function tageText(tage: number[]): string {
   const namen = [...tage].sort((a, b) => a - b).map((t) => TAGE[t - 1] ?? '?');
-  if (namen.length === 7) return 'Jeden Tag';
-  if (namen.length === 1) return `Jeden ${namen[0]}`;
-  return `Jeden ${namen.slice(0, -1).join(', ')} und ${namen.at(-1)}`;
+  if (namen.length === 7) return tr('Jeden Tag');
+  if (namen.length === 1) return tr('Jeden {namen}', { namen: namen[0] });
+  return tr('Jeden {namen} und {at}', { namen: namen.slice(0, -1).join(', '), at: namen.at(-1) });
 }
 
 function datumText(iso: string | null | undefined): string {
@@ -1346,81 +1372,93 @@ export function ausloeserText(a: Ausloeser): string {
       const modus = a.modus ?? 'enthaelt';
       const wie =
         modus === 'genau'
-          ? 'genau'
+          ? tr('genau')
           : modus === 'beginnt'
-            ? 'beginnend mit'
+            ? tr('beginnend mit')
             : modus === 'wort'
-              ? 'mit dem Wort'
-              : 'mit';
-      return `Wenn jemand eine Nachricht ${wie} „${a.muster}“ schreibt`;
+              ? tr('mit dem Wort')
+              : tr('mit');
+      return tr('Wenn jemand eine Nachricht {wie} „{muster}“ schreibt', { wie, muster: a.muster });
     }
     case 'befehl':
-      return `Wenn jemand /${a.befehl.replace(/^\//, '')} schreibt`;
+      return tr('Wenn jemand /{replace} schreibt', { replace: a.befehl.replace(/^\//, '') });
     case 'zeitplan':
       switch (a.rhythmus) {
         case 'taeglich':
-          return `Jeden Tag um ${a.uhrzeit}`;
+          return tr('Jeden Tag um {uhrzeit}', { uhrzeit: a.uhrzeit });
         case 'woechentlich':
-          return `${tageText(a.wochentage ?? [])} um ${a.uhrzeit}`;
+          return tr('{tageText} um {uhrzeit}', {
+            tageText: tageText(a.wochentage ?? []),
+            uhrzeit: a.uhrzeit,
+          });
         case 'monatlich':
-          return `Jeden Monat am ${a.tagImMonat ?? '?'}. um ${a.uhrzeit}`;
+          return tr('Jeden Monat am {tagImMonat}. um {uhrzeit}', {
+            tagImMonat: a.tagImMonat ?? '?',
+            uhrzeit: a.uhrzeit,
+          });
         default:
-          return `Am ${datumText(a.datum)} um ${a.uhrzeit}`;
+          return tr('Am {datumText} um {uhrzeit}', {
+            datumText: datumText(a.datum),
+            uhrzeit: a.uhrzeit,
+          });
       }
     case 'mitglied_neu':
-      return 'Wenn jemand neu in die Gruppe kommt';
+      return tr('Wenn jemand neu in die Gruppe kommt');
     case 'mitglied_weg':
-      return 'Wenn jemand die Gruppe verlässt';
+      return tr('Wenn jemand die Gruppe verlässt');
     case 'termin_angelegt':
-      return 'Wenn ein Termin angelegt wird';
+      return tr('Wenn ein Termin angelegt wird');
     case 'termin_naht': {
       const m = a.minuten ?? 60;
       const wann =
         m % 1440 === 0
-          ? `${m / 1440} Tag(e)`
+          ? tr('{m} Tag(e)', { m: m / 1440 })
           : m % 60 === 0
-            ? `${m / 60} Stunde(n)`
-            : `${m} Minuten`;
-      return `${wann} vor einem Termin`;
+            ? tr('{m} Stunde(n)', { m: m / 60 })
+            : tr('{m} Minuten', { m });
+      return tr('{wann} vor einem Termin', { wann });
     }
     case 'umfrage_beendet':
-      return 'Wenn eine Umfrage endet';
+      return tr('Wenn eine Umfrage endet');
     case 'ausgabe_angelegt':
-      return 'Wenn eine Ausgabe eingetragen wird';
+      return tr('Wenn eine Ausgabe eingetragen wird');
     case 'spiel_beendet':
-      return 'Wenn eine Partie endet';
+      return tr('Wenn eine Partie endet');
     case 'aufgabe_erstellt':
-      return 'Wenn eine Aufgabe angelegt wird';
+      return tr('Wenn eine Aufgabe angelegt wird');
     case 'aufgabe_erledigt':
-      return 'Wenn eine Aufgabe erledigt wird';
+      return tr('Wenn eine Aufgabe erledigt wird');
     case 'aufgabe_ueberfaellig':
-      return 'Wenn eine Aufgabe überfällig wird';
+      return tr('Wenn eine Aufgabe überfällig wird');
     case 'ausleihe_ueberfaellig':
-      return 'Wenn eine Ausleihe überfällig wird';
+      return tr('Wenn eine Ausleihe überfällig wird');
     case 'beitrag_faellig':
-      return 'Wenn ein Mitgliedsbeitrag fällig wird';
+      return tr('Wenn ein Mitgliedsbeitrag fällig wird');
     case 'beitrag_ueberfaellig':
-      return 'Wenn ein Mitgliedsbeitrag überfällig ist';
+      return tr('Wenn ein Mitgliedsbeitrag überfällig ist');
     case 'monatsende':
-      return `Am letzten Tag jedes Monats um ${a.uhrzeit}`;
+      return tr('Am letzten Tag jedes Monats um {uhrzeit}', { uhrzeit: a.uhrzeit });
     case 'geburtstag':
-      return `An Geburtstagen um ${a.uhrzeit}`;
+      return tr('An Geburtstagen um {uhrzeit}', { uhrzeit: a.uhrzeit });
     case 'webhook':
-      return 'Wenn eine Meldung über den Webhook kommt';
+      return tr('Wenn eine Meldung über den Webhook kommt');
     case 'spam':
-      return `Wenn jemand ${a.anzahl} Nachrichten in ${a.sekunden} Sekunden schreibt`;
+      return tr('Wenn jemand {anzahl} Nachrichten in {sekunden} Sekunden schreibt', {
+        anzahl: a.anzahl,
+        sekunden: a.sekunden,
+      });
     case 'knopf':
       return a.knopf?.trim()
-        ? `Wenn jemand den Knopf „${a.knopf.trim()}“ drückt`
-        : 'Wenn jemand einen Knopf des Bots drückt';
+        ? tr('Wenn jemand den Knopf „{knopf}“ drückt', { knopf: a.knopf.trim() })
+        : tr('Wenn jemand einen Knopf des Bots drückt');
   }
 }
 
 export const ZEITRAUM_TEXT: Record<Zeitraum, string> = {
-  stunde: 'in dieser Stunde',
-  tag: 'heute',
-  woche: 'diese Woche',
-  monat: 'diesen Monat',
+  stunde: tr('in dieser Stunde'),
+  tag: tr('heute'),
+  woche: tr('diese Woche'),
+  monat: tr('diesen Monat'),
 };
 
 export const RECHEN_TEXT: Record<RechenArt, string> = {
@@ -1428,82 +1466,95 @@ export const RECHEN_TEXT: Record<RechenArt, string> = {
   minus: '−',
   mal: '×',
   geteilt: '÷',
-  rest: '% (Rest)',
-  runden: 'runden',
-  min: 'Minimum',
-  max: 'Maximum',
-  abs: 'Betrag',
+  rest: tr('% (Rest)'),
+  runden: tr('runden'),
+  min: tr('Minimum'),
+  max: tr('Maximum'),
+  abs: tr('Betrag'),
 };
 
 export const TEXT_ART_TEXT: Record<TextArt, string> = {
-  teilen: 'teilen',
-  ersetzen: 'ersetzen',
-  laenge: 'Länge',
-  gross: 'GROSS',
-  klein: 'klein',
-  wortanfang: 'Wortanfang groß',
-  trimmen: 'Leerzeichen am Rand weg',
-  teilstueck: 'Teilstück',
-  zahl: 'Zahl herausziehen',
-  anhaengen: 'anhängen',
+  teilen: tr('teilen'),
+  ersetzen: tr('ersetzen'),
+  laenge: tr('Länge'),
+  gross: tr('GROSS'),
+  klein: tr('klein'),
+  wortanfang: tr('Wortanfang groß'),
+  trimmen: tr('Leerzeichen am Rand weg'),
+  teilstueck: tr('Teilstück'),
+  zahl: tr('Zahl herausziehen'),
+  anhaengen: tr('anhängen'),
 };
 
 export function bedingungText(b: Bedingung): string {
   switch (b.art) {
     case 'absender_admin':
-      return b.ist === false ? 'die Person kein Admin ist' : 'die Person Admin ist';
+      return b.ist === false ? tr('die Person kein Admin ist') : tr('die Person Admin ist');
     case 'uhrzeit':
-      return `es zwischen ${b.von} und ${b.bis} Uhr ist`;
+      return tr('es zwischen {von} und {bis} Uhr ist', { von: b.von, bis: b.bis });
     case 'wochentag':
-      return `heute ${b.tage.map((t) => TAGE[t - 1]).join(' oder ')} ist`;
+      return tr('heute {map} ist', { map: b.tage.map((t) => TAGE[t - 1]).join(tr(' oder ')) });
     case 'variable':
-      return `„${b.name}“ gleich „${b.gleich}“ ist`;
+      return tr('„{name}“ gleich „{gleich}“ ist', { name: b.name, gleich: b.gleich });
     case 'zufall':
-      return `der Zufall es will (${b.prozent} %)`;
+      return tr('der Zufall es will ({prozent} %)', { prozent: b.prozent });
     case 'nachricht':
-      return `die Nachricht „${b.muster}“ ${b.modus === 'genau' ? 'genau ist' : b.modus === 'beginnt' ? 'am Anfang hat' : b.modus === 'wort' ? 'als Wort enthält' : 'enthält'}`;
+      return b.modus === 'genau'
+        ? tr('die Nachricht „{muster}“ genau ist', { muster: b.muster })
+        : b.modus === 'beginnt'
+          ? tr('die Nachricht „{muster}“ am Anfang hat', { muster: b.muster })
+          : b.modus === 'wort'
+            ? tr('die Nachricht „{muster}“ als Wort enthält', { muster: b.muster })
+            : tr('die Nachricht „{muster}“ enthält', { muster: b.muster });
     case 'vergleich': {
       const links = QUELLE_TEXT[b.quelle](b.name ?? '');
       const op = VERGLEICH_TEXT[b.op];
       const wert = OHNE_WERT.has(b.op)
         ? ''
         : b.op === 'zwischen'
-          ? ` ${b.wert ?? ''} und ${b.bis ?? ''}`
-          : ` „${b.wert ?? ''}“`;
+          ? tr(' {wert} und {bis}', { wert: b.wert ?? '', bis: b.bis ?? '' })
+          : ` ${tr('„{name}“', { name: b.wert ?? '' })}`;
       return `${links} ${op}${wert}`.replace(/ ist ist/, ' ist');
     }
     case 'zaehler': {
-      const op = { mindestens: 'mindestens', hoechstens: 'höchstens', gleich: 'genau' }[b.op];
-      return `„${b.name}“ ${ZEITRAUM_TEXT[b.zeitraum]} ${op} ${b.anzahl}-mal gezählt wurde`;
+      const op = { mindestens: tr('mindestens'), hoechstens: tr('höchstens'), gleich: tr('genau') }[
+        b.op
+      ];
+      return tr('„{name}“ {ZEITRAUM_TEXT} {op} {anzahl}-mal gezählt wurde', {
+        name: b.name,
+        ZEITRAUM_TEXT: ZEITRAUM_TEXT[b.zeitraum],
+        op,
+        anzahl: b.anzahl,
+      });
     }
   }
 }
 
 export const QUELLE_TEXT: Record<Quelle, (name: string) => string> = {
-  text: () => 'der Nachrichtentext',
-  args: () => 'der Text nach dem Befehl',
-  arg: (n) => `Argument ${n || '1'}`,
-  variable: (n) => `die Variable „${n}“`,
-  antwort: (n) => `die Antwort „${n}“`,
-  vorlage: (n) => `„${n}“`,
+  text: () => tr('der Nachrichtentext'),
+  args: () => tr('der Text nach dem Befehl'),
+  arg: (n) => tr('Argument {n}', { n: n || '1' }),
+  variable: (n) => tr('die Variable „{n}“', { n }),
+  antwort: (n) => tr('die Antwort „{n}“', { n }),
+  vorlage: (n) => tr('„{name}“', { name: n }),
 };
 
 export const VERGLEICH_TEXT: Record<Vergleich, string> = {
-  gleich: 'gleich',
-  ungleich: 'ungleich',
-  enthaelt: 'enthält',
-  enthaelt_nicht: 'enthält nicht',
-  beginnt: 'beginnt mit',
-  endet: 'endet mit',
-  leer: 'ist leer',
-  nicht_leer: 'ist nicht leer',
-  zahl: 'ist eine Zahl',
-  groesser: 'grösser als',
-  kleiner: 'kleiner als',
-  groesser_gleich: 'grösser oder gleich',
-  kleiner_gleich: 'kleiner oder gleich',
-  zwischen: 'zwischen',
-  muster: 'passt auf das Muster',
+  gleich: tr('gleich'),
+  ungleich: tr('ungleich'),
+  enthaelt: tr('enthält'),
+  enthaelt_nicht: tr('enthält nicht'),
+  beginnt: tr('beginnt mit'),
+  endet: tr('endet mit'),
+  leer: tr('ist leer'),
+  nicht_leer: tr('ist nicht leer'),
+  zahl: tr('ist eine Zahl'),
+  groesser: tr('grösser als'),
+  kleiner: tr('kleiner als'),
+  groesser_gleich: tr('grösser oder gleich'),
+  kleiner_gleich: tr('kleiner oder gleich'),
+  zwischen: tr('zwischen'),
+  muster: tr('passt auf das Muster'),
 };
 
 const OHNE_WERT = new Set<Vergleich>(['leer', 'nicht_leer', 'zahl']);
@@ -1583,85 +1634,117 @@ const kurz = (t: string, n = 60) => {
 export function aktionText(a: AktionArt): string {
   switch (a.art) {
     case 'senden':
-      return `sendet der Bot: „${kurz(a.text)}“`;
+      return tr('sendet der Bot: „{kurz}“', { kurz: kurz(a.text) });
     case 'antworten':
-      return `antwortet der Bot: „${kurz(a.text)}“`;
+      return tr('antwortet der Bot: „{kurz}“', { kurz: kurz(a.text) });
     case 'reagieren':
-      return `reagiert der Bot mit ${a.emoji}`;
+      return tr('reagiert der Bot mit {emoji}', { emoji: a.emoji });
     case 'umfrage':
-      return `legt der Bot die Umfrage „${kurz(a.frage, 40)}“ an`;
+      return tr('legt der Bot die Umfrage „{kurz}“ an', { kurz: kurz(a.frage, 40) });
     case 'termin':
-      return `legt der Bot den Termin „${kurz(a.titel, 40)}“ an`;
+      return tr('legt der Bot den Termin „{kurz}“ an', { kurz: kurz(a.titel, 40) });
     case 'erinnern':
-      return `erinnert der Bot nach ${a.inMinuten} Minuten: „${kurz(a.text, 40)}“`;
+      return tr('erinnert der Bot nach {inMinuten} Minuten: „{kurz}“', {
+        inMinuten: a.inMinuten,
+        kurz: kurz(a.text, 40),
+      });
     case 'ausblenden':
-      return 'blendet der Bot die Nachricht aus';
+      return tr('blendet der Bot die Nachricht aus');
     case 'markieren':
-      return 'markiert der Bot die Nachricht';
+      return tr('markiert der Bot die Nachricht');
     case 'langsamer_modus':
-      return `schaltet der Bot für ${a.minuten} Minuten den langsamen Modus (${a.sekunden} s) ein`;
+      return tr('schaltet der Bot für {minuten} Minuten den langsamen Modus ({sekunden} s) ein', {
+        minuten: a.minuten,
+        sekunden: a.sekunden,
+      });
     case 'warten':
-      return `fragt der Bot „${kurz(a.frage, 40)}“ und wartet auf die Antwort`;
+      return tr('fragt der Bot „{kurz}“ und wartet auf die Antwort', { kurz: kurz(a.frage, 40) });
     case 'merken':
-      return `merkt sich der Bot „${a.name}“`;
+      return tr('merkt sich der Bot „{name}“', { name: a.name });
     case 'zaehlen':
-      return `zählt der Bot „${a.name}“ ${(a.um ?? 1) >= 0 ? 'hoch' : 'herunter'}`;
+      return (a.um ?? 1) >= 0
+        ? tr('zählt der Bot „{name}“ hoch', { name: a.name })
+        : tr('zählt der Bot „{name}“ herunter', { name: a.name });
     case 'liste':
       return {
-        eintragen: `trägt der Bot die Person in „${a.name}“ ein`,
-        austragen: `trägt der Bot die Person aus „${a.name}“ aus`,
-        zeigen: `zeigt der Bot die Liste „${a.name}“`,
-        leeren: `leert der Bot die Liste „${a.name}“`,
+        eintragen: tr('trägt der Bot die Person in „{name}“ ein', { name: a.name }),
+        austragen: tr('trägt der Bot die Person aus „{name}“ aus', { name: a.name }),
+        zeigen: tr('zeigt der Bot die Liste „{name}“', { name: a.name }),
+        leeren: tr('leert der Bot die Liste „{name}“', { name: a.name }),
       }[a.tun];
     case 'wuerfeln':
-      return `würfelt der Bot (W${a.seiten ?? 6})`;
+      return tr('würfelt der Bot (W{seiten})', { seiten: a.seiten ?? 6 });
     case 'zufall':
       return (a.optionen?.length ?? 0) > 0
-        ? `wählt der Bot zufällig aus ${a.optionen!.length} Möglichkeiten`
-        : 'wählt der Bot zufällig ein Mitglied';
+        ? tr('wählt der Bot zufällig aus {anzahl} Möglichkeiten', { anzahl: a.optionen!.length })
+        : tr('wählt der Bot zufällig ein Mitglied');
     case 'ausgaben':
-      return 'fasst der Bot die Ausgaben des Monats zusammen';
+      return tr('fasst der Bot die Ausgaben des Monats zusammen');
     case 'http':
-      return `ruft der Bot ${kurz(a.url, 40)} auf`;
+      return tr('ruft der Bot {kurz} auf', { kurz: kurz(a.url, 40) });
     case 'email': {
       const wem =
         a.an === 'alle'
-          ? 'allen Mitgliedern'
+          ? tr('allen Mitgliedern')
           : a.an === 'mitglieder'
-            ? `${a.mitglieder?.length ?? 0} Mitglied(ern)`
-            : 'der Person';
-      return `schickt der Bot ${wem} eine E-Mail „${kurz(a.betreff, 40)}“`;
+            ? tr('{anzahl} Mitglied(ern)', { anzahl: a.mitglieder?.length ?? 0 })
+            : tr('der Person');
+      return tr('schickt der Bot {wem} eine E-Mail „{kurz}“', { wem, kurz: kurz(a.betreff, 40) });
     }
     case 'verzoegern':
-      return `wartet der Bot ${a.dauer} ${EINHEIT_TEXT[a.einheit]}`;
+      return tr('wartet der Bot {dauer} {EINHEIT_TEXT}', {
+        dauer: a.dauer,
+        EINHEIT_TEXT: EINHEIT_TEXT[a.einheit],
+      });
     case 'verzweigen':
-      return `prüft der Bot, ob ${a.nicht ? 'NICHT ' : ''}${bedingungText(a.bedingung)}`;
+      return a.nicht
+        ? tr('prüft der Bot, ob NICHT {bedingungText}', {
+            bedingungText: bedingungText(a.bedingung),
+          })
+        : tr('prüft der Bot, ob {bedingungText}', { bedingungText: bedingungText(a.bedingung) });
     case 'knoepfe':
-      return `sendet der Bot „${kurz(a.text, 30)}“ mit ${a.knoepfe.length} Knöpfen`;
+      return tr('sendet der Bot „{kurz}“ mit {anzahl} Knöpfen', {
+        kurz: kurz(a.text, 30),
+        anzahl: a.knoepfe.length,
+      });
     case 'rechnen':
       return ['runden', 'abs'].includes(a.op)
-        ? `rechnet der Bot: ${RECHEN_TEXT[a.op]} von ${kurz(a.a, 20)}`
-        : `rechnet der Bot: ${kurz(a.a, 20)} ${RECHEN_TEXT[a.op]} ${kurz(a.b ?? '', 20)}`;
+        ? tr('rechnet der Bot: {RECHEN_TEXT} von {kurz}', {
+            RECHEN_TEXT: RECHEN_TEXT[a.op],
+            kurz: kurz(a.a, 20),
+          })
+        : tr('rechnet der Bot: {kurz} {RECHEN_TEXT} {kurz2}', {
+            kurz: kurz(a.a, 20),
+            RECHEN_TEXT: RECHEN_TEXT[a.op],
+            kurz2: kurz(a.b ?? '', 20),
+          });
     case 'abrufen':
-      return `ruft der Bot Daten von ${kurz(a.url, 40)} ab`;
+      return tr('ruft der Bot Daten von {kurz} ab', { kurz: kurz(a.url, 40) });
     case 'text_bearbeiten':
-      return `bearbeitet der Bot einen Text (${TEXT_ART_TEXT[a.op]})`;
+      return tr('bearbeitet der Bot einen Text ({TEXT_ART_TEXT})', {
+        TEXT_ART_TEXT: TEXT_ART_TEXT[a.op],
+      });
     case 'zaehler':
-      return `zählt der Bot „${a.name}“ ${ZEITRAUM_TEXT[a.zeitraum]}`;
+      return tr('zählt der Bot „{name}“ {ZEITRAUM_TEXT}', {
+        name: a.name,
+        ZEITRAUM_TEXT: ZEITRAUM_TEXT[a.zeitraum],
+      });
     case 'zufallsweiche':
-      return `wählt der Bot zufällig einen von ${a.gewichte.length} Wegen`;
+      return tr('wählt der Bot zufällig einen von {anzahl} Wegen', { anzahl: a.gewichte.length });
     case 'fuer_jeden':
-      return `geht der Bot ${a.quelle === 'mitglieder' ? 'alle Mitglieder' : `„${a.name ?? ''}“`} Eintrag für Eintrag durch`;
+      return a.quelle === 'mitglieder'
+        ? tr('geht der Bot alle Mitglieder Eintrag für Eintrag durch')
+        : tr('geht der Bot „{name}“ Eintrag für Eintrag durch', { name: a.name ?? '' });
     case 'teilablauf':
-      return `führt der Bot den Teilablauf „${a.teilablauf}“ aus`;
+      return tr('führt der Bot den Teilablauf „{teilablauf}“ aus', { teilablauf: a.teilablauf });
   }
 }
 
 export const EINHEIT_TEXT: Record<Zeiteinheit, string> = {
-  sekunden: 'Sekunden',
-  minuten: 'Minuten',
-  stunden: 'Stunden',
-  tage: 'Tage',
+  sekunden: tr('Sekunden'),
+  minuten: tr('Minuten'),
+  stunden: tr('Stunden'),
+  tage: tr('Tage'),
 };
 
 /** Die ganze Regel in einem Satz: „Jeden Montag um 18:00 sendet der Bot: …“ */
@@ -1669,12 +1752,12 @@ export function regelZusammenfassung(regel: Regel): string {
   const wenn = ausloeserText(regel.ausloeser);
   const und = (regel.bedingungen ?? []).map(bedingungText);
   const dann = regel.aktionen.map(aktionText);
-  const bedingt = und.length > 0 ? ` (falls ${und.join(' und ')})` : '';
+  const bedingt = und.length > 0 ? tr(' (falls {und})', { und: und.join(tr(' und ')) }) : '';
   if (dann.length === 0) return `${wenn}${bedingt}.`;
   const [erste, ...weitere] = dann;
   const rest =
     weitere.length > 0
-      ? `, danach ${weitere.map((t) => t.replace(/ der Bot/, '')).join(', ')}`
+      ? tr(', danach {map}', { map: weitere.map((t) => t.replace(/ der Bot/, '')).join(', ') })
       : '';
   return `${wenn}${bedingt} ${erste}${rest}.`;
 }
@@ -1689,15 +1772,19 @@ export function neueKennung(praefix: string, vorhanden: string[]): string {
 
 /** Auswahl im Assistenten: Auslöser mit Klartext und Voreinstellung. */
 export const AUSLOESER_AUSWAHL: { art: AusloeserArt; label: string; neu: () => Ausloeser }[] = [
-  { art: 'befehl', label: 'Befehl wie /würfeln', neu: () => ({ art: 'befehl', befehl: 'befehl' }) },
+  {
+    art: 'befehl',
+    label: tr('Befehl wie /würfeln'),
+    neu: () => ({ art: 'befehl', befehl: 'befehl' }),
+  },
   {
     art: 'nachricht',
-    label: 'Nachricht enthält …',
+    label: tr('Nachricht enthält …'),
     neu: () => ({ art: 'nachricht', muster: 'hallo', modus: 'wort' }),
   },
   {
     art: 'zeitplan',
-    label: 'Zu einer Uhrzeit',
+    label: tr('Zu einer Uhrzeit'),
     neu: () => ({
       art: 'zeitplan',
       rhythmus: 'woechentlich',
@@ -1706,187 +1793,196 @@ export const AUSLOESER_AUSWAHL: { art: AusloeserArt; label: string; neu: () => A
       zeitzone: 'Europe/Berlin',
     }),
   },
-  { art: 'mitglied_neu', label: 'Neues Mitglied', neu: () => ({ art: 'mitglied_neu' }) },
-  { art: 'mitglied_weg', label: 'Mitglied verlässt', neu: () => ({ art: 'mitglied_weg' }) },
-  { art: 'termin_angelegt', label: 'Termin angelegt', neu: () => ({ art: 'termin_angelegt' }) },
-  { art: 'termin_naht', label: 'Termin naht', neu: () => ({ art: 'termin_naht', minuten: 60 }) },
-  { art: 'umfrage_beendet', label: 'Umfrage beendet', neu: () => ({ art: 'umfrage_beendet' }) },
+  { art: 'mitglied_neu', label: tr('Neues Mitglied'), neu: () => ({ art: 'mitglied_neu' }) },
+  { art: 'mitglied_weg', label: tr('Mitglied verlässt'), neu: () => ({ art: 'mitglied_weg' }) },
+  { art: 'termin_angelegt', label: tr('Termin angelegt'), neu: () => ({ art: 'termin_angelegt' }) },
+  {
+    art: 'termin_naht',
+    label: tr('Termin naht'),
+    neu: () => ({ art: 'termin_naht', minuten: 60 }),
+  },
+  { art: 'umfrage_beendet', label: tr('Umfrage beendet'), neu: () => ({ art: 'umfrage_beendet' }) },
   {
     art: 'ausgabe_angelegt',
-    label: 'Ausgabe eingetragen',
+    label: tr('Ausgabe eingetragen'),
     neu: () => ({ art: 'ausgabe_angelegt' }),
   },
-  { art: 'spiel_beendet', label: 'Spiel beendet', neu: () => ({ art: 'spiel_beendet' }) },
+  { art: 'spiel_beendet', label: tr('Spiel beendet'), neu: () => ({ art: 'spiel_beendet' }) },
   {
     art: 'aufgabe_erstellt',
-    label: 'Aufgabe angelegt',
+    label: tr('Aufgabe angelegt'),
     neu: () => ({ art: 'aufgabe_erstellt' }),
   },
   {
     art: 'aufgabe_erledigt',
-    label: 'Aufgabe erledigt',
+    label: tr('Aufgabe erledigt'),
     neu: () => ({ art: 'aufgabe_erledigt' }),
   },
   {
     art: 'aufgabe_ueberfaellig',
-    label: 'Aufgabe überfällig',
+    label: tr('Aufgabe überfällig'),
     neu: () => ({ art: 'aufgabe_ueberfaellig' }),
   },
   {
     art: 'ausleihe_ueberfaellig',
-    label: 'Ausleihe überfällig',
+    label: tr('Ausleihe überfällig'),
     neu: () => ({ art: 'ausleihe_ueberfaellig' }),
   },
   {
     art: 'beitrag_faellig',
-    label: 'Beitrag fällig',
+    label: tr('Beitrag fällig'),
     neu: () => ({ art: 'beitrag_faellig' }),
   },
   {
     art: 'beitrag_ueberfaellig',
-    label: 'Beitrag überfällig',
+    label: tr('Beitrag überfällig'),
     neu: () => ({ art: 'beitrag_ueberfaellig' }),
   },
   {
     art: 'monatsende',
-    label: 'Monatsende',
+    label: tr('Monatsende'),
     neu: () => ({ art: 'monatsende', uhrzeit: '20:00', zeitzone: 'Europe/Berlin' }),
   },
   {
     art: 'geburtstag',
-    label: 'Geburtstag',
+    label: tr('Geburtstag'),
     neu: () => ({ art: 'geburtstag', uhrzeit: '09:00', zeitzone: 'Europe/Berlin' }),
   },
-  { art: 'webhook', label: 'Webhook (von außen)', neu: () => ({ art: 'webhook' }) },
-  { art: 'spam', label: 'Spam erkannt', neu: () => ({ art: 'spam', anzahl: 6, sekunden: 15 }) },
-  { art: 'knopf', label: 'Knopf gedrückt', neu: () => ({ art: 'knopf', knopf: '' }) },
+  { art: 'webhook', label: tr('Webhook (von außen)'), neu: () => ({ art: 'webhook' }) },
+  { art: 'spam', label: tr('Spam erkannt'), neu: () => ({ art: 'spam', anzahl: 6, sekunden: 15 }) },
+  { art: 'knopf', label: tr('Knopf gedrückt'), neu: () => ({ art: 'knopf', knopf: '' }) },
 ];
 
 /** Auswahl im Assistenten: Aktionen mit Klartext und Voreinstellung. */
 export const AKTION_AUSWAHL: { art: AktionArt['art']; label: string; neu: () => AktionArt }[] = [
   {
     art: 'senden',
-    label: 'Nachricht senden',
-    neu: () => ({ art: 'senden', text: 'Hallo {name}!' }),
+    label: tr('Nachricht senden'),
+    neu: () => ({ art: 'senden', text: tr('Hallo {name}!') }),
   },
   {
     art: 'antworten',
-    label: 'Antworten',
-    neu: () => ({ art: 'antworten', text: 'Danke, {name}!' }),
+    label: tr('Antworten'),
+    neu: () => ({ art: 'antworten', text: tr('Danke, {name}!') }),
   },
-  { art: 'reagieren', label: 'Reagieren', neu: () => ({ art: 'reagieren', emoji: '👍' }) },
+  { art: 'reagieren', label: tr('Reagieren'), neu: () => ({ art: 'reagieren', emoji: '👍' }) },
   {
     art: 'umfrage',
-    label: 'Umfrage anlegen',
+    label: tr('Umfrage anlegen'),
     neu: () => ({
       art: 'umfrage',
-      frage: 'Wer ist dabei?',
-      optionen: ['Ja', 'Nein'],
+      frage: tr('Wer ist dabei?'),
+      optionen: [tr('Ja'), tr('Nein')],
       endetNachStunden: 24,
     }),
   },
   {
     art: 'termin',
-    label: 'Termin anlegen',
-    neu: () => ({ art: 'termin', titel: 'Treffen', inTagen: 1, uhrzeit: '18:00' }),
+    label: tr('Termin anlegen'),
+    neu: () => ({ art: 'termin', titel: tr('Treffen'), inTagen: 1, uhrzeit: '18:00' }),
   },
   {
     art: 'erinnern',
-    label: 'Später erinnern',
-    neu: () => ({ art: 'erinnern', text: 'Erinnerung!', inMinuten: 60 }),
+    label: tr('Später erinnern'),
+    neu: () => ({ art: 'erinnern', text: tr('Erinnerung!'), inMinuten: 60 }),
   },
   {
     art: 'warten',
-    label: 'Fragen und auf Antwort warten',
-    neu: () => ({ art: 'warten', frage: 'Wie heisst du?', variable: 'antwort', sekunden: 600 }),
+    label: tr('Fragen und auf Antwort warten'),
+    neu: () => ({ art: 'warten', frage: tr('Wie heisst du?'), variable: 'antwort', sekunden: 600 }),
   },
   {
     art: 'verzoegern',
-    label: 'Verzögerung (später weiter)',
+    label: tr('Verzögerung (später weiter)'),
     neu: () => ({ art: 'verzoegern', dauer: 10, einheit: 'minuten' }),
   },
   {
     art: 'merken',
-    label: 'Wert merken',
+    label: tr('Wert merken'),
     neu: () => ({ art: 'merken', name: 'wert', wert: '{args}' }),
   },
-  { art: 'zaehlen', label: 'Zählen', neu: () => ({ art: 'zaehlen', name: 'zaehler', um: 1 }) },
+  { art: 'zaehlen', label: tr('Zählen'), neu: () => ({ art: 'zaehlen', name: 'zaehler', um: 1 }) },
   {
     art: 'liste',
-    label: 'Anmeldeliste',
+    label: tr('Anmeldeliste'),
     neu: () => ({ art: 'liste', name: 'teilnehmer', tun: 'eintragen' }),
   },
   {
     art: 'wuerfeln',
-    label: 'Würfeln',
-    neu: () => ({ art: 'wuerfeln', seiten: 6, text: '🎲 {name} würfelt eine {ergebnis}.' }),
+    label: tr('Würfeln'),
+    neu: () => ({ art: 'wuerfeln', seiten: 6, text: tr('🎲 {name} würfelt eine {ergebnis}.') }),
   },
   {
     art: 'zufall',
-    label: 'Zufallsauswahl',
+    label: tr('Zufallsauswahl'),
     neu: () => ({ art: 'zufall', optionen: ['A', 'B'], text: '{ergebnis}' }),
   },
-  { art: 'ausgaben', label: 'Ausgaben zusammenfassen', neu: () => ({ art: 'ausgaben' }) },
-  { art: 'markieren', label: 'Nachricht markieren', neu: () => ({ art: 'markieren' }) },
-  { art: 'ausblenden', label: 'Nachricht ausblenden', neu: () => ({ art: 'ausblenden' }) },
+  { art: 'ausgaben', label: tr('Ausgaben zusammenfassen'), neu: () => ({ art: 'ausgaben' }) },
+  { art: 'markieren', label: tr('Nachricht markieren'), neu: () => ({ art: 'markieren' }) },
+  { art: 'ausblenden', label: tr('Nachricht ausblenden'), neu: () => ({ art: 'ausblenden' }) },
   {
     art: 'langsamer_modus',
-    label: 'Langsamer Modus',
+    label: tr('Langsamer Modus'),
     neu: () => ({ art: 'langsamer_modus', sekunden: 30, minuten: 10 }),
   },
   {
     art: 'email',
-    label: 'E-Mail senden',
+    label: tr('E-Mail senden'),
     neu: () => ({
       art: 'email',
-      betreff: 'Nachricht aus {chat}',
-      text: 'Hallo {name}!',
+      betreff: tr('Nachricht aus {chat}'),
+      text: tr('Hallo {name}!'),
       an: 'ausloeser',
     }),
   },
   {
     art: 'http',
-    label: 'Webhook aufrufen',
+    label: tr('Webhook aufrufen'),
     neu: () => ({ art: 'http', url: 'https://', text: '{text}' }),
   },
   {
     art: 'knoepfe',
-    label: 'Nachricht mit Knöpfen',
-    neu: () => ({ art: 'knoepfe', text: 'Was meinst du?', knoepfe: ['Ja', 'Nein'], einmal: true }),
+    label: tr('Nachricht mit Knöpfen'),
+    neu: () => ({
+      art: 'knoepfe',
+      text: tr('Was meinst du?'),
+      knoepfe: [tr('Ja'), tr('Nein')],
+      einmal: true,
+    }),
   },
   {
     art: 'rechnen',
-    label: 'Rechnen',
+    label: tr('Rechnen'),
     neu: () => ({ art: 'rechnen', a: '{wert:punkte}', op: 'plus', b: '1', variable: 'punkte' }),
   },
   {
     art: 'text_bearbeiten',
-    label: 'Text bearbeiten',
+    label: tr('Text bearbeiten'),
     neu: () => ({ art: 'text_bearbeiten', op: 'gross', text: '{args}' }),
   },
   {
     art: 'zaehler',
-    label: 'Zähler je Zeitraum',
+    label: tr('Zähler je Zeitraum'),
     neu: () => ({ art: 'zaehler', name: 'nutzung', zeitraum: 'tag', bereich: 'person' }),
   },
   {
     art: 'abrufen',
-    label: 'Daten abrufen',
+    label: tr('Daten abrufen'),
     neu: () => ({ art: 'abrufen', url: 'https://', pfad: '', variable: 'daten', bereich: 'lauf' }),
   },
   {
     art: 'zufallsweiche',
-    label: 'Zufallsweiche',
+    label: tr('Zufallsweiche'),
     neu: () => ({ art: 'zufallsweiche', gewichte: [50, 50] }),
   },
   {
     art: 'fuer_jeden',
-    label: 'Für jeden Eintrag',
+    label: tr('Für jeden Eintrag'),
     neu: () => ({ art: 'fuer_jeden', quelle: 'liste', name: 'teilnehmer' }),
   },
   {
     art: 'teilablauf',
-    label: 'Teilablauf ausführen',
+    label: tr('Teilablauf ausführen'),
     neu: () => ({ art: 'teilablauf', teilablauf: 't1' }),
   },
 ];
@@ -1925,16 +2021,16 @@ export function botDateiLesen(
   try {
     roh = JSON.parse(text);
   } catch {
-    return { ok: false, fehler: 'Keine Bot-Datei (kein JSON)' };
+    return { ok: false, fehler: tr('Keine Bot-Datei (kein JSON)') };
   }
   const d = roh as Partial<BotDatei> | null;
   if (!d || typeof d !== 'object' || d.format !== BOT_DATEI_FORMAT) {
-    return { ok: false, fehler: 'Keine Bot-Datei' };
+    return { ok: false, fehler: tr('Keine Bot-Datei') };
   }
-  if (d.version !== 1) return { ok: false, fehler: 'Unbekannte Fassung der Bot-Datei' };
+  if (d.version !== 1) return { ok: false, fehler: tr('Unbekannte Fassung der Bot-Datei') };
   const name = typeof d.name === 'string' ? d.name.trim() : '';
   if (!name || name.length > BOT_GRENZEN.name) {
-    return { ok: false, fehler: `Name: 1 bis ${BOT_GRENZEN.name} Zeichen` };
+    return { ok: false, fehler: tr('Name: 1 bis {name} Zeichen', { name: BOT_GRENZEN.name }) };
   }
   const fehler = regelnPruefen(d.regeln);
   if (fehler) return { ok: false, fehler };

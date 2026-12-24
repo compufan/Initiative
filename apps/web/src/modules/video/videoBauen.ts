@@ -16,6 +16,7 @@ import { LAGE_RUHE, lageKehren, lageVerketten, type Lage } from './verfolgung.js
 import { haengtAmBild } from './schnitt.js';
 import { SchreibAbbruch, videoSchreiben, videoTauglich } from './schreiben.js';
 import { BILDER_MAX as MITNAHME_MAX, teileVerlegen } from './verlegen.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Ein bearbeitetes Video – dieselbe Bearbeitung wie beim Foto, über alle
@@ -45,13 +46,13 @@ import { BILDER_MAX as MITNAHME_MAX, teileVerlegen } from './verlegen.js';
 export type Bauschritt = 'lesen' | 'masken' | 'rechnen' | 'strom';
 
 export const BAUSCHRITT_TITEL: Record<Bauschritt, string> = {
-  lesen: 'Bilder holen',
-  masken: 'Masken rechnen',
-  rechnen: 'Video schreiben',
+  lesen: tr('Bilder holen'),
+  masken: tr('Masken rechnen'),
+  rechnen: tr('Video schreiben'),
   // Ein eigener Name, weil dort beides zugleich passiert – ein Balken, der
   // zwischen „Bilder holen" und „Video schreiben" hin und her springt, sieht
   // aus wie ein Fehler.
-  strom: 'Bilder holen und schreiben',
+  strom: tr('Bilder holen und schreiben'),
 };
 
 /**
@@ -146,7 +147,7 @@ export async function videoAusVideo(auftrag: VideoBauAuftrag): Promise<VideoBauE
    */
   const tauglich = await videoTauglich(auftrag.kante, auftrag.kante);
   if (!tauglich.moeglich)
-    throw new Error(tauglich.grund ?? 'Dieser Browser kann keine Videos schreiben');
+    throw new Error(tauglich.grund ?? tr('Dieser Browser kann keine Videos schreiben'));
 
   const plan = filmZeitpunkte(auftrag.stuecke, auftrag.bildrate, auftrag.maxBilder, {
     gruppeJeStueck: pufferGruppen(auftrag.stuecke, auftrag.doc),
@@ -277,7 +278,7 @@ async function stellbilderEinholen(
       continue;
     }
     const ankerMs = plan.zeitpunkte[gruppe.anker];
-    const text = 'Masken werden an den gekürzten Film angepasst …';
+    const text = tr('Masken werden an den gekürzten Film angepasst …');
     stand.einholen(nummer, 0, text);
     const doc = await teileVerlegen(auftrag.datei, gruppe.doc, {
       vonMs: standMs,
@@ -334,8 +335,10 @@ function fertigeDocs(gruppen: readonly Gruppe[], breite: number, hoehe: number):
     const z = doc.zuschnitt;
     if (z.x + z.w > breite + 1 || z.y + z.h > hoehe + 1) {
       throw new Error(
-        `Diese Bearbeitung gehört zu einem Bild von mindestens ${z.x + z.w} × ${z.y + z.h}, ` +
-          `gerechnet wird aber in ${breite} × ${hoehe}.`,
+        tr(
+          'Diese Bearbeitung gehört zu einem Bild von mindestens {x} × {y}, gerechnet wird aber in {breite} × {hoehe}.',
+          { x: z.x + z.w, y: z.y + z.h, breite, hoehe },
+        ),
       );
     }
     return doc;
@@ -441,7 +444,7 @@ async function bauen(
     quelle.width = breite;
     quelle.height = hoehe;
     const stift = quelle.getContext('2d');
-    if (!stift) throw new Error('Diese Ansicht kann keine Bilder zeichnen');
+    if (!stift) throw new Error(tr('Diese Ansicht kann keine Bilder zeichnen'));
 
     const docs = fertigeDocs(gruppen, breite, hoehe);
     const film = filmMass(docs[0], breite, hoehe);
@@ -497,7 +500,10 @@ async function bauen(
           quelleVeraendert(quelle);
           const bild = einpassen(zeichneAusgabe(quelle, breite, hoehe, doc));
           if (nummer === gruppe.bis) puffer = null;
-          stand.geschrieben(schritt, `Bild ${nummer + 1} von ${anzahl}`);
+          stand.geschrieben(
+            schritt,
+            tr('Bild {nummer} von {anzahl}', { nummer: nummer + 1, anzahl }),
+          );
           return bild;
         },
         {
@@ -557,7 +563,7 @@ async function gruppeSammeln(
     const zeitMs = plan.zeitpunkte[gruppe.von + i];
     bilder.push({ zeitMs, daten: await leser.bildAn(zeitMs, auftrag.abbruch) });
     stand.gelesen();
-    stand.melden('lesen', `Bild ${i + 1} von ${zahl} für die Masken`);
+    stand.melden('lesen', tr('Bild {i} von {zahl} für die Masken', { i: i + 1, zahl }));
   }
   schrittMelden('masken');
   const gerechnet = await folgeTeile(bilder, {
@@ -566,7 +572,7 @@ async function gruppeSammeln(
     fortschritt: (anteil, text) => stand.masken(nummer, anteil, text),
     abbruch: auftrag.abbruch,
   });
-  stand.masken(nummer, 1, 'Masken fertig');
+  stand.masken(nummer, 1, tr('Masken fertig'));
   return {
     gruppe: nummer,
     bilder,

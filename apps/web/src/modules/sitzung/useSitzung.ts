@@ -3,10 +3,11 @@ import { ApiError } from '../../lib/api.js';
 import { realtime } from '../../lib/realtime.js';
 import { toast } from '../../state/ui.js';
 import { sitzungApi, type SitzungDto } from './sitzungApi.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Fehlertext für eine gescheiterte Anfrage. */
 export function fehlertext(fehler: unknown, sonst: string): string {
-  if (fehler instanceof ApiError && fehler.isOffline) return 'Keine Verbindung';
+  if (fehler instanceof ApiError && fehler.isOffline) return tr('Keine Verbindung');
   if (fehler instanceof Error && fehler.message) return fehler.message;
   return sonst;
 }
@@ -33,7 +34,7 @@ export function useSitzung(id: string | null) {
     } catch (fehler) {
       if (nummer !== lauf.current) return;
       if (fehler instanceof ApiError && fehler.status === 404) setFehlt(true);
-      else toast(fehlertext(fehler, 'Sitzung nicht ladbar'), 'error');
+      else toast(fehlertext(fehler, tr('Sitzung nicht ladbar')), 'error');
     }
   }, [id]);
 
@@ -55,7 +56,7 @@ export function useSitzung(id: string | null) {
 
   /** Eine Änderung ausführen; die Antwort ist der neue Stand. */
   const ausfuehren = useCallback(
-    async (aktion: () => Promise<SitzungDto>, fehlerSonst = 'Das hat nicht geklappt') => {
+    async (aktion: () => Promise<SitzungDto>, fehlerSonst = tr('Das hat nicht geklappt')) => {
       try {
         const neu = await aktion();
         lauf.current += 1;

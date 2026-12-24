@@ -8,6 +8,7 @@ import { DatenexportScreen } from './DatenexportScreen.js';
 import { BotsAnleitungScreen } from '../bots/BotsAnleitung.js';
 import { adoptAccountTheme } from './helpers.js';
 import './styles.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Profile & settings – the personal corner of the app.
@@ -18,9 +19,9 @@ import './styles.css';
  */
 export default defineWebModule({
   key: 'profile',
-  title: 'Profil',
-  description: 'Profilbild, Anzeigename, Benachrichtigungen, Darstellung und Konto.',
-  nav: [{ path: '/profil', label: 'Profil', icon: '👤', order: 90 }],
+  title: tr('Profil'),
+  description: tr('Profilbild, Anzeigename, Benachrichtigungen, Darstellung und Konto.'),
+  nav: [{ path: '/profil', label: tr('Profil'), icon: '👤', order: 90 }],
   routes: [
     { path: '/profil', element: createElement(ProfileScreen) },
     { path: '/profil/einstellungen', element: createElement(SettingsScreen) },

@@ -8,6 +8,7 @@
  */
 
 import { dauerhaftAnfragen } from '../dauerhaft.js';
+import { tr } from '../sprache.js';
 
 export const MODELL_SPEICHER = 'sprachmodelle-v1';
 
@@ -95,6 +96,6 @@ export async function dateiEntfernen(ablage: Cache, sha256: string): Promise<voi
 
 export function datei(paket: WhisperPaket, typ: ModellDatei['typ']): ModellDatei {
   const gefunden = paket.dateien.find((d) => d.typ === typ);
-  if (!gefunden) throw new Error(`Das Sprachmodell ist unvollständig (${typ}).`);
+  if (!gefunden) throw new Error(tr('Das Sprachmodell ist unvollständig ({typ}).', { typ }));
   return gefunden;
 }

@@ -34,6 +34,7 @@ import { toast } from '../../state/ui.js';
 import { errorMessage } from '../profile/helpers.js';
 import { memberName } from './helpers.js';
 import '../../lib/e2e/e2e.css';
+import { tr } from '../../lib/sprache.js';
 
 /** Der Stand der Verschlüsselung eines Chats, live (`null`: noch unbekannt). */
 export function useChatE2e(conversationId: string | undefined): ChatE2eDto | null {
@@ -143,7 +144,7 @@ export function VerschluesselungBanner({ chat }: { chat: ConversationDto }) {
         const k = await kontaktPruefen(m);
         if (k.gewechselt) {
           const mitglied = chat.members.find((x) => x.userId === m.userId);
-          namen.push(mitglied ? memberName(mitglied) : 'Jemand');
+          namen.push(mitglied ? memberName(mitglied) : tr('Jemand'));
         }
       }
       if (!aus) setGewechselt(namen);
@@ -157,17 +158,19 @@ export function VerschluesselungBanner({ chat }: { chat: ConversationDto }) {
     <div className="e2e-hinweis" role="status" data-testid="e2e-banner">
       <span aria-hidden="true">🔒</span>
       <span>
-        Ende-zu-Ende-verschlüsselt
+        {tr('Ende-zu-Ende-verschlüsselt')}
         {stand.bots.length > 0 ? (
           <strong data-testid="e2e-bot">
             {' '}
-            · 🤖 Bot liest mit ({stand.bots.map((b) => b.name).join(', ')})
+            {tr('· 🤖 Bot liest mit ({map})', { map: stand.bots.map((b) => b.name).join(', ') })}
           </strong>
         ) : null}
         {gewechselt.length > 0 ? (
           <strong>
             {' '}
-            · ⚠️ Neuer Schlüssel bei {gewechselt.join(', ')} – in der Chat-Info prüfen
+            {tr('· ⚠️ Neuer Schlüssel bei {gewechselt} – in der Chat-Info prüfen', {
+              gewechselt: gewechselt.join(', '),
+            })}
           </strong>
         ) : null}
       </span>
@@ -197,7 +200,7 @@ export function VerschluesselungInfo({ chat }: { chat: ConversationDto }) {
     try {
       await arbeit();
     } catch (fehler) {
-      toast(errorMessage(fehler, 'Hat nicht geklappt'), 'error');
+      toast(errorMessage(fehler, tr('Hat nicht geklappt')), 'error');
     } finally {
       setBusy(false);
     }
@@ -206,52 +209,63 @@ export function VerschluesselungInfo({ chat }: { chat: ConversationDto }) {
   if (!stand) return null;
   const name = (userId: string) => {
     const m = chat.members.find((x) => x.userId === userId);
-    return m ? memberName(m) : 'Unbekannt';
+    return m ? memberName(m) : tr('Unbekannt');
   };
   const andere = stand.mitglieder.filter((m) => m.userId !== myId);
 
   return (
-    <section className="stack" aria-label="Verschlüsselung" data-testid="e2e-info">
-      <h3 className="prf-block-title">🔒 Verschlüsselung</h3>
+    <section className="stack" aria-label={tr('Verschlüsselung')} data-testid="e2e-info">
+      <h3 className="prf-block-title">{tr('🔒 Verschlüsselung')}</h3>
       {stand.an ? (
         <>
           <p className="muted" data-testid="e2e-an">
-            Ende-zu-Ende-verschlüsselt: Nachrichten, Bilder und Dateien können nur die Mitglieder
-            lesen.
+            {tr(
+              'Ende-zu-Ende-verschlüsselt: Nachrichten, Bilder und Dateien können nur die Mitglieder lesen.',
+            )}
           </p>
           <p className="muted" style={{ fontSize: '0.82rem' }}>
-            In verschlüsselten Chats sind Nachrichten, Medien, Dateien, Standorte (auch live),
-            Kontaktkarten, Sticker und GIFs Ende-zu-Ende verschlüsselt – welches GIF es war, erfährt
-            aber GIPHY, sobald es geladen wird. Umfragen, Termine, Ausgaben, Kasse, Aufgaben,
-            Dienstpläne, Sitzungen und Spiele sieht der Server wie bisher; Link-Vorschauen gibt es
-            nur auf Wunsch (die Adresse geht dann an den Server); gemeinsame Dokumente, geplantes
-            Senden, Import und das Zeigen auf dem Fernseher gibt es hier (noch) nicht.
+            {tr(
+              'In verschlüsselten Chats sind Nachrichten, Medien, Dateien, Standorte (auch live), Kontaktkarten, Sticker und GIFs Ende-zu-Ende verschlüsselt – welches GIF es war, erfährt aber GIPHY, sobald es geladen wird. Umfragen, Termine, Ausgaben, Kasse, Aufgaben, Dienstpläne, Sitzungen und Spiele sieht der Server wie bisher; Link-Vorschauen gibt es nur auf Wunsch (die Adresse geht dann an den Server); gemeinsame Dokumente, geplantes Senden, Import und das Zeigen auf dem Fernseher gibt es hier (noch) nicht.',
+            )}
           </p>
           {stand.bots.length > 0 ? (
             <p className="e2e-warnung">
-              🤖 Bot liest mit:{' '}
-              {stand.bots
-                .map((b) => `${b.name}${b.erstellerId ? ` (von ${name(b.erstellerId)})` : ''}`)
-                .join(', ')}
-              . Bots bekommen eigene Schlüssel, die der Server für sie verwahrt.
+              {tr(
+                '🤖 Bot liest mit: {map}. Bots bekommen eigene Schlüssel, die der Server für sie verwahrt.',
+                {
+                  map: stand.bots
+                    .map(
+                      (b) =>
+                        `${b.name}${b.erstellerId ? tr(' (von {name})', { name: name(b.erstellerId) }) : ''}`,
+                    )
+                    .join(', '),
+                },
+              )}
             </p>
           ) : null}
         </>
       ) : (
         <p className="muted">
-          Nicht Ende-zu-Ende-verschlüsselt. Eingeschaltet kann auch der Betreiber des Servers
-          Nachrichten, Bilder und Dateien nicht mehr lesen.
+          {tr(
+            'Nicht Ende-zu-Ende-verschlüsselt. Eingeschaltet kann auch der Betreiber des Servers Nachrichten, Bilder und Dateien nicht mehr lesen.',
+          )}
         </p>
       )}
       {eigeneSchluessel === false ? (
         <p className="e2e-warnung">
-          Auf diesem Gerät fehlen deine Schlüssel – Einstellungen → Verschlüsselung.
+          {tr('Auf diesem Gerät fehlen deine Schlüssel – Einstellungen → Verschlüsselung.')}
         </p>
       ) : null}
       {stand.ohneSchluessel.length > 0 ? (
         <p className="muted" style={{ fontSize: '0.82rem' }}>
-          Noch ohne Verschlüsselung eingerichtet: {stand.ohneSchluessel.map(name).join(', ')}.
-          {stand.an ? ' Sie lesen mit, sobald sie sie einrichten.' : ''}
+          {stand.an
+            ? tr(
+                'Noch ohne Verschlüsselung eingerichtet: {map}. Sie lesen mit, sobald sie sie einrichten.',
+                { map: stand.ohneSchluessel.map(name).join(', ') },
+              )
+            : tr('Noch ohne Verschlüsselung eingerichtet: {map}.', {
+                map: stand.ohneSchluessel.map(name).join(', '),
+              })}
         </p>
       ) : null}
       {andere.length > 0 ? (
@@ -263,7 +277,7 @@ export function VerschluesselungInfo({ chat }: { chat: ConversationDto }) {
               className="btn btn-block btn-ghost"
               onClick={() => setPruefen(m)}
             >
-              Sicherheitsnummer mit {name(m.userId)} prüfen
+              {tr('Sicherheitsnummer mit {name} prüfen', { name: name(m.userId) })}
             </button>
           ))}
         </div>
@@ -273,8 +287,9 @@ export function VerschluesselungInfo({ chat }: { chat: ConversationDto }) {
           ausFragen ? (
             <div className="stack">
               <p>
-                Wirklich abschalten? Neue Nachrichten liest der Server dann wieder mit; was bisher
-                verschlüsselt ist, bleibt es.
+                {tr(
+                  'Wirklich abschalten? Neue Nachrichten liest der Server dann wieder mit; was bisher verschlüsselt ist, bleibt es.',
+                )}
               </p>
               <div className="row">
                 <button
@@ -288,10 +303,10 @@ export function VerschluesselungInfo({ chat }: { chat: ConversationDto }) {
                     })
                   }
                 >
-                  Abschalten
+                  {tr('Abschalten')}
                 </button>
                 <button type="button" className="btn btn-ghost" onClick={() => setAusFragen(false)}>
-                  Abbrechen
+                  {tr('Abbrechen')}
                 </button>
               </div>
             </div>
@@ -301,7 +316,7 @@ export function VerschluesselungInfo({ chat }: { chat: ConversationDto }) {
               className="btn btn-block btn-ghost"
               onClick={() => setAusFragen(true)}
             >
-              Verschlüsselung abschalten …
+              {tr('Verschlüsselung abschalten …')}
             </button>
           )
         ) : (
@@ -312,7 +327,7 @@ export function VerschluesselungInfo({ chat }: { chat: ConversationDto }) {
             data-testid="e2e-einschalten"
             onClick={() => void arbeiten(() => einschalten(chat.id))}
           >
-            🔒 Ende-zu-Ende-Verschlüsselung einschalten
+            {tr('🔒 Ende-zu-Ende-Verschlüsselung einschalten')}
           </button>
         )
       ) : null}
@@ -358,11 +373,11 @@ function SicherheitsnummerSheet({
     };
   }, [konto]);
   return (
-    <Sheet open onClose={onClose} title={`Sicherheitsnummer mit ${name}`}>
+    <Sheet open onClose={onClose} title={tr('Sicherheitsnummer mit {name}', { name })}>
       <div className="stack">
         {nummer ? (
           <>
-            <p className="e2e-emojis" aria-label="Bilder zum Vergleichen">
+            <p className="e2e-emojis" aria-label={tr('Bilder zum Vergleichen')}>
               {nummer.emojis.join(' ')}
             </p>
             <div className="e2e-nummer" data-testid="e2e-sicherheitsnummer">
@@ -371,17 +386,20 @@ function SicherheitsnummerSheet({
               ))}
             </div>
             <p className="muted">
-              Vergleicht Bilder oder Ziffern nebeneinander oder am Telefon. Stimmen sie überein,
-              liest niemand dazwischen mit.
+              {tr(
+                'Vergleicht Bilder oder Ziffern nebeneinander oder am Telefon. Stimmen sie überein, liest niemand dazwischen mit.',
+              )}
             </p>
           </>
         ) : (
-          <p className="muted">Richte zuerst auf diesem Gerät die Verschlüsselung ein.</p>
+          <p className="muted">{tr('Richte zuerst auf diesem Gerät die Verschlüsselung ein.')}</p>
         )}
         {kontakt?.gewechselt ? (
           <p className="e2e-warnung">
-            {name} hat seit deinem letzten Besuch einen neuen Schlüssel (neues Gerät ohne
-            Wiederherstellung?). Vergleicht die Nummer, bevor ihr Vertrauliches schreibt.
+            {tr(
+              '{name} hat seit deinem letzten Besuch einen neuen Schlüssel (neues Gerät ohne Wiederherstellung?). Vergleicht die Nummer, bevor ihr Vertrauliches schreibt.',
+              { name },
+            )}
           </p>
         ) : null}
         {nummer ? (
@@ -390,12 +408,12 @@ function SicherheitsnummerSheet({
             className="btn btn-primary"
             onClick={() =>
               void kontaktBestaetigen(konto, true).then(() => {
-                toast(`${name} als geprüft markiert`);
+                toast(tr('{name} als geprüft markiert', { name }));
                 onClose();
               })
             }
           >
-            {kontakt?.verifiziert ? 'Geprüft ✓' : 'Stimmt überein – als geprüft markieren'}
+            {kontakt?.verifiziert ? tr('Geprüft ✓') : tr('Stimmt überein – als geprüft markieren')}
           </button>
         ) : null}
       </div>
@@ -413,13 +431,13 @@ export function FernseherKnopf({ chatId, onClick }: { chatId: string; onClick: (
   if (stand?.an) {
     return (
       <p className="muted" data-testid="e2e-fernseher" style={{ margin: 0 }}>
-        📺 Auf den Fernseher ist in verschlüsselten Chats nicht verfügbar.
+        {tr('📺 Auf den Fernseher ist in verschlüsselten Chats nicht verfügbar.')}
       </p>
     );
   }
   return (
     <button type="button" className="btn btn-block" onClick={onClick}>
-      📺 Diesen Chat auf den Fernseher
+      {tr('📺 Diesen Chat auf den Fernseher')}
     </button>
   );
 }

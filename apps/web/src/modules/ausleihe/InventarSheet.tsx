@@ -4,6 +4,7 @@ import { Sheet } from '../../components/Sheet.js';
 import { GegenstandFormular } from './GegenstandFormular.js';
 import { InventarListe } from './InventarListe.js';
 import { useInventar } from './useInventar.js';
+import { tr } from '../../lib/sprache.js';
 
 /** „Ausleihe & Inventar“ eines Chats – aus der Chat-Info und über „＋“. */
 export function InventarSheet({
@@ -19,13 +20,13 @@ export function InventarSheet({
   const navigate = useNavigate();
   const l = useInventar(open ? conversationId : null);
   return (
-    <Sheet open={open} onClose={onClose} title="Ausleihe & Inventar">
+    <Sheet open={open} onClose={onClose} title={tr('Ausleihe & Inventar')}>
       <button type="button" className="btn btn-block" onClick={() => setNeu(true)}>
-        ＋ Gegenstand eintragen
+        {tr('＋ Gegenstand eintragen')}
       </button>
       <InventarListe
         {...l}
-        leer="Noch nichts eingetragen – etwa Beamer, Bierbänke oder den Schlüssel."
+        leer={tr('Noch nichts eingetragen – etwa Beamer, Bierbänke oder den Schlüssel.')}
       />
       <button
         type="button"
@@ -35,7 +36,7 @@ export function InventarSheet({
           navigate('/ausleihe');
         }}
       >
-        Was ich habe – über alle Chats
+        {tr('Was ich habe – über alle Chats')}
       </button>
       {neu && (
         <GegenstandFormular

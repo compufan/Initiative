@@ -10,7 +10,8 @@ import {
   type VorratEintrag,
 } from './lib/medienVorrat.js';
 import { anhangAusPfad, medienPruefer, type Pruefer } from './lib/medienPruefung.js';
-import { e2eKopfzeilen, e2eMedienOeffnen, pushText } from './lib/e2e/pushOeffnen.js';
+import { spracheSetzen } from '@initiative/shared/sprache';
+import { e2eKopfzeilen, e2eMedienOeffnen, PUSH_ENGLISCH, pushText } from './lib/e2e/pushOeffnen.js';
 import { bundFuer } from './lib/e2e/schluesselbund.js';
 import { mitInstanz, slugAusAdresse, SOFTWARE_NAME } from './lib/instanz.js';
 import { fensterFuer, irgendeinFenster } from './lib/pushFenster.js';
@@ -581,7 +582,7 @@ const SYMBOL_BADGE =
 function nutzlastLesen(data: PushMessageData | null): PushPayload {
   const rueckfall: PushPayload = {
     title: SOFTWARE_NAME,
-    body: 'Neue Nachricht',
+    body: /^de/i.test(self.navigator.language || 'de') ? 'Neue Nachricht' : 'New message',
     url: '/',
     kind: 'system',
   };
@@ -620,6 +621,7 @@ const ZUSAMMEN_TAG = 'neu-zusammen';
 
 self.addEventListener('push', (event) => {
   const payload = nutzlastLesen(event.data);
+  spracheSetzen(payload.sprache ?? 'de', payload.sprache === 'en' ? PUSH_ENGLISCH : {});
 
   event.waitUntil(
     (async () => {

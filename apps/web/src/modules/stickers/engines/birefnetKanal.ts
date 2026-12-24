@@ -10,6 +10,7 @@
  */
 
 import type { AnArbeiter, VomArbeiter } from './birefnet.worker.js';
+import { tr } from '../../../lib/sprache.js';
 
 export type Fortschritt = (anteil: number, text: string) => void;
 
@@ -75,7 +76,7 @@ export class BirefnetKanal {
       const text =
         typeof ereignis === 'object' && ereignis && 'message' in ereignis
           ? String((ereignis as { message: unknown }).message)
-          : 'Der Arbeiter ist abgestürzt.';
+          : tr('Der Arbeiter ist abgestürzt.');
       this.abbrechen(new ArbeiterFehler(text, false, 0));
     };
     this.arbeiter = neu;
@@ -138,7 +139,7 @@ export class BirefnetKanal {
     if (this.offen) {
       // Kein Warteschlangenbau: Das Studio lässt immer nur einen Lauf zu, und
       // ein zweiter wäre ein Fehler im Aufrufer, den man sehen soll.
-      return Promise.reject(new Error('Es läuft bereits eine Freistellung.'));
+      return Promise.reject(new Error(tr('Es läuft bereits eine Freistellung.')));
     }
     return new Promise<Lauf>((fertig, scheitert) => {
       this.offen = { fertig, scheitert, melden };
@@ -155,7 +156,7 @@ export class BirefnetKanal {
   freigeben(): void {
     const arbeiter = this.arbeiter;
     this.arbeiter = null;
-    this.abbrechen(new Error('Die Freistellung wurde abgebrochen.'));
+    this.abbrechen(new Error(tr('Die Freistellung wurde abgebrochen.')));
     if (!arbeiter) return;
     try {
       arbeiter.postMessage({ art: 'freigeben' });

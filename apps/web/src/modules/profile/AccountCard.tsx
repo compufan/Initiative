@@ -5,6 +5,7 @@ import { toast } from '../../state/ui.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { errorMessage } from './helpers.js';
 import { useAbmeldeWarnung } from '../../lib/e2e/abmeldeWarnung.js';
+import { tr } from '../../lib/sprache.js';
 
 const MIN_PASSWORD = 8;
 
@@ -31,19 +32,21 @@ export function AccountCard() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (currentPassword.length === 0) {
-      setError('Bitte gib dein aktuelles Passwort ein.');
+      setError(tr('Bitte gib dein aktuelles Passwort ein.'));
       return;
     }
     if (newPassword.length < MIN_PASSWORD) {
-      setError(`Das neue Passwort braucht mindestens ${MIN_PASSWORD} Zeichen.`);
+      setError(
+        tr('Das neue Passwort braucht mindestens {MIN_PASSWORD} Zeichen.', { MIN_PASSWORD }),
+      );
       return;
     }
     if (newPassword !== repeat) {
-      setError('Die beiden neuen Passwörter sind nicht gleich.');
+      setError(tr('Die beiden neuen Passwörter sind nicht gleich.'));
       return;
     }
     if (newPassword === currentPassword) {
-      setError('Das neue Passwort muss sich vom alten unterscheiden.');
+      setError(tr('Das neue Passwort muss sich vom alten unterscheiden.'));
       return;
     }
 
@@ -54,9 +57,9 @@ export function AccountCard() {
       reset();
       setOpen(false);
       setChanged(true);
-      toast('Passwort geändert', 'success');
+      toast(tr('Passwort geändert'), 'success');
     } catch (caught) {
-      setError(errorMessage(caught, 'Passwort konnte nicht geändert werden'));
+      setError(errorMessage(caught, tr('Passwort konnte nicht geändert werden')));
     } finally {
       setBusy(false);
     }
@@ -67,7 +70,7 @@ export function AccountCard() {
     try {
       await useSession.getState().logout();
     } catch (caught) {
-      toast(errorMessage(caught, 'Abmelden fehlgeschlagen'), 'error');
+      toast(errorMessage(caught, tr('Abmelden fehlgeschlagen')), 'error');
       setBusy(false);
       setConfirmLogout(false);
     }
@@ -76,23 +79,21 @@ export function AccountCard() {
   return (
     <section className="card stack" aria-labelledby="prf-account-title">
       <h2 className="prf-block-title" id="prf-account-title">
-        Konto
+        {tr('Konto')}
       </h2>
-      <p className="prf-hint">Angemeldet als @{username}</p>
-
+      <p className="prf-hint">{tr('Angemeldet als @{username}', { username })}</p>
       {changed && (
         <div className="prf-note is-ok">
-          <strong>Passwort geändert</strong>
+          <strong>{tr('Passwort geändert')}</strong>
           <p className="prf-hint">
-            Alle anderen Geräte wurden abgemeldet. Dort musst du dich einmal neu anmelden.
+            {tr('Alle anderen Geräte wurden abgemeldet. Dort musst du dich einmal neu anmelden.')}
           </p>
         </div>
       )}
-
       {open ? (
         <form className="stack" onSubmit={(event) => void submit(event)}>
           <div className="field">
-            <label htmlFor="prf-current-password">Aktuelles Passwort</label>
+            <label htmlFor="prf-current-password">{tr('Aktuelles Passwort')}</label>
             <input
               id="prf-current-password"
               className="input"
@@ -103,7 +104,7 @@ export function AccountCard() {
             />
           </div>
           <div className="field">
-            <label htmlFor="prf-new-password">Neues Passwort</label>
+            <label htmlFor="prf-new-password">{tr('Neues Passwort')}</label>
             <input
               id="prf-new-password"
               className="input"
@@ -112,10 +113,12 @@ export function AccountCard() {
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
             />
-            <span className="prf-hint">Mindestens {MIN_PASSWORD} Zeichen.</span>
+            <span className="prf-hint">
+              {tr('Mindestens {MIN_PASSWORD} Zeichen.', { MIN_PASSWORD })}
+            </span>
           </div>
           <div className="field">
-            <label htmlFor="prf-repeat-password">Neues Passwort wiederholen</label>
+            <label htmlFor="prf-repeat-password">{tr('Neues Passwort wiederholen')}</label>
             <input
               id="prf-repeat-password"
               className="input"
@@ -136,10 +139,10 @@ export function AccountCard() {
                 setOpen(false);
               }}
             >
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              Passwort speichern
+              {tr('Passwort speichern')}
             </button>
           </div>
         </form>
@@ -152,24 +155,25 @@ export function AccountCard() {
             setOpen(true);
           }}
         >
-          🔑 Passwort ändern
+          {tr('🔑 Passwort ändern')}
         </button>
       )}
-
       <button
         type="button"
         className="btn btn-danger btn-block"
         disabled={busy}
         onClick={() => setConfirmLogout(true)}
       >
-        Abmelden
+        {tr('Abmelden')}
       </button>
-
       <ConfirmDialog
         open={confirmLogout}
-        title="Abmelden?"
-        description={`Die auf diesem Gerät gespeicherten Chats werden gelöscht. Deine Nachrichten bleiben auf dem Server.${e2eWarnung}`}
-        confirmLabel="Abmelden"
+        title={tr('Abmelden?')}
+        description={tr(
+          'Die auf diesem Gerät gespeicherten Chats werden gelöscht. Deine Nachrichten bleiben auf dem Server.{e2eWarnung}',
+          { e2eWarnung },
+        )}
+        confirmLabel={tr('Abmelden')}
         danger
         busy={busy}
         onCancel={() => setConfirmLogout(false)}

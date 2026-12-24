@@ -4,6 +4,7 @@ import { metaAendern, readMeta } from './db.js';
 import { imSpeicher } from './instanz.js';
 import { aktuellesKonto } from './lesevorrat.js';
 import { useVerbindung } from './verbindung.js';
+import { tr } from './sprache.js';
 
 /**
  * Warteschlange für einfache Änderungen, die offline entstehen.
@@ -167,7 +168,7 @@ export async function sofortOderSpaeter<T>(neu: NeuerAuftrag, optimistisch: T): 
     if (!konto || !(fehler instanceof ApiError && fehler.isOffline)) throw fehler;
     await aendern((liste) => einreihen(liste, auftrag));
     if (neu.bezeichnung)
-      hinweis('Keine Verbindung – wird gesendet, sobald sie wieder da ist', 'info');
+      hinweis(tr('Keine Verbindung – wird gesendet, sobald sie wieder da ist'), 'info');
     return optimistisch;
   }
 }
@@ -204,7 +205,10 @@ export function abarbeiten(): Promise<void> {
           useVerbindung.setState((s) => ({ abgelehnt: s.abgelehnt + 1 }));
           if (naechster.bezeichnung) {
             hinweis(
-              `Nicht übernommen: ${naechster.bezeichnung} – ${apiFehler.message}. Es gilt der Stand des Servers.`,
+              tr('Nicht übernommen: {bezeichnung} – {message}. Es gilt der Stand des Servers.', {
+                bezeichnung: naechster.bezeichnung,
+                message: apiFehler.message,
+              }),
               'error',
             );
           }

@@ -1,3 +1,5 @@
+import { tr } from './sprache.js';
+
 /**
  * Links in Karten-Apps – ohne Schlüssel, ohne Kosten, ohne eigene Karte.
  *
@@ -56,15 +58,15 @@ const ALLE_PLATTFORMEN: Plattform[] = ['ios', 'android', 'mac', 'andere'];
 export const KARTEN_APPS: readonly KartenApp[] = [
   {
     key: 'system',
-    name: 'Standard-Karten-App',
-    hinweis: 'Öffnet die Karten-App deines Geräts, bei mehreren fragt Android nach',
+    name: tr('Standard-Karten-App'),
+    hinweis: tr('Öffnet die Karten-App deines Geräts, bei mehreren fragt Android nach'),
     plattformen: ['android'],
     imBrowser: false,
   },
   {
     key: 'apple',
-    name: 'Apple Karten',
-    hinweis: 'Öffnet Karten',
+    name: tr('Apple Karten'),
+    hinweis: tr('Öffnet Karten'),
     // Auf Android oder Linux ist die Webkarte von Apple je nach Browser
     // lückenhaft – dort wird sie gar nicht erst angeboten.
     plattformen: ['ios', 'mac'],
@@ -72,29 +74,31 @@ export const KARTEN_APPS: readonly KartenApp[] = [
   },
   {
     key: 'google',
-    name: 'Google Maps',
-    hinweis: 'Öffnet die App, falls vorhanden, sonst den Browser',
+    name: tr('Google Maps'),
+    hinweis: tr('Öffnet die App, falls vorhanden, sonst den Browser'),
     plattformen: ALLE_PLATTFORMEN,
     imBrowser: true,
   },
   {
     key: 'osm',
     name: 'OpenStreetMap',
-    hinweis: 'Im Browser, ohne Konto',
+    hinweis: tr('Im Browser, ohne Konto'),
     plattformen: ALLE_PLATTFORMEN,
     imBrowser: true,
   },
   {
     key: 'waze',
-    name: 'Waze',
-    hinweis: 'Öffnet die App, falls vorhanden, sonst den Browser. „Route“ startet die Zielführung',
+    name: tr('Waze'),
+    hinweis: tr(
+      'Öffnet die App, falls vorhanden, sonst den Browser. „Route“ startet die Zielführung',
+    ),
     plattformen: ALLE_PLATTFORMEN,
     imBrowser: true,
   },
   {
     key: 'bing',
-    name: 'Bing Karten',
-    hinweis: 'Im Browser',
+    name: tr('Bing Karten'),
+    hinweis: tr('Im Browser'),
     plattformen: ALLE_PLATTFORMEN,
     imBrowser: true,
   },
@@ -174,7 +178,7 @@ function zahl(wert: number): string {
 
 function punktPaar(breite: number, laenge: number): string {
   if (!punktGueltig(breite, laenge)) {
-    throw new RangeError('Koordinate ausserhalb des gültigen Bereichs');
+    throw new RangeError(tr('Koordinate ausserhalb des gültigen Bereichs'));
   }
   return `${zahl(breite)},${zahl(laenge)}`;
 }

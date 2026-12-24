@@ -1,4 +1,5 @@
 import type { GameDefinition, GameMoveResult, GameOutcome } from './types.js';
+import { tr } from '../sprache.js';
 
 export const CONNECT_FOUR_COLS = 7;
 export const CONNECT_FOUR_ROWS = 6;
@@ -47,8 +48,8 @@ function hasFour(state: ConnectFourState, col: number, row: number, seat: number
 
 export const connectFour: GameDefinition<ConnectFourState, ConnectFourMove> = {
   key: 'connect-four',
-  name: 'Vier gewinnt',
-  description: 'Vier Steine in einer Reihe – waagerecht, senkrecht oder diagonal.',
+  name: tr('Vier gewinnt'),
+  description: tr('Vier Steine in einer Reihe – waagerecht, senkrecht oder diagonal.'),
   emoji: '🔴',
   minPlayers: 2,
   maxPlayers: 2,
@@ -73,11 +74,12 @@ export const connectFour: GameDefinition<ConnectFourState, ConnectFourMove> = {
   },
 
   applyMove(state, move, ctx): GameMoveResult<ConnectFourState> {
-    if (state.winner != null || state.draw) return { ok: false, error: 'Das Spiel ist beendet.' };
-    if (ctx.seat !== state.turn) return { ok: false, error: 'Du bist nicht am Zug.' };
+    if (state.winner != null || state.draw)
+      return { ok: false, error: tr('Das Spiel ist beendet.') };
+    if (ctx.seat !== state.turn) return { ok: false, error: tr('Du bist nicht am Zug.') };
     const column = state.columns[move.col];
-    if (!column) return { ok: false, error: 'Ungültige Spalte.' };
-    if (column.length >= CONNECT_FOUR_ROWS) return { ok: false, error: 'Spalte ist voll.' };
+    if (!column) return { ok: false, error: tr('Ungültige Spalte.') };
+    if (column.length >= CONNECT_FOUR_ROWS) return { ok: false, error: tr('Spalte ist voll.') };
 
     const columns = state.columns.map((c) => c.slice());
     columns[move.col]!.push(ctx.seat);
@@ -111,8 +113,8 @@ export const connectFour: GameDefinition<ConnectFourState, ConnectFourMove> = {
   },
 
   describe(state) {
-    if (state.winner != null) return 'Sieg für Spieler ' + (state.winner + 1);
-    if (state.draw) return 'Unentschieden';
-    return 'Spieler ' + (state.turn + 1) + ' ist am Zug';
+    if (state.winner != null) return tr('Sieg für Spieler {winner}', { winner: state.winner + 1 });
+    if (state.draw) return tr('Unentschieden');
+    return tr('Spieler {turn} ist am Zug', { turn: state.turn + 1 });
   },
 };

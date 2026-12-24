@@ -11,10 +11,11 @@ import { rasterKacheln } from './album.js';
 import { FreigabeFehltKachel } from './FreigabeFehlt.js';
 import { senderName } from '../messenger/helpers.js';
 import { useChatFassung } from '../files/ChatFassung.js';
+import { tr } from '../../lib/sprache.js';
 
 function VideoKachel({ attachment, onOpen }: { attachment: AttachmentDto; onOpen: () => void }) {
   return (
-    <button type="button" className="media-frame" onClick={onOpen} aria-label="Video öffnen">
+    <button type="button" className="media-frame" onClick={onOpen} aria-label={tr('Video öffnen')}>
       {attachment.previewDataUrl && (
         <img className="media-blur" src={attachment.previewDataUrl} alt="" aria-hidden="true" />
       )}
@@ -50,23 +51,27 @@ function ImageTile({
       onClick={onOpen}
       // „Bild von Anna“ statt eines Dateinamens wie IMG_2034.jpg – den sagt
       // eine Vorlesehilfe sonst Buchstabe für Buchstabe an.
-      aria-label={`${istHd(attachment.width, attachment.height) ? 'Foto in HD' : 'Bild'} von ${absender} öffnen`}
+      aria-label={
+        istHd(attachment.width, attachment.height)
+          ? tr('Foto in HD von {absender} öffnen', { absender })
+          : tr('Bild von {absender} öffnen', { absender })
+      }
     >
       {istHd(attachment.width, attachment.height) && (
         <span className="media-hd-abzeichen media-tile-hd" aria-hidden="true">
-          HD
+          {tr('HD')}
         </span>
       )}
       {attachment.previewDataUrl && (
         <img className="media-blur" src={attachment.previewDataUrl} alt="" aria-hidden="true" />
       )}
       {broken ? (
-        <span className="media-frame-note">Bild nicht verfügbar</span>
+        <span className="media-frame-note">{tr('Bild nicht verfügbar')}</span>
       ) : (
         <img
           className={loaded ? 'media-image is-loaded' : 'media-image'}
           src={mediaSrc(attachment)}
-          alt={`Bild von ${absender}`}
+          alt={tr('Bild von {absender}', { absender })}
           loading="lazy"
           decoding="async"
           onLoad={() => setLoaded(true)}
@@ -98,7 +103,12 @@ export function ImageBubble({ message, isMine, conversation }: MessageRendererPr
 
   if (images.length === 0) {
     return (
-      <PendingMedia emoji="📷" label="Foto wird gesendet …" message={message} isMine={isMine} />
+      <PendingMedia
+        emoji="📷"
+        label={tr('Foto wird gesendet …')}
+        message={message}
+        isMine={isMine}
+      />
     );
   }
 
@@ -139,7 +149,7 @@ export function ImageBubble({ message, isMine, conversation }: MessageRendererPr
                 <button
                   type="button"
                   className="media-mehr"
-                  aria-label={`${mehr} weitere öffnen`}
+                  aria-label={tr('{mehr} weitere öffnen', { mehr })}
                   onClick={() => oeffnen(attachment)}
                 >
                   +{mehr}
@@ -157,7 +167,7 @@ export function ImageBubble({ message, isMine, conversation }: MessageRendererPr
           onClose={() => setOpenIndex(null)}
           conversationId={message.conversationId}
           nachrichtFuer={nachrichtFuer}
-          zielName="Speichern"
+          zielName={tr('Speichern')}
           alsRezept={async (original, rezept, name) => {
             /*
              * Das Original geht hinaus, wie es angekommen ist – hier steht
@@ -174,7 +184,7 @@ export function ImageBubble({ message, isMine, conversation }: MessageRendererPr
             );
             if (gesendet) {
               toast(
-                'Liegt im Chat – mit dem Original und der Bearbeitung als Anweisung daneben.',
+                tr('Liegt im Chat – mit dem Original und der Bearbeitung als Anweisung daneben.'),
                 'success',
               );
               setOpenIndex(null);
@@ -195,7 +205,7 @@ export function ImageBubble({ message, isMine, conversation }: MessageRendererPr
       {/* Nur die Besitzerin bekommt das Bild trotzdem – mit diesem Hinweis. */}
       {images.some((anhang) => anhang.zurueckgezogen && !anhang.freigabeFehlt) && (
         <span className="media-zurueckgezogen" role="note">
-          🔒 Freigabe zurückgezogen – nur du siehst es hier
+          {tr('🔒 Freigabe zurückgezogen – nur du siehst es hier')}
         </span>
       )}
     </div>

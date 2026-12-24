@@ -4,6 +4,7 @@
  * (`chatliste.test.ts`).
  */
 import { ANGEHEFTET_MAX, type ChatOrdnerDto, type ConversationDto } from '@initiative/shared';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 export type ListenFilter =
   { art: 'alle' | 'ungelesen' | 'gruppen' | 'direkt' | 'archiv' } | { art: 'ordner'; id: string };
@@ -12,11 +13,11 @@ export const FESTE_FILTER: {
   art: 'alle' | 'ungelesen' | 'gruppen' | 'direkt' | 'archiv';
   label: string;
 }[] = [
-  { art: 'alle', label: 'Alle' },
-  { art: 'ungelesen', label: 'Ungelesen' },
-  { art: 'gruppen', label: 'Gruppen' },
-  { art: 'direkt', label: 'Direkt' },
-  { art: 'archiv', label: 'Archiv' },
+  { art: 'alle', label: tr('Alle') },
+  { art: 'ungelesen', label: tr('Ungelesen') },
+  { art: 'gruppen', label: tr('Gruppen') },
+  { art: 'direkt', label: tr('Direkt') },
+  { art: 'archiv', label: tr('Archiv') },
 ];
 
 /** Ungelesen ist, was neue Nachrichten hat – oder ausdrücklich so markiert ist. */
@@ -140,9 +141,9 @@ export function verschieben(
 export type StummVorgabe = '8h' | '1w' | 'immer';
 
 export const STUMM_VORGABEN: { wert: StummVorgabe; label: string }[] = [
-  { wert: '8h', label: '8 Stunden' },
-  { wert: '1w', label: '1 Woche' },
-  { wert: 'immer', label: 'Immer – bis ich es wieder einschalte' },
+  { wert: '8h', label: tr('8 Stunden') },
+  { wert: '1w', label: tr('1 Woche') },
+  { wert: 'immer', label: tr('Immer – bis ich es wieder einschalte') },
 ];
 
 /** „Immer“ ist ein fernes Datum: Der Server kennt kein „unendlich“, nur einen Zeitpunkt. */
@@ -161,8 +162,10 @@ export function istStumm(chat: ConversationDto, jetzt = Date.now()): boolean {
 export function stummText(chat: ConversationDto, jetzt = Date.now()): string | null {
   if (!istStumm(chat, jetzt)) return null;
   const bis = new Date(chat.mutedUntil!);
-  if (bis.getUTCFullYear() >= 9000) return 'Stumm, bis du es wieder einschaltest';
-  return `Stumm bis ${bis.toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}`;
+  if (bis.getUTCFullYear() >= 9000) return tr('Stumm, bis du es wieder einschaltest');
+  return tr('Stumm bis {bis}', {
+    bis: bis.toLocaleString(gebiet(), { dateStyle: 'short', timeStyle: 'short' }),
+  });
 }
 
 /* ---------- Wischen ---------- */

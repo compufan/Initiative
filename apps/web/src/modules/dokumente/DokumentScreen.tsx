@@ -24,9 +24,10 @@ import {
   schema,
   sichererLink,
 } from './editor.js';
-import { entpacken, farbeFuer } from './protokoll.js';
+import { ENDGUELTIG, entpacken, farbeFuer } from './protokoll.js';
 import { DokSync, type StartInfo } from './sync.js';
 import { DokVerbindung, type LeitungsZustand } from './verbindung.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 /** Name des Fragments im Y.Doc – fest, sonst finden sich alte Stände nicht. */
 const FRAGMENT = 'prosemirror';
@@ -38,7 +39,7 @@ interface Anwesend {
 }
 
 function dateiname(titel: string, endung: string): string {
-  return `${titel.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'Dokument'}.${endung}`;
+  return `${titel.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || tr('Dokument')}.${endung}`;
 }
 
 /**
@@ -94,8 +95,8 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
         if (aus) return;
         setFehler(
           error instanceof ApiError && error.status === 404
-            ? 'Dieses Dokument gibt es nicht (mehr), oder du hast keinen Zugang.'
-            : 'Das Dokument konnte nicht geladen werden.',
+            ? tr('Dieses Dokument gibt es nicht (mehr), oder du hast keinen Zugang.')
+            : tr('Das Dokument konnte nicht geladen werden.'),
         );
       });
     return () => {
@@ -111,7 +112,7 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
     const doc = new Y.Doc();
     const awareness = new Awareness(doc);
     awareness.setLocalStateField('user', {
-      name: myName || 'Jemand',
+      name: myName || tr('Jemand'),
       color: farbeFuer(myId || String(doc.clientID)),
     });
     const anwesenheitZeigen = () => {
@@ -186,7 +187,7 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
           schreibbar.current = false;
           viewRef.current?.setProps({ editable: () => false });
           setEndGrund(grund ?? null);
-          if (grund && !grund.includes('groß')) void lokalVergessen(id);
+          if (grund && grund !== ENDGUELTIG[4413]) void lokalVergessen(id);
         }
       });
       verbindung.start();
@@ -222,48 +223,54 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
   }, []);
 
   async function umbenennen(): Promise<void> {
-    const neu = window.prompt('Neuer Titel', titel)?.trim();
+    const neu = window.prompt(tr('Neuer Titel'), titel)?.trim();
     if (!neu || neu === titel) return;
     try {
       const dto = await dokumenteApi.aendern(id, { titel: neu });
       setTitel(dto.titel);
       setMeta(dto);
     } catch (error) {
-      toast(error instanceof ApiError ? error.message : 'Umbenennen fehlgeschlagen', 'error');
+      toast(error instanceof ApiError ? error.message : tr('Umbenennen fehlgeschlagen'), 'error');
     }
   }
 
   async function sperren(gesperrt: boolean): Promise<void> {
     try {
       setMeta(await dokumenteApi.aendern(id, { gesperrt }));
-      toast(gesperrt ? 'Dokument gesperrt – niemand kann es ändern.' : 'Dokument entsperrt.');
+      toast(
+        gesperrt ? tr('Dokument gesperrt – niemand kann es ändern.') : tr('Dokument entsperrt.'),
+      );
     } catch (error) {
-      toast(error instanceof ApiError ? error.message : 'Das ging nicht', 'error');
+      toast(error instanceof ApiError ? error.message : tr('Das ging nicht'), 'error');
     }
     setMenue(false);
   }
 
   async function loeschen(): Promise<void> {
-    if (!window.confirm(`„${titel}“ für alle löschen? Das lässt sich nicht rückgängig machen.`))
+    if (
+      !window.confirm(
+        tr('„{titel}“ für alle löschen? Das lässt sich nicht rückgängig machen.', { titel }),
+      )
+    )
       return;
     try {
       await dokumenteApi.loeschen(id);
       await lokalVergessen(id);
-      toast('Dokument gelöscht');
+      toast(tr('Dokument gelöscht'));
       navigate(-1);
     } catch (error) {
-      toast(error instanceof ApiError ? error.message : 'Löschen fehlgeschlagen', 'error');
+      toast(error instanceof ApiError ? error.message : tr('Löschen fehlgeschlagen'), 'error');
     }
   }
 
   async function versionSpeichern(): Promise<void> {
-    const name = window.prompt('Name der Version (optional)', '') ?? null;
+    const name = window.prompt(tr('Name der Version (optional)'), '') ?? null;
     if (name === null) return;
     try {
       await dokumenteApi.versionSpeichern(id, name || undefined);
-      toast('Version gespeichert');
+      toast(tr('Version gespeichert'));
     } catch (error) {
-      toast(error instanceof ApiError ? error.message : 'Speichern fehlgeschlagen', 'error');
+      toast(error instanceof ApiError ? error.message : tr('Speichern fehlgeschlagen'), 'error');
     }
     setMenue(false);
   }
@@ -276,7 +283,7 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
       // PDF über den Druckdialog des Browsers („Als PDF speichern“).
       const fenster = window.open('', '_blank');
       if (!fenster) {
-        toast('Das Druckfenster wurde blockiert.', 'error');
+        toast(tr('Das Druckfenster wurde blockiert.'), 'error');
         return;
       }
       fenster.document.write(alsHtml(view.state.doc, titel));
@@ -299,12 +306,15 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
     if (!view || !schreibbar.current) return;
     if (
       !window.confirm(
-        `Inhalt auf „${version.name}“ zurücksetzen? Der jetzige Stand wird vorher als Version gesichert.`,
+        tr(
+          'Inhalt auf „{name}“ zurücksetzen? Der jetzige Stand wird vorher als Version gesichert.',
+          { name: version.name },
+        ),
       )
     )
       return;
     try {
-      await dokumenteApi.versionSpeichern(id, 'Vor dem Wiederherstellen');
+      await dokumenteApi.versionSpeichern(id, tr('Vor dem Wiederherstellen'));
       const alt = new Y.Doc();
       for (const teil of entpacken(await dokumenteApi.version(id, version.id)))
         Y.applyUpdate(alt, teil);
@@ -312,16 +322,19 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
       alt.destroy();
       // Als NEUE Änderung: Alle sehen den alten Inhalt, der Verlauf bleibt.
       view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, knoten.content));
-      toast(`„${version.name}“ wiederhergestellt`);
+      toast(tr('„{name}“ wiederhergestellt', { name: version.name }));
       setVerlauf(false);
     } catch (error) {
-      toast(error instanceof ApiError ? error.message : 'Wiederherstellen fehlgeschlagen', 'error');
+      toast(
+        error instanceof ApiError ? error.message : tr('Wiederherstellen fehlgeschlagen'),
+        'error',
+      );
     }
   }
 
   if (fehler) {
     return (
-      <Screen title="Dokument" back>
+      <Screen title={tr('Dokument')} back>
         <p className="muted">{fehler}</p>
       </Screen>
     );
@@ -334,15 +347,15 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
     ? endGrund
     : leitung === 'online'
       ? gesperrt
-        ? 'Gesperrt – nur lesen'
+        ? tr('Gesperrt – nur lesen')
         : darfSchreiben
-          ? 'Verbunden – Änderungen werden sofort geteilt'
-          : 'Nur lesen'
+          ? tr('Verbunden – Änderungen werden sofort geteilt')
+          : tr('Nur lesen')
       : leitung === 'verbinde' || offline
-        ? 'Verbinde …'
+        ? tr('Verbinde …')
         : rechte?.darfSchreiben
-          ? 'Offline – deine Änderungen werden später übertragen'
-          : 'Offline';
+          ? tr('Offline – deine Änderungen werden später übertragen')
+          : tr('Offline');
   const view = viewRef.current;
   const st = view?.state;
 
@@ -362,7 +375,7 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
 
   return (
     <Screen
-      title={titel || 'Dokument'}
+      title={titel || tr('Dokument')}
       subtitle={
         <span className={`dok-status dok-status-${leitung}`} role="status">
           {status}
@@ -372,7 +385,7 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
       bare
       actions={
         <div className="row" style={{ gap: 'var(--space-2)', alignItems: 'center' }}>
-          <ul className="dok-anwesend" aria-label="Gerade im Dokument">
+          <ul className="dok-anwesend" aria-label={tr('Gerade im Dokument')}>
             {anwesend.slice(0, 4).map((a) => (
               <li key={a.id} style={{ background: a.farbe }} title={a.name} aria-label={a.name}>
                 {a.name.slice(0, 1).toUpperCase()}
@@ -383,8 +396,8 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
           <button
             type="button"
             className="icon-btn"
-            aria-label="Dokument-Menü"
-            data-tipp="Menü"
+            aria-label={tr('Dokument-Menü')}
+            data-tipp={tr('Menü')}
             onClick={() => setMenue(true)}
           >
             ⋯
@@ -394,52 +407,62 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
     >
       <div className="dok-seite">
         {darfSchreiben && st && (
-          <div className="dok-werkzeuge" role="toolbar" aria-label="Formatierung">
-            {knopf('Fett', 'B', befehle.fett, markeAktiv(st, schema.marks.strong))}
-            {knopf('Kursiv', 'I', befehle.kursiv, markeAktiv(st, schema.marks.em))}
+          <div className="dok-werkzeuge" role="toolbar" aria-label={tr('Formatierung')}>
+            {knopf(tr('Fett'), 'B', befehle.fett, markeAktiv(st, schema.marks.strong))}
+            {knopf(tr('Kursiv'), 'I', befehle.kursiv, markeAktiv(st, schema.marks.em))}
             {knopf(
-              'Durchgestrichen',
+              tr('Durchgestrichen'),
               'S',
               befehle.durchgestrichen,
               markeAktiv(st, schema.marks.strike),
             )}
             {knopf(
-              'Überschrift 1',
+              tr('Überschrift 1'),
               'H1',
               befehle.ueberschrift(1),
               blockAktiv(st, 'heading', { level: 1 }),
             )}
             {knopf(
-              'Überschrift 2',
+              tr('Überschrift 2'),
               'H2',
               befehle.ueberschrift(2),
               blockAktiv(st, 'heading', { level: 2 }),
             )}
-            {knopf('Aufzählung', '•', befehle.liste('bullet_list'), blockAktiv(st, 'bullet_list'))}
             {knopf(
-              'Nummerierte Liste',
+              tr('Aufzählung'),
+              '•',
+              befehle.liste('bullet_list'),
+              blockAktiv(st, 'bullet_list'),
+            )}
+            {knopf(
+              tr('Nummerierte Liste'),
               '1.',
               befehle.liste('ordered_list'),
               blockAktiv(st, 'ordered_list'),
             )}
-            {knopf('Checkliste', '☑', befehle.liste('checkliste'), blockAktiv(st, 'checkliste'))}
-            {knopf('Zitat', '❝', befehle.zitat, blockAktiv(st, 'blockquote'))}
+            {knopf(
+              tr('Checkliste'),
+              '☑',
+              befehle.liste('checkliste'),
+              blockAktiv(st, 'checkliste'),
+            )}
+            {knopf(tr('Zitat'), '❝', befehle.zitat, blockAktiv(st, 'blockquote'))}
             <button
               type="button"
               className={`dok-werkzeug${markeAktiv(st, schema.marks.link) ? ' is-aktiv' : ''}`}
-              aria-label="Link"
-              data-tipp="Link"
+              aria-label={tr('Link')}
+              data-tipp={tr('Link')}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 if (markeAktiv(st, schema.marks.link)) {
                   ausfuehren(befehle.link(null));
                   return;
                 }
-                const eingabe = window.prompt('Adresse des Links', 'https://');
+                const eingabe = window.prompt(tr('Adresse des Links'), 'https://');
                 if (eingabe == null) return;
                 const href = sichererLink(eingabe);
                 if (!href) {
-                  toast('Nur http(s)- und Mail-Adressen sind erlaubt.', 'error');
+                  toast(tr('Nur http(s)- und Mail-Adressen sind erlaubt.'), 'error');
                   return;
                 }
                 ausfuehren(befehle.link(href));
@@ -447,23 +470,22 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
             >
               🔗
             </button>
-            {knopf('Rückgängig', '↶', befehle.rueckgaengig)}
-            {knopf('Wiederholen', '↷', befehle.wiederholen)}
+            {knopf(tr('Rückgängig'), '↶', befehle.rueckgaengig)}
+            {knopf(tr('Wiederholen'), '↷', befehle.wiederholen)}
           </div>
         )}
         <div ref={ziel} className="dok-editor" data-schreibbar={darfSchreiben ? 'ja' : 'nein'} />
       </div>
-
-      <Sheet open={menue} onClose={() => setMenue(false)} title="Dokument">
+      <Sheet open={menue} onClose={() => setMenue(false)} title={tr('Dokument')}>
         <div className="stack">
           {darfSchreiben && (
             <button type="button" className="btn btn-block" onClick={() => void umbenennen()}>
-              Umbenennen
+              {tr('Umbenennen')}
             </button>
           )}
           {darfSchreiben && (
             <button type="button" className="btn btn-block" onClick={() => void versionSpeichern()}>
-              Version speichern
+              {tr('Version speichern')}
             </button>
           )}
           <button
@@ -474,16 +496,16 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
               setVerlauf(true);
             }}
           >
-            Verlauf
+            {tr('Verlauf')}
           </button>
           <button type="button" className="btn btn-block" onClick={() => void exportieren('druck')}>
-            Drucken / als PDF speichern
+            {tr('Drucken / als PDF speichern')}
           </button>
           <button type="button" className="btn btn-block" onClick={() => void exportieren('md')}>
-            Als Markdown herunterladen
+            {tr('Als Markdown herunterladen')}
           </button>
           <button type="button" className="btn btn-block" onClick={() => void exportieren('html')}>
-            Als HTML herunterladen
+            {tr('Als HTML herunterladen')}
           </button>
           {meta?.conversationId && (
             <button
@@ -491,12 +513,12 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
               className="btn btn-block"
               onClick={() => navigate(`/chats/${meta.conversationId}`)}
             >
-              Zum Chat
+              {tr('Zum Chat')}
             </button>
           )}
           {darfVerwalten && (
             <button type="button" className="btn btn-block" onClick={() => void sperren(!gesperrt)}>
-              {gesperrt ? 'Entsperren' : 'Sperren (niemand kann mehr ändern)'}
+              {gesperrt ? tr('Entsperren') : tr('Sperren (niemand kann mehr ändern)')}
             </button>
           )}
           {darfVerwalten && (
@@ -505,12 +527,11 @@ function DokumentSitzung({ id, neuOhneLokal }: { id: string; neuOhneLokal: () =>
               className="btn btn-block btn-danger"
               onClick={() => void loeschen()}
             >
-              Löschen
+              {tr('Löschen')}
             </button>
           )}
         </div>
       </Sheet>
-
       <VerlaufSheet
         open={verlauf}
         id={id}
@@ -557,26 +578,27 @@ function VerlaufSheet({
       alt.destroy();
       setVorschau({ name: version.name, text: klartext(knoten) || '(leer)' });
     } catch {
-      toast('Version konnte nicht geladen werden', 'error');
+      toast(tr('Version konnte nicht geladen werden'), 'error');
     }
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Verlauf">
+    <Sheet open={open} onClose={onClose} title={tr('Verlauf')}>
       {vorschau ? (
         <div className="stack">
           <strong>{vorschau.name}</strong>
           <pre className="dok-vorschau">{vorschau.text}</pre>
           <button type="button" className="btn" onClick={() => setVorschau(null)}>
-            Zurück zur Liste
+            {tr('Zurück zur Liste')}
           </button>
         </div>
       ) : liste === null ? (
-        <p className="muted">Lädt …</p>
+        <p className="muted">{tr('Lädt …')}</p>
       ) : liste.length === 0 ? (
         <p className="muted">
-          Noch keine Versionen. Mit „Version speichern“ hältst du einen Stand fest; einmal am Tag
-          sichert die App automatisch.
+          {tr(
+            'Noch keine Versionen. Mit „Version speichern“ hältst du einen Stand fest; einmal am Tag sichert die App automatisch.',
+          )}
         </p>
       ) : (
         <ul className="dok-versionen">
@@ -585,16 +607,22 @@ function VerlaufSheet({
               <div>
                 <strong>{v.name}</strong>
                 <span className="muted">
-                  {new Date(v.createdAt).toLocaleString('de-DE', {
-                    dateStyle: 'short',
-                    timeStyle: 'short',
-                  })}
-                  {v.automatisch ? ' · automatisch' : ''}
+                  {v.automatisch
+                    ? tr('{createdAt} · automatisch', {
+                        createdAt: new Date(v.createdAt).toLocaleString(gebiet(), {
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                        }),
+                      })
+                    : `${new Date(v.createdAt).toLocaleString(gebiet(), {
+                        dateStyle: 'short',
+                        timeStyle: 'short',
+                      })}`}
                 </span>
               </div>
               <div className="row" style={{ gap: 'var(--space-2)' }}>
                 <button type="button" className="btn btn-sm" onClick={() => void ansehen(v)}>
-                  Ansehen
+                  {tr('Ansehen')}
                 </button>
                 {darfWiederherstellen && (
                   <button
@@ -602,7 +630,7 @@ function VerlaufSheet({
                     className="btn btn-sm"
                     onClick={() => onWiederherstellen(v)}
                   >
-                    Wiederherstellen
+                    {tr('Wiederherstellen')}
                   </button>
                 )}
               </div>

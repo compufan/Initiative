@@ -20,31 +20,32 @@ import {
   type Bedingung,
 } from '@initiative/shared';
 import { AblaufFelder, AktionFelderFrei, ZaehlerBedingung } from './FelderFrei.js';
+import { tr } from '../../lib/sprache.js';
 
-const TAGE_KURZ = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+const TAGE_KURZ = [tr('Mo'), tr('Di'), tr('Mi'), tr('Do'), tr('Fr'), tr('Sa'), tr('So')];
 
 /** Mitglieder des Chats – für die Empfängerauswahl von „E-Mail senden“. */
 export const BotMitglieder = createContext<{ id: string; name: string }[]>([]);
 
 /** Auswahl der Bedingungen (Assistent „Und …“ und „Verzweigen“). */
 export const BEDINGUNG_AUSWAHL: { art: Bedingung['art']; label: string }[] = [
-  { art: 'nachricht', label: 'Nachricht enthält …' },
-  { art: 'absender_admin', label: 'nur wenn Admin' },
-  { art: 'uhrzeit', label: 'nur zu bestimmten Uhrzeiten' },
-  { art: 'wochentag', label: 'nur an bestimmten Tagen' },
-  { art: 'variable', label: 'nur wenn Wert gleich …' },
-  { art: 'zufall', label: 'nur mit Wahrscheinlichkeit …' },
-  { art: 'vergleich', label: 'Wert vergleichen (Text, Zahl, Antwort …)' },
-  { art: 'zaehler', label: 'Zähler je Zeitraum (≥ / ≤ n)' },
+  { art: 'nachricht', label: tr('Nachricht enthält …') },
+  { art: 'absender_admin', label: tr('nur wenn Admin') },
+  { art: 'uhrzeit', label: tr('nur zu bestimmten Uhrzeiten') },
+  { art: 'wochentag', label: tr('nur an bestimmten Tagen') },
+  { art: 'variable', label: tr('nur wenn Wert gleich …') },
+  { art: 'zufall', label: tr('nur mit Wahrscheinlichkeit …') },
+  { art: 'vergleich', label: tr('Wert vergleichen (Text, Zahl, Antwort …)') },
+  { art: 'zaehler', label: tr('Zähler je Zeitraum (≥ / ≤ n)') },
 ];
 
 const QUELLEN: { wert: Quelle; label: string }[] = [
-  { wert: 'text', label: 'Nachrichtentext' },
-  { wert: 'args', label: 'Text nach dem Befehl' },
-  { wert: 'arg', label: 'Argument Nr. …' },
-  { wert: 'variable', label: 'Variable' },
-  { wert: 'antwort', label: 'Antwort aus „Warten“' },
-  { wert: 'vorlage', label: 'eigener Text mit Platzhaltern' },
+  { wert: 'text', label: tr('Nachrichtentext') },
+  { wert: 'args', label: tr('Text nach dem Befehl') },
+  { wert: 'arg', label: tr('Argument Nr. …') },
+  { wert: 'variable', label: tr('Variable') },
+  { wert: 'antwort', label: tr('Antwort aus „Warten“') },
+  { wert: 'vorlage', label: tr('eigener Text mit Platzhaltern') },
 ];
 
 const OHNE_WERT = new Set<Vergleich>(['leer', 'nicht_leer', 'zahl']);
@@ -58,13 +59,13 @@ export function neueBedingung(art: string): Bedingung | null {
     case 'wochentag':
       return { art: 'wochentag', tage: [1, 2, 3, 4, 5], zeitzone: 'Europe/Berlin' };
     case 'variable':
-      return { art: 'variable', name: 'wert', gleich: 'ja' };
+      return { art: 'variable', name: 'wert', gleich: tr('ja') };
     case 'zufall':
       return { art: 'zufall', prozent: 50 };
     case 'nachricht':
-      return { art: 'nachricht', muster: 'ja', modus: 'wort' };
+      return { art: 'nachricht', muster: tr('ja'), modus: 'wort' };
     case 'vergleich':
-      return { art: 'vergleich', quelle: 'args', op: 'enthaelt', wert: 'ja' };
+      return { art: 'vergleich', quelle: 'args', op: 'enthaelt', wert: tr('ja') };
     case 'zaehler':
       return {
         art: 'zaehler',
@@ -159,7 +160,7 @@ export function Uhrzeit({
 
 export function Tage({ tage, onChange }: { tage: number[]; onChange: (t: number[]) => void }) {
   return (
-    <div className="bot-tage" role="group" aria-label="Wochentage">
+    <div className="bot-tage" role="group" aria-label={tr('Wochentage')}>
       {TAGE_KURZ.map((t, i) => {
         const nr = i + 1;
         const an = tage.includes(nr);
@@ -205,17 +206,17 @@ export function TextMitPlatzhaltern({
       </label>
       <select
         className="select bot-platzhalter"
-        aria-label={`Platzhalter in „${label}“ einfügen`}
+        aria-label={tr('Platzhalter in „{label}“ einfügen', { label })}
         value=""
         onChange={(e) => {
           if (e.target.value)
             onChange(`${wert}${wert && !wert.endsWith(' ') ? ' ' : ''}${e.target.value}`);
         }}
       >
-        <option value="">Platzhalter einfügen …</option>
+        <option value="">{tr('Platzhalter einfügen …')}</option>
         {PLATZHALTER.map((p) => (
           <option key={p.name} value={p.name}>
-            {p.name} – {p.erklaerung}
+            {p.name}– {p.erklaerung}
           </option>
         ))}
       </select>
@@ -234,7 +235,7 @@ export function AusloeserFelder({
     <div className="stack">
       <select
         className="select"
-        aria-label="Auslöser"
+        aria-label={tr('Auslöser')}
         value={a.art}
         onChange={(e) => {
           const wahl = AUSLOESER_AUSWAHL.find((x) => x.art === e.target.value);
@@ -249,7 +250,7 @@ export function AusloeserFelder({
       </select>
       {a.art === 'befehl' && (
         <label className="bot-feld">
-          <span>Befehl</span>
+          <span>{tr('Befehl')}</span>
           <span className="row bot-befehl">
             <span aria-hidden="true">/</span>
             <input
@@ -264,7 +265,7 @@ export function AusloeserFelder({
       {a.art === 'nachricht' && (
         <>
           <label className="bot-feld">
-            <span>Wort oder Ausdruck (* und ? als Platzhalter)</span>
+            <span>{tr('Wort oder Ausdruck (* und ? als Platzhalter)')}</span>
             <input
               className="input"
               value={a.muster}
@@ -274,14 +275,14 @@ export function AusloeserFelder({
           </label>
           <select
             className="select"
-            aria-label="Vergleich"
+            aria-label={tr('Vergleich')}
             value={a.modus ?? 'enthaelt'}
             onChange={(e) => onChange({ ...a, modus: e.target.value as typeof a.modus })}
           >
-            <option value="wort">als ganzes Wort</option>
-            <option value="enthaelt">irgendwo enthalten</option>
-            <option value="beginnt">am Anfang</option>
-            <option value="genau">genau die ganze Nachricht</option>
+            <option value="wort">{tr('als ganzes Wort')}</option>
+            <option value="enthaelt">{tr('irgendwo enthalten')}</option>
+            <option value="beginnt">{tr('am Anfang')}</option>
+            <option value="genau">{tr('genau die ganze Nachricht')}</option>
           </select>
           <label className="row bot-haken">
             <input
@@ -289,7 +290,7 @@ export function AusloeserFelder({
               checked={a.grossKlein ?? false}
               onChange={(e) => onChange({ ...a, grossKlein: e.target.checked })}
             />
-            Groß-/Kleinschreibung beachten
+            {tr('Groß-/Kleinschreibung beachten')}
           </label>
         </>
       )}
@@ -297,21 +298,21 @@ export function AusloeserFelder({
         <>
           <select
             className="select"
-            aria-label="Wie oft"
+            aria-label={tr('Wie oft')}
             value={a.rhythmus}
             onChange={(e) => onChange({ ...a, rhythmus: e.target.value as typeof a.rhythmus })}
           >
-            <option value="taeglich">täglich</option>
-            <option value="woechentlich">wöchentlich</option>
-            <option value="monatlich">monatlich</option>
-            <option value="einmalig">einmalig</option>
+            <option value="taeglich">{tr('täglich')}</option>
+            <option value="woechentlich">{tr('wöchentlich')}</option>
+            <option value="monatlich">{tr('monatlich')}</option>
+            <option value="einmalig">{tr('einmalig')}</option>
           </select>
           {a.rhythmus === 'woechentlich' && (
             <Tage tage={a.wochentage ?? []} onChange={(t) => onChange({ ...a, wochentage: t })} />
           )}
           {a.rhythmus === 'monatlich' && (
             <Zahl
-              label="am Tag"
+              label={tr('am Tag')}
               wert={a.tagImMonat ?? 1}
               min={1}
               max={31}
@@ -320,7 +321,7 @@ export function AusloeserFelder({
           )}
           {a.rhythmus === 'einmalig' && (
             <label className="bot-feld bot-feld-zahl">
-              <span>am</span>
+              <span>{tr('am')}</span>
               <input
                 className="input"
                 type="date"
@@ -336,11 +337,13 @@ export function AusloeserFelder({
         <Uhrzeit wert={a.uhrzeit} onChange={(u) => onChange({ ...a, uhrzeit: u })} />
       )}
       {a.art === 'geburtstag' && (
-        <p className="muted bot-hinweis">Nur wer seinen Geburtstag im Profil eingetragen hat.</p>
+        <p className="muted bot-hinweis">
+          {tr('Nur wer seinen Geburtstag im Profil eingetragen hat.')}
+        </p>
       )}
       {a.art === 'termin_naht' && (
         <Zahl
-          label="Minuten vorher"
+          label={tr('Minuten vorher')}
           wert={a.minuten ?? 60}
           min={5}
           max={10080}
@@ -349,7 +352,7 @@ export function AusloeserFelder({
       )}
       {a.art === 'knopf' && (
         <label className="bot-feld">
-          <span>Beschriftung des Knopfs (leer = jeder Knopf)</span>
+          <span>{tr('Beschriftung des Knopfs (leer = jeder Knopf)')}</span>
           <input
             className="input"
             value={a.knopf ?? ''}
@@ -361,14 +364,14 @@ export function AusloeserFelder({
       {a.art === 'spam' && (
         <div className="row bot-zeile">
           <Zahl
-            label="Nachrichten"
+            label={tr('Nachrichten')}
             wert={a.anzahl}
             min={2}
             max={100}
             onChange={(n) => onChange({ ...a, anzahl: n })}
           />
           <Zahl
-            label="in Sekunden"
+            label={tr('in Sekunden')}
             wert={a.sekunden}
             min={5}
             max={600}
@@ -394,19 +397,19 @@ export function BedingungFelder({
       return (
         <select
           className="select"
-          aria-label="Admin"
-          value={b.ist === false ? 'nein' : 'ja'}
+          aria-label={tr('Admin')}
+          value={b.ist === false ? tr('nein') : tr('ja')}
           onChange={(e) => onChange({ ...b, ist: e.target.value === 'ja' })}
         >
-          <option value="ja">die Person ist Admin</option>
-          <option value="nein">die Person ist kein Admin</option>
+          <option value={tr('ja')}>{tr('die Person ist Admin')}</option>
+          <option value={tr('nein')}>{tr('die Person ist kein Admin')}</option>
         </select>
       );
     case 'uhrzeit':
       return (
         <div className="row bot-zeile">
-          <Uhrzeit label="von" wert={b.von} onChange={(v) => onChange({ ...b, von: v })} />
-          <Uhrzeit label="bis" wert={b.bis} onChange={(v) => onChange({ ...b, bis: v })} />
+          <Uhrzeit label={tr('von')} wert={b.von} onChange={(v) => onChange({ ...b, von: v })} />
+          <Uhrzeit label={tr('bis')} wert={b.bis} onChange={(v) => onChange({ ...b, bis: v })} />
         </div>
       );
     case 'wochentag':
@@ -416,14 +419,14 @@ export function BedingungFelder({
         <div className="row bot-zeile">
           <input
             className="input"
-            aria-label="Variable"
+            aria-label={tr('Variable')}
             value={b.name}
             onChange={(e) => onChange({ ...b, name: e.target.value })}
           />
           <span>=</span>
           <input
             className="input"
-            aria-label="Wert"
+            aria-label={tr('Wert')}
             value={b.gleich}
             onChange={(e) => onChange({ ...b, gleich: e.target.value })}
           />
@@ -432,7 +435,7 @@ export function BedingungFelder({
     case 'zufall':
       return (
         <Zahl
-          label="Wahrscheinlichkeit %"
+          label={tr('Wahrscheinlichkeit %')}
           wert={b.prozent}
           min={0}
           max={100}
@@ -443,10 +446,10 @@ export function BedingungFelder({
       return (
         <div className="stack">
           <label className="bot-feld">
-            <span>Wort oder Ausdruck (* und ? als Platzhalter)</span>
+            <span>{tr('Wort oder Ausdruck (* und ? als Platzhalter)')}</span>
             <input
               className="input"
-              aria-label="Muster der Bedingung"
+              aria-label={tr('Muster der Bedingung')}
               value={b.muster}
               maxLength={BOT_GRENZEN.muster}
               onChange={(e) => onChange({ ...b, muster: e.target.value })}
@@ -454,14 +457,14 @@ export function BedingungFelder({
           </label>
           <select
             className="select"
-            aria-label="Vergleich der Bedingung"
+            aria-label={tr('Vergleich der Bedingung')}
             value={b.modus ?? 'enthaelt'}
             onChange={(e) => onChange({ ...b, modus: e.target.value as typeof b.modus })}
           >
-            <option value="wort">als ganzes Wort</option>
-            <option value="enthaelt">irgendwo enthalten</option>
-            <option value="beginnt">am Anfang</option>
-            <option value="genau">genau die ganze Nachricht</option>
+            <option value="wort">{tr('als ganzes Wort')}</option>
+            <option value="enthaelt">{tr('irgendwo enthalten')}</option>
+            <option value="beginnt">{tr('am Anfang')}</option>
+            <option value="genau">{tr('genau die ganze Nachricht')}</option>
           </select>
         </div>
       );
@@ -484,7 +487,7 @@ function VergleichFelder({
       <div className="row bot-zeile">
         <select
           className="select"
-          aria-label="Was vergleichen"
+          aria-label={tr('Was vergleichen')}
           value={b.quelle}
           onChange={(e) => {
             const quelle = e.target.value as Quelle;
@@ -502,10 +505,10 @@ function VergleichFelder({
             className="input"
             aria-label={
               b.quelle === 'arg'
-                ? 'Nummer des Arguments'
+                ? tr('Nummer des Arguments')
                 : b.quelle === 'vorlage'
-                  ? 'Vorlage'
-                  : 'Name der Variable'
+                  ? tr('Vorlage')
+                  : tr('Name der Variable')
             }
             value={b.name ?? ''}
             maxLength={200}
@@ -516,18 +519,18 @@ function VergleichFelder({
       {b.quelle === 'variable' && (
         <select
           className="select"
-          aria-label="Bereich der Variable"
+          aria-label={tr('Bereich der Variable')}
           value={b.bereich ?? 'chat'}
           onChange={(e) => setze({ bereich: e.target.value as 'chat' | 'person' | 'lauf' })}
         >
-          <option value="chat">für den ganzen Chat</option>
-          <option value="person">je Person</option>
-          <option value="lauf">nur in diesem Lauf</option>
+          <option value="chat">{tr('für den ganzen Chat')}</option>
+          <option value="person">{tr('je Person')}</option>
+          <option value="lauf">{tr('nur in diesem Lauf')}</option>
         </select>
       )}
       <select
         className="select"
-        aria-label="Vergleich"
+        aria-label={tr('Vergleich')}
         value={b.op}
         onChange={(e) => setze({ op: e.target.value as Vergleich })}
       >
@@ -541,8 +544,8 @@ function VergleichFelder({
         <div className="row bot-zeile">
           <input
             className="input"
-            aria-label={b.op === 'zwischen' ? 'von' : 'Vergleichswert'}
-            placeholder={b.op === 'muster' ? 'z. B. pizza*' : 'Wert'}
+            aria-label={b.op === 'zwischen' ? tr('von') : tr('Vergleichswert')}
+            placeholder={b.op === 'muster' ? tr('z. B. pizza*') : tr('Wert')}
             value={b.wert ?? ''}
             maxLength={200}
             onChange={(e) => setze({ wert: e.target.value })}
@@ -550,7 +553,7 @@ function VergleichFelder({
           {b.op === 'zwischen' && (
             <input
               className="input"
-              aria-label="bis"
+              aria-label={tr('bis')}
               value={b.bis ?? ''}
               maxLength={200}
               onChange={(e) => setze({ bis: e.target.value })}
@@ -564,7 +567,7 @@ function VergleichFelder({
           checked={!!b.grossKlein}
           onChange={(e) => setze({ grossKlein: e.target.checked || undefined })}
         />
-        <span>Gross-/Kleinschreibung beachten</span>
+        <span>{tr('Gross-/Kleinschreibung beachten')}</span>
       </label>
     </div>
   );
@@ -582,7 +585,7 @@ export function BedingungWahl({
     <div className="stack">
       <select
         className="select"
-        aria-label="Art der Bedingung"
+        aria-label={tr('Art der Bedingung')}
         value={bedingung.art}
         onChange={(e) => {
           const neu = neueBedingung(e.target.value);
@@ -614,10 +617,14 @@ export function AktionFelder({
     case 'erinnern':
       return (
         <div className="stack">
-          <TextMitPlatzhaltern label="Text" wert={a.text} onChange={(t) => setze({ text: t })} />
+          <TextMitPlatzhaltern
+            label={tr('Text')}
+            wert={a.text}
+            onChange={(t) => setze({ text: t })}
+          />
           {a.art === 'erinnern' && (
             <Zahl
-              label="nach Minuten"
+              label={tr('nach Minuten')}
               wert={a.inMinuten}
               min={1}
               max={525600}
@@ -630,7 +637,7 @@ export function AktionFelder({
       return (
         <div className="row bot-zeile">
           <Zahl
-            label="Dauer"
+            label={tr('Dauer')}
             wert={a.dauer}
             min={1}
             max={2592000}
@@ -638,7 +645,7 @@ export function AktionFelder({
           />
           <select
             className="select"
-            aria-label="Einheit"
+            aria-label={tr('Einheit')}
             value={a.einheit}
             onChange={(e) => setze({ einheit: e.target.value as typeof a.einheit })}
           >
@@ -653,7 +660,7 @@ export function AktionFelder({
     case 'reagieren':
       return (
         <label className="bot-feld bot-feld-zahl">
-          <span>Emoji</span>
+          <span>{tr('Emoji')}</span>
           <input
             className="input"
             value={a.emoji}
@@ -666,13 +673,13 @@ export function AktionFelder({
       return (
         <div className="stack">
           <TextMitPlatzhaltern
-            label="Frage"
+            label={tr('Frage')}
             wert={a.frage}
             zeilen={2}
             onChange={(t) => setze({ frage: t })}
           />
           <label className="stack bot-feld">
-            <span>Antworten (eine je Zeile)</span>
+            <span>{tr('Antworten (eine je Zeile)')}</span>
             <textarea
               className="textarea"
               rows={3}
@@ -688,10 +695,10 @@ export function AktionFelder({
               checked={a.mehrfach ?? false}
               onChange={(e) => setze({ mehrfach: e.target.checked })}
             />
-            Mehrere Antworten erlaubt
+            {tr('Mehrere Antworten erlaubt')}
           </label>
           <Zahl
-            label="endet nach Stunden"
+            label={tr('endet nach Stunden')}
             wert={a.endetNachStunden ?? 24}
             min={1}
             max={720}
@@ -703,7 +710,7 @@ export function AktionFelder({
       return (
         <div className="stack">
           <label className="bot-feld">
-            <span>Titel</span>
+            <span>{tr('Titel')}</span>
             <input
               className="input"
               value={a.titel}
@@ -713,7 +720,7 @@ export function AktionFelder({
           </label>
           <div className="row bot-zeile">
             <Zahl
-              label="in Tagen"
+              label={tr('in Tagen')}
               wert={a.inTagen ?? 0}
               min={0}
               max={365}
@@ -726,7 +733,7 @@ export function AktionFelder({
     case 'markieren':
       return (
         <label className="bot-feld">
-          <span>Grund (optional)</span>
+          <span>{tr('Grund (optional)')}</span>
           <input
             className="input"
             value={a.grund ?? ''}
@@ -739,14 +746,14 @@ export function AktionFelder({
       return (
         <div className="row bot-zeile">
           <Zahl
-            label="Sekunden Abstand"
+            label={tr('Sekunden Abstand')}
             wert={a.sekunden}
             min={5}
             max={3600}
             onChange={(n) => setze({ sekunden: n })}
           />
           <Zahl
-            label="für Minuten"
+            label={tr('für Minuten')}
             wert={a.minuten}
             min={1}
             max={1440}
@@ -758,14 +765,14 @@ export function AktionFelder({
       return (
         <div className="stack">
           <TextMitPlatzhaltern
-            label="Frage"
+            label={tr('Frage')}
             wert={a.frage}
             zeilen={2}
             onChange={(t) => setze({ frage: t })}
           />
           <div className="row bot-zeile">
             <label className="bot-feld">
-              <span>Antwort merken als</span>
+              <span>{tr('Antwort merken als')}</span>
               <input
                 className="input"
                 value={a.variable}
@@ -774,7 +781,7 @@ export function AktionFelder({
               />
             </label>
             <Zahl
-              label="Sekunden Zeit"
+              label={tr('Sekunden Zeit')}
               wert={a.sekunden ?? 600}
               min={10}
               max={86400}
@@ -782,7 +789,7 @@ export function AktionFelder({
             />
           </div>
           <p className="muted bot-hinweis">
-            Später als {`{wert:${a.variable || 'name'}}`} verwendbar.
+            {tr('Später als {wert:{variable}} verwendbar.', { variable: a.variable || 'name' })}
           </p>
         </div>
       );
@@ -791,7 +798,7 @@ export function AktionFelder({
       return (
         <div className="row bot-zeile">
           <label className="bot-feld">
-            <span>Variable</span>
+            <span>{tr('Variable')}</span>
             <input
               className="input"
               value={a.name}
@@ -801,7 +808,7 @@ export function AktionFelder({
           </label>
           {a.art === 'merken' ? (
             <label className="bot-feld">
-              <span>Wert</span>
+              <span>{tr('Wert')}</span>
               <input
                 className="input"
                 value={a.wert}
@@ -811,7 +818,7 @@ export function AktionFelder({
             </label>
           ) : (
             <Zahl
-              label="um"
+              label={tr('um')}
               wert={a.um ?? 1}
               min={-1000}
               max={1000}
@@ -820,13 +827,13 @@ export function AktionFelder({
           )}
           <select
             className="select"
-            aria-label="Für wen"
+            aria-label={tr('Für wen')}
             value={a.bereich ?? 'chat'}
             onChange={(e) => setze({ bereich: e.target.value as 'chat' | 'person' | 'lauf' })}
           >
-            <option value="chat">für den Chat</option>
-            <option value="person">je Person</option>
-            <option value="lauf">nur in diesem Lauf</option>
+            <option value="chat">{tr('für den Chat')}</option>
+            <option value="person">{tr('je Person')}</option>
+            <option value="lauf">{tr('nur in diesem Lauf')}</option>
           </select>
           <AblaufFelder aktion={a} setze={setze} />
         </div>
@@ -835,7 +842,7 @@ export function AktionFelder({
       return (
         <div className="row bot-zeile">
           <label className="bot-feld">
-            <span>Liste</span>
+            <span>{tr('Liste')}</span>
             <input
               className="input"
               value={a.name}
@@ -845,14 +852,14 @@ export function AktionFelder({
           </label>
           <select
             className="select"
-            aria-label="Was tun"
+            aria-label={tr('Was tun')}
             value={a.tun}
             onChange={(e) => setze({ tun: e.target.value as typeof a.tun })}
           >
-            <option value="eintragen">Person eintragen</option>
-            <option value="austragen">Person austragen</option>
-            <option value="zeigen">Liste zeigen</option>
-            <option value="leeren">Liste leeren</option>
+            <option value="eintragen">{tr('Person eintragen')}</option>
+            <option value="austragen">{tr('Person austragen')}</option>
+            <option value="zeigen">{tr('Liste zeigen')}</option>
+            <option value="leeren">{tr('Liste leeren')}</option>
           </select>
         </div>
       );
@@ -863,7 +870,7 @@ export function AktionFelder({
         <div className="stack">
           {a.art === 'wuerfeln' && (
             <Zahl
-              label="Seiten"
+              label={tr('Seiten')}
               wert={a.seiten ?? 6}
               min={2}
               max={1000}
@@ -872,7 +879,7 @@ export function AktionFelder({
           )}
           {a.art === 'zufall' && (
             <label className="stack bot-feld">
-              <span>Möglichkeiten (eine je Zeile; leer = ein Mitglied)</span>
+              <span>{tr('Möglichkeiten (eine je Zeile; leer = ein Mitglied)')}</span>
               <textarea
                 className="textarea"
                 rows={3}
@@ -888,7 +895,7 @@ export function AktionFelder({
             </label>
           )}
           <TextMitPlatzhaltern
-            label={a.art === 'ausgaben' ? 'Text (leer = Standard)' : 'Text mit {ergebnis}'}
+            label={a.art === 'ausgaben' ? tr('Text (leer = Standard)') : tr('Text mit {ergebnis}')}
             wert={a.text ?? ''}
             zeilen={2}
             onChange={(t) => setze({ text: t || null })}
@@ -899,7 +906,7 @@ export function AktionFelder({
       return (
         <div className="stack">
           <label className="bot-feld">
-            <span>Adresse (nur vom Betreiber freigegebene Ziele)</span>
+            <span>{tr('Adresse (nur vom Betreiber freigegebene Ziele)')}</span>
             <input
               className="input"
               type="url"
@@ -909,7 +916,7 @@ export function AktionFelder({
             />
           </label>
           <TextMitPlatzhaltern
-            label="Text"
+            label={tr('Text')}
             wert={a.text ?? ''}
             zeilen={2}
             onChange={(t) => setze({ text: t || null })}
@@ -945,7 +952,7 @@ function EmailFelder({
   return (
     <div className="stack">
       <label className="bot-feld">
-        <span>Betreff</span>
+        <span>{tr('Betreff')}</span>
         <input
           className="input"
           value={a.betreff}
@@ -954,24 +961,24 @@ function EmailFelder({
         />
       </label>
       <TextMitPlatzhaltern
-        label="Text der E-Mail"
+        label={tr('Text der E-Mail')}
         wert={a.text}
         onChange={(t) => setze({ text: t })}
       />
       <label className="bot-feld">
-        <span>An</span>
+        <span>{tr('An')}</span>
         <select
           className="select"
           value={a.an ?? 'ausloeser'}
           onChange={(e) => setze({ an: e.target.value as typeof a.an })}
         >
-          <option value="ausloeser">die Person, die ausgelöst hat</option>
-          <option value="alle">alle Mitglieder des Chats</option>
-          <option value="mitglieder">ausgewählte Mitglieder</option>
+          <option value="ausloeser">{tr('die Person, die ausgelöst hat')}</option>
+          <option value="alle">{tr('alle Mitglieder des Chats')}</option>
+          <option value="mitglieder">{tr('ausgewählte Mitglieder')}</option>
         </select>
       </label>
       {a.an === 'mitglieder' && (
-        <fieldset className="bot-block" aria-label="Empfänger">
+        <fieldset className="bot-block" aria-label={tr('Empfänger')}>
           {mitglieder.map((m) => (
             <label key={m.id} className="row bot-haken">
               <input
@@ -991,8 +998,9 @@ function EmailFelder({
         </fieldset>
       )}
       <p className="muted bot-hinweis">
-        Geht nur an Mitglieder mit bestätigter E-Mail-Adresse, die „E-Mails von Bots“ nicht
-        abgeschaltet haben – höchstens 10 Mails je Bot und Tag, 3 je Person.
+        {tr(
+          'Geht nur an Mitglieder mit bestätigter E-Mail-Adresse, die „E-Mails von Bots“ nicht abgeschaltet haben – höchstens 10 Mails je Bot und Tag, 3 je Person.',
+        )}
       </p>
     </div>
   );

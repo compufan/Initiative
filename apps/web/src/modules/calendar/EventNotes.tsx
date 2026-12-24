@@ -15,6 +15,8 @@ import { api } from '../../lib/api.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 interface EventNotesProps {
   eventId: string;
@@ -33,9 +35,9 @@ interface EventNotesProps {
 }
 
 const SCOPE_TEXT: Record<NoteScope, string> = {
-  author: 'Nur ich',
-  members: 'Alle Eingeladenen',
-  listed: 'Nur ausgewählte Personen',
+  author: tr('Nur ich'),
+  members: tr('Alle Eingeladenen'),
+  listed: tr('Nur ausgewählte Personen'),
 };
 
 /**
@@ -60,7 +62,8 @@ export function EventNotes({ eventId, people, canManage }: EventNotesProps) {
         if (!abgebrochen) setNotes(ergebnis.items);
       })
       .catch((error: unknown) => {
-        if (!abgebrochen) toast(error instanceof Error ? error.message : 'Notizen nicht ladbar');
+        if (!abgebrochen)
+          toast(error instanceof Error ? error.message : tr('Notizen nicht ladbar'));
       })
       .finally(() => {
         if (!abgebrochen) setLaedt(false);
@@ -76,28 +79,27 @@ export function EventNotes({ eventId, people, canManage }: EventNotesProps) {
   const texte = notes.filter((note) => note.kind !== 'list');
   const beides = listen.length > 0 && texte.length > 0;
   const gruppen = [
-    { art: 'list' as const, ueberschrift: 'Listen', eintraege: listen },
-    { art: 'note' as const, ueberschrift: 'Notizen', eintraege: texte },
+    { art: 'list' as const, ueberschrift: tr('Listen'), eintraege: listen },
+    { art: 'note' as const, ueberschrift: tr('Notizen'), eintraege: texte },
   ];
 
   return (
     <section className="card stack" aria-labelledby="cal-notes-title">
       <div className="row row-between">
         <h2 id="cal-notes-title" className="cal-block-title">
-          Notizen und Listen
+          {tr('Notizen und Listen')}
         </h2>
         {!neu && (
           <div className="row">
             <button type="button" className="btn btn-sm" onClick={() => setNeu('note')}>
-              Notiz
+              {tr('Notiz')}
             </button>
             <button type="button" className="btn btn-sm" onClick={() => setNeu('list')}>
-              Liste
+              {tr('Liste')}
             </button>
           </div>
         )}
       </div>
-
       {neu && (
         <NoteEditor
           eventId={eventId}
@@ -110,13 +112,14 @@ export function EventNotes({ eventId, people, canManage }: EventNotesProps) {
           }}
         />
       )}
-
       {laedt ? (
-        <Spinner label="Notizen werden geladen …" />
+        <Spinner label={tr('Notizen werden geladen …')} />
       ) : notes.length === 0 && !neu ? (
         <p className="cal-hint">
-          Noch nichts da. Eine <b>Notiz</b> ist ein Text – die Adresse, eine Erinnerung. Eine{' '}
-          <b>Liste</b> hat Punkte zum Abhaken, und du legst fest, wer ergänzen und wer abhaken darf.
+          {trx(
+            'Noch nichts da. Eine <b>Notiz</b> ist ein Text – die Adresse, eine Erinnerung. Eine <b>Liste</b> hat Punkte zum Abhaken, und du legst fest, wer ergänzen und wer abhaken darf.',
+            { b: (x) => <b>{x}</b> },
+          )}
         </p>
       ) : (
         <>
@@ -202,7 +205,7 @@ function NoteCard({
       await api.calendar.removeNote(eventId, note.id);
       onRemoved();
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Löschen fehlgeschlagen');
+      toast(error instanceof Error ? error.message : tr('Löschen fehlgeschlagen'));
       setBusy(false);
     }
   }
@@ -210,21 +213,19 @@ function NoteCard({
   return (
     <article className="cal-note">
       <div className="row row-between">
-        <strong className="truncate">{note.title ?? 'Notiz'}</strong>
-        <span className="cal-tag" title="Wer diese Notiz ändern darf">
+        <strong className="truncate">{note.title ?? tr('Notiz')}</strong>
+        <span className="cal-tag" title={tr('Wer diese Notiz ändern darf')}>
           {SCOPE_TEXT[note.editScope]}
         </span>
       </div>
       {note.body.trim().length > 0 && <p className="cal-note-body">{note.body}</p>}
-
       {/* Die Liste. Steht sie leer und darf niemand ergaenzen, zeigt sie
           nichts – eine Notiz ohne Liste soll aussehen wie vorher. */}
       <NoteListe eventId={eventId} note={note} onChanged={onChanged} leute={people} />
-
       {note.canEdit && (
         <div className="row">
           <button type="button" className="btn btn-sm" onClick={() => setBearbeiten(true)}>
-            Bearbeiten
+            {tr('Bearbeiten')}
           </button>
           {darfLoeschen && (
             <button
@@ -232,18 +233,20 @@ function NoteCard({
               className="btn btn-sm btn-danger"
               disabled={busy}
               onClick={() => setLoeschFrage(true)}
-              data-tipp="Notiz samt allen Punkten entfernen – für alle Eingeladenen"
+              data-tipp={tr('Notiz samt allen Punkten entfernen – für alle Eingeladenen')}
             >
-              Löschen
+              {tr('Löschen')}
             </button>
           )}
         </div>
       )}
       <ConfirmDialog
         open={loeschFrage}
-        title={`„${note.title || 'Notiz'}" löschen?`}
-        description="Die Notiz verschwindet für alle Eingeladenen, samt allen Punkten und Haken. Rückgängig geht das nicht."
-        confirmLabel="Löschen"
+        title={tr('„{title}" löschen?', { title: note.title || tr('Notiz') })}
+        description={tr(
+          'Die Notiz verschwindet für alle Eingeladenen, samt allen Punkten und Haken. Rückgängig geht das nicht.',
+        )}
+        confirmLabel={tr('Löschen')}
         danger
         busy={busy}
         onCancel={() => setLoeschFrage(false)}
@@ -341,7 +344,7 @@ function NoteEditor({
         : await api.calendar.addNote(eventId, daten);
       onSaved(ergebnis);
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Speichern fehlgeschlagen');
+      toast(error instanceof Error ? error.message : tr('Speichern fehlgeschlagen'));
     } finally {
       setBusy(false);
     }
@@ -350,7 +353,7 @@ function NoteEditor({
   return (
     <div className="cal-note cal-note-edit stack">
       <div className="field">
-        <label htmlFor={`note-title-${note?.id ?? 'neu'}`}>Überschrift (freiwillig)</label>
+        <label htmlFor={`note-title-${note?.id ?? 'neu'}`}>{tr('Überschrift (freiwillig)')}</label>
         <input
           id={`note-title-${note?.id ?? 'neu'}`}
           className="input"
@@ -360,7 +363,7 @@ function NoteEditor({
         />
       </div>
       <div className="field">
-        <label htmlFor={`note-body-${note?.id ?? 'neu'}`}>Text</label>
+        <label htmlFor={`note-body-${note?.id ?? 'neu'}`}>{tr('Text')}</label>
         <textarea
           id={`note-body-${note?.id ?? 'neu'}`}
           className="textarea"
@@ -370,9 +373,8 @@ function NoteEditor({
           onChange={(event) => setBody(event.target.value)}
         />
       </div>
-
       <fieldset className="field" disabled={!binVerfasser}>
-        <legend>Ändern darf</legend>
+        <legend>{tr('Ändern darf')}</legend>
         {NOTE_SCOPES.map((wert) => (
           <label key={wert} className="cal-check">
             <input
@@ -385,19 +387,17 @@ function NoteEditor({
           </label>
         ))}
       </fieldset>
-
       {scope === 'listed' && (
         <fieldset className="field" disabled={!binVerfasser}>
-          <legend>Diese Personen</legend>
+          <legend>{tr('Diese Personen')}</legend>
           <PersonenWahl
-            label="Wer diese Notiz ändern darf"
+            label={tr('Wer diese Notiz ändern darf')}
             vorschlaege={people}
             gewaehlt={editorIds}
             onChange={setEditorIds}
           />
         </fieldset>
       )}
-
       {/* Nur bei einer Liste. Bei einer Textnotiz sind beide Einstellungen
           ohne Wirkung – sie standen hier frueher trotzdem, hinter einer
           Klappe. Jetzt entscheidet die Art, und bei einer Liste ist das die
@@ -405,7 +405,7 @@ function NoteEditor({
       {art === 'list' && (
         <>
           <fieldset className="field" disabled={!binVerfasser}>
-            <legend>Punkte hinzufügen darf</legend>
+            <legend>{tr('Punkte hinzufügen darf')}</legend>
             {NOTE_SCOPES.map((wert) => (
               <label key={wert} className="cal-check">
                 <input
@@ -418,21 +418,19 @@ function NoteEditor({
               </label>
             ))}
           </fieldset>
-
           {addScope === 'listed' && (
             <fieldset className="field" disabled={!binVerfasser}>
-              <legend>Diese Personen</legend>
+              <legend>{tr('Diese Personen')}</legend>
               <PersonenWahl
-                label="Wer Punkte hinzufügen darf"
+                label={tr('Wer Punkte hinzufügen darf')}
                 vorschlaege={people}
                 gewaehlt={adderIds}
                 onChange={setAdderIds}
               />
             </fieldset>
           )}
-
           <fieldset className="field" disabled={!binVerfasser}>
-            <legend>Abhaken darf</legend>
+            <legend>{tr('Abhaken darf')}</legend>
             {CHECK_SCOPES.map((wert) => (
               <label key={wert} className="cal-check">
                 <input
@@ -441,16 +439,17 @@ function NoteEditor({
                   checked={checkScope === wert}
                   onChange={() => setCheckScope(wert)}
                 />
-                <span>{wert === 'nobody' ? 'Niemand (nur zum Nachlesen)' : SCOPE_TEXT[wert]}</span>
+                <span>
+                  {wert === 'nobody' ? tr('Niemand (nur zum Nachlesen)') : SCOPE_TEXT[wert]}
+                </span>
               </label>
             ))}
           </fieldset>
-
           {checkScope === 'listed' && (
             <fieldset className="field" disabled={!binVerfasser}>
-              <legend>Diese Personen</legend>
+              <legend>{tr('Diese Personen')}</legend>
               <PersonenWahl
-                label="Wer abhaken darf"
+                label={tr('Wer abhaken darf')}
                 vorschlaege={people}
                 gewaehlt={checkerIds}
                 onChange={setCheckerIds}
@@ -459,7 +458,6 @@ function NoteEditor({
           )}
         </>
       )}
-
       <div className="row">
         <button
           type="button"
@@ -467,10 +465,10 @@ function NoteEditor({
           disabled={busy}
           onClick={() => void speichern()}
         >
-          {busy ? 'Speichert …' : 'Speichern'}
+          {busy ? tr('Speichert …') : tr('Speichern')}
         </button>
         <button type="button" className="btn btn-sm" onClick={onCancel}>
-          Abbrechen
+          {tr('Abbrechen')}
         </button>
       </div>
     </div>

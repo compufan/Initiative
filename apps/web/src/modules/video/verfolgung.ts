@@ -1,3 +1,5 @@
+import { tr } from '../../lib/sprache.js';
+
 /**
  * Eine Maske über die Bilder eines Films mitnehmen.
  *
@@ -355,7 +357,7 @@ function blockSuchen(
  */
 export function bewegung(vorher: Grau, nachher: Grau, bildBreite: number): Feld {
   if (vorher.breite !== nachher.breite || vorher.hoehe !== nachher.hoehe) {
-    throw new Error('Die Bewegung lässt sich nur zwischen gleich grossen Bildern schätzen');
+    throw new Error(tr('Die Bewegung lässt sich nur zwischen gleich grossen Bildern schätzen'));
   }
   const { breite, hoehe } = nachher;
   const spalten = Math.max(1, Math.ceil(breite / BLOCK));

@@ -5,13 +5,14 @@ import { miniaturSrc } from '../media/helpers.js';
 import { GegenstandSheet } from './GegenstandSheet.js';
 import { type Ansicht, istUeberfaellig, passt, sortieren, zaehlen } from './logik.js';
 import type { GegenstandDto } from './typen.js';
+import { tr } from '../../lib/sprache.js';
 
 const ANSICHTEN: { wert: Ansicht; label: string }[] = [
-  { wert: 'alle', label: 'Alles' },
-  { wert: 'ausgeliehen', label: 'Ausgeliehen' },
-  { wert: 'meine', label: 'Bei mir' },
-  { wert: 'ueberfaellig', label: 'Überfällig' },
-  { wert: 'anfragen', label: 'Wartet auf mich' },
+  { wert: 'alle', label: tr('Alles') },
+  { wert: 'ausgeliehen', label: tr('Ausgeliehen') },
+  { wert: 'meine', label: tr('Bei mir') },
+  { wert: 'ueberfaellig', label: tr('Überfällig') },
+  { wert: 'anfragen', label: tr('Wartet auf mich') },
 ];
 
 interface Props {
@@ -38,7 +39,7 @@ export function InventarListe({ liste, laedt, fehler, neuLaden, leer, chatNamen,
 
   return (
     <div className="stack">
-      <div className="inv-filter" role="group" aria-label="Ansicht">
+      <div className="inv-filter" role="group" aria-label={tr('Ansicht')}>
         {ANSICHTEN.filter((a) => a.wert === 'alle' || zahlen[a.wert] > 0 || a.wert === ansicht).map(
           (a) => (
             <button
@@ -48,18 +49,18 @@ export function InventarListe({ liste, laedt, fehler, neuLaden, leer, chatNamen,
               aria-pressed={ansicht === a.wert}
               onClick={() => setAnsicht(a.wert)}
             >
-              {a.label} ({zahlen[a.wert]})
+              {a.label}({zahlen[a.wert]})
             </button>
           ),
         )}
       </div>
       {laedt && liste.length === 0 ? (
-        <Spinner label="Inventar wird geladen" />
+        <Spinner label={tr('Inventar wird geladen')} />
       ) : fehler ? (
         <p className="muted">
-          Das Inventar konnte nicht geladen werden.{' '}
+          {tr('Das Inventar konnte nicht geladen werden.')}{' '}
           <button type="button" className="btn btn-sm" onClick={neuLaden}>
-            Erneut versuchen
+            {tr('Erneut versuchen')}
           </button>
         </p>
       ) : sichtbar.length === 0 ? (
@@ -95,18 +96,38 @@ export function InventarListe({ liste, laedt, fehler, neuLaden, leer, chatNamen,
                       {g.menge > 1 && (
                         <span className="muted">
                           {' '}
-                          · {g.verfuegbar}/{g.menge} frei
+                          {tr('· {verfuegbar}/{menge} frei', {
+                            verfuegbar: g.verfuegbar,
+                            menge: g.menge,
+                          })}
                         </span>
                       )}
                     </span>
                     <span className="muted">
-                      {unterwegs.length > 0 ? `bei ${bei}` : g.verfuegbar > 0 ? 'da' : 'vergeben'}
-                      {g.lagerort && ` · ${g.lagerort}`}
-                      {chatNamen?.[g.conversationId] && ` · ${chatNamen[g.conversationId]}`}
+                      {unterwegs.length > 0
+                        ? tr('bei {bei}{lagerort}{chatNamen}', {
+                            bei,
+                            lagerort: g.lagerort && ` · ${g.lagerort}`,
+                            chatNamen:
+                              chatNamen?.[g.conversationId] && ` · ${chatNamen[g.conversationId]}`,
+                          })
+                        : g.verfuegbar > 0
+                          ? tr('da{lagerort}{chatNamen}', {
+                              lagerort: g.lagerort && ` · ${g.lagerort}`,
+                              chatNamen:
+                                chatNamen?.[g.conversationId] &&
+                                ` · ${chatNamen[g.conversationId]}`,
+                            })
+                          : tr('vergeben{lagerort}{chatNamen}', {
+                              lagerort: g.lagerort && ` · ${g.lagerort}`,
+                              chatNamen:
+                                chatNamen?.[g.conversationId] &&
+                                ` · ${chatNamen[g.conversationId]}`,
+                            })}
                     </span>
                   </span>
-                  {ueber && <span className="inv-marke">überfällig</span>}
-                  {wartet && <span className="inv-marke inv-marke-neu">Anfrage</span>}
+                  {ueber && <span className="inv-marke">{tr('überfällig')}</span>}
+                  {wartet && <span className="inv-marke inv-marke-neu">{tr('Anfrage')}</span>}
                 </button>
               </li>
             );

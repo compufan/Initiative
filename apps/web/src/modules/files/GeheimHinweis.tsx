@@ -8,6 +8,7 @@ import {
   wenigSpeicher,
 } from '../../lib/geheimIndex/zustand.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Unter „Nach Inhalt suchen“, wenn es verschlüsselte Dateien mit erfasstem
@@ -32,20 +33,22 @@ export default function GeheimHinweis({
   if (!serverFrage && !fehlt) return null;
   return (
     <p className="fil-hint" data-testid="datei-suche-geheim">
-      {serverFrage && 'Dein Suchbegriff geht dafür an den Server, deine Dateien nicht. '}
+      {serverFrage && tr('Dein Suchbegriff geht dafür an den Server, deine Dateien nicht. ')}
       {fehlt && (
         <>
           {laedt ? (
             <>
               <span aria-live="polite">
-                Modell wird geladen … {Math.round((laedt.geladen / laedt.gesamt) * 100)} %
+                {tr('Modell wird geladen … {geladen} %', {
+                  geladen: Math.round((laedt.geladen / laedt.gesamt) * 100),
+                })}
               </span>{' '}
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={() => modellAbbrechen('text')}
               >
-                Abbrechen
+                {tr('Abbrechen')}
               </button>
             </>
           ) : (
@@ -53,20 +56,20 @@ export default function GeheimHinweis({
               type="button"
               className="btn btn-ghost btn-sm"
               data-testid="datei-suche-modell-laden"
-              data-tipp="Danach rechnet dieses Gerät die Bedeutung von Texten selbst"
+              data-tipp={tr('Danach rechnet dieses Gerät die Bedeutung von Texten selbst')}
               onClick={() =>
                 void modellHolen('text')
                   .then(onModell)
                   .catch((fehler) => {
                     if (fehler instanceof DOMException && fehler.name === 'AbortError') return;
                     toast(
-                      fehler instanceof Error ? fehler.message : 'Laden hat nicht geklappt',
+                      fehler instanceof Error ? fehler.message : tr('Laden hat nicht geklappt'),
                       'error',
                     );
                   })
               }
             >
-              Modell laden ({formatBytes(text.groesse)})
+              {tr('Modell laden ({formatBytes})', { formatBytes: formatBytes(text.groesse) })}
             </button>
           )}
         </>

@@ -4,6 +4,7 @@ import { Spinner } from '../../components/Feedback.js';
 import { useMyId } from '../../state/session.js';
 import { AufgabeKarte } from './AufgabeKarte.js';
 import { filtern, type StatusFilter } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface Props {
   liste: AufgabeDto[];
@@ -40,7 +41,7 @@ export function AufgabenListe({
 
   return (
     <div className="stack">
-      <div className="aufgabe-filter" role="group" aria-label="Filter">
+      <div className="aufgabe-filter" role="group" aria-label={tr('Filter')}>
         {(['offen', 'erledigt', 'alle'] as const).map((s) => (
           <button
             key={s}
@@ -49,7 +50,11 @@ export function AufgabenListe({
             aria-pressed={status === s}
             onClick={() => setStatus(s)}
           >
-            {s === 'offen' ? `Offen (${offen})` : s === 'erledigt' ? 'Erledigt' : 'Alle'}
+            {s === 'offen'
+              ? tr('Offen ({offen})', { offen })
+              : s === 'erledigt'
+                ? tr('Erledigt')
+                : tr('Alle')}
           </button>
         ))}
         {meineFilter && (
@@ -59,17 +64,17 @@ export function AufgabenListe({
               checked={nurMeine}
               onChange={(e) => setNurMeine(e.target.checked)}
             />
-            <span>Nur meine</span>
+            <span>{tr('Nur meine')}</span>
           </label>
         )}
       </div>
       {laedt && liste.length === 0 ? (
-        <Spinner label="Aufgaben werden geladen" />
+        <Spinner label={tr('Aufgaben werden geladen')} />
       ) : fehler ? (
         <p className="muted">
-          Die Aufgaben konnten nicht geladen werden.{' '}
+          {tr('Die Aufgaben konnten nicht geladen werden.')}{' '}
           <button type="button" className="btn btn-sm" onClick={neuLaden}>
-            Erneut versuchen
+            {tr('Erneut versuchen')}
           </button>
         </p>
       ) : sichtbar.length === 0 ? (

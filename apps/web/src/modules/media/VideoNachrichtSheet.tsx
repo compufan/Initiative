@@ -25,6 +25,7 @@ import {
   ringStrich,
   videonachrichtMetadaten,
 } from './videonachricht.js';
+import { tr } from '../../lib/sprache.js';
 
 type Seite = 'user' | 'environment';
 
@@ -191,7 +192,7 @@ export function VideoNachrichtSheet({ conversationId, onClose }: ComposerActionP
         audioBitsPerSecond: 64_000,
       });
     } catch (grund) {
-      toast(errorMessage(grund, 'Aufnahme nicht möglich'), 'error');
+      toast(errorMessage(grund, tr('Aufnahme nicht möglich')), 'error');
       return;
     }
     // Ein kleines Standbild als Vorschau (Chat lädt sofort, auch offline).
@@ -216,7 +217,7 @@ export function VideoNachrichtSheet({ conversationId, onClose }: ComposerActionP
       if (!lebt.current) return;
       setNimmtAuf(false);
       if (blob.size === 0) {
-        toast('Die Aufnahme ist leer geblieben', 'error');
+        toast(tr('Die Aufnahme ist leer geblieben'), 'error');
         return;
       }
       if (!withinUploadLimit('video', blob.size)) return;
@@ -266,7 +267,7 @@ export function VideoNachrichtSheet({ conversationId, onClose }: ComposerActionP
       allesAus();
       onClose();
     } catch (grund) {
-      toast(errorMessage(grund, 'Videonachricht konnte nicht gesendet werden'), 'error');
+      toast(errorMessage(grund, tr('Videonachricht konnte nicht gesendet werden')), 'error');
     } finally {
       if (lebt.current) setSendet(false);
     }
@@ -285,7 +286,7 @@ export function VideoNachrichtSheet({ conversationId, onClose }: ComposerActionP
       className="vn-blatt"
       role="dialog"
       aria-modal="true"
-      aria-label="Videonachricht aufnehmen"
+      aria-label={tr('Videonachricht aufnehmen')}
       onKeyDown={(ereignis) => {
         if (ereignis.key === 'Escape') schliessen();
       }}
@@ -299,7 +300,7 @@ export function VideoNachrichtSheet({ conversationId, onClose }: ComposerActionP
             loop
             playsInline
             controls={false}
-            aria-label="Vorschau der Videonachricht"
+            aria-label={tr('Vorschau der Videonachricht')}
           />
         ) : (
           <video
@@ -308,7 +309,7 @@ export function VideoNachrichtSheet({ conversationId, onClose }: ComposerActionP
             autoPlay
             muted
             playsInline
-            aria-label="Kamerabild"
+            aria-label={tr('Kamerabild')}
           />
         )}
         <svg className="vn-ring" viewBox="0 0 100 100" aria-hidden="true">
@@ -332,28 +333,26 @@ export function VideoNachrichtSheet({ conversationId, onClose }: ComposerActionP
           aria-hidden="true"
         />
       </div>
-
       <p className="vn-zeit" aria-live="polite">
         {fehler ??
           (!unterstuetzt
-            ? 'Dieser Browser kann keine Videos aufnehmen.'
+            ? tr('Dieser Browser kann keine Videos aufnehmen.')
             : ergebnis
-              ? `Videonachricht · ${formatClock(ergebnis.dauerMs)}`
+              ? tr('Videonachricht · {formatClock}', { formatClock: formatClock(ergebnis.dauerMs) })
               : nimmtAuf
                 ? `${formatClock(dauer)} / 1:00`
                 : bereit
-                  ? 'Bereit · höchstens eine Minute'
-                  : 'Kamera wird gestartet …')}
+                  ? tr('Bereit · höchstens eine Minute')
+                  : tr('Kamera wird gestartet …'))}
       </p>
-
       <div className="vn-knoepfe">
         {ergebnis ? (
           <>
             <button type="button" className="btn btn-ghost" onClick={verwerfen} disabled={sendet}>
-              Neu aufnehmen
+              {tr('Neu aufnehmen')}
             </button>
             <button type="button" className="btn" onClick={schliessen} disabled={sendet}>
-              Verwerfen
+              {tr('Verwerfen')}
             </button>
             <button
               type="button"
@@ -362,28 +361,28 @@ export function VideoNachrichtSheet({ conversationId, onClose }: ComposerActionP
               disabled={sendet}
               autoFocus
             >
-              {sendet ? 'Wird gesendet …' : 'Senden'}
+              {sendet ? tr('Wird gesendet …') : tr('Senden')}
             </button>
           </>
         ) : (
           <>
             <button type="button" className="btn btn-ghost" onClick={schliessen}>
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
             <button
               type="button"
               className={`vn-ausloeser${nimmtAuf ? ' is-recording' : ''}`}
               onClick={() => (nimmtAuf ? stoppen() : starten())}
               disabled={!bereit || !unterstuetzt}
-              aria-label={nimmtAuf ? 'Aufnahme beenden' : 'Aufnahme starten'}
+              aria-label={nimmtAuf ? tr('Aufnahme beenden') : tr('Aufnahme starten')}
             />
             <button
               type="button"
               className="btn btn-ghost"
               onClick={() => setSeite((alt) => (alt === 'user' ? 'environment' : 'user'))}
               disabled={!bereit}
-              aria-label="Kamera wechseln"
-              data-tipp="Kamera wechseln"
+              aria-label={tr('Kamera wechseln')}
+              data-tipp={tr('Kamera wechseln')}
             >
               🔄
             </button>

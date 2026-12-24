@@ -8,6 +8,7 @@
  */
 import type { SelfUserDto } from '@initiative/shared';
 import { imSpeicher } from '../../lib/instanz.js';
+import { tr } from '../../lib/sprache.js';
 
 export type SchrittKey =
   'installieren' | 'mitteilungen' | 'profilbild' | 'spitzname' | 'email' | 'sicherheit';
@@ -48,17 +49,20 @@ export function geraetErkennen(userAgent: string, maxTouchPoints = 0, platform =
 
 function mitteilungenHinweis(f: FaktenEingabe): string {
   if (f.geraet === 'iphone' && !f.installiert) {
-    return 'Auf dem iPhone kommen Mitteilungen nur an, wenn du die App vom Home-Bildschirm öffnest – erst Schritt 1.';
+    return tr(
+      'Auf dem iPhone kommen Mitteilungen nur an, wenn du die App vom Home-Bildschirm öffnest – erst Schritt 1.',
+    );
   }
-  if (f.erlaubnis === 'unsupported') return 'Dieser Browser kann keine Mitteilungen empfangen.';
+  if (f.erlaubnis === 'unsupported') return tr('Dieser Browser kann keine Mitteilungen empfangen.');
   if (f.erlaubnis === 'denied') {
-    return 'Mitteilungen sind im Browser blockiert. Erlaube sie in den Website-Einstellungen.';
+    return tr('Mitteilungen sind im Browser blockiert. Erlaube sie in den Website-Einstellungen.');
   }
   if (f.erlaubnis === 'granted' && !f.hatAbo) {
-    return 'Erlaubt, aber dieses Gerät ist noch nicht angemeldet – einmal einschalten.';
+    return tr('Erlaubt, aber dieses Gerät ist noch nicht angemeldet – einmal einschalten.');
   }
-  if (f.erlaubnis === 'granted') return 'Eingeschaltet – schick dir zur Probe eine Testmitteilung.';
-  return 'Damit du neue Nachrichten auch bei geschlossener App mitbekommst.';
+  if (f.erlaubnis === 'granted')
+    return tr('Eingeschaltet – schick dir zur Probe eine Testmitteilung.');
+  return tr('Damit du neue Nachrichten auch bei geschlossener App mitbekommst.');
 }
 
 /** Die Schritte in der Reihenfolge, in der man sie am besten erledigt. */
@@ -68,53 +72,53 @@ export function schritteBewerten(f: FaktenEingabe): Schritt[] {
   return [
     {
       key: 'installieren',
-      titel: 'App auf dem Startbildschirm',
+      titel: tr('App auf dem Startbildschirm'),
       erledigt: f.installiert,
       freiwillig: false,
       hinweis: f.installiert
-        ? 'Du nutzt die installierte App.'
+        ? tr('Du nutzt die installierte App.')
         : f.geraet === 'iphone'
-          ? 'Auf dem iPhone ist das die Voraussetzung für Mitteilungen.'
-          : 'Vollbild, eigenes Symbol, schneller Start.',
+          ? tr('Auf dem iPhone ist das die Voraussetzung für Mitteilungen.')
+          : tr('Vollbild, eigenes Symbol, schneller Start.'),
     },
     {
       key: 'mitteilungen',
-      titel: 'Mitteilungen erlauben',
+      titel: tr('Mitteilungen erlauben'),
       erledigt: f.erlaubnis === 'granted' && f.hatAbo,
       freiwillig: false,
       hinweis: mitteilungenHinweis(f),
     },
     {
       key: 'profilbild',
-      titel: 'Profilbild',
+      titel: tr('Profilbild'),
       erledigt: Boolean(user?.avatarUrl),
       freiwillig: false,
-      hinweis: 'Damit dich die anderen in Listen und Chats gleich erkennen.',
+      hinweis: tr('Damit dich die anderen in Listen und Chats gleich erkennen.'),
     },
     {
       key: 'spitzname',
-      titel: 'Spitzname',
+      titel: tr('Spitzname'),
       erledigt: Boolean(user?.spitzname?.trim()),
       freiwillig: true,
-      hinweis: 'Wie dich die Gruppe ruft – erscheint in deinem Profil.',
+      hinweis: tr('Wie dich die Gruppe ruft – erscheint in deinem Profil.'),
     },
     {
       key: 'email',
-      titel: 'E-Mail-Adresse bestätigen',
+      titel: tr('E-Mail-Adresse bestätigen'),
       erledigt: emailDa && user?.emailBestaetigt === true,
       freiwillig: false,
       hinweis: !emailDa
-        ? 'Nur mit bestätigter Adresse kannst du ein vergessenes Passwort selbst zurücksetzen.'
+        ? tr('Nur mit bestätigter Adresse kannst du ein vergessenes Passwort selbst zurücksetzen.')
         : user?.emailBestaetigt
-          ? 'Bestätigt.'
-          : 'Wir haben dir eine Mail geschickt – tipp dort auf „Adresse bestätigen“.',
+          ? tr('Bestätigt.')
+          : tr('Wir haben dir eine Mail geschickt – tipp dort auf „Adresse bestätigen“.'),
     },
     {
       key: 'sicherheit',
-      titel: 'Passkey oder zweiter Faktor',
+      titel: tr('Passkey oder zweiter Faktor'),
       erledigt: (f.passkeys ?? 0) > 0 || f.zweiterFaktor === true,
       freiwillig: true,
-      hinweis: 'Anmelden per Fingerabdruck oder Gesicht – oder ein Code als zweite Sicherung.',
+      hinweis: tr('Anmelden per Fingerabdruck oder Gesicht – oder ein Code als zweite Sicherung.'),
     },
   ];
 }

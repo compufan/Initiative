@@ -15,6 +15,8 @@ import {
   wegFuer,
   type Verfuegbarkeit,
 } from './streamen.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * „Auf den Fernseher" an einem Video – alle Wege auf einem Blatt.
@@ -84,7 +86,9 @@ export function FernsehWahl({
       },
       (fehler: unknown) => {
         if (gilt)
-          setMeldung(errorMessage(fehler, 'Die Karte für den Fernseher liess sich nicht holen.'));
+          setMeldung(
+            errorMessage(fehler, tr('Die Karte für den Fernseher liess sich nicht holen.')),
+          );
       },
     );
     return () => {
@@ -107,19 +111,19 @@ export function FernsehWahl({
     );
   };
 
-  const titel = anhang.fileName ?? 'Dieses Video';
+  const titel = anhang.fileName ?? tr('Dieses Video');
 
   return (
     <>
       <Sheet
         open={open && !codeWeg && !spiegeln}
         onClose={onClose}
-        title="Auf den Fernseher"
+        title={tr('Auf den Fernseher')}
         variant="modal"
       >
         <div className="stack fernseh-wahl">
           <section className="fw-weg">
-            <h3 className="fw-titel">Mit einem Tipp</h3>
+            <h3 className="fw-titel">{tr('Mit einem Tipp')}</h3>
             {weg !== null && !kurz && (
               <>
                 <button
@@ -128,12 +132,14 @@ export function FernsehWahl({
                   disabled={!bereit}
                   onClick={waehlen}
                 >
-                  {bereit ? '📺 Fernseher wählen' : 'Wird vorbereitet …'}
+                  {bereit ? tr('📺 Fernseher wählen') : tr('Wird vorbereitet …')}
                 </button>
                 <p className="tv-hinweis">
                   {geraet === 'ja'
-                    ? 'Ein Fernseher mit Google Cast bzw. AirPlay ist in Reichweite.'
-                    : 'Der Browser hat noch keinen Fernseher gemeldet – versuchen kannst du es trotzdem.'}
+                    ? tr('Ein Fernseher mit Google Cast bzw. AirPlay ist in Reichweite.')
+                    : tr(
+                        'Der Browser hat noch keinen Fernseher gemeldet – versuchen kannst du es trotzdem.',
+                      )}
                 </p>
               </>
             )}
@@ -143,17 +149,21 @@ export function FernsehWahl({
                * Videos gar nicht erst an, und `prompt()` bräche wortlos ab.
                */
               <p className="tv-hinweis">
-                Chrome bietet Videos bis 15 Sekunden nicht zum Streamen an – auch sein eigenes
-                Cast-Symbol fehlt dann.
-                {cast ? ' Mit Chromecast darunter geht es trotzdem.' : ''} Sonst: Code am Fernseher
-                oder das Telefon spiegeln.
+                {cast
+                  ? tr(
+                      'Chrome bietet Videos bis 15 Sekunden nicht zum Streamen an – auch sein eigenes Cast-Symbol fehlt dann. Mit Chromecast darunter geht es trotzdem. Sonst: Code am Fernseher oder das Telefon spiegeln.',
+                    )
+                  : tr(
+                      'Chrome bietet Videos bis 15 Sekunden nicht zum Streamen an – auch sein eigenes Cast-Symbol fehlt dann. Sonst: Code am Fernseher oder das Telefon spiegeln.',
+                    )}
               </p>
             )}
             {cast && <CastKnopf stuecke={[anhang.id]} was={titel} stil="leiste" />}
             {weg === null && !cast && (
               <p className="tv-hinweis">
-                Dieser Browser kann nicht direkt auf einen Fernseher streamen – die Wege darunter
-                gehen trotzdem.
+                {tr(
+                  'Dieser Browser kann nicht direkt auf einen Fernseher streamen – die Wege darunter gehen trotzdem.',
+                )}
               </p>
             )}
             {meldung && (
@@ -162,51 +172,50 @@ export function FernsehWahl({
               </p>
             )}
           </section>
-
           <section className="fw-weg">
-            <h3 className="fw-titel">Code am Fernseher</h3>
+            <h3 className="fw-titel">{tr('Code am Fernseher')}</h3>
             <p className="tv-hinweis">
-              Für jeden Fernseher mit Browser – Samsung, LG, Fire TV … Die Diashow läuft dort
-              weiter, auch wenn das Telefon in der Tasche steckt.
+              {tr(
+                'Für jeden Fernseher mit Browser – Samsung, LG, Fire TV … Die Diashow läuft dort weiter, auch wenn das Telefon in der Tasche steckt.',
+              )}
             </p>
             <button type="button" className="btn btn-block" onClick={() => setCodeWeg(true)}>
-              Code am Fernseher
+              {tr('Code am Fernseher')}
             </button>
           </section>
-
           <section className="fw-weg">
-            <h3 className="fw-titel">Telefon spiegeln</h3>
+            <h3 className="fw-titel">{tr('Telefon spiegeln')}</h3>
             <p className="tv-hinweis">
-              Für Fernseher ohne Browser – Apple TV, Chromecast, Roku – über Smart View,
-              „Übertragen" oder AirPlay. Das Video läuft mit Ton, in jedem Format, das das Telefon
-              abspielt.
+              {tr(
+                'Für Fernseher ohne Browser – Apple TV, Chromecast, Roku – über Smart View, „Übertragen" oder AirPlay. Das Video läuft mit Ton, in jedem Format, das das Telefon abspielt.',
+              )}
             </p>
             <button type="button" className="btn btn-block" onClick={() => setSpiegeln(true)}>
-              📱 Fernsehansicht zum Spiegeln
+              {tr('📱 Fernsehansicht zum Spiegeln')}
             </button>
           </section>
-
           <details
             className="fw-erklaerung"
             open={erklaerung}
             onToggle={(ereignis) => setErklaerung(ereignis.currentTarget.open)}
           >
-            <summary>Kein Fernseher gefunden?</summary>
+            <summary>{tr('Kein Fernseher gefunden?')}</summary>
             <p>
-              Mit einem Tipp findet das Telefon nur Fernseher, die <strong>Google Cast</strong>{' '}
-              (Chromecast, Google TV, einzelne Samsung und LG ab 2023/24) oder – auf dem iPhone –{' '}
-              <strong>AirPlay</strong> verstehen, und nur im selben WLAN. Dass auf einem Fernseher
-              YouTube läuft, heisst nicht, dass er eins von beiden kann.
+              {trx(
+                'Mit einem Tipp findet das Telefon nur Fernseher, die <b>Google Cast</b> (Chromecast, Google TV, einzelne Samsung und LG ab 2023/24) oder – auf dem iPhone – <b>AirPlay</b> verstehen, und nur im selben WLAN. Dass auf einem Fernseher YouTube läuft, heisst nicht, dass er eins von beiden kann.',
+                { b: (x) => <strong>{x}</strong> },
+              )}
             </p>
             <p>
-              Dann gehen die beiden anderen Wege: der <strong>Code am Fernseher</strong> auf jedem
-              Gerät mit Browser, oder die <strong>Spiegelung des Telefons</strong> (Smart View,
-              „Übertragen", AirPlay-Bildschirmsynchronisierung).
+              {trx(
+                'Dann gehen die beiden anderen Wege: der <b>Code am Fernseher</b> auf jedem Gerät mit Browser, oder die <b>Spiegelung des Telefons</b> (Smart View, „Übertragen", AirPlay-Bildschirmsynchronisierung).',
+                { b: (x) => <strong>{x}</strong> },
+              )}
             </p>
             <p>
-              Findet der Fernseher das Video, spielt es aber nicht ab („Format nicht unterstützt"),
-              liegt es am Format: Videos vom iPhone (HEVC) und Aufnahmen als WebM kann nicht jedes
-              Gerät. Code-Weg und Spiegelung zeigen sie trotzdem.
+              {tr(
+                'Findet der Fernseher das Video, spielt es aber nicht ab („Format nicht unterstützt"), liegt es am Format: Videos vom iPhone (HEVC) und Aufnahmen als WebM kann nicht jedes Gerät. Code-Weg und Spiegelung zeigen sie trotzdem.',
+              )}
             </p>
           </details>
         </div>
@@ -217,7 +226,7 @@ export function FernsehWahl({
           onClose={() => setCodeWeg(false)}
           attachmentIds={[anhang.id]}
           ansicht={[anhang]}
-          titel="Auf den Fernseher"
+          titel={tr('Auf den Fernseher')}
         />
       )}
       {spiegeln && <SpiegelSheet open onClose={() => setSpiegeln(false)} stuecke={[anhang]} />}

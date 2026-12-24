@@ -12,6 +12,7 @@ import { api } from '../../lib/api.js';
 import { isIos, isStandalone, pushSupported } from '../../lib/push.js';
 import { APP_VERSION, ladeAppStand } from '../profile/helpers.js';
 import { letzteFehler, nurPfad, type ProtokollEintrag } from './fehlerProtokoll.js';
+import { tr } from '../../lib/sprache.js';
 
 export interface Diagnose {
   appVersion: string;
@@ -32,20 +33,24 @@ export interface Diagnose {
 }
 
 function mitteilungen(): string {
-  if (isIos() && !isStandalone()) return 'nicht möglich (iPhone ohne installierte App)';
-  if (!pushSupported()) return 'nicht unterstützt';
+  if (isIos() && !isStandalone()) return tr('nicht möglich (iPhone ohne installierte App)');
+  if (!pushSupported()) return tr('nicht unterstützt');
   return Notification.permission;
 }
 
 async function dienstArbeiter(): Promise<string> {
-  if (!('serviceWorker' in navigator)) return 'nicht unterstützt';
+  if (!('serviceWorker' in navigator)) return tr('nicht unterstützt');
   try {
     const anmeldung = await navigator.serviceWorker.getRegistration();
-    if (!anmeldung) return 'nicht angemeldet';
-    const teile = [anmeldung.active ? `aktiv (${anmeldung.active.state})` : 'nicht aktiv'];
-    if (anmeldung.waiting) teile.push('neue Fassung wartet');
-    if (anmeldung.installing) teile.push('neue Fassung lädt');
-    if (!navigator.serviceWorker.controller) teile.push('steuert diese Seite nicht');
+    if (!anmeldung) return tr('nicht angemeldet');
+    const teile = [
+      anmeldung.active
+        ? tr('aktiv ({state})', { state: anmeldung.active.state })
+        : tr('nicht aktiv'),
+    ];
+    if (anmeldung.waiting) teile.push(tr('neue Fassung wartet'));
+    if (anmeldung.installing) teile.push(tr('neue Fassung lädt'));
+    if (!navigator.serviceWorker.controller) teile.push(tr('steuert diese Seite nicht'));
     return teile.join(', ');
   } catch {
     return 'unbekannt';
@@ -66,7 +71,7 @@ export async function diagnoseSammeln(): Promise<Diagnose> {
     api
       .health()
       .then((wert) => wert.version ?? 'unbekannt')
-      .catch(() => 'nicht erreichbar'),
+      .catch(() => tr('nicht erreichbar')),
     dienstArbeiter(),
   ]);
   return {
@@ -74,7 +79,12 @@ export async function diagnoseSammeln(): Promise<Diagnose> {
     appStand,
     apiStand,
     browser: navigator.userAgent,
-    bildschirm: `${window.innerWidth}×${window.innerHeight} (Gerät ${window.screen?.width ?? '?'}×${window.screen?.height ?? '?'})`,
+    bildschirm: tr('{innerWidth}×{innerHeight} (Gerät {width}×{height})', {
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      width: window.screen?.width ?? '?',
+      height: window.screen?.height ?? '?',
+    }),
     pixeldichte: Math.round((window.devicePixelRatio || 1) * 100) / 100,
     installiert: isStandalone(),
     plattform: plattform(),
@@ -90,20 +100,20 @@ export async function diagnoseSammeln(): Promise<Diagnose> {
 
 /** Lesbare Bezeichnungen für die Vorschau „Das wird gesendet“. */
 export const DIAGNOSE_TEXT: Record<Exclude<keyof Diagnose, 'fehler'>, string> = {
-  appVersion: 'App-Version',
-  appStand: 'App-Stand',
+  appVersion: tr('App-Version'),
+  appStand: tr('App-Stand'),
   apiStand: 'API-Stand',
-  browser: 'Browser',
-  bildschirm: 'Fenster',
-  pixeldichte: 'Pixeldichte',
-  installiert: 'Als App installiert',
-  plattform: 'Betriebssystem',
-  sprache: 'Sprache',
-  online: 'Online',
-  mitteilungen: 'Mitteilungen',
-  dienstArbeiter: 'Offline-Dienst',
-  seite: 'Seite',
-  zeit: 'Zeitpunkt',
+  browser: tr('Browser'),
+  bildschirm: tr('Fenster'),
+  pixeldichte: tr('Pixeldichte'),
+  installiert: tr('Als App installiert'),
+  plattform: tr('Betriebssystem'),
+  sprache: tr('Sprache##einstellung'),
+  online: tr('Online'),
+  mitteilungen: tr('Mitteilungen'),
+  dienstArbeiter: tr('Offline-Dienst'),
+  seite: tr('Seite'),
+  zeit: tr('Zeitpunkt'),
 };
 
 export function wertText(wert: unknown): string {

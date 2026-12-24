@@ -8,6 +8,7 @@ import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { GesichterWahl } from './GesichterWahl.js';
 import { personenApi, type GesichtWahl, type PersonenHier } from './personen.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * „Personen“ im Betrachter: wer auf diesem Foto oder in diesem Video ist.
@@ -38,7 +39,7 @@ export function PersonenBlatt({
       setStand(await personenApi.hier(datei.id));
       setFehler(null);
     } catch (e) {
-      setFehler(errorMessage(e, 'Nicht geladen'));
+      setFehler(errorMessage(e, tr('Nicht geladen')));
     }
   }, [datei.id]);
 
@@ -57,7 +58,7 @@ export function PersonenBlatt({
       await laden();
       return true;
     } catch (e) {
-      toast(errorMessage(e, 'Das hat nicht geklappt'), 'error');
+      toast(errorMessage(e, tr('Das hat nicht geklappt')), 'error');
       return false;
     } finally {
       setBusy(false);
@@ -69,7 +70,7 @@ export function PersonenBlatt({
     try {
       setGesichter((await personenApi.gesichter(datei.id)).gesichter);
     } catch (e) {
-      toast(errorMessage(e, 'Gesichter nicht gefunden'), 'error');
+      toast(errorMessage(e, tr('Gesichter nicht gefunden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -79,7 +80,7 @@ export function PersonenBlatt({
     if (!gesicht) return;
     const gut = await tun(
       () => personenApi.benennen(datei.id, gesicht.kasten, wer),
-      wer ? 'Gemerkt – nur du siehst das.' : 'Gemerkt.',
+      wer ? tr('Gemerkt – nur du siehst das.') : tr('Gemerkt.'),
     );
     if (gut) {
       setGesicht(null);
@@ -91,30 +92,33 @@ export function PersonenBlatt({
   const markierte = new Set(stand?.markierungen.map((m) => m.userId).filter(Boolean) as string[]);
 
   return (
-    <Sheet open={open} onClose={onClose} title="Personen">
+    <Sheet open={open} onClose={onClose} title={tr('Personen')}>
       <div className="stack" data-testid="personen-blatt">
         {fehler && (
           <p className="fil-hint" role="alert">
             {fehler}
           </p>
         )}
-        {!stand && !fehler && <Spinner label="Wird geladen …" />}
+        {!stand && !fehler && <Spinner label={tr('Wird geladen …')} />}
         {stand && (
           <>
             {stand.funde.length === 0 && stand.markierungen.length === 0 && (
               <p className="fil-hint" style={{ margin: 0 }}>
-                Noch niemand eingetragen.
+                {tr('Noch niemand eingetragen.')}
               </p>
             )}
-            <ul className="per-liste" aria-label="Zu sehen">
+            <ul className="per-liste" aria-label={tr('Zu sehen')}>
               {stand.funde.map((f) => (
                 <li key={f.id} data-testid="person-fund">
                   <span className="per-name">
-                    {f.userId === ich ? 'Du' : f.name}
+                    {f.userId === ich ? tr('Du') : f.name}
                     <span className="fil-meta">
-                      {f.zustand === 'bestaetigt' ? 'bestätigt' : 'vermutet'}
-                      {f.stelleMs != null && ` · ab ${formatDuration(f.stelleMs)}`}
-                      {f.privat && ' · nur für dich'}
+                      {f.zustand === 'bestaetigt' ? tr('bestätigt') : tr('vermutet')}
+                      {f.stelleMs != null &&
+                        tr(' · ab {formatDuration}', {
+                          formatDuration: formatDuration(f.stelleMs),
+                        })}
+                      {f.privat && tr(' · nur für dich')}
                     </span>
                   </span>
                   {f.meins && f.zustand === 'vorschlag' && (
@@ -124,7 +128,7 @@ export function PersonenBlatt({
                       disabled={busy}
                       onClick={() => void tun(() => personenApi.entscheiden(f.id, true))}
                     >
-                      {f.privat ? 'Stimmt' : 'Das bin ich'}
+                      {f.privat ? tr('Stimmt') : tr('Das bin ich')}
                     </button>
                   )}
                   {f.meins && (
@@ -134,7 +138,7 @@ export function PersonenBlatt({
                       disabled={busy}
                       onClick={() => void tun(() => personenApi.entscheiden(f.id, false))}
                     >
-                      {f.privat ? 'Stimmt nicht' : 'Das bin ich nicht'}
+                      {f.privat ? tr('Stimmt nicht') : tr('Das bin ich nicht')}
                     </button>
                   )}
                 </li>
@@ -142,25 +146,26 @@ export function PersonenBlatt({
               {stand.markierungen.map((m) => (
                 <li key={m.id} data-testid="person-markierung">
                   <span className="per-name">
-                    {m.userId === ich ? 'Du' : m.name}
-                    <span className="fil-meta">von Hand markiert</span>
+                    {m.userId === ich ? tr('Du') : m.name}
+                    <span className="fil-meta">{tr('von Hand markiert')}</span>
                   </span>
                   {m.loeschbar && (
                     <button
                       type="button"
                       className="btn btn-sm"
                       disabled={busy}
-                      aria-label={`Markierung ${m.userId === ich ? 'von dir' : m.name} entfernen`}
+                      aria-label={tr('Markierung {wert} entfernen', {
+                        wert: m.userId === ich ? tr('von dir') : m.name,
+                      })}
                       onClick={() => void tun(() => personenApi.markierungLoeschen(m.id))}
                     >
-                      Entfernen
+                      {tr('Entfernen')}
                     </button>
                   )}
                 </li>
               ))}
             </ul>
-
-            <h3 className="fil-abschnitt">Jemanden markieren</h3>
+            <h3 className="fil-abschnitt">{tr('Jemanden markieren')}</h3>
             <form
               className="per-zeile"
               onSubmit={(e) => {
@@ -175,33 +180,33 @@ export function PersonenBlatt({
                 className="input"
                 value={name}
                 maxLength={80}
-                placeholder="Name, z. B. Oma Erna"
-                aria-label="Name"
+                placeholder={tr('Name, z. B. Oma Erna')}
+                aria-label={tr('Name')}
                 onChange={(e) => setName(e.target.value)}
               />
               <button type="submit" className="btn" disabled={busy || !name.trim()}>
-                Markieren
+                {tr('Markieren')}
               </button>
             </form>
             <PersonenWahl
-              label="Mitglied markieren"
+              label={tr('Mitglied markieren')}
               einzeln
               vorschlaege={[]}
               gewaehlt={[]}
               ausschluss={[...markierte]}
-              suchePlatzhalter="Oder ein Mitglied suchen …"
+              suchePlatzhalter={tr('Oder ein Mitglied suchen …')}
               onChange={(ids) => {
                 if (ids[0]) void tun(() => personenApi.markieren(datei.id, { userId: ids[0] }));
               }}
             />
             <p className="fil-hint">
-              Markierungen sehen alle, die diese Datei öffnen dürfen. Wer markiert ist, kann sich
-              selbst wieder entfernen.
+              {tr(
+                'Markierungen sehen alle, die diese Datei öffnen dürfen. Wer markiert ist, kann sich selbst wieder entfernen.',
+              )}
             </p>
-
             {stand.gesichter && datei.kind === 'image' && (
               <>
-                <h3 className="fil-abschnitt">Gesicht auswählen</h3>
+                <h3 className="fil-abschnitt">{tr('Gesicht auswählen')}</h3>
                 {gesichter === null ? (
                   <button
                     type="button"
@@ -210,7 +215,7 @@ export function PersonenBlatt({
                     data-testid="gesichter-zeigen"
                     onClick={() => void gesichterHolen()}
                   >
-                    {busy ? 'Einen Moment …' : 'Gesichter in diesem Foto zeigen'}
+                    {busy ? tr('Einen Moment …') : tr('Gesichter in diesem Foto zeigen')}
                   </button>
                 ) : (
                   <GesichterWahl
@@ -227,7 +232,7 @@ export function PersonenBlatt({
                     disabled={busy}
                     onClick={() => void benennen()}
                   >
-                    Das bin ich
+                    {tr('Das bin ich')}
                   </button>
                 )}
                 {gesicht && stand.privatErlaubt && (
@@ -242,12 +247,12 @@ export function PersonenBlatt({
                       className="input"
                       value={privatName}
                       maxLength={80}
-                      placeholder="Name, nur für dich"
-                      aria-label="Name, nur für dich"
+                      placeholder={tr('Name, nur für dich')}
+                      aria-label={tr('Name, nur für dich')}
                       onChange={(e) => setPrivatName(e.target.value)}
                     />
                     <button type="submit" className="btn" disabled={busy || !privatName.trim()}>
-                      Privat merken
+                      {tr('Privat merken')}
                     </button>
                   </form>
                 )}

@@ -4,6 +4,7 @@ import type { MessageRendererProps } from '../types.js';
 import { PendingMedia } from './MediaFrame.js';
 import { claimPlayback, mediaSrc, releasePlayback } from './helpers.js';
 import { ringStrich } from './videonachricht.js';
+import { tr } from '../../lib/sprache.js';
 
 const RING_R = 48;
 
@@ -40,7 +41,7 @@ export function VideoNachrichtBubble({ message, isMine }: MessageRendererProps) 
     return (
       <PendingMedia
         emoji="⭕"
-        label="Videonachricht wird gesendet …"
+        label={tr('Videonachricht wird gesendet …')}
         message={message}
         isMine={isMine}
       />
@@ -73,7 +74,15 @@ export function VideoNachrichtBubble({ message, isMine }: MessageRendererProps) 
         type="button"
         className="vn-blase-knopf"
         onClick={umschalten}
-        aria-label={`Videonachricht, ${formatDuration(dauer * 1000)} – ${mitTon ? 'anhalten oder weiter' : 'mit Ton abspielen'}`}
+        aria-label={
+          mitTon
+            ? tr('Videonachricht, {formatDuration} – anhalten oder weiter', {
+                formatDuration: formatDuration(dauer * 1000),
+              })
+            : tr('Videonachricht, {formatDuration} – mit Ton abspielen', {
+                formatDuration: formatDuration(dauer * 1000),
+              })
+        }
         aria-pressed={mitTon}
       >
         {anhang.previewDataUrl && (

@@ -9,6 +9,7 @@ import {
 import { useMyId, useSession } from '../../state/session.js';
 import { BEREIT, PressenFigur } from './boards/PressenFigur.js';
 import { PressenFigurEditor } from './boards/PressenFigurEditor.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Die gespeicherte Figur des eigenen Kontos – oder die Standardfigur. */
 export function useMeineFigur(): PressenFigurDaten {
@@ -47,21 +48,22 @@ export function MeinMaennchen({ eingebettet = false }: { eingebettet?: boolean }
     <article
       className={eingebettet ? 'stack' : 'card game-card'}
       data-testid="mein-maennchen"
-      aria-label="Mein Strichmännchen"
+      aria-label={tr('Mein Strichmännchen')}
     >
       <span className="game-card-vorschau" aria-hidden="true">
         <PressenFigur
           ansicht={{ ...BEREIT, x: 500, y: 330 }}
           figur={figur}
           bewegt={false}
-          titel="Vorschau deines Strichmännchens"
+          titel={tr('Vorschau deines Strichmännchens')}
         />
       </span>
       <div className="game-card-facts">
-        <h3 className="game-card-title">Mein Strichmännchen</h3>
+        <h3 className="game-card-title">{tr('Mein Strichmännchen')}</h3>
         <p className="game-card-text">
-          Frisur, Farben, Bart, Brille und Hut – so trittst du in jeder Pressen-Partie an, gegen wen
-          auch immer.
+          {tr(
+            'Frisur, Farben, Bart, Brille und Hut – so trittst du in jeder Pressen-Partie an, gegen wen auch immer.',
+          )}
         </p>
       </div>
       <button
@@ -70,7 +72,7 @@ export function MeinMaennchen({ eingebettet = false }: { eingebettet?: boolean }
         onClick={() => setOffen(true)}
         data-testid="maennchen-anpassen"
       >
-        🎨 Anpassen
+        {tr('🎨 Anpassen')}
       </button>
       <PressenFigurEditor open={offen} onClose={schliessen} start={figur} kennung={myId} />
     </article>

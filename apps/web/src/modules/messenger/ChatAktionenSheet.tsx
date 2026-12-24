@@ -18,6 +18,7 @@ import {
 } from './chatliste.js';
 import { geleertAnwenden } from './leeren.js';
 import { conversationTitle } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 function fehlertext(fehler: unknown, ersatz: string): string {
   return fehler instanceof Error && fehler.message ? fehler.message : ersatz;
@@ -36,18 +37,18 @@ export async function alsGelesen(chat: ConversationDto): Promise<void> {
 export async function lesenUmschalten(chat: ConversationDto): Promise<void> {
   if (istUngelesen(chat)) {
     await alsGelesen(chat);
-    toast('Als gelesen markiert', 'success');
+    toast(tr('Als gelesen markiert'), 'success');
   } else {
     const neu = await verwaltung.gruppe.aendern(chat.id, { markedUnread: true });
     useChat.getState().upsertConversation(neu);
-    toast('Als ungelesen markiert', 'success');
+    toast(tr('Als ungelesen markiert'), 'success');
   }
 }
 
 export async function archivUmschalten(chat: ConversationDto): Promise<ConversationDto> {
   const neu = await verwaltung.gruppe.aendern(chat.id, { archived: !chat.archived });
   useChat.getState().upsertConversation(neu);
-  toast(neu.archived ? 'Chat archiviert' : 'Aus dem Archiv geholt', 'success');
+  toast(neu.archived ? tr('Chat archiviert') : tr('Aus dem Archiv geholt'), 'success');
   return neu;
 }
 
@@ -104,7 +105,7 @@ export function ChatAktionenSheet({
     const neu = await verwaltung.gruppe.aendern(aktuell.id, { pinned: !aktuell.pinnedAt });
     useChat.getState().upsertConversation(neu);
     onGeaendert?.(neu, neu.id);
-    toast(neu.pinnedAt ? 'Angeheftet' : 'Nicht mehr angeheftet', 'success');
+    toast(neu.pinnedAt ? tr('Angeheftet') : tr('Nicht mehr angeheftet'), 'success');
   }
 
   async function ordnen(richtung: 'hoch' | 'runter') {
@@ -119,7 +120,7 @@ export function ChatAktionenSheet({
     const neu = await verwaltung.gruppe.aendern(aktuell.id, { mutedUntil: bis });
     useChat.getState().upsertConversation(neu);
     onGeaendert?.(neu, neu.id);
-    toast(bis ? 'Stummgeschaltet' : 'Mitteilungen wieder an', 'success');
+    toast(bis ? tr('Stummgeschaltet') : tr('Mitteilungen wieder an'), 'success');
   }
 
   async function ordnerUmschalten(eintrag: ChatOrdnerDto) {
@@ -129,23 +130,28 @@ export function ChatAktionenSheet({
       : [...eintrag.chats, aktuell.id];
     const neu = await verwaltung.liste.ordnerAendern(eintrag.id, { chats });
     onOrdnerGeaendert(neu);
-    toast(drin ? `Aus „${eintrag.name}“ genommen` : `In „${eintrag.name}“ gelegt`, 'success');
+    toast(
+      drin
+        ? tr('Aus „{name}“ genommen', { name: eintrag.name })
+        : tr('In „{name}“ gelegt', { name: eintrag.name }),
+      'success',
+    );
   }
 
   async function leeren() {
     const neu = await verwaltung.liste.leeren(aktuell.id);
     useChat.getState().upsertConversation(neu);
     await geleertAnwenden(neu);
-    toast('Chat geleert – nur bei dir', 'success');
+    toast(tr('Chat geleert – nur bei dir'), 'success');
   }
 
   async function loeschen() {
     if (aktuell.type === 'direct') {
       await verwaltung.liste.ausblenden(aktuell.id);
-      toast('Chat gelöscht – nur bei dir', 'success');
+      toast(tr('Chat gelöscht – nur bei dir'), 'success');
     } else {
       await api.conversations.removeMember(aktuell.id, myId);
-      toast('Gruppe verlassen', 'success');
+      toast(tr('Gruppe verlassen##erledigt'), 'success');
     }
     useChat.getState().removeConversation(aktuell.id);
     onGeaendert?.(null, aktuell.id);
@@ -157,19 +163,29 @@ export function ChatAktionenSheet({
 
   return (
     <Sheet open onClose={onClose} title={titel}>
-      <div className="stack chat-aktionen" role="group" aria-label={`Aktionen für ${titel}`}>
+      <div
+        className="stack chat-aktionen"
+        role="group"
+        aria-label={tr('Aktionen für {titel}', { titel })}
+      >
         {frage ? (
           <>
             <p style={{ margin: 0 }}>
               {frage === 'leeren'
-                ? 'Alle Nachrichten in diesem Chat verschwinden – nur bei dir. Die anderen behalten alles.'
+                ? tr(
+                    'Alle Nachrichten in diesem Chat verschwinden – nur bei dir. Die anderen behalten alles.',
+                  )
                 : chat.type === 'direct'
-                  ? 'Der Chat verschwindet aus deiner Liste und wird für dich geleert. Schreibt dir die Person wieder, taucht er neu auf.'
-                  : 'Du verlässt die Gruppe. Zurück kommst du nur, wenn dich jemand wieder hinzufügt.'}
+                  ? tr(
+                      'Der Chat verschwindet aus deiner Liste und wird für dich geleert. Schreibt dir die Person wieder, taucht er neu auf.',
+                    )
+                  : tr(
+                      'Du verlässt die Gruppe. Zurück kommst du nur, wenn dich jemand wieder hinzufügt.',
+                    )}
             </p>
             <div className="row" style={{ gap: 'var(--space-2)' }}>
               <button type="button" className="btn" onClick={() => setFrage(null)}>
-                Abbrechen
+                {tr('Abbrechen')}
               </button>
               <button
                 type="button"
@@ -180,15 +196,15 @@ export function ChatAktionenSheet({
                 onClick={() =>
                   void tun(
                     frage === 'leeren' ? leeren : loeschen,
-                    frage === 'leeren' ? 'Leeren fehlgeschlagen' : 'Löschen fehlgeschlagen',
+                    frage === 'leeren' ? tr('Leeren fehlgeschlagen') : tr('Löschen fehlgeschlagen'),
                   )
                 }
               >
                 {frage === 'leeren'
-                  ? 'Chat leeren'
+                  ? tr('Chat leeren')
                   : chat.type === 'direct'
-                    ? 'Für mich löschen'
-                    : 'Gruppe verlassen'}
+                    ? tr('Für mich löschen')
+                    : tr('Gruppe verlassen')}
               </button>
             </div>
           </>
@@ -203,7 +219,7 @@ export function ChatAktionenSheet({
                 onClick={() =>
                   void tun(
                     () => stummSetzen(stummBis(vorgabe.wert)),
-                    'Stummschalten fehlgeschlagen',
+                    tr('Stummschalten fehlgeschlagen'),
                   )
                 }
               >
@@ -211,7 +227,7 @@ export function ChatAktionenSheet({
               </button>
             ))}
             <button type="button" className="btn btn-ghost" onClick={() => setStummOffen(false)}>
-              Zurück
+              {tr('Zurück')}
             </button>
           </>
         ) : (
@@ -219,22 +235,23 @@ export function ChatAktionenSheet({
             {/* WARUM: Das Blatt öffnet sich durch langes Drücken – wer das
                 aus Versehen tat, soll lesen können, wo er gelandet ist. */}
             <HalteErklaerung>
-              Schnellaktionen für diesen Chat – geöffnet durch langes Drücken auf die Zeile (am
-              Computer: Rechtsklick). Wischen über die Zeile geht auch.
+              {tr(
+                'Schnellaktionen für diesen Chat – geöffnet durch langes Drücken auf die Zeile (am Computer: Rechtsklick). Wischen über die Zeile geht auch.',
+              )}
             </HalteErklaerung>
             {!chat.archived && (
               <button
                 type="button"
                 className="btn btn-block"
                 disabled={busy || !darfAnheften(alle, chat)}
-                onClick={() => void tun(anheften, 'Anheften fehlgeschlagen')}
+                onClick={() => void tun(anheften, tr('Anheften fehlgeschlagen'))}
               >
-                {angeheftet ? '📌 Nicht mehr anheften' : '📌 Anheften'}
+                {angeheftet ? tr('📌 Nicht mehr anheften') : tr('📌 Anheften')}
               </button>
             )}
             {!chat.archived && !angeheftet && !darfAnheften(alle, chat) && (
               <span className="muted" style={{ fontSize: '0.82rem' }}>
-                Du kannst höchstens fünf Chats anheften.
+                {tr('Du kannst höchstens fünf Chats anheften.')}
               </span>
             )}
             {angeheftet && angeheftetReihe.length > 1 && (
@@ -244,18 +261,22 @@ export function ChatAktionenSheet({
                   className="btn"
                   style={{ flex: 1 }}
                   disabled={busy || stelle <= 0}
-                  onClick={() => void tun(() => ordnen('hoch'), 'Umordnen fehlgeschlagen', false)}
+                  onClick={() =>
+                    void tun(() => ordnen('hoch'), tr('Umordnen fehlgeschlagen'), false)
+                  }
                 >
-                  ↑ Nach oben
+                  {tr('↑ Nach oben')}
                 </button>
                 <button
                   type="button"
                   className="btn"
                   style={{ flex: 1 }}
                   disabled={busy || stelle < 0 || stelle >= angeheftetReihe.length - 1}
-                  onClick={() => void tun(() => ordnen('runter'), 'Umordnen fehlgeschlagen', false)}
+                  onClick={() =>
+                    void tun(() => ordnen('runter'), tr('Umordnen fehlgeschlagen'), false)
+                  }
                 >
-                  ↓ Nach unten
+                  {tr('↓ Nach unten')}
                 </button>
               </div>
             )}
@@ -263,18 +284,18 @@ export function ChatAktionenSheet({
               type="button"
               className="btn btn-block"
               disabled={busy}
-              onClick={() => void tun(() => lesenUmschalten(chat), 'Ändern fehlgeschlagen')}
+              onClick={() => void tun(() => lesenUmschalten(chat), tr('Ändern fehlgeschlagen'))}
             >
-              {istUngelesen(chat) ? '✓ Als gelesen markieren' : '● Als ungelesen markieren'}
+              {istUngelesen(chat) ? tr('✓ Als gelesen markieren') : tr('● Als ungelesen markieren')}
             </button>
             {stumm ? (
               <button
                 type="button"
                 className="btn btn-block"
                 disabled={busy}
-                onClick={() => void tun(() => stummSetzen(null), 'Ändern fehlgeschlagen')}
+                onClick={() => void tun(() => stummSetzen(null), tr('Ändern fehlgeschlagen'))}
               >
-                🔔 Stummschaltung aufheben
+                {tr('🔔 Stummschaltung aufheben')}
                 <span className="muted" style={{ display: 'block', fontSize: '0.78rem' }}>
                   {stummText(chat)}
                 </span>
@@ -286,7 +307,7 @@ export function ChatAktionenSheet({
                 disabled={busy}
                 onClick={() => setStummOffen(true)}
               >
-                🔕 Stummschalten …
+                {tr('🔕 Stummschalten …')}
               </button>
             )}
             <button
@@ -297,14 +318,14 @@ export function ChatAktionenSheet({
                 void tun(async () => {
                   const neu = await archivUmschalten(chat);
                   onGeaendert?.(neu, neu.id);
-                }, 'Archivieren fehlgeschlagen')
+                }, tr('Archivieren fehlgeschlagen'))
               }
             >
-              {chat.archived ? '📥 Aus dem Archiv holen' : '🗄️ Archivieren'}
+              {chat.archived ? tr('📥 Aus dem Archiv holen') : tr('🗄️ Archivieren')}
             </button>
             {ordner.length > 0 && (
               <fieldset className="chat-aktionen-ordner">
-                <legend className="msg-info-label">Ordner</legend>
+                <legend className="msg-info-label">{tr('Ordner')}</legend>
                 {ordner.map((eintrag) => {
                   const drin = eintrag.chats.includes(chat.id);
                   return (
@@ -316,7 +337,7 @@ export function ChatAktionenSheet({
                         onChange={() =>
                           void tun(
                             () => ordnerUmschalten(eintrag),
-                            'Ordner ändern fehlgeschlagen',
+                            tr('Ordner ändern fehlgeschlagen'),
                             false,
                           )
                         }
@@ -333,7 +354,7 @@ export function ChatAktionenSheet({
               disabled={busy}
               onClick={() => setFrage('leeren')}
             >
-              🧹 Chat leeren
+              {tr('🧹 Chat leeren')}
             </button>
             <button
               type="button"
@@ -341,7 +362,7 @@ export function ChatAktionenSheet({
               disabled={busy}
               onClick={() => setFrage('loeschen')}
             >
-              {chat.type === 'direct' ? '🗑️ Chat löschen' : '🚪 Gruppe verlassen'}
+              {chat.type === 'direct' ? tr('🗑️ Chat löschen') : tr('🚪 Gruppe verlassen')}
             </button>
           </>
         )}

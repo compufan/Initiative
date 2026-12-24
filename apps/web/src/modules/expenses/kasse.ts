@@ -1,5 +1,6 @@
 import type { AttachmentDto } from '@initiative/shared';
 import { request } from '../../lib/api.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Mitgliedsbeiträge und Kasse – Typen, Aufrufe und die reine Zeitraum-Rechnung.
@@ -16,24 +17,24 @@ export type Methode = 'bar' | 'ueberweisung' | 'paypal' | 'sonstiges';
 export type Kategorie = 'beitrag' | 'spende' | 'einnahme' | 'ausgabe';
 
 export const PERIODE_TEXT: Record<Periode, string> = {
-  monat: 'monatlich',
-  quartal: 'quartalsweise',
-  jahr: 'jährlich',
-  einmalig: 'einmalig',
+  monat: tr('monatlich'),
+  quartal: tr('quartalsweise'),
+  jahr: tr('jährlich'),
+  einmalig: tr('einmalig'),
 };
 
 export const METHODE_TEXT: Record<Methode, string> = {
-  bar: 'Bar',
-  ueberweisung: 'Überweisung',
-  paypal: 'PayPal',
-  sonstiges: 'Sonstiges',
+  bar: tr('Bar'),
+  ueberweisung: tr('Überweisung'),
+  paypal: tr('PayPal'),
+  sonstiges: tr('Sonstiges'),
 };
 
 export const KATEGORIE_TEXT: Record<Kategorie, string> = {
-  beitrag: 'Beitrag',
-  spende: 'Spende',
-  einnahme: 'Sonstige Einnahme',
-  ausgabe: 'Ausgabe',
+  beitrag: tr('Beitrag'),
+  spende: tr('Spende'),
+  einnahme: tr('Sonstige Einnahme'),
+  ausgabe: tr('Ausgabe'),
 };
 
 export interface Ausnahme {
@@ -279,7 +280,20 @@ export function faelligkeit(monatIso: string, tag: number): string {
   return datum(j, m, Math.min(Math.max(tag, 1), tageImMonat(j, m)));
 }
 
-const MONATE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+const MONATE = [
+  tr('Jan'),
+  tr('Feb'),
+  tr('Mär'),
+  tr('Apr'),
+  tr('Mai'),
+  tr('Jun'),
+  tr('Jul'),
+  tr('Aug'),
+  tr('Sep'),
+  tr('Okt'),
+  tr('Nov'),
+  tr('Dez'),
+];
 
 export interface Zeitraum {
   beginn: string;
@@ -358,7 +372,10 @@ export function vorschlag(
   const text =
     n === 1
       ? bezeichnung(regel, erster)
-      : `${bezeichnung(regel, erster)} bis ${bezeichnung(regel, letzter)}`;
+      : tr('{bezeichnung} bis {bezeichnung2}', {
+          bezeichnung: bezeichnung(regel, erster),
+          bezeichnung2: bezeichnung(regel, letzter),
+        });
   return { von: erster.beginn, bis: letzter.beginn, betragCents: n * betragJeZeitraum, text };
 }
 

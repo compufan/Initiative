@@ -25,13 +25,14 @@ import { vorratKonto } from './lib/lesevorrat.js';
 import { hinweisSetzen, warteschlangeVerdrahten } from './lib/warteschlange.js';
 import { realtime } from './lib/realtime.js';
 import { toast } from './state/ui.js';
+import { tr } from './lib/sprache.js';
 
 function BottomNav() {
   const items = moduleNavItems();
   const hidden = useNavVisibility((state) => state.hidden > 0);
   if (hidden || items.length === 0) return null;
   return (
-    <nav className="app-nav" aria-label="Hauptnavigation">
+    <nav className="app-nav" aria-label={tr('Hauptnavigation')}>
       {items.map((item) => (
         <NavItemLink
           key={item.path}
@@ -138,7 +139,7 @@ function AuthedApp() {
       {/* Tastatur und Vorlesehilfe: an Kopf und Leiste vorbei direkt zum Inhalt
           (WCAG 2.4.1). Unsichtbar, bis er den Fokus hat. */}
       <a className="skip-link" href="#inhalt">
-        Zum Inhalt springen
+        {tr('Zum Inhalt springen')}
       </a>
       <ServiceWorkerBridge />
       <UpdateBanner />

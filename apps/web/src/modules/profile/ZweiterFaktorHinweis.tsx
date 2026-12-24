@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Sheet } from '../../components/Sheet.js';
 import { api } from '../../lib/api.js';
 import { useSession } from '../../state/session.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Admins ohne zweiten Faktor bitten, ihn einzurichten – nur wenn die Instanz
@@ -36,11 +37,11 @@ export function ZweiterFaktorHinweis() {
     <Sheet
       open
       onClose={() => setOffen(false)}
-      title="Zweiten Faktor einrichten"
+      title={tr('Zweiten Faktor einrichten')}
       actions={
         <>
           <button type="button" className="btn btn-ghost" onClick={() => setOffen(false)}>
-            Später
+            {tr('Später')}
           </button>
           <button
             type="button"
@@ -50,14 +51,15 @@ export function ZweiterFaktorHinweis() {
               navigate('/profil/einstellungen#zweiter-faktor');
             }}
           >
-            Jetzt einrichten
+            {tr('Jetzt einrichten')}
           </button>
         </>
       }
     >
       <p className="prf-hint">
-        Auf dieser Instanz ist für Admins ein zweiter Faktor (Authenticator-App) verpflichtend.
-        Bitte richte ihn ein – das dauert eine Minute.
+        {tr(
+          'Auf dieser Instanz ist für Admins ein zweiter Faktor (Authenticator-App) verpflichtend. Bitte richte ihn ein – das dauert eine Minute.',
+        )}
       </p>
     </Sheet>
   );

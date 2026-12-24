@@ -14,6 +14,7 @@ import {
   dayKey,
   parseTime,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Moves an entry inside the list; out-of-range targets are ignored. */
 function move(values: string[], from: number, to: number): string[] {
@@ -97,20 +98,20 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
     if (saving) return;
     const trimmed = question.trim();
     if (trimmed.length === 0) {
-      toast('Die Umfrage braucht eine Frage', 'error');
+      toast(tr('Die Umfrage braucht eine Frage'), 'error');
       return;
     }
     if (filled.length < 2) {
-      toast('Bitte gib mindestens zwei Optionen an', 'error');
+      toast(tr('Bitte gib mindestens zwei Optionen an'), 'error');
       return;
     }
     if (quiz && (richtigeGefuellt === 0 || richtigeGefuellt >= filled.length)) {
-      toast('Markiere mindestens eine richtige und eine falsche Antwort', 'error');
+      toast(tr('Markiere mindestens eine richtige und eine falsche Antwort'), 'error');
       return;
     }
     const closesAt = deadlineIso();
     if (closesAt === undefined) {
-      toast('Das Ende der Umfrage muss in der Zukunft liegen', 'error');
+      toast(tr('Das Ende der Umfrage muss in der Zukunft liegen'), 'error');
       return;
     }
 
@@ -138,10 +139,10 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
     } catch (error) {
       toast(
         error instanceof ApiError && error.isOffline
-          ? 'Keine Verbindung – die Umfrage wurde nicht erstellt'
+          ? tr('Keine Verbindung – die Umfrage wurde nicht erstellt')
           : error instanceof ApiError
             ? error.message
-            : 'Die Umfrage konnte nicht erstellt werden',
+            : tr('Die Umfrage konnte nicht erstellt werden'),
         'error',
       );
     } finally {
@@ -150,37 +151,35 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
   }
 
   return (
-    <Sheet open onClose={onClose} title="Umfrage">
+    <Sheet open onClose={onClose} title={tr('Umfrage')}>
       <div className="field">
-        <label htmlFor="poll-question">Frage</label>
+        <label htmlFor="poll-question">{tr('Frage')}</label>
         <input
           id="poll-question"
           className="input"
           value={question}
           maxLength={MAX_QUESTION}
-          placeholder="Worüber stimmen wir ab?"
+          placeholder={tr('Worüber stimmen wir ab?')}
           onChange={(event) => setQuestion(event.target.value)}
         />
       </div>
-
       <div className="field">
-        <label htmlFor="poll-description">Beschreibung (optional)</label>
+        <label htmlFor="poll-description">{tr('Beschreibung (optional)')}</label>
         <textarea
           id="poll-description"
           className="textarea"
           value={description}
           maxLength={MAX_DESCRIPTION}
           rows={2}
-          placeholder="Kurze Erklärung"
+          placeholder={tr('Kurze Erklärung')}
           onChange={(event) => setDescription(event.target.value)}
         />
       </div>
-
       <div className="field">
         <span className="poll-field-label">
-          Optionen{' '}
+          {tr('Optionen')}{' '}
           <span className="muted">
-            ({options.length} von {MAX_OPTIONS})
+            {tr('({anzahl} von {MAX_OPTIONS})', { anzahl: options.length, MAX_OPTIONS })}
           </span>
         </span>
         <ul className="poll-editor poll-scroll">
@@ -190,8 +189,8 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
                 className="input"
                 value={option}
                 maxLength={MAX_OPTION_LABEL}
-                placeholder={`Option ${index + 1}`}
-                aria-label={`Option ${index + 1}`}
+                placeholder={tr('Option {index}', { index: index + 1 })}
+                aria-label={tr('Option {index}', { index: index + 1 })}
                 onChange={(event) => patchOption(index, event.target.value)}
               />
               {quiz && (
@@ -200,7 +199,7 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
                     type={multiple ? 'checkbox' : 'radio'}
                     name="poll-richtig"
                     checked={richtig[index] === true}
-                    aria-label={`Option ${index + 1} ist richtig`}
+                    aria-label={tr('Option {index} ist richtig', { index: index + 1 })}
                     onChange={(event) => richtigSetzen(index, event.target.checked)}
                   />
                   <span aria-hidden="true">✓</span>
@@ -209,8 +208,8 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
               <button
                 type="button"
                 className="icon-btn poll-tool"
-                aria-label={`Option ${index + 1} nach oben`}
-                data-tipp={`Option ${index + 1} nach oben`}
+                aria-label={tr('Option {index} nach oben', { index: index + 1 })}
+                data-tipp={tr('Option {index} nach oben', { index: index + 1 })}
                 disabled={index === 0}
                 onClick={() => verschieben(index, index - 1)}
               >
@@ -219,8 +218,8 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
               <button
                 type="button"
                 className="icon-btn poll-tool"
-                aria-label={`Option ${index + 1} nach unten`}
-                data-tipp={`Option ${index + 1} nach unten`}
+                aria-label={tr('Option {index} nach unten', { index: index + 1 })}
+                data-tipp={tr('Option {index} nach unten', { index: index + 1 })}
                 disabled={index === options.length - 1}
                 onClick={() => verschieben(index, index + 1)}
               >
@@ -229,8 +228,8 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
               <button
                 type="button"
                 className="icon-btn poll-tool"
-                aria-label={`Option ${index + 1} entfernen`}
-                data-tipp={`Option ${index + 1} entfernen`}
+                aria-label={tr('Option {index} entfernen', { index: index + 1 })}
+                data-tipp={tr('Option {index} entfernen', { index: index + 1 })}
                 disabled={options.length <= 2}
                 onClick={() => removeOption(index)}
               >
@@ -245,39 +244,36 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
           disabled={options.length >= MAX_OPTIONS}
           onClick={addOption}
         >
-          ＋ Option
+          {tr('＋ Option')}
         </button>
       </div>
-
       <label className="poll-switch">
         <span>
-          Quiz
+          {tr('Quiz')}
           <span className="poll-hint">
-            Mit richtiger Antwort – die Auflösung sieht man nach der eigenen Stimme.
+            {tr('Mit richtiger Antwort – die Auflösung sieht man nach der eigenen Stimme.')}
           </span>
         </span>
         <input type="checkbox" checked={quiz} onChange={(event) => setQuiz(event.target.checked)} />
       </label>
-
       {quiz && (
         <div className="field">
-          <label htmlFor="poll-erklaerung">Erklärung (optional)</label>
+          <label htmlFor="poll-erklaerung">{tr('Erklärung (optional)')}</label>
           <textarea
             id="poll-erklaerung"
             className="textarea"
             value={erklaerung}
             maxLength={500}
             rows={2}
-            placeholder="Warum ist die Antwort richtig?"
+            placeholder={tr('Warum ist die Antwort richtig?')}
             onChange={(event) => setErklaerung(event.target.value)}
           />
         </div>
       )}
-
       <label className="poll-switch">
         <span>
-          Mehrfachauswahl
-          <span className="poll-hint">Jede Person darf mehrere Optionen wählen.</span>
+          {tr('Mehrfachauswahl')}
+          <span className="poll-hint">{tr('Jede Person darf mehrere Optionen wählen.')}</span>
         </span>
         <input
           type="checkbox"
@@ -297,11 +293,10 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
           }}
         />
       </label>
-
       <label className="poll-switch">
         <span>
-          Anonym
-          <span className="poll-hint">Nur du siehst, wer wie gestimmt hat.</span>
+          {tr('Anonym')}
+          <span className="poll-hint">{tr('Nur du siehst, wer wie gestimmt hat.')}</span>
         </span>
         <input
           type="checkbox"
@@ -309,11 +304,10 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
           onChange={(event) => setAnonymous(event.target.checked)}
         />
       </label>
-
       <label className="poll-switch">
         <span>
-          Optionen erlauben
-          <span className="poll-hint">Alle dürfen weitere Optionen ergänzen.</span>
+          {tr('Optionen erlauben')}
+          <span className="poll-hint">{tr('Alle dürfen weitere Optionen ergänzen.')}</span>
         </span>
         <input
           type="checkbox"
@@ -322,20 +316,18 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
           onChange={(event) => setAllowAddOptions(event.target.checked)}
         />
       </label>
-
       <label className="poll-switch">
-        <span>Ende festlegen</span>
+        <span>{tr('Ende festlegen')}</span>
         <input
           type="checkbox"
           checked={hasDeadline}
           onChange={(event) => setHasDeadline(event.target.checked)}
         />
       </label>
-
       {hasDeadline && (
         <div className="poll-deadline">
           <div className="field">
-            <label htmlFor="poll-end-day">Datum</label>
+            <label htmlFor="poll-end-day">{tr('Datum')}</label>
             <input
               id="poll-end-day"
               className="input"
@@ -345,7 +337,7 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
             />
           </div>
           <div className="field">
-            <label htmlFor="poll-end-time">Uhrzeit</label>
+            <label htmlFor="poll-end-time">{tr('Uhrzeit')}</label>
             <input
               id="poll-end-time"
               className="input"
@@ -356,10 +348,9 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
           </div>
         </div>
       )}
-
       <div className="row row-between">
         <button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving}>
-          Abbrechen
+          {tr('Abbrechen')}
         </button>
         <button
           type="button"
@@ -367,7 +358,7 @@ export function PollComposerSheet({ conversationId, onClose }: ComposerActionPro
           onClick={() => void save()}
           disabled={saving || question.trim().length === 0 || filled.length < 2}
         >
-          {saving ? 'Wird erstellt …' : 'Umfrage senden'}
+          {saving ? tr('Wird erstellt …') : tr('Umfrage senden')}
         </button>
       </div>
     </Sheet>

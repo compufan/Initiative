@@ -42,6 +42,7 @@
 
 import { Bytepuffer } from '../../lib/bytes.js';
 import { AbbruchError } from './engines/index.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Ein Teilbild samt seiner Standzeit. */
 export interface Teilbild {
@@ -355,12 +356,12 @@ export function* gifLauf(
   teilbilder: Teilbild[],
   optionen: GifOptionen = {},
 ): Generator<number, Uint8Array, void> {
-  if (teilbilder.length === 0) throw new Error('Ein GIF ohne Teilbilder gibt es nicht');
+  if (teilbilder.length === 0) throw new Error(tr('Ein GIF ohne Teilbilder gibt es nicht'));
   const breite = teilbilder[0].daten.width;
   const hoehe = teilbilder[0].daten.height;
   for (const teil of teilbilder) {
     if (teil.daten.width !== breite || teil.daten.height !== hoehe) {
-      throw new Error('Alle Teilbilder müssen gleich gross sein');
+      throw new Error(tr('Alle Teilbilder müssen gleich gross sein'));
     }
   }
 
@@ -524,7 +525,10 @@ export async function gifSchreibenSchrittweise(
       throw new AbbruchError();
     }
     const fertig = schritt.value + 1;
-    optionen.fortschritt?.(fertig / gesamt, `GIF: Bild ${fertig} von ${gesamt}`);
+    optionen.fortschritt?.(
+      fertig / gesamt,
+      tr('GIF: Bild {fertig} von {gesamt}', { fertig, gesamt }),
+    );
     await new Promise((weiter) => setTimeout(weiter, 0));
     schritt = lauf.next();
   }

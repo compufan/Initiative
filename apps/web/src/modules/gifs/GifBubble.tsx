@@ -3,6 +3,7 @@ import type { MessageRendererProps } from '../types.js';
 import { useSession } from '../../state/session.js';
 import { gifEinstellungenLaden, gifsGewuenscht, useGifs } from './giphy.js';
 import { bewegungReduziert } from './bewegung.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Ein GIF im Verlauf – animiertes WebP (sonst stummes Schleifen-MP4) direkt von GIPHY.
@@ -29,7 +30,7 @@ export function GifBubble({ message }: MessageRendererProps) {
     void gifEinstellungenLaden();
   }, []);
 
-  if (!gif) return <div className="gif-fehlt">GIF nicht verfügbar</div>;
+  if (!gif) return <div className="gif-fehlt">{tr('GIF nicht verfügbar')}</div>;
 
   const titel = gif.titel || 'GIF';
   const stil = { aspectRatio: `${gif.breite} / ${gif.hoehe}` };
@@ -38,7 +39,7 @@ export function GifBubble({ message }: MessageRendererProps) {
   if (kaputt) {
     return (
       <div className="gif-blase gif-fehlt" style={stil}>
-        Dieses GIF ist bei GIPHY nicht mehr verfügbar
+        {tr('Dieses GIF ist bei GIPHY nicht mehr verfügbar')}
       </div>
     );
   }
@@ -49,11 +50,11 @@ export function GifBubble({ message }: MessageRendererProps) {
         type="button"
         className="gif-blase gif-platzhalter"
         style={stil}
-        aria-label={`GIF „${titel}“ von GIPHY laden`}
+        aria-label={tr('GIF „{titel}“ von GIPHY laden', { titel })}
         onClick={() => setFreigegeben(true)}
       >
         <span aria-hidden="true">🎞️</span>
-        <span>GIF · Tippen lädt von GIPHY</span>
+        <span>{tr('GIF · Tippen lädt von GIPHY')}</span>
       </button>
     );
   }
@@ -62,7 +63,7 @@ export function GifBubble({ message }: MessageRendererProps) {
     <button
       type="button"
       className="gif-abspielen"
-      aria-label={`GIF „${titel}“ abspielen`}
+      aria-label={tr('GIF „{titel}“ abspielen', { titel })}
       onClick={() => setSpielt(true)}
     >
       ▶
@@ -70,7 +71,7 @@ export function GifBubble({ message }: MessageRendererProps) {
   );
   const marke = (
     <span className="gif-marke" lang="en">
-      GIPHY
+      {tr('GIPHY')}
     </span>
   );
 

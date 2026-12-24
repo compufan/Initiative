@@ -11,6 +11,7 @@ import { DienstplanSheet } from './DienstplanSheet.js';
 import { diensteApi } from './diensteApi.js';
 import { laeuft, tagText, zeitText } from './hilfen.js';
 import type { MeineDienste } from './typen.js';
+import { tr } from '../../lib/sprache.js';
 
 /** „Meine Dienste“: meine nächsten Dienste über alle Chats, dazu offene Tauschangebote. */
 export function MeineDiensteScreen() {
@@ -28,7 +29,7 @@ export function MeineDiensteScreen() {
       .meine()
       .then(setDaten)
       .catch((e: unknown) => {
-        toast(e instanceof ApiError ? e.message : 'Dienste nicht erreichbar', 'error');
+        toast(e instanceof ApiError ? e.message : tr('Dienste nicht erreichbar'), 'error');
         setDaten({ dienste: [], tausche: [] });
       });
   }, []);
@@ -45,18 +46,18 @@ export function MeineDiensteScreen() {
 
   return (
     <Screen
-      title="Meine Dienste"
+      title={tr('Meine Dienste')}
       back="/kalender"
       actions={
         <Link to="/aufgaben" className="btn btn-sm">
-          ☑️ Aufgaben
+          {tr('☑️ Aufgaben')}
         </Link>
       }
     >
-      {!daten && <p className="muted">Lädt …</p>}
+      {!daten && <p className="muted">{tr('Lädt …')}</p>}
       {daten && daten.tausche.length > 0 && (
-        <section className="stack" aria-label="Tauschangebote">
-          <h3 className="dienst-titel">Gesucht: Ersatz</h3>
+        <section className="stack" aria-label={tr('Tauschangebote')}>
+          <h3 className="dienst-titel">{tr('Gesucht: Ersatz')}</h3>
           {daten.tausche.map((t) => (
             <button
               key={t.id}
@@ -65,20 +66,22 @@ export function MeineDiensteScreen() {
               onClick={() => setOffen(t.dienstplanId)}
             >
               <span className="dienst-eintrag-name">
-                {t.name}: {t.an ? 'Anfrage an dich' : 'Wer übernimmt?'}
+                {t.an
+                  ? tr('{name}: Anfrage an dich', { name: t.name })
+                  : tr('{name}: Wer übernimmt?', { name: t.name })}
               </span>
               <span className="muted">
-                {tagText(t.dienstBeginn, t.zeitzone)} · {chatNamen[t.conversationId] ?? ''}
+                {tagText(t.dienstBeginn, t.zeitzone)}· {chatNamen[t.conversationId] ?? ''}
               </span>
             </button>
           ))}
         </section>
       )}
       {daten && daten.dienste.length === 0 && (
-        <p className="muted">Du hast gerade keine Dienste eingeplant.</p>
+        <p className="muted">{tr('Du hast gerade keine Dienste eingeplant.')}</p>
       )}
       {daten && daten.dienste.length > 0 && (
-        <ul className="list dienst-liste" aria-label="Meine nächsten Dienste">
+        <ul className="list dienst-liste" aria-label={tr('Meine nächsten Dienste')}>
           {daten.dienste.map((m) => (
             <li key={m.dienst.id}>
               <button
@@ -88,11 +91,11 @@ export function MeineDiensteScreen() {
               >
                 <span className="dienst-eintrag-name">
                   {m.name}
-                  {laeuft(m.dienst) && <span className="badge badge-accent"> jetzt</span>}
+                  {laeuft(m.dienst) && <span className="badge badge-accent"> {tr('jetzt')}</span>}
                   {m.dienst.erledigtAt && ' ✓'}
                 </span>
                 <span className="muted">
-                  {zeitText(m.dienst.beginn, m.zeitzone)} · {chatNamen[m.conversationId] ?? ''}
+                  {zeitText(m.dienst.beginn, m.zeitzone)}· {chatNamen[m.conversationId] ?? ''}
                 </span>
               </button>
             </li>

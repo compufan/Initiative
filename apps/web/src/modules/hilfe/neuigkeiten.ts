@@ -1,3 +1,5 @@
+import { gebiet, tr } from '../../lib/sprache.js';
+
 /**
  * „Was ist neu“ – die Änderungen, wie sie Mitglieder lesen.
  *
@@ -33,56 +35,92 @@ export const NEUIGKEITEN: Neuigkeit[] = [
   {
     nr: 5,
     datum: '2026-12-23',
-    titel: 'Mehr Platz für Gruppen',
+    titel: tr('Mehr Platz für Gruppen'),
     punkte: [
-      'Gruppenanrufe mit Video: Tipp in einer Gruppe auf 📞 oder 🎥 – das Bild passt sich deinem Netz an und ruckelt nicht.',
-      'Antworten im Strang: Halte Nebengespräche aus dem Hauptverlauf heraus, über „Im Strang antworten“ im Menü einer Nachricht.',
-      'Ausleihe: Wer hat den Beamer, die Bierbänke, den Schlüssel? Mit Rückgabedatum und Erinnerung.',
-      'Ämter wie Kassenwart oder Schriftführer und abonnierte Kalender (etwa Feiertage oder Schulferien) für Gruppen.',
-      'Mit einem Einladungscode trittst du einer weiteren Gemeinschaft bei – mit demselben Konto.',
-      'Sprachnachricht als Text ist genauer geworden, und du wählst beim Umwandeln, welches Sprachmodell es macht.',
+      tr(
+        'Gruppenanrufe mit Video: Tipp in einer Gruppe auf 📞 oder 🎥 – das Bild passt sich deinem Netz an und ruckelt nicht.',
+      ),
+      tr(
+        'Antworten im Strang: Halte Nebengespräche aus dem Hauptverlauf heraus, über „Im Strang antworten“ im Menü einer Nachricht.',
+      ),
+      tr(
+        'Ausleihe: Wer hat den Beamer, die Bierbänke, den Schlüssel? Mit Rückgabedatum und Erinnerung.',
+      ),
+      tr(
+        'Ämter wie Kassenwart oder Schriftführer und abonnierte Kalender (etwa Feiertage oder Schulferien) für Gruppen.',
+      ),
+      tr(
+        'Mit einem Einladungscode trittst du einer weiteren Gemeinschaft bei – mit demselben Konto.',
+      ),
+      tr(
+        'Sprachnachricht als Text ist genauer geworden, und du wählst beim Umwandeln, welches Sprachmodell es macht.',
+      ),
     ],
   },
   {
     nr: 4,
     datum: '2026-12-22',
-    titel: 'Hilfe, wenn es klemmt',
+    titel: tr('Hilfe, wenn es klemmt'),
     punkte: [
-      '„Fehler melden“: Beschreib kurz, was passiert ist, häng auf Wunsch ein Bildschirmfoto an – die Admins bekommen es direkt. Du siehst vorher genau, was mitgeschickt wird.',
-      '„Erste Schritte“ führt neue Mitglieder durch Installation, Mitteilungen, Profilbild und E-Mail – mit einer Schritt-für-Schritt-Hilfe fürs iPhone.',
-      '„Was ist neu“ – genau das hier: Nach einem Update siehst du kurz, was sich geändert hat.',
+      tr(
+        '„Fehler melden“: Beschreib kurz, was passiert ist, häng auf Wunsch ein Bildschirmfoto an – die Admins bekommen es direkt. Du siehst vorher genau, was mitgeschickt wird.',
+      ),
+      tr(
+        '„Erste Schritte“ führt neue Mitglieder durch Installation, Mitteilungen, Profilbild und E-Mail – mit einer Schritt-für-Schritt-Hilfe fürs iPhone.',
+      ),
+      tr(
+        '„Was ist neu“ – genau das hier: Nach einem Update siehst du kurz, was sich geändert hat.',
+      ),
     ],
   },
   {
     nr: 3,
     datum: '2026-12-22',
-    titel: 'Gruppen organisieren',
+    titel: tr('Gruppen organisieren'),
     punkte: [
-      'Aufgaben, Sitzungen mit Protokoll, Dienstpläne und eine Gruppenkasse – alles direkt im Gruppenchat.',
-      'Mitfahrgelegenheiten direkt am Termin: „Ich fahre, 3 Plätze frei“ oder „Suche Mitfahrt“.',
-      'Dokumente gemeinsam und gleichzeitig bearbeiten.',
-      'WhatsApp-Chats importieren: Die Nachrichten landen zeitlich richtig, und jedes Mitglied aus dem alten Chat lässt sich einer Person in der Gruppe zuordnen – auch später noch.',
+      tr(
+        'Aufgaben, Sitzungen mit Protokoll, Dienstpläne und eine Gruppenkasse – alles direkt im Gruppenchat.',
+      ),
+      tr(
+        'Mitfahrgelegenheiten direkt am Termin: „Ich fahre, 3 Plätze frei“ oder „Suche Mitfahrt“.',
+      ),
+      tr('Dokumente gemeinsam und gleichzeitig bearbeiten.'),
+      tr(
+        'WhatsApp-Chats importieren: Die Nachrichten landen zeitlich richtig, und jedes Mitglied aus dem alten Chat lässt sich einer Person in der Gruppe zuordnen – auch später noch.',
+      ),
     ],
   },
   {
     nr: 2,
     datum: '2026-12-22',
-    titel: 'Deine Dateien gehören dir',
+    titel: tr('Deine Dateien gehören dir'),
     punkte: [
-      'Dateischutz: Du bestimmst, wer deine Fotos und Dateien weitergeben darf, und kannst eine Freigabe zurücknehmen.',
-      '„Wo ist diese Datei?“ zeigt dir, in welchen Chats und Sammlungen eine Datei liegt und wer sie sieht.',
-      'Auf Wunsch Ende-zu-Ende-Verschlüsselung – freiwillig, je Chat, je Sammlung oder für einzelne Dateien.',
+      tr(
+        'Dateischutz: Du bestimmst, wer deine Fotos und Dateien weitergeben darf, und kannst eine Freigabe zurücknehmen.',
+      ),
+      tr(
+        '„Wo ist diese Datei?“ zeigt dir, in welchen Chats und Sammlungen eine Datei liegt und wer sie sieht.',
+      ),
+      tr(
+        'Auf Wunsch Ende-zu-Ende-Verschlüsselung – freiwillig, je Chat, je Sammlung oder für einzelne Dateien.',
+      ),
     ],
   },
   {
     nr: 1,
     datum: '2026-12-22',
-    titel: 'Schneller schreiben und zeigen',
+    titel: tr('Schneller schreiben und zeigen'),
     punkte: [
-      'Sprachnachricht als Text: Lass dir Sprachnachrichten als Text anzeigen – umgewandelt direkt auf deinem Gerät.',
-      'Unter dem Eingabefeld gibt es jetzt eine Fußleiste mit ＋, Mikrofon, Stickern und GIFs – oben bleiben nur Text und Senden.',
-      'Bildschirm teilen im Anruf zu zweit.',
-      'Abwesenheit: „Im Urlaub bis …“ steht an deinem Profil, auf Wunsch mit automatischer Antwort.',
+      tr(
+        'Sprachnachricht als Text: Lass dir Sprachnachrichten als Text anzeigen – umgewandelt direkt auf deinem Gerät.',
+      ),
+      tr(
+        'Unter dem Eingabefeld gibt es jetzt eine Fußleiste mit ＋, Mikrofon, Stickern und GIFs – oben bleiben nur Text und Senden.',
+      ),
+      tr('Bildschirm teilen im Anruf zu zweit.'),
+      tr(
+        'Abwesenheit: „Im Urlaub bis …“ steht an deinem Profil, auf Wunsch mit automatischer Antwort.',
+      ),
     ],
   },
 ];
@@ -188,7 +226,7 @@ export function beimStart(
 export function datumText(datum: string): string {
   const [jahr, monat, tag] = datum.split('-').map((teil) => Number.parseInt(teil, 10));
   if (!jahr || !monat || !tag) return datum;
-  return new Date(Date.UTC(jahr, monat - 1, tag)).toLocaleDateString('de-DE', {
+  return new Date(Date.UTC(jahr, monat - 1, tag)).toLocaleDateString(gebiet(), {
     day: 'numeric',
     month: 'long',
     year: 'numeric',

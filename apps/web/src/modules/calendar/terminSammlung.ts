@@ -10,6 +10,7 @@ import {
   type GrantableLevel,
 } from '@initiative/shared';
 import { ApiError } from '../../lib/api.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die Sammlung zum Termin: Anlegen, Verknüpfen, Freigeben – und die Rechnung,
@@ -21,7 +22,7 @@ import { ApiError } from '../../lib/api.js';
  * einer Stelle statt verstreut in Klickbehandlern.
  */
 
-export const NEUE_SAMMLUNG = 'Neue Sammlung';
+export const NEUE_SAMMLUNG = tr('Neue Sammlung');
 
 /** Die Stufen, die sich Eingeladenen geben lassen – `own` gäbe die Verwaltung aus der Hand. */
 export type TerminStufe = 'view' | 'edit';
@@ -29,14 +30,14 @@ export type TerminStufe = 'view' | 'edit';
 /** … in der Wortwahl von „Teilen“. */
 export const ZUGRIFF_TEXT: Record<TerminStufe, string> = {
   view: 'ansehen',
-  edit: 'ansehen und ändern',
+  edit: tr('ansehen und ändern'),
 };
 
 const STUFE_KURZ: Record<AccessLevel, string> = {
-  none: 'kein Zugriff',
+  none: tr('kein Zugriff'),
   view: 'ansehen',
-  edit: 'ändern',
-  own: 'Besitzer',
+  edit: tr('ändern'),
+  own: tr('Besitzer'),
 };
 
 export function stufeKurz(stufe: AccessLevel): string {
@@ -373,27 +374,38 @@ export function zusammenfassung(eingabe: {
   stufe: TerminStufe;
 }): string {
   const { eingeladene, gewaehlt, stufe } = eingabe;
-  if (eingeladene === 0) return 'Sonst ist noch niemand eingeladen.';
+  if (eingeladene === 0) return tr('Sonst ist noch niemand eingeladen.');
   if (gewaehlt.length === 0) {
-    return 'Nur du hast Zugriff. Die Eingeladenen sehen den Link, kommen aber nicht hinein.';
+    return tr('Nur du hast Zugriff. Die Eingeladenen sehen den Link, kommen aber nicht hinein.');
   }
   const namen = gewaehlt.map((person) => person.name).join(', ');
-  const wer = gewaehlt.length === 1 ? 'bekommt 1 Person' : `bekommen ${gewaehlt.length} Personen`;
-  return `Ausser dir ${wer} Zugriff (${ZUGRIFF_TEXT[stufe]}): ${namen}.`;
+  const wer =
+    gewaehlt.length === 1
+      ? tr('bekommt 1 Person')
+      : tr('bekommen {anzahl} Personen', { anzahl: gewaehlt.length });
+  return tr('Ausser dir {wer} Zugriff ({ZUGRIFF_TEXT}): {namen}.', {
+    wer,
+    ZUGRIFF_TEXT: ZUGRIFF_TEXT[stufe],
+    namen,
+  });
 }
 
 /** Die Zeile „Zugriff der Eingeladenen“ im Abschnitt Sammlung. */
 export function zugriffSatz(gesamt: number, fehlend: string[]): string {
-  if (gesamt === 0) return 'Ausser dir ist niemand eingeladen.';
+  if (gesamt === 0) return tr('Ausser dir ist niemand eingeladen.');
   if (fehlend.length === 0) {
     return gesamt === 1
-      ? 'Die eingeladene Person kommt hinein.'
-      : `Alle ${gesamt} Eingeladenen kommen hinein.`;
+      ? tr('Die eingeladene Person kommt hinein.')
+      : tr('Alle {gesamt} Eingeladenen kommen hinein.', { gesamt });
   }
   const namen = fehlend.join(', ');
-  if (gesamt === 1) return `Die eingeladene Person kommt nicht hinein: ${namen}.`;
+  if (gesamt === 1) return tr('Die eingeladene Person kommt nicht hinein: {namen}.', { namen });
   if (fehlend.length === gesamt) {
-    return `Keiner der ${gesamt} Eingeladenen kommt hinein: ${namen}.`;
+    return tr('Keiner der {gesamt} Eingeladenen kommt hinein: {namen}.', { gesamt, namen });
   }
-  return `${fehlend.length} von ${gesamt} Eingeladenen kommen nicht hinein: ${namen}.`;
+  return tr('{anzahl} von {gesamt} Eingeladenen kommen nicht hinein: {namen}.', {
+    anzahl: fehlend.length,
+    gesamt,
+    namen,
+  });
 }

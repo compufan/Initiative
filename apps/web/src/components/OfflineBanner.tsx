@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useVerbindung } from '../lib/verbindung.js';
 import { useSession } from '../state/session.js';
+import { tr } from '../lib/sprache.js';
+import { trx } from '../lib/trx.js';
 
 /**
  * Der Hinweis oben, solange der Server nicht erreichbar ist.
@@ -42,9 +44,22 @@ export function OfflineBanner() {
         lineHeight: 1.35,
       }}
     >
-      <strong>{netzWeg ? 'Offline' : 'Server nicht erreichbar'}</strong> – gespeicherte Daten werden
-      angezeigt. Nachrichten und Änderungen werden gesendet, sobald die Verbindung wieder da ist
-      {wartend > 0 ? ` (${wartend} wartend)` : ''}.
+      {wartend > 0
+        ? trx(
+            '<b>{wert}</b> – gespeicherte Daten werden angezeigt. Nachrichten und Änderungen werden gesendet, sobald die Verbindung wieder da ist ({wartend} wartend).',
+            {
+              b: (x) => <strong>{x}</strong>,
+              wert: netzWeg ? tr('Offline') : tr('Server nicht erreichbar'),
+              wartend,
+            },
+          )
+        : trx(
+            '<b>{wert}</b> – gespeicherte Daten werden angezeigt. Nachrichten und Änderungen werden gesendet, sobald die Verbindung wieder da ist.',
+            {
+              b: (x) => <strong>{x}</strong>,
+              wert: netzWeg ? tr('Offline') : tr('Server nicht erreichbar'),
+            },
+          )}
     </div>
   );
 }

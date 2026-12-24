@@ -14,6 +14,7 @@ import { schriftenBereit } from '../../lib/schriften.js';
 import { flaeche2d } from '../bild/farbraum.js';
 import { prepareImage } from '../../lib/upload.js';
 import { loadImageFromBlob } from '../stickers/helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Ein Foto, dem seine Bearbeitung als Anweisung beiliegt.
@@ -185,7 +186,8 @@ export function RezeptBubble({ message, isMine }: MessageRendererProps) {
         // `verwerfen` Adressen frei, auf die `stand` gerade zeigt.
         neue.length = 0;
         for (const adresse of alte) URL.revokeObjectURL(adresse);
-        if (!doc) setFehler('Die Bearbeitung liess sich nicht lesen – hier steht das Original.');
+        if (!doc)
+          setFehler(tr('Die Bearbeitung liess sich nicht lesen – hier steht das Original.'));
       } catch (error) {
         // Auch im Fehlerfall: Was halb fertig wurde, hängt sonst am Blob.
         // Die ALTEN bleiben – `stand` zeigt noch auf sie, und ein
@@ -193,7 +195,7 @@ export function RezeptBubble({ message, isMine }: MessageRendererProps) {
         // mitreissen.
         verwerfen();
         if (weg) return;
-        setFehler(errorMessage(error, 'Das Foto konnte nicht geladen werden'));
+        setFehler(errorMessage(error, tr('Das Foto konnte nicht geladen werden')));
       }
     })();
 
@@ -211,7 +213,12 @@ export function RezeptBubble({ message, isMine }: MessageRendererProps) {
 
   if (!foto) {
     return (
-      <PendingMedia emoji="🧪" label="Foto wird gesendet …" message={message} isMine={isMine} />
+      <PendingMedia
+        emoji="🧪"
+        label={tr('Foto wird gesendet …')}
+        message={message}
+        isMine={isMine}
+      />
     );
   }
 
@@ -231,11 +238,10 @@ export function RezeptBubble({ message, isMine }: MessageRendererProps) {
         <img
           className="media-image is-loaded"
           src={zeigt}
-          alt={foto.fileName ?? 'Foto'}
+          alt={foto.fileName ?? tr('Foto')}
           decoding="async"
         />
       </div>
-
       {/*
        * Die zweite Blase.
        *
@@ -248,14 +254,14 @@ export function RezeptBubble({ message, isMine }: MessageRendererProps) {
           🧪
         </span>
         <div className="rezept-text">
-          <strong>Bearbeitung liegt bei</strong>
+          <strong>{tr('Bearbeitung liegt bei')}</strong>
           <span className="rezept-klein">
             {fehler ??
               (stand
                 ? zeigtOriginal
-                  ? 'Du siehst gerade das unbearbeitete Original.'
-                  : 'Das Original ist mitgekommen – nichts davon ist eingerechnet.'
-                : 'wird gerechnet …')}
+                  ? tr('Du siehst gerade das unbearbeitete Original.')
+                  : tr('Das Original ist mitgekommen – nichts davon ist eingerechnet.')
+                : tr('wird gerechnet …'))}
           </span>
         </div>
         {stand?.fertig && (
@@ -265,7 +271,7 @@ export function RezeptBubble({ message, isMine }: MessageRendererProps) {
             onClick={() => setZeigtOriginal((wert) => !wert)}
             aria-pressed={zeigtOriginal}
           >
-            {zeigtOriginal ? 'Bearbeitet' : 'Original'}
+            {zeigtOriginal ? tr('Bearbeitet') : tr('Original')}
           </button>
         )}
         {stand && (
@@ -275,20 +281,18 @@ export function RezeptBubble({ message, isMine }: MessageRendererProps) {
             onClick={() => setBearbeitet(true)}
             disabled={sendet}
           >
-            ✏️ Weiter
+            {tr('✏️ Weiter')}
           </button>
         )}
       </div>
-
       <MediaCaption body={message.body} isMine={isMine} />
-
       {bearbeitet && stand && (
         <BildEditor
           quelle={stand.original}
           name={foto.fileName}
           startDoc={stand.doc}
           onClose={() => setBearbeitet(false)}
-          zielName="Speichern"
+          zielName={tr('Speichern')}
           // Eine eigene Fassung mit Verweis aufs Bild – gesendet wird sie erst
           // auf Wunsch (`useChatFassung`, Migration 0113).
           onFertig={async (blob, dateiname) => {

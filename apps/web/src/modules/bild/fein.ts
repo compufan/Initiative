@@ -41,6 +41,7 @@
  */
 
 import { halten, weich } from './grund.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Ein Stützpunkt einer Kurve. Beide Achsen 0 … 1. */
 export interface Kurvenpunkt {
@@ -80,14 +81,14 @@ export interface Farbband {
  * (Haut zwischen Rot und Orange, Laub zwischen Gelb und Grün).
  */
 export const BAENDER: readonly { key: string; label: string; winkel: number }[] = [
-  { key: 'rot', label: 'Rot', winkel: 0 },
-  { key: 'orange', label: 'Orange', winkel: 30 },
-  { key: 'gelb', label: 'Gelb', winkel: 60 },
-  { key: 'gruen', label: 'Grün', winkel: 120 },
-  { key: 'tuerkis', label: 'Türkis', winkel: 180 },
-  { key: 'blau', label: 'Blau', winkel: 240 },
-  { key: 'violett', label: 'Violett', winkel: 270 },
-  { key: 'magenta', label: 'Magenta', winkel: 300 },
+  { key: 'rot', label: tr('Rot'), winkel: 0 },
+  { key: 'orange', label: tr('Orange'), winkel: 30 },
+  { key: 'gelb', label: tr('Gelb'), winkel: 60 },
+  { key: 'gruen', label: tr('Grün'), winkel: 120 },
+  { key: 'tuerkis', label: tr('Türkis'), winkel: 180 },
+  { key: 'blau', label: tr('Blau'), winkel: 240 },
+  { key: 'violett', label: tr('Violett'), winkel: 270 },
+  { key: 'magenta', label: tr('Magenta'), winkel: 300 },
 ];
 
 export const BAENDER_NEUTRAL: readonly Farbband[] = BAENDER.map(() => ({

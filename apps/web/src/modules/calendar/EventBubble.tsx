@@ -17,12 +17,13 @@ import {
   recurrenceHint,
   rsvpCounts,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Was eine Karte sagt, deren Termin nicht mehr zu sehen ist. */
 function wegText(grund: 'geloescht' | 'ausgeladen' | undefined): string {
-  if (grund === 'geloescht') return 'Dieser Termin wurde gelöscht.';
-  if (grund === 'ausgeladen') return 'Du bist nicht mehr zu diesem Termin eingeladen.';
-  return 'Termin nicht verfügbar.';
+  if (grund === 'geloescht') return tr('Dieser Termin wurde gelöscht.');
+  if (grund === 'ausgeladen') return tr('Du bist nicht mehr zu diesem Termin eingeladen.');
+  return tr('Termin nicht verfügbar.');
 }
 
 /**
@@ -62,7 +63,7 @@ export function EventBubble({ message, isMine }: MessageRendererProps) {
       <div
         className={`msg-bubble ${isMine ? 'msg-bubble-mine' : 'msg-bubble-theirs'} msg-bubble-deleted`}
       >
-        <em>Diese Nachricht wurde gelöscht</em>
+        <em>{tr('Diese Nachricht wurde gelöscht')}</em>
       </div>
     );
   }
@@ -79,7 +80,7 @@ export function EventBubble({ message, isMine }: MessageRendererProps) {
     return (
       <div className={`cal-bubble ${tone}`}>
         <p className="cal-bubble-note">
-          {loading ? 'Termin wird geladen …' : 'Termin nicht verfügbar.'}
+          {loading ? tr('Termin wird geladen …') : tr('Termin nicht verfügbar.')}
         </p>
       </div>
     );
@@ -102,12 +103,11 @@ export function EventBubble({ message, isMine }: MessageRendererProps) {
         </span>
         <span className="cal-bubble-main">
           <span className="cal-bubble-title">{event.title}</span>
-          {abgesagt && <span className="cal-bubble-abgesagt">⛔ Abgesagt</span>}
+          {abgesagt && <span className="cal-bubble-abgesagt">{tr('⛔ Abgesagt')}</span>}
           <span className="cal-bubble-line">🕒 {formatOccurrenceTime(occurrence)}</span>
           {repeat && <span className="cal-bubble-line">🔁 {repeat}</span>}
         </span>
       </Link>
-
       {/* Außerhalb des Kartenkopfes: Ein Link im Link gibt es nicht, und der
           Tipp auf den Kopf soll weiter zum Termin führen. */}
       {event.location?.trim() && (
@@ -115,14 +115,13 @@ export function EventBubble({ message, isMine }: MessageRendererProps) {
           <OrtZeile ort={event.location} variante="inline" />
         </div>
       )}
-
       {/* Eine Erinnerung formuliert die Karte selbst, je Betrachter und Zustand:
           Der gespeicherte Text würde nach der Antwort lügen. */}
       {erinnerung &&
         (() => {
           const zeile = erinnerungsZeile({
             ichBinErsteller: message.senderId === myId,
-            partner: conversationLabel(chat, myId) ?? 'die Eingeladenen',
+            partner: conversationLabel(chat, myId) ?? tr('die Eingeladenen'),
             status: myRsvp(event, myId) ?? null,
             titel: event.title,
             nummer: erinnerung.nummer,
@@ -135,19 +134,20 @@ export function EventBubble({ message, isMine }: MessageRendererProps) {
                 <span aria-hidden="true">🔔 </span>
                 {zeile.kopf}
               </strong>
-              {zeile.text && <> – {zeile.text}</>}
+              {zeile.text && <>– {zeile.text}</>}
             </p>
           );
         })()}
-
       {!erinnerung && message.body && message.body.trim().length > 0 && (
         <p className="cal-bubble-body">{message.body}</p>
       )}
-
       <p className="cal-bubble-counts">
-        {counts.yes} zugesagt · {counts.maybe} vielleicht · {counts.no} abgesagt
+        {tr('{yes} zugesagt · {maybe} vielleicht · {no} abgesagt', {
+          yes: counts.yes,
+          maybe: counts.maybe,
+          no: counts.no,
+        })}
       </p>
-
       {/* Bei einem abgesagten Termin gibt es nichts mehr zu beantworten. */}
       {!abgesagt && <RsvpButtons event={event} onChanged={setEvent} compact />}
     </div>

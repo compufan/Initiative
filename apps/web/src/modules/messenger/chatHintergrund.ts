@@ -11,16 +11,17 @@ import {
   type ConversationDto,
   type Hintergrund,
 } from '@initiative/shared';
+import { tr } from '../../lib/sprache.js';
 
 export const HINTERGRUND_NAMEN: Record<Hintergrund, string> = {
-  sand: 'Sand',
-  salbei: 'Salbei',
-  himmel: 'Himmel',
-  flieder: 'Flieder',
-  nacht: 'Nacht',
-  punkte: 'Punkte',
-  wellen: 'Wellen',
-  karo: 'Karo',
+  sand: tr('Sand'),
+  salbei: tr('Salbei'),
+  himmel: tr('Himmel'),
+  flieder: tr('Flieder'),
+  nacht: tr('Nacht'),
+  punkte: tr('Punkte'),
+  wellen: tr('Wellen'),
+  karo: tr('Karo'),
 };
 
 /**
@@ -121,7 +122,7 @@ export function hintergrundAnzeige(
 /** Kurz in Worten, was gilt – für die Zeile in der Chat-Info. */
 export function hintergrundBeschreibung(chat: MitHintergrund | null | undefined): string {
   const wahl = aktuelleWahl(chat);
-  if (wahl.art === 'bild') return 'Eigenes Bild';
+  if (wahl.art === 'bild') return tr('Eigenes Bild');
   if (wahl.art === 'vorlage') return HINTERGRUND_NAMEN[wahl.name];
-  return 'Standard (aus der Verwaltung)';
+  return tr('Standard (aus der Verwaltung)');
 }

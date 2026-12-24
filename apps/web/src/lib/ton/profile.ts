@@ -1,3 +1,5 @@
+import { tr } from '../sprache.js';
+
 /**
  * Klangprofile und Regler – die Verzerrung, aus eingebauten Bausteinen.
  *
@@ -100,59 +102,65 @@ export interface Profil extends ProfilTempo {
 export const KLANGPROFILE: Profil[] = [
   {
     name: 'ohne',
-    titel: 'Ohne',
+    titel: tr('Ohne'),
     zeichen: '○',
-    beschreibung: 'So, wie es aufgenommen wurde.',
+    beschreibung: tr('So, wie es aufgenommen wurde.'),
     tempo: 1,
   },
   {
     name: 'telefon',
-    titel: 'Telefon',
+    titel: tr('Telefon'),
     zeichen: '☎',
-    beschreibung: 'Schmal und blechern, wie aus der Leitung.',
+    beschreibung: tr('Schmal und blechern, wie aus der Leitung.'),
     tempo: 1,
   },
   {
     name: 'radio',
-    titel: 'Radio',
+    titel: tr('Radio'),
     zeichen: '📻',
-    beschreibung: 'Mittenbetont und gleichmässig laut.',
+    beschreibung: tr('Mittenbetont und gleichmässig laut.'),
     tempo: 1,
   },
   {
     name: 'megafon',
-    titel: 'Megafon',
+    titel: tr('Megafon'),
     zeichen: '📢',
-    beschreibung: 'Hart übersteuert, mit kurzem Nachschlag.',
+    beschreibung: tr('Hart übersteuert, mit kurzem Nachschlag.'),
     tempo: 1,
   },
   {
     name: 'roboter',
-    titel: 'Roboter',
+    titel: tr('Roboter'),
     zeichen: '🤖',
-    beschreibung: 'Metallisch, ohne menschliche Tonhöhe.',
+    beschreibung: tr('Metallisch, ohne menschliche Tonhöhe.'),
     tempo: 1,
   },
   {
     name: 'tief',
-    titel: 'Tief',
+    titel: tr('Tief'),
     zeichen: '🐻',
-    beschreibung: 'Tiefer und langsamer.',
+    beschreibung: tr('Tiefer und langsamer.'),
     tempo: 0.72,
   },
-  { name: 'hoch', titel: 'Hoch', zeichen: '🐿', beschreibung: 'Höher und schneller.', tempo: 1.48 },
+  {
+    name: 'hoch',
+    titel: tr('Hoch'),
+    zeichen: '🐿',
+    beschreibung: tr('Höher und schneller.'),
+    tempo: 1.48,
+  },
   {
     name: 'halle',
-    titel: 'Halle',
+    titel: tr('Halle'),
     zeichen: '⛪',
-    beschreibung: 'Weiter Raum mit Nachhall.',
+    beschreibung: tr('Weiter Raum mit Nachhall.'),
     tempo: 1,
   },
   {
     name: 'unterwasser',
-    titel: 'Unterwasser',
+    titel: tr('Unterwasser'),
     zeichen: '🌊',
-    beschreibung: 'Dumpf und schwankend.',
+    beschreibung: tr('Dumpf und schwankend.'),
     tempo: 1,
   },
 ];

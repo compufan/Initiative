@@ -15,17 +15,21 @@ import { netz } from '../../lib/geheimIndex/netz.js';
 import { aktivesPaket, katalogLaden, useSpracheZuText } from '../../lib/spracheZuText.js';
 import { toast } from '../../state/ui.js';
 import { Toggle } from './Toggle.js';
+import { tr } from '../../lib/sprache.js';
 
 const WOFUER: Record<ModellId, { name: string; wozu: string }> = {
-  text: { name: 'Texte nach Bedeutung', wozu: '„Kostenvoranschlag“ findet auch „Angebot“' },
-  bild: { name: 'Bilder und Videos nach Bedeutung', wozu: '„grüner Hut“ findet das Foto dazu' },
+  text: { name: tr('Texte nach Bedeutung'), wozu: tr('„Kostenvoranschlag“ findet auch „Angebot“') },
+  bild: {
+    name: tr('Bilder und Videos nach Bedeutung'),
+    wozu: tr('„grüner Hut“ findet das Foto dazu'),
+  },
 };
 
 const lauf = () => import('../../lib/geheimIndex/lauf.js');
 
 function melden(fehler: unknown) {
   if (fehler instanceof DOMException && fehler.name === 'AbortError') return;
-  toast(fehler instanceof Error ? fehler.message : 'Das hat nicht geklappt', 'error');
+  toast(fehler instanceof Error ? fehler.message : tr('Das hat nicht geklappt'), 'error');
 }
 
 /**
@@ -54,14 +58,12 @@ export default function GeheimIndexCard() {
       data-testid="geheim-index"
     >
       <h2 className="prf-block-title" id="prf-geheim-title">
-        Verschlüsselte Dateien erfassen
+        {tr('Verschlüsselte Dateien erfassen')}
       </h2>
       <p className="prf-hint">
-        Der Server kann verschlüsselte Dateien nicht lesen, also auch nicht nach ihrem Inhalt
-        durchsuchen. Das kann dieses Gerät übernehmen: Es liest deine verschlüsselten Dateien
-        (Dokumente, Scans, Fotos, mit Modell auch Bilder, Videos und Gesprochenes) und legt das
-        Ergebnis verschlüsselt ab. Der Server sieht nur Zufallswerte je Wort und verschlüsselte
-        Stücke – nie Text, Mitschrift oder Vektoren.
+        {tr(
+          'Der Server kann verschlüsselte Dateien nicht lesen, also auch nicht nach ihrem Inhalt durchsuchen. Das kann dieses Gerät übernehmen: Es liest deine verschlüsselten Dateien (Dokumente, Scans, Fotos, mit Modell auch Bilder, Videos und Gesprochenes) und legt das Ergebnis verschlüsselt ab. Der Server sieht nur Zufallswerte je Wort und verschlüsselte Stücke – nie Text, Mitschrift oder Vektoren.',
+        )}
       </p>
       {hindernis ? (
         <p className="prf-hint" role="note">
@@ -70,8 +72,10 @@ export default function GeheimIndexCard() {
       ) : (
         <>
           <Toggle
-            label="Verschlüsselte Dateien auf diesem Gerät erfassen"
-            description="Läuft nur, solange die App offen ist, und macht danach weiter. Lädt beim ersten Mal rund 6 MB zum Lesen von PDFs und Scans. Tresor und ausgenommene Dateien bleiben aussen vor."
+            label={tr('Verschlüsselte Dateien auf diesem Gerät erfassen')}
+            description={tr(
+              'Läuft nur, solange die App offen ist, und macht danach weiter. Lädt beim ersten Mal rund 6 MB zum Lesen von PDFs und Scans. Tresor und ausgenommene Dateien bleiben aussen vor.',
+            )}
             checked={s.an}
             onChange={(an) => {
               einstellen({ an, pause: false, grund: null });
@@ -83,18 +87,23 @@ export default function GeheimIndexCard() {
               <span style={{ flex: 1 }} aria-live="polite" data-testid="geheim-stand">
                 {stand
                   ? stand.gesamt === 0
-                    ? 'Keine verschlüsselten Dateien zu erfassen.'
-                    : `Verschlüsselte Dateien erfassen: ${stand.fertig} von ${stand.gesamt}`
-                  : 'Stand wird geholt …'}
+                    ? tr('Keine verschlüsselten Dateien zu erfassen.')
+                    : tr('Verschlüsselte Dateien erfassen: {fertig} von {gesamt}', {
+                        fertig: stand.fertig,
+                        gesamt: stand.gesamt,
+                      })
+                  : tr('Stand wird geholt …')}
                 {stand && stand.gesamt > stand.fertig && (
                   <span className="prf-hint" style={{ display: 'block' }}>
                     {s.pause
-                      ? 'Pause.'
+                      ? tr('Pause.')
                       : s.laeuft
-                        ? 'Läuft gerade.'
+                        ? tr('Läuft gerade.')
                         : stand.hier === 0
-                          ? 'Den Rest erfasst das Gerät, das ihn hochgeladen hat. Bleibt es 7 Tage still oder wird es abgemeldet, übernimmt dieses.'
-                          : 'Geht gleich weiter.'}
+                          ? tr(
+                              'Den Rest erfasst das Gerät, das ihn hochgeladen hat. Bleibt es 7 Tage still oder wird es abgemeldet, übernimmt dieses.',
+                            )
+                          : tr('Geht gleich weiter.')}
                   </span>
                 )}
               </span>
@@ -107,7 +116,7 @@ export default function GeheimIndexCard() {
                   if (s.pause) los();
                 }}
               >
-                {s.pause ? 'Weiter' : 'Pause'}
+                {s.pause ? tr('Weiter') : tr('Pause')}
               </button>
             </div>
           )}
@@ -116,14 +125,17 @@ export default function GeheimIndexCard() {
               {s.grund}
             </p>
           )}
-
           {s.modelle && s.modelle.length > 0 && (
             <div className="stack">
-              <h3 className="prf-block-title">Suchmodelle auf diesem Gerät</h3>
+              <h3 className="prf-block-title">{tr('Suchmodelle auf diesem Gerät')}</h3>
               <p className="prf-hint">
                 {knapp
-                  ? 'Dieses Gerät hat zu wenig Arbeitsspeicher für die Suchmodelle. Gesucht wird im Wortlaut.'
-                  : 'Ohne Modell wird im Wortlaut gesucht. Lade sie vor dem Erfassen – schon Erfasstes bekommt die Bedeutung erst mit „Noch einmal erfassen“.'}
+                  ? tr(
+                      'Dieses Gerät hat zu wenig Arbeitsspeicher für die Suchmodelle. Gesucht wird im Wortlaut.',
+                    )
+                  : tr(
+                      'Ohne Modell wird im Wortlaut gesucht. Lade sie vor dem Erfassen – schon Erfasstes bekommt die Bedeutung erst mit „Noch einmal erfassen“.',
+                    )}
               </p>
               {!knapp && (
                 <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
@@ -140,21 +152,25 @@ export default function GeheimIndexCard() {
                         <span style={{ flex: 1 }}>
                           {WOFUER[m.id].name}
                           <span className="prf-hint" style={{ display: 'block' }}>
-                            {formatBytes(m.groesse)} · {WOFUER[m.id].wozu}
-                            {da ? ' · auf dem Gerät' : ''}
+                            {da
+                              ? tr('{formatBytes} · {wozu} · auf dem Gerät', {
+                                  formatBytes: formatBytes(m.groesse),
+                                  wozu: WOFUER[m.id].wozu,
+                                })
+                              : `${formatBytes(m.groesse)} · ${WOFUER[m.id].wozu}`}
                           </span>
                         </span>
                         {laedt ? (
                           <>
                             <span className="prf-hint" aria-live="polite">
-                              {Math.round((laedt.geladen / laedt.gesamt) * 100)} %
+                              {Math.round((laedt.geladen / laedt.gesamt) * 100)}%
                             </span>
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
                               onClick={() => modellAbbrechen(m.id)}
                             >
-                              Abbrechen
+                              {tr('Abbrechen')}
                             </button>
                           </>
                         ) : da ? (
@@ -163,7 +179,7 @@ export default function GeheimIndexCard() {
                             className="btn btn-ghost btn-sm"
                             onClick={() => void modellEntfernen(m.id).catch(melden)}
                           >
-                            Entfernen
+                            {tr('Entfernen')}
                           </button>
                         ) : (
                           <button
@@ -171,7 +187,9 @@ export default function GeheimIndexCard() {
                             className="btn btn-sm"
                             onClick={() => void modellHolen(m.id).then(los).catch(melden)}
                           >
-                            Modell laden ({formatBytes(m.groesse)})
+                            {tr('Modell laden ({formatBytes})', {
+                              formatBytes: formatBytes(m.groesse),
+                            })}
                           </button>
                         )}
                       </li>
@@ -181,8 +199,13 @@ export default function GeheimIndexCard() {
               )}
               <p className="prf-hint">
                 {sprachmodell
-                  ? `Gesprochenes in Aufnahmen und Videos (bis 30 Minuten) schreibt „${sprachmodell.name}“ auf.`
-                  : 'Für Gesprochenes lade oben unter „Sprachnachrichten als Text“ ein Sprachmodell.'}
+                  ? tr(
+                      'Gesprochenes in Aufnahmen und Videos (bis 30 Minuten) schreibt „{name}“ auf.',
+                      { name: sprachmodell.name },
+                    )
+                  : tr(
+                      'Für Gesprochenes lade oben unter „Sprachnachrichten als Text“ ein Sprachmodell.',
+                    )}
               </p>
               {s.an && stand && stand.fertig > 0 && (
                 <button
@@ -190,7 +213,7 @@ export default function GeheimIndexCard() {
                   className="btn btn-ghost btn-sm"
                   onClick={() => void netz.neu(['text', 'bild', 'ton']).then(los).catch(melden)}
                 >
-                  Noch einmal erfassen
+                  {tr('Noch einmal erfassen')}
                 </button>
               )}
             </div>

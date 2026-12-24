@@ -76,6 +76,7 @@ import {
   BedingungWahl,
   neueBedingung,
 } from './Felder.js';
+import { tr } from '../../lib/sprache.js';
 
 interface Props {
   regel: Regel;
@@ -110,14 +111,14 @@ function linie(a: Lage, b: Lage): string {
 
 const satz = (t: string) => {
   const m = /^(.+?) der Bot(.*)$/.exec(t);
-  return m ? `Der Bot ${m[1]}${m[2]}` : t;
+  return m ? tr('Der Bot {m}{m2}', { m: m[1], m2: m[2] }) : t;
 };
 
 /** Beschriftung eines Kästchens. */
 export function knotenTitel(k: GraphKnoten): string {
   if (k.typ === 'ausloeser') return ausloeserText(k.ausloeser);
   if (k.typ === 'bedingung') {
-    return `${k.nicht ? 'Wenn NICHT' : 'Wenn'} ${bedingungText(k.bedingung)}?`;
+    return `${k.nicht ? tr('Wenn NICHT') : tr('Wenn')} ${bedingungText(k.bedingung)}?`;
   }
   return satz(aktionText(k.aktion));
 }
@@ -169,7 +170,7 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
       pruefung.allgemein[0] ??
       Object.entries(pruefung.knoten).map(([id, f]) => {
         const k = knotenFinden(graph, id);
-        return `${k ? `„${knotenTitel(k).slice(0, 40)}“: ` : ''}${f[0]}`;
+        return `${k ? `${tr('„{name}“', { name: knotenTitel(k).slice(0, 40) })}: ` : ''}${f[0]}`;
       })[0] ??
       null;
     melden.current({ ...ausGraph, name: basis.current.name, aktiv: basis.current.aktiv }, erste);
@@ -412,7 +413,10 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
           })();
     if (!neu) return;
     if (graph.knoten.length - 1 >= BOT_GRENZEN.aktionen) {
-      toast(`Höchstens ${BOT_GRENZEN.aktionen} Kästchen je Regel`, 'error');
+      toast(
+        tr('Höchstens {aktionen} Kästchen je Regel', { aktionen: BOT_GRENZEN.aktionen }),
+        'error',
+      );
       return;
     }
     // Unter das gewählte Kästchen (und gleich damit verbunden) – oder unter das unterste.
@@ -488,29 +492,30 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
     <div
       className={`stack kn-editor${gross ? ' kn-gross' : ''}`}
       onKeyDown={tasten}
-      aria-label="Knoten-Editor"
+      aria-label={tr('Knoten-Editor')}
       role="group"
     >
       <p className="muted bot-hinweis kn-handy-hinweis">
-        Tipp: Auf einem grossen Bildschirm ist der Knoten-Editor bequemer. Darunter steht alles auch
-        als Liste.
+        {tr(
+          'Tipp: Auf einem grossen Bildschirm ist der Knoten-Editor bequemer. Darunter steht alles auch als Liste.',
+        )}
       </p>
-      <div className="row kn-werkzeuge" role="toolbar" aria-label="Werkzeuge">
+      <div className="row kn-werkzeuge" role="toolbar" aria-label={tr('Werkzeuge')}>
         <select
           className="select kn-palette"
-          aria-label="Kästchen hinzufügen"
+          aria-label={tr('Kästchen hinzufügen')}
           value=""
           onChange={(e) => hinzufuegen(e.target.value)}
         >
-          <option value="">Kästchen nach Art …</option>
-          <optgroup label="Bedingung (Ausgang ja / nein)">
+          <option value="">{tr('Kästchen nach Art …')}</option>
+          <optgroup label={tr('Bedingung (Ausgang ja / nein)')}>
             {BEDINGUNG_AUSWAHL.map((b) => (
               <option key={b.art} value={`bedingung:${b.art}`} disabled={voll}>
                 {b.label}
               </option>
             ))}
           </optgroup>
-          <optgroup label="Schritt">
+          <optgroup label={tr('Schritt')}>
             {AKTION_AUSWAHL.map((a) => (
               <option key={a.art} value={`aktion:${a.art}`} disabled={voll}>
                 {a.label}
@@ -521,8 +526,8 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
         <button
           type="button"
           className="btn btn-sm btn-primary"
-          aria-label="Neues Kästchen"
-          data-tipp="Leeres Kästchen hinter dem gewählten – Art danach wählen"
+          aria-label={tr('Neues Kästchen')}
+          data-tipp={tr('Leeres Kästchen hinter dem gewählten – Art danach wählen')}
           disabled={voll}
           onClick={() => hinzufuegen('aktion:leer', true)}
         >
@@ -530,14 +535,14 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
         </button>
         {auswahl && auswahl !== offen && (
           <button type="button" className="btn btn-sm" onClick={() => setOffen(auswahl)}>
-            Bearbeiten
+            {tr('Bearbeiten')}
           </button>
         )}
         <button
           type="button"
           className="icon-btn"
-          aria-label="Rückgängig"
-          data-tipp="Rückgängig (Strg+Z)"
+          aria-label={tr('Rückgängig')}
+          data-tipp={tr('Rückgängig (Strg+Z)')}
           disabled={verlauf.vorher.length === 0}
           onClick={() => setVerlauf(rueckgaengig)}
         >
@@ -546,8 +551,8 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
         <button
           type="button"
           className="icon-btn"
-          aria-label="Wiederholen"
-          data-tipp="Wiederholen (Strg+Y)"
+          aria-label={tr('Wiederholen')}
+          data-tipp={tr('Wiederholen (Strg+Y)')}
           disabled={verlauf.nachher.length === 0}
           onClick={() => setVerlauf(wiederholen)}
         >
@@ -556,19 +561,19 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
         <button
           type="button"
           className="btn btn-sm"
-          data-tipp="Ordnet alle Kästchen von oben nach unten"
+          data-tipp={tr('Ordnet alle Kästchen von oben nach unten')}
           onClick={() => {
             const g = automatischAnordnen(graph);
             aendern(g);
             einpassen(g);
           }}
         >
-          Anordnen
+          {tr('Anordnen')}
         </button>
         <button
           type="button"
           className="icon-btn"
-          aria-label="Verkleinern"
+          aria-label={tr('Verkleinern')}
           onClick={() => zoomUm(1 / 1.2)}
         >
           −
@@ -576,13 +581,13 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
         <button
           type="button"
           className="icon-btn"
-          aria-label="Vergrössern"
+          aria-label={tr('Vergrössern')}
           onClick={() => zoomUm(1.2)}
         >
           ＋
         </button>
         <button type="button" className="btn btn-sm" onClick={() => einpassen()}>
-          Einpassen
+          {tr('Einpassen')}
         </button>
         <button
           type="button"
@@ -590,15 +595,14 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
           aria-pressed={gross}
           onClick={() => setGross((g) => !g)}
         >
-          {gross ? 'Verkleinern' : 'Vollbild'}
+          {gross ? tr('Verkleinern') : tr('Vollbild')}
         </button>
         {kanteGewaehlt && (
           <button type="button" className="btn btn-sm btn-danger" onClick={kanteLoeschen}>
-            Verbindung löschen
+            {tr('Verbindung löschen')}
           </button>
         )}
       </div>
-
       <div className="kn-arbeit">
         <div
           ref={flaeche}
@@ -679,7 +683,9 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
                 style={{ left: w.lage.x, top: w.lage.y }}
                 tabIndex={0}
                 role="button"
-                aria-label={`Weiterer Auslöser: ${ausloeserText(w.ausloeser)}`}
+                aria-label={tr('Weiterer Auslöser: {ausloeserText}', {
+                  ausloeserText: ausloeserText(w.ausloeser),
+                })}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
@@ -690,7 +696,7 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
               >
                 <span className="kn-kopf">
                   <span aria-hidden="true">⚡</span>
-                  <span className="kn-nummer">oder</span>
+                  <span className="kn-nummer">{tr('oder')}</span>
                 </span>
                 <span className="kn-titel">{ausloeserText(w.ausloeser)}</span>
               </div>
@@ -711,9 +717,12 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
                 k.typ !== 'ausloeser'
                   ? knotenTitel(k)
                   : teilablauf
-                    ? 'Start des Teilablaufs'
+                    ? tr('Start des Teilablaufs')
                     : (graph.weitere?.length ?? 0) > 0
-                      ? `${knotenTitel(k)} – oder ${graph.weitere!.length} weitere`
+                      ? tr('{knotenTitel} – oder {anzahl} weitere', {
+                          knotenTitel: knotenTitel(k),
+                          anzahl: graph.weitere!.length,
+                        })
                       : knotenTitel(k);
               const ein = eingaengeVon(graph, k.id).length;
               const fluss =
@@ -726,7 +735,7 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
                   style={{ left: k.lage.x, top: k.lage.y }}
                   tabIndex={0}
                   role="button"
-                  aria-label={`${titel}${fluss ? ` – Zusammenfluss ${fluss}` : ''}${fehler ? ` – Fehler: ${fehler.join(', ')}` : ''}`}
+                  aria-label={`${titel}${fluss ? tr(' – Zusammenfluss {fluss}', { fluss }) : ''}${fehler ? tr(' – Fehler: {fehler}', { fehler: fehler.join(', ') }) : ''}`}
                   onDoubleClick={() => {
                     setAuswahl(k.id);
                     setOffen(k.id);
@@ -753,8 +762,8 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
                         className="kn-fluss"
                         data-tipp={
                           fluss === 'UND'
-                            ? 'Läuft erst, wenn alle Eingänge angekommen sind'
-                            : 'Läuft, sobald ein Eingang ankommt'
+                            ? tr('Läuft erst, wenn alle Eingänge angekommen sind')
+                            : tr('Läuft, sobald ein Eingang ankommt')
                         }
                       >
                         {fluss}
@@ -773,7 +782,9 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
                       className={`kn-ausgang kn-ausgang-${a}`}
                       style={{ left: `${ausgangAnteil(k, a) * 100}%` }}
                       data-ausgang={a}
-                      data-tipp={`Ziehen zum Verbinden (${ausgangText(a, k)})`}
+                      data-tipp={tr('Ziehen zum Verbinden ({ausgangText})', {
+                        ausgangText: ausgangText(a, k),
+                      })}
                       aria-hidden="true"
                     />
                   ))}
@@ -787,7 +798,6 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
             })}
           </div>
         </div>
-
         {gewaehlt && (
           <KnotenBlatt
             knoten={gewaehlt}
@@ -805,30 +815,28 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
           />
         )}
       </div>
-
       {pruefung.allgemein.map((f) => (
         <p key={f} className="bot-fehler" role="alert">
           {f}
         </p>
       ))}
-
-      <section className="kn-zusammenfassung" aria-label="Zusammenfassung in Klartext">
-        <span className="bot-label">So läuft die Regel</span>
+      <section className="kn-zusammenfassung" aria-label={tr('Zusammenfassung in Klartext')}>
+        <span className="bot-label">{tr('So läuft die Regel')}</span>
         {zusammenfassung.map((z, i) => (
           <p key={i} className={i === 0 ? 'bot-satz' : 'kn-schritt'}>
             {z}
           </p>
         ))}
       </section>
-
       <details className="kn-liste-rahmen">
-        <summary className="bot-label">Kästchen als Liste (Tastatur)</summary>
-        <ol className="kn-liste" aria-label="Kästchen">
+        <summary className="bot-label">{tr('Kästchen als Liste (Tastatur)')}</summary>
+        <ol className="kn-liste" aria-label={tr('Kästchen')}>
           {graph.knoten.map((k) => (
             <li key={k.id} className="kn-liste-eintrag" data-liste-knoten={k.id}>
               <div className="row row-between">
                 <span>
-                  {SYMBOL[k.typ]} {knotenTitel(k)}
+                  {SYMBOL[k.typ]}
+                  {knotenTitel(k)}
                 </span>
                 <span className="row">
                   <button
@@ -839,16 +847,18 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
                       setOffen(k.id);
                     }}
                   >
-                    Bearbeiten
+                    {tr('Bearbeiten')}
                   </button>
                   {k.id !== START && (
                     <button
                       type="button"
                       className="btn btn-sm"
-                      aria-label={`„${knotenTitel(k).slice(0, 40)}“ entfernen`}
+                      aria-label={tr('„{knotenTitel}“ entfernen', {
+                        knotenTitel: knotenTitel(k).slice(0, 40),
+                      })}
                       onClick={() => entfernen(k.id)}
                     >
-                      Entfernen
+                      {tr('Entfernen')}
                     </button>
                   )}
                 </span>
@@ -860,7 +870,7 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
               ))}
               {ausgaenge(k).map((a) => (
                 <div key={a} className="bot-feld">
-                  <span>{ausgangText(a, k)} →</span>
+                  <span>{ausgangText(a, k)}→</span>
                   {zieleVon(graph, k.id, a).map((z) => {
                     const ziel = knotenFinden(graph, z);
                     const name = ziel ? knotenTitel(ziel).slice(0, 60) : z;
@@ -870,7 +880,9 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
                         <button
                           type="button"
                           className="btn btn-sm"
-                          aria-label={`Verbindung zu „${name.slice(0, 40)}“ lösen`}
+                          aria-label={tr('Verbindung zu „{name}“ lösen', {
+                            name: name.slice(0, 40),
+                          })}
                           onClick={() => aendern(trennen(graph, k.id, a, z))}
                         >
                           ✕
@@ -880,11 +892,14 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
                   })}
                   <select
                     className="select"
-                    aria-label={`${ausgangText(a, k)}: Ziel von „${knotenTitel(k).slice(0, 40)}“ hinzufügen`}
+                    aria-label={tr('{ausgangText}: Ziel von „{knotenTitel}“ hinzufügen', {
+                      ausgangText: ausgangText(a, k),
+                      knotenTitel: knotenTitel(k).slice(0, 40),
+                    })}
                     value=""
                     onChange={(e) => verbindungSetzen(k.id, a, e.target.value)}
                   >
-                    <option value="">＋ Verbindung zu …</option>
+                    <option value="">{tr('＋ Verbindung zu …')}</option>
                     {graph.knoten
                       .filter((z) => verbindungPruefen(graph, k.id, a, z.id) === null)
                       .map((z) => (
@@ -953,7 +968,7 @@ function KnotenBlatt({
     <aside
       ref={ref}
       className="card stack kn-blatt"
-      aria-label="Kästchen bearbeiten"
+      aria-label={tr('Kästchen bearbeiten')}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           // Nur das Seitenblatt schliessen, nicht das Bots-Blatt dahinter
@@ -966,16 +981,26 @@ function KnotenBlatt({
     >
       <div className="row row-between">
         <span className="bot-label">
-          {k.typ === 'ausloeser' ? 'Wenn …' : k.typ === 'bedingung' ? 'Bedingung' : 'Schritt'}
+          {k.typ === 'ausloeser'
+            ? tr('Wenn …')
+            : k.typ === 'bedingung'
+              ? tr('Bedingung')
+              : tr('Schritt')}
         </span>
-        <button type="button" className="icon-btn" aria-label="Schliessen" onClick={onSchliessen}>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={tr('Schliessen')}
+          onClick={onSchliessen}
+        >
           ✕
         </button>
       </div>
       {k.typ === 'ausloeser' && teilablauf && (
         <p className="muted bot-hinweis">
-          Ein Teilablauf hat keinen Auslöser: Er läuft, wenn eine Regel „Teilablauf ausführen“ oder
-          „Für jeden Eintrag“ ihn aufruft.
+          {tr(
+            'Ein Teilablauf hat keinen Auslöser: Er läuft, wenn eine Regel „Teilablauf ausführen“ oder „Für jeden Eintrag“ ihn aufruft.',
+          )}
         </p>
       )}
       {k.typ === 'ausloeser' && !teilablauf && (
@@ -985,13 +1010,17 @@ function KnotenBlatt({
             onChange={(a) => onChange({ ...k, ausloeser: a })}
           />
           {weitere.map((w, i) => (
-            <fieldset key={i} className="stack bot-weiterer" aria-label={`Auslöser ${i + 2}`}>
+            <fieldset
+              key={i}
+              className="stack bot-weiterer"
+              aria-label={tr('Auslöser {i}', { i: i + 2 })}
+            >
               <div className="row row-between">
-                <span className="bot-label">oder Auslöser {i + 2}</span>
+                <span className="bot-label">{tr('oder Auslöser {i}', { i: i + 2 })}</span>
                 <button
                   type="button"
                   className="btn btn-sm"
-                  aria-label={`Auslöser ${i + 2} entfernen`}
+                  aria-label={tr('Auslöser {i} entfernen', { i: i + 2 })}
                   onClick={() => onWeitere(weitere.filter((_, j) => j !== i))}
                 >
                   ✕
@@ -1022,7 +1051,7 @@ function KnotenBlatt({
                 ])
               }
             >
-              ＋ Weiterer Auslöser (jeder startet die Regel)
+              {tr('＋ Weiterer Auslöser (jeder startet die Regel)')}
             </button>
           )}
         </>
@@ -1030,12 +1059,12 @@ function KnotenBlatt({
       {k.typ !== 'ausloeser' && (
         <select
           className="select"
-          aria-label="Art des Kästchens"
+          aria-label={tr('Art des Kästchens')}
           value={artWert}
           onChange={(e) => artWechseln(e.target.value)}
         >
-          <option value="bedingung">Bedingung (ja / nein)</option>
-          <optgroup label="Schritt">
+          <option value="bedingung">{tr('Bedingung (ja / nein)')}</option>
+          <optgroup label={tr('Schritt')}>
             {AKTION_AUSWAHL.map((a) => (
               <option key={a.art} value={a.art}>
                 {a.label}
@@ -1059,7 +1088,7 @@ function KnotenBlatt({
                 onChange(e.target.checked ? { ...rest, nicht: true } : rest);
               }}
             />
-            <span>Umdrehen (NICHT): ja, wenn die Bedingung nicht zutrifft</span>
+            <span>{tr('Umdrehen (NICHT): ja, wenn die Bedingung nicht zutrifft')}</span>
           </label>
         </>
       )}
@@ -1076,15 +1105,15 @@ function KnotenBlatt({
       )}
       {k.typ !== 'ausloeser' && eingaenge > 1 && (
         <label className="bot-feld">
-          <span>Zusammenfluss ({eingaenge} Eingänge)</span>
+          <span>{tr('Zusammenfluss ({eingaenge} Eingänge)', { eingaenge })}</span>
           <select
             className="select"
-            aria-label="Zusammenfluss"
+            aria-label={tr('Zusammenfluss')}
             value={k.eingang ?? 'alle'}
             onChange={(e) => onEingang(e.target.value as Eingang)}
           >
-            <option value="alle">alle (UND) – erst wenn alle Wege angekommen sind</option>
-            <option value="eine">mindestens eine (ODER) – sobald ein Weg ankommt</option>
+            <option value="alle">{tr('alle (UND) – erst wenn alle Wege angekommen sind')}</option>
+            <option value="eine">{tr('mindestens eine (ODER) – sobald ein Weg ankommt')}</option>
           </select>
         </label>
       )}
@@ -1096,11 +1125,11 @@ function KnotenBlatt({
       <div className="row bot-knoepfe">
         {k.id !== START && (
           <button type="button" className="btn btn-sm btn-danger" onClick={onEntfernen}>
-            Kästchen entfernen
+            {tr('Kästchen entfernen')}
           </button>
         )}
         <button type="button" className="btn btn-sm btn-primary" onClick={onSchliessen}>
-          Fertig
+          {tr('Fertig')}
         </button>
       </div>
     </aside>

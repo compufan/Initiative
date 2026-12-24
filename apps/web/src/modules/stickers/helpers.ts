@@ -2,6 +2,7 @@ import { API_BASE } from '../../lib/api.js';
 import { imSpeicher } from '../../lib/instanz.js';
 import { medienWeg } from '../../lib/medienWeg.js';
 import { timestampName } from '../media/helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Small helpers shared by the sticker picker, the studio and the library.
@@ -70,14 +71,14 @@ export function loadImageFromBlob(blob: Blob): Promise<HTMLImageElement> {
     image.onload = () => {
       URL.revokeObjectURL(url);
       if (image.naturalWidth === 0 || image.naturalHeight === 0) {
-        reject(new Error('Bild konnte nicht gelesen werden'));
+        reject(new Error(tr('Bild konnte nicht gelesen werden')));
         return;
       }
       resolve(image);
     };
     image.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error('Bild konnte nicht gelesen werden'));
+      reject(new Error(tr('Bild konnte nicht gelesen werden')));
     };
     image.src = url;
   });
@@ -124,7 +125,10 @@ export async function stickerBytes(url: string): Promise<Blob> {
   // Wie `mediaBytes`: Der Keks geht bei einem `fetch` zu fremder Herkunft nur
   // mit, wenn man ausdrücklich darum bittet.
   const antwort = await fetch(medienWeg(stickerSrc(url), 'bytes'), { credentials: 'include' });
-  if (!antwort.ok) throw new Error(`Der Sticker konnte nicht geladen werden (${antwort.status})`);
+  if (!antwort.ok)
+    throw new Error(
+      tr('Der Sticker konnte nicht geladen werden ({status})', { status: antwort.status }),
+    );
   return await antwort.blob();
 }
 

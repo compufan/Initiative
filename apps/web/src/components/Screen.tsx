@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { tr } from '../lib/sprache.js';
 
 interface ScreenProps {
   title: ReactNode;
@@ -21,8 +22,8 @@ export function Screen({ title, subtitle, back, actions, children, bare }: Scree
           <button
             type="button"
             className="icon-btn"
-            aria-label="Zurück"
-            data-tipp="Zurück"
+            aria-label={tr('Zurück')}
+            data-tipp={tr('Zurück')}
             onClick={() => (typeof back === 'string' ? navigate(back) : navigate(-1))}
           >
             ‹

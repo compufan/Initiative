@@ -1,3 +1,5 @@
+import { tr } from '../../lib/sprache.js';
+
 /**
  * Aus einem User-Agent einen Gerätenamen für die Geräteliste machen:
  * „Firefox auf Linux“, „Safari auf iPhone“.
@@ -8,44 +10,44 @@
  */
 export function geraetName(userAgent: string | null | undefined): string {
   const ua = userAgent ?? '';
-  if (!ua.trim()) return 'Unbekanntes Gerät';
+  if (!ua.trim()) return tr('Unbekanntes Gerät');
 
   const plattform = /iPhone/.test(ua)
     ? 'iPhone'
     : /iPad/.test(ua)
       ? 'iPad'
       : /Android/.test(ua)
-        ? 'Android'
+        ? tr('Android')
         : /Windows/.test(ua)
-          ? 'Windows'
+          ? tr('Windows')
           : /Mac OS X|Macintosh/.test(ua)
-            ? 'Mac'
+            ? tr('Mac')
             : /CrOS/.test(ua)
-              ? 'ChromeOS'
+              ? tr('ChromeOS')
               : /Linux/.test(ua)
-                ? 'Linux'
+                ? tr('Linux')
                 : null;
 
   // Reihenfolge zählt: Edge und Opera nennen sich auch „Chrome“, Chrome nennt
   // sich auch „Safari“.
   const browser = /Edg\//.test(ua)
-    ? 'Edge'
+    ? tr('Edge')
     : /OPR\/|Opera/.test(ua)
-      ? 'Opera'
+      ? tr('Opera')
       : /SamsungBrowser/.test(ua)
-        ? 'Samsung Internet'
+        ? tr('Samsung Internet')
         : /Firefox\/|FxiOS/.test(ua)
-          ? 'Firefox'
+          ? tr('Firefox')
           : /Chrome\/|CriOS/.test(ua)
-            ? 'Chrome'
+            ? tr('Chrome')
             : /Safari\//.test(ua)
-              ? 'Safari'
+              ? tr('Safari')
               : null;
 
-  if (browser && plattform) return `${browser} auf ${plattform}`;
+  if (browser && plattform) return tr('{browser} auf {plattform}', { browser, plattform });
   if (browser) return browser;
   if (plattform) return plattform;
-  return 'Unbekanntes Gerät';
+  return tr('Unbekanntes Gerät');
 }
 
 /** Ein passendes Zeichen zur Plattform. */

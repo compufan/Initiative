@@ -1,4 +1,5 @@
 import { NEUTRAL, ZAHLFELDER, type Anpassung } from './ton.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Vorlagen – benannte Reglerstellungen, kein eigener Rechenweg.
@@ -59,32 +60,32 @@ function bau(teil: Partial<Anpassung>): Anpassung {
 export const VORLAGEN: Vorlage[] = [
   {
     id: 'klar',
-    name: 'Klar',
-    beschreibung: 'Etwas mehr Tiefe und Farbe – der Allerweltsgriff.',
+    name: tr('Klar'),
+    beschreibung: tr('Etwas mehr Tiefe und Farbe – der Allerweltsgriff.'),
     anpassung: bau({ kontrast: 0.18, schwarz: 0.12, dynamik: 0.2, schaerfe: 0.15 }),
   },
   {
     id: 'weich',
-    name: 'Weich',
-    beschreibung: 'Angehobene Schatten, zurückgenommene Farbe – ruhig und hell.',
+    name: tr('Weich'),
+    beschreibung: tr('Angehobene Schatten, zurückgenommene Farbe – ruhig und hell.'),
     anpassung: bau({ schwarz: -0.3, tiefen: 0.3, lichter: -0.1, saettigung: -0.2 }),
   },
   {
     id: 'abend',
-    name: 'Abend',
-    beschreibung: 'Wärmer und tiefer, mit dunklen Rändern – für spätes Licht.',
+    name: tr('Abend'),
+    beschreibung: tr('Wärmer und tiefer, mit dunklen Rändern – für spätes Licht.'),
     anpassung: bau({ waerme: 0.35, belichtung: -0.15, kontrast: 0.15, vignette: 0.25 }),
   },
   {
     id: 'kuehl',
-    name: 'Kühl',
-    beschreibung: 'Blaustichig und klar – Schnee, Nebel, Beton.',
+    name: tr('Kühl'),
+    beschreibung: tr('Blaustichig und klar – Schnee, Nebel, Beton.'),
     anpassung: bau({ waerme: -0.35, toenung: -0.1, kontrast: 0.12, dynamik: 0.15 }),
   },
   {
     id: 'kraeftig',
-    name: 'Kräftig',
-    beschreibung: 'Satte Farben und harte Kanten – Landschaft bei gutem Licht.',
+    name: tr('Kräftig'),
+    beschreibung: tr('Satte Farben und harte Kanten – Landschaft bei gutem Licht.'),
     anpassung: bau({
       saettigung: 0.3,
       dynamik: 0.25,
@@ -95,8 +96,8 @@ export const VORLAGEN: Vorlage[] = [
   },
   {
     id: 'verblasst',
-    name: 'Verblasst',
-    beschreibung: 'Angehobenes Schwarz, blasse Farbe – wie ein Abzug, der lange lag.',
+    name: tr('Verblasst'),
+    beschreibung: tr('Angehobenes Schwarz, blasse Farbe – wie ein Abzug, der lange lag.'),
     anpassung: bau({ schwarz: -0.45, kontrast: -0.15, saettigung: -0.3, waerme: 0.12 }),
   },
   {
@@ -108,29 +109,29 @@ export const VORLAGEN: Vorlage[] = [
      * beiden Filtervorlagen darunter.
      */
     id: 'sw',
-    name: 'Schwarz-Weiss',
-    beschreibung: 'Ohne Filter – jede Farbe nach ihrer Helligkeit.',
+    name: tr('Schwarz-Weiss'),
+    beschreibung: tr('Ohne Filter – jede Farbe nach ihrer Helligkeit.'),
     anpassung: bau({ saettigung: -1, kontrast: 0.15, schwarz: 0.1 }),
   },
   {
     id: 'sw-gelb',
-    name: 'S/W mit Gelbfilter',
-    beschreibung: 'Himmel etwas dunkler, Haut freundlicher – der Alltagsfilter.',
+    name: tr('S/W mit Gelbfilter'),
+    beschreibung: tr('Himmel etwas dunkler, Haut freundlicher – der Alltagsfilter.'),
     // Gemessen an Rose gegen Himmel gleicher Helligkeit: 48 Stufen Trennung
     // statt 0.
     anpassung: bau({ saettigung: -1, swRot: 0.4, swGruen: -0.35, kontrast: 0.15 }),
   },
   {
     id: 'sw-rot',
-    name: 'S/W mit Rotfilter',
-    beschreibung: 'Dramatischer Himmel, dunkles Laub – der harte Griff.',
+    name: tr('S/W mit Rotfilter'),
+    beschreibung: tr('Dramatischer Himmel, dunkles Laub – der harte Griff.'),
     // Gemessen: 134 Stufen Trennung. Der klassische Landschaftsfilter.
     anpassung: bau({ saettigung: -1, swRot: 1, swGruen: -0.9, kontrast: 0.2, schwarz: 0.15 }),
   },
   {
     id: 'sw-gruen',
-    name: 'S/W mit Grünfilter',
-    beschreibung: 'Laub hell, Lippen dunkel – für Porträts im Grünen.',
+    name: tr('S/W mit Grünfilter'),
+    beschreibung: tr('Laub hell, Lippen dunkel – für Porträts im Grünen.'),
     anpassung: bau({ saettigung: -1, swGruen: 0.5, swRot: -0.15, kontrast: 0.12 }),
   },
 ];

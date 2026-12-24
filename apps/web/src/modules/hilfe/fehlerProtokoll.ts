@@ -1,3 +1,5 @@
+import { tr } from '../../lib/sprache.js';
+
 /**
  * Die letzten Fehler des Browsers – für „Fehler melden“.
  *
@@ -84,7 +86,7 @@ export function protokollieren(
   const zeile: ProtokollEintrag = {
     zeit: eintrag.zeit ?? new Date().toISOString(),
     art: eintrag.art,
-    name: entschaerfen(eintrag.name, 60) || 'Error',
+    name: entschaerfen(eintrag.name, 60) || tr('Error'),
     text: entschaerfen(eintrag.text),
     route: nurPfad(eintrag.route ?? aktuelleRoute()),
     ...(eintrag.ort ? { ort: entschaerfen(eintrag.ort, 160) } : {}),
@@ -102,8 +104,8 @@ export function protokollieren(
 
 function ausGrund(grund: unknown): { name: string; text: string } {
   if (grund instanceof Error) return { name: grund.name, text: grund.message };
-  if (typeof grund === 'string') return { name: 'Ablehnung', text: grund };
-  return { name: 'Ablehnung', text: Object.prototype.toString.call(grund) };
+  if (typeof grund === 'string') return { name: tr('Ablehnung'), text: grund };
+  return { name: tr('Ablehnung'), text: Object.prototype.toString.call(grund) };
 }
 
 /** Einmal beim Start aufrufen. Doppelte Aufrufe schaden nicht. */
@@ -118,7 +120,7 @@ export function fehlerProtokollStarten(): void {
     const datei = ereignis.filename ? nurPfad(ereignis.filename) : '';
     protokollieren({
       art: 'fehler',
-      name: fehler?.name ?? 'Error',
+      name: fehler?.name ?? tr('Error'),
       text: fehler?.message ?? ereignis.message,
       ort: datei ? `${datei}:${ereignis.lineno}:${ereignis.colno}` : undefined,
     });

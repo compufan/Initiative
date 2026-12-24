@@ -3,12 +3,13 @@ import type { MessageRendererProps } from '../types.js';
 import { datumText } from './protokoll.js';
 import type { SitzungStatus } from './sitzungApi.js';
 import { useSitzung } from './useSitzung.js';
+import { tr } from '../../lib/sprache.js';
 
 export const STATUS_TEXT: Record<SitzungStatus, string> = {
-  vorbereitung: 'Tagesordnung in Vorbereitung',
-  laufend: 'Sitzung läuft',
-  beendet: 'Beendet – Protokoll in Arbeit',
-  freigegeben: 'Protokoll freigegeben',
+  vorbereitung: tr('Tagesordnung in Vorbereitung'),
+  laufend: tr('Sitzung läuft'),
+  beendet: tr('Beendet – Protokoll in Arbeit'),
+  freigegeben: tr('Protokoll freigegeben'),
 };
 
 /** Die Karte einer Sitzung im Chat – mit Stand und Weg in die Sitzung. */
@@ -22,15 +23,15 @@ export function SitzungBubble({ message, isMine }: MessageRendererProps) {
       <div
         className={`msg-bubble ${isMine ? 'msg-bubble-mine' : 'msg-bubble-theirs'} msg-bubble-deleted`}
       >
-        <em>Diese Nachricht wurde gelöscht</em>
+        <em>{tr('Diese Nachricht wurde gelöscht')}</em>
       </div>
     );
   }
   if (!id || fehlt || geloescht) {
     return (
       <div className={`sitzung-karte${ton}`}>
-        <strong>📋 Sitzung</strong>
-        <p className="muted">Diese Sitzung gibt es nicht mehr.</p>
+        <strong>{tr('📋 Sitzung')}</strong>
+        <p className="muted">{tr('Diese Sitzung gibt es nicht mehr.')}</p>
       </div>
     );
   }
@@ -40,7 +41,9 @@ export function SitzungBubble({ message, isMine }: MessageRendererProps) {
     <div className={`sitzung-karte${ton}`}>
       <div className="sitzung-karte-kopf">
         <span aria-hidden="true">📋</span>
-        <strong>{sitzung?.titel ?? message.body?.replace(/^📋 Sitzung: /, '') ?? 'Sitzung'}</strong>
+        <strong>
+          {sitzung?.titel ?? message.body?.replace(/^📋 Sitzung: /, '') ?? tr('Sitzung')}
+        </strong>
       </div>
       {sitzung ? (
         <>
@@ -51,18 +54,20 @@ export function SitzungBubble({ message, isMine }: MessageRendererProps) {
               {STATUS_TEXT[sitzung.status]}
             </span>
             <span>
-              {tops} TOP{tops === 1 ? '' : 's'}
-              {vorschlaege > 0 && ` · ${vorschlaege} vorgeschlagen`}
+              {tops === 1 ? tr('{tops} TOP', { tops }) : tr('{tops} TOPs', { tops })}
+              {vorschlaege > 0 && tr(' · {vorschlaege} vorgeschlagen', { vorschlaege })}
               {sitzung.beschluesse.length > 0 &&
-                ` · ${sitzung.beschluesse.length} Beschl${sitzung.beschluesse.length === 1 ? 'uss' : 'üsse'}`}
+                (sitzung.beschluesse.length === 1
+                  ? tr(' · {anzahl} Beschluss', { anzahl: sitzung.beschluesse.length })
+                  : tr(' · {anzahl} Beschlüsse', { anzahl: sitzung.beschluesse.length }))}
             </span>
           </div>
         </>
       ) : (
-        <div className="muted">wird geladen …</div>
+        <div className="muted">{tr('wird geladen …')}</div>
       )}
       <Link className="btn btn-sm sitzung-karte-knopf" to={`/sitzung/${id}`}>
-        {sitzung?.rechte.vorschlagen ? 'Öffnen · TOP vorschlagen' : 'Öffnen'}
+        {sitzung?.rechte.vorschlagen ? tr('Öffnen · TOP vorschlagen') : tr('Öffnen')}
       </Link>
     </div>
   );

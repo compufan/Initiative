@@ -4,6 +4,7 @@
  * entscheidet trotzdem selbst.
  */
 import { LIMITS } from '../constants.js';
+import { tr } from '../sprache.js';
 
 const MINUTE = 60_000;
 
@@ -39,10 +40,10 @@ export function abgelaufen(expiresAt: string | null | undefined, jetzt = Date.no
 
 /** „24 Stunden“, „7 Tage“, „90 Tage“ – oder „Aus“. */
 export function selbstloeschenText(sekunden: number | null | undefined): string {
-  if (!sekunden) return 'Aus';
-  if (sekunden === 86_400) return '24 Stunden';
-  if (sekunden % 86_400 === 0) return `${sekunden / 86_400} Tage`;
-  return `${Math.round(sekunden / 3600)} Stunden`;
+  if (!sekunden) return tr('Aus');
+  if (sekunden === 86_400) return tr('24 Stunden');
+  if (sekunden % 86_400 === 0) return tr('{sekunden} Tage', { sekunden: sekunden / 86_400 });
+  return tr('{sekunden} Stunden', { sekunden: Math.round(sekunden / 3600) });
 }
 
 /** Läuft eine Live-Freigabe noch (Ende nicht erreicht, nicht beendet)? */
@@ -56,5 +57,10 @@ export function liveLaeuft(
 /** „noch 12 min“ für eine laufende Live-Freigabe. */
 export function liveRestText(live: { bis?: string }, jetzt = Date.now()): string {
   const minuten = Math.max(0, Math.ceil((zeit(live.bis ?? '') - jetzt) / MINUTE));
-  return minuten >= 60 ? `noch ${Math.floor(minuten / 60)} h ${minuten % 60} min` : `noch ${minuten} min`;
+  return minuten >= 60
+    ? tr('noch {minuten} h {minuten2} min', {
+        minuten: Math.floor(minuten / 60),
+        minuten2: minuten % 60,
+      })
+    : tr('noch {minuten} min', { minuten });
 }

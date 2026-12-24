@@ -1,6 +1,7 @@
 import type { UserDto } from '@initiative/shared';
 import './abwesenheit.css';
 import { abwesenheitText, laeuft } from './abwesenheit.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * „🌴 Im Urlaub bis 3.1.“ – am Profil, im Kopf eines Direktchats und in
@@ -22,7 +23,7 @@ export function AbwesendHinweis({
       <span
         className="badge abwesend-marke"
         title={text}
-        aria-label={`Abwesend: ${text}`}
+        aria-label={tr('Abwesend: {text}', { text })}
         data-testid="abwesend-marke"
       >
         <span aria-hidden="true">🌴</span>

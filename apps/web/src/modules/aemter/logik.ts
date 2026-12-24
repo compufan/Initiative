@@ -1,5 +1,6 @@
 /** Reine Hilfen rund um Ämter – ohne React, damit sie testbar bleiben. */
 import type { AmtDto, AmtsRecht } from './aemterApi.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Höchstwerte wie im Server (`services::aemter`). */
 export const NAME_MAX = 40;
@@ -50,11 +51,12 @@ export function amtText(amt: Pick<AmtDto, 'emoji' | 'name'>): string {
  */
 export function eingabeFehler(name: string, emoji: string): string | null {
   const n = name.trim();
-  if (!n) return 'Das Amt braucht einen Namen';
-  if ([...n].length > NAME_MAX) return `Der Name hat höchstens ${NAME_MAX} Zeichen`;
+  if (!n) return tr('Das Amt braucht einen Namen');
+  if ([...n].length > NAME_MAX)
+    return tr('Der Name hat höchstens {NAME_MAX} Zeichen', { NAME_MAX });
   const e = emoji.trim();
   if (!e || [...e].length > EMOJI_MAX || /[\p{L}\p{N}\s]/u.test(e)) {
-    return 'Wähle ein Emoji als Zeichen des Amts';
+    return tr('Wähle ein Emoji als Zeichen des Amts');
   }
   return null;
 }

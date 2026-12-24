@@ -4,6 +4,7 @@ import { LeseAbbruch, videoBilderLesen, type GelesenesBild } from './bilderLesen
 import { dauerJeBildMs, zeitpunkte } from './ausschnitt.js';
 import { FolgeAbbruch, folgeMasken } from './folgeMaske.js';
 import { MAX_BILDER, phasenGewichte, type GueteInfo } from './einstellungen.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Aus einem Video ein GIF – der ganze Weg an einer Stelle.
@@ -58,9 +59,9 @@ export interface BauAuftrag {
 export type Abschnitt = 'lesen' | 'freistellen' | 'schreiben';
 
 export const ABSCHNITT_TITEL: Record<Abschnitt, string> = {
-  lesen: 'Bilder holen',
-  freistellen: 'Freistellen',
-  schreiben: 'GIF schreiben',
+  lesen: tr('Bilder holen'),
+  freistellen: tr('Freistellen'),
+  schreiben: tr('GIF schreiben'),
 };
 
 export interface BauErgebnis {

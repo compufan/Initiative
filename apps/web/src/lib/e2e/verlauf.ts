@@ -1,6 +1,7 @@
 import type { BearbeitungsverlaufDto, MessageDto } from '@initiative/shared';
 import { ABSENDER_WARNUNG, absenderPruefen, warnen } from './absender.js';
 import { entschluesselnInhalt, type E2eNutzlast } from './chats.js';
+import { tr } from '../sprache.js';
 
 /** So beginnt ein verschlüsselter Eintrag im Bearbeitungsverlauf (Server: `VERLAUF_VORSATZ`). */
 const VORSATZ = '\u0001e2e:';
@@ -26,14 +27,14 @@ export async function verlaufOeffnen(
             () => ({ status: 'unbekannt' as const }),
           ),
         ]);
-        if (!inhalt) return { ...f, body: '🔒 (nicht lesbar)' };
+        if (!inhalt) return { ...f, body: tr('🔒 (nicht lesbar)') };
         const text = inhalt.body ?? null;
         return {
           ...f,
           body: warnen(ab.status) ? `⚠️ ${ABSENDER_WARNUNG}: ${text ?? ''}` : text,
         };
       } catch {
-        return { ...f, body: '🔒 (nicht lesbar)' };
+        return { ...f, body: tr('🔒 (nicht lesbar)') };
       }
     }),
   );

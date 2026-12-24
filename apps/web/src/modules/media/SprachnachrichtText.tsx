@@ -15,6 +15,7 @@ import { validAccessToken } from '../../lib/api.js';
 import { medienWeg } from '../../lib/medienWeg.js';
 import { surfaceClass } from './MediaFrame.js';
 import './spracheZuText.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die Bytes der Sprachnachricht – mit Medien-Keks UND Zugangstoken. Der Keks
@@ -31,7 +32,7 @@ async function tonHolen(attachment: AttachmentDto): Promise<ArrayBuffer> {
     if (!antwort.ok) throw new Error(String(antwort.status));
     return await antwort.arrayBuffer();
   } catch {
-    throw new Error('Die Sprachnachricht ließ sich nicht laden.');
+    throw new Error(tr('Die Sprachnachricht ließ sich nicht laden.'));
   }
 }
 
@@ -110,7 +111,7 @@ export function SprachnachrichtText({
   /** Der bisherige Text, solange ein neuer entsteht. */
   const alterText = text && auftrag?.erneut && (
     <p className="stt-text" data-testid="stt-text">
-      {text.text || '(Nichts Verständliches erkannt.)'}
+      {text.text || tr('(Nichts Verständliches erkannt.)')}
     </p>
   );
 
@@ -121,16 +122,19 @@ export function SprachnachrichtText({
         {alterText}
         <div className="stt-zeile">
           <span className="stt-hinweis">
-            {modellName(auftrag.paket) ?? 'Sprachmodell'} wird geladen … {prozent} %
+            {tr('{modellName} wird geladen … {prozent} %', {
+              modellName: modellName(auftrag.paket) ?? tr('Sprachmodell'),
+              prozent,
+            })}
           </span>
           <button type="button" className="stt-knopf" onClick={() => umwandelnAbbrechen(messageId)}>
-            Abbrechen
+            {tr('Abbrechen')}
           </button>
         </div>
         <div
           className="stt-leiste"
           role="progressbar"
-          aria-label="Sprachmodell laden"
+          aria-label={tr('Sprachmodell laden')}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={prozent}
@@ -146,23 +150,31 @@ export function SprachnachrichtText({
     const mit = auftrag ? modellName(auftrag.paket) : null;
     const was =
       lauf.phase === 'entpacken'
-        ? 'Sprachnachricht wird vorbereitet …'
+        ? tr('Sprachnachricht wird vorbereitet …')
         : lauf.phase === 'laden'
-          ? 'Sprachmodell wird gestartet …'
-          : `${alterText ? 'Wird neu' : 'Wird auf diesem Gerät'} umgewandelt${mit ? ` (${mit})` : ''} … ${prozent} %`;
+          ? tr('Sprachmodell wird gestartet …')
+          : alterText
+            ? tr('Wird neu umgewandelt{wert} … {prozent} %', {
+                wert: mit ? ` (${mit})` : '',
+                prozent,
+              })
+            : tr('Wird auf diesem Gerät umgewandelt{wert} … {prozent} %', {
+                wert: mit ? ` (${mit})` : '',
+                prozent,
+              });
     return mitBlatt(
       <div className={surfaceClass('stt-feld', isMine)} aria-live="polite">
         {alterText}
         <div className="stt-zeile">
           <span className="stt-hinweis">{was}</span>
           <button type="button" className="stt-knopf" onClick={() => umwandelnAbbrechen(messageId)}>
-            Abbrechen
+            {tr('Abbrechen')}
           </button>
         </div>
         <div
           className="stt-leiste"
           role="progressbar"
-          aria-label="Umwandlung"
+          aria-label={tr('Umwandlung')}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={prozent}
@@ -179,7 +191,7 @@ export function SprachnachrichtText({
     return mitBlatt(
       <div className={surfaceClass('stt-feld', isMine)}>
         <p className="stt-text" data-testid="stt-text">
-          {text.text || '(Nichts Verständliches erkannt.)'}
+          {text.text || tr('(Nichts Verständliches erkannt.)')}
         </p>
         {fehler && (
           <p className="stt-hinweis is-fehler" role="alert">
@@ -187,8 +199,10 @@ export function SprachnachrichtText({
           </p>
         )}
         <span className="stt-hinweis" data-testid="stt-herkunft">
-          Auf diesem Gerät erkannt · {sttSprachName(text.sprache)}
-          {von ? ` · ${von}` : ''}
+          {tr('Auf diesem Gerät erkannt · {sttSprachName}{wert}', {
+            sttSprachName: sttSprachName(text.sprache),
+            wert: von ? ` · ${von}` : '',
+          })}
         </span>
         <div className="stt-zeile">
           <button
@@ -197,7 +211,7 @@ export function SprachnachrichtText({
             aria-haspopup="dialog"
             onClick={() => oeffnen('modell')}
           >
-            Nochmal mit anderem Modell
+            {tr('Nochmal mit anderem Modell')}
           </button>
           <button
             type="button"
@@ -205,10 +219,10 @@ export function SprachnachrichtText({
             aria-haspopup="dialog"
             onClick={() => oeffnen('sprache')}
           >
-            Andere Sprache
+            {tr('Andere Sprache')}
           </button>
           <button type="button" className="stt-knopf" onClick={() => setVersteckt(true)}>
-            Ausblenden
+            {tr('Ausblenden')}
           </button>
         </div>
       </div>,
@@ -225,11 +239,11 @@ export function SprachnachrichtText({
       <button
         type="button"
         className={surfaceClass('stt-als-text', isMine)}
-        aria-label="Sprachnachricht als Text anzeigen"
+        aria-label={tr('Sprachnachricht als Text anzeigen')}
         aria-haspopup={text ? undefined : 'dialog'}
         onClick={() => (text ? setVersteckt(false) : oeffnen('neu'))}
       >
-        Als Text
+        {tr('Als Text')}
       </button>
     </div>,
   );

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useUi } from '../state/ui.js';
+import { tr } from '../lib/sprache.js';
 
 /**
  * Die bereitliegende Fassung anwenden – im Band oben und in „Was ist neu“.
@@ -24,7 +25,7 @@ export function AktualisierenKnopf({ className }: { className: string }) {
         anwenden();
       }}
     >
-      {laeuft ? 'Wird aktualisiert …' : 'Aktualisieren'}
+      {laeuft ? tr('Wird aktualisiert …') : tr('Aktualisieren')}
     </button>
   );
 }

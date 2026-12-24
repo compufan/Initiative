@@ -1,3 +1,5 @@
+import { tr } from './sprache.js';
+
 /**
  * Instanzen im Client – nur wirksam, wenn der Server sie eingeschaltet hat
  * (`INSTANZEN=an`).
@@ -285,7 +287,7 @@ export interface Mitgliedschaft {
 }
 
 /** Der Name, den die App trägt, solange sie keinen anderen kennt. */
-export const SOFTWARE_NAME = 'Initiative';
+export const SOFTWARE_NAME = tr('Initiative');
 
 /**
  * Was der Kopf der Seite für eine Instanz braucht – gemerkt, damit

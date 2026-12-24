@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ATTACHMENT_KINDS, LIMITS, type AttachmentKind } from '../constants.js';
+import { tr } from '../sprache.js';
 
 export interface AttachmentDto {
   id: string;
@@ -90,10 +91,12 @@ export interface BearbeitungDto {
 export function freigabeHinweis(
   anhang: Pick<AttachmentDto, 'sammlungName' | 'zurueckgezogen'>,
 ): string {
-  if (anhang.zurueckgezogen) return '🔒 Freigabe zurückgezogen';
+  if (anhang.zurueckgezogen) return tr('🔒 Freigabe zurückgezogen');
   return anhang.sammlungName
-    ? `🔒 Freigabe fehlt – nur für Mitglieder der Sammlung „${anhang.sammlungName}“`
-    : '🔒 Freigabe fehlt';
+    ? tr('🔒 Freigabe fehlt – nur für Mitglieder der Sammlung „{sammlungName}“', {
+        sammlungName: anhang.sammlungName,
+      })
+    : tr('🔒 Freigabe fehlt');
 }
 
 export const PRIORITAETEN = ['niedrig', 'normal', 'hoch'] as const;
@@ -102,16 +105,16 @@ export type Prioritaet = (typeof PRIORITAETEN)[number];
 /** Was in der Oberfläche steht – und was es bedeutet. */
 export const PRIORITAET_TEXT: Record<Prioritaet, { label: string; hinweis: string }> = {
   niedrig: {
-    label: 'Niedrig',
-    hinweis: 'Wandert sofort auf den grossen Speicher. Lädt dafür etwas langsamer.',
+    label: tr('Niedrig'),
+    hinweis: tr('Wandert sofort auf den grossen Speicher. Lädt dafür etwas langsamer.'),
   },
   normal: {
-    label: 'Normal',
-    hinweis: 'Wandert, wenn der Platz knapp wird – ältere und grössere zuerst.',
+    label: tr('Normal'),
+    hinweis: tr('Wandert, wenn der Platz knapp wird – ältere und grössere zuerst.'),
   },
   hoch: {
-    label: 'Hoch',
-    hinweis: 'Bleibt so lange wie möglich schnell erreichbar.',
+    label: tr('Hoch'),
+    hinweis: tr('Bleibt so lange wie möglich schnell erreichbar.'),
   },
 };
 
@@ -222,12 +225,12 @@ export interface DateiUebersichtDto {
 
 /** Was „zurücknehmen“ an einem Ort heisst – für Knopf und Rückfrage. */
 export const ORT_ZURUECK: Record<DateiOrtArt, string> = {
-  chat: 'Freigabe in diesem Chat zurückziehen',
-  sammlung: 'Aus dieser Sammlung nehmen',
-  einzelrecht: 'Einzelfreigabe entziehen',
-  termin: 'Vom Termin nehmen',
-  kasse: 'Als Beleg entfernen',
-  profilbild: 'Nicht mehr als Profilbild',
-  gruppenbild: 'Nicht mehr als Gruppenbild',
-  sticker: 'Im Sticker-Studio entfernen',
+  chat: tr('Freigabe in diesem Chat zurückziehen'),
+  sammlung: tr('Aus dieser Sammlung nehmen'),
+  einzelrecht: tr('Einzelfreigabe entziehen'),
+  termin: tr('Vom Termin nehmen'),
+  kasse: tr('Als Beleg entfernen'),
+  profilbild: tr('Nicht mehr als Profilbild'),
+  gruppenbild: tr('Nicht mehr als Gruppenbild'),
+  sticker: tr('Im Sticker-Studio entfernen'),
 };

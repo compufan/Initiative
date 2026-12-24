@@ -14,6 +14,7 @@ import {
   type Grau,
   type MaskenKasten,
 } from './verfolgung.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * EIN Fenster der Verfolgung im Hintergrund rechnen – lesen, verfolgen,
@@ -270,7 +271,7 @@ async function inhaltRechnen(f: InhaltsFenster, u: Umgebung): Promise<Fenstererg
   const grau: Grau[] = [];
   for (let k = kMin; k <= kMax; k += 1) {
     const g = gelesen.grau.get(k);
-    if (!g) throw new Error(`Für Bild ${k} kamen keine Graustufen`);
+    if (!g) throw new Error(tr('Für Bild {k} kamen keine Graustufen', { k }));
     grau.push(g);
   }
 
@@ -487,7 +488,8 @@ async function schritteRechnen(
     abbruchPruefen(u.abbruch);
     const vorher = grau.get(k - 1);
     const nachher = grau.get(k);
-    if (!vorher || !nachher) throw new Error(`Für den Schritt nach Bild ${k} fehlen Graustufen`);
+    if (!vorher || !nachher)
+      throw new Error(tr('Für den Schritt nach Bild {k} fehlen Graustufen', { k }));
     const { lage, faktor } = schrittMessen(vorher, nachher, u.b);
     u.vorrat.kamera.schrittSetzen(k, lage, faktor);
     await luft();
@@ -567,7 +569,7 @@ async function tiefeRechnen(f: TiefenFenster, u: Umgebung): Promise<Fensterergeb
       break;
     }
     const bild = gelesen.voll.get(k);
-    if (!bild) throw new Error(`Für die Tiefe an Bild ${k} fehlt das Bild`);
+    if (!bild) throw new Error(tr('Für die Tiefe an Bild {k} fehlt das Bild', { k }));
     const daten = await f.tiefeRechnen(k, bild, u.abbruch);
     abbruchPruefen(u.abbruch);
     u.vorrat.tiefe.ablegen(k, karteUmrechnen(daten, gb, gh));

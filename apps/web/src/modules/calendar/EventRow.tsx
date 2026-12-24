@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { RsvpStatus } from '@initiative/shared';
 import { eventColor, formatTime, isSameDay, rsvpMeta, type Occurrence } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface EventRowProps {
   occurrence: Occurrence;
@@ -23,7 +24,7 @@ export function EventRow({ occurrence, chatLabel, rsvp }: EventRowProps) {
       <span className="cal-row-bar" style={{ background: eventColor(event) }} aria-hidden="true" />
       <span className="cal-row-time">
         {event.allDay ? (
-          <span className="cal-row-allday">ganztägig</span>
+          <span className="cal-row-allday">{tr('ganztägig')}</span>
         ) : (
           <>
             <span className="cal-row-start">{formatTime(start)}</span>
@@ -36,8 +37,10 @@ export function EventRow({ occurrence, chatLabel, rsvp }: EventRowProps) {
           {event.title}
           {/* Ein Termin in Abstimmung steht mit dem fruehesten Vorschlag im
               Kalender. Ohne diesen Hinweis liest man ihn als feststehend. */}
-          {event.status === 'planning' && <span className="cal-tag">in Abstimmung</span>}
-          {event.status === 'cancelled' && <span className="cal-tag cal-tag-off">abgesagt</span>}
+          {event.status === 'planning' && <span className="cal-tag">{tr('in Abstimmung')}</span>}
+          {event.status === 'cancelled' && (
+            <span className="cal-tag cal-tag-off">{tr('abgesagt')}</span>
+          )}
         </span>
         {meta.length > 0 && <span className="cal-row-meta truncate">{meta.join(' · ')}</span>}
       </span>

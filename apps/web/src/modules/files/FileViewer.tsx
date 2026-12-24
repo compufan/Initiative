@@ -11,6 +11,7 @@ import { FernsehKnopf } from '../fernseher/FernsehKnopf.js';
 import { CastKnopf } from '../fernseher/CastKnopf.js';
 import { PersonenBlatt } from './PersonenBlatt.js';
 import { DateiAktionen } from '../media/DateiAktionen.js';
+import { tr } from '../../lib/sprache.js';
 
 interface FileViewerProps {
   items: AttachmentDto[];
@@ -133,25 +134,25 @@ export function FileViewer({
       className="fv-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={datei.fileName ?? 'Datei'}
+      aria-label={datei.fileName ?? tr('Datei')}
     >
       <header className="fv-bar">
-        <button type="button" className="icon-btn" aria-label="Schließen" onClick={onClose}>
+        <button type="button" className="icon-btn" aria-label={tr('Schließen')} onClick={onClose}>
           ✕
         </button>
         <div className="fv-title">
-          <strong className="truncate">{datei.fileName ?? 'Datei'}</strong>
+          <strong className="truncate">{datei.fileName ?? tr('Datei')}</strong>
           <span className="fv-meta">{formatBytes(datei.size)}</span>
         </div>
         {(datei.kind === 'image' || datei.kind === 'video') && (
-          <CastKnopf stuecke={[datei.id]} was={datei.fileName ?? 'Diese Datei'} />
+          <CastKnopf stuecke={[datei.id]} was={datei.fileName ?? tr('Diese Datei')} />
         )}
         {(datei.kind === 'image' || datei.kind === 'video') && (
           <button
             type="button"
             className="icon-btn"
-            aria-label="Personen"
-            data-tipp="Wer ist hier zu sehen?"
+            aria-label={tr('Personen')}
+            data-tipp={tr('Wer ist hier zu sehen?')}
             onClick={() => setPersonenOffen(true)}
           >
             👤
@@ -184,8 +185,8 @@ export function FileViewer({
           href={mediaSrc(datei)}
           target="_blank"
           rel="noreferrer"
-          aria-label="In neuem Tab öffnen"
-          data-tipp="In neuem Tab öffnen"
+          aria-label={tr('In neuem Tab öffnen')}
+          data-tipp={tr('In neuem Tab öffnen')}
         >
           ↗
         </a>
@@ -193,9 +194,9 @@ export function FileViewer({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Mehr"
-            data-tipp="Mehr"
-            title="Löschen, teilen, Priorität"
+            aria-label={tr('Mehr')}
+            data-tipp={tr('Mehr')}
+            title={tr('Löschen, teilen, Priorität')}
             onClick={() => setAktionenOffen(true)}
           >
             ⋯
@@ -203,11 +204,9 @@ export function FileViewer({
         )}
       </header>
       <BearbeitungsZeile datei={datei} onOffen={setWerkstattOffen} />
-
       <div className="fv-body">
         <Inhalt datei={datei} startMs={startMs?.(datei)} />
       </div>
-
       {items.length > 1 && (
         <footer className="fv-bar fv-bar-bottom">
           <button
@@ -219,10 +218,10 @@ export function FileViewer({
               )
             }
           >
-            ‹ Zurück
+            {tr('‹ Zurück')}
           </button>
           <span className="fv-meta">
-            {stelle + 1} von {items.length}
+            {tr('{stelle} von {anzahl}', { stelle: stelle + 1, anzahl: items.length })}
           </span>
           <button
             type="button"
@@ -231,13 +230,11 @@ export function FileViewer({
               setAktuell((wert) => (Math.min(wert, items.length - 1) + 1) % items.length)
             }
           >
-            Weiter ›
+            {tr('Weiter ›')}
           </button>
         </footer>
       )}
-
       <PersonenBlatt datei={datei} open={personenOffen} onClose={() => setPersonenOffen(false)} />
-
       {aktionen && (
         <DateiAktionen
           open={aktionenOffen}
@@ -313,7 +310,7 @@ function Inhalt({ datei, startMs }: { datei: AttachmentDto; startMs?: number }) 
   const mime = datei.mime.split(';')[0].trim().toLowerCase();
 
   if (datei.kind === 'image' || mime.startsWith('image/')) {
-    return <img className="fv-image" src={quelle} alt={datei.fileName ?? 'Bild'} />;
+    return <img className="fv-image" src={quelle} alt={datei.fileName ?? tr('Bild')} />;
   }
 
   if (datei.kind === 'video' || mime.startsWith('video/')) {
@@ -333,7 +330,7 @@ function Inhalt({ datei, startMs }: { datei: AttachmentDto; startMs?: number }) 
         <div className="fv-card-icon" aria-hidden="true">
           🎵
         </div>
-        <strong>{datei.fileName ?? 'Tonaufnahme'}</strong>
+        <strong>{datei.fileName ?? tr('Tonaufnahme')}</strong>
         {datei.durationMs != null && datei.durationMs > 0 && (
           <span className="fv-meta">{formatDuration(datei.durationMs)}</span>
         )}
@@ -357,8 +354,11 @@ function Inhalt({ datei, startMs }: { datei: AttachmentDto; startMs?: number }) 
     // Ein <object> statt <iframe>: Safari auf dem iPhone zeigt PDFs in einem
     // iframe nur als leere Fläche, hier greift wenigstens der Rückfall.
     return (
-      <object className="fv-pdf" data={quelle} type="application/pdf" aria-label="PDF">
-        <Unbekannt datei={datei} hinweis="Dieses Gerät kann PDFs nicht in der App anzeigen." />
+      <object className="fv-pdf" data={quelle} type="application/pdf" aria-label={tr('PDF')}>
+        <Unbekannt
+          datei={datei}
+          hinweis={tr('Dieses Gerät kann PDFs nicht in der App anzeigen.')}
+        />
       </object>
     );
   }
@@ -372,16 +372,17 @@ function Unbekannt({ datei, hinweis }: { datei: AttachmentDto; hinweis?: string 
       <div className="fv-card-icon" aria-hidden="true">
         📄
       </div>
-      <strong className="truncate">{datei.fileName ?? 'Datei'}</strong>
+      <strong className="truncate">{datei.fileName ?? tr('Datei')}</strong>
       <span className="fv-meta">
-        {datei.mime} · {formatBytes(datei.size)}
+        {datei.mime}· {formatBytes(datei.size)}
       </span>
       <p className="fv-hint">
-        {hinweis ?? 'Dieser Dateityp lässt sich hier nicht anzeigen.'} Zum Öffnen brauchst du eine
-        passende App auf dem Gerät.
+        {tr('{hinweis} Zum Öffnen brauchst du eine passende App auf dem Gerät.', {
+          hinweis: hinweis ?? tr('Dieser Dateityp lässt sich hier nicht anzeigen.'),
+        })}
       </p>
       <a className="btn btn-primary" href={mediaSrc(datei)} target="_blank" rel="noreferrer">
-        Öffnen
+        {tr('Öffnen')}
       </a>
     </div>
   );

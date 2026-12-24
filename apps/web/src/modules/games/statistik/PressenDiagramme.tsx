@@ -8,6 +8,7 @@ import {
   type Gruppe,
   type Reihenpunkt,
 } from './pressenStatistik.js';
+import { tr } from '../../../lib/sprache.js';
 
 /**
  * Die Diagramme der Pressen-Statistik – eigenes SVG, keine Bibliothek.
@@ -54,10 +55,33 @@ export function LinienDiagramm({ titel, einheit, reihe, fenster }: LinienProps) 
   const letzter = reihe[n - 1]!;
   const beste = Math.min(...reihe.map((p) => p.wert));
   const beschreibung =
-    `${n} ${n === 1 ? 'Lauf' : 'Läufe'}, kleiner ist besser. ` +
-    `Erster Wert ${zahl(erster.wert, 1)} ${einheit}, letzter ${zahl(letzter.wert, 1)} ${einheit}, ` +
-    `bester ${zahl(beste, 1)} ${einheit}. ` +
-    `Gleitendes Mittel über ${fenster} Läufe: von ${zahl(erster.mittel, 1)} auf ${zahl(letzter.mittel, 1)} ${einheit}.`;
+    n === 1
+      ? tr(
+          '{n} Lauf, kleiner ist besser. Erster Wert {zahl} {einheit}, letzter {zahl2} {einheit}, bester {zahl3} {einheit}. Gleitendes Mittel über {fenster} Läufe: von {zahl4} auf {zahl5} {einheit}.',
+          {
+            n,
+            zahl: zahl(erster.wert, 1),
+            einheit,
+            zahl2: zahl(letzter.wert, 1),
+            zahl3: zahl(beste, 1),
+            fenster,
+            zahl4: zahl(erster.mittel, 1),
+            zahl5: zahl(letzter.mittel, 1),
+          },
+        )
+      : tr(
+          '{n} Läufe, kleiner ist besser. Erster Wert {zahl} {einheit}, letzter {zahl2} {einheit}, bester {zahl3} {einheit}. Gleitendes Mittel über {fenster} Läufe: von {zahl4} auf {zahl5} {einheit}.',
+          {
+            n,
+            zahl: zahl(erster.wert, 1),
+            einheit,
+            zahl2: zahl(letzter.wert, 1),
+            zahl3: zahl(beste, 1),
+            fenster,
+            zahl4: zahl(erster.mittel, 1),
+            zahl5: zahl(letzter.mittel, 1),
+          },
+        );
 
   return (
     <figure className="stat-bild">
@@ -86,32 +110,42 @@ export function LinienDiagramm({ titel, einheit, reihe, fenster }: LinienProps) 
         <path className="stat-roh" d={linie('wert')} fill="none" />
         {reihe.map((p) => (
           <circle key={p.nr} className="stat-punkt" cx={xAt(p.nr)} cy={y(p.wert)} r={3.2}>
-            <title>{`Lauf ${p.nr}: ${zahl(p.wert, 1)} ${einheit}`}</title>
+            <title>
+              {tr('Lauf {nr}: {zahl} {einheit}', { nr: p.nr, zahl: zahl(p.wert, 1), einheit })}
+            </title>
           </circle>
         ))}
         <path className="stat-mittel" d={linie('mittel')} fill="none" />
       </svg>
       <figcaption className="stat-legende">
-        <span className="stat-legende-punkt" aria-hidden="true" /> Lauf
-        <span className="stat-legende-linie" aria-hidden="true" /> Gleitendes Mittel ({fenster}{' '}
-        Läufe) · Einheit {einheit} · kleiner ist besser
+        <span className="stat-legende-punkt" aria-hidden="true" /> {tr('Lauf')}
+        <span className="stat-legende-linie" aria-hidden="true" />{' '}
+        {tr('Gleitendes Mittel ({fenster} Läufe) · Einheit {einheit} · kleiner ist besser', {
+          fenster,
+          einheit,
+        })}
         <br />
         <span className="muted">
-          Lauf 1 am {datum(erster.gespieltAm)}
-          {n > 1 ? `, Lauf ${n} am ${datum(letzter.gespieltAm)}` : ''}
+          {n > 1
+            ? tr('Lauf 1 am {datum}, Lauf {n} am {datum2}', {
+                datum: datum(erster.gespieltAm),
+                n,
+                datum2: datum(letzter.gespieltAm),
+              })
+            : tr('Lauf 1 am {datum}', { datum: datum(erster.gespieltAm) })}
         </span>
       </figcaption>
       <details className="stat-tabelle">
-        <summary>Als Tabelle anzeigen</summary>
+        <summary>{tr('Als Tabelle anzeigen')}</summary>
         <div className="stat-tabelle-rahmen">
           <table>
             <caption className="visually-hidden">{titel}</caption>
             <thead>
               <tr>
-                <th scope="col">Lauf</th>
-                <th scope="col">Datum</th>
-                <th scope="col">Wert ({einheit})</th>
-                <th scope="col">Mittel ({einheit})</th>
+                <th scope="col">{tr('Lauf')}</th>
+                <th scope="col">{tr('Datum')}</th>
+                <th scope="col">{tr('Wert ({einheit})', { einheit })}</th>
+                <th scope="col">{tr('Mittel ({einheit})', { einheit })}</th>
               </tr>
             </thead>
             <tbody>
@@ -147,9 +181,16 @@ export function HistogrammDiagramm({ titel, werte }: HistoProps) {
   const y = skala(0, yMax, H - RAND.b, RAND.t);
   const breite = (W - RAND.l - RAND.r) / klassen.length;
   const haeufigste = klassen.reduce((a, k) => (k.anzahl > a.anzahl ? k : a), klassen[0]!);
-  const beschreibung =
-    `${werte.length} Läufe in ${klassen.length} Zeitklassen. ` +
-    `Am häufigsten: ${zahl(haeufigste.von, 1)} bis ${zahl(haeufigste.bis, 1)} Sekunden mit ${haeufigste.anzahl} Läufen.`;
+  const beschreibung = tr(
+    '{anzahl} Läufe in {anzahl2} Zeitklassen. Am häufigsten: {zahl} bis {zahl2} Sekunden mit {anzahl3} Läufen.',
+    {
+      anzahl: werte.length,
+      anzahl2: klassen.length,
+      zahl: zahl(haeufigste.von, 1),
+      zahl2: zahl(haeufigste.bis, 1),
+      anzahl3: haeufigste.anzahl,
+    },
+  );
   // Beschriftung nur an jeder n-ten Klasse, damit sie auf 375 px nicht überlappt.
   const jede = Math.ceil(klassen.length / 6);
 
@@ -184,7 +225,19 @@ export function HistogrammDiagramm({ titel, werte }: HistoProps) {
                 height={Math.max(0, hoehe)}
                 rx={2}
               >
-                <title>{`${zahl(k.von, 1)} bis ${zahl(k.bis, 1)} s: ${k.anzahl} ${k.anzahl === 1 ? 'Lauf' : 'Läufe'}`}</title>
+                <title>
+                  {k.anzahl === 1
+                    ? tr('{zahl} bis {zahl2} s: {anzahl} Lauf', {
+                        zahl: zahl(k.von, 1),
+                        zahl2: zahl(k.bis, 1),
+                        anzahl: k.anzahl,
+                      })
+                    : tr('{zahl} bis {zahl2} s: {anzahl} Läufe', {
+                        zahl: zahl(k.von, 1),
+                        zahl2: zahl(k.bis, 1),
+                        anzahl: k.anzahl,
+                      })}
+                </title>
               </rect>
               {i % jede === 0 && (
                 <text className="stat-achse" x={RAND.l + i * breite} y={H - 8} textAnchor="middle">
@@ -196,24 +249,24 @@ export function HistogrammDiagramm({ titel, werte }: HistoProps) {
         })}
       </svg>
       <figcaption className="stat-legende">
-        Zeit in Sekunden (Klassenbeginn) · Läufe je Klasse
+        {tr('Zeit in Sekunden (Klassenbeginn) · Läufe je Klasse')}
       </figcaption>
       <details className="stat-tabelle">
-        <summary>Als Tabelle anzeigen</summary>
+        <summary>{tr('Als Tabelle anzeigen')}</summary>
         <div className="stat-tabelle-rahmen">
           <table>
             <caption className="visually-hidden">{titel}</caption>
             <thead>
               <tr>
-                <th scope="col">Zeit (s)</th>
-                <th scope="col">Läufe</th>
+                <th scope="col">{tr('Zeit (s)')}</th>
+                <th scope="col">{tr('Läufe')}</th>
               </tr>
             </thead>
             <tbody>
               {klassen.map((k) => (
                 <tr key={k.von}>
                   <th scope="row">
-                    {zahl(k.von, 1)} bis {zahl(k.bis, 1)}
+                    {tr('{zahl} bis {zahl2}', { zahl: zahl(k.von, 1), zahl2: zahl(k.bis, 1) })}
                   </th>
                   <td>{k.anzahl}</td>
                 </tr>
@@ -245,8 +298,8 @@ export function GruppenTabelle({ titel, gruppen }: GruppenProps) {
         <thead>
           <tr>
             <th scope="col">{titel}</th>
-            <th scope="col">Läufe</th>
-            <th scope="col">Ø Wertung</th>
+            <th scope="col">{tr('Läufe')}</th>
+            <th scope="col">{tr('Ø Wertung')}</th>
           </tr>
         </thead>
         <tbody>
@@ -259,7 +312,9 @@ export function GruppenTabelle({ titel, gruppen }: GruppenProps) {
                 </span>
                 {g.laeufe}
               </td>
-              <td>{g.wertungMs == null ? '–' : `${zahl(g.wertungMs / 1000, 1)} s`}</td>
+              <td>
+                {g.wertungMs == null ? '–' : tr('{zahl} s', { zahl: zahl(g.wertungMs / 1000, 1) })}
+              </td>
             </tr>
           ))}
         </tbody>

@@ -1,3 +1,5 @@
+import { komma, tr } from '../../lib/sprache.js';
+
 /**
  * Welche Zeitpunkte aus einem Video ein GIF oder ein Film werden.
  *
@@ -51,11 +53,11 @@ export interface Bildrate {
 }
 
 export const BILDRATEN: readonly Bildrate[] = [
-  { rate: 5, titel: '5/s', beschreibung: 'Ruckelig, aber winzig. Gut für lange Ausschnitte.' },
-  { rate: 10, titel: '10/s', beschreibung: 'Der übliche Kompromiss.' },
-  { rate: 12.5, titel: '12,5/s', beschreibung: 'Etwas flüssiger, kaum grösser.' },
-  { rate: 20, titel: '20/s', beschreibung: 'Flüssig. Jedes Bild kostet Platz.' },
-  { rate: 25, titel: '25/s', beschreibung: 'So schnell, wie GIF es kann.' },
+  { rate: 5, titel: '5/s', beschreibung: tr('Ruckelig, aber winzig. Gut für lange Ausschnitte.') },
+  { rate: 10, titel: '10/s', beschreibung: tr('Der übliche Kompromiss.') },
+  { rate: 12.5, titel: '12,5/s', beschreibung: tr('Etwas flüssiger, kaum grösser.') },
+  { rate: 20, titel: '20/s', beschreibung: tr('Flüssig. Jedes Bild kostet Platz.') },
+  { rate: 25, titel: '25/s', beschreibung: tr('So schnell, wie GIF es kann.') },
 ] as const;
 
 export const BILDRATE_VORGABE = 10;
@@ -68,13 +70,17 @@ export const BILDRATE_VORGABE = 10;
  * und 60, weil ein Telefon heute so aufnimmt.
  */
 export const FILM_BILDRATEN: readonly Bildrate[] = [
-  { rate: 10, titel: '10/s', beschreibung: 'Sparsam. Sichtbar ruckelig.' },
-  { rate: 15, titel: '15/s', beschreibung: 'Halbe Fernsehrate. Klein und noch erträglich.' },
-  { rate: 24, titel: '24/s', beschreibung: 'Kino. Die übliche Rate für Gedrehtes.' },
-  { rate: 25, titel: '25/s', beschreibung: 'Fernsehen in Europa.' },
-  { rate: 30, titel: '30/s', beschreibung: 'Was die meisten Telefone aufnehmen.' },
-  { rate: 50, titel: '50/s', beschreibung: 'Flüssig – und doppelt so schwer wie 25.' },
-  { rate: 60, titel: '60/s', beschreibung: 'Das Höchste. Nur sinnvoll, wenn die Quelle das hat.' },
+  { rate: 10, titel: '10/s', beschreibung: tr('Sparsam. Sichtbar ruckelig.') },
+  { rate: 15, titel: '15/s', beschreibung: tr('Halbe Fernsehrate. Klein und noch erträglich.') },
+  { rate: 24, titel: '24/s', beschreibung: tr('Kino. Die übliche Rate für Gedrehtes.') },
+  { rate: 25, titel: '25/s', beschreibung: tr('Fernsehen in Europa.') },
+  { rate: 30, titel: '30/s', beschreibung: tr('Was die meisten Telefone aufnehmen.') },
+  { rate: 50, titel: '50/s', beschreibung: tr('Flüssig – und doppelt so schwer wie 25.') },
+  {
+    rate: 60,
+    titel: '60/s',
+    beschreibung: tr('Das Höchste. Nur sinnvoll, wenn die Quelle das hat.'),
+  },
 ] as const;
 
 /**
@@ -379,6 +385,6 @@ export function groesseSchaetzenB(bilder: number, kante: number, freigestellt: b
 
 /** „rund 1,4 MB" – eine Zahl, die man auf einem Knopf lesen kann. */
 export function groesseText(bytes: number): string {
-  if (bytes < 900_000) return `rund ${Math.max(1, Math.round(bytes / 1000))} kB`;
-  return `rund ${(bytes / 1_000_000).toFixed(1).replace('.', ',')} MB`;
+  if (bytes < 900_000) return tr('rund {wert} kB', { wert: Math.max(1, Math.round(bytes / 1000)) });
+  return tr('rund {replace} MB', { replace: (bytes / 1_000_000).toFixed(1).replace('.', komma()) });
 }

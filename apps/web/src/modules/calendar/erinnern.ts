@@ -4,6 +4,7 @@ import {
   type ErinnernDto,
   type RsvpStatus,
 } from '@initiative/shared';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Erinnern an ausstehende Antworten – alles, was die Oberfläche dazu rechnet
@@ -30,45 +31,58 @@ function pluralisiert(zahl: number, eins: string, viele: string): string {
 export function fristText(stunden: number): string {
   if (stunden % 168 === 0) {
     const wochen = stunden / 168;
-    return pluralisiert(wochen, 'Woche', 'Wochen');
+    return pluralisiert(wochen, tr('Woche'), tr('Wochen'));
   }
   if (stunden % 24 === 0) {
     const tage = stunden / 24;
-    return tage === 1 ? '1 Tag' : `${tage} Tagen`;
+    return tage === 1 ? tr('1 Tag') : tr('{tage} Tagen', { tage });
   }
-  return `${stunden} Stunden`;
+  return tr('{stunden} Stunden', { stunden });
 }
 
 /** Dieselbe Frist als Auswahltext ohne Dativ: „2 Tage“. */
 export function fristKurz(stunden: number): string {
-  if (stunden % 168 === 0) return pluralisiert(stunden / 168, 'Woche', 'Wochen');
-  if (stunden % 24 === 0) return pluralisiert(stunden / 24, 'Tag', 'Tage');
-  return `${stunden} Stunden`;
+  if (stunden % 168 === 0) return pluralisiert(stunden / 168, tr('Woche'), tr('Wochen'));
+  if (stunden % 24 === 0) return pluralisiert(stunden / 24, tr('Tag'), tr('Tage'));
+  return tr('{stunden} Stunden', { stunden });
 }
 
 export function anzahlText(anzahl: number | null): string {
-  if (anzahl === null) return `bis zum Termin (höchstens ${LIMITS.erinnernAnzahlMax}-mal)`;
-  return anzahl === 1 ? 'einmal' : `bis zu ${anzahl}-mal`;
+  if (anzahl === null)
+    return tr('bis zum Termin (höchstens {erinnernAnzahlMax}-mal)', {
+      erinnernAnzahlMax: LIMITS.erinnernAnzahlMax,
+    });
+  return anzahl === 1 ? tr('einmal') : tr('bis zu {anzahl}-mal', { anzahl });
 }
 
 /** „nach 2 Tagen, bis zu 3-mal“ */
 export function erinnernText(erinnern: ErinnernDto): string {
-  return `nach ${fristText(erinnern.nachStunden)}, ${anzahlText(erinnern.anzahl)}`;
+  return tr('nach {fristText}, {anzahlText}', {
+    fristText: fristText(erinnern.nachStunden),
+    anzahlText: anzahlText(erinnern.anzahl),
+  });
 }
 
 /** Der Fehlertext zur Eingabe – dieselben Grenzen wie der Server; `null`: in Ordnung. */
 export function erinnernPruefen(nachStunden: number, anzahl: number | null): string | null {
-  if (!Number.isInteger(nachStunden)) return 'Bitte eine ganze Zahl von Stunden.';
+  if (!Number.isInteger(nachStunden)) return tr('Bitte eine ganze Zahl von Stunden.');
   if (nachStunden < LIMITS.erinnernNachStdMin) {
-    return `Mindestens ${LIMITS.erinnernNachStdMin} Stunden.`;
+    return tr('Mindestens {erinnernNachStdMin} Stunden.', {
+      erinnernNachStdMin: LIMITS.erinnernNachStdMin,
+    });
   }
   if (nachStunden > LIMITS.erinnernNachStdMax) {
-    return `Höchstens ${LIMITS.erinnernNachStdMax} Stunden (${LIMITS.erinnernNachStdMax / 24} Tage).`;
+    return tr('Höchstens {erinnernNachStdMax} Stunden ({erinnernNachStdMax2} Tage).', {
+      erinnernNachStdMax: LIMITS.erinnernNachStdMax,
+      erinnernNachStdMax2: LIMITS.erinnernNachStdMax / 24,
+    });
   }
   if (anzahl !== null && (!Number.isInteger(anzahl) || anzahl < 1))
-    return 'Mindestens eine Erinnerung.';
+    return tr('Mindestens eine Erinnerung.');
   if (anzahl !== null && anzahl > LIMITS.erinnernAnzahlMax) {
-    return `Höchstens ${LIMITS.erinnernAnzahlMax} Erinnerungen.`;
+    return tr('Höchstens {erinnernAnzahlMax} Erinnerungen.', {
+      erinnernAnzahlMax: LIMITS.erinnernAnzahlMax,
+    });
   }
   return null;
 }
@@ -117,37 +131,42 @@ export function wirkungsHinweis(eingabe: {
     });
     zeilen.push(
       passen === 0
-        ? 'Der Termin beginnt vor der ersten Erinnerung – es wird keine gesendet.'
-        : `Bis zum Beginn ${passen === 1 ? 'passt 1 Erinnerung' : `passen ${passen} Erinnerungen`}.`,
+        ? tr('Der Termin beginnt vor der ersten Erinnerung – es wird keine gesendet.')
+        : passen === 1
+          ? tr('Bis zum Beginn passt 1 Erinnerung.')
+          : tr('Bis zum Beginn passen {passen} Erinnerungen.', { passen }),
     );
   }
-  if (eingabe.wiederholt) zeilen.push('Bei Wiederholungen gilt der erste Termin der Serie.');
+  if (eingabe.wiederholt) zeilen.push(tr('Bei Wiederholungen gilt der erste Termin der Serie.'));
   if (eingabe.ganztaegig) {
     zeilen.push(
-      `Ganztägig: Die letzte Erinnerung kommt spätestens ${LIMITS.erinnernReserveStd} Stunden vor Beginn des Tages.`,
+      tr(
+        'Ganztägig: Die letzte Erinnerung kommt spätestens {erinnernReserveStd} Stunden vor Beginn des Tages.',
+        { erinnernReserveStd: LIMITS.erinnernReserveStd },
+      ),
     );
   }
   return zeilen;
 }
 
 const ANTWORT: Record<RsvpStatus, string> = {
-  yes: 'Zugesagt',
-  no: 'Abgesagt',
-  maybe: 'Vielleicht',
-  pending: 'Offen',
+  yes: tr('Zugesagt'),
+  no: tr('Abgesagt'),
+  maybe: tr('Vielleicht'),
+  pending: tr('Offen'),
 };
 
 /** „in …“ für die Erinnerung vor dem Termin: 60 → „1 Stunde“, 2880 → „2 Tagen“ (wie der Server). */
 export function vorlaufText(minuten: number): string {
   if (minuten > 0 && minuten % 1440 === 0) {
     const tage = minuten / 1440;
-    return tage === 1 ? '1 Tag' : `${tage} Tagen`;
+    return tage === 1 ? tr('1 Tag') : tr('{tage} Tagen', { tage });
   }
   if (minuten > 0 && minuten % 60 === 0) {
     const stunden = minuten / 60;
-    return stunden === 1 ? '1 Stunde' : `${stunden} Stunden`;
+    return stunden === 1 ? tr('1 Stunde') : tr('{stunden} Stunden', { stunden });
   }
-  return minuten === 1 ? '1 Minute' : `${minuten} Minuten`;
+  return minuten === 1 ? tr('1 Minute') : tr('{minuten} Minuten', { minuten });
 }
 
 /**
@@ -173,23 +192,32 @@ export function erinnerungsZeile(eingabe: {
   minuten?: number;
 }): { kopf: string; text: string | null } {
   if (eingabe.art === 'vorab' && eingabe.minuten) {
-    const beginnt = `Beginnt in ${vorlaufText(eingabe.minuten)}`;
+    const beginnt = tr('Beginnt in {vorlaufText}', { vorlaufText: vorlaufText(eingabe.minuten) });
     return {
       kopf: eingabe.ichBinErsteller
-        ? `Automatische Erinnerung an ${eingabe.partner}: ${beginnt}`
-        : `Erinnerung: ${beginnt}`,
+        ? tr('Automatische Erinnerung an {partner}: {beginnt}', {
+            partner: eingabe.partner,
+            beginnt,
+          })
+        : tr('Erinnerung: {beginnt}', { beginnt }),
       text: null,
     };
   }
   const zaehler = eingabe.nummer > 1 ? ` · ${eingabe.nummer}.` : '';
   if (eingabe.ichBinErsteller) {
-    return { kopf: `Automatische Erinnerung an ${eingabe.partner}${zaehler}`, text: null };
+    return {
+      kopf: tr('Automatische Erinnerung an {partner}{zaehler}', {
+        partner: eingabe.partner,
+        zaehler,
+      }),
+      text: null,
+    };
   }
   const offen = eingabe.status === null || eingabe.status === 'pending';
   return {
-    kopf: `Automatische Erinnerung${zaehler}`,
+    kopf: tr('Automatische Erinnerung{zaehler}', { zaehler }),
     text: offen
-      ? `Du hast noch nicht auf „${eingabe.titel}“ geantwortet.`
-      : `Deine Antwort: ${ANTWORT[eingabe.status!]}.`,
+      ? tr('Du hast noch nicht auf „{titel}“ geantwortet.', { titel: eingabe.titel })
+      : tr('Deine Antwort: {ANTWORT}.', { ANTWORT: ANTWORT[eingabe.status!] }),
   };
 }

@@ -6,6 +6,7 @@ import { useChat } from '../../state/chat.js';
 import { SitzungAnlegenSheet } from './SitzungAnlegenSheet.js';
 import { STATUS_TEXT } from './SitzungBubble.js';
 import { sitzungApi, type SitzungKurzDto } from './sitzungApi.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Sitzungen am Termin: die schon angelegten und „Sitzung zu diesem Termin“.
@@ -39,19 +40,20 @@ export function EventSitzungen({ event }: { event: CalendarEventDto }) {
 
   if (!event.conversationId || (!imChat && liste.length === 0)) return null;
   return (
-    <section className="card cal-block" aria-label="Sitzungen">
-      <h2 className="cal-block-title">Sitzung</h2>
+    <section className="card cal-block" aria-label={tr('Sitzungen')}>
+      <h2 className="cal-block-title">{tr('Sitzung')}</h2>
       {liste.map((s) => (
         <Link key={s.id} className="list-row" to={`/sitzung/${s.id}`}>
           <span aria-hidden="true">📋</span>
           <span>
-            {s.titel} <span className="faint">· {STATUS_TEXT[s.status]}</span>
+            {s.titel}
+            <span className="faint">· {STATUS_TEXT[s.status]}</span>
           </span>
         </Link>
       ))}
       {imChat && (
         <button type="button" className="btn btn-sm" onClick={() => setNeu(true)}>
-          ＋ Sitzung zu diesem Termin
+          {tr('＋ Sitzung zu diesem Termin')}
         </button>
       )}
       {neu && (

@@ -9,6 +9,7 @@ import {
   optionStart,
   tallyOf,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface DateMatrixProps {
   poll: PollDto;
@@ -44,20 +45,23 @@ export function DateMatrix({ poll, bestId, disabled, onVote }: DateMatrixProps) 
           <li key={option.id} className={`poll-slot${best ? ' is-best' : ''}`}>
             <div className="poll-slot-info">
               <span className="poll-slot-day">
-                {start ? `${formatWeekday(start)}, ${formatDayMonth(start)}` : 'Ohne Datum'}
+                {start ? `${formatWeekday(start)}, ${formatDayMonth(start)}` : tr('Ohne Datum')}
               </span>
               <span className="poll-slot-time">{formatSlotTime(option)}</span>
               <span className="poll-slot-counts">
-                {tally.yes} {VOTE_META.yes.symbol}
+                {tally.yes}
+                {VOTE_META.yes.symbol}
                 {tally.maybe > 0 && ` · ${tally.maybe} ${VOTE_META.maybe.symbol}`}
                 {tally.no > 0 && ` · ${tally.no} ${VOTE_META.no.symbol}`}
               </span>
-              {best && <span className="poll-best-tag">Bester Termin</span>}
+              {best && <span className="poll-best-tag">{tr('Bester Termin')}</span>}
             </div>
             <div
               className="poll-slot-actions"
               role="group"
-              aria-label={`Deine Antwort für ${formatSlotTime(option)}`}
+              aria-label={tr('Deine Antwort für {formatSlotTime}', {
+                formatSlotTime: formatSlotTime(option),
+              })}
             >
               {VOTE_ORDER.map((value) => {
                 const active = mine[option.id] === value;

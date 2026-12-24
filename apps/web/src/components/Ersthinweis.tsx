@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from '
 import { createPortal } from 'react-dom';
 import { alsGesehenMerken, schonGesehen } from '../lib/einmalHinweis.js';
 import { tippLage, type TippLage } from './tippLage.js';
+import { tr } from '../lib/sprache.js';
 
 /**
  * Ein einmaliger Hinweis zu einer Halten-Geste.
@@ -75,7 +76,7 @@ export function Ersthinweis({ text, onSchliessen, anker, klasse }: Props) {
       <button
         type="button"
         className="ersthinweis-zu"
-        aria-label="Hinweis schliessen"
+        aria-label={tr('Hinweis schliessen')}
         onClick={onSchliessen}
       >
         ✕

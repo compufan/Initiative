@@ -1,3 +1,5 @@
+import { tr } from '../sprache.js';
+
 /** Bilder aus Videos – auf der Seite, denn ein Worker hat kein `<video>`. */
 
 /** Ein Bild alle fünf Sekunden, höchstens so viele je Video … */
@@ -15,7 +17,7 @@ export function zeitpunkte(dauerMs: number): number[] {
 
 function warten(ziel: EventTarget, ereignis: string, ms: number): Promise<void> {
   return new Promise((ja, nein) => {
-    const t = setTimeout(() => nein(new Error('Das Video antwortet nicht')), ms);
+    const t = setTimeout(() => nein(new Error(tr('Das Video antwortet nicht'))), ms);
     ziel.addEventListener(
       ereignis,
       () => {
@@ -28,7 +30,7 @@ function warten(ziel: EventTarget, ereignis: string, ms: number): Promise<void> 
       'error',
       () => {
         clearTimeout(t);
-        nein(new Error('Dieses Video kann der Browser nicht lesen'));
+        nein(new Error(tr('Dieses Video kann der Browser nicht lesen')));
       },
       { once: true },
     );

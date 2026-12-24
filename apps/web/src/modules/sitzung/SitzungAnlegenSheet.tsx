@@ -10,6 +10,7 @@ import { zielAus } from '../aemter/logik.js';
 import { MEHRHEIT_TEXT } from './protokoll.js';
 import { sitzungApi, type Mehrheit } from './sitzungApi.js';
 import { fehlertext } from './useSitzung.js';
+import { tr } from '../../lib/sprache.js';
 
 /** `JJJJ-MM-TTTHH:MM` in Ortszeit – für `datetime-local`. */
 export function lokal(datum: Date): string {
@@ -57,12 +58,12 @@ export function SitzungAnlegenSheet({ conversationId, onClose, termin = null }: 
   async function anlegen() {
     if (laeuft) return;
     if (!titel.trim()) {
-      toast('Die Sitzung braucht einen Titel', 'error');
+      toast(tr('Die Sitzung braucht einen Titel'), 'error');
       return;
     }
     const datum = new Date(beginn);
     if (Number.isNaN(datum.getTime())) {
-      toast('Bitte ein Datum wählen', 'error');
+      toast(tr('Bitte ein Datum wählen'), 'error');
       return;
     }
     setLaeuft(true);
@@ -81,7 +82,7 @@ export function SitzungAnlegenSheet({ conversationId, onClose, termin = null }: 
       onClose();
       navigate(`/sitzung/${s.id}`);
     } catch (fehler) {
-      toast(fehlertext(fehler, 'Die Sitzung wurde nicht angelegt'), 'error');
+      toast(fehlertext(fehler, tr('Die Sitzung wurde nicht angelegt')), 'error');
     } finally {
       setLaeuft(false);
     }
@@ -91,35 +92,36 @@ export function SitzungAnlegenSheet({ conversationId, onClose, termin = null }: 
     <Sheet
       open
       onClose={onClose}
-      title="Sitzung"
+      title={tr('Sitzung')}
       actions={
         <>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Abbrechen
+            {tr('Abbrechen')}
           </button>
           <button type="button" className="btn btn-primary" disabled={laeuft} onClick={anlegen}>
-            Sitzung anlegen
+            {tr('Sitzung anlegen')}
           </button>
         </>
       }
     >
       <p className="muted sitzung-hinweis">
-        Alle im Chat können danach Tagesordnungspunkte vorschlagen. In der Sitzung hält die
-        Protokollführung Beschlüsse fest; am Ende entsteht das Protokoll als Notiz und PDF.
+        {tr(
+          'Alle im Chat können danach Tagesordnungspunkte vorschlagen. In der Sitzung hält die Protokollführung Beschlüsse fest; am Ende entsteht das Protokoll als Notiz und PDF.',
+        )}
       </p>
       <div className="field">
-        <label htmlFor="sitzung-titel">Titel</label>
+        <label htmlFor="sitzung-titel">{tr('Titel')}</label>
         <input
           id="sitzung-titel"
           className="input"
           value={titel}
           maxLength={200}
-          placeholder="z. B. Mitgliederversammlung"
+          placeholder={tr('z. B. Mitgliederversammlung')}
           onChange={(e) => setTitel(e.target.value)}
         />
       </div>
       <div className="field">
-        <label htmlFor="sitzung-beginn">Datum und Uhrzeit</label>
+        <label htmlFor="sitzung-beginn">{tr('Datum und Uhrzeit')}</label>
         <input
           id="sitzung-beginn"
           className="input"
@@ -129,7 +131,7 @@ export function SitzungAnlegenSheet({ conversationId, onClose, termin = null }: 
         />
       </div>
       <div className="field">
-        <label htmlFor="sitzung-ort">Ort (optional)</label>
+        <label htmlFor="sitzung-ort">{tr('Ort (optional)')}</label>
         <input
           id="sitzung-ort"
           className="input"
@@ -139,7 +141,7 @@ export function SitzungAnlegenSheet({ conversationId, onClose, termin = null }: 
         />
       </div>
       <div className="field">
-        <label htmlFor="sitzung-leitung">Sitzungsleitung</label>
+        <label htmlFor="sitzung-leitung">{tr('Sitzungsleitung')}</label>
         <select
           id="sitzung-leitung"
           className="input"
@@ -148,30 +150,30 @@ export function SitzungAnlegenSheet({ conversationId, onClose, termin = null }: 
         >
           {personen.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.id === ich ? `${p.name} (du)` : p.name}
+              {p.id === ich ? tr('{name} (du)', { name: p.name }) : p.name}
             </option>
           ))}
         </select>
       </div>
       <div className="field">
-        <label htmlFor="sitzung-protokoll">Protokollführung</label>
+        <label htmlFor="sitzung-protokoll">{tr('Protokollführung')}</label>
         <select
           id="sitzung-protokoll"
           className="input"
           value={protokoll}
           onChange={(e) => setProtokoll(e.target.value)}
         >
-          <option value="">– später festlegen –</option>
+          <option value="">{tr('– später festlegen –')}</option>
           {personen.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.id === ich ? `${p.name} (du)` : p.name}
+              {p.id === ich ? tr('{name} (du)', { name: p.name }) : p.name}
             </option>
           ))}
           <AmtOptionen chat={conversationId} />
         </select>
       </div>
       <div className="field">
-        <label htmlFor="sitzung-mehrheit">Beschlüsse brauchen</label>
+        <label htmlFor="sitzung-mehrheit">{tr('Beschlüsse brauchen')}</label>
         <select
           id="sitzung-mehrheit"
           className="input"
@@ -187,7 +189,7 @@ export function SitzungAnlegenSheet({ conversationId, onClose, termin = null }: 
       </div>
       <Link className="list-row" to={`/chats/${conversationId}/sitzungen`} onClick={onClose}>
         <span aria-hidden="true">📚</span>
-        <span>Alle Sitzungen und Beschlüsse dieses Chats</span>
+        <span>{tr('Alle Sitzungen und Beschlüsse dieses Chats')}</span>
       </Link>
     </Sheet>
   );

@@ -13,6 +13,7 @@ import {
   useGameCatalog,
   useUserLookup,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Chat card for a match: game, players, status, mini board and the way in. */
 export function GameBubble({ message, isMine }: MessageRendererProps) {
@@ -32,7 +33,7 @@ export function GameBubble({ message, isMine }: MessageRendererProps) {
       <div
         className={`msg-bubble ${isMine ? 'msg-bubble-mine' : 'msg-bubble-theirs'} msg-bubble-deleted`}
       >
-        <em>Diese Nachricht wurde gelöscht</em>
+        <em>{tr('Diese Nachricht wurde gelöscht')}</em>
       </div>
     );
   }
@@ -41,14 +42,14 @@ export function GameBubble({ message, isMine }: MessageRendererProps) {
     return (
       <div className={`game-bubble ${tone}`}>
         <p className="game-bubble-note">
-          {loading ? 'Spiel wird geladen …' : 'Spiel nicht verfügbar.'}
+          {loading ? tr('Spiel wird geladen …') : tr('Spiel nicht verfügbar.')}
         </p>
       </div>
     );
   }
 
   const info = gameInfoFor(session.gameKey, games);
-  const nameOf = (userId: string) => (userId === myId ? 'Du' : nameFrom(users, userId));
+  const nameOf = (userId: string) => (userId === myId ? tr('Du') : nameFrom(users, userId));
   const status = statusInfo(session, myId, nameOf);
 
   return (
@@ -64,13 +65,10 @@ export function GameBubble({ message, isMine }: MessageRendererProps) {
           </span>
         </span>
       </div>
-
       <MiniBoard session={session} />
-
       <span className={`game-status game-status-${status.tone}`}>{status.text}</span>
-
       <Link className="btn btn-primary game-bubble-cta" to={`/spiele/${session.id}`}>
-        {isFinished(session) ? 'Ansehen' : 'Spielen'}
+        {isFinished(session) ? tr('Ansehen') : tr('Spielen')}
       </Link>
     </div>
   );

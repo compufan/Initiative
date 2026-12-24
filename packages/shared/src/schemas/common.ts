@@ -18,6 +18,8 @@ export interface ApiErrorBody {
     code: string;
     message: string;
     details?: unknown;
+    /** Die deutsche Meldung, wenn `message` übersetzt ist. */
+    original?: string;
   };
 }
 

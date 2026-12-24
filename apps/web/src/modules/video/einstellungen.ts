@@ -1,4 +1,5 @@
 import { isEngineEnabled } from '../stickers/engines/settings.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Wie genau über ein ganzes Video hinweg freigestellt wird.
@@ -63,9 +64,10 @@ export interface GueteInfo {
 export const VIDEO_GUETEN: readonly GueteInfo[] = [
   {
     key: 'schnell',
-    titel: 'Schnell',
-    beschreibung:
+    titel: tr('Schnell'),
+    beschreibung: tr(
       'Erkennt Menschen. Läuft auf jedem Gerät und ist in Sekunden fertig – an Haaren und Fingern aber grob.',
+    ),
     netz: 'person',
     schluesselAbstand: 1,
     kante: 320,
@@ -74,9 +76,10 @@ export const VIDEO_GUETEN: readonly GueteInfo[] = [
   },
   {
     key: 'genau',
-    titel: 'Genau',
-    beschreibung:
+    titel: tr('Genau'),
+    beschreibung: tr(
       'Stellt auch Gegenstände frei und trifft die Kante deutlich besser. Braucht keine Grafikeinheit, dafür etwa eine Minute je zehn Sekunden Film.',
+    ),
     netz: 'object',
     schluesselAbstand: 4,
     kante: 384,
@@ -85,9 +88,10 @@ export const VIDEO_GUETEN: readonly GueteInfo[] = [
   },
   {
     key: 'sehr-genau',
-    titel: 'Sehr genau',
-    beschreibung:
+    titel: tr('Sehr genau'),
+    beschreibung: tr(
       'Das grosse Netz – Haare, Zäune, Brillenbügel. Braucht zwingend eine Grafikeinheit und den grössten Download.',
+    ),
     netz: 'birefnet',
     schluesselAbstand: 4,
     /*
@@ -241,14 +245,17 @@ export function gueteMoeglich(guete: GueteInfo, grafikTauglich: boolean): Machba
   if (guete.brauchtGrafik && !grafikTauglich) {
     return {
       moeglich: false,
-      grund:
+      grund: tr(
         'Dieses Gerät hat keine Grafikeinheit, die das grosse Netz rechnen kann. Auf dem Prozessor dauerte ein einziges Bild rund fünf Minuten – für ein ganzes Video wären das Stunden. Nimm „Genau“; der Unterschied zeigt sich vor allem an Haaren.',
+      ),
     };
   }
   if (!isEngineEnabled(guete.netz)) {
     return {
       moeglich: false,
-      grund: `Das Verfahren dahinter ist in den Einstellungen abgeschaltet. Unter „Aussehen“ lässt es sich wieder einschalten.`,
+      grund: tr(
+        'Das Verfahren dahinter ist in den Einstellungen abgeschaltet. Unter „Aussehen“ lässt es sich wieder einschalten.',
+      ),
     };
   }
   return { moeglich: true };
@@ -350,8 +357,10 @@ export function phasenGewichte(
 
 /** „rund 40 Sekunden" – eine Angabe, die man vor dem Antippen lesen kann. */
 export function dauerText(ms: number): string {
-  if (ms < 20_000) return 'ein paar Sekunden';
-  if (ms < 90_000) return `rund ${Math.round(ms / 10_000) * 10} Sekunden`;
+  if (ms < 20_000) return tr('ein paar Sekunden');
+  if (ms < 90_000) return tr('rund {ms} Sekunden', { ms: Math.round(ms / 10_000) * 10 });
   const minuten = Math.round(ms / 60_000);
-  return `rund ${minuten} ${minuten === 1 ? 'Minute' : 'Minuten'}`;
+  return minuten === 1
+    ? tr('rund {minuten} Minute', { minuten })
+    : tr('rund {minuten} Minuten', { minuten });
 }

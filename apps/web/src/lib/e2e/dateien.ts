@@ -30,6 +30,7 @@ import {
 import { e2eAnzeigbar } from './pushOeffnen.js';
 import { geheimAblegen, geheimLesen } from './schluesselbund.js';
 import { beimSperrenAufraeumen, istImTresor, tresorDateien } from './tresorSpeicher.js';
+import { tr } from '../sprache.js';
 
 /** Was im Geheimtext je Datei steht. */
 export interface E2eDatei {
@@ -131,7 +132,7 @@ export async function alsKlartext(entry: OutboxEntry): Promise<void> {
     }
     a.kind = a.e2e.kind as OutboxAttachment['kind'];
     a.mime = a.e2e.mime;
-    a.fileName = a.e2e.name ?? 'Datei';
+    a.fileName = a.e2e.name ?? tr('Datei');
     a.width = a.e2e.width ?? undefined;
     a.height = a.e2e.height ?? undefined;
     a.durationMs = a.e2e.durationMs ?? undefined;

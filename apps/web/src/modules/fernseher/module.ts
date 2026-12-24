@@ -2,6 +2,7 @@ import { defineWebModule } from '../types.js';
 import { AufDenFernseher } from './AufDenFernseher.js';
 import { FernsehBalken } from './FernsehBalken.js';
 import './styles.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Der Fernseher als zweiter Bildschirm.
@@ -29,8 +30,10 @@ import './styles.css';
  */
 export default defineWebModule({
   key: 'fernseher',
-  title: 'Fernseher',
-  description: 'Fotos, Videos und Diashows auf einen Fernseher – ohne Zusatzgerät und ohne SDK.',
+  title: tr('Fernseher'),
+  description: tr(
+    'Fotos, Videos und Diashows auf einen Fernseher – ohne Zusatzgerät und ohne SDK.',
+  ),
   /*
    * Der Balken, der die Fernbedienung zurückholt.
    *
@@ -42,7 +45,7 @@ export default defineWebModule({
   messageActions: [
     {
       key: 'auf-den-fernseher',
-      label: 'Auf den Fernseher',
+      label: tr('Auf den Fernseher'),
       icon: '📺',
       order: 35,
       applies: (message) =>

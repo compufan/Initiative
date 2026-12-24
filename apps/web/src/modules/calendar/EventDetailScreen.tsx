@@ -41,6 +41,7 @@ import {
   rsvpMeta,
   useUserLookup,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 const STATUS_ORDER: Record<RsvpStatus, number> = { yes: 0, maybe: 1, pending: 2, no: 3 };
 
@@ -111,17 +112,26 @@ export function EventDetailScreen() {
       setEinladenAuswahl(LEERE_AUSWAHL);
       const ausstehend = antwort.zustellung?.ausstehend ?? 0;
       if (antwort.zustellung) setZustellAntwort({ ausstehend });
-      const eingeladen = neue.length === 1 ? 'Eingeladen.' : `${neue.length} eingeladen.`;
+      const eingeladen =
+        neue.length === 1 ? tr('Eingeladen.') : tr('{anzahl} eingeladen.', { anzahl: neue.length });
       // Fehlt eine Karte, meldet es der Ton – wie im Editor. Ein grünes
       // „Eingeladen“ ließe den Ersteller glauben, es sei alles angekommen.
       toast(
         ausstehend > 0
-          ? `${eingeladen} ${ausstehend === 1 ? 'Eine Einladung konnte' : `${ausstehend} Einladungen konnten`} nicht zugestellt werden – unten lässt sich das erneut versuchen.`
+          ? ausstehend === 1
+            ? tr(
+                '{eingeladen} Eine Einladung konnte nicht zugestellt werden – unten lässt sich das erneut versuchen.',
+                { eingeladen },
+              )
+            : tr(
+                '{eingeladen} {ausstehend} Einladungen konnten nicht zugestellt werden – unten lässt sich das erneut versuchen.',
+                { eingeladen, ausstehend },
+              )
           : eingeladen,
         ausstehend > 0 ? 'error' : 'success',
       );
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Einladen fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Einladen fehlgeschlagen'), 'error');
     } finally {
       setLaedtEin(false);
     }
@@ -134,7 +144,7 @@ export function EventDetailScreen() {
       setEvent(terminOhneZustellung(antwort));
       if (antwort.zustellung) setZustellAntwort({ ausstehend: antwort.zustellung.ausstehend });
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Ausladen fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Ausladen fehlgeschlagen'), 'error');
     }
   }
 
@@ -148,11 +158,11 @@ export function EventDetailScreen() {
     setAustragend(true);
     try {
       await api.calendar.uninvite(event.id, myId);
-      toast('Du bist nicht mehr zu diesem Termin eingeladen.', 'success');
+      toast(tr('Du bist nicht mehr zu diesem Termin eingeladen.'), 'success');
       setAustragenOpen(false);
       navigate('/kalender');
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Austragen fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Austragen fehlgeschlagen'), 'error');
       setAustragend(false);
     }
   }
@@ -170,15 +180,15 @@ export function EventDetailScreen() {
         : await api.calendar.absagen(event.id);
       setEvent(terminOhneZustellung(antwort));
       if (antwort.zustellung) setZustellAntwort({ ausstehend: antwort.zustellung.ausstehend });
-      toast(wiederaufnehmen ? 'Termin findet wieder statt' : 'Termin abgesagt', 'success');
+      toast(wiederaufnehmen ? tr('Termin findet wieder statt') : tr('Termin abgesagt'), 'success');
       setAbsagenOpen(false);
     } catch (error) {
       toast(
         error instanceof Error && error.message
           ? error.message
           : wiederaufnehmen
-            ? 'Termin konnte nicht wieder aufgenommen werden'
-            : 'Termin konnte nicht abgesagt werden',
+            ? tr('Termin konnte nicht wieder aufgenommen werden')
+            : tr('Termin konnte nicht abgesagt werden'),
         'error',
       );
     } finally {
@@ -203,19 +213,19 @@ export function EventDetailScreen() {
     setDeleting(true);
     try {
       await api.calendar.remove(event.id);
-      toast('Termin gelöscht', 'success');
+      toast(tr('Termin gelöscht'), 'success');
       setConfirmOpen(false);
       navigate('/kalender');
     } catch {
-      toast('Termin konnte nicht gelöscht werden', 'error');
+      toast(tr('Termin konnte nicht gelöscht werden'), 'error');
       setDeleting(false);
     }
   }
 
   if (loading && !event) {
     return (
-      <Screen title="Termin" back="/kalender">
-        <Spinner label="Termin wird geladen" />
+      <Screen title={tr('Termin')} back="/kalender">
+        <Spinner label={tr('Termin wird geladen')} />
       </Screen>
     );
   }
@@ -226,26 +236,26 @@ export function EventDetailScreen() {
     const ausgeladen = grund === 'ausgeladen';
     const unbekannt = grund === undefined;
     return (
-      <Screen title="Termin" back="/kalender">
+      <Screen title={tr('Termin')} back="/kalender">
         <EmptyState
           emoji={ausgeladen || unbekannt ? '📅' : '🗑️'}
           title={
             ausgeladen
-              ? 'Nicht mehr eingeladen'
+              ? tr('Nicht mehr eingeladen')
               : unbekannt
-                ? 'Termin nicht mehr verfügbar'
-                : 'Termin gelöscht'
+                ? tr('Termin nicht mehr verfügbar')
+                : tr('Termin gelöscht')
           }
           description={
             ausgeladen
-              ? 'Du bist nicht mehr zu diesem Termin eingeladen.'
+              ? tr('Du bist nicht mehr zu diesem Termin eingeladen.')
               : unbekannt
-                ? 'Dieser Termin ist für dich nicht mehr sichtbar.'
-                : 'Dieser Termin existiert nicht mehr.'
+                ? tr('Dieser Termin ist für dich nicht mehr sichtbar.')
+                : tr('Dieser Termin existiert nicht mehr.')
           }
           action={
             <Link className="btn btn-primary" to="/kalender">
-              Zum Kalender
+              {tr('Zum Kalender')}
             </Link>
           }
         />
@@ -255,18 +265,18 @@ export function EventDetailScreen() {
 
   if (!event) {
     return (
-      <Screen title="Termin" back="/kalender">
+      <Screen title={tr('Termin')} back="/kalender">
         <EmptyState
           emoji="📅"
-          title="Termin nicht gefunden"
+          title={tr('Termin nicht gefunden')}
           description={
             failed
-              ? 'Der Termin konnte nicht geladen werden. Vielleicht fehlt dir der Zugriff.'
-              : 'Dieser Termin ist nicht mehr verfügbar.'
+              ? tr('Der Termin konnte nicht geladen werden. Vielleicht fehlt dir der Zugriff.')
+              : tr('Dieser Termin ist nicht mehr verfügbar.')
           }
           action={
             <Link className="btn btn-primary" to="/kalender">
-              Zum Kalender
+              {tr('Zum Kalender')}
             </Link>
           }
         />
@@ -295,7 +305,7 @@ export function EventDetailScreen() {
       const { token } = await api.calendar.eventIcsLink(event.id);
       window.location.assign(absoluteUrl(api.calendar.eventIcsUrl(event.id, token)));
     } catch {
-      toast('Die Kalenderdatei konnte nicht geladen werden.', 'error');
+      toast(tr('Die Kalenderdatei konnte nicht geladen werden.'), 'error');
     } finally {
       setIcsLaedt(false);
     }
@@ -320,8 +330,8 @@ export function EventDetailScreen() {
           <button
             type="button"
             className="icon-btn"
-            aria-label="Termin bearbeiten"
-            data-tipp="Termin bearbeiten"
+            aria-label={tr('Termin bearbeiten')}
+            data-tipp={tr('Termin bearbeiten')}
             onClick={() => setEditorOpen(true)}
           >
             ✎
@@ -349,72 +359,67 @@ export function EventDetailScreen() {
           )}
         </div>
       </section>
-
       {event.sourcePollId && (
-        <p className="cal-note">📊 Dieser Termin ist aus einer Terminumfrage entstanden.</p>
+        <p className="cal-note">{tr('📊 Dieser Termin ist aus einer Terminumfrage entstanden.')}</p>
       )}
-
       {event.description && <p className="cal-detail-description">{event.description}</p>}
-
       {event.reminderMinutes.length > 0 && (
         <p className="cal-detail-line">
           🔔 {event.reminderMinutes.map((minutes) => reminderLabel(minutes)).join(' · ')}
         </p>
       )}
-
       {event.erinnern && (
         <p className="cal-detail-line">
-          🔔 Erinnerungen an Ausstehende: {erinnernText(event.erinnern)}
+          {tr('🔔 Erinnerungen an Ausstehende: {erinnernText}', {
+            erinnernText: erinnernText(event.erinnern),
+          })}
         </p>
       )}
-
       {event.status === 'cancelled' && (
         <p className="cal-note" role="status">
-          ⛔ Dieser Termin ist abgesagt. Zu- und Absagen sind gesperrt.
+          {tr('⛔ Dieser Termin ist abgesagt. Zu- und Absagen sind gesperrt.')}
         </p>
       )}
-
       {event.status === 'planning' && (
         <EventPollCard event={event} canManage={darfPlanen} onConfirmed={setEvent} />
       )}
-
       {isCreator && (
         <ZustellungHinweis eventId={event.id} antwort={zustellAntwort} stand={event.stand} />
       )}
       {isCreator && <ErinnernStand event={event} />}
-
-      <section className="card cal-block" aria-label="Deine Antwort">
+      <section className="card cal-block" aria-label={tr('Deine Antwort')}>
         <h2 className="cal-block-title">
           {/* Solange der Zeitpunkt offen ist, waere "Bist du dabei?" die
               falsche Frage - beantwortet wird sie in der Abstimmung. */}
-          {event.status === 'planning' ? 'Grundsätzlich dabei?' : 'Bist du dabei?'}
+          {event.status === 'planning' ? tr('Grundsätzlich dabei?') : tr('Bist du dabei?')}
         </h2>
         <RsvpButtons event={event} onChanged={setEvent} gesperrt={event.status === 'cancelled'} />
         <p className="cal-hint">
           {mine && mine !== 'pending'
-            ? `Du hast ${rsvpMeta(mine).label.toLowerCase()}.`
-            : 'Du hast noch nicht geantwortet.'}
+            ? tr('Du hast {toLowerCase}.', { toLowerCase: rsvpMeta(mine).label.toLowerCase() })
+            : tr('Du hast noch nicht geantwortet.')}
         </p>
         {/* Wer nicht dabei sein will, trägt sich aus: Mit „Nein“ bliebe der
             Termin in Kalender und Chats stehen. */}
         {!isCreator && (
           <button type="button" className="btn btn-sm" onClick={() => setAustragenOpen(true)}>
-            Aus dem Termin austragen
+            {tr('Aus dem Termin austragen')}
           </button>
         )}
       </section>
-
-      <section className="card cal-block" aria-label="Teilnehmende">
+      <section className="card cal-block" aria-label={tr('Teilnehmende')}>
         <h2 className="cal-block-title">
-          Teilnehmende <span className="muted">({attendees.length})</span>
+          {tr('Teilnehmende')}
+          <span className="muted">({attendees.length})</span>
         </h2>
         {attendees.length === 0 ? (
-          <p className="cal-empty-line">Noch niemand eingeladen.</p>
+          <p className="cal-empty-line">{tr('Noch niemand eingeladen.')}</p>
         ) : (
           <ul className="cal-attendees">
             {attendees.map((attendee) => {
               const user = users[attendee.userId];
-              const name = attendee.userId === myId ? 'Du' : (user?.displayName ?? 'Unbekannt');
+              const name =
+                attendee.userId === myId ? tr('Du') : (user?.displayName ?? tr('Unbekannt'));
               const status = rsvpMeta(attendee.status);
               return (
                 <li key={attendee.userId} className="cal-attendee">
@@ -426,7 +431,8 @@ export function EventDetailScreen() {
                   />
                   <span className="cal-attendee-name truncate">{name}</span>
                   <span className="cal-attendee-status" style={{ color: status.color }}>
-                    <span aria-hidden="true">{status.symbol}</span> {status.label}
+                    <span aria-hidden="true">{status.symbol}</span>
+                    {status.label}
                   </span>
                   {/* Ausladen. Eine Einladung, die sich nicht zuruecknehmen
                       laesst, ist keine Einladung, sondern eine Falle. */}
@@ -434,9 +440,9 @@ export function EventDetailScreen() {
                     <button
                       type="button"
                       className="icon-btn"
-                      aria-label={`${name} ausladen`}
+                      aria-label={tr('{name} ausladen', { name })}
                       data-tipp={`${name} ausladen`}
-                      title="Ausladen"
+                      title={tr('Ausladen')}
                       onClick={() =>
                         attendee.status === 'yes' || attendee.status === 'maybe'
                           ? setAusladenFrage(attendee.userId)
@@ -451,14 +457,13 @@ export function EventDetailScreen() {
             })}
           </ul>
         )}
-
         {/* Nachtraeglich einladen. Ging vorher gar nicht – die Runde stand mit
             dem Anlegen fest. */}
         {/* Nicht, solange über den Zeitpunkt abgestimmt wird: Wer jetzt dazukäme,
             bekäme eine Karte, könnte aber nicht abstimmen. */}
         {isCreator && event.status !== 'planning' && (
           <details className="cal-invite">
-            <summary>Jemanden einladen</summary>
+            <summary>{tr('Jemanden einladen')}</summary>
             {/*
                 Auswählen und Einladen sind zwei Schritte.
 
@@ -488,58 +493,51 @@ export function EventDetailScreen() {
               onClick={() => void einladen(einladenAuswahl.personen)}
             >
               {einladenAuswahl.personen.length <= 1
-                ? 'Einladen'
-                : `${einladenAuswahl.personen.length} Personen einladen`}
+                ? tr('Einladen')
+                : tr('{anzahl} Personen einladen', { anzahl: einladenAuswahl.personen.length })}
             </button>
           </details>
         )}
       </section>
-
       <EventNotes
         eventId={event.id}
         canManage={isCreator}
         people={attendees.map((attendee) => ({
           id: attendee.userId,
           displayName:
-            attendee.userId === myId ? 'Du' : (users[attendee.userId]?.displayName ?? 'Unbekannt'),
+            attendee.userId === myId
+              ? tr('Du')
+              : (users[attendee.userId]?.displayName ?? tr('Unbekannt')),
         }))}
       />
-
       <EventDocuments eventId={event.id} canManage={isCreator} />
-
       <EventSitzungen event={event} />
-
       <EventExpenses eventId={event.id} conversationId={event.conversationId} />
-
       <EventAufgaben event={event} />
-
       <EventFahrten
         event={event}
-        name={(id) => (id === myId ? 'Du' : (users[id]?.displayName ?? 'Unbekannt'))}
+        name={(id) => (id === myId ? tr('Du') : (users[id]?.displayName ?? tr('Unbekannt')))}
       />
-
       <EventCollection event={event} canManage={darfPlanen} onChanged={setEvent} />
-
-      <section className="card cal-block" aria-label="Zum Kalender hinzufügen">
-        <h2 className="cal-block-title">Zum Kalender hinzufügen</h2>
+      <section className="card cal-block" aria-label={tr('Zum Kalender hinzufügen')}>
+        <h2 className="cal-block-title">{tr('Zum Kalender hinzufügen')}</h2>
         <button
           type="button"
           className="btn btn-block"
           disabled={icsLaedt}
           onClick={() => void icsLaden()}
         >
-          📥 ICS-Datei laden (iPhone, Outlook)
+          {tr('📥 ICS-Datei laden (iPhone, Outlook)')}
         </button>
         <a className="btn btn-block" href={googleUrl} target="_blank" rel="noreferrer noopener">
-          🗓️ In Google Kalender öffnen
+          {tr('🗓️ In Google Kalender öffnen')}
         </a>
       </section>
-
       {darfPlanen && (
-        <section className="card cal-block" aria-label="Termin verwalten">
-          <h2 className="cal-block-title">Verwalten</h2>
+        <section className="card cal-block" aria-label={tr('Termin verwalten')}>
+          <h2 className="cal-block-title">{tr('Verwalten')}</h2>
           <button type="button" className="btn btn-block" onClick={() => setEditorOpen(true)}>
-            ✎ Termin bearbeiten
+            {tr('✎ Termin bearbeiten')}
           </button>
           {/* Absagen ist der freundliche Weg, Löschen der Aufräumweg: Beides
               steht nebeneinander, damit klar ist, was welches tut. */}
@@ -550,12 +548,12 @@ export function EventDetailScreen() {
               disabled={absagend}
               onClick={() => void absagen(true)}
             >
-              ↩ Termin findet doch statt
+              {tr('↩ Termin findet doch statt')}
             </button>
           ) : (
             event.status === 'confirmed' && (
               <button type="button" className="btn btn-block" onClick={() => setAbsagenOpen(true)}>
-                ⛔ Termin absagen
+                {tr('⛔ Termin absagen')}
               </button>
             )
           )}
@@ -565,33 +563,32 @@ export function EventDetailScreen() {
               className="btn btn-danger btn-block"
               onClick={() => setConfirmOpen(true)}
             >
-              🗑️ Termin löschen
+              {tr('🗑️ Termin löschen')}
             </button>
           )}
         </section>
       )}
-
       <EventEditor
         open={editorOpen}
         event={event}
         onClose={() => setEditorOpen(false)}
         onSaved={setEvent}
       />
-
       <Sheet
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
         variant="modal"
-        title="Termin löschen?"
+        title={tr('Termin löschen?')}
       >
         <p className="muted">
-          „{event.title}“ wird für alle Teilnehmenden entfernt, auch die Karten in den Chats. Das
-          lässt sich nicht rückgängig machen. Findet der Termin nur nicht statt, nimm „Absagen“:
-          Dann bleibt er sichtbar.
+          {tr(
+            '„{title}“ wird für alle Teilnehmenden entfernt, auch die Karten in den Chats. Das lässt sich nicht rückgängig machen. Findet der Termin nur nicht statt, nimm „Absagen“: Dann bleibt er sichtbar.',
+            { title: event.title },
+          )}
         </p>
         <div className="cal-confirm-actions">
           <button type="button" className="btn" onClick={() => setConfirmOpen(false)}>
-            Abbrechen
+            {tr('Abbrechen')}
           </button>
           <button
             type="button"
@@ -599,25 +596,25 @@ export function EventDetailScreen() {
             disabled={deleting}
             onClick={() => void remove()}
           >
-            {deleting ? 'Wird gelöscht …' : 'Löschen'}
+            {deleting ? tr('Wird gelöscht …') : tr('Löschen')}
           </button>
         </div>
       </Sheet>
-
       <Sheet
         open={absagenOpen}
         onClose={() => setAbsagenOpen(false)}
         variant="modal"
-        title="Termin absagen?"
+        title={tr('Termin absagen?')}
       >
         <p className="muted">
-          „{event.title}“ bleibt in den Chats und im Kalender stehen, als abgesagt gekennzeichnet.
-          Alle Eingeladenen werden benachrichtigt und können nicht mehr zu- oder absagen. Du kannst
-          den Termin später wieder aufnehmen.
+          {tr(
+            '„{title}“ bleibt in den Chats und im Kalender stehen, als abgesagt gekennzeichnet. Alle Eingeladenen werden benachrichtigt und können nicht mehr zu- oder absagen. Du kannst den Termin später wieder aufnehmen.',
+            { title: event.title },
+          )}
         </p>
         <div className="cal-confirm-actions">
           <button type="button" className="btn" onClick={() => setAbsagenOpen(false)}>
-            Abbrechen
+            {tr('Abbrechen')}
           </button>
           <button
             type="button"
@@ -625,24 +622,25 @@ export function EventDetailScreen() {
             disabled={absagend}
             onClick={() => void absagen(false)}
           >
-            {absagend ? 'Wird abgesagt …' : 'Absagen'}
+            {absagend ? tr('Wird abgesagt …') : tr('Absagen')}
           </button>
         </div>
       </Sheet>
-
       <Sheet
         open={austragenOpen}
         onClose={() => setAustragenOpen(false)}
         variant="modal"
-        title="Aus dem Termin austragen?"
+        title={tr('Aus dem Termin austragen?')}
       >
         <p className="muted">
-          „{event.title}“ verschwindet aus deinem Kalender und deinen Chats, und du siehst weder
-          Notizen noch Unterlagen mehr. Nur wer den Termin angelegt hat, kann dich wieder einladen.
+          {tr(
+            '„{title}“ verschwindet aus deinem Kalender und deinen Chats, und du siehst weder Notizen noch Unterlagen mehr. Nur wer den Termin angelegt hat, kann dich wieder einladen.',
+            { title: event.title },
+          )}
         </p>
         <div className="cal-confirm-actions">
           <button type="button" className="btn" onClick={() => setAustragenOpen(false)}>
-            Abbrechen
+            {tr('Abbrechen')}
           </button>
           <button
             type="button"
@@ -650,24 +648,27 @@ export function EventDetailScreen() {
             disabled={austragend}
             onClick={() => void austragen()}
           >
-            {austragend ? 'Wird ausgetragen …' : 'Austragen'}
+            {austragend ? tr('Wird ausgetragen …') : tr('Austragen')}
           </button>
         </div>
       </Sheet>
-
       <Sheet
         open={ausladenFrage != null}
         onClose={() => setAusladenFrage(null)}
         variant="modal"
-        title="Wirklich ausladen?"
+        title={tr('Wirklich ausladen?')}
       >
         <p className="muted">
-          {ausladenFrage ? (users[ausladenFrage]?.displayName ?? 'Diese Person') : ''} hatte
-          zugesagt. Der Zugang endet sofort, die Karte im Einzelchat wird gelöscht.
+          {tr(
+            '{wert} hatte zugesagt. Der Zugang endet sofort, die Karte im Einzelchat wird gelöscht.',
+            {
+              wert: ausladenFrage ? (users[ausladenFrage]?.displayName ?? tr('Diese Person')) : '',
+            },
+          )}
         </p>
         <div className="cal-confirm-actions">
           <button type="button" className="btn" onClick={() => setAusladenFrage(null)}>
-            Abbrechen
+            {tr('Abbrechen')}
           </button>
           <button
             type="button"
@@ -678,7 +679,7 @@ export function EventDetailScreen() {
               if (wen) void ausladen(wen);
             }}
           >
-            Ausladen
+            {tr('Ausladen')}
           </button>
         </div>
       </Sheet>

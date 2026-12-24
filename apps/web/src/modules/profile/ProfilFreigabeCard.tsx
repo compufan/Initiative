@@ -4,6 +4,7 @@ import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { privatsphaere, SichtWahl } from './PrivatsphaereCard.js';
 import { errorMessage, patchMe } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Spitzname im Profil und wer welche Profilangabe sieht.
@@ -26,23 +27,24 @@ export function ProfilFreigabeCard() {
       await patchMe(patch);
       toast(erfolg, 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
   }
 
   const sicht = (teil: Partial<PrivacySettings>) =>
-    void speichern({ settings: { privacy: teil } }, 'Gespeichert');
+    void speichern({ settings: { privacy: teil } }, tr('Gespeichert'));
 
   return (
     <section className="card stack" aria-labelledby="prf-freigabe-titel">
       <h2 className="prf-block-title" id="prf-freigabe-titel">
-        Was andere in deinem Profil sehen
+        {tr('Was andere in deinem Profil sehen')}
       </h2>
       <p className="prf-hint">
-        Tippt jemand auf dein Profilbild, sieht er Name, Bild und das, was du hier freigibst.
-        „Kontakte“ sind alle, mit denen du mindestens einen Chat teilst.
+        {tr(
+          'Tippt jemand auf dein Profilbild, sieht er Name, Bild und das, was du hier freigibst. „Kontakte“ sind alle, mit denen du mindestens einen Chat teilst.',
+        )}
       </p>
       <form
         className="row"
@@ -52,43 +54,43 @@ export function ProfilFreigabeCard() {
           const wert = spitzname.trim();
           void speichern(
             { spitzname: wert || null },
-            wert ? 'Spitzname gespeichert' : 'Spitzname entfernt',
+            wert ? tr('Spitzname gespeichert') : tr('Spitzname entfernt'),
           );
         }}
       >
         <div className="field" style={{ flex: 1 }}>
-          <label htmlFor={feld}>Spitzname</label>
+          <label htmlFor={feld}>{tr('Spitzname')}</label>
           <input
             id={feld}
             className="input"
             value={spitzname}
             maxLength={LIMITS.kurznameMax}
-            placeholder="z. B. Sanni"
+            placeholder={tr('z. B. Sanni')}
             disabled={busy}
             onChange={(event) => setSpitzname(event.target.value)}
           />
         </div>
         <button type="submit" className="btn" disabled={busy}>
-          Speichern
+          {tr('Speichern')}
         </button>
       </form>
       <SichtWahl
-        label="Über mich"
-        hinweis="Wer deinen Text „Über mich“ sieht."
+        label={tr('Über mich')}
+        hinweis={tr('Wer deinen Text „Über mich“ sieht.')}
         wert={p.bio ?? 'alle'}
         busy={busy}
         onChange={(wert) => sicht({ bio: wert })}
       />
       <SichtWahl
-        label="Spitzname"
-        hinweis="Wer deinen Spitznamen aus dem Profil sieht."
+        label={tr('Spitzname')}
+        hinweis={tr('Wer deinen Spitznamen aus dem Profil sieht.')}
         wert={p.spitzname ?? 'alle'}
         busy={busy}
         onChange={(wert) => sicht({ spitzname: wert })}
       />
       <SichtWahl
-        label="Geburtstag"
-        hinweis="Wer Tag und Monat deines Geburtstags im Profil sieht."
+        label={tr('Geburtstag')}
+        hinweis={tr('Wer Tag und Monat deines Geburtstags im Profil sieht.')}
         wert={p.geburtstag ?? 'kontakte'}
         busy={busy}
         onChange={(wert) => sicht({ geburtstag: wert })}

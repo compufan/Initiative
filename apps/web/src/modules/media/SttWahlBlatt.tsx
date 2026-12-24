@@ -23,13 +23,15 @@ import {
   type Verbindung,
 } from '../../lib/spracheZuText/wahl.js';
 import { SttSprachWahl, sttSprachName } from './SttSprachWahl.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 export type SttWahlModus = 'neu' | 'modell' | 'sprache';
 
 const TITEL: Record<SttWahlModus, string> = {
-  neu: 'Sprachnachricht als Text',
-  modell: 'Nochmal mit anderem Modell',
-  sprache: 'In anderer Sprache umwandeln',
+  neu: tr('Sprachnachricht als Text'),
+  modell: tr('Nochmal mit anderem Modell'),
+  sprache: tr('In anderer Sprache umwandeln'),
 };
 
 /**
@@ -123,16 +125,18 @@ export function SttWahlBlatt({
   const basis = gemerkt ?? einstellung.sprache;
   const vorgabeText =
     basis === 'auto'
-      ? 'Automatisch erkennen (wie eingestellt)'
+      ? tr('Automatisch erkennen (wie eingestellt)')
       : gemerkt
-        ? `${sttSprachName(gemerkt)} (zuletzt bei dieser Person)`
-        : `${sttSprachName(basis)} (wie eingestellt)`;
+        ? tr('{sttSprachName} (zuletzt bei dieser Person)', {
+            sttSprachName: sttSprachName(gemerkt),
+          })
+        : tr('{sttSprachName} (wie eingestellt)', { sttSprachName: sttSprachName(basis) });
   const sprachHinweis =
     sprache === 'auto' || (sprache === '' && basis === 'auto')
-      ? 'Das Gerät erkennt die Sprache selbst – bei sehr kurzen Nachrichten weniger sicher.'
+      ? tr('Das Gerät erkennt die Sprache selbst – bei sehr kurzen Nachrichten weniger sicher.')
       : sprache === ''
-        ? 'Spricht jemand hörbar eine andere Sprache, nimmt das Gerät diese.'
-        : 'Es wird genau in dieser Sprache aufgeschrieben.';
+        ? tr('Spricht jemand hörbar eine andere Sprache, nimmt das Gerät diese.')
+        : tr('Es wird genau in dieser Sprache aufgeschrieben.');
 
   function los() {
     if (!paket) return;
@@ -146,11 +150,11 @@ export function SttWahlBlatt({
 
   const knopf = da
     ? modus === 'neu'
-      ? 'Umwandeln'
-      : 'Neu umwandeln'
+      ? tr('Umwandeln')
+      : tr('Neu umwandeln')
     : halb
-      ? 'Weiterladen und umwandeln'
-      : 'Modell laden und umwandeln';
+      ? tr('Weiterladen und umwandeln')
+      : tr('Modell laden und umwandeln');
 
   // Die Blase liegt in einer Nachrichtenspalte mit langem Druck und Wischen
   // zum Antworten. React reicht Zeigerereignisse auch aus einem Portal an
@@ -168,16 +172,20 @@ export function SttWahlBlatt({
       <Sheet open onClose={onClose} title={TITEL[modus]}>
         <div className="stack stt-blatt" data-testid="stt-wahl">
           <fieldset className="stt-modelle" disabled={ladend}>
-            <legend>Sprachmodell</legend>
+            <legend>{tr('Sprachmodell')}</legend>
             {pakete.map((p) => {
               const geladen = installiert.has(p.id);
               const zustand = laden[p.id]
-                ? `wird geladen … ${laden[p.id].gesamt ? Math.round((laden[p.id].geladen / laden[p.id].gesamt) * 100) : 0} %`
+                ? tr('wird geladen … {wert} %', {
+                    wert: laden[p.id].gesamt
+                      ? Math.round((laden[p.id].geladen / laden[p.id].gesamt) * 100)
+                      : 0,
+                  })
                 : geladen
-                  ? 'geladen'
+                  ? tr('geladen')
                   : angefangen.has(p.id)
-                    ? 'halb geladen'
-                    : 'nicht geladen';
+                    ? tr('halb geladen')
+                    : tr('nicht geladen');
               const info = `${basisId}-${p.id}`;
               return (
                 <label
@@ -198,27 +206,46 @@ export function SttWahlBlatt({
                     <span className="stt-modell-name">
                       {p.name}
                       {empfohlen?.id === p.id && (
-                        <span className="stt-marke">empfohlen für dieses Gerät</span>
+                        <span className="stt-marke">{tr('empfohlen für dieses Gerät')}</span>
                       )}
                     </span>
                     <span id={info} className="stt-modell-info">
-                      {formatBytes(p.groesse)} · {p.hinweis}
-                      {p.fuer ? ` · ${sttTempo(p, grafik)}` : ''} ·{' '}
-                      <span className={geladen ? 'stt-zustand is-da' : 'stt-zustand'}>
-                        {zustand}
-                      </span>
-                      {bisher?.paket === p.id ? ' · davon stammt der jetzige Text' : ''}
+                      {bisher?.paket === p.id
+                        ? trx(
+                            '{formatBytes} · {hinweis}{wert} · {zustand} · davon stammt der jetzige Text',
+                            {
+                              formatBytes: formatBytes(p.groesse),
+                              hinweis: p.hinweis,
+                              wert: p.fuer ? ` · ${sttTempo(p, grafik)}` : '',
+                              zustand: (
+                                <span className={geladen ? 'stt-zustand is-da' : 'stt-zustand'}>
+                                  {zustand}
+                                </span>
+                              ),
+                            },
+                          )
+                        : trx('{formatBytes} · {hinweis}{wert} · {zustand}', {
+                            formatBytes: formatBytes(p.groesse),
+                            hinweis: p.hinweis,
+                            wert: p.fuer ? ` · ${sttTempo(p, grafik)}` : '',
+                            zustand: (
+                              <span className={geladen ? 'stt-zustand is-da' : 'stt-zustand'}>
+                                {zustand}
+                              </span>
+                            ),
+                          })}
                     </span>
                   </span>
                 </label>
               );
             })}
           </fieldset>
-
           {paket && langsamHier(paket, grafik) && (
             <p className="stt-warnung" role="note">
-              Dieses Gerät bietet keine Grafikeinheit (WebGPU) an. {paket.name} ist hier sehr
-              langsam – eine Minute Sprachnachricht kann viele Minuten dauern. Es geht trotzdem.
+              {tr(
+                'Dieses Gerät bietet keine Grafikeinheit (WebGPU) an. {name} ist hier sehr langsam – eine Minute Sprachnachricht kann viele Minuten dauern. Es geht trotzdem.',
+                { name: paket.name },
+              )}
             </p>
           )}
           {faehig.warnung && (
@@ -226,7 +253,6 @@ export function SttWahlBlatt({
               {faehig.warnung}
             </p>
           )}
-
           <SttSprachWahl
             id={`${basisId}-sprache`}
             wert={sprache}
@@ -238,39 +264,60 @@ export function SttWahlBlatt({
           <p id={`${basisId}-sprache-hinweis`} className="stt-blatt-hinweis">
             {sprachHinweis}
           </p>
-
           {paket && !da && !ladend && (
             <p className="stt-blatt-hinweis" role="note" data-testid="stt-modell-fehlt">
-              Dafür braucht dieses Gerät einmal <strong>{paket.name}</strong> (
-              {formatBytes(paket.groesse)}
-              {halb ? ', teilweise schon geladen' : ''}). Es kommt von eurem eigenen Server und
-              bleibt hier; die Sprachnachricht verlässt das Gerät nicht. Bricht das Laden ab, geht
-              es später an derselben Stelle weiter.
-              {wlan && <strong className="stt-wlan"> {wlan}</strong>}
+              {halb
+                ? trx(
+                    'Dafür braucht dieses Gerät einmal {name} ({formatBytes}, teilweise schon geladen). Es kommt von eurem eigenen Server und bleibt hier; die Sprachnachricht verlässt das Gerät nicht. Bricht das Laden ab, geht es später an derselben Stelle weiter.',
+                    {
+                      name: <strong>{paket.name}</strong>,
+                      formatBytes: formatBytes(paket.groesse),
+                    },
+                  )
+                : trx(
+                    'Dafür braucht dieses Gerät einmal {name} ({formatBytes}). Es kommt von eurem eigenen Server und bleibt hier; die Sprachnachricht verlässt das Gerät nicht. Bricht das Laden ab, geht es später an derselben Stelle weiter.',
+                    {
+                      name: <strong>{paket.name}</strong>,
+                      formatBytes: formatBytes(paket.groesse),
+                    },
+                  )}
+              {wlan && <strong className="stt-wlan">{wlan}</strong>}
             </p>
           )}
-
           {gestartet && fehler && !ladend && (
             <p className="stt-blatt-hinweis is-fehler" role="alert">
               {fehler}
             </p>
           )}
-
           {ladend ? (
             <div className="stack" aria-live="polite" data-testid="stt-modell-laedt">
               <p className="stt-blatt-hinweis">
-                {pakete.find((p) => p.id === auftrag.paket)?.name ?? 'Das Sprachmodell'} wird
-                geladen … {prozent} %
                 {stand?.gesamt
-                  ? ` (${formatBytes(stand.geladen)} von ${formatBytes(stand.gesamt)})`
-                  : ''}
-                . Danach wird gleich umgewandelt. Du kannst das Fenster schließen – das Laden läuft
-                weiter.
+                  ? tr(
+                      '{name} wird geladen … {prozent} % ({formatBytes} von {formatBytes2}). Danach wird gleich umgewandelt. Du kannst das Fenster schließen – das Laden läuft weiter.',
+                      {
+                        name:
+                          pakete.find((p) => p.id === auftrag.paket)?.name ??
+                          tr('Das Sprachmodell'),
+                        prozent,
+                        formatBytes: formatBytes(stand.geladen),
+                        formatBytes2: formatBytes(stand.gesamt),
+                      },
+                    )
+                  : tr(
+                      '{name} wird geladen … {prozent} %. Danach wird gleich umgewandelt. Du kannst das Fenster schließen – das Laden läuft weiter.',
+                      {
+                        name:
+                          pakete.find((p) => p.id === auftrag.paket)?.name ??
+                          tr('Das Sprachmodell'),
+                        prozent,
+                      },
+                    )}
               </p>
               <div
                 className="stt-blatt-leiste"
                 role="progressbar"
-                aria-label="Sprachmodell laden"
+                aria-label={tr('Sprachmodell laden')}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={prozent}
@@ -284,7 +331,7 @@ export function SttWahlBlatt({
                   autoFocus
                   onClick={() => umwandelnAbbrechen(messageId)}
                 >
-                  Laden abbrechen
+                  {tr('Laden abbrechen')}
                 </button>
               </div>
             </div>
@@ -300,7 +347,7 @@ export function SttWahlBlatt({
                 {knopf}
               </button>
               <button type="button" className="btn btn-ghost" onClick={onClose}>
-                Abbrechen
+                {tr('Abbrechen')}
               </button>
             </div>
           )}

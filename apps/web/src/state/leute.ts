@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { UserDto } from '@initiative/shared';
 import { api } from '../lib/api.js';
+import { tr } from '../lib/sprache.js';
 
 /**
  * Namen zu Kennungen – einmal geholt, dann da.
@@ -98,8 +99,8 @@ export const useLeute = create<LeuteState>((set, get) => ({
   },
 
   name(id, ich) {
-    if (!id) return 'Unbekannt';
-    if (ich && id === ich) return 'Du';
+    if (!id) return tr('Unbekannt');
+    if (ich && id === ich) return tr('Du');
     return get().byId[id]?.displayName ?? '…';
   },
 }));
@@ -109,8 +110,8 @@ export function useNamen(ids: (string | null | undefined)[], ich?: string) {
   const byId = useLeute((state) => state.byId);
   useLeute.getState().sicherstellen(ids);
   return (id: string | null | undefined) => {
-    if (!id) return 'Unbekannt';
-    if (ich && id === ich) return 'Du';
+    if (!id) return tr('Unbekannt');
+    if (ich && id === ich) return tr('Du');
     return byId[id]?.displayName ?? '…';
   };
 }

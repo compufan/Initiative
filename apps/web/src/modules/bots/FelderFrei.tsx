@@ -20,6 +20,7 @@ import {
   type Zeitraum,
 } from '@initiative/shared';
 import { TextMitPlatzhaltern, Zahl } from './Felder.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Die Teilabläufe des Bots (für die Auswahl in „Teilablauf ausführen“). */
 export const BotTeilablaeufe = createContext<{ id: string; name: string }[]>([]);
@@ -29,7 +30,7 @@ type Setze = (teil: Partial<AktionArt>) => void;
 export function BereichWahl({
   wert,
   onChange,
-  label = 'Für wen',
+  label = tr('Für wen'),
 }: {
   wert: Bereich | undefined;
   onChange: (b: Bereich) => void;
@@ -42,9 +43,9 @@ export function BereichWahl({
       value={wert ?? 'chat'}
       onChange={(e) => onChange(e.target.value as Bereich)}
     >
-      <option value="chat">für den Chat</option>
-      <option value="person">je Person</option>
-      <option value="lauf">nur in diesem Lauf</option>
+      <option value="chat">{tr('für den Chat')}</option>
+      <option value="person">{tr('je Person')}</option>
+      <option value="lauf">{tr('nur in diesem Lauf')}</option>
     </select>
   );
 }
@@ -80,13 +81,17 @@ function ZeitraumWahl({ wert, onChange }: { wert: Zeitraum; onChange: (z: Zeitra
   return (
     <select
       className="select"
-      aria-label="Zeitraum"
+      aria-label={tr('Zeitraum')}
       value={wert}
       onChange={(e) => onChange(e.target.value as Zeitraum)}
     >
       {(Object.keys(ZEITRAUM_TEXT) as Zeitraum[]).map((z) => (
         <option key={z} value={z}>
-          je {{ stunde: 'Stunde', tag: 'Tag', woche: 'Woche', monat: 'Monat' }[z]}
+          {tr('je {wert}', {
+            wert: { stunde: tr('Stunde'), tag: tr('Tag'), woche: tr('Woche'), monat: tr('Monat') }[
+              z
+            ],
+          })}
         </option>
       ))}
     </select>
@@ -107,7 +112,7 @@ function ZielVariable({
   return (
     <div className="row bot-zeile">
       <Eingabe
-        label={pflicht ? 'Ergebnis in Variable' : 'Ergebnis auch in Variable (optional)'}
+        label={pflicht ? tr('Ergebnis in Variable') : tr('Ergebnis auch in Variable (optional)')}
         wert={variable ?? ''}
         max={40}
         onChange={(t) => setze({ variable: t || null } as Partial<AktionArt>)}
@@ -124,16 +129,22 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
     case 'knoepfe':
       return (
         <div className="stack">
-          <TextMitPlatzhaltern label="Text" wert={a.text} onChange={(t) => setze({ text: t })} />
+          <TextMitPlatzhaltern
+            label={tr('Text')}
+            wert={a.text}
+            onChange={(t) => setze({ text: t })}
+          />
           <label className="stack bot-feld">
             <span>
-              Knöpfe (einer je Zeile, 2 bis {BOT_GRENZEN.knoepfe}, je höchstens{' '}
-              {BOT_GRENZEN.knopfText} Zeichen)
+              {tr('Knöpfe (einer je Zeile, 2 bis {knoepfe}, je höchstens {knopfText} Zeichen)', {
+                knoepfe: BOT_GRENZEN.knoepfe,
+                knopfText: BOT_GRENZEN.knopfText,
+              })}
             </span>
             <textarea
               className="textarea"
               rows={3}
-              aria-label="Knöpfe"
+              aria-label={tr('Knöpfe')}
               value={a.knoepfe.join('\n')}
               onChange={(e) =>
                 setze({
@@ -151,11 +162,12 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
               checked={!!a.einmal}
               onChange={(e) => setze({ einmal: e.target.checked })}
             />
-            <span>Nur einmal je Person drücken</span>
+            <span>{tr('Nur einmal je Person drücken')}</span>
           </label>
           <p className="muted bot-hinweis">
-            Ein Druck löst „Knopf gedrückt“ aus ({'{knopf}'} = Beschriftung) und beantwortet ein
-            offenes „Fragen und warten“ dieser Person.
+            {tr(
+              'Ein Druck löst „Knopf gedrückt“ aus ({knopf} = Beschriftung) und beantwortet ein offenes „Fragen und warten“ dieser Person.',
+            )}
           </p>
         </div>
       );
@@ -165,14 +177,14 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
         <div className="stack">
           <div className="row bot-zeile">
             <Eingabe
-              label="Wert"
+              label={tr('Wert')}
               wert={a.a}
               onChange={(t) => setze({ a: t })}
-              platzhalter="3, punkte oder {wert:punkte}"
+              platzhalter={tr('3, punkte oder {wert:punkte}')}
             />
             <select
               className="select"
-              aria-label="Rechenart"
+              aria-label={tr('Rechenart')}
               value={a.op}
               onChange={(e) => setze({ op: e.target.value as RechenArt })}
             >
@@ -183,11 +195,15 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
               ))}
             </select>
             {zwei && (
-              <Eingabe label="zweiter Wert" wert={a.b ?? ''} onChange={(t) => setze({ b: t })} />
+              <Eingabe
+                label={tr('zweiter Wert')}
+                wert={a.b ?? ''}
+                onChange={(t) => setze({ b: t })}
+              />
             )}
             {a.op === 'runden' && (
               <Zahl
-                label="Stellen"
+                label={tr('Stellen')}
                 wert={a.stellen ?? 0}
                 min={0}
                 max={6}
@@ -197,7 +213,7 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
           </div>
           <ZielVariable variable={a.variable} bereich={a.bereich} setze={setze} />
           <p className="muted bot-hinweis">
-            Komma oder Punkt gehen beide. Das Ergebnis steht in {'{ergebnis}'}.
+            {tr('Komma oder Punkt gehen beide. Das Ergebnis steht in {ergebnis}.')}
           </p>
         </div>
       );
@@ -206,22 +222,23 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
       return (
         <div className="stack">
           <Eingabe
-            label="Adresse (nur vom Betreiber freigegebene Hosts)"
+            label={tr('Adresse (nur vom Betreiber freigegebene Hosts)')}
             wert={a.url}
             max={500}
             onChange={(t) => setze({ url: t })}
             platzhalter="https://api.example.org/wetter?ort={args}"
           />
           <Eingabe
-            label="JSON-Feld (leer = Text)"
+            label={tr('JSON-Feld (leer = Text)')}
             wert={a.pfad ?? ''}
             onChange={(t) => setze({ pfad: t || null })}
-            platzhalter="daten.temperatur oder liste[0].name"
+            platzhalter={tr('daten.temperatur oder liste[0].name')}
           />
           <ZielVariable variable={a.variable} bereich={a.bereich} setze={setze} pflicht />
           <p className="muted bot-hinweis">
-            Nur GET, höchstens 5 Sekunden und 256 KB. Platzhalter in der Adresse werden URL-kodiert;{' '}
-            {'{ergebnis}'} ist der HTTP-Status.
+            {tr(
+              'Nur GET, höchstens 5 Sekunden und 256 KB. Platzhalter in der Adresse werden URL-kodiert; {ergebnis} ist der HTTP-Status.',
+            )}
           </p>
         </div>
       );
@@ -230,7 +247,7 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
         <div className="stack">
           <select
             className="select"
-            aria-label="Was tun"
+            aria-label={tr('Was tun')}
             value={a.op}
             onChange={(e) => setze({ op: e.target.value as TextArt })}
           >
@@ -241,16 +258,20 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
             ))}
           </select>
           <TextMitPlatzhaltern
-            label={a.op === 'anhaengen' ? 'Anhängen' : 'Text'}
+            label={a.op === 'anhaengen' ? tr('Anhängen') : tr('Text')}
             wert={a.text}
             zeilen={2}
             onChange={(t) => setze({ text: t })}
           />
           {a.op === 'ersetzen' && (
             <div className="row bot-zeile">
-              <Eingabe label="Suchen" wert={a.suche ?? ''} onChange={(t) => setze({ suche: t })} />
               <Eingabe
-                label="Ersetzen durch"
+                label={tr('Suchen')}
+                wert={a.suche ?? ''}
+                onChange={(t) => setze({ suche: t })}
+              />
+              <Eingabe
+                label={tr('Ersetzen durch')}
                 wert={a.ersatz ?? ''}
                 onChange={(t) => setze({ ersatz: t })}
               />
@@ -259,7 +280,9 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
           {(a.op === 'teilen' || a.op === 'anhaengen') && (
             <Eingabe
               label={
-                a.op === 'teilen' ? 'Trenner (Standard ,)' : 'Trenner (Standard Zeilenumbruch)'
+                a.op === 'teilen'
+                  ? tr('Trenner (Standard ,)')
+                  : tr('Trenner (Standard Zeilenumbruch)')
               }
               wert={a.trenner ?? ''}
               max={20}
@@ -269,14 +292,14 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
           {a.op === 'teilstueck' && (
             <div className="row bot-zeile">
               <Zahl
-                label="von Zeichen"
+                label={tr('von Zeichen')}
                 wert={a.von ?? 1}
                 min={1}
                 max={2000}
                 onChange={(n) => setze({ von: n })}
               />
               <Zahl
-                label="bis Zeichen"
+                label={tr('bis Zeichen')}
                 wert={a.bis ?? 10}
                 min={1}
                 max={2000}
@@ -295,7 +318,12 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
     case 'zaehler':
       return (
         <div className="row bot-zeile">
-          <Eingabe label="Zähler" wert={a.name} max={40} onChange={(t) => setze({ name: t })} />
+          <Eingabe
+            label={tr('Zähler')}
+            wert={a.name}
+            max={40}
+            onChange={(t) => setze({ name: t })}
+          />
           <ZeitraumWahl wert={a.zeitraum} onChange={(z) => setze({ zeitraum: z })} />
           <BereichWahl wert={a.bereich} onChange={(b) => setze({ bereich: b })} />
         </div>
@@ -306,7 +334,7 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
           {a.gewichte.map((g, i) => (
             <div key={i} className="row bot-zeile">
               <Zahl
-                label={`Weg ${i + 1}: Gewicht`}
+                label={tr('Weg {i}: Gewicht', { i: i + 1 })}
                 wert={g}
                 min={1}
                 max={100}
@@ -316,7 +344,7 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
                 <button
                   type="button"
                   className="btn btn-sm"
-                  aria-label={`Weg ${i + 1} entfernen`}
+                  aria-label={tr('Weg {i} entfernen', { i: i + 1 })}
                   onClick={() => setze({ gewichte: a.gewichte.filter((_, j) => j !== i) })}
                 >
                   ✕
@@ -330,11 +358,11 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
               className="btn btn-sm"
               onClick={() => setze({ gewichte: [...a.gewichte, 50] })}
             >
-              ＋ Weg
+              {tr('＋ Weg')}
             </button>
           )}
           <p className="muted bot-hinweis">
-            Genau ein Weg läuft – zufällig nach Gewicht (z. B. 70 und 30).
+            {tr('Genau ein Weg läuft – zufällig nach Gewicht (z. B. 70 und 30).')}
           </p>
         </div>
       );
@@ -344,17 +372,17 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
           <div className="row bot-zeile">
             <select
               className="select"
-              aria-label="Einträge aus"
+              aria-label={tr('Einträge aus')}
               value={a.quelle}
               onChange={(e) => setze({ quelle: e.target.value as typeof a.quelle })}
             >
-              <option value="liste">Anmeldeliste</option>
-              <option value="variable">Variable (Liste oder Text mit Trenner)</option>
-              <option value="mitglieder">Mitglieder des Chats</option>
+              <option value="liste">{tr('Anmeldeliste')}</option>
+              <option value="variable">{tr('Variable (Liste oder Text mit Trenner)')}</option>
+              <option value="mitglieder">{tr('Mitglieder des Chats')}</option>
             </select>
             {a.quelle !== 'mitglieder' && (
               <Eingabe
-                label={a.quelle === 'liste' ? 'Liste' : 'Variable'}
+                label={a.quelle === 'liste' ? tr('Liste') : tr('Variable')}
                 wert={a.name ?? ''}
                 max={40}
                 onChange={(t) => setze({ name: t || undefined })}
@@ -363,7 +391,7 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
             {a.quelle === 'variable' && (
               <>
                 <Eingabe
-                  label="Trenner (Standard ,)"
+                  label={tr('Trenner (Standard ,)')}
                   wert={a.trenner ?? ''}
                   max={20}
                   onChange={(t) => setze({ trenner: t || undefined })}
@@ -374,14 +402,14 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
           </div>
           <div className="row bot-zeile">
             <label className="bot-feld">
-              <span>Je Eintrag auch Teilablauf ausführen</span>
+              <span>{tr('Je Eintrag auch Teilablauf ausführen')}</span>
               <select
                 className="select"
-                aria-label="Teilablauf je Eintrag"
+                aria-label={tr('Teilablauf je Eintrag')}
                 value={a.teilablauf ?? ''}
                 onChange={(e) => setze({ teilablauf: e.target.value || null })}
               >
-                <option value="">– keiner (nur Kästchen am Ausgang „je Eintrag“) –</option>
+                <option value="">{tr('– keiner (nur Kästchen am Ausgang „je Eintrag“) –')}</option>
                 {teile.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
@@ -390,7 +418,7 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
               </select>
             </label>
             <Zahl
-              label="höchstens Einträge"
+              label={tr('höchstens Einträge')}
               wert={a.max ?? BOT_GRENZEN.durchgaenge}
               min={1}
               max={BOT_GRENZEN.durchgaenge}
@@ -398,24 +426,25 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
             />
           </div>
           <p className="muted bot-hinweis">
-            {'{eintrag}'} ist der aktuelle Eintrag, {'{nr}'} seine Nummer. Höchstens{' '}
-            {BOT_GRENZEN.durchgaenge} Durchgänge und 5 Nachrichten je Lauf – Ergebnisse mit „Text
-            bearbeiten → anhängen“ sammeln und am Ausgang „fertig“ einmal senden.
+            {tr(
+              '{eintrag} ist der aktuelle Eintrag, {nr} seine Nummer. Höchstens {durchgaenge} Durchgänge und 5 Nachrichten je Lauf – Ergebnisse mit „Text bearbeiten → anhängen“ sammeln und am Ausgang „fertig“ einmal senden.',
+              { durchgaenge: BOT_GRENZEN.durchgaenge },
+            )}
           </p>
         </div>
       );
     case 'teilablauf':
       return (
         <label className="bot-feld">
-          <span>Teilablauf</span>
+          <span>{tr('Teilablauf')}</span>
           <select
             className="select"
-            aria-label="Teilablauf"
+            aria-label={tr('Teilablauf')}
             value={a.teilablauf}
             onChange={(e) => setze({ teilablauf: e.target.value })}
           >
             {!teile.some((t) => t.id === a.teilablauf) && (
-              <option value={a.teilablauf}>– bitte wählen –</option>
+              <option value={a.teilablauf}>{tr('– bitte wählen –')}</option>
             )}
             {teile.map((t) => (
               <option key={t.id} value={t.id}>
@@ -443,12 +472,12 @@ export function AblaufFelder({ aktion: a, setze }: { aktion: Aktion; setze: Setz
             setze({ ablauf: e.target.checked ? { dauer: 1, einheit: 'tage' } : null })
           }
         />
-        <span>läuft ab nach</span>
+        <span>{tr('läuft ab nach')}</span>
       </label>
       {a.ablauf && (
         <>
           <Zahl
-            label="Dauer"
+            label={tr('Dauer')}
             wert={a.ablauf.dauer}
             min={1}
             max={525600}
@@ -456,7 +485,7 @@ export function AblaufFelder({ aktion: a, setze }: { aktion: Aktion; setze: Setz
           />
           <select
             className="select"
-            aria-label="Einheit des Ablaufs"
+            aria-label={tr('Einheit des Ablaufs')}
             value={a.ablauf.einheit}
             onChange={(e) =>
               setze({
@@ -487,7 +516,7 @@ export function ZaehlerBedingung({
   return (
     <div className="row bot-zeile">
       <Eingabe
-        label="Zähler"
+        label={tr('Zähler')}
         wert={b.name}
         max={40}
         onChange={(t) => onChange({ ...b, name: t })}
@@ -495,16 +524,16 @@ export function ZaehlerBedingung({
       <ZeitraumWahl wert={b.zeitraum} onChange={(z) => onChange({ ...b, zeitraum: z })} />
       <select
         className="select"
-        aria-label="Vergleich"
+        aria-label={tr('Vergleich')}
         value={b.op}
         onChange={(e) => onChange({ ...b, op: e.target.value as typeof b.op })}
       >
-        <option value="mindestens">mindestens (≥)</option>
-        <option value="hoechstens">höchstens (≤)</option>
-        <option value="gleich">genau (=)</option>
+        <option value="mindestens">{tr('mindestens (≥)')}</option>
+        <option value="hoechstens">{tr('höchstens (≤)')}</option>
+        <option value="gleich">{tr('genau (=)')}</option>
       </select>
       <Zahl
-        label="mal"
+        label={tr('mal')}
         wert={b.anzahl}
         min={0}
         max={1000000}

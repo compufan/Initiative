@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
 import { freigabeApi, useSpieleFreigabe, type FreigabeEintrag } from './freigabe.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Verwaltung → „Spiele dieser Instanz“: je Spiel ein Haken.
@@ -24,7 +25,7 @@ export function SpieleFreigabeCard() {
       .lesen()
       .then(uebernehmen)
       .catch((error: unknown) =>
-        toast(errorMessage(error, 'Die Spiele konnten nicht geladen werden'), 'error'),
+        toast(errorMessage(error, tr('Die Spiele konnten nicht geladen werden')), 'error'),
       );
   }, []);
 
@@ -49,9 +50,9 @@ export function SpieleFreigabeCard() {
       uebernehmen(await freigabeApi.setzen(reihe));
       // Der eigene Katalog sofort – die Echtzeitmeldung kommt auch, aber später.
       void useSpieleFreigabe.getState().laden();
-      toast('Gespeichert', 'success');
+      toast(tr('Gespeichert'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error');
     } finally {
       setSpeichert(false);
     }
@@ -65,14 +66,15 @@ export function SpieleFreigabeCard() {
       data-testid="spiele-freigabe"
     >
       <h2 className="prf-block-title" id="adm-spiele-title">
-        Spiele dieser Instanz
+        {tr('Spiele dieser Instanz')}
       </h2>
       <p className="prf-hint">
-        Nur angehakte Spiele stehen den Mitgliedern zur Verfügung. Neue Spiele sind zunächst aus und
-        müssen hier eingeschaltet werden.
+        {tr(
+          'Nur angehakte Spiele stehen den Mitgliedern zur Verfügung. Neue Spiele sind zunächst aus und müssen hier eingeschaltet werden.',
+        )}
       </p>
       {eintraege == null ? (
-        <p className="muted">Wird geladen …</p>
+        <p className="muted">{tr('Wird geladen …')}</p>
       ) : (
         <div className="stack" style={{ gap: 8 }}>
           {eintraege.map((spiel) => (
@@ -90,7 +92,8 @@ export function SpieleFreigabeCard() {
               />
               <span>
                 <strong>
-                  <span aria-hidden="true">{spiel.emoji}</span> {spiel.name}
+                  <span aria-hidden="true">{spiel.emoji}</span>
+                  {spiel.name}
                 </strong>
                 <br />
                 <span className="muted">{spiel.description}</span>
@@ -100,9 +103,9 @@ export function SpieleFreigabeCard() {
         </div>
       )}
       <p className="prf-hint">
-        Ausgeschaltet heisst: keine neuen Partien, keine Züge in laufenden Partien (aufgeben geht
-        weiter) und keine Statistik. Gespeichert bleibt alles – wieder eingeschaltet, geht es
-        weiter.
+        {tr(
+          'Ausgeschaltet heisst: keine neuen Partien, keine Züge in laufenden Partien (aufgeben geht weiter) und keine Statistik. Gespeichert bleibt alles – wieder eingeschaltet, geht es weiter.',
+        )}
       </p>
       <div className="row">
         <button
@@ -112,7 +115,7 @@ export function SpieleFreigabeCard() {
           onClick={() => void speichern()}
           data-testid="spiele-freigabe-speichern"
         >
-          {speichert ? 'Wird gespeichert …' : 'Speichern'}
+          {speichert ? tr('Wird gespeichert …') : tr('Speichern')}
         </button>
       </div>
     </section>

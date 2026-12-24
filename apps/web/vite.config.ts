@@ -134,6 +134,39 @@ function markeAdressen(adressen: Record<SymbolRolle, string>, mitKarte: boolean)
   };
 }
 
+/**
+ * `main.tsx` lädt erst die Sprache und dann die App (`start.tsx`). Damit der
+ * Browser die App nicht erst findet, wenn `main` gelaufen ist, steht sie samt
+ * allem, was sie fest einbindet, als `modulepreload` im Kopf der Seite.
+ */
+function startVorladen(): Plugin {
+  return {
+    name: 'initiative-start-vorladen',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, { bundle, filename }) {
+        if (!bundle || !filename.endsWith('index.html')) return;
+        const stuecke = Object.values(bundle).filter((s) => s.type === 'chunk');
+        const start = stuecke.find((s) => s.moduleIds.some((id) => id.endsWith('/src/start.tsx')));
+        if (!start) throw new Error('[sprache] Das Stück zu src/start.tsx fehlt im Bau.');
+        const noetig = new Set<string>();
+        const sammeln = (datei: string): void => {
+          if (noetig.has(datei)) return;
+          noetig.add(datei);
+          stuecke.find((s) => s.fileName === datei)?.imports.forEach(sammeln);
+        };
+        sammeln(start.fileName);
+        return [...noetig].map((datei) => ({
+          tag: 'link',
+          attrs: { rel: 'modulepreload', crossorigin: true, href: `/${datei}` },
+          injectTo: 'head' as const,
+        }));
+      },
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const apiTarget = env.VITE_DEV_API_PROXY ?? 'http://localhost:8080';
@@ -273,6 +306,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       react(),
+      startVorladen(),
       markeAdressen(symbole, mitKarte),
       /*
        * Der Commit landet als eigene Datei neben der App, nicht im Bündel –

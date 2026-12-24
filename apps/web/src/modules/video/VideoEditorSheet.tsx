@@ -37,6 +37,7 @@ import {
   type Bauschritt,
 } from './videoBauen.js';
 import { Zeitleiste } from './Zeitleiste.js';
+import { komma, tr } from '../../lib/sprache.js';
 
 /**
  * Videobearbeitung – derselbe Editor wie beim Foto, Abschnitt für Abschnitt.
@@ -70,9 +71,9 @@ const VORSCHAU_KANTE = 96;
 
 /** Die Rechengrössen zur Wahl – längere Kante. */
 const KANTEN = [
-  { kante: 640, titel: '640', beschreibung: 'Klein und schnell. Reicht für den Chat.' },
-  { kante: 960, titel: '960', beschreibung: 'Der Kompromiss.' },
-  { kante: 1280, titel: '1280', beschreibung: 'Scharf – und deutlich langsamer.' },
+  { kante: 640, titel: '640', beschreibung: tr('Klein und schnell. Reicht für den Chat.') },
+  { kante: 960, titel: '960', beschreibung: tr('Der Kompromiss.') },
+  { kante: 1280, titel: '1280', beschreibung: tr('Scharf – und deutlich langsamer.') },
 ] as const;
 
 interface Lauf {
@@ -90,7 +91,7 @@ export function VideoEditorSheet({
   name,
   onFertig,
   onClose,
-  zielName = 'In den Chat',
+  zielName = tr('In den Chat'),
 }: {
   video: Blob;
   name?: string;
@@ -291,7 +292,7 @@ export function VideoEditorSheet({
         );
       } catch (ausfall) {
         if (!gilt || ausfall instanceof AbbruchError) return;
-        toast(errorMessage(ausfall, 'Dieses Video lässt sich nicht lesen'), 'error');
+        toast(errorMessage(ausfall, tr('Dieses Video lässt sich nicht lesen')), 'error');
         onClose();
       }
     })();
@@ -390,7 +391,7 @@ export function VideoEditorSheet({
       setNachAbbruch(null);
       const steuer = new AbortController();
       steuerung.current = steuer;
-      setLauf({ anteil: 0, abschnitt: 'lesen', text: 'Bilder holen …' });
+      setLauf({ anteil: 0, abschnitt: 'lesen', text: tr('Bilder holen …') });
       await wachePruefen(true);
       try {
         /*
@@ -399,7 +400,11 @@ export function VideoEditorSheet({
          * das längst geschehen, während geschnitten und eingestellt wurde.
          */
         if (aktiveMasken.length > 0) {
-          setLauf({ anteil: 0, abschnitt: 'masken', text: 'Bereiche werden fertig verfolgt …' });
+          setLauf({
+            anteil: 0,
+            abschnitt: 'masken',
+            text: tr('Bereiche werden fertig verfolgt …'),
+          });
           await spuren.spurenFertig(steuer.signal, (anteil, text) =>
             setLauf({ anteil, abschnitt: 'masken', text }),
           );
@@ -457,11 +462,12 @@ export function VideoEditorSheet({
         setErgebnis({
           url: adresse,
           blob: fertig.blob,
-          text: `${fertig.bilder} Bilder · ${fertig.breite} × ${fertig.hoehe} · ${(
-            fertig.blob.size / 1_000_000
-          )
-            .toFixed(1)
-            .replace('.', ',')} MB`,
+          text: tr('{bilder} Bilder · {breite} × {hoehe} · {replace} MB', {
+            bilder: fertig.bilder,
+            breite: fertig.breite,
+            hoehe: fertig.hoehe,
+            replace: (fertig.blob.size / 1_000_000).toFixed(1).replace('.', komma()),
+          }),
         });
       } catch (ausfall) {
         if (ausfall instanceof VideoBauAbbruch) {
@@ -474,7 +480,7 @@ export function VideoEditorSheet({
           const fertig = ausfall.fertigeBilder;
           setNachAbbruch(fertig >= 2 && fertig < anzahl ? fertig : null);
         } else if (!(ausfall instanceof AbbruchError)) {
-          toast(errorMessage(ausfall, 'Das Video ging nicht'), 'error');
+          toast(errorMessage(ausfall, tr('Das Video ging nicht')), 'error');
         }
       } finally {
         ruhen('bau', false);
@@ -559,7 +565,7 @@ export function VideoEditorSheet({
 
   if (ergebnis) {
     return (
-      <Sheet open onClose={onClose} title="Fertig">
+      <Sheet open onClose={onClose} title={tr('Fertig')}>
         <div className="vg-ergebnis">
           <video className="vg-vorschau" src={ergebnis.url} controls playsInline loop muted />
           <p className="vg-hinweis">{ergebnis.text}</p>
@@ -570,7 +576,7 @@ export function VideoEditorSheet({
               style={{ flex: 1 }}
               onClick={() => setErgebnis(null)}
             >
-              Noch einmal
+              {tr('Noch einmal')}
             </button>
             {onFertig && (
               <button
@@ -583,7 +589,7 @@ export function VideoEditorSheet({
                   void Promise.resolve(onFertig(ergebnis.blob, dateiname))
                     .then(() => onClose())
                     .catch((ausfall: unknown) =>
-                      toast(errorMessage(ausfall, 'Das Speichern ging nicht'), 'error'),
+                      toast(errorMessage(ausfall, tr('Das Speichern ging nicht')), 'error'),
                     )
                     .finally(() => setSpeichert(false));
                 }}
@@ -593,7 +599,7 @@ export function VideoEditorSheet({
             )}
           </div>
           <a className="btn btn-ghost" href={ergebnis.url} download={dateiname}>
-            Auf das Gerät speichern
+            {tr('Auf das Gerät speichern')}
           </a>
         </div>
       </Sheet>
@@ -603,13 +609,12 @@ export function VideoEditorSheet({
   return (
     <>
       {editor}
-      <Sheet open onClose={onClose} title="Video bearbeiten" beiseite={editorAuf}>
+      <Sheet open onClose={onClose} title={tr('Video bearbeiten')} beiseite={editorAuf}>
         <div className="stack">
           {absage && <p className="vg-absage">{absage}</p>}
-
           {vorschau.length === 0 || abschnitte.length === 0 ? (
             <p className="vg-hinweis">
-              <span className="spinner" aria-hidden="true" /> Das Video wird durchgesehen …
+              <span className="spinner" aria-hidden="true" /> {tr('Das Video wird durchgesehen …')}
             </p>
           ) : (
             <>
@@ -694,29 +699,58 @@ export function VideoEditorSheet({
                 masken={editorAuf ? undefined : maskenLeiste}
               />
               <p className="vg-hinweis">
-                {abschnitte.length > 1 && `${abschnitte.length} Abschnitte · `}
-                {anzahl} {anzahl === 1 ? 'Bild' : 'Bilder'}
-                {rechenmass && ` · ${rechenmass.b} × ${rechenmass.h}`} ·{' '}
-                {sekundenText((anzahl * schrittMs) / 1000)} s Film · {dauerText(dauerSchaetzung)}
+                {abschnitte.length > 1 &&
+                  tr('{anzahl} Abschnitte · ', { anzahl: abschnitte.length })}
+                {anzahl === 1
+                  ? tr('{anzahl} Bild{rechenmass} · {sekundenText} s Film · {dauerText}', {
+                      anzahl,
+                      rechenmass: rechenmass && ` · ${rechenmass.b} × ${rechenmass.h}`,
+                      sekundenText: sekundenText((anzahl * schrittMs) / 1000),
+                      dauerText: dauerText(dauerSchaetzung),
+                    })
+                  : tr('{anzahl} Bilder{rechenmass} · {sekundenText} s Film · {dauerText}', {
+                      anzahl,
+                      rechenmass: rechenmass && ` · ${rechenmass.b} × ${rechenmass.h}`,
+                      sekundenText: sekundenText((anzahl * schrittMs) / 1000),
+                      dauerText: dauerText(dauerSchaetzung),
+                    })}
                 {plan.gekuerztMs > 0 && (
                   <>
                     {' '}
                     <strong>
-                      Hinten fallen {(plan.gekuerztMs / 1000).toFixed(1).replace('.', ',')} s weg –{' '}
                       {plan.gekuerztWegen === 'puffer'
-                        ? `ein Abschnitt mit Maske oder Form darf bei dieser Grösse höchstens ${maxGepuffert} Bilder lang sein – zum Verfolgen liegen seine Bilder alle gleichzeitig im Speicher. Kürzer schneiden oder teilen hilft.`
-                        : `mehr als ${maxBilder} Bilder dauern länger, als vor einem Balken zu sitzen erträglich ist – das sind ${sekundenText(maxBilder / bildrate)} s Film.${
-                            naechstKleiner(bildrate) < bildrate
-                              ? ` Bei ${naechstKleiner(bildrate)} Bildern je Sekunde wären es ${sekundenText(maxBilder / naechstKleiner(bildrate))} s.`
-                              : ''
-                          }`}
+                        ? tr(
+                            'Hinten fallen {replace} s weg – ein Abschnitt mit Maske oder Form darf bei dieser Grösse höchstens {maxGepuffert} Bilder lang sein – zum Verfolgen liegen seine Bilder alle gleichzeitig im Speicher. Kürzer schneiden oder teilen hilft.',
+                            {
+                              replace: (plan.gekuerztMs / 1000).toFixed(1).replace('.', komma()),
+                              maxGepuffert,
+                            },
+                          )
+                        : naechstKleiner(bildrate) < bildrate
+                          ? tr(
+                              'Hinten fallen {replace} s weg – mehr als {maxBilder} Bilder dauern länger, als vor einem Balken zu sitzen erträglich ist – das sind {sekundenText} s Film. Bei {naechstKleiner} Bildern je Sekunde wären es {sekundenText2} s.',
+                              {
+                                replace: (plan.gekuerztMs / 1000).toFixed(1).replace('.', komma()),
+                                maxBilder,
+                                sekundenText: sekundenText(maxBilder / bildrate),
+                                naechstKleiner: naechstKleiner(bildrate),
+                                sekundenText2: sekundenText(maxBilder / naechstKleiner(bildrate)),
+                              },
+                            )
+                          : tr(
+                              'Hinten fallen {replace} s weg – mehr als {maxBilder} Bilder dauern länger, als vor einem Balken zu sitzen erträglich ist – das sind {sekundenText} s Film.',
+                              {
+                                replace: (plan.gekuerztMs / 1000).toFixed(1).replace('.', komma()),
+                                maxBilder,
+                                sekundenText: sekundenText(maxBilder / bildrate),
+                              },
+                            )}
                     </strong>
                   </>
                 )}
               </p>
             </>
           )}
-
           {/*
             Die Grösse steht FEST, sobald etwas eingestellt ist – und das ist
             keine Bequemlichkeit.
@@ -729,7 +763,7 @@ export function VideoEditorSheet({
             woran es liegt.
           */}
           <fieldset className="vg-gruppe" disabled={lauf !== null || bearbeitet}>
-            <legend>Grösse</legend>
+            <legend>{tr('Grösse')}</legend>
             <div className="vg-kacheln">
               {KANTEN.map((wahl) => (
                 <button
@@ -750,13 +784,12 @@ export function VideoEditorSheet({
                 disabled={lauf !== null}
                 onClick={() => schnitt.alleVerwerfen()}
               >
-                Grösse ändern – verwirft alle Bearbeitungen
+                {tr('Grösse ändern – verwirft alle Bearbeitungen')}
               </button>
             )}
           </fieldset>
-
           <fieldset className="vg-gruppe" disabled={lauf !== null}>
-            <legend>Bilder je Sekunde</legend>
+            <legend>{tr('Bilder je Sekunde')}</legend>
             <div className="vg-kacheln">
               {FILM_BILDRATEN.map((rate) => (
                 <button
@@ -771,7 +804,6 @@ export function VideoEditorSheet({
               ))}
             </div>
           </fieldset>
-
           <button
             type="button"
             className="btn"
@@ -781,9 +813,8 @@ export function VideoEditorSheet({
             }}
             disabled={vorschau.length === 0 || abschnitte.length === 0 || lauf !== null}
           >
-            ✏️ Bearbeiten und schneiden
+            {tr('✏️ Bearbeiten und schneiden')}
           </button>
-
           <p className="vg-hinweis">
             {/*
                 Masken sind keine Sache des Filmbaus mehr: Sie werden
@@ -791,19 +822,36 @@ export function VideoEditorSheet({
                 Zeitleiste zeigt, wo sie zu sehen sind. Hier steht nur noch,
                 wie weit das ist – und dass gebaut wird, sobald es fertig ist.
             */}
-            {!bearbeitet
-              ? 'Noch nichts eingestellt – der Film käme geschnitten, sonst aber so heraus, wie er hineingeht. Im Editor wird jeder Abschnitt für sich bearbeitet; teilen, kürzen und verschieben geht dort ebenso.'
-              : aktiveMasken.length > 0
-                ? `${aktiveMasken.length === 1 ? 'Ein Bereich gilt' : `${aktiveMasken.length} Bereiche gelten`} im Film und ${aktiveMasken.length === 1 ? 'wird' : 'werden'} im Hintergrund Bild für Bild verfolgt – die Zeitleiste zeigt, wo ${aktiveMasken.length === 1 ? 'er' : 'sie'} zu sehen ${aktiveMasken.length === 1 ? 'ist' : 'sind'}.${
-                    verfolgung?.fehler
-                      ? ` ${verfolgung.fehler}`
-                      : verfolgung && verfolgung.anteil < 1
-                        ? ` Verfolgt: ${verfolgung.text}. Gebaut wird, sobald alles fertig ist.`
-                        : ' Alles verfolgt.'
-                  }`
-                : 'Die Bearbeitung gilt für jedes Bild eines Abschnitts gleich. Das geht schnell, und die Bilder werden einzeln durchgereicht statt gesammelt.'}
+            {`${
+              !bearbeitet
+                ? tr(
+                    'Noch nichts eingestellt – der Film käme geschnitten, sonst aber so heraus, wie er hineingeht. Im Editor wird jeder Abschnitt für sich bearbeitet; teilen, kürzen und verschieben geht dort ebenso.',
+                  )
+                : aktiveMasken.length > 0
+                  ? tr(
+                      '{wert} im Film und {wert2} im Hintergrund Bild für Bild verfolgt – die Zeitleiste zeigt, wo {wert3} zu sehen {wert4}.{wert5}',
+                      {
+                        wert:
+                          aktiveMasken.length === 1
+                            ? tr('Ein Bereich gilt')
+                            : tr('{anzahl} Bereiche gelten', { anzahl: aktiveMasken.length }),
+                        wert2: aktiveMasken.length === 1 ? tr('wird') : tr('werden'),
+                        wert3: aktiveMasken.length === 1 ? tr('er') : tr('sie'),
+                        wert4: aktiveMasken.length === 1 ? tr('ist') : tr('sind'),
+                        wert5: verfolgung?.fehler
+                          ? ` ${verfolgung.fehler}`
+                          : verfolgung && verfolgung.anteil < 1
+                            ? tr(' Verfolgt: {text}. Gebaut wird, sobald alles fertig ist.', {
+                                text: verfolgung.text,
+                              })
+                            : tr(' Alles verfolgt.'),
+                      },
+                    )
+                  : tr(
+                      'Die Bearbeitung gilt für jedes Bild eines Abschnitts gleich. Das geht schnell, und die Bilder werden einzeln durchgereicht statt gesammelt.',
+                    )
+            }`}
           </p>
-
           {lauf && (
             <div className="stk-lauf">
               <strong>{BAUSCHRITT_TITEL[lauf.abschnitt]}</strong>
@@ -822,32 +870,32 @@ export function VideoEditorSheet({
                 className="btn btn-ghost"
                 onClick={() => steuerung.current?.abort()}
               >
-                Abbrechen
+                {tr('Abbrechen')}
               </button>
             </div>
           )}
-
           {nachAbbruch !== null && !lauf && (
             <div className="vg-nachfrage">
               <p>
-                Abgebrochen – {nachAbbruch} Bilder waren schon fertig. Daraus trotzdem einen Film
-                machen?
+                {tr(
+                  'Abgebrochen – {nachAbbruch} Bilder waren schon fertig. Daraus trotzdem einen Film machen?',
+                  { nachAbbruch },
+                )}
               </p>
               <div className="row" style={{ gap: 'var(--space-2)' }}>
                 <button type="button" className="btn" onClick={() => setNachAbbruch(null)}>
-                  Nein
+                  {tr('Nein')}
                 </button>
                 <button
                   type="button"
                   className="btn btn-primary"
                   onClick={() => void starten(nachAbbruch)}
                 >
-                  Ja, aus {nachAbbruch} Bildern
+                  {tr('Ja, aus {nachAbbruch} Bildern', { nachAbbruch })}
                 </button>
               </div>
             </div>
           )}
-
           {!lauf && (
             <button
               type="button"
@@ -855,7 +903,7 @@ export function VideoEditorSheet({
               disabled={absage !== null || anzahl === 0 || abschnitte.length === 0}
               onClick={() => void starten()}
             >
-              Film bauen
+              {tr('Film bauen')}
             </button>
           )}
         </div>
@@ -869,7 +917,7 @@ const nichts = () => undefined;
 /** Sekunden mit einer Nachkommastelle, deutsch – und nie „0". */
 function sekundenText(sekunden: number): string {
   if (sekunden < 0.05) return '<0,1';
-  return sekunden.toFixed(1).replace('.', ',');
+  return sekunden.toFixed(1).replace('.', komma());
 }
 
 /**

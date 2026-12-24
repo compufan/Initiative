@@ -9,6 +9,7 @@ import { memberName, useMembers } from '../polls/usePoll.js';
 import { ausleiheApi } from './ausleiheApi.js';
 import { TEXT_MAX, freiImZeitraum } from './logik.js';
 import type { GegenstandDto } from './typen.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 interface Props {
   gegenstand: GegenstandDto;
@@ -66,19 +67,19 @@ export function AusleihenFormular({ gegenstand: g, onClose, onFertig }: Props) {
   async function absenden() {
     const m = Number(menge);
     if (!Number.isInteger(m) || m < 1 || m > g.menge) {
-      toast(`Zwischen 1 und ${g.menge} Stück`, 'error');
+      toast(tr('Zwischen 1 und {menge} Stück', { menge: g.menge }), 'error');
       return;
     }
     if (zukunft && !bisIso) {
-      toast('Eine Reservierung braucht ein Rückgabedatum', 'error');
+      toast(tr('Eine Reservierung braucht ein Rückgabedatum'), 'error');
       return;
     }
     if (bisIso && new Date(bisIso) <= beginn) {
-      toast('Das Rückgabedatum muss nach dem Beginn liegen', 'error');
+      toast(tr('Das Rückgabedatum muss nach dem Beginn liegen'), 'error');
       return;
     }
     if (!fuer) {
-      toast('Für wen?', 'error');
+      toast(tr('Für wen?'), 'error');
       return;
     }
     setBusy(true);
@@ -92,13 +93,17 @@ export function AusleihenFormular({ gegenstand: g, onClose, onFertig }: Props) {
         entleiherId: fuer === myId ? null : fuer,
       });
       toast(
-        verwalten ? (zukunft ? 'Reserviert' : 'Verliehen') : 'Angefragt – der Besitzer bestätigt',
+        verwalten
+          ? zukunft
+            ? tr('Reserviert')
+            : tr('Verliehen')
+          : tr('Angefragt – der Besitzer bestätigt'),
         'success',
       );
       onFertig?.(neu);
       onClose();
     } catch (fehler) {
-      toast(fehler instanceof ApiError ? fehler.message : 'Das hat nicht geklappt', 'error');
+      toast(fehler instanceof ApiError ? fehler.message : tr('Das hat nicht geklappt'), 'error');
     } finally {
       setBusy(false);
     }
@@ -106,24 +111,24 @@ export function AusleihenFormular({ gegenstand: g, onClose, onFertig }: Props) {
 
   const knopf = verwalten
     ? zukunft
-      ? 'Reservieren'
-      : 'Verleihen'
+      ? tr('Reservieren')
+      : tr('Verleihen')
     : zukunft
-      ? 'Reservierung anfragen'
-      : 'Ausleihen anfragen';
+      ? tr('Reservierung anfragen')
+      : tr('Ausleihen anfragen');
 
   return (
-    <Sheet open onClose={onClose} title={`„${g.name}“ ausleihen`}>
+    <Sheet open onClose={onClose} title={tr('„{name}“ ausleihen', { name: g.name })}>
       {verwalten && (
         <div className="field">
-          <label htmlFor="inv-fuer">Für</label>
+          <label htmlFor="inv-fuer">{tr('Für')}</label>
           <select
             id="inv-fuer"
             className="input"
             value={fuer}
             onChange={(e) => setFuer(e.target.value)}
           >
-            {!personen.includes(fuer) && <option value="">Bitte wählen</option>}
+            {!personen.includes(fuer) && <option value="">{tr('Bitte wählen')}</option>}
             {personen.map((id) => (
               <option key={id} value={id}>
                 {memberName(members, id, myId)}
@@ -134,7 +139,7 @@ export function AusleihenFormular({ gegenstand: g, onClose, onFertig }: Props) {
       )}
       {g.menge > 1 && (
         <div className="field">
-          <label htmlFor="inv-a-menge">Wie viele? (von {g.menge})</label>
+          <label htmlFor="inv-a-menge">{tr('Wie viele? (von {menge})', { menge: g.menge })}</label>
           <input
             id="inv-a-menge"
             className="input"
@@ -149,7 +154,7 @@ export function AusleihenFormular({ gegenstand: g, onClose, onFertig }: Props) {
       )}
       <div className="row inv-zwei">
         <div className="field">
-          <label htmlFor="inv-von">Ab (leer: jetzt)</label>
+          <label htmlFor="inv-von">{tr('Ab (leer: jetzt)')}</label>
           <input
             id="inv-von"
             type="datetime-local"
@@ -159,7 +164,7 @@ export function AusleihenFormular({ gegenstand: g, onClose, onFertig }: Props) {
           />
         </div>
         <div className="field">
-          <label htmlFor="inv-bis">Zurück bis</label>
+          <label htmlFor="inv-bis">{tr('Zurück bis')}</label>
           <input
             id="inv-bis"
             type="datetime-local"
@@ -171,43 +176,43 @@ export function AusleihenFormular({ gegenstand: g, onClose, onFertig }: Props) {
       </div>
       <p className={`inv-hinweis ${frei < Number(menge || 1) ? 'inv-warnung' : 'muted'}`}>
         {frei <= 0
-          ? 'In diesem Zeitraum ist nichts frei.'
-          : `In diesem Zeitraum frei: ${frei} von ${g.menge}`}
-        {zukunft && ' · wird eine Reservierung'}
+          ? tr('In diesem Zeitraum ist nichts frei.')
+          : tr('In diesem Zeitraum frei: {frei} von {menge}', { frei, menge: g.menge })}
+        {zukunft && tr(' · wird eine Reservierung')}
       </p>
       {termine.length > 0 && (
         <div className="field">
-          <label htmlFor="inv-termin">Für einen Termin (optional)</label>
+          <label htmlFor="inv-termin">{tr('Für einen Termin (optional)')}</label>
           <select
             id="inv-termin"
             className="input"
             value={termin}
             onChange={(e) => setTermin(e.target.value)}
           >
-            <option value="">Kein Termin</option>
+            <option value="">{tr('Kein Termin')}</option>
             {termine.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.title} – {new Date(t.startsAt).toLocaleDateString('de-DE')}
+                {t.title}– {new Date(t.startsAt).toLocaleDateString(gebiet())}
               </option>
             ))}
           </select>
         </div>
       )}
       <div className="field">
-        <label htmlFor="inv-notiz">Notiz zur Übergabe (optional)</label>
+        <label htmlFor="inv-notiz">{tr('Notiz zur Übergabe (optional)')}</label>
         <textarea
           id="inv-notiz"
           className="textarea"
           rows={2}
           value={notiz}
           maxLength={TEXT_MAX}
-          placeholder="z. B. Abholung Samstag am Vereinsheim"
+          placeholder={tr('z. B. Abholung Samstag am Vereinsheim')}
           onChange={(e) => setNotiz(e.target.value)}
         />
       </div>
       <div className="row inv-knoepfe">
         <button type="button" className="btn btn-ghost" onClick={onClose}>
-          Abbrechen
+          {tr('Abbrechen')}
         </button>
         <button
           type="button"

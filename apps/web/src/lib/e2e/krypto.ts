@@ -1,3 +1,5 @@
+import { tr } from '../sprache.js';
+
 /**
  * Ende-zu-Ende-Verschlüsselung: die Bausteine, nur WebCrypto.
  *
@@ -231,7 +233,7 @@ export async function auspacken(
   zweck: string,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const bytes = unb64(verpackt);
-  if (bytes[0] !== 1) throw new Error('Unbekanntes Schlüsselformat');
+  if (bytes[0] !== 1) throw new Error(tr('Unbekanntes Schlüsselformat'));
   const roh = frisch(bytes.subarray(1, 66));
   const wegwerf = await subtle().importKey('raw', roh, ECDH, false, []);
   const geteilt = new Uint8Array(

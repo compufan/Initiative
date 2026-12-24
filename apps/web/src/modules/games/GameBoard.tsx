@@ -2,6 +2,7 @@ import type { GameSessionDto } from '@initiative/shared';
 import { EmptyState } from '../../components/Feedback.js';
 import { gameBoards, gameMiniBoards } from './boards/registry.js';
 import { gameInfoFor } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface GameBoardProps {
   session: GameSessionDto;
@@ -21,8 +22,10 @@ export function GameBoard({ session, mySeat, onMove, busy, onRematch }: GameBoar
     return (
       <EmptyState
         emoji="🕹️"
-        title="Spiel nicht unterstützt"
-        description="Dieses Spiel kennt deine App noch nicht. Aktualisiere die App, um mitzuspielen."
+        title={tr('Spiel nicht unterstützt')}
+        description={tr(
+          'Dieses Spiel kennt deine App noch nicht. Aktualisiere die App, um mitzuspielen.',
+        )}
       />
     );
   }

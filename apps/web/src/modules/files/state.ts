@@ -6,6 +6,7 @@ import {
   type CollectionNode,
 } from '@initiative/shared';
 import { api } from '../../lib/api.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Der Zustand von „Dateien“.
@@ -45,7 +46,7 @@ interface FilesState {
 }
 
 function fehlertext(error: unknown): string {
-  return error instanceof Error ? error.message : 'Unbekannter Fehler';
+  return error instanceof Error ? error.message : tr('Unbekannter Fehler');
 }
 
 export const useFiles = create<FilesState>((set, get) => ({

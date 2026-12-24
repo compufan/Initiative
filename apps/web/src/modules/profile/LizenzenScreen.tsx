@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Screen } from '../../components/Screen.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * „Verwendete Software“ – die Nennung fremder Arbeit.
@@ -51,11 +52,16 @@ interface Liste {
 }
 
 const ERKLAERUNG: Record<string, string> = {
-  web: 'Läuft in deinem Browser und wird mit der App an dich ausgeliefert.',
-  wasm: 'Steckt fest einkompiliert in den Rechenwerken für die Bilderkennung – nicht als eigenes Paket, sondern als Teil zweier grosser WASM-Dateien.',
-  modell:
+  web: tr('Läuft in deinem Browser und wird mit der App an dich ausgeliefert.'),
+  wasm: tr(
+    'Steckt fest einkompiliert in den Rechenwerken für die Bilderkennung – nicht als eigenes Paket, sondern als Teil zweier grosser WASM-Dateien.',
+  ),
+  modell: tr(
     'Die Modelle für Freistellen und Tiefenschärfe. Sie werden nur geladen, wenn du ein Verfahren zum ersten Mal benutzt, und rechnen danach in deinem Gerät.',
-  api: 'Läuft auf dem Server. Dieses Programm wird an niemanden weitergegeben – die Nennung steht hier trotzdem, weil die Arbeit dieselbe ist.',
+  ),
+  api: tr(
+    'Läuft auf dem Server. Dieses Programm wird an niemanden weitergegeben – die Nennung steht hier trotzdem, weil die Arbeit dieselbe ist.',
+  ),
 };
 
 export function LizenzenScreen() {
@@ -75,7 +81,7 @@ export function LizenzenScreen() {
         if (!abgebrochen) setListe(daten);
       })
       .catch(() => {
-        if (!abgebrochen) setFehler('Die Liste konnte gerade nicht geladen werden.');
+        if (!abgebrochen) setFehler(tr('Die Liste konnte gerade nicht geladen werden.'));
       });
     return () => {
       abgebrochen = true;
@@ -102,28 +108,27 @@ export function LizenzenScreen() {
   const gesamt = liste?.gruppen.reduce((summe, gruppe) => summe + gruppe.eintraege.length, 0) ?? 0;
 
   return (
-    <Screen title="Verwendete Software" back="/profil/einstellungen">
+    <Screen title={tr('Verwendete Software')} back="/profil/einstellungen">
       <section className="card stack">
         <p className="prf-hint" style={{ margin: 0 }}>
-          Diese App steht auf fremder Arbeit. Was hier steht, ist die Nennung, die deren Lizenzen
-          verlangen – mit Rechteinhaber, Lizenz und Herkunft. Tippe einen Eintrag an, um seinen
-          Lizenztext zu lesen.
+          {tr(
+            'Diese App steht auf fremder Arbeit. Was hier steht, ist die Nennung, die deren Lizenzen verlangen – mit Rechteinhaber, Lizenz und Herkunft. Tippe einen Eintrag an, um seinen Lizenztext zu lesen.',
+          )}
         </p>
         <p className="prf-hint" style={{ margin: 0 }}>
-          Initiative selbst steht unter der MIT-Lizenz.
+          {tr('Initiative selbst steht unter der MIT-Lizenz.')}
         </p>
         {liste && (
           <input
             className="input"
             type="search"
-            placeholder={`Unter ${gesamt} Einträgen suchen …`}
+            placeholder={tr('Unter {gesamt} Einträgen suchen …', { gesamt })}
             value={suche}
             onChange={(änderung) => setSuche(änderung.target.value)}
-            aria-label="Verwendete Software durchsuchen"
+            aria-label={tr('Verwendete Software durchsuchen')}
           />
         )}
       </section>
-
       {fehler && (
         <section className="card">
           <p className="prf-hint" style={{ margin: 0 }}>
@@ -134,15 +139,15 @@ export function LizenzenScreen() {
       {!liste && !fehler && (
         <section className="card">
           <p className="prf-hint" style={{ margin: 0 }}>
-            Wird geladen …
+            {tr('Wird geladen …')}
           </p>
         </section>
       )}
-
       {gefiltert.map((gruppe) => (
         <section className="card stack" key={gruppe.teil}>
           <h2 className="prf-block-title">
-            {gruppe.titel} <span className="badge">{gruppe.eintraege.length}</span>
+            {gruppe.titel}
+            <span className="badge">{gruppe.eintraege.length}</span>
           </h2>
           <p className="prf-hint" style={{ margin: 0 }}>
             {ERKLAERUNG[gruppe.teil]}
@@ -167,7 +172,7 @@ export function LizenzenScreen() {
                   >
                     <span className="lzn-name">
                       {eintrag.name}
-                      {eintrag.version && <span className="prf-hint"> {eintrag.version}</span>}
+                      {eintrag.version && <span className="prf-hint">{eintrag.version}</span>}
                     </span>
                     <span className="badge">{eintrag.lizenz}</span>
                   </button>
@@ -175,7 +180,11 @@ export function LizenzenScreen() {
                     <div className="lzn-inhalt stack">
                       {eintrag.urheber && <p className="lzn-urheber">{eintrag.urheber}</p>}
                       {eintrag.hinweis && <p className="prf-hint">{eintrag.hinweis}</p>}
-                      {eintrag.beleg && <p className="prf-hint">Nachweis: {eintrag.beleg}</p>}
+                      {eintrag.beleg && (
+                        <p className="prf-hint">
+                          {tr('Nachweis: {beleg}', { beleg: eintrag.beleg })}
+                        </p>
+                      )}
                       {eintrag.quelle && (
                         <a
                           className="prf-hint"
@@ -190,8 +199,10 @@ export function LizenzenScreen() {
                         <pre className="lzn-text">{text}</pre>
                       ) : (
                         <p className="prf-hint">
-                          Kein Lizenztext beigelegt – die Lizenz {eintrag.lizenz} gilt in ihrer
-                          veröffentlichten Fassung.
+                          {tr(
+                            'Kein Lizenztext beigelegt – die Lizenz {lizenz} gilt in ihrer veröffentlichten Fassung.',
+                            { lizenz: eintrag.lizenz },
+                          )}
                         </p>
                       )}
                     </div>

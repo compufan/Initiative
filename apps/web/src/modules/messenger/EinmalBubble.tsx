@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MessageRendererProps } from '../types.js';
 import { api, ApiError } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Ein einmal ansehbares Foto oder Video.
@@ -22,7 +23,7 @@ export function EinmalBubble({ message, isMine }: MessageRendererProps) {
   const [ansicht, setAnsicht] = useState<string | null>(null);
   const [laedt, setLaedt] = useState(false);
   const schliessenRef = useRef<HTMLButtonElement>(null);
-  const art = istVideo ? 'Video' : 'Foto';
+  const art = istVideo ? tr('Video') : tr('Foto');
   const geoeffnet = status?.ichGeoeffnet || lokalGeoeffnet;
 
   useEffect(() => {
@@ -61,9 +62,9 @@ export function EinmalBubble({ message, isMine }: MessageRendererProps) {
     } catch (fehler) {
       if (fehler instanceof ApiError && fehler.status === 410) {
         setLokalGeoeffnet(true);
-        toast('Schon geöffnet – einmal ansehbar heisst einmal', 'info');
+        toast(tr('Schon geöffnet – einmal ansehbar heisst einmal'), 'info');
       } else {
-        toast('Konnte nicht geöffnet werden', 'error');
+        toast(tr('Konnte nicht geöffnet werden'), 'error');
       }
     } finally {
       setLaedt(false);
@@ -75,10 +76,10 @@ export function EinmalBubble({ message, isMine }: MessageRendererProps) {
   if (isMine) {
     zeile =
       status && status.geoeffnet > 0
-        ? `Geöffnet${status.geoeffnet > 1 ? ` (${status.geoeffnet})` : ''}`
-        : 'Noch nicht geöffnet';
+        ? tr('Geöffnet{wert}', { wert: status.geoeffnet > 1 ? ` (${status.geoeffnet})` : '' })
+        : tr('Noch nicht geöffnet');
   } else {
-    zeile = geoeffnet ? 'Geöffnet' : `${art} – einmal ansehbar`;
+    zeile = geoeffnet ? tr('Geöffnet') : tr('{art} – einmal ansehbar', { art });
   }
 
   return (
@@ -89,7 +90,7 @@ export function EinmalBubble({ message, isMine }: MessageRendererProps) {
             1
           </span>
           <span>
-            {isMine ? `${art} – einmal ansehbar` : zeile}
+            {isMine ? tr('{art} – einmal ansehbar', { art }) : zeile}
             {isMine && <small className="msg-einmal-status">{zeile}</small>}
           </span>
         </span>
@@ -99,34 +100,35 @@ export function EinmalBubble({ message, isMine }: MessageRendererProps) {
           className="msg-einmal-zeile msg-einmal-oeffnen"
           disabled={laedt || message.pending}
           onClick={() => void oeffnen()}
-          aria-label={`${art} einmal ansehen – danach ist es fort`}
+          aria-label={tr('{art} einmal ansehen – danach ist es fort', { art })}
         >
           <span className="msg-einmal-symbol" aria-hidden="true">
             1
           </span>
           <span>
             {zeile}
-            <small className="msg-einmal-status">Antippen zum Öffnen</small>
+            <small className="msg-einmal-status">{tr('Antippen zum Öffnen')}</small>
           </span>
         </button>
       )}
-
       {ansicht && (
         <div
           className="msg-einmal-ansicht"
           role="dialog"
           aria-modal="true"
-          aria-label={`Einmal ansehbares ${art}`}
+          aria-label={tr('Einmal ansehbares {art}', { art })}
           onContextMenu={(event) => event.preventDefault()}
         >
           {istVideo ? (
             // eslint-disable-next-line jsx-a11y/media-has-caption
             <video src={ansicht} autoPlay controls controlsList="nodownload" playsInline />
           ) : (
-            <img src={ansicht} alt={`Einmal ansehbares ${art}`} draggable={false} />
+            <img src={ansicht} alt={tr('Einmal ansehbares {art}', { art })} draggable={false} />
           )}
           <p className="msg-einmal-hinweis">
-            Nach dem Schliessen ist es fort. Bildschirmfotos lassen sich im Web nicht verhindern.
+            {tr(
+              'Nach dem Schliessen ist es fort. Bildschirmfotos lassen sich im Web nicht verhindern.',
+            )}
           </p>
           <button
             ref={schliessenRef}
@@ -134,7 +136,7 @@ export function EinmalBubble({ message, isMine }: MessageRendererProps) {
             className="btn btn-primary"
             onClick={schliessen}
           >
-            Schliessen
+            {tr('Schliessen')}
           </button>
         </div>
       )}

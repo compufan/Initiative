@@ -41,6 +41,7 @@
 import { neuesDoc } from './doc.js';
 import { zeichneAusgabe } from './zeichnen.js';
 import type { Anpassung } from './ton.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Ein Bild, wie es aus dem Stapel wieder herauskommt. */
 export interface Stapelbild {
@@ -56,7 +57,7 @@ export type Stapelmelder = (fertig: number, gesamt: number) => void;
 /** Zeigt an, dass die Reihe abgebrochen wurde. */
 export class StapelAbbruch extends Error {
   constructor() {
-    super('Die Reihe wurde abgebrochen');
+    super(tr('Die Reihe wurde abgebrochen'));
     this.name = 'StapelAbbruch';
   }
 }
@@ -67,7 +68,7 @@ async function alsBild(blob: Blob): Promise<HTMLImageElement> {
     return await new Promise<HTMLImageElement>((auf, ab) => {
       const bild = new Image();
       bild.onload = () => auf(bild);
-      bild.onerror = () => ab(new Error('Das Bild konnte nicht gelesen werden'));
+      bild.onerror = () => ab(new Error(tr('Das Bild konnte nicht gelesen werden')));
       bild.src = adresse;
     });
   } finally {

@@ -1,0 +1,101 @@
+{
+  "lib/adresse.ts": [
+    "(?:(?:de la|de l'|de l’|du|des|de|di|del|della|dei|da|do|van|von|vom|zum|zur|an der|am|der|die|das|dem|des|d'|d’)s+)",
+    "(?:Alte[rnms]?|Neue[rnms]?|Gro(?:ß|ss)e[rnms]?|Kleine[rnms]?|Lange[rnms]?|Breite[rnms]?|Obere[rnms]?|Untere[rnms]?|Hohe[rnms]?|Hintere[rnms]?|Vordere[rnms]?|Heilige[rnms]?)",
+    "(?:Am|An der|An den|An dem|Auf dem|Auf der|Auf den|Im|In der|In den|Zum|Zur|Zu den|Unter den|Unter der|Hinter dem|Vor dem|Bei der|Beim|Über dem)",
+    "(?:Bad|Sankt|St.|Neu|Alt|Gro(?:ß|ss)|Klein|Ober|Unter|Nieder|Hohen|Schwäbisch|Königs|Lutherstadt|Hansestadt)",
+    "(?:Deutschland|Germany|Österreich|Austria|Schweiz|Switzerland|Suisse|Svizzera|Italien|Italia|Frankreich|France|Niederlande|Nederland|Belgien|Luxemburg|Dänemark|Polen|Tschechien)",
+    "(?:Graben|Markt|Ring|Kai|Damm|Ufer|Zeile|Anger|Platz|Weg|Gasse|Allee|Straße|Strasse|Chaussee|Promenade|Brücke|Steig|Pfad)",
+    "(?:Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag|Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|Raum|Saal|Zimmer|Haus|Gebäude|Stock|Etage|Tisch|Gleis|Tor|Halle|Stand|Beispiel|Anfang|Ende|Wochenende|Abend|Morgen|Mittag|Moment|Treffen)",
+    "(?:Straße|Strasse|Platz|Weg|Allee|Ufer|Damm|Gasse|Ring|Markt|Brücke|Rue|Avenue|Boulevard|Chemin|Place|Route|Impasse|Quai|Via|Viale|Piazza|Corso|Largo|Vicolo|Strada|Calle|Carrer|Avenida|Plaza|Paseo|Rua|Praça|Ulica|Straat|Laan|Plein)",
+    "(?:Straße|Strasse|Str.|Allee|Platz|Weg|Ring|Damm|Ufer|Gasse|Chaussee|Graben|Markt|Brücke|Zeile|Steig|Pfad)",
+    "(?:straße|strasse|str.|str(?![p{L}])|weg|allee|gasse|platz|ring|damm|ufer|chaussee|steig|pfad|stieg|zeile|promenade|kai|lände|graben|gässchen|brücke|gracht|straat|laan|plein|kade|singel)",
+    "(?<![dp{L}])d{1,4}[a-zA-Z]?(?:s?[-–/]s?d{1,3}[a-zA-Z]?){0,2}(?![dp{L}])(?![.:]d)(?!s*(?:Uhr\b|h\b|Min|Std|Stunden|Minuten|Personen|Leute|Euro|€|%|Tage|Jahre|Wochen|Kinder|Gäste|Teilnehmer|Mal\b))",
+    "(?<![p{L}d.,/+-])(?:(?<land>D|DE|A|AT|CH|L|FL|I|F|B|NL)s?[-–]s?)?(?<plz>d{5}|d{4}(?:s?[A-Z]{2})?)(?![d.,]d)s+(?<ort>(?:{}[s-])?p{L}[p{L}'’.-]*(?:s+(?:am|im|an der|bei|ob der|in|vor der|unter)s+p{Lu}[p{L}'’-]*)?)",
+    "^(?:{}|Hinterhaus|Vorderhaus|Hinterhof|Erdgeschoss|Eingang|Aufgang|Büro|Praxis|Keller|Garten)$",
+    "^s*,s*(p{Lu}[p{L}'’-]+(?:s+(?:am|im|an der|bei)s+p{Lu}[p{L}'’-]+)?)(?=s*(?:[,;(]|$))",
+    "p{Lu}[p{L}'’.-]*(?:s+[p{L}'’.-]*){0,3}?(?:stra(?:ß|ss)e|str.|platz|weg|allee|gasse|ring|damm|ufer|chaussee|pfad|steig|promenade|markt|brücke|wall|anger|zeile|kai|passage|straat|laan|gracht)",
+    "{}d{1,4}(?:bis|ter)?,?s+{}s+(?:(?:de la|de l'|de l’|du|des|de)s+)?p{L}{}*(?:s+p{L}{}*){0,2}",
+    "|(?:Am|An der|An den|Im|Auf der|Auf dem|Zum|Zur|Unter den|Hinter dem|Vor dem|Bei der|Alte[rn]?|Neue[rn]?|Obere[rn]?|Untere[rn]?|Grosse[rn]?|Große[rn]?|Kleine[rn]?)s+p{Lu}[p{L}'’.-]*(?:s+p{Lu}[p{L}'’.-]*)?"
+  ],
+  "lib/e2e/pushOeffnen.ts": [
+    "⚠️ Absender nicht bestätigt: "
+  ],
+  "lib/geheimIndex/dokument.ts": [
+    "kein ZIP"
+  ],
+  "lib/instanz.ts": [
+    "html:not([data-marke='aus']) { --marke-bild: none; }",
+    "html:not([data-marke='aus']) { {} }"
+  ],
+  "lib/spracheZuText/dekodieren.ts": [
+    "bis zum nächsten mal",
+    "danke fürs zuschauen",
+    "untertitel der amara org community",
+    "untertitel von stephanie geiges",
+    "vielen dank für ihre aufmerksamkeit",
+    "vielen dank fürs zuschauen"
+  ],
+  "lib/ton/wav.ts": [
+    "Ohne Kanäle gibt es nichts zu schreiben."
+  ],
+  "lib/uebersetzen/spracherkennung.ts": [
+    "a je není to se na že jak ale dobrý den děkuji ahoj velmi",
+    "en is die nie ek jy ons het van met hallo dankie baie goed",
+    "ja on ei se että minä sinä hän me kiitos hyvää moi kanssa",
+    "ja on ei see et mina sina tema aitäh tere väga",
+    "och är jag inte det att en ett med för på hej tack bra mycket",
+    "og er ég ekki það að með fyrir halló takk mjög gott",
+    "und ist ich nicht das die der ein eine du wir sie es mit auf für auch noch wie was hallo danke bitte gut morgen heute",
+    "ve bir bu da de için ile ne merhaba teşekkürler çok iyi nasılsın",
+    "və bir bu da üçün ilə salam təşəkkür çox yaxşı",
+    "és az a nem egy hogy van szia köszönöm nagyon jó"
+  ],
+  "lib/videoMetadaten.ts": [
+    "kein MP4/MOV",
+    "kein moov gefunden",
+    "unsinnige Boxlänge",
+    "zu klein für einen Boxbaum"
+  ],
+  "modules/bild/unscharfGpu.ts": [
+    "Unschärfe-Programm: {}",
+    "Unschärfe-Schattierer: {}",
+    "Zielpuffer unvollständig ({}, {}×{})",
+    "kein Programm",
+    "kein Schattierer",
+    "kein Ziel",
+    "{}{}\nuniform sampler2D uQuelle;\nuniform int uQuelleTextur;\nuniform sampler2D uAkku;\nuniform ivec2 uGroesse;\nuniform int uBokeh;\nuniform int uStufen;\nuniform int uAusgabe;        // 1: Anzeigewerte, 8 Bit, Texturraum; 0: linear, Float, Bildraum\nvoid main() {\n  ivec2 p = ivec2(gl_FragCoord.xy);\n  ivec2 pi = uAusgabe == 1 ? ivec2(p.x, uGroesse.y - 1 - p.y) : p;\n  vec2 uv = (vec2(pi) + 0.5) / vec2(uGroesse);\n  vec4 roh = texelFetch(uQuelle, uQuelleTextur == 1 ? ivec2(pi.x, uGroesse.y - 1 - pi.y) : pi, 0);\n  vec3 S = uQuelleTextur == 1 ? zuLinear(roh.rgb) : roh.rgb;\n  float a = uQuelleTextur == 1 ? 0.0 : roh.a;\n  vec3 X = S;\n  float m = maskeAn(uv);\n  float s = staerke(m, reinAus(m, uv));\n  // Bokeh blendet bis zu einer Stärke ein und braucht einen Empfänger mit\n  // eigener Stufe; Weichzeichnen überblendet einfach nach Stärke.\n  float t = uBokeh == 1 ? rampe(s, 0.0, {}) : s;\n  bool wirkt = t > 0.0 && s > 0.0;\n  if (wirkt && uBokeh == 1) wirkt = floor(s * float(uStufen) + 0.5) >= 1.0;\n  if (wirkt) {\n    vec4 b = texture(uAkku, uv);\n    float deck = glatt({}, {}, b.a);\n    vec3 bl = b.a > 1e-6 ? b.rgb / b.a : S;\n    float w = deck * t;\n    X = S + (bl - S) * w;\n    a = max(a, w);\n  }\n  fragColor = uAusgabe == 1 ? vec4(zuSrgb(clamp(X, 0.0, 1.0)), a) : vec4(X, a);\n}"
+  ],
+  "modules/bots/anleitung.ts": [
+    "<!-- Erzeugt aus apps/web/src/modules/bots/anleitung.ts – dort ändern, nicht hier. -->"
+  ],
+  "modules/games/GameScreen.tsx": [
+    "Spielstand hat sich geändert"
+  ],
+  "modules/profile/SpracheCard.tsx": [
+    "Sprache / Language"
+  ],
+  "modules/video/rle.ts": [
+    "Maske endet nach {} von {} Werten",
+    "Maske hat {} statt {} Werte",
+    "Ziel hat {} statt {} Werte"
+  ],
+  "modules/video/schreiben.ts": [
+    "Ein Video ohne Bilder gibt es nicht"
+  ],
+  "modules/video/webm.ts": [
+    "Das erste Bild muss ein Schlüsselbild sein",
+    "Diese Länge passt in keinen WebM-Behälter",
+    "Ein Video ohne Bilder gibt es nicht",
+    "Eine Länge kann nicht negativ sein"
+  ],
+  "screens/AuthScreen.tsx": [
+    "Sprache / Language"
+  ],
+  "sw.ts": [
+    "Schlüssel fehlt"
+  ],
+  "../../../packages/shared/src/bots.ts": [
+    " ist"
+  ]
+}

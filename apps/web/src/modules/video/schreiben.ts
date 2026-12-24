@@ -1,5 +1,6 @@
 import { AbbruchError } from '../stickers/engines/index.js';
 import { webmSchreiben, type WebmBild, type WebmCodec } from './webm.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Aus Leinwänden wieder ein Video.
@@ -105,8 +106,9 @@ export async function videoTauglich(breite = 640, hoehe = 480): Promise<Tauglich
   if (!klasse || !bildKlasse()) {
     return {
       moeglich: false,
-      grund:
+      grund: tr(
         'Dieser Browser kann keine Videos schreiben. Das geht in Chrome und Edge ab Version 94, in Safari ab 16.4 und in Firefox ab 130. Ein GIF lässt sich aus dem Video trotzdem machen.',
+      ),
     };
   }
   for (const codec of ['vp9', 'vp8'] as const) {
@@ -124,8 +126,9 @@ export async function videoTauglich(breite = 640, hoehe = 480): Promise<Tauglich
   }
   return {
     moeglich: false,
-    grund:
+    grund: tr(
       'Dieser Browser bringt keinen Videokodierer mit, den wir benutzen dürfen. Ein GIF geht trotzdem.',
+    ),
   };
 }
 
@@ -203,11 +206,11 @@ export async function videoSchreiben(
 
   const tauglich = await videoTauglich(auftrag.breite, auftrag.hoehe);
   if (!tauglich.moeglich || !tauglich.codec) {
-    throw new Error(tauglich.grund ?? 'Dieser Browser kann keine Videos schreiben');
+    throw new Error(tauglich.grund ?? tr('Dieser Browser kann keine Videos schreiben'));
   }
   const Kodierer = kodiererKlasse();
   const Bild = bildKlasse();
-  if (!Kodierer || !Bild) throw new Error('Dieser Browser kann keine Videos schreiben');
+  if (!Kodierer || !Bild) throw new Error(tr('Dieser Browser kann keine Videos schreiben'));
 
   const breite = gerade(auftrag.breite);
   const hoehe = gerade(auftrag.hoehe);
@@ -288,7 +291,7 @@ export async function videoSchreiben(
         await new Promise((weiter) => setTimeout(weiter, 4));
         if (auftrag.abbruch?.aborted) throw new SchreibAbbruch(i + 1);
       }
-      auftrag.fortschritt?.((i + 1) / anzahl, `Bild ${i + 1} von ${anzahl}`);
+      auftrag.fortschritt?.((i + 1) / anzahl, tr('Bild {i} von {anzahl}', { i: i + 1, anzahl }));
     }
 
     await kodierer.flush();

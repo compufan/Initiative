@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { dialogAnmelden } from '../lib/dialogVerlauf.js';
 import { useDialogFokus } from '../lib/dialogFokus.js';
+import { tr } from '../lib/sprache.js';
 
 interface SheetProps {
   open: boolean;
@@ -129,7 +130,12 @@ export function Sheet({
                 Zurück-Geste verlassen – und wer die nicht kennt, sitzt fest.
               */}
               {actions ?? (
-                <button type="button" className="icon-btn" onClick={onClose} aria-label="Schließen">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={onClose}
+                  aria-label={tr('Schließen')}
+                >
                   ✕
                 </button>
               )}
@@ -153,7 +159,12 @@ export function Sheet({
               {title}
             </h2>
             {actions ?? (
-              <button type="button" className="icon-btn" onClick={onClose} aria-label="Schließen">
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={onClose}
+                aria-label={tr('Schließen')}
+              >
                 ✕
               </button>
             )}

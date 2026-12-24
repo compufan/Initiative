@@ -4,6 +4,7 @@ import { Sheet } from '../../components/Sheet.js';
 import { api } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
 import { useChat } from '../../state/chat.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Heute als `JJJJ-MM-TT` in Ortszeit – für `max` des Datumsfelds. */
 function heute(): string {
@@ -72,7 +73,7 @@ export function ChatMenue({
       schliessen();
       const ziel = items[0];
       if (!ziel) {
-        toast('Ab diesem Tag gibt es keine Nachrichten', 'info');
+        toast(tr('Ab diesem Tag gibt es keine Nachrichten'), 'info');
         onUnten();
         return;
       }
@@ -80,14 +81,18 @@ export function ChatMenue({
       await useChat.getState().ladenBis(conversationId, ziel.id);
       await onSprung(ziel.id);
     } catch {
-      toast('Springen hat nicht geklappt', 'error');
+      toast(tr('Springen hat nicht geklappt'), 'error');
     } finally {
       setLaeuft(false);
     }
   }
 
   return (
-    <Sheet open={open} onClose={schliessen} title={datumOffen ? 'Zu Datum springen' : 'Chat'}>
+    <Sheet
+      open={open}
+      onClose={schliessen}
+      title={datumOffen ? tr('Zu Datum springen') : tr('Chat')}
+    >
       {datumOffen ? (
         <form
           className="stack"
@@ -97,7 +102,7 @@ export function ChatMenue({
           }}
         >
           <div className="field">
-            <label htmlFor="chat-datum">Tag</label>
+            <label htmlFor="chat-datum">{tr('Tag')}</label>
             <input
               id="chat-datum"
               type="date"
@@ -111,10 +116,10 @@ export function ChatMenue({
           </div>
           <div className="row" style={{ gap: 'var(--space-2)' }}>
             <button type="button" className="btn btn-ghost" onClick={() => setDatumOffen(false)}>
-              Zurück
+              {tr('Zurück')}
             </button>
             <button type="submit" className="btn btn-primary" style={{ flex: 1 }} disabled={laeuft}>
-              {laeuft ? 'Springe …' : 'Springen'}
+              {laeuft ? tr('Springe …') : tr('Springen')}
             </button>
           </div>
         </form>
@@ -129,7 +134,7 @@ export function ChatMenue({
             }}
           >
             <span aria-hidden="true">ℹ️</span>
-            <span>Chat-Info</span>
+            <span>{tr('Chat-Info')}</span>
           </button>
           <button
             type="button"
@@ -140,11 +145,11 @@ export function ChatMenue({
             }}
           >
             <span aria-hidden="true">🔍</span>
-            <span>Im Chat suchen</span>
+            <span>{tr('Im Chat suchen')}</span>
           </button>
           <button type="button" className="list-row" onClick={() => setDatumOffen(true)}>
             <span aria-hidden="true">📅</span>
-            <span>Zu Datum springen</span>
+            <span>{tr('Zu Datum springen')}</span>
           </button>
           {onGeplant && (
             <button
@@ -156,7 +161,7 @@ export function ChatMenue({
               }}
             >
               <span aria-hidden="true">🕒</span>
-              <span>Geplante Nachrichten</span>
+              <span>{tr('Geplante Nachrichten')}</span>
             </button>
           )}
           {onRundmail && (
@@ -169,7 +174,7 @@ export function ChatMenue({
               }}
             >
               <span aria-hidden="true">📧</span>
-              <span>Rundmail an alle</span>
+              <span>{tr('Rundmail an alle')}</span>
             </button>
           )}
           {onSelbstloeschen && (
@@ -182,7 +187,7 @@ export function ChatMenue({
               }}
             >
               <span aria-hidden="true">⏱</span>
-              <span>Selbstlöschende Nachrichten</span>
+              <span>{tr('Selbstlöschende Nachrichten')}</span>
             </button>
           )}
           {onHintergrund && (
@@ -195,7 +200,7 @@ export function ChatMenue({
               }}
             >
               <span aria-hidden="true">🖼️</span>
-              <span>Hintergrund ändern</span>
+              <span>{tr('Hintergrund ändern')}</span>
             </button>
           )}
           {onWhatsappImport && (
@@ -208,16 +213,16 @@ export function ChatMenue({
               }}
             >
               <span aria-hidden="true">📥</span>
-              <span>WhatsApp-Chat importieren</span>
+              <span>{tr('WhatsApp-Chat importieren')}</span>
             </button>
           )}
           <Link className="list-row" to={`/chats/${conversationId}/sitzungen`} onClick={schliessen}>
             <span aria-hidden="true">📋</span>
-            <span>Sitzungen und Beschlüsse</span>
+            <span>{tr('Sitzungen und Beschlüsse')}</span>
           </Link>
           <Link className="list-row" to="/gespeichert" onClick={schliessen}>
             <span aria-hidden="true">⭐</span>
-            <span>Gespeicherte Nachrichten</span>
+            <span>{tr('Gespeicherte Nachrichten')}</span>
           </Link>
         </div>
       )}

@@ -6,6 +6,7 @@ import { imKreis } from '../../tv/ablauf.js';
 import { reihenfolge } from '../../tv/mischen.js';
 import { claimPlayback, mediaSrc, releasePlayback } from '../media/helpers.js';
 import { startStelle, vollbildVerlassen, wischSchritt } from './fernsehansicht.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die Fernsehansicht – das, was ein gespiegeltes Telefon zeigen soll.
@@ -110,10 +111,10 @@ export function Fernsehansicht({
          */
         film.muted = true;
         setStumm(true);
-        film.play().catch(() => setMeldung('Dieses Video lässt sich hier nicht abspielen.'));
+        film.play().catch(() => setMeldung(tr('Dieses Video lässt sich hier nicht abspielen.')));
         return;
       }
-      setMeldung('Dieses Video lässt sich hier nicht abspielen.');
+      setMeldung(tr('Dieses Video lässt sich hier nicht abspielen.'));
     });
   }, []);
 
@@ -305,7 +306,7 @@ export function Fernsehansicht({
       className="fa-ansicht"
       role="dialog"
       aria-modal="true"
-      aria-label="Fernsehansicht"
+      aria-label={tr('Fernsehansicht')}
       onPointerDown={(ereignis) => {
         druck.current = { x: ereignis.clientX, y: ereignis.clientY };
         gewischt.current = false;
@@ -334,10 +335,10 @@ export function Fernsehansicht({
           key={stueck.id}
           className="fa-bild"
           src={mediaSrc(stueck)}
-          alt={stueck.fileName ?? 'Foto'}
+          alt={stueck.fileName ?? tr('Foto')}
           draggable={false}
           onLoad={() => setBildBereit(true)}
-          onError={() => setMeldung('Dieses Bild liess sich nicht laden.')}
+          onError={() => setMeldung(tr('Dieses Bild liess sich nicht laden.'))}
         />
       )}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
@@ -361,12 +362,12 @@ export function Fernsehansicht({
           if (!pausiert) gehe(1);
         }}
         onError={() => {
-          if (istVideo) setMeldung('Dieses Video lässt sich hier nicht abspielen.');
+          if (istVideo) setMeldung(tr('Dieses Video lässt sich hier nicht abspielen.'));
         }}
       />
       {stumm && istVideo && (
         <button type="button" className="fa-ton" onClick={tonAn}>
-          🔇 Tippen für Ton
+          {tr('🔇 Tippen für Ton')}
         </button>
       )}
       {meldung && (
@@ -385,8 +386,8 @@ export function Fernsehansicht({
           className="fa-knopf"
           onClick={() => gehe(-1)}
           disabled={anzahl < 2}
-          aria-label="Zurück"
-          data-tipp="Zurück"
+          aria-label={tr('Zurück')}
+          data-tipp={tr('Zurück')}
         >
           ‹
         </button>
@@ -394,8 +395,8 @@ export function Fernsehansicht({
           type="button"
           className="fa-knopf"
           onClick={() => setPausiert((jetzt) => !jetzt)}
-          aria-label={pausiert ? 'Weiter abspielen' : 'Anhalten'}
-          data-tipp={pausiert ? 'Weiter abspielen' : 'Anhalten'}
+          aria-label={pausiert ? tr('Weiter abspielen') : tr('Anhalten')}
+          data-tipp={pausiert ? tr('Weiter abspielen') : tr('Anhalten')}
         >
           {pausiert ? '▶' : '⏸'}
         </button>
@@ -404,22 +405,22 @@ export function Fernsehansicht({
           className="fa-knopf"
           onClick={() => gehe(1)}
           disabled={anzahl < 2}
-          aria-label="Weiter"
-          data-tipp="Weiter"
+          aria-label={tr('Weiter')}
+          data-tipp={tr('Weiter')}
         >
           ›
         </button>
         <span className="fa-zaehler">
-          {anzahl > 0 ? imKreis(stelle, anzahl) + 1 : 0} / {anzahl}
+          {anzahl > 0 ? imKreis(stelle, anzahl) + 1 : 0}/ {anzahl}
         </span>
         {/* Nur im Hochformat sichtbar – siehe `.fa-quer` in styles.css. */}
-        <span className="fa-quer">Telefon quer halten</span>
+        <span className="fa-quer">{tr('Telefon quer halten')}</span>
         <button
           type="button"
           className="fa-knopf fa-schliessen"
           onClick={onClose}
-          aria-label="Fernsehansicht beenden"
-          data-tipp="Fernsehansicht beenden"
+          aria-label={tr('Fernsehansicht beenden')}
+          data-tipp={tr('Fernsehansicht beenden')}
         >
           ✕
         </button>

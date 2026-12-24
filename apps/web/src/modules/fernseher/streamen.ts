@@ -75,6 +75,7 @@
  */
 
 import { api } from '../../lib/api.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Die WebKit-Zusätze, die in `lib.dom` fehlen. */
 interface WebkitVideo extends HTMLVideoElement {
@@ -433,13 +434,15 @@ export function streamFehler(fehler: unknown, dauerMs = Number.POSITIVE_INFINITY
   switch (name) {
     case 'NotFoundError':
       return {
-        text: 'Kein Fernseher gefunden. Er muss eingeschaltet und im selben WLAN sein – und Google Cast oder AirPlay verstehen.',
+        text: tr(
+          'Kein Fernseher gefunden. Er muss eingeschaltet und im selben WLAN sein – und Google Cast oder AirPlay verstehen.',
+        ),
         andereWege: true,
       };
     case 'NotAllowedError':
       if (dauerMs < STILLER_ABBRUCH_MS) {
         return {
-          text: 'Der Browser hat keinen Fernseher angeboten.',
+          text: tr('Der Browser hat keinen Fernseher angeboten.'),
           andereWege: true,
         };
       }
@@ -452,19 +455,19 @@ export function streamFehler(fehler: unknown, dauerMs = Number.POSITIVE_INFINITY
        * doch, hilft ein zweiter Tipp, und der rohe Fehlertext hülfe nicht.
        */
       return {
-        text: 'Der Browser hat den Tipp nicht angenommen. Bitte noch einmal auf 📺 tippen.',
+        text: tr('Der Browser hat den Tipp nicht angenommen. Bitte noch einmal auf 📺 tippen.'),
         andereWege: false,
       };
     case 'InvalidStateError':
-      return { text: 'Die Verbindung wird gerade schon aufgebaut.', andereWege: false };
+      return { text: tr('Die Verbindung wird gerade schon aufgebaut.'), andereWege: false };
     case 'NochNichtBereit':
       return {
-        text: 'Das Video lädt noch – gleich noch einmal tippen.',
+        text: tr('Das Video lädt noch – gleich noch einmal tippen.'),
         andereWege: false,
       };
     case 'NotSupportedError':
       return {
-        text: 'Dieses Video lässt sich von hier aus nicht direkt streamen.',
+        text: tr('Dieses Video lässt sich von hier aus nicht direkt streamen.'),
         andereWege: true,
       };
     default:
@@ -472,7 +475,7 @@ export function streamFehler(fehler: unknown, dauerMs = Number.POSITIVE_INFINITY
         text:
           fehler instanceof Error && fehler.message
             ? fehler.message
-            : 'Das Streamen hat nicht geklappt.',
+            : tr('Das Streamen hat nicht geklappt.'),
         andereWege: true,
       };
   }

@@ -2,6 +2,7 @@ import { defineWebModule } from '../types.js';
 import { GruppenanrufOberflaeche } from './GruppenanrufOberflaeche.js';
 import { verdrahten } from './gruppenanruf.js';
 import './styles.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Gruppenanrufe (Video/Sprache) über einen LiveKit-Medienserver. Die Knöpfe
@@ -11,8 +12,8 @@ import './styles.css';
  */
 export default defineWebModule({
   key: 'gruppenanruf',
-  title: 'Gruppenanrufe',
-  description: 'Video- und Sprachanrufe in Gruppen.',
+  title: tr('Gruppenanrufe'),
+  description: tr('Video- und Sprachanrufe in Gruppen.'),
   overlay: GruppenanrufOberflaeche,
   init: () => verdrahten(),
 });

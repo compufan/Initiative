@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { AttachmentDto } from '@initiative/shared';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 type MitE2e = AttachmentDto & { e2eVerschluesselt?: boolean; e2eSchluesselFehlt?: boolean };
 
@@ -27,12 +28,12 @@ export function DateiVerschluesseln({
   if (a.e2eVerschluesselt || fertig) {
     return (
       <p className="fil-hint" data-testid="datei-e2e-an">
-        🔒 Ende-zu-Ende-verschlüsselt – der Server hat nur Geheimtext.
+        {tr('🔒 Ende-zu-Ende-verschlüsselt – der Server hat nur Geheimtext.')}
       </p>
     );
   }
   if (a.e2eSchluesselFehlt) {
-    return <p className="fil-hint">🔐 Schlüssel wird noch übertragen</p>;
+    return <p className="fil-hint">{tr('🔐 Schlüssel wird noch übertragen')}</p>;
   }
   return (
     <button
@@ -46,16 +47,16 @@ export function DateiVerschluesseln({
           .then((m) => m.dateiSichern(anhang.id))
           .then(() => {
             setFertig(true);
-            toast('Datei ist jetzt Ende-zu-Ende-verschlüsselt');
+            toast(tr('Datei ist jetzt Ende-zu-Ende-verschlüsselt'));
             onFertig?.();
           })
           .catch((fehler: unknown) =>
-            toast(fehler instanceof Error ? fehler.message : 'Verschlüsseln fehlgeschlagen'),
+            toast(fehler instanceof Error ? fehler.message : tr('Verschlüsseln fehlgeschlagen')),
           )
           .finally(() => setBusy(false));
       }}
     >
-      🔒 Ende-zu-Ende verschlüsseln
+      {tr('🔒 Ende-zu-Ende verschlüsseln')}
     </button>
   );
 }

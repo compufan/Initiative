@@ -14,6 +14,7 @@ import {
   type ImportName,
   type OffeneDatei,
 } from './zuordnung.js';
+import { gebiet, tr } from '../../../lib/sprache.js';
 
 const OFFEN = '';
 
@@ -57,20 +58,22 @@ export function WhatsappImporteEintrag({ conversation }: { conversation: Convers
   const offeneNamen = importe.flatMap((i) => i.namen).filter((n) => !n.userId).length;
 
   return (
-    <section className="stack" aria-label="WhatsApp-Import">
+    <section className="stack" aria-label={tr('WhatsApp-Import')}>
       <button
         type="button"
         className="btn btn-block"
         data-testid="whatsapp-importe-oeffnen"
         onClick={() => setOffen(true)}
       >
-        💬 WhatsApp-Import
-        {offeneNamen > 0 && <span className="muted"> · {offeneNamen} nicht zugeordnet</span>}
+        {tr('💬 WhatsApp-Import')}
+        {offeneNamen > 0 && (
+          <span className="muted"> {tr('· {offeneNamen} nicht zugeordnet', { offeneNamen })}</span>
+        )}
       </button>
       {mirZugeordnet.length > 0 && (
         <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
-          Dir zugeordnet: {mirZugeordnet.map((n) => `„${n.name}“`).join(', ')}
-          {zuBestaetigen > 0 && ' · bitte bestätigen'}
+          {tr('Dir zugeordnet: {map}', { map: mirZugeordnet.map((n) => `„${n.name}“`).join(', ') })}
+          {zuBestaetigen > 0 && tr(' · bitte bestätigen')}
         </p>
       )}
       <WhatsappImporteSheet
@@ -98,12 +101,12 @@ function WhatsappImporteSheet({
   onGeaendert: () => void;
 }) {
   return (
-    <Sheet open={open} onClose={onClose} title="WhatsApp-Import">
+    <Sheet open={open} onClose={onClose} title={tr('WhatsApp-Import')}>
       <div className="stack whatsapp-importe" data-testid="whatsapp-importe">
         <p className="muted" style={{ margin: 0 }}>
-          Wer in WhatsApp wer war. Zugeordnete Nachrichten zeigen die Person, ihre Fotos und Dateien
-          gehören ihr – als hätte sie sie hochgeladen. Offene Namen stehen mit ihrem WhatsApp-Namen
-          da, ihre Dateien liegen nur in der Chat-Sammlung.
+          {tr(
+            'Wer in WhatsApp wer war. Zugeordnete Nachrichten zeigen die Person, ihre Fotos und Dateien gehören ihr – als hätte sie sie hochgeladen. Offene Namen stehen mit ihrem WhatsApp-Namen da, ihre Dateien liegen nur in der Chat-Sammlung.',
+          )}
         </p>
         {importe.map((imp) => (
           <ImportKarte
@@ -132,27 +135,33 @@ function ImportKarte({
     () =>
       conversation.members.map((m) => ({
         userId: m.userId,
-        anzeige: m.userId === myId ? `${memberName(m)} (du)` : memberName(m),
+        anzeige:
+          m.userId === myId
+            ? tr('{memberName} (du)', { memberName: memberName(m) })
+            : memberName(m),
       })),
     [conversation, myId],
   );
   const nameVon = (id: string | null) =>
     id == null
       ? null
-      : (mitglieder.find((m) => m.userId === id)?.anzeige ?? 'ein ehemaliges Mitglied');
-  const am = new Date(imp.createdAt).toLocaleDateString('de-DE');
+      : (mitglieder.find((m) => m.userId === id)?.anzeige ?? tr('ein ehemaliges Mitglied'));
+  const am = new Date(imp.createdAt).toLocaleDateString(gebiet());
 
   return (
     <div className="card stack" style={{ padding: 'var(--space-3)' }}>
       <strong>
-        Importiert von {imp.importerId === myId ? 'dir' : (imp.importerName ?? 'jemandem')} am {am}
+        {tr('Importiert von {wert} am {am}', {
+          wert: imp.importerId === myId ? 'dir' : (imp.importerName ?? tr('jemandem')),
+          am,
+        })}
       </strong>
       <span className="muted" style={{ fontSize: '0.85rem' }}>
-        {imp.anzahl} Nachrichten
+        {tr('{anzahl} Nachrichten', { anzahl: imp.anzahl })}
       </span>
       {imp.namen.length === 0 && (
         <p className="muted" style={{ margin: 0 }}>
-          Keine Absender im Export.
+          {tr('Keine Absender im Export.')}
         </p>
       )}
       {imp.namen.map((n) => (
@@ -201,12 +210,14 @@ function NamenZeile({
     try {
       await zuordnungApi.setzen(conversationId, imp.id, eintrag.name, person);
       toast(
-        person ? `„${eintrag.name}“ ist jetzt ${nameVon(person)}.` : `„${eintrag.name}“ ist offen.`,
+        person
+          ? tr('„{name}“ ist jetzt {nameVon}.', { name: eintrag.name, nameVon: nameVon(person) })
+          : tr('„{name}“ ist offen.', { name: eintrag.name }),
         'success',
       );
       onGeaendert();
     } catch (fehler) {
-      toast(fehlerText(fehler, 'Zuordnen fehlgeschlagen'), 'error');
+      toast(fehlerText(fehler, tr('Zuordnen fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -216,10 +227,10 @@ function NamenZeile({
     setBusy(true);
     try {
       await zuordnungApi.bestaetigen(conversationId, imp.id, eintrag.name);
-      toast(`Bestätigt: „${eintrag.name}“ bist du.`, 'success');
+      toast(tr('Bestätigt: „{name}“ bist du.', { name: eintrag.name }), 'success');
       onGeaendert();
     } catch (fehler) {
-      toast(fehlerText(fehler, 'Bestätigen fehlgeschlagen'), 'error');
+      toast(fehlerText(fehler, tr('Bestätigen fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -229,36 +240,43 @@ function NamenZeile({
     setBusy(true);
     try {
       await zuordnungApi.ablehnen(conversationId, imp.id, eintrag.name);
-      toast(`Die Zuordnung zu „${eintrag.name}“ ist aufgehoben.`, 'success');
+      toast(tr('Die Zuordnung zu „{name}“ ist aufgehoben.', { name: eintrag.name }), 'success');
       setFragen(false);
       onGeaendert();
     } catch (fehler) {
-      toast(fehlerText(fehler, 'Ablehnen fehlgeschlagen'), 'error');
+      toast(fehlerText(fehler, tr('Ablehnen fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
   }
 
-  const zahlen = `${eintrag.nachrichten} Nachrichten${
-    eintrag.dateien > 0 ? `, ${eintrag.dateien} Dateien` : ''
-  }`;
+  const zahlen =
+    eintrag.dateien > 0
+      ? tr('{nachrichten} Nachrichten, {dateien} Dateien', {
+          nachrichten: eintrag.nachrichten,
+          dateien: eintrag.dateien,
+        })
+      : tr('{nachrichten} Nachrichten', { nachrichten: eintrag.nachrichten });
 
   return (
     <div className="stack" data-testid="whatsapp-name" data-name={eintrag.name}>
       {imp.darfZuordnen ? (
         <div className="field">
           <label htmlFor={id}>
-            {eintrag.name} <span className="muted">· {zahlen}</span>
+            {eintrag.name}
+            <span className="muted">· {zahlen}</span>
           </label>
           <select
             id={id}
             className="input"
             disabled={busy || gesperrt}
-            title={gesperrt ? 'Bestätigt – ändern kann das nur die Person selbst' : undefined}
+            title={gesperrt ? tr('Bestätigt – ändern kann das nur die Person selbst') : undefined}
             value={eintrag.userId ?? OFFEN}
             onChange={(event) => void setzen(event.target.value || null)}
           >
-            <option value={OFFEN}>Nicht zugeordnet – als „{eintrag.name}“ anzeigen</option>
+            <option value={OFFEN}>
+              {tr('Nicht zugeordnet – als „{name}“ anzeigen', { name: eintrag.name })}
+            </option>
             {eintrag.userId && !mitglieder.some((m) => m.userId === eintrag.userId) && (
               <option value={eintrag.userId}>{zugeordnet}</option>
             )}
@@ -271,18 +289,24 @@ function NamenZeile({
         </div>
       ) : (
         <div>
-          <strong>{eintrag.name}</strong> <span className="muted">· {zahlen}</span>
+          <strong>{eintrag.name}</strong>
+          <span className="muted">· {zahlen}</span>
         </div>
       )}
       <span className="muted" style={{ fontSize: '0.85rem' }} data-testid="whatsapp-name-status">
         {eintrag.userId
-          ? `Zugeordnet: ${zugeordnet}${
-              eintrag.zugeordnetVonName ? ` (von ${eintrag.zugeordnetVonName})` : ''
-            }`
-          : 'Nicht zugeordnet'}
-        {eintrag.userId && eintrag.bestaetigt && ' · bestätigt'}
+          ? eintrag.zugeordnetVonName
+            ? tr('Zugeordnet: {zugeordnet} (von {zugeordnetVonName})', {
+                zugeordnet,
+                zugeordnetVonName: eintrag.zugeordnetVonName,
+              })
+            : tr('Zugeordnet: {zugeordnet}', { zugeordnet })
+          : tr('Nicht zugeordnet')}
+        {eintrag.userId && eintrag.bestaetigt && tr(' · bestätigt')}
         {eintrag.abgelehntVon.length > 0 &&
-          ` · abgelehnt von ${eintrag.abgelehntVon.map((p) => nameVon(p) ?? '?').join(', ')}`}
+          tr(' · abgelehnt von {map}', {
+            map: eintrag.abgelehntVon.map((p) => nameVon(p) ?? '?').join(', '),
+          })}
       </span>
       {ich && !eintrag.bestaetigt && (
         <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
@@ -292,7 +316,7 @@ function NamenZeile({
             disabled={busy}
             onClick={() => void bestaetigen()}
           >
-            Ja, das bin ich
+            {tr('Ja, das bin ich')}
           </button>
           <button
             type="button"
@@ -300,7 +324,7 @@ function NamenZeile({
             disabled={busy}
             onClick={() => setFragen(true)}
           >
-            Das bin ich nicht
+            {tr('Das bin ich nicht')}
           </button>
         </div>
       )}
@@ -311,7 +335,7 @@ function NamenZeile({
           disabled={busy}
           onClick={() => setAufhebenFragen(true)}
         >
-          Bestätigung zurücknehmen und Zuordnung aufheben
+          {tr('Bestätigung zurücknehmen und Zuordnung aufheben')}
         </button>
       )}
       {imp.darfZuordnen && !eintrag.userId && eintrag.dateien > 0 && (
@@ -321,7 +345,9 @@ function NamenZeile({
           onClick={() => setDateienOffen((alt) => !alt)}
           aria-expanded={dateienOffen}
         >
-          {dateienOffen ? 'Dateien ausblenden' : `Dateien ansehen (${eintrag.dateien})`}
+          {dateienOffen
+            ? tr('Dateien ausblenden')
+            : tr('Dateien ansehen ({dateien})', { dateien: eintrag.dateien })}
         </button>
       )}
       {dateienOffen && (
@@ -334,9 +360,12 @@ function NamenZeile({
       )}
       <ConfirmDialog
         open={fragen}
-        title="Das bist du nicht?"
-        description={`Die ${eintrag.nachrichten} Nachrichten von „${eintrag.name}“ stehen dann wieder unter diesem Namen, ihre Dateien gehören dir nicht mehr. Andere können dich diesem Namen danach nicht wieder zuordnen.`}
-        confirmLabel="Zuordnung aufheben"
+        title={tr('Das bist du nicht?')}
+        description={tr(
+          'Die {nachrichten} Nachrichten von „{name}“ stehen dann wieder unter diesem Namen, ihre Dateien gehören dir nicht mehr. Andere können dich diesem Namen danach nicht wieder zuordnen.',
+          { nachrichten: eintrag.nachrichten, name: eintrag.name },
+        )}
+        confirmLabel={tr('Zuordnung aufheben')}
         danger
         busy={busy}
         onCancel={() => setFragen(false)}
@@ -344,9 +373,12 @@ function NamenZeile({
       />
       <ConfirmDialog
         open={aufhebenFragen}
-        title="Zuordnung aufheben?"
-        description={`Die ${eintrag.nachrichten} Nachrichten von „${eintrag.name}“ stehen dann wieder unter diesem Namen, ihre Dateien gehören dir nicht mehr und liegen nur in der Chat-Sammlung. Danach kann dich jemand mit Zuordnungsrecht wieder zuordnen.`}
-        confirmLabel="Aufheben"
+        title={tr('Zuordnung aufheben?')}
+        description={tr(
+          'Die {nachrichten} Nachrichten von „{name}“ stehen dann wieder unter diesem Namen, ihre Dateien gehören dir nicht mehr und liegen nur in der Chat-Sammlung. Danach kann dich jemand mit Zuordnungsrecht wieder zuordnen.',
+          { nachrichten: eintrag.nachrichten, name: eintrag.name },
+        )}
+        confirmLabel={tr('Aufheben')}
         danger
         busy={busy}
         onCancel={() => setAufhebenFragen(false)}
@@ -382,7 +414,7 @@ function OffeneDateien({
           setItems((alt) => (vor ? [...alt, ...neu] : neu));
           setWeiter(nextCursor);
         })
-        .catch((fehler: unknown) => toast(fehlerText(fehler, 'Dateien nicht geladen'), 'error'))
+        .catch((fehler: unknown) => toast(fehlerText(fehler, tr('Dateien nicht geladen')), 'error'))
         .finally(() => setLaedt(false));
     },
     [conversationId, importId, name],
@@ -393,10 +425,10 @@ function OffeneDateien({
     try {
       await zuordnungApi.dateiLoeschen(conversationId, importId, datei.anhang.id);
       setItems((alt) => alt.filter((d) => d.anhang.id !== datei.anhang.id));
-      toast('Datei gelöscht.', 'success');
+      toast(tr('Datei gelöscht.'), 'success');
       onGeaendert();
     } catch (fehler) {
-      toast(fehlerText(fehler, 'Löschen fehlgeschlagen'), 'error');
+      toast(fehlerText(fehler, tr('Löschen fehlgeschlagen')), 'error');
     } finally {
       setLoeschen(null);
     }
@@ -416,18 +448,18 @@ function OffeneDateien({
             {d.anhang.kind === 'image' ? (
               <img
                 src={d.anhang.previewDataUrl ?? mediaSrc(d.anhang)}
-                alt={d.anhang.fileName ?? 'Foto'}
+                alt={d.anhang.fileName ?? tr('Foto')}
                 style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', borderRadius: 6 }}
               />
             ) : (
               <span className="card" style={{ display: 'block', padding: 4, fontSize: '0.75rem' }}>
-                📎 {d.anhang.fileName ?? 'Datei'}
+                📎 {d.anhang.fileName ?? tr('Datei')}
               </span>
             )}
             <button
               type="button"
               className="icon-btn"
-              aria-label={`${d.anhang.fileName ?? 'Datei'} löschen`}
+              aria-label={tr('{fileName} löschen', { fileName: d.anhang.fileName ?? tr('Datei') })}
               style={{ position: 'absolute', top: 2, right: 2 }}
               onClick={() => setLoeschen(d)}
             >
@@ -438,19 +470,21 @@ function OffeneDateien({
       </div>
       {!laedt && items.length === 0 && (
         <p className="muted" style={{ margin: 0 }}>
-          Keine Dateien, die du hier sehen kannst.
+          {tr('Keine Dateien, die du hier sehen kannst.')}
         </p>
       )}
       {weiter && (
         <button type="button" className="btn btn-sm" disabled={laedt} onClick={() => seite(weiter)}>
-          Weitere laden
+          {tr('Weitere laden')}
         </button>
       )}
       <ConfirmDialog
         open={loeschen != null}
-        title="Datei überall löschen?"
-        description="Sie gehört niemandem und verschwindet aus dem Chat, aus der Chat-Sammlung und überall, wohin sie weitergegeben wurde."
-        confirmLabel="Löschen"
+        title={tr('Datei überall löschen?')}
+        description={tr(
+          'Sie gehört niemandem und verschwindet aus dem Chat, aus der Chat-Sammlung und überall, wohin sie weitergegeben wurde.',
+        )}
+        confirmLabel={tr('Löschen')}
         danger
         onCancel={() => setLoeschen(null)}
         onConfirm={() => loeschen && void wirklichLoeschen(loeschen)}

@@ -3,6 +3,7 @@ import type { PollDto, PollVoteDto } from '@initiative/shared';
 import { Avatar } from '../../components/Avatar.js';
 import { VOTE_META, optionLabel, votesVisible } from './helpers.js';
 import { memberName, type MemberInfo } from './usePoll.js';
+import { tr } from '../../lib/sprache.js';
 
 interface PollVotersProps {
   poll: PollDto;
@@ -21,7 +22,7 @@ export function PollVoters({ poll, members, myId }: PollVotersProps) {
   if (!visible) {
     return (
       <p className="poll-note">
-        Anonyme Umfrage – nur die Zahlen sind sichtbar, nicht wer wie gestimmt hat.
+        {tr('Anonyme Umfrage – nur die Zahlen sind sichtbar, nicht wer wie gestimmt hat.')}
       </p>
     );
   }
@@ -43,10 +44,9 @@ export function PollVoters({ poll, members, myId }: PollVotersProps) {
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <span>Wer hat wie gestimmt</span>
+        <span>{tr('Wer hat wie gestimmt')}</span>
         <span aria-hidden="true">{open ? '▴' : '▾'}</span>
       </button>
-
       {open && (
         <div className="poll-voter-list poll-scroll">
           {poll.options.map((option) => {

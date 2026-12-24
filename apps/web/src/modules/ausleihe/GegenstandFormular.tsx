@@ -11,6 +11,7 @@ import { useAmtsrecht } from '../aemter/useAemter.js';
 import { ausleiheApi } from './ausleiheApi.js';
 import { KURZ_MAX, MENGE_MAX, NAME_MAX, TEXT_MAX } from './logik.js';
 import type { GegenstandDto, GegenstandEingabe } from './typen.js';
+import { tr } from '../../lib/sprache.js';
 
 interface Props {
   conversationId: string;
@@ -56,7 +57,7 @@ export function GegenstandFormular({ conversationId, gegenstand, onClose, onGesp
   async function hochladen(datei: File) {
     const kind = kindForFile(datei);
     if (kind !== 'image') {
-      toast('Bitte ein Bild wählen', 'error');
+      toast(tr('Bitte ein Bild wählen'), 'error');
       return;
     }
     if (!withinUploadLimit(kind, datei.size, datei.name)) return;
@@ -71,7 +72,7 @@ export function GegenstandFormular({ conversationId, gegenstand, onClose, onGesp
       setFoto({ id: anhang.id, name: datei.name });
       setFotoWeg(false);
     } catch (fehler) {
-      toast(fehler instanceof Error ? fehler.message : 'Hochladen fehlgeschlagen', 'error');
+      toast(fehler instanceof Error ? fehler.message : tr('Hochladen fehlgeschlagen'), 'error');
     } finally {
       setBusy(false);
       if (dateiFeld.current) dateiFeld.current.value = '';
@@ -81,12 +82,12 @@ export function GegenstandFormular({ conversationId, gegenstand, onClose, onGesp
   async function speichern() {
     const n = name.trim();
     if (!n) {
-      toast('Der Gegenstand braucht einen Namen', 'error');
+      toast(tr('Der Gegenstand braucht einen Namen'), 'error');
       return;
     }
     const m = Number(menge);
     if (!Number.isInteger(m) || m < 1 || m > MENGE_MAX) {
-      toast(`Menge zwischen 1 und ${MENGE_MAX}`, 'error');
+      toast(tr('Menge zwischen 1 und {MENGE_MAX}', { MENGE_MAX }), 'error');
       return;
     }
     const body: GegenstandEingabe = {
@@ -114,7 +115,7 @@ export function GegenstandFormular({ conversationId, gegenstand, onClose, onGesp
       onClose();
     } catch (fehler) {
       toast(
-        fehler instanceof ApiError ? fehler.message : 'Der Gegenstand wurde nicht gespeichert',
+        fehler instanceof ApiError ? fehler.message : tr('Der Gegenstand wurde nicht gespeichert'),
         'error',
       );
     } finally {
@@ -129,21 +130,25 @@ export function GegenstandFormular({ conversationId, gegenstand, onClose, onGesp
   const besitzerWahl = admin || wartWaehlt || (gegenstand && gegenstand.besitzerId !== myId);
 
   return (
-    <Sheet open onClose={onClose} title={gegenstand ? 'Gegenstand bearbeiten' : 'Neuer Gegenstand'}>
+    <Sheet
+      open
+      onClose={onClose}
+      title={gegenstand ? tr('Gegenstand bearbeiten') : tr('Neuer Gegenstand')}
+    >
       <div className="field">
-        <label htmlFor="inv-name">Was ist es?</label>
+        <label htmlFor="inv-name">{tr('Was ist es?')}</label>
         <input
           id="inv-name"
           className="input"
           value={name}
           maxLength={NAME_MAX}
-          placeholder="z. B. Beamer, Bierbank, Schlüssel Vereinsheim"
+          placeholder={tr('z. B. Beamer, Bierbank, Schlüssel Vereinsheim')}
           onChange={(e) => setName(e.target.value)}
         />
       </div>
       <div className="row inv-zwei">
         <div className="field">
-          <label htmlFor="inv-menge">Anzahl</label>
+          <label htmlFor="inv-menge">{tr('Anzahl')}</label>
           <input
             id="inv-menge"
             className="input"
@@ -156,30 +161,30 @@ export function GegenstandFormular({ conversationId, gegenstand, onClose, onGesp
           />
         </div>
         <div className="field">
-          <label htmlFor="inv-kategorie">Kategorie</label>
+          <label htmlFor="inv-kategorie">{tr('Kategorie')}</label>
           <input
             id="inv-kategorie"
             className="input"
             value={kategorie}
             maxLength={KURZ_MAX}
-            placeholder="z. B. Technik"
+            placeholder={tr('z. B. Technik')}
             onChange={(e) => setKategorie(e.target.value)}
           />
         </div>
       </div>
       <div className="field">
-        <label htmlFor="inv-lagerort">Lagerort (optional)</label>
+        <label htmlFor="inv-lagerort">{tr('Lagerort (optional)')}</label>
         <input
           id="inv-lagerort"
           className="input"
           value={lagerort}
           maxLength={KURZ_MAX}
-          placeholder="z. B. Keller, Regal 2"
+          placeholder={tr('z. B. Keller, Regal 2')}
           onChange={(e) => setLagerort(e.target.value)}
         />
       </div>
       <div className="field">
-        <label htmlFor="inv-beschreibung">Beschreibung (optional)</label>
+        <label htmlFor="inv-beschreibung">{tr('Beschreibung (optional)')}</label>
         <textarea
           id="inv-beschreibung"
           className="textarea"
@@ -190,19 +195,19 @@ export function GegenstandFormular({ conversationId, gegenstand, onClose, onGesp
         />
       </div>
       <div className="field">
-        <label htmlFor="inv-zustand">Zustand (optional)</label>
+        <label htmlFor="inv-zustand">{tr('Zustand (optional)')}</label>
         <input
           id="inv-zustand"
           className="input"
           value={zustand}
           maxLength={TEXT_MAX}
-          placeholder="z. B. Fernbedienung fehlt"
+          placeholder={tr('z. B. Fernbedienung fehlt')}
           onChange={(e) => setZustand(e.target.value)}
         />
       </div>
       {besitzerWahl && (
         <div className="field">
-          <label htmlFor="inv-besitzer">Gehört</label>
+          <label htmlFor="inv-besitzer">{tr('Gehört')}</label>
           <select
             id="inv-besitzer"
             className="input"
@@ -210,7 +215,7 @@ export function GegenstandFormular({ conversationId, gegenstand, onClose, onGesp
             disabled={!admin && !wartWaehlt}
             onChange={(e) => setBesitzer(e.target.value)}
           >
-            <option value={GRUPPE}>der Gruppe (Admins und Inventarwart verwalten)</option>
+            <option value={GRUPPE}>{tr('der Gruppe (Admins und Inventarwart verwalten)')}</option>
             {personen
               .filter((id) => !wartWaehlt || id === myId)
               .map((id) => (
@@ -220,7 +225,7 @@ export function GegenstandFormular({ conversationId, gegenstand, onClose, onGesp
               ))}
             {gegenstand?.besitzerId && !members[gegenstand.besitzerId] && (
               <option value={gegenstand.besitzerId}>
-                {gegenstand.besitzerName ?? 'Ehemaliges Mitglied'}
+                {gegenstand.besitzerName ?? tr('Ehemaliges Mitglied')}
               </option>
             )}
           </select>
@@ -233,16 +238,18 @@ export function GegenstandFormular({ conversationId, gegenstand, onClose, onGesp
           disabled={busy}
           onClick={() => dateiFeld.current?.click()}
         >
-          {foto || (gegenstand?.foto && !fotoWeg) ? 'Anderes Bild' : 'Bild hinzufügen'}
+          {foto || (gegenstand?.foto && !fotoWeg) ? tr('Anderes Bild') : tr('Bild hinzufügen')}
         </button>
         {foto && <span className="truncate muted">{foto.name}</span>}
         {!foto && gegenstand?.foto && !fotoWeg && (
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => setFotoWeg(true)}>
-            Bild entfernen
+            {tr('Bild entfernen')}
           </button>
         )}
       </div>
-      <span className="muted inv-hinweis">Das Bild sehen alle Mitglieder dieses Chats.</span>
+      <span className="muted inv-hinweis">
+        {tr('Das Bild sehen alle Mitglieder dieses Chats.')}
+      </span>
       <input
         ref={dateiFeld}
         type="file"
@@ -256,7 +263,7 @@ export function GegenstandFormular({ conversationId, gegenstand, onClose, onGesp
       />
       <div className="row inv-knoepfe">
         <button type="button" className="btn btn-ghost" onClick={onClose}>
-          Abbrechen
+          {tr('Abbrechen')}
         </button>
         <button
           type="button"
@@ -264,7 +271,7 @@ export function GegenstandFormular({ conversationId, gegenstand, onClose, onGesp
           disabled={busy}
           onClick={() => void speichern()}
         >
-          {gegenstand ? 'Speichern' : 'Anlegen'}
+          {gegenstand ? tr('Speichern') : tr('Anlegen')}
         </button>
       </div>
     </Sheet>

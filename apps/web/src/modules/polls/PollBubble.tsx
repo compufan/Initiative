@@ -15,6 +15,7 @@ import { useLivePoll, useMembers } from './usePoll.js';
 import { useChat } from '../../state/chat.js';
 import { canModerate } from '../messenger/helpers.js';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Chat card of a poll and of a Terminfindung.
@@ -64,7 +65,7 @@ export function PollBubble({ message, isMine }: MessageRendererProps) {
       <div
         className={`msg-bubble ${isMine ? 'msg-bubble-mine' : 'msg-bubble-theirs'} msg-bubble-deleted`}
       >
-        <em>Diese Nachricht wurde gelöscht</em>
+        <em>{tr('Diese Nachricht wurde gelöscht')}</em>
       </div>
     );
   }
@@ -73,7 +74,8 @@ export function PollBubble({ message, isMine }: MessageRendererProps) {
     return (
       <div className={`poll-bubble${tone}`} data-testid="umfrage-geloescht">
         <p className="poll-note">
-          <span aria-hidden="true">📊 </span>Umfrage gelöscht
+          <span aria-hidden="true">📊 </span>
+          {tr('Umfrage gelöscht')}
         </p>
       </div>
     );
@@ -84,10 +86,10 @@ export function PollBubble({ message, isMine }: MessageRendererProps) {
       <div className={`poll-bubble${tone}`}>
         <p className="poll-note">
           {loading
-            ? 'Umfrage wird geladen …'
+            ? tr('Umfrage wird geladen …')
             : failed
-              ? 'Die Umfrage konnte nicht geladen werden.'
-              : 'Umfrage nicht verfügbar.'}
+              ? tr('Die Umfrage konnte nicht geladen werden.')
+              : tr('Umfrage nicht verfügbar.')}
         </p>
       </div>
     );
@@ -108,9 +110,9 @@ export function PollBubble({ message, isMine }: MessageRendererProps) {
     try {
       await api.polls.remove(poll.id);
       setLoeschFrage(false);
-      toast('Umfrage gelöscht', 'success');
+      toast(tr('Umfrage gelöscht'), 'success');
     } catch (error) {
-      toast(error instanceof ApiError ? error.message : 'Löschen hat nicht geklappt', 'error');
+      toast(error instanceof ApiError ? error.message : tr('Löschen hat nicht geklappt'), 'error');
     } finally {
       setManaging(false);
     }
@@ -121,14 +123,14 @@ export function PollBubble({ message, isMine }: MessageRendererProps) {
     setManaging(true);
     try {
       apply(closed ? await api.polls.reopen(poll.id) : await api.polls.close(poll.id));
-      toast(closed ? 'Umfrage wieder geöffnet' : 'Umfrage beendet', 'success');
+      toast(closed ? tr('Umfrage wieder geöffnet') : tr('Umfrage beendet'), 'success');
     } catch (error) {
       toast(
         error instanceof ApiError && error.isOffline
-          ? 'Keine Verbindung – bitte später erneut versuchen'
+          ? tr('Keine Verbindung – bitte später erneut versuchen')
           : error instanceof ApiError
             ? error.message
-            : 'Die Umfrage konnte nicht geändert werden',
+            : tr('Die Umfrage konnte nicht geändert werden'),
         'error',
       );
     } finally {
@@ -153,17 +155,14 @@ export function PollBubble({ message, isMine }: MessageRendererProps) {
         </span>
         <h3 className="poll-question">{poll.question}</h3>
       </div>
-
       {poll.description && <p className="poll-description">{poll.description}</p>}
-
       <div className="poll-badges">
-        {isDate && <span className="badge">Terminfindung</span>}
-        {!isDate && poll.multiple && <span className="badge">Mehrfachauswahl</span>}
-        {poll.anonymous && <span className="badge">anonym</span>}
-        {closed && <span className="badge poll-badge-closed">geschlossen</span>}
+        {isDate && <span className="badge">{tr('Terminfindung')}</span>}
+        {!isDate && poll.multiple && <span className="badge">{tr('Mehrfachauswahl')}</span>}
+        {poll.anonymous && <span className="badge">{tr('anonym')}</span>}
+        {closed && <span className="badge poll-badge-closed">{tr('geschlossen')}</span>}
         {!closed && deadline && <span className="badge badge-accent">{deadline}</span>}
       </div>
-
       {isDate ? (
         <DateMatrix
           poll={poll}
@@ -178,28 +177,24 @@ export function PollBubble({ message, isMine }: MessageRendererProps) {
           onVote={(votes) => void submit(votes)}
         />
       )}
-
       <p className="poll-summary">
         {poll.voterCount === 0
-          ? 'Noch niemand hat abgestimmt'
-          : countLabel(poll.voterCount, 'Stimme', 'Stimmen')}
-        {closed && ' · beendet'}
+          ? tr('Noch niemand hat abgestimmt')
+          : countLabel(poll.voterCount, tr('Stimme'), tr('Stimmen'))}
+        {closed && tr(' · beendet')}
       </p>
-
       <PollVoters poll={poll} members={members} myId={myId} />
-
       {poll.createdEventId && (
         <Link className="poll-event-link" to={`/kalender/termin/${poll.createdEventId}`}>
           <span aria-hidden="true">📅</span>
-          <span>Termin erstellt – ansehen</span>
+          <span>{tr('Termin erstellt – ansehen')}</span>
         </Link>
       )}
-
       {(canAdd || mine || darfLoeschen) && (
         <div className="poll-actions">
           {canAdd && (
             <button type="button" className="btn btn-sm" onClick={() => setAddOpen(true)}>
-              {isDate ? 'Vorschlag ergänzen' : 'Option ergänzen'}
+              {isDate ? tr('Vorschlag ergänzen') : tr('Option ergänzen')}
             </button>
           )}
           {mine && isDate && !poll.createdEventId && poll.options.length > 0 && (
@@ -208,7 +203,7 @@ export function PollBubble({ message, isMine }: MessageRendererProps) {
               className="btn btn-sm btn-primary"
               onClick={() => setEventOpen(true)}
             >
-              Termin erstellen
+              {tr('Termin erstellen')}
             </button>
           )}
           {mine && (
@@ -218,7 +213,7 @@ export function PollBubble({ message, isMine }: MessageRendererProps) {
               disabled={managing}
               onClick={() => void toggleClosed()}
             >
-              {closed ? 'Wieder öffnen' : 'Umfrage beenden'}
+              {closed ? tr('Wieder öffnen') : tr('Umfrage beenden')}
             </button>
           )}
           {darfLoeschen && (
@@ -228,7 +223,7 @@ export function PollBubble({ message, isMine }: MessageRendererProps) {
               disabled={managing}
               onClick={() => setLoeschFrage(true)}
             >
-              Löschen
+              {tr('Löschen')}
             </button>
           )}
         </div>
@@ -237,13 +232,14 @@ export function PollBubble({ message, isMine }: MessageRendererProps) {
         open={loeschFrage}
         danger
         busy={managing}
-        title="Umfrage löschen?"
-        description="Die Umfrage verschwindet samt allen Stimmen – in jedem Chat, in dem sie steht. Das lässt sich nicht rückgängig machen."
-        confirmLabel="Umfrage löschen"
+        title={tr('Umfrage löschen?')}
+        description={tr(
+          'Die Umfrage verschwindet samt allen Stimmen – in jedem Chat, in dem sie steht. Das lässt sich nicht rückgängig machen.',
+        )}
+        confirmLabel={tr('Umfrage löschen')}
         onCancel={() => setLoeschFrage(false)}
         onConfirm={() => void loeschen()}
       />
-
       {addOpen && <AddOptionSheet poll={poll} onClose={() => setAddOpen(false)} onAdded={apply} />}
       {eventOpen && (
         <CreateEventSheet

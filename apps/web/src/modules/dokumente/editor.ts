@@ -23,6 +23,7 @@ import { inputRules, textblockTypeInputRule, wrappingInputRule } from 'prosemirr
 import { redo, undo, yCursorPlugin, ySyncPlugin, yUndoPlugin } from 'y-prosemirror';
 import type * as Y from 'yjs';
 import type { Awareness } from 'y-protocols/awareness';
+import { tr } from '../../lib/sprache.js';
 
 export const schema = new Schema({
   nodes: {
@@ -197,7 +198,7 @@ class CheckpunktAnsicht implements NodeView {
     this.kaestchen = document.createElement('input');
     this.kaestchen.type = 'checkbox';
     this.kaestchen.contentEditable = 'false';
-    this.kaestchen.setAttribute('aria-label', 'Erledigt');
+    this.kaestchen.setAttribute('aria-label', tr('Erledigt'));
     this.kaestchen.addEventListener('mousedown', (e) => e.preventDefault());
     this.kaestchen.addEventListener('click', (e) => {
       e.preventDefault();
@@ -303,7 +304,7 @@ export function editorErstellen(ziel: HTMLElement, optionen: EditorOptionen): Ed
       class: 'dok-inhalt',
       role: 'textbox',
       'aria-multiline': 'true',
-      'aria-label': 'Dokumentinhalt',
+      'aria-label': tr('Dokumentinhalt'),
     },
     // `this` statt `view`: Die Yjs-Bindung schickt schon im Konstruktor
     // eine Transaktion, bevor `view` zugewiesen ist.

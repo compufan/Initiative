@@ -5,6 +5,7 @@ import { AusSammlungSheet } from './AusSammlungSheet.js';
 import { DateienScreen } from './DateienScreen.js';
 import { TresorScreen } from './TresorScreen.js';
 import './styles.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Dateien & Sammlungen.
@@ -19,21 +20,27 @@ import './styles.css';
  */
 export default defineWebModule({
   key: 'files',
-  title: 'Dateien',
-  description: 'Ordner und Dateien mit Berechtigungen – geteilt mit einzelnen oder einem Chat.',
-  nav: [{ path: '/dateien', label: 'Dateien', icon: '📁', order: 30 }],
+  title: tr('Dateien'),
+  description: tr('Ordner und Dateien mit Berechtigungen – geteilt mit einzelnen oder einem Chat.'),
+  nav: [{ path: '/dateien', label: tr('Dateien'), icon: '📁', order: 30 }],
   routes: [
     { path: '/dateien', element: createElement(DateienScreen) },
     { path: '/dateien/:collectionId', element: createElement(DateienScreen) },
     { path: '/tresor', element: createElement(TresorScreen) },
   ],
   composerActions: [
-    { key: 'aus-sammlung', label: 'Aus Sammlung', icon: '🗂️', order: 25, render: AusSammlungSheet },
+    {
+      key: 'aus-sammlung',
+      label: tr('Aus Sammlung'),
+      icon: '🗂️',
+      order: 25,
+      render: AusSammlungSheet,
+    },
   ],
   messageActions: [
     {
       key: 'add-to-collection',
-      label: 'Zur Sammlung hinzufügen',
+      label: tr('Zur Sammlung hinzufügen'),
       icon: '📁',
       order: 30,
       // Nur bei Nachrichten, an denen wirklich etwas hängt.

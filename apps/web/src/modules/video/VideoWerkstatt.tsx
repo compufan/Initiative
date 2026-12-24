@@ -7,6 +7,7 @@ import { bearbeitenVerwehrt } from '../files/bearbeitetSpeichern.js';
 // Nachgeladen: Die Knöpfe stehen sofort auf der Blase (kein Springen), die
 // Blätter dahinter – zusammen gut 200 kB – kommen erst beim Tippen.
 import { SavePackSheet, VideoEditorSheet, VideoGifSheet } from '../werkstaetten.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Der Weg aus einem Video heraus – so, wie `FotoWerkstatt` ihn für ein Foto
@@ -96,7 +97,7 @@ export function VideoWerkstatt({
       setOffen(ziel);
       onOffen?.(true);
     } catch (ausfall) {
-      toast(errorMessage(ausfall, 'Das Video konnte nicht geladen werden'), 'error');
+      toast(errorMessage(ausfall, tr('Das Video konnte nicht geladen werden')), 'error');
     } finally {
       setLaedt(false);
     }
@@ -126,9 +127,9 @@ export function VideoWerkstatt({
         className={className ?? 'media-round-btn'}
         onClick={() => void oeffnen('bearbeiten')}
         disabled={laedt}
-        aria-label="Video bearbeiten"
-        data-tipp="Video bearbeiten"
-        title="Zuschneiden, Licht, Farbe, Freistellen, Tiefenschärfe"
+        aria-label={tr('Video bearbeiten')}
+        data-tipp={tr('Video bearbeiten')}
+        title={tr('Zuschneiden, Licht, Farbe, Freistellen, Tiefenschärfe')}
       >
         {laedt ? '…' : '✏️'}
       </button>
@@ -137,13 +138,12 @@ export function VideoWerkstatt({
         className={className2 ?? 'media-round-btn'}
         onClick={() => void oeffnen('gif')}
         disabled={laedt}
-        aria-label="GIF aus dem Video machen"
-        data-tipp="GIF aus dem Video machen"
-        title="Ausschnitt wählen, freistellen, als GIF speichern"
+        aria-label={tr('GIF aus dem Video machen')}
+        data-tipp={tr('GIF aus dem Video machen')}
+        title={tr('Ausschnitt wählen, freistellen, als GIF speichern')}
       >
         🎞️
       </button>
-
       {offen === 'gif' && daten && (
         <VideoGifSheet
           video={daten.blob}

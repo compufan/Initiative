@@ -20,13 +20,14 @@ import {
   sekunden,
   zahl,
 } from './pressenStatistik.js';
+import { tr } from '../../../lib/sprache.js';
 
 const SORTIERUNGEN: { wert: PressenSortierung; text: string }[] = [
-  { wert: 'neu', text: 'Neueste zuerst' },
-  { wert: 'alt', text: 'Älteste zuerst' },
-  { wert: 'zeit', text: 'Schnellste Zeit' },
-  { wert: 'wertung', text: 'Beste Wertung' },
-  { wert: 'verschuettet', text: 'Am wenigsten verschüttet' },
+  { wert: 'neu', text: tr('Neueste zuerst') },
+  { wert: 'alt', text: tr('Älteste zuerst') },
+  { wert: 'zeit', text: tr('Schnellste Zeit') },
+  { wert: 'wertung', text: tr('Beste Wertung') },
+  { wert: 'verschuettet', text: tr('Am wenigsten verschüttet') },
 ];
 
 const SEITE = 20;
@@ -77,7 +78,7 @@ export function PressenLaeufeListe({ filter }: ListeProps) {
         setZustand('bereit');
       } catch (e) {
         if (eigener.signal.aborted) return;
-        setFehler(errorMessage(e, 'Die Läufe kamen nicht an.'));
+        setFehler(errorMessage(e, tr('Die Läufe kamen nicht an.')));
         setZustand('fehler');
       }
     },
@@ -93,18 +94,18 @@ export function PressenLaeufeListe({ filter }: ListeProps) {
   return (
     <section aria-labelledby="stat-laeufe-titel" className="stack" data-testid="stat-lauf-liste">
       <h2 id="stat-laeufe-titel" className="game-section-title">
-        Alle Läufe
+        {tr('Alle Läufe')}
       </h2>
       <div className="stat-filter">
         <label className="stat-auswahl">
-          <span>Ergebnis</span>
+          <span>{tr('Ergebnis')}</span>
           <select
             className="select"
             value={ausgang ?? ''}
             onChange={(e) => setAusgang(e.target.value as PressenFilter['ausgang'] | '')}
             data-testid="stat-ausgang"
           >
-            <option value="">Alle</option>
+            <option value="">{tr('Alle')}</option>
             {PRESSEN_AUSGAENGE.map((a) => (
               <option key={a} value={a}>
                 {AUSGANG_TEXT[a]}
@@ -113,7 +114,7 @@ export function PressenLaeufeListe({ filter }: ListeProps) {
           </select>
         </label>
         <label className="stat-auswahl">
-          <span>Sortierung</span>
+          <span>{tr('Sortierung')}</span>
           <select
             className="select"
             value={sortierung}
@@ -128,7 +129,6 @@ export function PressenLaeufeListe({ filter }: ListeProps) {
           </select>
         </label>
       </div>
-
       {zustand === 'fehler' && (
         <div className="card stat-fehler" role="alert">
           <p>{fehler}</p>
@@ -137,21 +137,20 @@ export function PressenLaeufeListe({ filter }: ListeProps) {
             className="btn btn-primary"
             onClick={() => setVersuch((n) => n + 1)}
           >
-            Noch einmal versuchen
+            {tr('Noch einmal versuchen')}
           </button>
         </div>
       )}
-
-      {zustand === 'laedt' && laeufe.length === 0 && <Spinner label="Läufe werden geladen …" />}
-
+      {zustand === 'laedt' && laeufe.length === 0 && (
+        <Spinner label={tr('Läufe werden geladen …')} />
+      )}
       {zustand === 'bereit' && laeufe.length === 0 && (
         <p className="game-note" data-testid="stat-laeufe-leer">
-          Keine Läufe mit dieser Auswahl.
+          {tr('Keine Läufe mit dieser Auswahl.')}
         </p>
       )}
-
       {laeufe.length > 0 && (
-        <ul className="card stat-laeufe" aria-label="Vergangene Läufe">
+        <ul className="card stat-laeufe" aria-label={tr('Vergangene Läufe')}>
           {laeufe.map((l) => (
             <li key={l.id}>
               <Link
@@ -166,15 +165,15 @@ export function PressenLaeufeListe({ filter }: ListeProps) {
                 <span className="stat-lauf-fakten">
                   <span>{MODUS_TEXT[l.modus]}</span>
                   <span>
-                    <span className="muted">Zeit </span>
+                    <span className="muted">{tr('Zeit')} </span>
                     {sekunden(l.dauerMs)}
                   </span>
                   <span>
-                    <span className="muted">Verschüttet </span>
+                    <span className="muted">{tr('Verschüttet')} </span>
                     {milliliter(l.verschuettetDezi)}
                   </span>
                   <span>
-                    <span className="muted">Score </span>
+                    <span className="muted">{tr('Score')} </span>
                     <strong>{sekunden(l.wertungMs)}</strong>
                   </span>
                 </span>
@@ -183,7 +182,6 @@ export function PressenLaeufeListe({ filter }: ListeProps) {
           ))}
         </ul>
       )}
-
       {cursor && (
         <button
           type="button"
@@ -192,7 +190,7 @@ export function PressenLaeufeListe({ filter }: ListeProps) {
           onClick={() => void holen(cursor)}
           data-testid="stat-mehr"
         >
-          {zustand === 'laedt' ? 'Wird geladen …' : 'Mehr laden'}
+          {zustand === 'laedt' ? tr('Wird geladen …') : tr('Mehr laden')}
         </button>
       )}
     </section>
@@ -223,16 +221,16 @@ export function PressenLaufScreen() {
           setZustand('fehlt');
           return;
         }
-        setFehler(errorMessage(e, 'Der Lauf kam nicht an.'));
+        setFehler(errorMessage(e, tr('Der Lauf kam nicht an.')));
         setZustand('fehler');
       });
     return () => abbruch.abort();
   }, [laufId, versuch]);
 
   return (
-    <Screen title="Lauf" back="/spiele/pressen/statistik">
+    <Screen title={tr('Lauf')} back="/spiele/pressen/statistik">
       <div className="stat-seite" data-testid="pressen-lauf">
-        {zustand === 'laedt' && <Spinner label="Lauf wird geladen …" />}
+        {zustand === 'laedt' && <Spinner label={tr('Lauf wird geladen …')} />}
         {zustand === 'fehler' && (
           <div className="card stat-fehler" role="alert">
             <p>{fehler}</p>
@@ -241,18 +239,18 @@ export function PressenLaufScreen() {
               className="btn btn-primary"
               onClick={() => setVersuch((n) => n + 1)}
             >
-              Noch einmal versuchen
+              {tr('Noch einmal versuchen')}
             </button>
           </div>
         )}
         {zustand === 'fehlt' && (
           <EmptyState
             emoji="🔍"
-            title="Diesen Lauf gibt es nicht"
-            description="Er gehört nicht zu deinem Konto oder wurde mit ihm gelöscht."
+            title={tr('Diesen Lauf gibt es nicht')}
+            description={tr('Er gehört nicht zu deinem Konto oder wurde mit ihm gelöscht.')}
             action={
               <Link className="btn btn-primary" to="/spiele/pressen/statistik">
-                Zur Statistik
+                {tr('Zur Statistik')}
               </Link>
             }
           />
@@ -265,23 +263,25 @@ export function PressenLaufScreen() {
 
 function LaufDetail({ lauf }: { lauf: PressenLaufDto }) {
   const getrunken = 3000 - lauf.verschuettetDezi;
-  const name = (p: { name: string | null }) => p.name ?? 'Gelöschtes Konto';
+  const name = (p: { name: string | null }) => p.name ?? tr('Gelöschtes Konto');
   const zeilen: [string, string][] = [
-    ['Zeit', sekunden(lauf.dauerMs)],
-    ['Verschüttet', milliliter(lauf.verschuettetDezi)],
-    ['Score (Zeit plus Strafe)', sekunden(lauf.wertungMs)],
-    ['Treffgenauigkeit', prozent(getrunken / 3000)],
+    [tr('Zeit'), sekunden(lauf.dauerMs)],
+    [tr('Verschüttet'), milliliter(lauf.verschuettetDezi)],
+    [tr('Score (Zeit plus Strafe)'), sekunden(lauf.wertungMs)],
+    [tr('Treffgenauigkeit'), prozent(getrunken / 3000)],
     [
-      'Reaktion nach „leer“',
-      lauf.reaktionMs == null ? 'vorzeitig abgestellt' : `${zahl(lauf.reaktionMs)} ms`,
+      tr('Reaktion nach „leer“'),
+      lauf.reaktionMs == null
+        ? tr('vorzeitig abgestellt')
+        : tr('{zahl} ms', { zahl: zahl(lauf.reaktionMs) }),
     ],
-    ['Malus (Ermüdung)', `${zahl(lauf.malusMs)} ms`],
-    ['Start', ART_TEXT[lauf.startArt] ?? lauf.startArt],
+    [tr('Malus (Ermüdung)'), tr('{zahl} ms', { zahl: zahl(lauf.malusMs) })],
+    [tr('Start'), ART_TEXT[lauf.startArt] ?? lauf.startArt],
   ];
-  if (lauf.versatzMs > 0) zeilen.push(['Davon Warten bis Anstoßen', sekunden(lauf.versatzMs)]);
+  if (lauf.versatzMs > 0) zeilen.push([tr('Davon Warten bis Anstoßen'), sekunden(lauf.versatzMs)]);
   if (lauf.teamWertungMs != null && lauf.gegnerWertungMs != null) {
-    zeilen.push(['Wertung deines Teams', sekunden(lauf.teamWertungMs)]);
-    zeilen.push(['Wertung der Gegner', sekunden(lauf.gegnerWertungMs)]);
+    zeilen.push([tr('Wertung deines Teams'), sekunden(lauf.teamWertungMs)]);
+    zeilen.push([tr('Wertung der Gegner'), sekunden(lauf.gegnerWertungMs)]);
   }
   return (
     <article className="card stat-detail" aria-labelledby="stat-detail-titel">
@@ -289,9 +289,26 @@ function LaufDetail({ lauf }: { lauf: PressenLaufDto }) {
         <time dateTime={lauf.gespieltAm}>{datumZeit(lauf.gespieltAm)}</time>
       </h2>
       <p className="stat-detail-kopf">
-        <AusgangMarke ausgang={lauf.ausgang} /> {MODUS_TEXT[lauf.modus]} · Runde {lauf.runde}
-        {lauf.getruemmert ? ' · 🏅 getrümmert' : ''}
-        {lauf.vorzeitig ? ' · vorzeitig abgestellt' : ''}
+        <AusgangMarke ausgang={lauf.ausgang} />
+        {lauf.getruemmert
+          ? lauf.vorzeitig
+            ? tr('{MODUS_TEXT} · Runde {runde} · 🏅 getrümmert · vorzeitig abgestellt', {
+                MODUS_TEXT: MODUS_TEXT[lauf.modus],
+                runde: lauf.runde,
+              })
+            : tr('{MODUS_TEXT} · Runde {runde} · 🏅 getrümmert', {
+                MODUS_TEXT: MODUS_TEXT[lauf.modus],
+                runde: lauf.runde,
+              })
+          : lauf.vorzeitig
+            ? tr('{MODUS_TEXT} · Runde {runde} · vorzeitig abgestellt', {
+                MODUS_TEXT: MODUS_TEXT[lauf.modus],
+                runde: lauf.runde,
+              })
+            : tr('{MODUS_TEXT} · Runde {runde}', {
+                MODUS_TEXT: MODUS_TEXT[lauf.modus],
+                runde: lauf.runde,
+              })}
       </p>
       <dl className="stat-detail-liste" data-testid="stat-detail">
         {zeilen.map(([k, v]) => (
@@ -301,18 +318,18 @@ function LaufDetail({ lauf }: { lauf: PressenLaufDto }) {
           </div>
         ))}
         <div>
-          <dt>Gegner</dt>
-          <dd>{lauf.gegner.length > 0 ? lauf.gegner.map(name).join(', ') : 'keine'}</dd>
+          <dt>{tr('Gegner')}</dt>
+          <dd>{lauf.gegner.length > 0 ? lauf.gegner.map(name).join(', ') : tr('keine')}</dd>
         </div>
         {lauf.team.length > 0 && (
           <div>
-            <dt>Team</dt>
+            <dt>{tr('Team')}</dt>
             <dd>{lauf.team.map(name).join(', ')}</dd>
           </div>
         )}
       </dl>
       <Link className="btn" to="/spiele/pressen/statistik">
-        Zurück zur Statistik
+        {tr('Zurück zur Statistik')}
       </Link>
     </article>
   );

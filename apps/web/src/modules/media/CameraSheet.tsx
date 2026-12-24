@@ -26,6 +26,7 @@ import {
   withinUploadLimit,
 } from './helpers.js';
 import { hdGemerkt, hdMerken, hdZiel } from './fotoQualitaet.js';
+import { tr } from '../../lib/sprache.js';
 
 type Facing = 'user' | 'environment';
 type Mode = 'photo' | 'video';
@@ -125,7 +126,7 @@ export function CameraSheet({
   useEffect(() => {
     if (draft) return undefined;
     if (!supportsCapture()) {
-      setStreamError('Dieser Browser gibt keine Live-Kamera frei.');
+      setStreamError(tr('Dieser Browser gibt keine Live-Kamera frei.'));
       return undefined;
     }
 
@@ -192,7 +193,7 @@ export function CameraSheet({
       elapsedRef.current = value;
       setElapsed(value);
       if (value >= MAX_VIDEO_MS && recorderRef.current?.state === 'recording') {
-        toast('Maximale Länge von 3 Minuten erreicht', 'info');
+        toast(tr('Maximale Länge von 3 Minuten erreicht'), 'info');
         recorderRef.current.stop();
       }
     }, 200);
@@ -202,7 +203,7 @@ export function CameraSheet({
   const capturePhoto = async () => {
     const video = videoRef.current;
     if (!video || video.videoWidth === 0) {
-      toast('Die Kamera ist noch nicht bereit', 'error');
+      toast(tr('Die Kamera ist noch nicht bereit'), 'error');
       return;
     }
     setBusy(true);
@@ -219,11 +220,12 @@ export function CameraSheet({
        * beschnitten wird, bekommt kein Editor der Welt zurück.
        */
       const context = flaeche2d(canvas);
-      if (!context) throw new Error('Canvas ist nicht verfügbar');
+      if (!context) throw new Error(tr('Canvas ist nicht verfügbar'));
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
       const raw = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(
-          (blob) => (blob ? resolve(blob) : reject(new Error('Foto konnte nicht erstellt werden'))),
+          (blob) =>
+            blob ? resolve(blob) : reject(new Error(tr('Foto konnte nicht erstellt werden'))),
           'image/jpeg',
           0.92,
         );
@@ -241,7 +243,7 @@ export function CameraSheet({
         previewDataUrl: prepared.previewDataUrl,
       });
     } catch (error) {
-      toast(errorMessage(error, 'Foto konnte nicht aufgenommen werden'), 'error');
+      toast(errorMessage(error, tr('Foto konnte nicht aufgenommen werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -254,7 +256,7 @@ export function CameraSheet({
     if (!aliveRef.current) return;
     setRecording(false);
     if (blob.size === 0) {
-      toast('Die Aufnahme ist leer geblieben', 'error');
+      toast(tr('Die Aufnahme ist leer geblieben'), 'error');
       return;
     }
     if (!withinUploadLimit('video', blob.size)) return;
@@ -274,11 +276,11 @@ export function CameraSheet({
   const startRecording = () => {
     const stream = streamRef.current;
     if (!stream) {
-      toast('Die Kamera ist noch nicht bereit', 'error');
+      toast(tr('Die Kamera ist noch nicht bereit'), 'error');
       return;
     }
     if (!supportsRecorder()) {
-      toast('Dieser Browser kann keine Videos aufnehmen', 'error');
+      toast(tr('Dieser Browser kann keine Videos aufnehmen'), 'error');
       return;
     }
     const preferred = pickRecorderMime(VIDEO_MIME_CANDIDATES);
@@ -290,7 +292,7 @@ export function CameraSheet({
       };
       recorder.onerror = () => {
         setRecording(false);
-        toast('Die Videoaufnahme ist fehlgeschlagen', 'error');
+        toast(tr('Die Videoaufnahme ist fehlgeschlagen'), 'error');
       };
       recorder.onstop = () => {
         void finishRecording(recorder.mimeType || preferred || 'video/webm');
@@ -299,7 +301,7 @@ export function CameraSheet({
       recorderRef.current = recorder;
       setRecording(true);
     } catch (error) {
-      toast(errorMessage(error, 'Die Videoaufnahme konnte nicht gestartet werden'), 'error');
+      toast(errorMessage(error, tr('Die Videoaufnahme konnte nicht gestartet werden')), 'error');
     }
   };
 
@@ -341,7 +343,7 @@ export function CameraSheet({
         previewDataUrl: prepared.previewDataUrl,
       });
     } catch (error) {
-      toast(errorMessage(error, 'Die Aufnahme konnte nicht übernommen werden'), 'error');
+      toast(errorMessage(error, tr('Die Aufnahme konnte nicht übernommen werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -414,11 +416,15 @@ export function CameraSheet({
           }
         : alt,
     );
-    toast('Bearbeitete Fassung übernommen.', 'success');
+    toast(tr('Bearbeitete Fassung übernommen.'), 'success');
   };
 
   const shutterLabel =
-    mode === 'photo' ? 'Foto aufnehmen' : recording ? 'Aufnahme beenden' : 'Videoaufnahme starten';
+    mode === 'photo'
+      ? tr('Foto aufnehmen')
+      : recording
+        ? tr('Aufnahme beenden')
+        : tr('Videoaufnahme starten');
 
   return createPortal(
     <div
@@ -426,7 +432,7 @@ export function CameraSheet({
       className="media-camera"
       role="dialog"
       aria-modal="true"
-      aria-label="Kamera"
+      aria-label={tr('Kamera')}
     >
       <div className="media-camera-bar">
         <button
@@ -436,21 +442,20 @@ export function CameraSheet({
             stopStream();
             onClose();
           }}
-          aria-label="Kamera schließen"
-          data-tipp="Kamera schließen"
+          aria-label={tr('Kamera schließen')}
+          data-tipp={tr('Kamera schließen')}
         >
           ✕
         </button>
-
         {!draft && !streamError && (
-          <div className="media-modes" role="group" aria-label="Aufnahmemodus">
+          <div className="media-modes" role="group" aria-label={tr('Aufnahmemodus')}>
             <button
               type="button"
               className={mode === 'photo' ? 'is-active' : undefined}
               onClick={() => setMode('photo')}
               disabled={recording}
             >
-              Foto
+              {tr('Foto')}
             </button>
             <button
               type="button"
@@ -458,26 +463,25 @@ export function CameraSheet({
               onClick={() => setMode('video')}
               disabled={recording}
             >
-              Video
+              {tr('Video')}
             </button>
           </div>
         )}
-
         {!draft && mode === 'photo' && (
           <button
             type="button"
             className={`media-round-btn media-hd-knopf${hd ? ' is-active' : ''}`}
             aria-pressed={hd}
-            aria-label="Fotos in HD"
-            data-tipp="Fotos in HD: volle Auflösung, dafür grössere Datei"
-            title={hd ? 'HD an – bis 4096 Punkte' : 'HD aus – 1920 Punkte'}
+            aria-label={tr('Fotos in HD')}
+            data-tipp={tr('Fotos in HD: volle Auflösung, dafür grössere Datei')}
+            title={hd ? tr('HD an – bis 4096 Punkte') : tr('HD aus – 1920 Punkte')}
             onClick={() => {
               setHd(!hd);
               hdMerken(!hd);
             }}
             disabled={busy}
           >
-            HD
+            {tr('HD')}
           </button>
         )}
         {!draft && !streamError && multipleCameras ? (
@@ -486,8 +490,8 @@ export function CameraSheet({
             className="media-round-btn"
             onClick={() => setFacing((value) => (value === 'user' ? 'environment' : 'user'))}
             disabled={recording}
-            aria-label="Kamera wechseln"
-            data-tipp="Kamera wechseln"
+            aria-label={tr('Kamera wechseln')}
+            data-tipp={tr('Kamera wechseln')}
           >
             🔄
           </button>
@@ -495,12 +499,11 @@ export function CameraSheet({
           <span className="media-round-spacer" aria-hidden="true" />
         )}
       </div>
-
       <div className="media-camera-stage">
         {draft ? (
           draft.kind === 'image' ? (
             photoUrl && (
-              <img className="media-camera-preview" src={photoUrl} alt="Aufgenommenes Foto" />
+              <img className="media-camera-preview" src={photoUrl} alt={tr('Aufgenommenes Foto')} />
             )
           ) : (
             videoUrl && (
@@ -523,13 +526,13 @@ export function CameraSheet({
           )
         ) : streamError ? (
           <div className="media-fallback">
-            <p className="media-fallback-title">📷 Kamera nicht verfügbar</p>
+            <p className="media-fallback-title">{tr('📷 Kamera nicht verfügbar')}</p>
             <p>{streamError}</p>
             <p className="media-fallback-hint">
-              Du kannst stattdessen direkt die Kamera-App deines Geräts benutzen.
+              {tr('Du kannst stattdessen direkt die Kamera-App deines Geräts benutzen.')}
             </p>
             <label className="btn btn-primary btn-block">
-              Foto aufnehmen
+              {tr('Foto aufnehmen')}
               <input
                 type="file"
                 accept="image/*"
@@ -539,7 +542,7 @@ export function CameraSheet({
               />
             </label>
             <label className="btn btn-block">
-              Video aufnehmen
+              {tr('Video aufnehmen')}
               <input
                 type="file"
                 accept="video/*"
@@ -558,7 +561,9 @@ export function CameraSheet({
               playsInline
               muted
             />
-            {!ready && <span className="media-camera-loading">Kamera wird gestartet …</span>}
+            {!ready && (
+              <span className="media-camera-loading">{tr('Kamera wird gestartet …')}</span>
+            )}
           </>
         )}
         {flash && <span className="media-flash" aria-hidden="true" />}
@@ -569,7 +574,6 @@ export function CameraSheet({
           </span>
         )}
       </div>
-
       <div className="media-camera-controls">
         {draft ? (
           <>
@@ -577,8 +581,8 @@ export function CameraSheet({
               className="input"
               value={caption}
               onChange={(event) => setCaption(event.target.value)}
-              placeholder={ablegen ? 'Titel (optional)' : 'Bildunterschrift (optional)'}
-              aria-label={ablegen ? 'Titel' : 'Bildunterschrift'}
+              placeholder={ablegen ? tr('Titel (optional)') : tr('Bildunterschrift (optional)')}
+              aria-label={ablegen ? tr('Titel') : tr('Bildunterschrift')}
             />
             <div className="row row-between">
               <button
@@ -586,16 +590,16 @@ export function CameraSheet({
                 className="btn btn-ghost"
                 onClick={discard}
                 disabled={sending}
-                data-tipp="Aufnahme verwerfen und noch einmal auslösen"
+                data-tipp={tr('Aufnahme verwerfen und noch einmal auslösen')}
               >
-                Neu aufnehmen
+                {tr('Neu aufnehmen')}
               </button>
               {draft.kind === 'image' && (
                 <BildBearbeiten
                   blob={draft.blob}
                   name={timestampName('foto', draft.mime)}
-                  label="Bearbeiten"
-                  tipp="Zuschneiden, geraderichten, Licht und Farbe – bevor du sendest"
+                  label={tr('Bearbeiten')}
+                  tipp={tr('Zuschneiden, geraderichten, Licht und Farbe – bevor du sendest')}
                   onFertig={uebernehmen}
                   alsRezept={
                     ablegen
@@ -623,28 +627,30 @@ export function CameraSheet({
                 className="btn btn-primary"
                 onClick={() => void send()}
                 disabled={sending}
-                data-tipp={ablegen ? 'In die Sammlung legen' : 'An diesen Chat schicken'}
+                data-tipp={ablegen ? tr('In die Sammlung legen') : tr('An diesen Chat schicken')}
               >
                 {sending
                   ? ablegen
-                    ? 'Wird abgelegt …'
-                    : 'Wird gesendet …'
+                    ? tr('Wird abgelegt …')
+                    : tr('Wird gesendet …')
                   : ablegen
-                    ? 'Ablegen'
-                    : 'Senden'}
+                    ? tr('Ablegen')
+                    : tr('Senden')}
               </button>
             </div>
           </>
         ) : streamError ? (
-          <p className="media-camera-hint">Nach der Aufnahme kannst du das Ergebnis noch prüfen.</p>
+          <p className="media-camera-hint">
+            {tr('Nach der Aufnahme kannst du das Ergebnis noch prüfen.')}
+          </p>
         ) : (
           <>
             <p className="media-camera-hint">
               {mode === 'photo'
-                ? 'Tippe auf den Auslöser'
+                ? tr('Tippe auf den Auslöser')
                 : recording
-                  ? 'Aufnahme läuft · maximal 3 Minuten'
-                  : 'Tippe zum Starten der Videoaufnahme'}
+                  ? tr('Aufnahme läuft · maximal 3 Minuten')
+                  : tr('Tippe zum Starten der Videoaufnahme')}
             </p>
             <button
               type="button"

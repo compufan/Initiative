@@ -4,6 +4,7 @@ import { Avatar } from '../../components/Avatar.js';
 import { EmptyState, Spinner } from '../../components/Feedback.js';
 import { api } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 interface UserSearchProps {
   /** Users that must not show up (already a member, yourself …). */
@@ -26,7 +27,7 @@ interface UserSearchProps {
 export function UserSearch({
   excludeIds = [],
   selectedIds = [],
-  placeholder = 'Nach Namen suchen',
+  placeholder = tr('Nach Namen suchen'),
   autoFocus,
   wartetAuf = null,
   onPick,
@@ -57,7 +58,7 @@ export function UserSearch({
       } catch {
         if (current !== requestId.current) return;
         setResults([]);
-        toast('Suche fehlgeschlagen', 'error');
+        toast(tr('Suche fehlgeschlagen'), 'error');
       } finally {
         if (current === requestId.current) {
           setLoading(false);
@@ -83,23 +84,19 @@ export function UserSearch({
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
-
-      {loading && <Spinner label="Suche läuft" />}
-
+      {loading && <Spinner label={tr('Suche läuft')} />}
       {!loading && query.trim().length === 0 && (
         <p className="muted" style={{ margin: 0, fontSize: '0.88rem' }}>
-          Tippe einen Namen oder Benutzernamen ein.
+          {tr('Tippe einen Namen oder Benutzernamen ein.')}
         </p>
       )}
-
       {!loading && touched && query.trim().length > 0 && visible.length === 0 && (
         <EmptyState
           emoji="🔍"
-          title="Niemanden gefunden"
-          description="Versuch es mit einem anderen Namen."
+          title={tr('Niemanden gefunden')}
+          description={tr('Versuch es mit einem anderen Namen.')}
         />
       )}
-
       {visible.length > 0 && (
         <div className="list msg-picker-list">
           {visible.map((user) => {
@@ -137,7 +134,7 @@ export function UserSearch({
                 </span>
                 {wartet ? (
                   <span className="muted" style={{ fontSize: '0.82rem' }}>
-                    Wird geöffnet …
+                    {tr('Wird geöffnet …')}
                   </span>
                 ) : (
                   selected && <span aria-hidden="true">✓</span>

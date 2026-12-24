@@ -15,6 +15,7 @@ import {
   quelleZuFilm,
   type Abschnitt,
 } from './schnitt.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die Zeitleiste: der Film als Reihe von Abschnitten, wie in einem
@@ -204,8 +205,8 @@ export function Zeitleiste({
       className="btn btn-sm"
       onClick={onAbspielen}
       disabled={gesperrt}
-      aria-label={spielt ? 'Anhalten' : 'Abspielen'}
-      data-tipp={spielt ? 'Anhalten' : 'Abspielen'}
+      aria-label={spielt ? tr('Anhalten') : tr('Abspielen')}
+      data-tipp={spielt ? tr('Anhalten') : tr('Abspielen')}
     >
       {spielt ? '⏸' : '▶'}
     </button>
@@ -259,7 +260,7 @@ export function Zeitleiste({
         <div className="zl-leiste">
           {abspielKnopf}
           <span className="zl-zeit">
-            {zeitText(spielkopfMs)} / {zeitText(gesamt)}
+            {zeitText(spielkopfMs)}/ {zeitText(gesamt)}
           </span>
           <span className="zl-luecke" />
           <button
@@ -267,9 +268,11 @@ export function Zeitleiste({
             className="btn btn-sm"
             onClick={onTeilen}
             disabled={!teilbar}
-            title="Teilt den Abschnitt an der Wiedergabestelle – beide Hälften behalten die Bearbeitung"
-            aria-label="An der Wiedergabestelle teilen"
-            data-tipp="An der Wiedergabestelle teilen"
+            title={tr(
+              'Teilt den Abschnitt an der Wiedergabestelle – beide Hälften behalten die Bearbeitung',
+            )}
+            aria-label={tr('An der Wiedergabestelle teilen')}
+            data-tipp={tr('An der Wiedergabestelle teilen')}
           >
             ✂
           </button>
@@ -278,9 +281,9 @@ export function Zeitleiste({
             className="btn btn-sm"
             onClick={() => onVerschieben(-1)}
             disabled={gesperrt || aktiv <= 0}
-            aria-label={`Abschnitt ${aktiv + 1} nach vorn`}
-            data-tipp={`Abschnitt ${aktiv + 1} nach vorn`}
-            title="Den gewählten Abschnitt eine Stelle nach vorn"
+            aria-label={tr('Abschnitt {aktiv} nach vorn', { aktiv: aktiv + 1 })}
+            data-tipp={tr('Abschnitt {aktiv} nach vorn', { aktiv: aktiv + 1 })}
+            title={tr('Den gewählten Abschnitt eine Stelle nach vorn')}
           >
             {/* Pfeile und nicht ◀ ▶ – daneben steht der Abspielknopf. */}←
           </button>
@@ -289,9 +292,9 @@ export function Zeitleiste({
             className="btn btn-sm"
             onClick={() => onVerschieben(1)}
             disabled={gesperrt || aktiv >= abschnitte.length - 1}
-            aria-label={`Abschnitt ${aktiv + 1} nach hinten`}
-            data-tipp={`Abschnitt ${aktiv + 1} nach hinten`}
-            title="Den gewählten Abschnitt eine Stelle nach hinten"
+            aria-label={tr('Abschnitt {aktiv} nach hinten', { aktiv: aktiv + 1 })}
+            data-tipp={tr('Abschnitt {aktiv} nach hinten', { aktiv: aktiv + 1 })}
+            title={tr('Den gewählten Abschnitt eine Stelle nach hinten')}
           >
             →
           </button>
@@ -300,8 +303,8 @@ export function Zeitleiste({
             className="btn btn-sm"
             onClick={onEntfernen}
             disabled={gesperrt || abschnitte.length <= 1}
-            aria-label={`Abschnitt ${aktiv + 1} entfernen`}
-            data-tipp={`Abschnitt ${aktiv + 1} entfernen`}
+            aria-label={tr('Abschnitt {aktiv} entfernen', { aktiv: aktiv + 1 })}
+            data-tipp={tr('Abschnitt {aktiv} entfernen', { aktiv: aktiv + 1 })}
           >
             🗑
           </button>
@@ -310,9 +313,11 @@ export function Zeitleiste({
             className="btn btn-sm"
             onClick={onDazu}
             disabled={gesperrt || quelleMs <= 0}
-            aria-label="Abschnitt hinzufügen"
-            data-tipp="Abschnitt hinzufügen"
-            title="Hängt hinter dem gewählten einen weiteren Abschnitt an – mit derselben Bearbeitung"
+            aria-label={tr('Abschnitt hinzufügen')}
+            data-tipp={tr('Abschnitt hinzufügen')}
+            title={tr(
+              'Hängt hinter dem gewählten einen weiteren Abschnitt an – mit derselben Bearbeitung',
+            )}
           >
             ＋
           </button>
@@ -326,9 +331,9 @@ export function Zeitleiste({
               className="btn btn-sm"
               onClick={masken.onZurueck}
               disabled={gesperrt}
-              aria-label="Letzte Änderung an den Bereichen zurücknehmen"
-              data-tipp="Letzte Änderung an den Bereichen zurücknehmen"
-              title="Letzte Änderung an den Bereichen zurücknehmen"
+              aria-label={tr('Letzte Änderung an den Bereichen zurücknehmen')}
+              data-tipp={tr('Letzte Änderung an den Bereichen zurücknehmen')}
+              title={tr('Letzte Änderung an den Bereichen zurücknehmen')}
               onFocus={() => masken.onZurueckHalten?.(true)}
               onBlur={() => masken.onZurueckHalten?.(false)}
               onPointerEnter={() => masken.onZurueckHalten?.(true)}
@@ -347,22 +352,21 @@ export function Zeitleiste({
               type="button"
               className="btn btn-sm"
               onClick={() => setNamenOffen(true)}
-              aria-label="Bereich wählen"
-              data-tipp="Bereich wählen"
-              title="Einen Bereich wählen – für Zeitraum, Ausschalten, Trennen, Löschen"
+              aria-label={tr('Bereich wählen')}
+              data-tipp={tr('Bereich wählen')}
+              title={tr('Einen Bereich wählen – für Zeitraum, Ausschalten, Trennen, Löschen')}
             >
               ◐
             </button>
           )}
         </div>
       )}
-
       <div
         ref={bahn}
         className="zl-bahn"
         role="slider"
         tabIndex={gesperrt ? -1 : 0}
-        aria-label="Wiedergabestelle"
+        aria-label={tr('Wiedergabestelle')}
         aria-valuemin={0}
         aria-valuemax={Math.round(gesamt)}
         aria-valuenow={Math.round(spielkopfMs)}
@@ -417,7 +421,7 @@ export function Zeitleiste({
                 {nummer + 1}
                 {abschnitt.doc && ' ✎'}
                 {beschaeftigt?.has(abschnitt.id) && (
-                  <span className="spinner zl-kreisel" aria-label="wird gerechnet" />
+                  <span className="spinner zl-kreisel" aria-label={tr('wird gerechnet')} />
                 )}
               </span>
               {istAktiv &&
@@ -427,7 +431,9 @@ export function Zeitleiste({
                     type="button"
                     className={`zl-griff zl-griff-${welcher}`}
                     disabled={gesperrt}
-                    aria-label={welcher === 'von' ? 'Anfang des Abschnitts' : 'Ende des Abschnitts'}
+                    aria-label={
+                      welcher === 'von' ? tr('Anfang des Abschnitts') : tr('Ende des Abschnitts')
+                    }
                     onPointerDown={(ereignis) => {
                       ereignis.stopPropagation();
                       const faktor = msJePunkt();
@@ -471,7 +477,7 @@ export function Zeitleiste({
           <div
             className="zl-stellbild"
             style={{ left: `${anteil(stellbildMs) * 100}%` }}
-            title="Hier wird eingestellt"
+            title={tr('Hier wird eingestellt')}
           />
         )}
         <div className="zl-kopf" style={{ left: `${anteil(spielkopfMs) * 100}%` }} />

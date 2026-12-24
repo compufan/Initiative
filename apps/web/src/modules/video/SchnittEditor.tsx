@@ -26,6 +26,7 @@ import { filmZuQuelle, standImRaster } from './schnitt.js';
 import type { SchnittZustand } from './schnittZustand.js';
 import { useBearbeiteteVorschau, type Wischer } from './vorschau.js';
 import { Zeitleiste, stellbildImFilm } from './Zeitleiste.js';
+import { komma, tr } from '../../lib/sprache.js';
 
 /**
  * Der Fotoeditor mit einer Zeitleiste darunter – bearbeiten und schneiden
@@ -146,7 +147,7 @@ export function SchnittEditor({
       // unbedingt dort, und der Anker säße auf einem anderen Quellbild.
       const mitte = bildMitte(bildIndex(standMs, schrittMs), schrittMs);
       const lesung = await leser.holen(mitte, 'vorn', { voll: true, abbruch: steuer.signal });
-      if (!lesung.voll) throw new Error('Das Standbild kam leer an');
+      if (!lesung.voll) throw new Error(tr('Das Standbild kam leer an'));
       const blob = await alsPng(lesung.voll);
       const speicher = zwischenspeicher.current;
       speicher.set(standMs, blob);
@@ -156,7 +157,7 @@ export function SchnittEditor({
     };
     holen().catch((ausfall: unknown) => {
       if (gilt && !(ausfall instanceof AbbruchError)) {
-        toast(errorMessage(ausfall, 'Das Standbild ging nicht'), 'error');
+        toast(errorMessage(ausfall, tr('Das Standbild ging nicht')), 'error');
       }
     });
     return () => {
@@ -448,36 +449,55 @@ export function SchnittEditor({
     wiedergabe.spielt && bearbeiteteVorschau.guete === 2 ? (
       <div className="bild-wiedergabe-zeile">
         <span>
-          Wiedergabe ohne Bearbeitung – dieses Gerät ist dafür zu langsam. Angehalten und beim
-          Wischen siehst du sie.
+          {tr(
+            'Wiedergabe ohne Bearbeitung – dieses Gerät ist dafür zu langsam. Angehalten und beim Wischen siehst du sie.',
+          )}
         </span>
       </div>
     ) : zieht && bearbeiteteVorschau.notstufe ? (
       <div className="bild-wiedergabe-zeile">
         <span>
-          Dieses Gerät ist zum Wischen mit Bearbeitung zu langsam – sie erscheint, sobald du
-          anhältst.
+          {tr(
+            'Dieses Gerät ist zum Wischen mit Bearbeitung zu langsam – sie erscheint, sobald du anhältst.',
+          )}
         </span>
       </div>
     ) : zieht && wischStand.verfuegbar && wischStand.von > 0 && wischStand.stufe < 2 ? (
       <div className="bild-wiedergabe-zeile">
         <span>
-          Die Wischvorschau wird noch vorbereitet (
-          {Math.round((100 * wischStand.bilder) / wischStand.von)} %) – bis dahin läuft sie
-          ruckliger.
+          {tr(
+            'Die Wischvorschau wird noch vorbereitet ({bilder} %) – bis dahin läuft sie ruckliger.',
+            { bilder: Math.round((100 * wischStand.bilder) / wischStand.von) },
+          )}
         </span>
       </div>
     ) : zieht && fehlendNamen.length > 0 ? (
       <div className="bild-wiedergabe-zeile">
         <span>
-          {aufzaehlen(fehlendNamen)} {fehlendNamen.length === 1 ? 'wird' : 'werden'} an diesem Bild
-          noch verfolgt und {fehlendNamen.length === 1 ? 'erscheint' : 'erscheinen'} kurz nach dem
-          Loslassen.
+          {fehlendNamen.length === 1
+            ? fehlendNamen.length === 1
+              ? tr(
+                  '{aufzaehlen} wird an diesem Bild noch verfolgt und erscheint kurz nach dem Loslassen.',
+                  { aufzaehlen: aufzaehlen(fehlendNamen) },
+                )
+              : tr(
+                  '{aufzaehlen} wird an diesem Bild noch verfolgt und erscheinen kurz nach dem Loslassen.',
+                  { aufzaehlen: aufzaehlen(fehlendNamen) },
+                )
+            : fehlendNamen.length === 1
+              ? tr(
+                  '{aufzaehlen} werden an diesem Bild noch verfolgt und erscheint kurz nach dem Loslassen.',
+                  { aufzaehlen: aufzaehlen(fehlendNamen) },
+                )
+              : tr(
+                  '{aufzaehlen} werden an diesem Bild noch verfolgt und erscheinen kurz nach dem Loslassen.',
+                  { aufzaehlen: aufzaehlen(fehlendNamen) },
+                )}
         </span>
       </div>
     ) : wiedergabe.spielt && bearbeiteteVorschau.bearbeitet && nochNichtUeberall ? (
       <div className="bild-wiedergabe-zeile">
-        <span>Wo ein Bereich noch verfolgt wird, fehlt er hier noch.</span>
+        <span>{tr('Wo ein Bereich noch verfolgt wird, fehlt er hier noch.')}</span>
       </div>
     ) : null;
 
@@ -561,8 +581,13 @@ export function SchnittEditor({
     if (nachladbar && nachladbar.fassung === gezeigt.fassung) {
       return (
         <p className="mb-lage" role="status">
-          {aufzaehlen(nachladbar.namen)} {nachladbar.namen.length === 1 ? 'ist' : 'sind'} hier
-          inzwischen verfolgt.
+          {nachladbar.namen.length === 1
+            ? tr('{aufzaehlen} ist hier inzwischen verfolgt.', {
+                aufzaehlen: aufzaehlen(nachladbar.namen),
+              })
+            : tr('{aufzaehlen} sind hier inzwischen verfolgt.', {
+                aufzaehlen: aufzaehlen(nachladbar.namen),
+              })}
           <button
             type="button"
             className="btn btn-sm"
@@ -571,7 +596,7 @@ export function SchnittEditor({
               setNeuLaden((zahl) => zahl + 1);
             }}
           >
-            Zeigen
+            {tr('Zeigen')}
           </button>
         </p>
       );
@@ -601,8 +626,10 @@ export function SchnittEditor({
     if (z.jenseits.length > 0 && fehlendAlle.length === 0) {
       return (
         <p className="mb-lage" role="status">
-          Dieses Bild liegt hinter dem Ende des fertigen Films (höchstens {MAX_BILDER_FILM} Bilder)
-          – hier wird nicht verfolgt.
+          {tr(
+            'Dieses Bild liegt hinter dem Ende des fertigen Films (höchstens {MAX_BILDER_FILM} Bilder) – hier wird nicht verfolgt.',
+            { MAX_BILDER_FILM },
+          )}
         </p>
       );
     }
@@ -611,8 +638,25 @@ export function SchnittEditor({
       return (
         <p className="mb-lage" role="status">
           <span className="spinner" aria-hidden="true" />
-          {namen(fehlend)} {fehlend.length === 1 ? 'wird' : 'werden'} an diesem Bild noch verfolgt
-          und {fehlend.length === 1 ? 'erscheint' : 'erscheinen'}, sobald es so weit ist.
+          {fehlend.length === 1
+            ? fehlend.length === 1
+              ? tr(
+                  '{namen} wird an diesem Bild noch verfolgt und erscheint, sobald es so weit ist.',
+                  { namen: namen(fehlend) },
+                )
+              : tr(
+                  '{namen} wird an diesem Bild noch verfolgt und erscheinen, sobald es so weit ist.',
+                  { namen: namen(fehlend) },
+                )
+            : fehlend.length === 1
+              ? tr(
+                  '{namen} werden an diesem Bild noch verfolgt und erscheint, sobald es so weit ist.',
+                  { namen: namen(fehlend) },
+                )
+              : tr(
+                  '{namen} werden an diesem Bild noch verfolgt und erscheinen, sobald es so weit ist.',
+                  { namen: namen(fehlend) },
+                )}
         </p>
       );
     }
@@ -620,8 +664,13 @@ export function SchnittEditor({
     if (grob.length > 0) {
       return (
         <p className="mb-lage" role="status">
-          {namen(grob)} {grob.length === 1 ? 'ist' : 'sind'} hier erst grob verfolgt – genauer folgt
-          gleich.
+          {grob.length === 1
+            ? tr('{namen} ist hier erst grob verfolgt – genauer folgt gleich.', {
+                namen: namen(grob),
+              })
+            : tr('{namen} sind hier erst grob verfolgt – genauer folgt gleich.', {
+                namen: namen(grob),
+              })}
         </p>
       );
     }
@@ -629,8 +678,10 @@ export function SchnittEditor({
     if (gewaehlt && z.enthalten.has(gewaehlt.id) && gewaehlt.geltung.art === 'ganz') {
       return (
         <p className="mb-lage">
-          „{gewaehlt.name}“ gilt im ganzen Film – Änderungen wirken überall. In der Zeitleiste lässt
-          sie sich trennen.
+          {tr(
+            '„{name}“ gilt im ganzen Film – Änderungen wirken überall. In der Zeitleiste lässt sie sich trennen.',
+            { name: gewaehlt.name },
+          )}
         </p>
       );
     }
@@ -643,7 +694,10 @@ export function SchnittEditor({
       return (
         <p className="mb-lage" role="status">
           <span className="spinner" aria-hidden="true" />
-          Bereiche werden verfolgt · {Math.round(anteil * 100)} %{rest && ` · ${rest}`}
+          {tr('Bereiche werden verfolgt · {anteil} %{rest}', {
+            anteil: Math.round(anteil * 100),
+            rest: rest && ` · ${rest}`,
+          })}
         </p>
       );
     }
@@ -708,7 +762,9 @@ export function SchnittEditor({
   );
 
   const titel =
-    abschnitte.length > 1 ? `Abschnitt ${aktiv + 1} von ${abschnitte.length}` : 'Video bearbeiten';
+    abschnitte.length > 1
+      ? tr('Abschnitt {aktiv} von {anzahl}', { aktiv: aktiv + 1, anzahl: abschnitte.length })
+      : tr('Video bearbeiten');
 
   useDialogAnmeldung(gezeigt === null, onClose);
   const fokusRef = useRef<HTMLDivElement>(null);
@@ -765,13 +821,22 @@ export function SchnittEditor({
     }
     const bezug = { abschnitte, s: schrittMs };
     if (giltAn(maske.geltung, gezeigt.stand.k, bezug)) {
-      return `„${maske.name}“ wird an diesem Bild noch verfolgt und erscheint hier, sobald es so weit ist.`;
+      return tr(
+        '„{name}“ wird an diesem Bild noch verfolgt und erscheint hier, sobald es so weit ist.',
+        { name: maske.name },
+      );
     }
     const zeit = geltungImFilm(maske.geltung, bezug);
     const wann = zeit
-      ? ` – sie ist von ${sekundenText(zeit.vonMs)} bis ${sekundenText(zeit.bisMs)} zu sehen`
+      ? tr(' – sie ist von {sekundenText} bis {sekundenText2} zu sehen', {
+          sekundenText: sekundenText(zeit.vonMs),
+          sekundenText2: sekundenText(zeit.bisMs),
+        })
       : '';
-    return `„${maske.name}“ gilt an diesem Bild nicht${wann}. „Zum Bereich“ in der Zeitleiste bringt dich hin.`;
+    return tr(
+      '„{name}“ gilt an diesem Bild nicht{wann}. „Zum Bereich“ in der Zeitleiste bringt dich hin.',
+      { name: maske.name, wann },
+    );
   }, [abschnitte, gezeigt, masken, schnitt.gewaehlt, schrittMs]);
   const bereichFarbe = useCallback(
     (maskeId: string) => {
@@ -828,7 +893,7 @@ export function SchnittEditor({
           onAenderung={aenderung}
           onClose={schliessen}
           onDokument={nichts}
-          dokumentName="Fertig"
+          dokumentName={tr('Fertig')}
           ueberBuehne={ueberBuehne}
           unterBuehne={unterBuehne}
         />
@@ -842,7 +907,12 @@ export function SchnittEditor({
             aria-label={titel}
           >
             <header className="bild-kopf">
-              <button type="button" className="icon-btn" onClick={onClose} aria-label="Schließen">
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={onClose}
+                aria-label={tr('Schließen')}
+              >
                 ✕
               </button>
               <strong className="truncate">{titel}</strong>
@@ -851,7 +921,7 @@ export function SchnittEditor({
             <div className="bild-zeitleiste">{unterBuehne}</div>
             <div className="bild-fuss">
               <p className="bild-hinweis">
-                <span className="spinner" aria-hidden="true" /> Standbild wird geholt …
+                <span className="spinner" aria-hidden="true" /> {tr('Standbild wird geholt …')}
               </p>
             </div>
           </div>,
@@ -892,14 +962,14 @@ function verlaufMitMasken(eintrag: BildDoc, neu: BildDoc): BildDoc {
 
 /** „1,6 s" – eine Zeit im Film, auf Zehntel gerundet. */
 function sekundenText(ms: number): string {
-  return `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
+  return `${(ms / 1000).toFixed(1).replace('.', komma())} s`;
 }
 
 /** „A", „A und B", „A, B und C" – mit Anführungszeichen. */
 function aufzaehlen(namen: readonly string[]): string {
-  const mit = namen.map((name) => `„${name}“`);
+  const mit = namen.map((name) => tr('„{name}“', { name }));
   if (mit.length <= 1) return mit[0] ?? '';
-  return `${mit.slice(0, -1).join(', ')} und ${mit[mit.length - 1]}`;
+  return tr('{mit} und {mit2}', { mit: mit.slice(0, -1).join(', '), mit2: mit[mit.length - 1] });
 }
 
 const nichts = () => undefined;
@@ -937,6 +1007,6 @@ async function alsPng(daten: ImageData): Promise<Blob> {
   const blob = await new Promise<Blob | null>((fertig) =>
     flaeche.toBlob((ergebnis) => fertig(ergebnis), 'image/png'),
   );
-  if (!blob) throw new Error('Das Standbild liess sich nicht anlegen');
+  if (!blob) throw new Error(tr('Das Standbild liess sich nicht anlegen'));
   return blob;
 }

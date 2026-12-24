@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useSession } from '../../state/session.js';
 import type { ComposerKnopfProps } from '../types.js';
 import { gifEinstellungenLaden, gifsGewuenscht, useGifs } from './giphy.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Der GIF-Knopf in der Eingabezeile – nur, wenn der Server GIPHY eingerichtet
@@ -21,12 +22,12 @@ export function GifKnopf({ oeffnen }: ComposerKnopfProps) {
     <button
       type="button"
       className="icon-btn msg-composer-pinned gif-knopf"
-      aria-label="GIF senden"
-      data-tipp="GIF suchen und senden (GIPHY)"
-      title="GIF senden"
+      aria-label={tr('GIF senden')}
+      data-tipp={tr('GIF suchen und senden (GIPHY)')}
+      title={tr('GIF senden')}
       onClick={oeffnen}
     >
-      <span aria-hidden="true">GIF</span>
+      <span aria-hidden="true">{tr('GIF')}</span>
     </button>
   );
 }

@@ -10,6 +10,7 @@ import {
   type PollVoteDto,
   type VoteValue,
 } from '@initiative/shared';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 /**
  * Shared helpers of the polls module: German formatting, the little bit of date
@@ -34,9 +35,9 @@ export interface VoteMeta {
 }
 
 export const VOTE_META: Record<VoteValue, VoteMeta> = {
-  yes: { symbol: '✓', label: 'Ja', color: 'var(--success)' },
-  maybe: { symbol: '?', label: 'Vielleicht', color: 'var(--warning)' },
-  no: { symbol: '✕', label: 'Nein', color: 'var(--danger)' },
+  yes: { symbol: '✓', label: tr('Ja'), color: 'var(--success)' },
+  maybe: { symbol: '?', label: tr('Vielleicht'), color: 'var(--warning)' },
+  no: { symbol: '✕', label: tr('Nein'), color: 'var(--danger)' },
 };
 
 const VOTE_RANK: Record<VoteValue, number> = { yes: 0, maybe: 1, no: 2 };
@@ -46,12 +47,12 @@ export const VOTE_ORDER: VoteValue[] = [...VOTE_VALUES].sort((a, b) => VOTE_RANK
 
 /* ---------- dates ---------- */
 
-const weekdayShortFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short' });
-const weekdayLongFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'long' });
-const dayMonthFormat = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit' });
-const dayMonthLongFormat = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long' });
-const monthYearFormat = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
-const timeFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
+const weekdayShortFormat = new Intl.DateTimeFormat(gebiet(), { weekday: 'short' });
+const weekdayLongFormat = new Intl.DateTimeFormat(gebiet(), { weekday: 'long' });
+const dayMonthFormat = new Intl.DateTimeFormat(gebiet(), { day: '2-digit', month: '2-digit' });
+const dayMonthLongFormat = new Intl.DateTimeFormat(gebiet(), { day: 'numeric', month: 'long' });
+const monthYearFormat = new Intl.DateTimeFormat(gebiet(), { month: 'long', year: 'numeric' });
+const timeFormat = new Intl.DateTimeFormat(gebiet(), { hour: '2-digit', minute: '2-digit' });
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -161,17 +162,17 @@ export function atMinutes(day: Date, minutes: number): Date {
 export type SlotDuration = 30 | 60 | 90 | 120 | 'allDay';
 
 export const DURATION_OPTIONS: { value: SlotDuration; label: string }[] = [
-  { value: 30, label: '30 Min' },
-  { value: 60, label: '1 Std' },
-  { value: 90, label: '1,5 Std' },
-  { value: 120, label: '2 Std' },
-  { value: 'allDay', label: 'Ganztägig' },
+  { value: 30, label: tr('30 Min') },
+  { value: 60, label: tr('1 Std') },
+  { value: 90, label: tr('1,5 Std') },
+  { value: 120, label: tr('2 Std') },
+  { value: 'allDay', label: tr('Ganztägig') },
 ];
 
 export const TIME_PRESETS: { label: string; minutes: number }[] = [
-  { label: 'Vormittag', minutes: 10 * 60 },
-  { label: 'Nachmittag', minutes: 15 * 60 },
-  { label: 'Abend', minutes: 19 * 60 },
+  { label: tr('Vormittag'), minutes: 10 * 60 },
+  { label: tr('Nachmittag'), minutes: 15 * 60 },
+  { label: tr('Abend'), minutes: 19 * 60 },
 ];
 
 /** A day plus a start time becomes the `startsAt`/`endsAt` pair the API wants. */
@@ -215,18 +216,23 @@ export function isAllDaySlot(start: Date, end: Date | null): boolean {
 /** "10:00–11:00", "10:00 Uhr" or "Ganztägig" for one date proposal. */
 export function formatSlotTime(option: PollOptionDto): string {
   const start = optionStart(option);
-  if (!start) return option.label || 'Ohne Datum';
+  if (!start) return option.label || tr('Ohne Datum');
   const end = optionEnd(option);
-  if (isAllDaySlot(start, end)) return 'Ganztägig';
-  if (!end || end.getTime() <= start.getTime()) return `${formatClock(start)} Uhr`;
+  if (isAllDaySlot(start, end)) return tr('Ganztägig');
+  if (!end || end.getTime() <= start.getTime())
+    return tr('{formatClock} Uhr', { formatClock: formatClock(start) });
   if (isSameDay(start, end)) return `${formatClock(start)}–${formatClock(end)}`;
-  return `${formatClock(start)} Uhr – ${formatDayMonth(end)}, ${formatClock(end)} Uhr`;
+  return tr('{formatClock} Uhr – {formatDayMonth}, {formatClock2} Uhr', {
+    formatClock: formatClock(start),
+    formatDayMonth: formatDayMonth(end),
+    formatClock2: formatClock(end),
+  });
 }
 
 /** "Montag, 3. November · 10:00–11:00" – used in the event sheet. */
 export function formatSlotLong(option: PollOptionDto): string {
   const start = optionStart(option);
-  if (!start) return option.label || 'Ohne Datum';
+  if (!start) return option.label || tr('Ohne Datum');
   return `${weekdayLongFormat.format(start)}, ${dayMonthLongFormat.format(start)} · ${formatSlotTime(option)}`;
 }
 
@@ -234,7 +240,7 @@ export function formatSlotLong(option: PollOptionDto): string {
 export function optionLabel(option: PollOptionDto): string {
   const label = option.label?.trim() ?? '';
   if (label.length > 0) return label;
-  return optionStart(option) ? formatSlotTime(option) : 'Ohne Titel';
+  return optionStart(option) ? formatSlotTime(option) : tr('Ohne Titel');
 }
 
 /* ---------- poll state ---------- */
@@ -278,11 +284,12 @@ export function closesInLabel(poll: PollDto, now = Date.now()): string | null {
   const diff = new Date(poll.closesAt).getTime() - now;
   if (Number.isNaN(diff) || diff <= 0) return null;
   const minutes = Math.round(diff / 60_000);
-  if (minutes < 60) return `endet in ${Math.max(1, minutes)} Min.`;
+  if (minutes < 60) return tr('endet in {wert} Min.', { wert: Math.max(1, minutes) });
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `endet in ${countLabel(hours, 'Std.', 'Std.')}`;
+  if (hours < 24)
+    return tr('endet in {countLabel}', { countLabel: countLabel(hours, tr('Std.'), tr('Std.')) });
   const days = Math.round(hours / 24);
-  return days === 1 ? 'endet morgen' : `endet in ${days} Tagen`;
+  return days === 1 ? tr('endet morgen') : tr('endet in {days} Tagen', { days });
 }
 
 /**

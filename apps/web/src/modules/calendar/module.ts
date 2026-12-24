@@ -5,6 +5,7 @@ import { EventComposerSheet } from './EventComposerSheet.js';
 import { EventDetailScreen } from './EventDetailScreen.js';
 import { KalenderScreen } from './KalenderScreen.js';
 import './styles.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Calendar – the shared dates of a group.
@@ -15,9 +16,9 @@ import './styles.css';
  */
 export default defineWebModule({
   key: 'calendar',
-  title: 'Kalender',
-  description: 'Termine, Zu- und Absagen, Serientermine und das Kalender-Abo fürs Handy.',
-  nav: [{ path: '/kalender', label: 'Kalender', icon: '📅', order: 20 }],
+  title: tr('Kalender'),
+  description: tr('Termine, Zu- und Absagen, Serientermine und das Kalender-Abo fürs Handy.'),
+  nav: [{ path: '/kalender', label: tr('Kalender'), icon: '📅', order: 20 }],
   routes: [
     { path: '/kalender', element: createElement(KalenderScreen) },
     { path: '/kalender/termin/:eventId', element: createElement(EventDetailScreen) },
@@ -26,6 +27,6 @@ export default defineWebModule({
     event: EventBubble,
   },
   composerActions: [
-    { key: 'event', label: 'Termin', icon: '📅', order: 60, render: EventComposerSheet },
+    { key: 'event', label: tr('Termin'), icon: '📅', order: 60, render: EventComposerSheet },
   ],
 });

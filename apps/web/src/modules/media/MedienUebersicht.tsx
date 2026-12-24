@@ -23,6 +23,8 @@ import { Lightbox } from './Lightbox.js';
 import { errorMessage, mediaDownloadSrc, mediaSrc } from './helpers.js';
 import { istHd } from './fotoQualitaet.js';
 import { exportAufGeraet, exportierenAufGeraet } from '../../lib/e2e/export.js';
+import { gebiet, tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 type Eintrag = AnhangEintragDto | LinkEintragDto;
 
@@ -40,7 +42,7 @@ export const anhaengeApi = {
 };
 
 function datum(iso: string): string {
-  return new Date(iso).toLocaleDateString('de-DE', {
+  return new Date(iso).toLocaleDateString(gebiet(), {
     day: '2-digit',
     month: '2-digit',
     year: '2-digit',
@@ -108,7 +110,7 @@ export function MedienUebersicht({
           },
         }));
       } catch (fehler) {
-        toast(errorMessage(fehler, 'Konnte nicht geladen werden'), 'error');
+        toast(errorMessage(fehler, tr('Konnte nicht geladen werden')), 'error');
         setStaende((alt) => ({ ...alt, [art]: { ...alt[art], laedt: false } }));
       }
     },
@@ -157,8 +159,8 @@ export function MedienUebersicht({
   const bilder = medien.filter((e) => e.attachment.kind === 'image');
 
   return (
-    <Sheet open={open} onClose={onClose} title="Medien, Links und Dokumente">
-      <div className="mu-reiter" role="tablist" aria-label="Art">
+    <Sheet open={open} onClose={onClose} title={tr('Medien, Links und Dokumente')}>
+      <div className="mu-reiter" role="tablist" aria-label={tr('Art')}>
         {ANHANG_REITER.map((art) => (
           <button
             key={art}
@@ -179,23 +181,21 @@ export function MedienUebersicht({
           </button>
         ))}
       </div>
-
       <div id="mu-panel" role="tabpanel" aria-labelledby={`mu-tab-${reiter}`} className="mu-panel">
-        {stand.items.length === 0 && stand.laedt && <Spinner label="Wird geladen …" />}
+        {stand.items.length === 0 && stand.laedt && <Spinner label={tr('Wird geladen …')} />}
         {stand.items.length === 0 && !stand.laedt && stand.fertig && (
           <p className="muted mu-leer">
             {reiter === 'medien'
-              ? 'Keine Fotos und Videos'
+              ? tr('Keine Fotos und Videos')
               : reiter === 'dokumente'
-                ? 'Keine Dokumente'
+                ? tr('Keine Dokumente')
                 : reiter === 'links'
-                  ? 'Keine Links'
-                  : 'Keine Sprachnachrichten'}
+                  ? tr('Keine Links')
+                  : tr('Keine Sprachnachrichten')}
           </p>
         )}
-
         {reiter === 'medien' && medien.length > 0 && (
-          <ul className="mu-raster" aria-label="Fotos und Videos">
+          <ul className="mu-raster" aria-label={tr('Fotos und Videos')}>
             {medien.map((eintrag) => {
               const anhang = eintrag.attachment;
               const istBild = anhang.kind === 'image';
@@ -204,7 +204,11 @@ export function MedienUebersicht({
                   <button
                     type="button"
                     className="mu-kachel-knopf"
-                    aria-label={`${istBild ? 'Foto' : 'Video'} vom ${datum(eintrag.createdAt)} öffnen`}
+                    aria-label={
+                      istBild
+                        ? tr('Foto vom {datum} öffnen', { datum: datum(eintrag.createdAt) })
+                        : tr('Video vom {datum} öffnen', { datum: datum(eintrag.createdAt) })
+                    }
                     onClick={() =>
                       istBild
                         ? setBild(bilder.findIndex((b) => b.attachment.id === anhang.id))
@@ -235,16 +239,16 @@ export function MedienUebersicht({
                     )}
                     {istBild && istHd(anhang.width, anhang.height) && (
                       <span className="media-hd-abzeichen media-tile-hd" aria-hidden="true">
-                        HD
+                        {tr('HD')}
                       </span>
                     )}
                   </button>
                   <button
                     type="button"
                     className="mu-sprung"
-                    aria-label="Zur Nachricht springen"
-                    data-tipp="Zur Nachricht springen"
-                    title="Zur Nachricht"
+                    aria-label={tr('Zur Nachricht springen')}
+                    data-tipp={tr('Zur Nachricht springen')}
+                    title={tr('Zur Nachricht')}
                     onClick={() => springen(eintrag.messageId)}
                   >
                     ↗
@@ -254,7 +258,6 @@ export function MedienUebersicht({
             })}
           </ul>
         )}
-
         {reiter === 'dokumente' && (
           <ul className="mu-liste">
             {(stand.items as AnhangEintragDto[]).map((eintrag) => (
@@ -268,18 +271,18 @@ export function MedienUebersicht({
                     className="truncate mu-titel"
                     download
                   >
-                    {eintrag.attachment.fileName ?? 'Datei'}
+                    {eintrag.attachment.fileName ?? tr('Datei')}
                   </a>
                   <span className="muted mu-unter">
-                    {formatBytes(eintrag.attachment.size)} · {datum(eintrag.createdAt)} ·{' '}
+                    {formatBytes(eintrag.attachment.size)}· {datum(eintrag.createdAt)}·{' '}
                     {senderName(conversation, eintrag.senderId)}
                   </span>
                 </span>
                 <button
                   type="button"
                   className="icon-btn"
-                  aria-label="Zur Nachricht springen"
-                  data-tipp="Zur Nachricht springen"
+                  aria-label={tr('Zur Nachricht springen')}
+                  data-tipp={tr('Zur Nachricht springen')}
                   onClick={() => springen(eintrag.messageId)}
                 >
                   ↗
@@ -288,7 +291,6 @@ export function MedienUebersicht({
             ))}
           </ul>
         )}
-
         {reiter === 'links' && (
           <ul className="mu-liste">
             {(stand.items as LinkEintragDto[]).map((eintrag, index) => (
@@ -306,15 +308,15 @@ export function MedienUebersicht({
                     {eintrag.url.replace(/^https?:\/\//i, '')}
                   </a>
                   <span className="muted mu-unter truncate">
-                    {datum(eintrag.createdAt)} · {senderName(conversation, eintrag.senderId)} ·{' '}
+                    {datum(eintrag.createdAt)}· {senderName(conversation, eintrag.senderId)}·{' '}
                     {eintrag.text}
                   </span>
                 </span>
                 <button
                   type="button"
                   className="icon-btn"
-                  aria-label="Zur Nachricht springen"
-                  data-tipp="Zur Nachricht springen"
+                  aria-label={tr('Zur Nachricht springen')}
+                  data-tipp={tr('Zur Nachricht springen')}
                   onClick={() => springen(eintrag.messageId)}
                 >
                   ↗
@@ -323,7 +325,6 @@ export function MedienUebersicht({
             ))}
           </ul>
         )}
-
         {reiter === 'audio' && (
           <ul className="mu-liste">
             {(stand.items as AnhangEintragDto[]).map((eintrag) => (
@@ -331,15 +332,19 @@ export function MedienUebersicht({
                 <button
                   type="button"
                   className="icon-btn mu-abspielen"
-                  aria-label={`Sprachnachricht von ${senderName(conversation, eintrag.senderId)} abspielen`}
-                  data-tipp={`Sprachnachricht von ${senderName(conversation, eintrag.senderId)} abspielen`}
+                  aria-label={tr('Sprachnachricht von {senderName} abspielen', {
+                    senderName: senderName(conversation, eintrag.senderId),
+                  })}
+                  data-tipp={tr('Sprachnachricht von {senderName} abspielen', {
+                    senderName: senderName(conversation, eintrag.senderId),
+                  })}
                   onClick={() =>
                     void abspielen({
                       conversationId: conversation.id,
                       messageId: eintrag.messageId,
                       attachment: eintrag.attachment,
                       ...namenFuer(conversation.id, eintrag.senderId),
-                    }).catch(() => toast('Kann nicht abgespielt werden', 'error'))
+                    }).catch(() => toast(tr('Kann nicht abgespielt werden'), 'error'))
                   }
                 >
                   ▶
@@ -356,8 +361,8 @@ export function MedienUebersicht({
                 <button
                   type="button"
                   className="icon-btn"
-                  aria-label="Zur Nachricht springen"
-                  data-tipp="Zur Nachricht springen"
+                  aria-label={tr('Zur Nachricht springen')}
+                  data-tipp={tr('Zur Nachricht springen')}
                   onClick={() => springen(eintrag.messageId)}
                 >
                   ↗
@@ -366,7 +371,6 @@ export function MedienUebersicht({
             ))}
           </ul>
         )}
-
         {stand.items.length > 0 && !stand.fertig && (
           <button
             type="button"
@@ -374,17 +378,16 @@ export function MedienUebersicht({
             disabled={stand.laedt}
             onClick={() => void laden(reiter, false)}
           >
-            {stand.laedt ? 'Wird geladen …' : 'Mehr laden'}
+            {stand.laedt ? tr('Wird geladen …') : tr('Mehr laden')}
           </button>
         )}
       </div>
-
       {bild !== null && bilder.length > 0 && (
         <Lightbox
           items={bilder.map((b) => b.attachment)}
           index={Math.max(0, bild)}
           onClose={() => setBild(null)}
-          zielName="Speichern"
+          zielName={tr('Speichern')}
           ablegen={async (blob, name, quelle) => {
             const ok = await chatFassung.ablegen(blob, name, quelle);
             setBild(null);
@@ -394,10 +397,10 @@ export function MedienUebersicht({
       )}
       {chatFassung.dialog}
       {video && (
-        <div className="mu-video" role="dialog" aria-modal="true" aria-label="Video">
+        <div className="mu-video" role="dialog" aria-modal="true" aria-label={tr('Video')}>
           <video src={mediaSrc(video)} controls autoPlay playsInline className="mu-video-element" />
           <button type="button" className="btn" onClick={() => setVideo(null)} autoFocus>
-            Schliessen
+            {tr('Schliessen')}
           </button>
         </div>
       )}
@@ -418,7 +421,7 @@ export function ChatExport({ conversation }: { conversation: ConversationDto }) 
       // schreibt chat.txt selbst (ohne Medien).
       if (await exportAufGeraet(conversation.id)) {
         await exportierenAufGeraet(conversation);
-        toast('Der Verlauf wurde auf diesem Gerät entschlüsselt und gespeichert', 'success');
+        toast(tr('Der Verlauf wurde auf diesem Gerät entschlüsselt und gespeichert'), 'success');
         setOffen(false);
         return;
       }
@@ -432,10 +435,10 @@ export function ChatExport({ conversation }: { conversation: ConversationDto }) 
       document.body.append(anker);
       anker.click();
       anker.remove();
-      toast('Der Export wird heruntergeladen', 'success');
+      toast(tr('Der Export wird heruntergeladen'), 'success');
       setOffen(false);
     } catch (fehler) {
-      toast(errorMessage(fehler, 'Export fehlgeschlagen'), 'error');
+      toast(errorMessage(fehler, tr('Export fehlgeschlagen')), 'error');
     } finally {
       setLaeuft(false);
     }
@@ -444,14 +447,16 @@ export function ChatExport({ conversation }: { conversation: ConversationDto }) 
   if (!offen) {
     return (
       <button type="button" className="btn btn-block" onClick={() => setOffen(true)}>
-        📤 Chat exportieren
+        {tr('📤 Chat exportieren')}
       </button>
     );
   }
   return (
-    <div className="stack mu-export" role="group" aria-label="Chat exportieren">
+    <div className="stack mu-export" role="group" aria-label={tr('Chat exportieren')}>
       <p style={{ margin: 0 }}>
-        Eine ZIP-Datei mit dem Verlauf als <code>chat.txt</code> – so, wie du ihn siehst.
+        {trx('Eine ZIP-Datei mit dem Verlauf als <code>chat.txt</code> – so, wie du ihn siehst.', {
+          code: (x) => <code>{x}</code>,
+        })}
       </p>
       <label className="row" style={{ gap: 'var(--space-2)' }}>
         <input
@@ -459,11 +464,11 @@ export function ChatExport({ conversation }: { conversation: ConversationDto }) 
           checked={mitMedien}
           onChange={(e) => setMitMedien(e.target.checked)}
         />
-        <span>Mit Fotos, Videos und Dateien (bis 2 GB)</span>
+        <span>{tr('Mit Fotos, Videos und Dateien (bis 2 GB)')}</span>
       </label>
       <div className="row" style={{ gap: 'var(--space-2)' }}>
         <button type="button" className="btn" onClick={() => setOffen(false)} disabled={laeuft}>
-          Abbrechen
+          {tr('Abbrechen')}
         </button>
         <button
           type="button"
@@ -473,7 +478,7 @@ export function ChatExport({ conversation }: { conversation: ConversationDto }) 
           disabled={laeuft}
           autoFocus
         >
-          {laeuft ? 'Wird vorbereitet …' : 'Exportieren'}
+          {laeuft ? tr('Wird vorbereitet …') : tr('Exportieren')}
         </button>
       </div>
     </div>

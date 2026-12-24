@@ -3,6 +3,7 @@ import type { AttachmentDto, BearbeitungDto } from '@initiative/shared';
 import { api } from '../../lib/api.js';
 import { FileViewer } from './FileViewer.js';
 import { bearbeitungsZeilen } from './bearbeitetZiel.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Unter dem Kopf des Betrachters: „Bearbeitete Version von <Name> ›“ und an
@@ -51,7 +52,7 @@ export function BearbeitungsZeile({
       {zeilen.quelle &&
         (quelle ? (
           <button type="button" className="fv-bearbeitung-link" onClick={() => oeffnen([quelle])}>
-            ✎ {zeilen.quelle} ›
+            ✎ {zeilen.quelle}›
           </button>
         ) : (
           <span>✎ {zeilen.quelle}</span>
@@ -62,7 +63,7 @@ export function BearbeitungsZeile({
           className="fv-bearbeitung-link"
           onClick={() => oeffnen(dto.versionen.map((v) => v.anhang))}
         >
-          {zeilen.versionen} ›
+          {zeilen.versionen}›
         </button>
       )}
       {zeigen && zeigen.length > 0 && (
@@ -99,17 +100,19 @@ export function BearbeitungsAbschnitt({ attachmentId }: { attachmentId: string }
   if (!dto || (!dto.quelle && dto.versionen.length === 0 && dto.weitere === 0)) return null;
   const { quelle } = bearbeitungsZeilen(dto);
   return (
-    <section className="stack" aria-label="Bearbeitungen">
-      <h3 className="fil-abschnitt">Bearbeitungen</h3>
+    <section className="stack" aria-label={tr('Bearbeitungen')}>
+      <h3 className="fil-abschnitt">{tr('Bearbeitungen')}</h3>
       {quelle && <p className="fil-meta">✎ {quelle}</p>}
       {dto.versionen.length > 0 && (
         <ul className="list">
           {dto.versionen.map((v) => (
             <li key={v.anhang.id} className="list-row">
               <span aria-hidden="true">✎</span>
-              <span className="truncate">{v.anhang.fileName ?? 'Bearbeitete Version'}</span>
+              <span className="truncate">{v.anhang.fileName ?? tr('Bearbeitete Version')}</span>
               <span className="fil-meta">
-                {v.eigen ? 'von dir' : `von ${v.vonName ?? 'jemandem'}`}
+                {v.eigen
+                  ? tr('von dir')
+                  : tr('von {vonName}', { vonName: v.vonName ?? tr('jemandem') })}
               </span>
             </li>
           ))}
@@ -118,9 +121,13 @@ export function BearbeitungsAbschnitt({ attachmentId }: { attachmentId: string }
       {dto.weitere > 0 && (
         <p className="fil-hint">
           {dto.weitere === 1
-            ? 'Eine weitere bearbeitete Version liegt bei jemand anderem.'
-            : `${dto.weitere} weitere bearbeitete Versionen liegen bei anderen.`}{' '}
-          „Überall sperren“ sperrt sie mit – für alle ausser der Person, die bearbeitet hat.
+            ? tr(
+                'Eine weitere bearbeitete Version liegt bei jemand anderem. „Überall sperren“ sperrt sie mit – für alle ausser der Person, die bearbeitet hat.',
+              )
+            : tr(
+                '{weitere} weitere bearbeitete Versionen liegen bei anderen. „Überall sperren“ sperrt sie mit – für alle ausser der Person, die bearbeitet hat.',
+                { weitere: dto.weitere },
+              )}
         </p>
       )}
     </section>

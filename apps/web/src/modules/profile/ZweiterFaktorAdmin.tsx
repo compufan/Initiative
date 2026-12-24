@@ -3,6 +3,7 @@ import { api } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
 import { Toggle } from './Toggle.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Verwaltung: „Zweiter Faktor für Admins verpflichtend“ (Vorgabe: aus).
@@ -26,11 +27,13 @@ export function ZweiterFaktorAdmin() {
   return (
     <section className="card stack" aria-labelledby="adm-zf-title">
       <h2 className="prf-block-title" id="adm-zf-title">
-        Anmeldung
+        {tr('Anmeldung')}
       </h2>
       <Toggle
-        label="Zweiter Faktor für Admins verpflichtend"
-        description="Admins ohne Authenticator-App werden nach der Anmeldung gebeten, sie einzurichten."
+        label={tr('Zweiter Faktor für Admins verpflichtend')}
+        description={tr(
+          'Admins ohne Authenticator-App werden nach der Anmeldung gebeten, sie einzurichten.',
+        )}
         checked={pflicht}
         busy={busy}
         onChange={(an) => {
@@ -38,7 +41,7 @@ export function ZweiterFaktorAdmin() {
           void api.zweiterFaktor
             .adminSetzen(an)
             .then((wert) => setPflicht(wert.adminsPflicht))
-            .catch((fehler) => toast(errorMessage(fehler, 'Nicht gespeichert'), 'error'))
+            .catch((fehler) => toast(errorMessage(fehler, tr('Nicht gespeichert')), 'error'))
             .finally(() => setBusy(false));
         }}
       />

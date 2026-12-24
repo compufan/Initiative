@@ -9,6 +9,7 @@ import { uploadBlob } from '../../lib/upload.js';
 import { istTresor } from '../../lib/e2e/tresorSpeicher.js';
 import { EINTRAG_NOTIZ_MAX, TITEL_MAX } from './notiz.js';
 import { useFiles } from './state.js';
+import { tr } from '../../lib/sprache.js';
 
 export interface NeueDatei {
   kind: AttachmentKind;
@@ -40,7 +41,7 @@ export async function inSammlungAblegen(
   );
   if (!geheim) {
     // Der Tresor ist immer verschlüsselt – im Klartext geht dort nichts hin.
-    if (istTresor(collectionId)) throw new Error('Der Tresor ist gesperrt.');
+    if (istTresor(collectionId)) throw new Error(tr('Der Tresor ist gesperrt.'));
     const anhang = await uploadBlob(datei);
     const eintrag = {
       attachmentId: anhang.id,

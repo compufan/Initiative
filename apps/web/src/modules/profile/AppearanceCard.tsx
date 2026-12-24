@@ -8,11 +8,12 @@ import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage, patchMe } from './helpers.js';
 import { Toggle } from './Toggle.js';
+import { tr } from '../../lib/sprache.js';
 
 const THEMES: { value: ThemePreference; label: string; icon: string }[] = [
-  { value: 'system', label: 'System', icon: '🌗' },
-  { value: 'light', label: 'Hell', icon: '☀️' },
-  { value: 'dark', label: 'Dunkel', icon: '🌙' },
+  { value: 'system', label: tr('System'), icon: '🌗' },
+  { value: 'light', label: tr('Hell'), icon: '☀️' },
+  { value: 'dark', label: tr('Dunkel'), icon: '🌙' },
 ];
 
 /**
@@ -24,16 +25,16 @@ const THEMES: { value: ThemePreference; label: string; icon: string }[] = [
  * beides will, braucht einen Regler, keinen Hebel.
  */
 const MARKEN: { value: MarkePraesenz; label: string; icon: string }[] = [
-  { value: 'aus', label: 'Aus', icon: '▢' },
-  { value: 'dezent', label: 'Dezent', icon: '◍' },
-  { value: 'deutlich', label: 'Deutlich', icon: '◉' },
+  { value: 'aus', label: tr('Aus'), icon: '▢' },
+  { value: 'dezent', label: tr('Dezent'), icon: '◍' },
+  { value: 'deutlich', label: tr('Deutlich'), icon: '◉' },
 ];
 
 /** „A“ in drei Grössen: Die Wahl zeigt, was sie tut. */
 const SCHRIFTEN: { value: Schriftgroesse; label: string; groesse: string }[] = [
-  { value: 'standard', label: 'Standard', groesse: '0.85rem' },
-  { value: 'gross', label: 'Groß', groesse: '1.05rem' },
-  { value: 'sehr-gross', label: 'Sehr groß', groesse: '1.25rem' },
+  { value: 'standard', label: tr('Standard'), groesse: '0.85rem' },
+  { value: 'gross', label: tr('Groß'), groesse: '1.05rem' },
+  { value: 'sehr-gross', label: tr('Sehr groß'), groesse: '1.25rem' },
 ];
 
 /** Light, dark or whatever the phone says – applied instantly, saved quietly. */
@@ -50,9 +51,14 @@ export function AppearanceCard() {
   function botHinweisSetzen(an: boolean) {
     patchMe({ settings: { botHinweis: an } })
       .then(() =>
-        toast(an ? 'Bot-Nachrichten werden gekennzeichnet' : 'Bot-Kennzeichnung aus', 'success'),
+        toast(
+          an ? tr('Bot-Nachrichten werden gekennzeichnet') : tr('Bot-Kennzeichnung aus'),
+          'success',
+        ),
       )
-      .catch((error: unknown) => toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error'));
+      .catch((error: unknown) =>
+        toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error'),
+      );
   }
 
   function choose(next: ThemePreference) {
@@ -78,12 +84,12 @@ export function AppearanceCard() {
   return (
     <section className="card stack" aria-labelledby="prf-appearance-title">
       <h2 className="prf-block-title" id="prf-appearance-title">
-        Darstellung
+        {tr('Darstellung')}
       </h2>
       <p className="prf-hint">
-        „System“ übernimmt die Einstellung deines Handys und wechselt abends automatisch.
+        {tr('„System“ übernimmt die Einstellung deines Handys und wechselt abends automatisch.')}
       </p>
-      <div className="prf-segment" role="group" aria-label="Farbschema">
+      <div className="prf-segment" role="group" aria-label={tr('Farbschema')}>
         {THEMES.map((option) => (
           <button
             key={option.value}
@@ -99,12 +105,11 @@ export function AppearanceCard() {
           </button>
         ))}
       </div>
-
       <h3 className="prf-block-title" id="prf-schrift-title">
-        Schriftgröße
+        {tr('Schriftgröße')}
       </h3>
       <p className="prf-hint" id="prf-schrift-hinweis">
-        Zusätzlich zur Schriftgröße deines Handys. Gilt nur auf diesem Gerät.
+        {tr('Zusätzlich zur Schriftgröße deines Handys. Gilt nur auf diesem Gerät.')}
       </p>
       <div
         className="prf-segment"
@@ -125,19 +130,19 @@ export function AppearanceCard() {
               aria-hidden="true"
               style={{ fontSize: option.groesse, fontWeight: 700 }}
             >
-              A
+              {tr('A')}
             </span>
             {option.label}
           </button>
         ))}
       </div>
-
       <h3 className="prf-block-title" id="prf-marke-title">
-        Zeichen der Gruppe
+        {tr('Zeichen der Gruppe')}
       </h3>
       <p className="prf-hint">
-        Das Logo steht blass hinter der ganzen App. „Dezent“ ist so gewählt, dass nie ein Text darum
-        kämpfen muss.
+        {tr(
+          'Das Logo steht blass hinter der ganzen App. „Dezent“ ist so gewählt, dass nie ein Text darum kämpfen muss.',
+        )}
       </p>
       <div className="prf-segment" role="group" aria-labelledby="prf-marke-title">
         {MARKEN.map((option) => (
@@ -155,10 +160,11 @@ export function AppearanceCard() {
           </button>
         ))}
       </div>
-
       <Toggle
-        label="Bot-Nachrichten kennzeichnen"
-        description="Zeigt „🤖 Bot: Name“ an Nachrichten und Mitteilungen von Bots. Gilt nur für deine Anzeige."
+        label={tr('Bot-Nachrichten kennzeichnen')}
+        description={tr(
+          'Zeigt „🤖 Bot: Name“ an Nachrichten und Mitteilungen von Bots. Gilt nur für deine Anzeige.',
+        )}
         checked={botHinweis}
         onChange={botHinweisSetzen}
       />

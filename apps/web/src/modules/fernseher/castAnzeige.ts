@@ -1,4 +1,5 @@
 import type { CastGrund, CastZustand } from './cast.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Was der Cast-Knopf zeigt – als reine Entscheidung, ohne React.
@@ -186,26 +187,26 @@ export function castWeiter(anzeige: CastAnzeige, sucht: boolean): CastWeiter {
  */
 export function browserAuskunft(ua: string, brave = false): { text: string; gut: boolean } {
   if (/iPhone|iPad|iPod/.test(ua))
-    return { text: 'iPhone oder iPad – kann kein Chromecast', gut: false };
+    return { text: tr('iPhone oder iPad – kann kein Chromecast'), gut: false };
   if (/SamsungBrowser/.test(ua)) {
     return {
-      text: 'Samsung Internet – kann kein Chromecast. In Chrome geht es.',
+      text: tr('Samsung Internet – kann kein Chromecast. In Chrome geht es.'),
       gut: false,
     };
   }
   if (brave) {
     return {
-      text: 'Brave – Chromecast nur, wenn es in den Einstellungen eingeschaltet ist',
+      text: tr('Brave – Chromecast nur, wenn es in den Einstellungen eingeschaltet ist'),
       gut: false,
     };
   }
-  if (/Firefox|FxiOS/.test(ua)) return { text: 'Firefox – kann kein Chromecast', gut: false };
-  if (/Edg\//.test(ua)) return { text: 'Edge – kann Chromecast', gut: true };
+  if (/Firefox|FxiOS/.test(ua)) return { text: tr('Firefox – kann kein Chromecast'), gut: false };
+  if (/Edg\//.test(ua)) return { text: tr('Edge – kann Chromecast'), gut: true };
   if (/OPR\/|Opera/.test(ua)) {
-    return { text: 'Opera – Chromecast nicht verlässlich, besser Chrome', gut: false };
+    return { text: tr('Opera – Chromecast nicht verlässlich, besser Chrome'), gut: false };
   }
   if (/Chrome|Chromium|CriOS/.test(ua) && !/OS X.*Version\//.test(ua)) {
-    return { text: 'Chrome oder verwandt – kann Chromecast', gut: true };
+    return { text: tr('Chrome oder verwandt – kann Chromecast'), gut: true };
   }
-  return { text: 'Safari oder ein anderer Browser – kann kein Chromecast', gut: false };
+  return { text: tr('Safari oder ein anderer Browser – kann kein Chromecast'), gut: false };
 }

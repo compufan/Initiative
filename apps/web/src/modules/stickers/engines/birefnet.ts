@@ -53,6 +53,7 @@ import { grafikAufgeben, laufzeitEntscheiden, ortVorbereiten } from './ort-laufz
 import { ArbeiterFehler, BirefnetKanal, type ArbeiterAehnlich } from './birefnetKanal.js';
 import { browserUmgebung, messungMerken, stockungMessen } from './stockung.js';
 import { flaechenMittel, maskeSkalieren } from './prepare.js';
+import { tr } from '../../../lib/sprache.js';
 
 /**
  * Kantenlänge, auf die diese Fassung festgelegt ist.
@@ -139,10 +140,15 @@ async function modellHolen(melden?: Fortschritt, abbruch?: AbortSignal): Promise
   const antwort = await fetch(MODEL_URL, { signal: abbruch });
   if (antwort.status === 404) {
     throw new Error(
-      'Das Modell für „Hohe Qualität“ ist in dieser Fassung der App nicht vorhanden. Nimm solange „Niedrige Qualität“.',
+      tr(
+        'Das Modell für „Hohe Qualität“ ist in dieser Fassung der App nicht vorhanden. Nimm solange „Niedrige Qualität“.',
+      ),
     );
   }
-  if (!antwort.ok) throw new Error(`Das Modell konnte nicht geladen werden (${antwort.status}).`);
+  if (!antwort.ok)
+    throw new Error(
+      tr('Das Modell konnte nicht geladen werden ({status}).', { status: antwort.status }),
+    );
 
   const gesamt = Number(antwort.headers.get('content-length') ?? 0);
   if (!antwort.body) return new Uint8Array(await antwort.arrayBuffer());
@@ -161,7 +167,7 @@ async function modellHolen(melden?: Fortschritt, abbruch?: AbortSignal): Promise
     gelesen += value.length;
     melden?.(
       gesamt > 0 ? gelesen / gesamt : 0,
-      `Modell wird geladen … ${(gelesen / 1024 / 1024).toFixed(0)} MB`,
+      tr('Modell wird geladen … {gelesen} MB', { gelesen: (gelesen / 1024 / 1024).toFixed(0) }),
     );
   }
 
@@ -178,7 +184,7 @@ async function loadSession(melden?: Fortschritt, abbruch?: AbortSignal): Promise
   if (session) return session;
   if (!ladend) {
     ladend = (async () => {
-      melden?.(0, 'Grafikeinheit wird geprüft …');
+      melden?.(0, tr('Grafikeinheit wird geprüft …'));
       const ort = await import('onnxruntime-web/webgpu');
       // Wirft mit einem zeigbaren Satz, wenn dieses Gerät nicht taugt. Ein
       // stiller Rückfall auf den Prozessor stand hier vorher und war der
@@ -268,9 +274,10 @@ export async function birefnetMask(
   const laufzeit = await laufzeitEntscheiden();
   if (!laufzeit.taugt) {
     throw new Error(
-      `„Hohe Qualität" braucht eine Grafikeinheit. ${laufzeit.grund ?? ''} ` +
-        'Auf dem Prozessor rechnet dieses Netz an einem Bild eine Viertelstunde – ' +
-        'nimm „Niedrige Qualität", das braucht ein paar Sekunden.',
+      tr(
+        '„Hohe Qualität" braucht eine Grafikeinheit. {grund} Auf dem Prozessor rechnet dieses Netz an einem Bild eine Viertelstunde – nimm „Niedrige Qualität", das braucht ein paar Sekunden.',
+        { grund: laufzeit.grund ?? '' },
+      ),
     );
   }
 
@@ -353,9 +360,10 @@ async function imArbeiter(
       draht.freigeben();
       kanal = null;
       throw new Error(
-        `Die Grafikeinheit hat nach ${Math.round(fehler.laufMs / 1000)} s mitten im ` +
-          `Rechnen abgebrochen (${fehler.message}). ` +
-          'Nimm „Niedrige Qualität" – das rechnet auf jedem Gerät in Sekunden.',
+        tr(
+          'Die Grafikeinheit hat nach {laufMs} s mitten im Rechnen abgebrochen ({message}). Nimm „Niedrige Qualität" – das rechnet auf jedem Gerät in Sekunden.',
+          { laufMs: Math.round(fehler.laufMs / 1000), message: fehler.message },
+        ),
       );
     }
     throw fehler instanceof Error ? fehler : new Error(String(fehler));
@@ -379,7 +387,7 @@ async function imHauptfaden(
   const geladenBegonnen = Date.now();
   const runner = await loadSession(melden, abbruch);
   const ladeMs = Date.now() - geladenBegonnen;
-  melden?.(1, 'Wird freigestellt …');
+  melden?.(1, tr('Wird freigestellt …'));
 
   const eingabe = new ort.Tensor('float32', vorbereiten(image), [1, 3, EINGABE, EINGABE]);
   // Auf BEIDEN Wegen dasselbe messen – sonst liesse sich nicht vergleichen,
@@ -404,9 +412,10 @@ async function imHauptfaden(
     grafikAufgeben(text);
     await releaseBirefnet();
     throw new Error(
-      `Die Grafikeinheit hat nach ${Math.round((Date.now() - begonnen) / 1000)} s mitten im ` +
-        `Rechnen abgebrochen (${text}). ` +
-        'Nimm „Niedrige Qualität" – das rechnet auf jedem Gerät in Sekunden.',
+      tr(
+        'Die Grafikeinheit hat nach {now} s mitten im Rechnen abgebrochen ({text}). Nimm „Niedrige Qualität" – das rechnet auf jedem Gerät in Sekunden.',
+        { now: Math.round((Date.now() - begonnen) / 1000), text },
+      ),
     );
   }
 }

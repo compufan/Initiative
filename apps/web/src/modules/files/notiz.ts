@@ -8,6 +8,7 @@
  * Tresor nur im verschlüsselten Päckchen.
  */
 import type { AttachmentDto, CollectionDto, CollectionItemDto } from '@initiative/shared';
+import { tr } from '../../lib/sprache.js';
 
 export const NOTIZ_MAX_BYTES = 64 * 1024;
 /** So viel Text steht in einer normalen Sammlung am Eintrag (Suche). */
@@ -38,7 +39,7 @@ export function notizDateiname(text: string, endung = 'txt'): string {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 60);
-  return `${basis || 'Notiz'}.${endung}`;
+  return `${basis || tr('Notiz')}.${endung}`;
 }
 
 export function dauerText(ms: number | null | undefined): string {
@@ -70,9 +71,9 @@ export function notizInfo(item: Pick<CollectionItemDto, 'attachment' | 'title' |
     item.title ??
     (text ? ersteZeile(text) : null) ??
     a.fileName?.replace(/\.[a-z0-9]+$/i, '') ??
-    (a.kind === 'audio' ? 'Sprachnotiz' : 'Notiz');
+    (a.kind === 'audio' ? tr('Sprachnotiz') : tr('Notiz'));
   return {
-    titel: titel || 'Notiz',
+    titel: titel || tr('Notiz'),
     text,
     dauerMs: a.kind === 'audio' ? (a.durationMs ?? null) : null,
   };

@@ -9,6 +9,7 @@ import { verwaltung } from '../../lib/verwaltungApi.js';
 import { useChat } from '../../state/chat.js';
 import { toast } from '../../state/ui.js';
 import './verwaltung.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * `/join/:token` – die Vorschau eines Einladungslinks.
@@ -39,8 +40,8 @@ export function BeitrittScreen() {
         if (weg) return;
         setFehler(
           error instanceof ApiError && error.status === 429
-            ? 'Zu viele Versuche mit Einladungslinks. Warte einen Moment.'
-            : 'Dieser Einladungslink ist ungültig oder abgelaufen.',
+            ? tr('Zu viele Versuche mit Einladungslinks. Warte einen Moment.')
+            : tr('Dieser Einladungslink ist ungültig oder abgelaufen.'),
         );
       });
     return () => {
@@ -54,30 +55,33 @@ export function BeitrittScreen() {
       const ergebnis = await verwaltung.links.beitreten(token);
       if (ergebnis.status === 'angefragt') {
         setAngefragt(true);
-        toast('Anfrage gestellt – ein Admin entscheidet', 'success');
+        toast(tr('Anfrage gestellt – ein Admin entscheidet'), 'success');
         return;
       }
       if (ergebnis.conversationId) {
         const chat = await api.conversations.byId(ergebnis.conversationId);
         useChat.getState().upsertConversation(chat);
-        toast(ergebnis.status === 'mitglied' ? 'Du bist schon dabei' : 'Willkommen!', 'success');
+        toast(
+          ergebnis.status === 'mitglied' ? tr('Du bist schon dabei') : tr('Willkommen!'),
+          'success',
+        );
         navigate(`/chats/${ergebnis.conversationId}`, { replace: true });
       }
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Beitreten fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Beitreten fehlgeschlagen'), 'error');
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Screen title="Einladung" back="/chats">
+    <Screen title={tr('Einladung')} back="/chats">
       {!vorschau && !fehler && (
         <div style={{ padding: 'var(--space-5)' }}>
-          <Spinner label="Einladung wird geladen" />
+          <Spinner label={tr('Einladung wird geladen')} />
         </div>
       )}
-      {fehler && <EmptyState emoji="🔗" title="Link geht nicht" description={fehler} />}
+      {fehler && <EmptyState emoji="🔗" title={tr('Link geht nicht')} description={fehler} />}
       {vorschau && (
         <section
           className="card stack"
@@ -86,17 +90,19 @@ export function BeitrittScreen() {
         >
           <div style={{ display: 'grid', placeItems: 'center' }}>
             <Avatar
-              name={vorschau.title ?? 'Gruppe'}
+              name={vorschau.title ?? tr('Gruppe')}
               id={token}
               url={vorschau.avatarUrl}
               size={88}
             />
           </div>
           <h2 id="beitritt-titel" className="card-title" style={{ margin: 0 }}>
-            {vorschau.title ?? 'Gruppe'}
+            {vorschau.title ?? tr('Gruppe')}
           </h2>
           <span className="muted">
-            {vorschau.memberCount === 1 ? '1 Mitglied' : `${vorschau.memberCount} Mitglieder`}
+            {vorschau.memberCount === 1
+              ? tr('1 Mitglied')
+              : tr('{memberCount} Mitglieder', { memberCount: vorschau.memberCount })}
           </span>
           {vorschau.description && <p className="gv-beschreibung">{vorschau.description}</p>}
           {vorschau.schonMitglied && vorschau.conversationId ? (
@@ -105,12 +111,13 @@ export function BeitrittScreen() {
               className="btn btn-primary btn-block"
               onClick={() => navigate(`/chats/${vorschau.conversationId}`, { replace: true })}
             >
-              Zum Chat – du bist schon dabei
+              {tr('Zum Chat – du bist schon dabei')}
             </button>
           ) : angefragt ? (
             <p role="status" style={{ margin: 0 }}>
-              Deine Anfrage liegt bei den Admins. Sobald jemand zustimmt, erscheint die Gruppe in
-              deinen Chats.
+              {tr(
+                'Deine Anfrage liegt bei den Admins. Sobald jemand zustimmt, erscheint die Gruppe in deinen Chats.',
+              )}
             </p>
           ) : (
             <>
@@ -120,11 +127,14 @@ export function BeitrittScreen() {
                 disabled={busy}
                 onClick={() => void beitreten()}
               >
-                {vorschau.freigabe ? 'Beitritt anfragen' : 'Gruppe beitreten'}
+                {vorschau.freigabe ? tr('Beitritt anfragen') : tr('Gruppe beitreten')}
               </button>
               <span className="faint" style={{ fontSize: '0.78rem' }}>
-                {vorschau.freigabe ? 'Ein Admin muss deine Anfrage annehmen. ' : ''}
-                Du siehst Nachrichten ab deinem Beitritt.
+                {vorschau.freigabe
+                  ? tr(
+                      'Ein Admin muss deine Anfrage annehmen. Du siehst Nachrichten ab deinem Beitritt.',
+                    )
+                  : tr('Du siehst Nachrichten ab deinem Beitritt.')}
               </span>
             </>
           )}

@@ -6,6 +6,8 @@ import { errorMessage } from '../media/helpers.js';
 import { toast } from '../../state/ui.js';
 import { SpiegelSheet } from './SpiegelSheet.js';
 import { useFernseher } from './state.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * „Auf den Fernseher“ – der Weg für Fotos, Videos und die ganze Diashow.
@@ -134,7 +136,7 @@ export function FernsehSheet({
   const starten = async (aufCode?: string) => {
     const sauber = (aufCode ?? code).trim();
     if (sauber.length < 4) {
-      toast('Der Code vom Fernseher fehlt noch.', 'error');
+      toast(tr('Der Code vom Fernseher fehlt noch.'), 'error');
       return;
     }
     /*
@@ -187,13 +189,13 @@ export function FernsehSheet({
       setSicher(false);
       toast(
         gespraech
-          ? `„${gespraech.name}" läuft auf dem Fernseher.`
-          : `Läuft auf dem Fernseher – ${antwort.stueckzahl} Stück.`,
+          ? tr('„{name}" läuft auf dem Fernseher.', { name: gespraech.name })
+          : tr('Läuft auf dem Fernseher – {stueckzahl} Stück.', { stueckzahl: antwort.stueckzahl }),
         'success',
       );
     } catch (fehler) {
       toast(
-        errorMessage(fehler, 'Der Code passt nicht. Steht er noch so auf dem Fernseher?'),
+        errorMessage(fehler, tr('Der Code passt nicht. Steht er noch so auf dem Fernseher?')),
         'error',
       );
     } finally {
@@ -218,7 +220,7 @@ export function FernsehSheet({
       const jetzt = await api.tv.steuern(laeuft.code, { stelle: 0 });
       setStelle(jetzt.stelle);
     } catch (fehler) {
-      toast(errorMessage(fehler, 'Der Fernseher antwortet nicht mehr.'), 'error');
+      toast(errorMessage(fehler, tr('Der Fernseher antwortet nicht mehr.')), 'error');
     }
   };
 
@@ -239,7 +241,7 @@ export function FernsehSheet({
       const jetzt = await api.tv.steuern(laeuft.code, { schritt: richtung });
       setStelle(jetzt.stelle);
     } catch (fehler) {
-      toast(errorMessage(fehler, 'Der Fernseher antwortet nicht mehr.'), 'error');
+      toast(errorMessage(fehler, tr('Der Fernseher antwortet nicht mehr.')), 'error');
     }
   };
 
@@ -251,7 +253,7 @@ export function FernsehSheet({
       await api.tv.steuern(laeuft.code, { pausiert: neu });
     } catch (fehler) {
       setPause(!neu);
-      toast(errorMessage(fehler, 'Der Fernseher antwortet nicht mehr.'), 'error');
+      toast(errorMessage(fehler, tr('Der Fernseher antwortet nicht mehr.')), 'error');
     }
   };
 
@@ -264,7 +266,7 @@ export function FernsehSheet({
       setPause(false);
       onClose();
     } catch (fehler) {
-      toast(errorMessage(fehler, 'Das Beenden hat nicht geklappt.'), 'error');
+      toast(errorMessage(fehler, tr('Das Beenden hat nicht geklappt.')), 'error');
     }
   };
 
@@ -290,11 +292,15 @@ export function FernsehSheet({
     <div className="tv-andere-wege">
       <p className="tv-hinweis">
         {laeuft
-          ? 'Lieber auf einem anderen Fernseher zeigen – ohne Browser, etwa Apple TV oder Chromecast?'
-          : 'Fernseher ohne Browser? Apple TV, Chromecast, Roku – oder einfach kein Code zur Hand:'}
+          ? tr(
+              'Lieber auf einem anderen Fernseher zeigen – ohne Browser, etwa Apple TV oder Chromecast?',
+            )
+          : tr(
+              'Fernseher ohne Browser? Apple TV, Chromecast, Roku – oder einfach kein Code zur Hand:',
+            )}
       </p>
       <button type="button" className="btn btn-block" onClick={() => setSpiegeln(true)}>
-        📱 Telefon spiegeln – Fernsehansicht
+        {tr('📱 Telefon spiegeln – Fernsehansicht')}
       </button>
     </div>
   ) : null;
@@ -304,7 +310,7 @@ export function FernsehSheet({
       <Sheet
         open={open && !spiegeln}
         onClose={onClose}
-        title={laeuft ? 'Läuft auf dem Fernseher' : (titel ?? 'Auf den Fernseher')}
+        title={laeuft ? tr('Läuft auf dem Fernseher') : (titel ?? tr('Auf den Fernseher'))}
         variant="modal"
       >
         {laeuft ? (
@@ -329,21 +335,32 @@ export function FernsehSheet({
                   onClick={() => void starten(laeuft.code)}
                 >
                   {busy
-                    ? 'Wird umgestellt …'
+                    ? tr('Wird umgestellt …')
                     : sicher
-                      ? `„${gespraech?.name}" wirklich zeigen?`
-                      : '📺 Stattdessen dies zeigen'}
+                      ? tr('„{name}" wirklich zeigen?', { name: gespraech?.name })
+                      : tr('📺 Stattdessen dies zeigen')}
                 </button>
                 <p className="tv-hinweis">
-                  {titel ?? 'Das hier'} – auf demselben Fernseher, ohne neuen Code.
+                  {tr('{titel} – auf demselben Fernseher, ohne neuen Code.', {
+                    titel: titel ?? tr('Das hier'),
+                  })}
                 </p>
               </div>
             )}
             <p className="tv-zeile">
               {istChat
-                ? 'Der Chat läuft auf dem Fernseher'
-                : `${laeuft.stueckzahl} ${laeuft.stueckzahl === 1 ? 'Stück' : 'Stücke'}`}{' '}
-              · Code <strong>{laeuft.code}</strong>
+                ? trx('Der Chat läuft auf dem Fernseher · Code {code}', {
+                    code: <strong>{laeuft.code}</strong>,
+                  })
+                : laeuft.stueckzahl === 1
+                  ? trx('{stueckzahl} Stück · Code {code}', {
+                      stueckzahl: laeuft.stueckzahl,
+                      code: <strong>{laeuft.code}</strong>,
+                    })
+                  : trx('{stueckzahl} Stücke · Code {code}', {
+                      stueckzahl: laeuft.stueckzahl,
+                      code: <strong>{laeuft.code}</strong>,
+                    })}
             </p>
             {/*
               Dieselben drei Knöpfe, eine andere Bedeutung.
@@ -361,7 +378,7 @@ export function FernsehSheet({
           */}
             <div className="tv-tasten">
               <button type="button" className="btn" onClick={() => void springen(istChat ? 1 : -1)}>
-                ‹ {istChat ? 'Früher' : 'Zurück'}
+                {istChat ? tr('‹ Früher') : tr('‹ Zurück')}
               </button>
               {istChat ? (
                 <button
@@ -370,15 +387,15 @@ export function FernsehSheet({
                   onClick={() => void zumNeuesten()}
                   disabled={stelle === 0}
                 >
-                  ⤓ Neueste
+                  {tr('⤓ Neueste')}
                 </button>
               ) : (
                 <button type="button" className="btn" onClick={() => void pausieren()}>
-                  {pause ? '▶ Weiter' : '⏸ Pause'}
+                  {pause ? tr('▶ Weiter') : tr('⏸ Pause')}
                 </button>
               )}
               <button type="button" className="btn" onClick={() => void springen(istChat ? -1 : 1)}>
-                {istChat ? 'Später' : 'Weiter'} ›
+                {istChat ? tr('Später ›') : tr('Weiter ›')}
               </button>
             </div>
             {istChat && (
@@ -390,8 +407,9 @@ export function FernsehSheet({
                * wer es weiss, versteht, warum er nichts tun muss, wenn er geht.
                */
               <p className="tv-hinweis">
-                Der Fernseher zeigt nur die letzten Nachrichten und hört von selbst auf, wenn eine
-                halbe Stunde lang niemand schreibt oder blättert.
+                {tr(
+                  'Der Fernseher zeigt nur die letzten Nachrichten und hört von selbst auf, wenn eine halbe Stunde lang niemand schreibt oder blättert.',
+                )}
               </p>
             )}
             <button
@@ -399,7 +417,7 @@ export function FernsehSheet({
               className="btn btn-danger btn-block"
               onClick={() => void beenden()}
             >
-              Beenden
+              {tr('Beenden')}
             </button>
             {spiegelWeg}
           </div>
@@ -417,23 +435,29 @@ export function FernsehSheet({
           */}
             <p className="tv-zeile">
               {gespraech
-                ? `„${gespraech.name}" gross auf dem Fernseher – auf jedem Gerät mit Browser, ohne Chromecast und ohne App.`
-                : 'Für jeden Fernseher mit Browser – auch ohne Chromecast. Fotos in voller Grösse, und die Diashow läuft weiter, wenn das Telefon in der Tasche steckt.'}
+                ? tr(
+                    '„{name}" gross auf dem Fernseher – auf jedem Gerät mit Browser, ohne Chromecast und ohne App.',
+                    { name: gespraech.name },
+                  )
+                : tr(
+                    'Für jeden Fernseher mit Browser – auch ohne Chromecast. Fotos in voller Grösse, und die Diashow läuft weiter, wenn das Telefon in der Tasche steckt.',
+                  )}
             </p>
             <ol className="tv-schritte">
               <li>
-                Öffne am Fernseher den Browser und gib <strong>{tvAdresse()}</strong> ein.
+                {trx('Öffne am Fernseher den Browser und gib {tvAdresse} ein.', {
+                  tvAdresse: <strong>{tvAdresse()}</strong>,
+                })}
               </li>
-              <li>Tippe den Code ab, der dort erscheint.</li>
+              <li>{tr('Tippe den Code ab, der dort erscheint.')}</li>
             </ol>
-
             <label className="feld">
-              <span>Code vom Fernseher</span>
+              <span>{tr('Code vom Fernseher')}</span>
               <input
                 className="tv-code-eingabe"
                 value={code}
                 onChange={(ereignis) => setCode(ereignis.target.value)}
-                placeholder="ABCD-EFGH"
+                placeholder={tr('ABCD-EFGH')}
                 autoCapitalize="characters"
                 autoCorrect="off"
                 spellCheck={false}
@@ -441,7 +465,6 @@ export function FernsehSheet({
                 maxLength={12}
               />
             </label>
-
             {/*
               Reihenfolge und Standzeit gibt es beim Chat nicht.
 
@@ -454,7 +477,7 @@ export function FernsehSheet({
             {!gespraech && (
               <>
                 <fieldset className="tv-wahl">
-                  <legend>Reihenfolge</legend>
+                  <legend>{tr('Reihenfolge')}</legend>
                   <label>
                     <input
                       type="radio"
@@ -462,7 +485,7 @@ export function FernsehSheet({
                       checked={modus === 'linear'}
                       onChange={() => setModus('linear')}
                     />
-                    Der Reihe nach
+                    {tr('Der Reihe nach')}
                   </label>
                   <label>
                     <input
@@ -471,12 +494,11 @@ export function FernsehSheet({
                       checked={modus === 'zufall'}
                       onChange={() => setModus('zufall')}
                     />
-                    Gemischt
+                    {tr('Gemischt')}
                   </label>
                 </fieldset>
-
                 <label className="feld">
-                  <span>Ein Foto steht {sekunden} Sekunden</span>
+                  <span>{tr('Ein Foto steht {sekunden} Sekunden', { sekunden })}</span>
                   <input
                     type="range"
                     min={2}
@@ -492,17 +514,16 @@ export function FernsehSheet({
                  * die schlechtere Voreinstellung – und ohne diesen Satz hielte man
                  * es für einen Fehler.
                  */}
-                <p className="tv-hinweis">Videos laufen immer ganz durch.</p>
+                <p className="tv-hinweis">{tr('Videos laufen immer ganz durch.')}</p>
               </>
             )}
             {gespraech && (
               <p className="tv-hinweis">
-                Der Fernseher zeigt die letzten Nachrichten und hört von selbst auf, wenn eine halbe
-                Stunde lang niemand schreibt oder blättert. Wer den Chat verlässt, dessen Fernseher
-                geht sofort aus.
+                {tr(
+                  'Der Fernseher zeigt die letzten Nachrichten und hört von selbst auf, wenn eine halbe Stunde lang niemand schreibt oder blättert. Wer den Chat verlässt, dessen Fernseher geht sofort aus.',
+                )}
               </p>
             )}
-
             <button
               type="button"
               className={`btn btn-block ${sicher ? 'btn-danger' : 'btn-primary'}`}
@@ -510,12 +531,14 @@ export function FernsehSheet({
               onClick={() => void starten()}
             >
               {busy
-                ? 'Wird gestartet …'
+                ? tr('Wird gestartet …')
                 : sicher
-                  ? `„${gespraech?.name}" wirklich zeigen?`
-                  : 'Starten'}
+                  ? tr('„{name}" wirklich zeigen?', { name: gespraech?.name })
+                  : tr('Starten')}
             </button>
-            {sicher && <p className="tv-hinweis">Jeder im Raum kann den Verlauf dann mitlesen.</p>}
+            {sicher && (
+              <p className="tv-hinweis">{tr('Jeder im Raum kann den Verlauf dann mitlesen.')}</p>
+            )}
             {spiegelWeg}
           </div>
         )}

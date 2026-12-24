@@ -25,6 +25,8 @@ import {
   type Kachel,
 } from './gruppenanruf.js';
 import { GUTE_TEXT, SPRECHER_AB, dauer, hauptkachel, istMobil, raster } from './logik.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /** Eine Videospur an einem `<video>` – LiveKit misst daran die Kachelgröße (adaptiveStream). */
 function Video({ spur, spiegeln, ganz }: { spur: Track; spiegeln: boolean; ganz: boolean }) {
@@ -72,22 +74,22 @@ function KachelAnsicht({
   const [menue, setMenue] = useState(false);
   const mitglied = chat?.members.find((m) => m.userId === kachel.userId);
   const name = kachel.lokal
-    ? 'Du'
+    ? tr('Du')
     : mitglied?.nickname?.trim() || mitglied?.user.displayName || kachel.name;
-  const titel = kachel.bildschirm ? `Bildschirm von ${name}` : name;
+  const titel = kachel.bildschirm ? tr('Bildschirm von {name}', { name }) : name;
   return (
     <div
       className={`ganruf-kachel${kachel.spricht ? ' ganruf-spricht' : ''}${gross ? ' ganruf-gross' : ''}`}
       data-testid="gruppenanruf-kachel"
       data-lokal={kachel.lokal || undefined}
-      aria-label={`${titel}${kachel.stumm ? ', stumm' : ''}${kachel.spricht ? ', spricht' : ''}`}
+      aria-label={`${titel}${kachel.stumm ? tr(', stumm') : ''}${kachel.spricht ? tr(', spricht') : ''}`}
     >
       <button
         type="button"
         className="ganruf-flaeche"
         onClick={anheften}
         aria-pressed={angeheftet}
-        title={angeheftet ? 'Nicht mehr groß zeigen' : 'Groß zeigen'}
+        title={angeheftet ? tr('Nicht mehr groß zeigen') : tr('Groß zeigen')}
       >
         {kachel.spur ? (
           <Video
@@ -123,7 +125,7 @@ function KachelAnsicht({
           <button
             type="button"
             className="ganruf-mehr"
-            aria-label={`Mehr zu ${name}`}
+            aria-label={tr('Mehr zu {name}', { name })}
             aria-expanded={menue}
             onClick={() => setMenue((offen) => !offen)}
           >
@@ -140,7 +142,7 @@ function KachelAnsicht({
                     void andereStummschalten(kachel);
                   }}
                 >
-                  Stummschalten
+                  {tr('Stummschalten')}
                 </button>
               )}
               <button
@@ -152,7 +154,7 @@ function KachelAnsicht({
                   void entfernen(kachel);
                 }}
               >
-                Aus dem Anruf entfernen
+                {tr('Aus dem Anruf entfernen')}
               </button>
             </div>
           )}
@@ -244,8 +246,11 @@ export function GruppenanrufOberflaeche() {
       <div className="ganruf-banner" role="status" data-testid="gruppenanruf-banner">
         <span aria-hidden="true">{banner.anruf.video ? '🎥' : '📞'}</span>
         <span className="ganruf-banner-text">
-          Gruppenanruf läuft – <strong>{titel}</strong>
-          <small> · {anzahl === 1 ? '1 Person dabei' : `${anzahl} Personen dabei`}</small>
+          {trx('Gruppenanruf läuft – {titel}', { titel: <strong>{titel}</strong> })}
+          <small>
+            {' '}
+            {anzahl === 1 ? tr('· 1 Person dabei') : tr('· {anzahl} Personen dabei', { anzahl })}
+          </small>
         </span>
         <button
           type="button"
@@ -255,12 +260,12 @@ export function GruppenanrufOberflaeche() {
             void beitreten(banner.gespraech.id, banner.anruf.video);
           }}
         >
-          Beitreten
+          {tr('Beitreten')}
         </button>
         <button
           type="button"
           className="icon-btn"
-          aria-label="Ausblenden"
+          aria-label={tr('Ausblenden')}
           onClick={() => bannerWegklicken(banner.anruf.id)}
         >
           ✕
@@ -279,7 +284,7 @@ export function GruppenanrufOberflaeche() {
         <button
           type="button"
           className="icon-btn"
-          aria-label="Schließen"
+          aria-label={tr('Schließen')}
           onClick={() => useGruppenanruf.setState({ phase: 'ruhe', hinweis: null })}
         >
           ✕
@@ -288,14 +293,14 @@ export function GruppenanrufOberflaeche() {
     );
   }
 
-  const titel = chat ? conversationTitle(chat, myId) : 'Gruppenanruf';
+  const titel = chat ? conversationTitle(chat, myId) : tr('Gruppenanruf');
   const seit = g.begonnenAt ? dauer((jetzt - Date.parse(g.begonnenAt)) / 1000) : null;
   const status =
     g.phase === 'verbindet'
-      ? 'Verbinde …'
+      ? tr('Verbinde …')
       : g.phase === 'sucht'
-        ? 'Verbindung wird gesucht …'
-        : `${kacheln.length === 1 ? 'Nur du' : `${kacheln.filter((k) => !k.bildschirm).length} dabei`}${seit ? ` · ${seit}` : ''}`;
+        ? tr('Verbindung wird gesucht …')
+        : `${kacheln.length === 1 ? tr('Nur du') : tr('{anzahl} dabei', { anzahl: kacheln.filter((k) => !k.bildschirm).length })}${seit ? ` · ${seit}` : ''}`;
   const meinRang = rang(chat?.members.find((m) => m.userId === myId)?.role);
   const darfModerieren = (userId: string) =>
     meinRang > 0 && meinRang > rang(chat?.members.find((m) => m.userId === userId)?.role);
@@ -306,13 +311,14 @@ export function GruppenanrufOberflaeche() {
     return (
       <div className="ganruf-leiste" data-testid="gruppenanruf-leiste">
         <button type="button" className="ganruf-leiste-zurueck" onClick={() => verkleinern(false)}>
-          <span aria-hidden="true">{g.video ? '🎥' : '📞'}</span> {titel} · {status}
+          <span aria-hidden="true">{g.video ? '🎥' : '📞'}</span>
+          {titel}· {status}
         </button>
         <button
           type="button"
           className={`icon-btn${g.stumm ? ' ganruf-an' : ''}`}
           aria-pressed={g.stumm}
-          aria-label="Stumm"
+          aria-label={tr('Stumm')}
           onClick={() => void stummSchalten()}
         >
           {g.stumm ? '🔇' : '🎙️'}
@@ -320,7 +326,7 @@ export function GruppenanrufOberflaeche() {
         <button
           type="button"
           className="icon-btn ganruf-rot"
-          aria-label="Auflegen"
+          aria-label={tr('Auflegen')}
           onClick={() => void auflegen()}
         >
           ✆
@@ -354,8 +360,8 @@ export function GruppenanrufOberflaeche() {
         <button
           type="button"
           className="icon-btn"
-          aria-label="Verkleinern"
-          title="Verkleinern – der Anruf läuft weiter"
+          aria-label={tr('Verkleinern')}
+          title={tr('Verkleinern – der Anruf läuft weiter')}
           onClick={() => verkleinern(true)}
         >
           ⌄
@@ -371,7 +377,10 @@ export function GruppenanrufOberflaeche() {
             data-testid="gruppenanruf-status"
           >
             {g.verschluesselt && (
-              <span title="Ende-zu-Ende verschlüsselt" aria-label="Ende-zu-Ende verschlüsselt">
+              <span
+                title={tr('Ende-zu-Ende verschlüsselt')}
+                aria-label={tr('Ende-zu-Ende verschlüsselt')}
+              >
                 🔒{' '}
               </span>
             )}
@@ -387,15 +396,14 @@ export function GruppenanrufOberflaeche() {
         <button
           type="button"
           className="icon-btn"
-          aria-label={sprecher ? 'Rasteransicht' : 'Sprecheransicht'}
-          title={sprecher ? 'Alle gleich groß' : 'Wer spricht, groß'}
+          aria-label={sprecher ? tr('Rasteransicht') : tr('Sprecheransicht')}
+          title={sprecher ? tr('Alle gleich groß') : tr('Wer spricht, groß')}
           onClick={() => setSprecherWahl(!sprecher)}
           disabled={kacheln.length < 2}
         >
           {sprecher ? '▦' : '▣'}
         </button>
       </div>
-
       {g.hinweis && (
         <p className="anruf-teilt ganruf-hinweis" role="status">
           {g.hinweis}
@@ -403,10 +411,9 @@ export function GruppenanrufOberflaeche() {
       )}
       {g.tonGesperrt && (
         <button type="button" className="btn btn-primary" onClick={() => void tonFreigeben()}>
-          🔊 Ton einschalten
+          {tr('🔊 Ton einschalten')}
         </button>
       )}
-
       {sprecher && hauptKachel ? (
         <div className="ganruf-sprecher">
           <div className="ganruf-buehne">
@@ -435,39 +442,38 @@ export function GruppenanrufOberflaeche() {
           ))}
         </div>
       )}
-
       <div className="anruf-knoepfe ganruf-knoepfe">
         <button
           type="button"
           className={`anruf-rund${g.stumm ? ' anruf-an' : ''}`}
           onClick={() => void stummSchalten()}
           aria-pressed={g.stumm}
-          aria-label="Stumm"
+          aria-label={tr('Stumm')}
           disabled={g.phase === 'verbindet'}
         >
           <span aria-hidden="true">{g.stumm ? '🔇' : '🎙️'}</span>
-          <span className="anruf-beschriftung">Stumm</span>
+          <span className="anruf-beschriftung">{tr('Stumm')}</span>
         </button>
         <button
           type="button"
           className={`anruf-rund${g.kameraAus ? ' anruf-an' : ''}`}
           onClick={() => void kameraSchalten()}
           aria-pressed={g.kameraAus}
-          aria-label="Kamera aus"
+          aria-label={tr('Kamera aus')}
           disabled={g.phase === 'verbindet'}
         >
           <span aria-hidden="true">{g.kameraAus ? '🚫' : '📷'}</span>
-          <span className="anruf-beschriftung">Kamera aus</span>
+          <span className="anruf-beschriftung">{tr('Kamera aus')}</span>
         </button>
         {mobil && !g.kameraAus && (
           <button
             type="button"
             className="anruf-rund"
             onClick={() => void kameraWechseln()}
-            aria-label="Kamera wechseln"
+            aria-label={tr('Kamera wechseln')}
           >
             <span aria-hidden="true">🔄</span>
-            <span className="anruf-beschriftung">Wechseln</span>
+            <span className="anruf-beschriftung">{tr('Wechseln')}</span>
           </button>
         )}
         {teilen.moeglich && (
@@ -476,11 +482,11 @@ export function GruppenanrufOberflaeche() {
             className={`anruf-rund${g.teile ? ' anruf-an' : ''}`}
             onClick={() => void bildschirmSchalten()}
             aria-pressed={g.teile}
-            aria-label={g.teile ? 'Teilen beenden' : 'Bildschirm teilen'}
+            aria-label={g.teile ? tr('Teilen beenden') : tr('Bildschirm teilen')}
             disabled={g.phase !== 'verbunden'}
           >
             <span aria-hidden="true">🖥️</span>
-            <span className="anruf-beschriftung">{g.teile ? 'Beenden' : 'Teilen'}</span>
+            <span className="anruf-beschriftung">{g.teile ? tr('Beenden') : tr('Teilen')}</span>
           </button>
         )}
         {darfBeenden && (
@@ -488,12 +494,12 @@ export function GruppenanrufOberflaeche() {
             <button
               type="button"
               className="anruf-rund"
-              aria-label="Weitere Aktionen"
+              aria-label={tr('Weitere Aktionen')}
               aria-expanded={mehr}
               onClick={() => setMehr((offen) => !offen)}
             >
               <span aria-hidden="true">⋯</span>
-              <span className="anruf-beschriftung">Mehr</span>
+              <span className="anruf-beschriftung">{tr('Mehr')}</span>
             </button>
             {mehr && (
               <div className="ganruf-menue ganruf-menue-oben" role="menu">
@@ -506,7 +512,7 @@ export function GruppenanrufOberflaeche() {
                     void fuerAlleBeenden();
                   }}
                 >
-                  Für alle beenden
+                  {tr('Für alle beenden')}
                 </button>
               </div>
             )}
@@ -516,10 +522,10 @@ export function GruppenanrufOberflaeche() {
           type="button"
           className="anruf-rund anruf-rot"
           onClick={() => void auflegen()}
-          aria-label="Auflegen"
+          aria-label={tr('Auflegen')}
         >
           <span aria-hidden="true">✆</span>
-          <span className="anruf-beschriftung">Auflegen</span>
+          <span className="anruf-beschriftung">{tr('Auflegen')}</span>
         </button>
       </div>
     </div>

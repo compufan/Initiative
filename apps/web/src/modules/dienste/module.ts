@@ -3,6 +3,7 @@ import { defineWebModule } from '../types.js';
 import { DienstplanAnlegen } from './DienstplanFormular.js';
 import { MeineDiensteScreen } from './MeineDiensteScreen.js';
 import './styles.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Dienstpläne im Wechsel: Putz-, Fahr- oder Thekendienst rotiert von selbst –
@@ -12,10 +13,16 @@ import './styles.css';
  */
 export default defineWebModule({
   key: 'dienste',
-  title: 'Dienstpläne',
-  description: 'Dienste im Wechsel mit Tauschen und Erinnerung – je Chat.',
+  title: tr('Dienstpläne'),
+  description: tr('Dienste im Wechsel mit Tauschen und Erinnerung – je Chat.'),
   routes: [{ path: '/dienste', element: createElement(MeineDiensteScreen) }],
   composerActions: [
-    { key: 'dienstplan', label: 'Dienstplan', icon: '🔁', order: 73, render: DienstplanAnlegen },
+    {
+      key: 'dienstplan',
+      label: tr('Dienstplan'),
+      icon: '🔁',
+      order: 73,
+      render: DienstplanAnlegen,
+    },
   ],
 });

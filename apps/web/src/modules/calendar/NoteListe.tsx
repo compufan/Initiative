@@ -4,6 +4,7 @@ import { api } from '../../lib/api.js';
 import { PersonenWahl, type Person } from '../../components/PersonenWahl.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 interface Props {
   eventId: string;
@@ -26,7 +27,8 @@ interface Props {
  */
 export function NoteListe({ eventId, note, onChanged, leute }: Props) {
   const eingeladene = leute.length;
-  const name = (id: string) => leute.find((person) => person.id === id)?.displayName ?? 'Unbekannt';
+  const name = (id: string) =>
+    leute.find((person) => person.id === id)?.displayName ?? tr('Unbekannt');
   const [neuerText, setNeuerText] = useState('');
   const [busy, setBusy] = useState(false);
   const myId = useMyId();
@@ -36,7 +38,7 @@ export function NoteListe({ eventId, note, onChanged, leute }: Props) {
     try {
       onChanged(await aufgabe());
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Nicht gespeichert');
+      toast(error instanceof Error ? error.message : tr('Nicht gespeichert'));
     } finally {
       setBusy(false);
     }
@@ -58,7 +60,7 @@ export function NoteListe({ eventId, note, onChanged, leute }: Props) {
       onChanged(await api.calendar.checkNoteItem(eventId, note.id, punkt.id, an));
     } catch (error) {
       onChanged(vorher);
-      toast(error instanceof Error ? error.message : 'Nicht gespeichert');
+      toast(error instanceof Error ? error.message : tr('Nicht gespeichert'));
     }
   }
 
@@ -78,7 +80,7 @@ export function NoteListe({ eventId, note, onChanged, leute }: Props) {
       onChanged(await api.calendar.addNoteItem(eventId, note.id, { text }));
       setNeuerText('');
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Nicht gespeichert');
+      toast(error instanceof Error ? error.message : tr('Nicht gespeichert'));
     } finally {
       setBusy(false);
     }
@@ -111,13 +113,12 @@ export function NoteListe({ eventId, note, onChanged, leute }: Props) {
           />
         ))}
       </ul>
-
       {note.canAdd && (
         <div className="nl-neu">
           <input
             className="input"
             value={neuerText}
-            placeholder="Punkt hinzufügen …"
+            placeholder={tr('Punkt hinzufügen …')}
             maxLength={500}
             disabled={busy}
             onChange={(änderung) => setNeuerText(änderung.target.value)}
@@ -134,7 +135,7 @@ export function NoteListe({ eventId, note, onChanged, leute }: Props) {
             disabled={busy || neuerText.trim().length === 0}
             onClick={() => void hinzufuegen()}
           >
-            Hinzufügen
+            {tr('Hinzufügen')}
           </button>
         </div>
       )}
@@ -166,7 +167,7 @@ function NotePunkt({
   const myId = useMyId();
   const [offen, setOffen] = useState(false);
 
-  const wer = punkt.checkedBy.map((id) => (id === myId ? 'Du' : name(id))).join(', ');
+  const wer = punkt.checkedBy.map((id) => (id === myId ? tr('Du') : name(id))).join(', ');
 
   return (
     <li className={punkt.done ? 'nl-punkt is-fertig' : 'nl-punkt'}>
@@ -179,47 +180,58 @@ function NotePunkt({
         />
         <span className="nl-text">{punkt.text}</span>
       </label>
-
       {/* Wie weit ist der Punkt? Nur zeigen, wenn ueberhaupt jemand muss –
           sonst steht an einer schlichten Zeile eine sinnlose 0 von 0. */}
       {/* Sind Leute namentlich zustaendig, sind SIE die Auskunft – nicht eine
           Zahl. „2 von 3“ sagt einem nicht, ob der Kuchen gebacken wird. */}
       {punkt.assigneeIds.length > 0 ? (
-        <span className="nl-stand" title={wer ? `Abgehakt von ${wer}` : 'Noch niemand'}>
+        <span
+          className="nl-stand"
+          title={wer ? tr('Abgehakt von {wer}', { wer }) : tr('Noch niemand')}
+        >
           {punkt.assigneeIds
             .map(
-              (id) => `${id === myId ? 'Du' : name(id)}${punkt.checkedBy.includes(id) ? ' ✓' : ''}`,
+              (id) =>
+                `${id === myId ? tr('Du') : name(id)}${punkt.checkedBy.includes(id) ? ' ✓' : ''}`,
             )
             .join(', ')}
         </span>
       ) : (
         punkt.needed > 0 && (
-          <span className="nl-stand" title={wer ? `Abgehakt von ${wer}` : 'Noch niemand'}>
-            {punkt.checkedBy.length} von {punkt.needed}
-            {punkt.requiredAll ? ' (alle)' : ''}
+          <span
+            className="nl-stand"
+            title={wer ? tr('Abgehakt von {wer}', { wer }) : tr('Noch niemand')}
+          >
+            {punkt.requiredAll
+              ? tr('{anzahl} von {needed} (alle)', {
+                  anzahl: punkt.checkedBy.length,
+                  needed: punkt.needed,
+                })
+              : tr('{anzahl} von {needed}', {
+                  anzahl: punkt.checkedBy.length,
+                  needed: punkt.needed,
+                })}
           </span>
         )
       )}
-
       {note.canEdit && (
         <button
           type="button"
           className="icon-btn nl-mehr"
-          aria-label={`Einstellungen für „${punkt.text}“`}
-          data-tipp={`Einstellungen für „${punkt.text}“`}
+          aria-label={tr('Einstellungen für „{text}“', { text: punkt.text })}
+          data-tipp={tr('Einstellungen für „{text}“', { text: punkt.text })}
           aria-expanded={offen}
           onClick={() => setOffen((wert) => !wert)}
         >
           ⋯
         </button>
       )}
-
       {offen && note.canEdit && (
         <div className="nl-einstellung">
           {/* Wer namentlich zustaendig ist, schlaegt die Zahl – deshalb ist
               die Zahl dann ausgegraut statt versteckt: Man soll sehen, dass
               es sie gibt und warum sie gerade nichts tut. */}
-          <label htmlFor={`soll-${punkt.id}`}>Abhaken müssen</label>
+          <label htmlFor={`soll-${punkt.id}`}>{tr('Abhaken müssen')}</label>
           <select
             id={`soll-${punkt.id}`}
             className="select"
@@ -241,20 +253,18 @@ function NotePunkt({
               aber kein 5×: Das wäre dasselbe wie „alle“, nur ohne
               mitzuwachsen, wenn jemand dazukommt.
             */}
-            <option value="0">niemand</option>
+            <option value="0">{tr('niemand')}</option>
             {Array.from({ length: Math.max(0, eingeladene - 1) }, (_, i) => i + 1).map((zahl) => (
               <option key={zahl} value={zahl}>
-                {zahl}
-                {zahl === 1 ? ' Person' : ' Personen'}
+                {zahl === 1 ? tr('{zahl} Person', { zahl }) : tr('{zahl} Personen', { zahl })}
               </option>
             ))}
-            <option value="alle">alle Eingeladenen</option>
+            <option value="alle">{tr('alle Eingeladenen')}</option>
           </select>
-
           <div className="nl-zustaendig">
-            <span className="nl-zustaendig-titel">Oder namentlich:</span>
+            <span className="nl-zustaendig-titel">{tr('Oder namentlich:')}</span>
             <PersonenWahl
-              label={`Wer „${punkt.text}“ übernimmt`}
+              label={tr('Wer „{text}“ übernimmt', { text: punkt.text })}
               vorschlaege={leute}
               gewaehlt={punkt.assigneeIds}
               suchbar={false}
@@ -265,14 +275,13 @@ function NotePunkt({
               }
             />
           </div>
-
           <button
             type="button"
             className="btn btn-sm btn-danger"
             disabled={busy}
             onClick={() => void ruf(() => api.calendar.removeNoteItem(eventId, note.id, punkt.id))}
           >
-            Punkt löschen
+            {tr('Punkt löschen')}
           </button>
         </div>
       )}

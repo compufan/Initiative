@@ -1,29 +1,30 @@
 import type { DienstDto, DienstPersonDto, DienstplanDto, RhythmusArt, TauschDto } from './typen.js';
+import { tr } from '../../lib/sprache.js';
 
 /** ICS-Kürzel mit deutscher Beschriftung, Montag zuerst. */
 export const WOCHENTAGE: { code: string; label: string }[] = [
-  { code: 'MO', label: 'Mo' },
-  { code: 'TU', label: 'Di' },
-  { code: 'WE', label: 'Mi' },
-  { code: 'TH', label: 'Do' },
-  { code: 'FR', label: 'Fr' },
-  { code: 'SA', label: 'Sa' },
-  { code: 'SU', label: 'So' },
+  { code: 'MO', label: tr('Mo') },
+  { code: 'TU', label: tr('Di') },
+  { code: 'WE', label: tr('Mi') },
+  { code: 'TH', label: tr('Do') },
+  { code: 'FR', label: tr('Fr') },
+  { code: 'SA', label: tr('Sa') },
+  { code: 'SU', label: tr('So') },
 ];
 
 export const RHYTHMEN: { art: RhythmusArt; label: string }[] = [
-  { art: 'woechentlich', label: 'Wöchentlich' },
-  { art: 'taeglich', label: 'Täglich' },
-  { art: 'monatlich', label: 'Monatlich' },
-  { art: 'termine', label: 'An Terminen' },
+  { art: 'woechentlich', label: tr('Wöchentlich') },
+  { art: 'taeglich', label: tr('Täglich') },
+  { art: 'monatlich', label: tr('Monatlich') },
+  { art: 'termine', label: tr('An Terminen') },
 ];
 
 export const ERINNERN_OPTIONEN: { std: number | null; label: string }[] = [
-  { std: null, label: 'Keine' },
-  { std: 2, label: '2 Std vorher' },
-  { std: 12, label: '12 Std vorher' },
-  { std: 24, label: '1 Tag vorher' },
-  { std: 48, label: '2 Tage vorher' },
+  { std: null, label: tr('Keine') },
+  { std: 2, label: tr('2 Std vorher') },
+  { std: 12, label: tr('12 Std vorher') },
+  { std: 24, label: tr('1 Tag vorher') },
+  { std: 48, label: tr('2 Tage vorher') },
 ];
 
 /** Eintrag `von` an Stelle `nach` – außerhalb der Liste bleibt alles, wie es ist. */
@@ -35,7 +36,7 @@ export function verschieben<T>(liste: T[], von: number, nach: number): T[] {
   return neu;
 }
 
-const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const WT = [tr('So'), tr('Mo'), tr('Di'), tr('Mi'), tr('Do'), tr('Fr'), tr('Sa')];
 
 function teile(iso: string, zone: string): Record<string, string> {
   const fmt = new Intl.DateTimeFormat('en-GB', {
@@ -133,20 +134,20 @@ export interface Formular {
 
 /** Fehlertext fürs Formular, sonst `null`. */
 export function formularFehler(f: Formular): string | null {
-  if (!f.name.trim()) return 'Wie heißt der Dienst?';
-  if (f.personen.length === 0) return 'Wähle mindestens eine Person.';
-  if (f.plaetze < 1 || f.plaetze > 20) return '1 bis 20 Personen je Dienst.';
+  if (!f.name.trim()) return tr('Wie heißt der Dienst?');
+  if (f.personen.length === 0) return tr('Wähle mindestens eine Person.');
+  if (f.plaetze < 1 || f.plaetze > 20) return tr('1 bis 20 Personen je Dienst.');
   if (f.art === 'termine') {
-    if (!f.eventId) return 'Wähle eine Terminserie.';
+    if (!f.eventId) return tr('Wähle eine Terminserie.');
   } else {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.startDatum)) return 'Ab wann?';
-    if (!/^\d{2}:\d{2}$/.test(f.uhrzeit)) return 'Um welche Uhrzeit?';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.startDatum)) return tr('Ab wann?');
+    if (!/^\d{2}:\d{2}$/.test(f.uhrzeit)) return tr('Um welche Uhrzeit?');
   }
   if (f.art === 'woechentlich' && (f.alleNWochen < 1 || f.alleNWochen > 8)) {
-    return 'Alle 1 bis 8 Wochen.';
+    return tr('Alle 1 bis 8 Wochen.');
   }
   if (f.endDatum && f.art !== 'termine' && f.endDatum < f.startDatum) {
-    return 'Das Ende liegt vor dem Beginn.';
+    return tr('Das Ende liegt vor dem Beginn.');
   }
   return null;
 }

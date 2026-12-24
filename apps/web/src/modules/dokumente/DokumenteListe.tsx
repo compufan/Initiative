@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { dokumenteApi, type DokSortierung, type DokumentDto } from './dokumenteApi.js';
 import { DokumentAnlegenSheet } from './DokumentAnlegenSheet.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 /**
  * Die Dokumente einer Sammlung (bei der Sammlung eines Chats: die des Chats),
@@ -36,12 +37,12 @@ export function DokumenteListe({
   if (liste !== null && liste.length === 0 && !q && !darfAnlegen) return null;
 
   return (
-    <section className="dok-liste" aria-label="Dokumente">
+    <section className="dok-liste" aria-label={tr('Dokumente')}>
       <div className="row row-between" style={{ alignItems: 'center' }}>
-        <h3 style={{ margin: 0 }}>Dokumente</h3>
+        <h3 style={{ margin: 0 }}>{tr('Dokumente')}</h3>
         {darfAnlegen && (
           <button type="button" className="btn btn-sm" onClick={() => setNeu(true)}>
-            ＋ Dokument
+            {tr('＋ Dokument')}
           </button>
         )}
       </div>
@@ -50,29 +51,29 @@ export function DokumenteListe({
           <input
             className="input"
             type="search"
-            aria-label="Dokumente durchsuchen"
-            placeholder="Dokumente durchsuchen"
+            aria-label={tr('Dokumente durchsuchen')}
+            placeholder={tr('Dokumente durchsuchen')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
           <select
             className="input"
-            aria-label="Sortierung"
+            aria-label={tr('Sortierung')}
             value={sortierung}
             onChange={(e) => setSortierung(e.target.value as DokSortierung)}
             style={{ maxWidth: '10rem' }}
           >
-            {q.trim() && <option value="relevanz">Relevanz</option>}
-            <option value="neu">Zuletzt geändert</option>
-            <option value="alt">Älteste zuerst</option>
-            <option value="titel">Titel A–Z</option>
+            {q.trim() && <option value="relevanz">{tr('Relevanz')}</option>}
+            <option value="neu">{tr('Zuletzt geändert')}</option>
+            <option value="alt">{tr('Älteste zuerst')}</option>
+            <option value="titel">{tr('Titel A–Z')}</option>
           </select>
         </div>
       ) : null}
       {liste === null ? (
-        <p className="muted">Lädt …</p>
+        <p className="muted">{tr('Lädt …')}</p>
       ) : liste.length === 0 ? (
-        <p className="muted">{q ? 'Nichts gefunden.' : 'Noch keine Dokumente.'}</p>
+        <p className="muted">{q ? tr('Nichts gefunden.') : tr('Noch keine Dokumente.')}</p>
       ) : (
         <ul className="dok-liste-eintraege">
           {liste.map((d) => (
@@ -82,7 +83,7 @@ export function DokumenteListe({
                 <span className="truncate">{d.titel}</span>
                 <span className="muted">
                   {d.gesperrt ? '🔒 ' : ''}
-                  {new Date(d.updatedAt).toLocaleDateString('de-DE')}
+                  {new Date(d.updatedAt).toLocaleDateString(gebiet())}
                 </span>
               </Link>
             </li>

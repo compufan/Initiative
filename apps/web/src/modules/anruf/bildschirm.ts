@@ -1,3 +1,5 @@
+import { tr } from '../../lib/sprache.js';
+
 /**
  * Bildschirm teilen im 1:1-Anruf – die reine Logik (ohne WebRTC).
  *
@@ -22,9 +24,10 @@ export interface TeilenUmgebung {
 
 export type TeilenMoeglich = { moeglich: true } | { moeglich: false; grund: string };
 
-const GRUND_MOBIL =
-  'Bildschirm teilen geht auf Handy und Tablet im Browser nicht – bitte am Computer teilen.';
-const GRUND_BROWSER = 'Dieser Browser kann den Bildschirm nicht teilen.';
+const GRUND_MOBIL = tr(
+  'Bildschirm teilen geht auf Handy und Tablet im Browser nicht – bitte am Computer teilen.',
+);
+const GRUND_BROWSER = tr('Dieser Browser kann den Bildschirm nicht teilen.');
 
 /**
  * Kann dieses Gerät den Bildschirm teilen? Auf iOS fehlt `getDisplayMedia`

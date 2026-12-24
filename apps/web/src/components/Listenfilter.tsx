@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { tr } from '../lib/sprache.js';
 
 /**
  * Suchen und Filtern – einmal gebaut, für jede Liste der App.
@@ -61,7 +62,7 @@ interface Ergebnis<T> {
 }
 
 export function useListenfilter<T>(items: T[], optionen: Optionen<T>): Ergebnis<T> {
-  const { suchtext, facetten = [], suchePlatzhalter = 'Suchen …' } = optionen;
+  const { suchtext, facetten = [], suchePlatzhalter = tr('Suchen …') } = optionen;
   const [suche, setSuche] = useState('');
   const [gewaehlt, setGewaehlt] = useState<Record<string, string[]>>({});
 
@@ -123,7 +124,6 @@ export function useListenfilter<T>(items: T[], optionen: Optionen<T>): Ergebnis<
         aria-label={suchePlatzhalter}
         onChange={(event) => setSuche(event.target.value)}
       />
-
       {facetten.map((facette) => {
         const werte = sortiert(angebot[facette.key] ?? new Map(), facette.reihenfolge);
         // Eine Facette mit nur einem Wert filtert nichts – sie kostet nur
@@ -152,7 +152,6 @@ export function useListenfilter<T>(items: T[], optionen: Optionen<T>): Ergebnis<
           </div>
         );
       })}
-
       {aktiv && (
         <button
           type="button"
@@ -162,7 +161,7 @@ export function useListenfilter<T>(items: T[], optionen: Optionen<T>): Ergebnis<
             setGewaehlt({});
           }}
         >
-          Filter zurücksetzen
+          {tr('Filter zurücksetzen')}
         </button>
       )}
     </div>

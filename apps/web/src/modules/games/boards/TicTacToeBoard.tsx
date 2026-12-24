@@ -2,6 +2,7 @@ import type { TicTacToeState } from '@initiative/shared';
 import type { GameBoardProps, GameMiniBoardProps } from './registry.js';
 import { BoardStatus } from './BoardStatus.js';
 import { seatClass } from '../helpers.js';
+import { tr } from '../../../lib/sprache.js';
 
 const SIZE = 3;
 const MARKS = ['✕', '◯', '△', '□'];
@@ -12,7 +13,7 @@ function markOf(seat: number | null): string {
 
 function markName(seat: number | null): string {
   if (seat == null) return 'leer';
-  return seat === 0 ? 'X' : seat === 1 ? 'O' : `Spieler ${seat + 1}`;
+  return seat === 0 ? 'X' : seat === 1 ? 'O' : tr('Spieler {seat}', { seat: seat + 1 });
 }
 
 /** Reads the server state defensively – an unknown shape renders as empty. */
@@ -40,7 +41,7 @@ export function TicTacToeBoard({ session, mySeat, onMove, busy }: GameBoardProps
 
   return (
     <div className="game-board-wrap">
-      <div className="ttt-board" role="grid" aria-label="Tic Tac Toe Spielbrett">
+      <div className="ttt-board" role="grid" aria-label={tr('Tic Tac Toe Spielbrett')}>
         {Array.from({ length: SIZE }, (_, row) => (
           <div className="ttt-row" role="row" key={row}>
             {Array.from({ length: SIZE }, (_, column) => {
@@ -55,7 +56,11 @@ export function TicTacToeBoard({ session, mySeat, onMove, busy }: GameBoardProps
                   className={`ttt-cell ${seatClass(seat)}${won ? ' is-win' : ''}${
                     seat == null && myTurn ? ' is-open' : ''
                   }`}
-                  aria-label={`Zeile ${row + 1}, Spalte ${column + 1}, ${markName(seat)}`}
+                  aria-label={tr('Zeile {row}, Spalte {column}, {markName}', {
+                    row: row + 1,
+                    column: column + 1,
+                    markName: markName(seat),
+                  })}
                   disabled={busy || !myTurn || seat != null}
                   onClick={() => onMove({ cell: index })}
                 >
@@ -66,16 +71,14 @@ export function TicTacToeBoard({ session, mySeat, onMove, busy }: GameBoardProps
           </div>
         ))}
       </div>
-
       {mySeat != null && !state.draw && state.winner == null && (
         <p className="game-hint">
-          Du spielst{' '}
+          {tr('Du spielst')}{' '}
           <span className={`game-mark ${seatClass(mySeat)}`} aria-hidden="true">
             {markOf(mySeat)}
           </span>
         </p>
       )}
-
       <BoardStatus session={session} />
     </div>
   );

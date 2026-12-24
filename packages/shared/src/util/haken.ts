@@ -1,3 +1,5 @@
+import { tr } from '../sprache.js';
+
 /**
  * Lesehäkchen: ✓ gesendet, ✓✓ zugestellt, ✓✓ (blau) gelesen.
  *
@@ -62,12 +64,12 @@ export function hakenFuer(
 export function hakenText(haken: Haken): string {
   switch (haken) {
     case 'wartet':
-      return 'wird gesendet';
+      return tr('wird gesendet');
     case 'gesendet':
-      return 'gesendet';
+      return tr('gesendet');
     case 'zugestellt':
-      return 'zugestellt';
+      return tr('zugestellt');
     case 'gelesen':
-      return 'gelesen';
+      return tr('gelesen');
   }
 }

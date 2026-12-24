@@ -10,6 +10,7 @@ import {
 } from '@initiative/shared';
 import { api } from '../../lib/api.js';
 import { useChat } from '../../state/chat.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 /**
  * Shared helpers of the calendar module: date maths, German formatting,
@@ -23,32 +24,32 @@ export const DAY_MS = 86_400_000;
 
 /* ---------- dates ---------- */
 
-const timeFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
-const monthYearFormat = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
-const monthShortFormat = new Intl.DateTimeFormat('de-DE', { month: 'short' });
-const shortDateFormat = new Intl.DateTimeFormat('de-DE', {
+const timeFormat = new Intl.DateTimeFormat(gebiet(), { hour: '2-digit', minute: '2-digit' });
+const monthYearFormat = new Intl.DateTimeFormat(gebiet(), { month: 'long', year: 'numeric' });
+const monthShortFormat = new Intl.DateTimeFormat(gebiet(), { month: 'short' });
+const shortDateFormat = new Intl.DateTimeFormat(gebiet(), {
   day: '2-digit',
   month: '2-digit',
   year: '2-digit',
 });
-const dayHeadingFormat = new Intl.DateTimeFormat('de-DE', {
+const dayHeadingFormat = new Intl.DateTimeFormat(gebiet(), {
   weekday: 'long',
   day: 'numeric',
   month: 'long',
 });
-const dayHeadingYearFormat = new Intl.DateTimeFormat('de-DE', {
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
-const fullDateFormat = new Intl.DateTimeFormat('de-DE', {
+const dayHeadingYearFormat = new Intl.DateTimeFormat(gebiet(), {
   weekday: 'long',
   day: 'numeric',
   month: 'long',
   year: 'numeric',
 });
-const weekdayShortFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short' });
+const fullDateFormat = new Intl.DateTimeFormat(gebiet(), {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
+const weekdayShortFormat = new Intl.DateTimeFormat(gebiet(), { weekday: 'short' });
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -125,9 +126,9 @@ export function formatFullDate(date: Date): string {
 /** "Heute", "Morgen", "Gestern" or a full German weekday heading. */
 export function formatDayHeading(date: Date): string {
   const offset = dayOffset(date);
-  if (offset === 0) return 'Heute';
-  if (offset === 1) return 'Morgen';
-  if (offset === -1) return 'Gestern';
+  if (offset === 0) return tr('Heute');
+  if (offset === 1) return tr('Morgen');
+  if (offset === -1) return tr('Gestern');
   return date.getFullYear() === new Date().getFullYear()
     ? dayHeadingFormat.format(date)
     : dayHeadingYearFormat.format(date);
@@ -295,28 +296,32 @@ export function groupByDay(occurrences: Occurrence[]): Map<string, Occurrence[]>
 export function formatOccurrenceTime(occurrence: Occurrence): string {
   if (occurrence.event.allDay) {
     return isSameDay(occurrence.start, occurrence.end)
-      ? 'Ganztägig'
-      : `Ganztägig bis ${formatShortDate(occurrence.end)}`;
+      ? tr('Ganztägig')
+      : tr('Ganztägig bis {formatShortDate}', { formatShortDate: formatShortDate(occurrence.end) });
   }
   const start = formatTime(occurrence.start);
-  if (occurrence.end.getTime() <= occurrence.start.getTime()) return `${start} Uhr`;
+  if (occurrence.end.getTime() <= occurrence.start.getTime()) return tr('{start} Uhr', { start });
   if (isSameDay(occurrence.start, occurrence.end)) {
-    return `${start}–${formatTime(occurrence.end)} Uhr`;
+    return tr('{start}–{formatTime} Uhr', { start, formatTime: formatTime(occurrence.end) });
   }
-  return `${start} Uhr – ${formatShortDate(occurrence.end)}, ${formatTime(occurrence.end)} Uhr`;
+  return tr('{start} Uhr – {formatShortDate}, {formatTime} Uhr', {
+    start,
+    formatShortDate: formatShortDate(occurrence.end),
+    formatTime: formatTime(occurrence.end),
+  });
 }
 
 /* ---------- presentation ---------- */
 
 export const EVENT_COLORS: { value: string; label: string }[] = [
-  { value: '#6d7cff', label: 'Blau' },
-  { value: '#22d3ee', label: 'Türkis' },
-  { value: '#34d399', label: 'Grün' },
-  { value: '#fbbf24', label: 'Gelb' },
-  { value: '#f97316', label: 'Orange' },
-  { value: '#f87171', label: 'Rot' },
-  { value: '#ec4899', label: 'Pink' },
-  { value: '#a855f7', label: 'Lila' },
+  { value: '#6d7cff', label: tr('Blau') },
+  { value: '#22d3ee', label: tr('Türkis') },
+  { value: '#34d399', label: tr('Grün') },
+  { value: '#fbbf24', label: tr('Gelb') },
+  { value: '#f97316', label: tr('Orange') },
+  { value: '#f87171', label: tr('Rot') },
+  { value: '#ec4899', label: tr('Pink') },
+  { value: '#a855f7', label: tr('Lila') },
 ];
 
 export function eventColor(event: CalendarEventDto): string {
@@ -333,13 +338,13 @@ export interface RsvpMeta {
 export function rsvpMeta(status: RsvpStatus | null): RsvpMeta {
   switch (status) {
     case 'yes':
-      return { label: 'Zugesagt', symbol: '✓', color: 'var(--success)' };
+      return { label: tr('Zugesagt'), symbol: '✓', color: 'var(--success)' };
     case 'maybe':
-      return { label: 'Vielleicht', symbol: '?', color: 'var(--warning)' };
+      return { label: tr('Vielleicht'), symbol: '?', color: 'var(--warning)' };
     case 'no':
-      return { label: 'Abgesagt', symbol: '✕', color: 'var(--danger)' };
+      return { label: tr('Abgesagt'), symbol: '✕', color: 'var(--danger)' };
     default:
-      return { label: 'Offen', symbol: '•', color: 'var(--text-faint)' };
+      return { label: tr('Offen'), symbol: '•', color: 'var(--text-faint)' };
   }
 }
 
@@ -359,7 +364,7 @@ export function rsvpCounts(event: CalendarEventDto): { yes: number; maybe: numbe
 
 export function recurrenceHint(rrule: string | null): string | null {
   const description = describeRrule(rrule);
-  return description ? `Wiederholt sich ${description}` : null;
+  return description ? tr('Wiederholt sich {description}', { description }) : null;
 }
 
 /** Chat name for the "aus diesem Chat" hint (null for personal events). */
@@ -370,13 +375,13 @@ export function conversationLabel(
   if (!conversation) return null;
   if (conversation.type === 'group') {
     const title = conversation.title?.trim();
-    return title && title.length > 0 ? title : 'Gruppe';
+    return title && title.length > 0 ? title : tr('Gruppe');
   }
   const other =
     conversation.members.find((member) => member.userId !== myId) ??
     conversation.members[0] ??
     null;
-  if (!other) return 'Chat';
+  if (!other) return tr('Chat');
   const nickname = other.nickname?.trim();
   return nickname && nickname.length > 0 ? nickname : other.user.displayName;
 }
@@ -397,11 +402,11 @@ export interface RepeatState {
 }
 
 export const REPEAT_OPTIONS: { value: RepeatFreq; label: string; unit: string }[] = [
-  { value: 'none', label: 'Keine', unit: '' },
-  { value: 'DAILY', label: 'Täglich', unit: 'Tage' },
-  { value: 'WEEKLY', label: 'Wöchentlich', unit: 'Wochen' },
-  { value: 'MONTHLY', label: 'Monatlich', unit: 'Monate' },
-  { value: 'YEARLY', label: 'Jährlich', unit: 'Jahre' },
+  { value: 'none', label: tr('Keine'), unit: '' },
+  { value: 'DAILY', label: tr('Täglich'), unit: tr('Tage') },
+  { value: 'WEEKLY', label: tr('Wöchentlich'), unit: tr('Wochen') },
+  { value: 'MONTHLY', label: tr('Monatlich'), unit: tr('Monate') },
+  { value: 'YEARLY', label: tr('Jährlich'), unit: tr('Jahre') },
 ];
 
 export function defaultRepeat(reference = new Date()): RepeatState {
@@ -431,13 +436,13 @@ export function repeatFromRrule(rrule: string | null, reference = new Date()): R
 
 /** Sunday-first weekday codes/labels, matching the RFC 5545 BYDAY values. */
 export const WEEKDAY_OPTIONS: { code: string; label: string }[] = [
-  { code: 'MO', label: 'Mo' },
-  { code: 'DI', label: 'Di' },
-  { code: 'MI', label: 'Mi' },
-  { code: 'DO', label: 'Do' },
-  { code: 'FR', label: 'Fr' },
-  { code: 'SA', label: 'Sa' },
-  { code: 'SO', label: 'So' },
+  { code: 'MO', label: tr('Mo') },
+  { code: 'DI', label: tr('Di') },
+  { code: 'MI', label: tr('Mi') },
+  { code: 'DO', label: tr('Do') },
+  { code: 'FR', label: tr('Fr') },
+  { code: 'SA', label: tr('Sa') },
+  { code: 'SO', label: tr('So') },
 ].map((option) => ({
   ...option,
   // ICS uses English two-letter codes; only the label stays German.
@@ -473,21 +478,21 @@ export function buildRrule(state: RepeatState): string | null {
 /* ---------- reminders ---------- */
 
 export const REMINDER_OPTIONS: { minutes: number; label: string }[] = [
-  { minutes: 10, label: '10 Min' },
-  { minutes: 60, label: '1 Std' },
-  { minutes: 1440, label: '1 Tag' },
+  { minutes: 10, label: tr('10 Min') },
+  { minutes: 60, label: tr('1 Std') },
+  { minutes: 1440, label: tr('1 Tag') },
 ];
 
 export function reminderLabel(minutes: number): string {
   if (minutes % 1440 === 0) {
     const days = minutes / 1440;
-    return days === 1 ? '1 Tag vorher' : `${days} Tage vorher`;
+    return days === 1 ? tr('1 Tag vorher') : tr('{days} Tage vorher', { days });
   }
   if (minutes % 60 === 0) {
     const hours = minutes / 60;
-    return hours === 1 ? '1 Stunde vorher' : `${hours} Stunden vorher`;
+    return hours === 1 ? tr('1 Stunde vorher') : tr('{hours} Stunden vorher', { hours });
   }
-  return `${minutes} Minuten vorher`;
+  return tr('{minutes} Minuten vorher', { minutes });
 }
 
 /* ---------- urls ---------- */

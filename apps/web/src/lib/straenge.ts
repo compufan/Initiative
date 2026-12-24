@@ -1,6 +1,7 @@
 import type { MessageDto, StrangDto, StrangStandDto } from '@initiative/shared';
 
 import { request } from './api.js';
+import { gebiet, tr } from './sprache.js';
 
 /**
  * Antwortstränge in Gruppen: Eine Antwort mit `strangId` steht unter ihrer
@@ -64,7 +65,10 @@ function gleicherTag(a: Date, b: Date): boolean {
 
 /** „5 Antworten · zuletzt 14:03“ (gestern: „zuletzt gestern“, sonst Datum). */
 export function strangZeile(strang: StrangDto, jetzt: Date = new Date()): string {
-  const zahl = strang.antworten === 1 ? '1 Antwort' : `${strang.antworten} Antworten`;
+  const zahl =
+    strang.antworten === 1
+      ? tr('1 Antwort')
+      : tr('{antworten} Antworten', { antworten: strang.antworten });
   if (!strang.zuletztAt) return zahl;
   const zuletzt = new Date(strang.zuletztAt);
   if (Number.isNaN(zuletzt.getTime())) return zahl;
@@ -72,13 +76,13 @@ export function strangZeile(strang: StrangDto, jetzt: Date = new Date()): string
   gestern.setDate(gestern.getDate() - 1);
   let wann: string;
   if (gleicherTag(zuletzt, jetzt)) {
-    wann = zuletzt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    wann = zuletzt.toLocaleTimeString(gebiet(), { hour: '2-digit', minute: '2-digit' });
   } else if (gleicherTag(zuletzt, gestern)) {
-    wann = 'gestern';
+    wann = tr('gestern');
   } else {
-    wann = zuletzt.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
+    wann = zuletzt.toLocaleDateString(gebiet(), { day: 'numeric', month: 'numeric' });
   }
-  return `${zahl} · zuletzt ${wann}`;
+  return tr('{zahl} · zuletzt {wann}', { zahl, wann });
 }
 
 /**

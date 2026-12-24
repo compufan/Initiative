@@ -1,4 +1,5 @@
 import type { ConversationDto, ConversationMemberDto } from '@initiative/shared';
+import { tr } from '../../lib/sprache.js';
 
 /** Beiname und Titel eines Mitglieds in diesem Chat – hinter dem Namen. */
 export function NamensZusatz({ mitglied }: { mitglied: ConversationMemberDto | undefined }) {
@@ -7,7 +8,7 @@ export function NamensZusatz({ mitglied }: { mitglied: ConversationMemberDto | u
   if (!beiname && !titel) return null;
   return (
     <>
-      {beiname && <span className="namens-beiname"> »{beiname}«</span>}
+      {beiname && <span className="namens-beiname">»{beiname}«</span>}
       {titel && (
         <span className="badge namens-titel" data-testid="chat-titel">
           {titel}
@@ -25,18 +26,18 @@ export function mitgliedIn(
 }
 
 const MONATE = [
-  'Januar',
-  'Februar',
-  'März',
-  'April',
-  'Mai',
-  'Juni',
-  'Juli',
-  'August',
-  'September',
-  'Oktober',
-  'November',
-  'Dezember',
+  tr('Januar'),
+  tr('Februar'),
+  tr('März'),
+  tr('April'),
+  tr('Mai'),
+  tr('Juni'),
+  tr('Juli'),
+  tr('August'),
+  tr('September'),
+  tr('Oktober'),
+  tr('November'),
+  tr('Dezember'),
 ];
 
 /** `MM-TT` → „17. Mai“. */

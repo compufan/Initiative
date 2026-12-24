@@ -31,6 +31,7 @@ import {
 } from './profile.js';
 import type { ProfilName, Regler } from './profile.js';
 import { ZIEL_RATE, dezimieren, nachMono, wavSchreiben } from './wav.js';
+import { tr } from '../sprache.js';
 
 export { KLANGPROFILE };
 
@@ -75,7 +76,7 @@ function audioKlasse(): typeof AudioContext | undefined {
  */
 export async function tonLesen(blob: Blob): Promise<Tonquelle> {
   const Ctor = audioKlasse();
-  if (!Ctor) throw new Error('Dieser Browser kann keinen Ton verarbeiten.');
+  if (!Ctor) throw new Error(tr('Dieser Browser kann keinen Ton verarbeiten.'));
   const ctx = new Ctor();
   try {
     let puffer: AudioBuffer;
@@ -83,7 +84,7 @@ export async function tonLesen(blob: Blob): Promise<Tonquelle> {
       puffer = await ctx.decodeAudioData(await blob.arrayBuffer());
     } catch {
       throw new Error(
-        'Diese Tondatei lässt sich hier nicht öffnen. Versuch es mit MP3, M4A oder WAV.',
+        tr('Diese Tondatei lässt sich hier nicht öffnen. Versuch es mit MP3, M4A oder WAV.'),
       );
     }
     const kanaele: Float32Array[] = [];
@@ -143,7 +144,7 @@ export async function tonRendern(
       ? OfflineAudioContext
       : (window as { webkitOfflineAudioContext?: typeof OfflineAudioContext })
           .webkitOfflineAudioContext;
-  if (!OfflineCtor) throw new Error('Dieser Browser kann keinen Ton verarbeiten.');
+  if (!OfflineCtor) throw new Error(tr('Dieser Browser kann keinen Ton verarbeiten.'));
   try {
     ctx = new OfflineCtor(1, Math.ceil(zielDauer * rate), rate);
   } catch {

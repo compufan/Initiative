@@ -5,6 +5,7 @@ import type { PollDto } from './poll.js';
 import type { CalendarEventDto } from './calendar.js';
 import type { GameSessionDto } from './game.js';
 import type { StickerDto } from './sticker.js';
+import { tr } from '../sprache.js';
 
 export interface ReactionDto {
   emoji: string;
@@ -280,7 +281,7 @@ export function giphyMedienUrl(url: string): boolean {
 const giphyUrl = z
   .string()
   .max(1024)
-  .refine(giphyMedienUrl, 'GIF-Adressen müssen auf GIPHY liegen');
+  .refine(giphyMedienUrl, tr('GIF-Adressen müssen auf GIPHY liegen'));
 
 export const gifAngabenSchema: z.ZodType<GifAngaben> = z
   .object({
@@ -388,7 +389,7 @@ export const clientMessageMetadataSchema: z.ZodType<ClientMessageMetadata> = z
   })
   .strict()
   .refine((wert) => JSON.stringify(wert).length <= LIMITS.messageMetadataMax, {
-    message: 'Zusatzangaben sind zu groß',
+    message: tr('Zusatzangaben sind zu groß'),
   });
 
 export const sendMessageSchema = z

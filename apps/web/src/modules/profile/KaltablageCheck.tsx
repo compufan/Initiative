@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { api, type StorageCheck } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * Prüfung der kalten Ablage (Storage Box) – nur im Verwaltungsbereich.
@@ -34,10 +36,11 @@ export function KaltablageCheck() {
     setErgebnis(null);
     const start = performance.now();
     try {
-      const daten = art === 'box' ? await api.admin.kaltCheck(64) : await api.admin.konsistenzCheck();
+      const daten =
+        art === 'box' ? await api.admin.kaltCheck(64) : await api.admin.konsistenzCheck();
       setErgebnis({ art, daten, dauerMs: Math.round(performance.now() - start) });
     } catch (error) {
-      toast(errorMessage(error, 'Prüfung fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Prüfung fehlgeschlagen')), 'error');
     } finally {
       setLauf(null);
     }
@@ -48,12 +51,12 @@ export function KaltablageCheck() {
   return (
     <section className="card stack" aria-labelledby="adm-kalt-title">
       <h2 className="prf-block-title" id="adm-kalt-title">
-        Kalte Ablage (Storage Box)
+        {tr('Kalte Ablage (Storage Box)')}
       </h2>
       <p className="prf-hint">
-        „Box prüfen“ schreibt eine Datei von 64 MiB auf die Box, liest sie zurück und löscht sie –
-        mit Zeit und Übertragungsrate. „Konsistenz prüfen“ vergleicht die Datenbank mit dem, was auf
-        der Box liegt (fehlend, verwaist, falsche Grösse) und liest eine kleine Stichprobe ganz.
+        {tr(
+          '„Box prüfen“ schreibt eine Datei von 64 MiB auf die Box, liest sie zurück und löscht sie – mit Zeit und Übertragungsrate. „Konsistenz prüfen“ vergleicht die Datenbank mit dem, was auf der Box liegt (fehlend, verwaist, falsche Grösse) und liest eine kleine Stichprobe ganz.',
+        )}
       </p>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <button
@@ -62,7 +65,7 @@ export function KaltablageCheck() {
           disabled={lauf !== null}
           onClick={() => void starten('box')}
         >
-          {lauf === 'box' ? 'Box wird geprüft …' : 'Box prüfen (64 MiB)'}
+          {lauf === 'box' ? tr('Box wird geprüft …') : tr('Box prüfen (64 MiB)')}
         </button>
         <button
           type="button"
@@ -70,35 +73,38 @@ export function KaltablageCheck() {
           disabled={lauf !== null}
           onClick={() => void starten('konsistenz')}
         >
-          {lauf === 'konsistenz' ? 'Wird verglichen …' : 'Konsistenz prüfen'}
+          {lauf === 'konsistenz' ? tr('Wird verglichen …') : tr('Konsistenz prüfen')}
         </button>
       </div>
       {lauf && (
         <p className="prf-hint" role="status">
-          Das kann einige Minuten dauern – die Seite bitte offen lassen.
+          {tr('Das kann einige Minuten dauern – die Seite bitte offen lassen.')}
         </p>
       )}
-
       {ergebnis && (
         <div className="stack" style={{ gap: 10 }} data-testid="kalt-ergebnis">
           <div className={alleOk ? 'prf-note is-ok' : 'prf-note'}>
             <strong>{ergebnis.daten.verdict}</strong>
           </div>
           <p className="prf-hint" style={{ margin: 0 }}>
-            {ergebnis.art === 'box' ? 'Box-Probe' : 'Konsistenz'} · Treiber:{' '}
-            <code>{ergebnis.daten.driver}</code>
+            {ergebnis.art === 'box'
+              ? trx('Box-Probe · Treiber: {driver}', {
+                  driver: <code>{ergebnis.daten.driver}</code>,
+                })
+              : trx('Konsistenz · Treiber: {driver}', {
+                  driver: <code>{ergebnis.daten.driver}</code>,
+                })}
             {ergebnis.daten.endpoint && (
-              <>
-                {' · '}Box: <code>{ergebnis.daten.endpoint}</code>
-              </>
-            )}
-            {' · '}Gesamtdauer {(ergebnis.dauerMs / 1000).toFixed(1)} s
+              <> {trx('· Box: {endpoint}', { endpoint: <code>{ergebnis.daten.endpoint}</code> })}</>
+            )}{' '}
+            {tr('· Gesamtdauer {dauerMs} s', { dauerMs: (ergebnis.dauerMs / 1000).toFixed(1) })}
           </p>
           <ul className="stack" style={{ margin: 0, padding: 0, listStyle: 'none', gap: 10 }}>
             {ergebnis.daten.steps.map((step) => (
               <li key={step.name} className="stack" style={{ gap: 2 }}>
                 <strong>
-                  {step.ok ? '✓' : '✗'} {step.name}
+                  {step.ok ? '✓' : '✗'}
+                  {step.name}
                 </strong>
                 <span className="prf-hint">{step.detail}</span>
                 {step.hint && (

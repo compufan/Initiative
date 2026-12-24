@@ -1,3 +1,5 @@
+import { tr } from '../sprache.js';
+
 /**
  * Der Dekoder-Ablauf von Whisper, ohne das Modell selbst.
  *
@@ -555,7 +557,7 @@ export function wiederholteAbschnitte(texte: readonly string[]): string[] {
 
 export class Abgebrochen extends Error {
   constructor() {
-    super('Abgebrochen');
+    super(tr('Abgebrochen'));
     this.name = 'Abgebrochen';
   }
 }

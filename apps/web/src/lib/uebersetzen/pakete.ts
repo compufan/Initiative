@@ -15,6 +15,7 @@
 
 import { API_BASE, validAccessToken } from '../api.js';
 import { dauerhaftAnfragen } from '../dauerhaft.js';
+import { tr } from '../sprache.js';
 
 export const PAKET_SPEICHER = 'sprachpakete-v1';
 const API_PREFIX = '/api/v1';
@@ -158,19 +159,20 @@ export function wegWaehlen(lage: WegLage): Weg {
   if (lage.quelle === null) {
     return {
       art: 'keiner',
-      grund: 'Die Sprache dieser Nachricht ist nicht erkannt. Wähle sie bitte aus.',
+      grund: tr('Die Sprache dieser Nachricht ist nicht erkannt. Wähle sie bitte aus.'),
     };
   }
   if (lage.serverSprachen.length === 0) {
     return {
       art: 'keiner',
-      grund:
+      grund: tr(
         'Für diese Sprachen gibt es kein Sprachpaket für das Gerät, und auf dem Server ist kein Übersetzungsdienst eingerichtet.',
+      ),
     };
   }
   return {
     art: 'keiner',
-    grund: 'Diese Sprachen kann weder dieses Gerät noch der Server übersetzen.',
+    grund: tr('Diese Sprachen kann weder dieses Gerät noch der Server übersetzen.'),
   };
 }
 
@@ -231,7 +233,7 @@ export async function paareLaden(
   signal?: AbortSignal,
 ): Promise<void> {
   const ablage = await speicher();
-  if (!ablage) throw new Error('Dieser Browser kann keine Sprachpakete speichern.');
+  if (!ablage) throw new Error(tr('Dieser Browser kann keine Sprachpakete speichern.'));
   const dateien = new Map<string, ModellDatei>();
   for (const paar of paare) for (const d of paar.dateien) dateien.set(d.sha256, d);
   const offen: ModellDatei[] = [];
@@ -251,7 +253,7 @@ export async function paareLaden(
       },
     );
     if (!antwort.ok || !antwort.body) {
-      let meldung = 'Das Sprachpaket ließ sich nicht laden.';
+      let meldung = tr('Das Sprachpaket ließ sich nicht laden.');
       try {
         const rumpf = (await antwort.json()) as { error?: { message?: string } };
         meldung = rumpf.error?.message ?? meldung;
@@ -272,7 +274,7 @@ export async function paareLaden(
     const daten = await new Blob(teile as BlobPart[]).arrayBuffer();
     const summe = await sha256Hex(daten);
     if (daten.byteLength !== datei.groesse || (summe !== null && summe !== datei.sha256)) {
-      throw new Error('Das Sprachpaket kam beschädigt an. Bitte noch einmal versuchen.');
+      throw new Error(tr('Das Sprachpaket kam beschädigt an. Bitte noch einmal versuchen.'));
     }
     await ablage.put(
       ablageAdresse(datei.sha256),

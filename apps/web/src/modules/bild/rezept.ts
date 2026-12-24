@@ -98,6 +98,7 @@ import {
   type Anpassung,
   type Farbanpassung,
 } from './ton.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Die Fassung des Formats. Steht in jeder Datei und wird beim Lesen geprüft. */
 export const REZEPT_FASSUNG = 1;
@@ -732,7 +733,7 @@ function bereichAusRoh(
   };
   return {
     id: text(q.id, 64) || `b${naechsteMarke()}`,
-    name: text(q.name, 64) || 'Bereich',
+    name: text(q.name, 64) || tr('Bereich'),
     aktiv: q.aktiv !== false,
     teile,
     anpassung,
@@ -824,17 +825,21 @@ export function docAusRoh(roh: unknown, breite: number, hoehe: number): BildDoc 
  */
 export function rezeptHindernis(doc: BildDoc, breite: number, hoehe: number): string | null {
   if (doc.striche.length > 0) {
-    return 'Striche, Verpixelungen und Stempel entfernen Bildinhalt. Ein Rezept würde das Original mitschicken – und damit auch das Entfernte.';
+    return tr(
+      'Striche, Verpixelungen und Stempel entfernen Bildinhalt. Ein Rezept würde das Original mitschicken – und damit auch das Entfernte.',
+    );
   }
   if (doc.texte.some((t) => t.text.trim().length > 0)) {
-    return 'Ein Schriftzug deckt etwas zu. Ein Rezept würde das Original mitschicken, und der Empfänger könnte darunter schauen.';
+    return tr(
+      'Ein Schriftzug deckt etwas zu. Ein Rezept würde das Original mitschicken, und der Empfänger könnte darunter schauen.',
+    );
   }
   if (doc.neigung !== 0) {
-    return 'Das Geraderichten schneidet die Ecken weg. Ein Rezept würde sie mitschicken.';
+    return tr('Das Geraderichten schneidet die Ecken weg. Ein Rezept würde sie mitschicken.');
   }
   const z = doc.zuschnitt;
   if (z.x > 0 || z.y > 0 || z.w < breite || z.h < hoehe) {
-    return 'Der Zuschnitt lässt etwas weg. Ein Rezept würde das Weggeschnittene mitschicken.';
+    return tr('Der Zuschnitt lässt etwas weg. Ein Rezept würde das Weggeschnittene mitschicken.');
   }
   /*
    * Ein weichgezeichneter Bereich ist eine Anonymisierung.
@@ -857,7 +862,9 @@ export function rezeptHindernis(doc: BildDoc, breite: number, hoehe: number): st
    * genauso wie ein Gauss, nur mit schönerem Namen.
    */
   if (doc.bereiche.some((b) => b.anpassung.unschaerfe > 0 || b.anpassung.bokeh > 0)) {
-    return 'Ein weichgezeichneter oder unscharfer Bereich macht etwas unkenntlich. Ein Rezept würde das scharfe Original mitschicken.';
+    return tr(
+      'Ein weichgezeichneter oder unscharfer Bereich macht etwas unkenntlich. Ein Rezept würde das scharfe Original mitschicken.',
+    );
   }
   return null;
 }
@@ -919,7 +926,7 @@ export async function entpacken(datei: Blob, deckel: number): Promise<string> {
       if (done) break;
       if (!value) continue;
       summe += value.byteLength;
-      if (summe > deckel) throw new Error('Das Rezept ist unerwartet gross');
+      if (summe > deckel) throw new Error(tr('Das Rezept ist unerwartet gross'));
       text += dekoder.decode(value, { stream: true });
     }
   } finally {

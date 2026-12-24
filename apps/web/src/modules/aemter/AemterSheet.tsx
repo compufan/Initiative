@@ -10,9 +10,10 @@ import { aemterApi, type AmtDto, type AmtsRecht, type RechtDto } from './aemterA
 import { EMOJI_MAX, NAME_MAX, amtText, eingabeFehler } from './logik.js';
 import { aemterNeuLaden, aemterSetzen, useAemter } from './useAemter.js';
 import './aemter.css';
+import { tr } from '../../lib/sprache.js';
 
 function fehlertext(fehler: unknown, sonst: string): string {
-  if (fehler instanceof ApiError && fehler.isOffline) return 'Keine Verbindung';
+  if (fehler instanceof ApiError && fehler.isOffline) return tr('Keine Verbindung');
   if (fehler instanceof Error && fehler.message) return fehler.message;
   return sonst;
 }
@@ -60,16 +61,20 @@ export function AemterSheet({
     try {
       aemterSetzen(await aemterApi.anlegen(chat.id, { vorlage: schluessel }));
     } catch (fehler) {
-      toast(fehlertext(fehler, 'Das Amt wurde nicht angelegt'), 'error');
+      toast(fehlertext(fehler, tr('Das Amt wurde nicht angelegt')), 'error');
     } finally {
       setBusy(false);
     }
   }
 
   function aufloesen(amt: AmtDto) {
-    const wer = amt.inhaber.length > 0 ? ' Wer es hat, verliert es.' : '';
-    if (!window.confirm(`Das Amt „${amtText(amt)}“ auflösen?${wer}`)) return;
-    void ausfuehren(() => aemterApi.aufloesen(chat.id, amt.id), 'Das Amt wurde nicht aufgelöst');
+    const wer = amt.inhaber.length > 0 ? tr(' Wer es hat, verliert es.') : '';
+    if (!window.confirm(tr('Das Amt „{amtText}“ auflösen?{wer}', { amtText: amtText(amt), wer })))
+      return;
+    void ausfuehren(
+      () => aemterApi.aufloesen(chat.id, amt.id),
+      tr('Das Amt wurde nicht aufgelöst'),
+    );
   }
 
   const offeneVorlagen = (daten?.vorlagen ?? []).filter(
@@ -88,23 +93,21 @@ export function AemterSheet({
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Ämter">
+    <Sheet open={open} onClose={onClose} title={tr('Ämter')}>
       <div className="stack" data-testid="aemter-sheet">
         <p className="muted" style={{ fontSize: '0.85rem' }}>
-          Ein Amt gibt genau die Rechte, die seine Aufgabe braucht – Kasse, Protokoll, Dienstpläne,
-          Inventar oder Termine. Es macht niemanden zum Admin: Mitglieder entfernen oder fremde
-          Nachrichten löschen bleibt den Admins.
+          {tr(
+            'Ein Amt gibt genau die Rechte, die seine Aufgabe braucht – Kasse, Protokoll, Dienstpläne, Inventar oder Termine. Es macht niemanden zum Admin: Mitglieder entfernen oder fremde Nachrichten löschen bleibt den Admins.',
+          )}
         </p>
-
-        {!daten && <p className="muted">Ämter werden geladen …</p>}
+        {!daten && <p className="muted">{tr('Ämter werden geladen …')}</p>}
         {daten && aemter.length === 0 && (
           <p className="muted">
             {darf
-              ? 'Noch keine Ämter. Leg unten eins aus einer Vorlage an oder ein eigenes.'
-              : 'In dieser Gruppe gibt es noch keine Ämter.'}
+              ? tr('Noch keine Ämter. Leg unten eins aus einer Vorlage an oder ein eigenes.')
+              : tr('In dieser Gruppe gibt es noch keine Ämter.')}
           </p>
         )}
-
         {aemter.map((amt) => {
           const frei = chat.members.filter((m) => !amt.inhaber.includes(m.userId));
           return (
@@ -122,7 +125,7 @@ export function AemterSheet({
                       disabled={busy}
                       onClick={() => setBearbeiten(amt)}
                     >
-                      Bearbeiten
+                      {tr('Bearbeiten')}
                     </button>
                     <button
                       type="button"
@@ -130,18 +133,20 @@ export function AemterSheet({
                       disabled={busy}
                       onClick={() => aufloesen(amt)}
                     >
-                      Auflösen
+                      {tr('Auflösen')}
                     </button>
                   </>
                 )}
               </div>
               <span className="muted" style={{ fontSize: '0.8rem' }}>
                 {amt.rechte.length > 0
-                  ? `Darf: ${amt.rechte.map((r) => rechteText.get(r) ?? r).join(', ')}`
-                  : 'Nur ein Abzeichen, keine zusätzlichen Rechte'}
+                  ? tr('Darf: {map}', {
+                      map: amt.rechte.map((r) => rechteText.get(r) ?? r).join(', '),
+                    })
+                  : tr('Nur ein Abzeichen, keine zusätzlichen Rechte')}
               </span>
               <div className="amt-inhaber">
-                {amt.inhaber.length === 0 && <span className="muted">Noch niemand</span>}
+                {amt.inhaber.length === 0 && <span className="muted">{tr('Noch niemand')}</span>}
                 {amt.inhaber.map((id) => {
                   const m = chat.members.find((x) => x.userId === id);
                   if (!m) return null;
@@ -150,7 +155,7 @@ export function AemterSheet({
                   return (
                     <span key={id} className="amt-person">
                       <Avatar name={name} id={id} url={m.user.avatarUrl} size={22} />
-                      {id === myId ? `${name} (du)` : name}
+                      {id === myId ? tr('{name} (du)', { name }) : name}
                       {weg && (
                         <button
                           type="button"
@@ -158,13 +163,13 @@ export function AemterSheet({
                           disabled={busy}
                           aria-label={
                             id === myId
-                              ? `Amt ${amt.name} abgeben`
-                              : `${name}: Amt ${amt.name} entziehen`
+                              ? tr('Amt {name} abgeben', { name: amt.name })
+                              : tr('{name}: Amt {name2} entziehen', { name, name2: amt.name })
                           }
                           onClick={() =>
                             void ausfuehren(
                               () => aemterApi.entziehen(chat.id, amt.id, id),
-                              'Das hat nicht geklappt',
+                              tr('Das hat nicht geklappt'),
                             )
                           }
                         >
@@ -178,7 +183,7 @@ export function AemterSheet({
               {darf && frei.length > 0 && (
                 <select
                   className="input"
-                  aria-label={`${amt.name} vergeben an`}
+                  aria-label={tr('{name} vergeben an', { name: amt.name })}
                   value=""
                   disabled={busy}
                   onChange={(e) => {
@@ -186,16 +191,17 @@ export function AemterSheet({
                     if (person) {
                       void ausfuehren(
                         () => aemterApi.vergeben(chat.id, amt.id, person),
-                        'Das Amt wurde nicht vergeben',
+                        tr('Das Amt wurde nicht vergeben'),
                       );
                     }
                   }}
                 >
-                  <option value="">＋ Vergeben an …</option>
+                  <option value="">{tr('＋ Vergeben an …')}</option>
                   {frei.map((m) => (
                     <option key={m.userId} value={m.userId}>
-                      {memberName(m)}
-                      {m.userId === myId ? ' (du)' : ''}
+                      {m.userId === myId
+                        ? tr('{memberName} (du)', { memberName: memberName(m) })
+                        : `${memberName(m)}`}
                     </option>
                   ))}
                 </select>
@@ -203,12 +209,11 @@ export function AemterSheet({
             </section>
           );
         })}
-
         {darf && (
           <section className="stack">
             {offeneVorlagen.length > 0 && (
               <>
-                <span className="msg-info-label">Aus einer Vorlage</span>
+                <span className="msg-info-label">{tr('Aus einer Vorlage')}</span>
                 <div className="amt-vorlagen">
                   {offeneVorlagen.map((v) => (
                     <button
@@ -230,7 +235,7 @@ export function AemterSheet({
               disabled={busy}
               onClick={() => setBearbeiten('neu')}
             >
-              ＋ Eigenes Amt
+              {tr('＋ Eigenes Amt')}
             </button>
           </section>
         )}
@@ -277,7 +282,7 @@ function AmtFormular({
       );
       onClose();
     } catch (e) {
-      toast(fehlertext(e, 'Das Amt wurde nicht gespeichert'), 'error');
+      toast(fehlertext(e, tr('Das Amt wurde nicht gespeichert')), 'error');
     } finally {
       setBusy(false);
     }
@@ -287,11 +292,11 @@ function AmtFormular({
     <Sheet
       open
       onClose={onClose}
-      title={amt ? 'Amt bearbeiten' : 'Eigenes Amt'}
+      title={amt ? tr('Amt bearbeiten') : tr('Eigenes Amt')}
       actions={
         <>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Abbrechen
+            {tr('Abbrechen')}
           </button>
           <button
             type="button"
@@ -299,24 +304,24 @@ function AmtFormular({
             disabled={busy}
             onClick={() => void speichern()}
           >
-            {amt ? 'Speichern' : 'Amt anlegen'}
+            {amt ? tr('Speichern') : tr('Amt anlegen')}
           </button>
         </>
       }
     >
       <div className="field">
-        <label htmlFor="amt-name">Name</label>
+        <label htmlFor="amt-name">{tr('Name')}</label>
         <input
           id="amt-name"
           className="input"
           value={name}
           maxLength={NAME_MAX}
-          placeholder="z. B. Vorsitz, Thekenwart, Pressewart"
+          placeholder={tr('z. B. Vorsitz, Thekenwart, Pressewart')}
           onChange={(e) => setName(e.target.value)}
         />
       </div>
       <div className="field">
-        <label htmlFor="amt-emoji">Emoji</label>
+        <label htmlFor="amt-emoji">{tr('Emoji')}</label>
         <input
           id="amt-emoji"
           className="input"
@@ -330,7 +335,7 @@ function AmtFormular({
               key={e}
               type="button"
               className="btn btn-sm btn-ghost"
-              aria-label={`Emoji ${e}`}
+              aria-label={tr('Emoji {e}', { e })}
               aria-pressed={emoji === e}
               onClick={() => setEmoji(e)}
             >
@@ -341,11 +346,11 @@ function AmtFormular({
       </div>
       {vorlage ? (
         <p className="muted" style={{ fontSize: '0.85rem' }}>
-          Die Rechte einer Vorlage stehen fest. Für andere Rechte leg ein eigenes Amt an.
+          {tr('Die Rechte einer Vorlage stehen fest. Für andere Rechte leg ein eigenes Amt an.')}
         </p>
       ) : (
         <fieldset className="amt-rechte">
-          <legend className="msg-info-label">Rechte des Amts</legend>
+          <legend className="msg-info-label">{tr('Rechte des Amts')}</legend>
           {rechte.map((r) => (
             <label key={r.schluessel} className="amt-recht">
               <input
@@ -367,7 +372,7 @@ function AmtFormular({
             </label>
           ))}
           <span className="muted" style={{ fontSize: '0.8rem' }}>
-            Ohne Häkchen ist das Amt nur ein Abzeichen.
+            {tr('Ohne Häkchen ist das Amt nur ein Abzeichen.')}
           </span>
         </fieldset>
       )}

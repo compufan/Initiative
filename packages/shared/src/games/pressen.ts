@@ -18,6 +18,7 @@ import {
   MUND_KAPAZITAET_ML,
   SCHLUCK_RATE_ML_S,
 } from './pressen-sim.js';
+import { tr } from '../sprache.js';
 
 /* ---------- Konstanten ---------- */
 
@@ -305,18 +306,18 @@ function startAngewendet(
   zug: PressenStartZug,
   jetztMs: number,
 ): GameMoveResult<PressenState> {
-  if (state.fertig) return { ok: false, error: 'Das Spiel ist beendet.' };
+  if (state.fertig) return { ok: false, error: tr('Das Spiel ist beendet.') };
   const start = startVon(state);
   const offene = start.gruppe.filter((s) => state.ergebnisse[s] == null);
   if (!offene.includes(sitz) || offene.length < 2) {
-    return { ok: false, error: 'Hier gibt es nichts abzustimmen.' };
+    return { ok: false, error: tr('Hier gibt es nichts abzustimmen.') };
   }
-  if (start.beginn != null) return { ok: false, error: 'Der Start steht schon fest.' };
+  if (start.beginn != null) return { ok: false, error: tr('Der Start steht schon fest.') };
   const alt = start.art[sitz] ?? null;
   if (alt === 'asynchron' || (alt === zug.art && zug.art === 'echtzeit')) {
     // Asynchron ist endgültig; ein zweites „Zusammen“ ändert nichts.
     if (alt === zug.art) return { ok: true, state };
-    return { ok: false, error: 'Du hast schon „Wann ich will“ gewählt.' };
+    return { ok: false, error: tr('Du hast schon „Wann ich will“ gewählt.') };
   }
   const art = start.art.slice();
   const bereitAm = start.bereitAm.slice();
@@ -341,10 +342,10 @@ export function pruefeLauf(
 ): string | null {
   const ganz = (wert: number) => Number.isInteger(wert);
   const versatz = zug.versatzMs ?? 0;
-  if (!ganz(versatz) || versatz < 0 || versatz > MAX_VERSATZ_MS) return 'Unplausibler Start.';
+  if (!ganz(versatz) || versatz < 0 || versatz > MAX_VERSATZ_MS) return tr('Unplausibler Start.');
   const laufMs = zug.dauerMs - versatz;
   if (!ganz(zug.dauerMs) || laufMs < MIN_DAUER_MS || laufMs > MAX_DAUER_MS) {
-    return 'Unplausible Dauer.';
+    return tr('Unplausible Dauer.');
   }
   // Wer gemeinsam gestartet ist, kann nicht länger gebraucht haben, als seit
   // dem gemeinsamen Beginn vergangen ist.
@@ -353,33 +354,33 @@ export function pruefeLauf(
     gemeinsam?.beginn != null &&
     zug.dauerMs > gemeinsam.jetztMs - gemeinsam.beginn + MELDE_SPIELRAUM_MS
   ) {
-    return 'Unplausible Dauer.';
+    return tr('Unplausible Dauer.');
   }
   if (
     !ganz(zug.verschuettetDezi) ||
     zug.verschuettetDezi < 0 ||
     zug.verschuettetDezi > GLAS_ML * 10
   ) {
-    return 'Unplausible Menge.';
+    return tr('Unplausible Menge.');
   }
   // Getrunken ist, was nicht verschüttet wurde – und mehr als der Mund
   // schlucken kann (plus sein Fassungsvermögen) geht in der Zeit nicht.
   const getrunkenMl = GLAS_ML - zug.verschuettetDezi / 10;
   if (getrunkenMl > (SCHLUCK_RATE_ML_S * laufMs) / 1000 + MUND_KAPAZITAET_ML) {
-    return 'Unplausibel schnell getrunken.';
+    return tr('Unplausibel schnell getrunken.');
   }
   if (zug.vorzeitig) {
-    if (zug.reaktionMs != null) return 'Unplausible Reaktion.';
+    if (zug.reaktionMs != null) return tr('Unplausible Reaktion.');
   } else if (
     zug.reaktionMs == null ||
     !ganz(zug.reaktionMs) ||
     zug.reaktionMs < MIN_REAKTION_MS ||
     zug.reaktionMs > laufMs
   ) {
-    return 'Unplausible Reaktion.';
+    return tr('Unplausible Reaktion.');
   }
   if (!ganz(zug.verzoegerungMs) || zug.verzoegerungMs < 0 || zug.verzoegerungMs > MALUS_MAX_MS) {
-    return 'Unplausible Verzögerung.';
+    return tr('Unplausible Verzögerung.');
   }
   return null;
 }
@@ -512,9 +513,10 @@ function lies(raw: unknown): PressenBewegung | null {
 
 export const pressen: GameDefinition<PressenState, PressenBewegung> = {
   key: 'pressen',
-  name: 'Pressen',
-  description:
+  name: tr('Pressen'),
+  description: tr(
     'Bier so schnell wie möglich trinken – und möglichst nichts verschütten. Allein gegen den Spiegel, zu zweit, mit Ampel oder als Staffette; gemeinsam in Echtzeit oder jeder, wann er will.',
+  ),
   emoji: '🍺',
   minPlayers: PRESSEN_MIN_SPIELER,
   maxPlayers: PRESSEN_MAX_SPIELER,
@@ -527,10 +529,10 @@ export const pressen: GameDefinition<PressenState, PressenBewegung> = {
   applyMove(state, zug, ctx): GameMoveResult<PressenState> {
     const jetzt = ctx.nowMs ?? Date.now();
     if (zug.typ === 'start') return startAngewendet(state, ctx.seat, zug, jetzt);
-    if (state.fertig) return { ok: false, error: 'Das Spiel ist beendet.' };
-    if (zug.runde !== state.runde) return { ok: false, error: 'Diese Runde ist schon vorbei.' };
+    if (state.fertig) return { ok: false, error: tr('Das Spiel ist beendet.') };
+    if (zug.runde !== state.runde) return { ok: false, error: tr('Diese Runde ist schon vorbei.') };
     if (!dranSitze(state).includes(ctx.seat)) {
-      return { ok: false, error: 'Du bist gerade nicht dran.' };
+      return { ok: false, error: tr('Du bist gerade nicht dran.') };
     }
     const fehler = pruefeLauf(zug, { jetztMs: jetzt, beginn: startVon(state).beginn });
     if (fehler) return { ok: false, error: fehler };
@@ -566,9 +568,13 @@ export const pressen: GameDefinition<PressenState, PressenBewegung> = {
   describe(state) {
     if (state.fertig) {
       return state.modus === 'duell' || state.modus === 'ampel'
-        ? `Sieg für Spieler ${state.sieger[0]! + 1}`
-        : `Sieg für Team ${state.teams.findIndex((t) => t[0] === state.sieger[0]) + 1}`;
+        ? tr('Sieg für Spieler {sieger}', { sieger: state.sieger[0]! + 1 })
+        : tr('Sieg für Team {findIndex}', {
+            findIndex: state.teams.findIndex((t) => t[0] === state.sieger[0]) + 1,
+          });
     }
-    return state.atempo > 0 ? `Atempo – Runde ${state.runde}` : `Runde ${state.runde} läuft`;
+    return state.atempo > 0
+      ? tr('Atempo – Runde {runde}', { runde: state.runde })
+      : tr('Runde {runde} läuft', { runde: state.runde });
   },
 };

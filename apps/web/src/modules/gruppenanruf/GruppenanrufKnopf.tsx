@@ -11,6 +11,7 @@ import {
   useGruppenanruf,
   verkleinern,
 } from './gruppenanruf.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die Knöpfe im Kopf einer Gruppe: „Gruppenanruf“ und „Gruppen-Videoanruf“,
@@ -53,23 +54,23 @@ export function GruppenanrufKnopf({ conversation }: { conversation: Conversation
         <button
           type="button"
           className="icon-btn ganruf-kopfknopf-laeuft"
-          aria-label={dabei ? 'Zum Gruppenanruf' : 'Gruppenanruf beitreten'}
-          data-tipp={dabei ? 'Zum Gruppenanruf' : 'Gruppenanruf beitreten'}
-          title={dabei ? 'Zum Gruppenanruf' : 'Gruppenanruf beitreten'}
+          aria-label={dabei ? tr('Zum Gruppenanruf') : tr('Gruppenanruf beitreten')}
+          data-tipp={dabei ? tr('Zum Gruppenanruf') : tr('Gruppenanruf beitreten')}
+          title={dabei ? tr('Zum Gruppenanruf') : tr('Gruppenanruf beitreten')}
           disabled={belegt}
           onClick={() => starten(laufend.video)}
         >
           <span aria-hidden="true">{laufend.video ? '🎥' : '📞'}</span>
-          <span className="ganruf-kopfknopf-text">{dabei ? 'Zurück' : 'Beitreten'}</span>
+          <span className="ganruf-kopfknopf-text">{dabei ? tr('Zurück') : tr('Beitreten')}</span>
         </button>
       ) : (
         <>
           <button
             type="button"
             className="icon-btn"
-            aria-label="Gruppenanruf"
-            data-tipp="Gruppenanruf"
-            title="Gruppenanruf"
+            aria-label={tr('Gruppenanruf')}
+            data-tipp={tr('Gruppenanruf')}
+            title={tr('Gruppenanruf')}
             disabled={belegt}
             onClick={() => starten(false)}
           >
@@ -78,9 +79,9 @@ export function GruppenanrufKnopf({ conversation }: { conversation: Conversation
           <button
             type="button"
             className="icon-btn"
-            aria-label="Gruppen-Videoanruf"
-            data-tipp="Gruppen-Videoanruf"
-            title="Gruppen-Videoanruf"
+            aria-label={tr('Gruppen-Videoanruf')}
+            data-tipp={tr('Gruppen-Videoanruf')}
+            title={tr('Gruppen-Videoanruf')}
             disabled={belegt}
             onClick={() => starten(true)}
           >
@@ -91,14 +92,16 @@ export function GruppenanrufKnopf({ conversation }: { conversation: Conversation
       <Sheet
         open={hinweisOffen}
         onClose={() => setHinweisOffen(false)}
-        title="Gruppenanrufe noch nicht eingerichtet"
+        title={tr('Gruppenanrufe noch nicht eingerichtet')}
       >
         <p data-testid="gruppenanruf-nicht-eingerichtet">
           {hinweis ??
-            'Gruppenanrufe sind auf diesem Server noch nicht eingerichtet. Ein Admin muss dafür den Medienserver (LiveKit) einschalten.'}
+            tr(
+              'Gruppenanrufe sind auf diesem Server noch nicht eingerichtet. Ein Admin muss dafür den Medienserver (LiveKit) einschalten.',
+            )}
         </p>
         <p className="muted">
-          Anrufe zu zweit im Einzelchat gehen trotzdem – die brauchen keinen Medienserver.
+          {tr('Anrufe zu zweit im Einzelchat gehen trotzdem – die brauchen keinen Medienserver.')}
         </p>
       </Sheet>
     </>

@@ -1,4 +1,5 @@
 import { ortAnalysieren } from './adresse.js';
+import { tr } from './sprache.js';
 
 /**
  * Der Hinweis unter dem Ort-Feld der Editoren: Was die App aus dem Getippten
@@ -20,40 +21,50 @@ export function ortHinweis(ort: string | null | undefined): OrtHinweisText | nul
   const analyse = ortAnalysieren(ort);
   if (analyse.text === '') {
     return {
-      text: 'Mit Straße, Hausnummer und Ort lässt sich der Ort später in einer Karten-App öffnen.',
+      text: tr(
+        'Mit Straße, Hausnummer und Ort lässt sich der Ort später in einer Karten-App öffnen.',
+      ),
       gut: false,
     };
   }
   const fund = analyse.hauptfund;
   if (fund?.art === 'koordinate') {
     return {
-      text: 'Koordinaten erkannt: Wer eingeladen ist, kann die Stelle in seiner Karten-App öffnen.',
+      text: tr(
+        'Koordinaten erkannt: Wer eingeladen ist, kann die Stelle in seiner Karten-App öffnen.',
+      ),
       gut: true,
     };
   }
   if (fund?.art === 'adresse') {
     if (fund.sicherheit === 'sicher') {
       return {
-        text: 'Adresse erkannt: Wer eingeladen ist, kann sie in seiner Karten-App öffnen.',
+        text: tr('Adresse erkannt: Wer eingeladen ist, kann sie in seiner Karten-App öffnen.'),
         gut: true,
       };
     }
     return fund.luecke === 'strasse'
       ? {
-          text: 'Nur Postleitzahl und Ort erkannt. Mit Straße und Hausnummer landet die Karte genau am Ziel.',
+          text: tr(
+            'Nur Postleitzahl und Ort erkannt. Mit Straße und Hausnummer landet die Karte genau am Ziel.',
+          ),
           gut: false,
         }
       : {
-          text: 'Sieht nach einer Adresse aus. Mit Postleitzahl und Ort findet die Karte sie genauer.',
+          text: tr(
+            'Sieht nach einer Adresse aus. Mit Postleitzahl und Ort findet die Karte sie genauer.',
+          ),
           gut: false,
         };
   }
   if (analyse.nurWeb) {
-    return { text: 'Link erkannt: Wer eingeladen ist, kann ihn antippen.', gut: true };
+    return { text: tr('Link erkannt: Wer eingeladen ist, kann ihn antippen.'), gut: true };
   }
   if (analyse.ziel) {
     return {
-      text: 'Keine Adresse erkannt. Wer eingeladen ist, kann den Ort trotzdem auf der Karte suchen.',
+      text: tr(
+        'Keine Adresse erkannt. Wer eingeladen ist, kann den Ort trotzdem auf der Karte suchen.',
+      ),
       gut: false,
     };
   }

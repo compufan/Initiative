@@ -60,6 +60,8 @@ import { KnotenEditor } from './KnotenEditor.js';
 import { BotsAnleitung } from './BotsAnleitung.js';
 import { ANLEITUNG_TITEL } from './anleitung.js';
 import './bots.css';
+import { gebiet, tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 interface BotsSheetProps {
   open: boolean;
@@ -75,7 +77,7 @@ type Ansicht =
   | { art: 'anleitung' };
 
 const FILTER_AKTIONEN: { wert: FilterAktion; label: string }[] = [
-  { wert: 'ersetzen', label: 'ersetzen' },
+  { wert: 'ersetzen', label: tr('ersetzen') },
   { wert: 'markieren', label: 'markieren' },
   { wert: 'ausblenden', label: 'ausblenden' },
   { wert: 'blockieren', label: 'blockieren' },
@@ -112,7 +114,7 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
     try {
       setBots(await botsApi.liste(conversation.id));
     } catch (error) {
-      toast(errorMessage(error, 'Bots konnten nicht geladen werden'), 'error');
+      toast(errorMessage(error, tr('Bots konnten nicht geladen werden')), 'error');
     }
   }, [conversation.id]);
 
@@ -130,10 +132,15 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
   async function umschalten(bot: BotDto) {
     try {
       await botsApi.aendern(bot.id, { aktiv: !bot.aktiv });
-      toast(bot.aktiv ? `„${bot.name}“ pausiert` : `„${bot.name}“ läuft wieder`, 'success');
+      toast(
+        bot.aktiv
+          ? tr('„{name}“ pausiert', { name: bot.name })
+          : tr('„{name}“ läuft wieder', { name: bot.name }),
+        'success',
+      );
       void laden();
     } catch (error) {
-      toast(errorMessage(error, 'Ändern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Ändern fehlgeschlagen')), 'error');
     }
   }
 
@@ -143,11 +150,16 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
       await botsApi.kopieren(bot.id, ziel);
       const name = alleChats.find((c) => c.id === ziel);
       toast(
-        `„${bot.name}“ kopiert${name ? ` nach „${conversationTitle(name, myId ?? '')}“` : ''}`,
+        name
+          ? tr('„{name}“ kopiert nach „{conversationTitle}“', {
+              name: bot.name,
+              conversationTitle: conversationTitle(name, myId ?? ''),
+            })
+          : tr('„{name}“ kopiert', { name: bot.name }),
         'success',
       );
     } catch (error) {
-      toast(errorMessage(error, 'Kopieren fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Kopieren fehlgeschlagen')), 'error');
     }
   }
 
@@ -168,12 +180,12 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
   async function dateiGewaehlt(datei: File | undefined) {
     if (!datei) return;
     if (datei.size > 512 * 1024) {
-      toast('Datei zu gross (höchstens 512 KB)', 'error');
+      toast(tr('Datei zu gross (höchstens 512 KB)'), 'error');
       return;
     }
     const gelesen = botDateiLesen(await datei.text());
     if (!gelesen.ok) {
-      toast(`Import nicht möglich: ${gelesen.fehler}`, 'error');
+      toast(tr('Import nicht möglich: {fehler}', { fehler: gelesen.fehler }), 'error');
       return;
     }
     // Darf ich hier keine Bots anlegen, steht der erste andere Chat vorn – so
@@ -193,11 +205,11 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
         vorlage: datei.vorlage,
         regeln: datei.regeln,
       });
-      toast(`„${datei.name}“ importiert`, 'success');
+      toast(tr('„{name}“ importiert', { name: datei.name }), 'success');
       setEinfuhr(null);
       if (ziel === conversation.id) void laden();
     } catch (error) {
-      toast(errorMessage(error, 'Import fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Import fehlgeschlagen')), 'error');
     }
   }
 
@@ -205,25 +217,25 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
     setLoeschen(null);
     try {
       await botsApi.loeschen(bot.id);
-      toast(`„${bot.name}“ gelöscht`, 'success');
+      toast(tr('„{name}“ gelöscht', { name: bot.name }), 'success');
       void laden();
     } catch (error) {
-      toast(errorMessage(error, 'Löschen fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Löschen fehlgeschlagen')), 'error');
     }
   }
 
   const titel =
     ansicht.art === 'galerie'
-      ? 'Bot hinzufügen'
+      ? tr('Bot hinzufügen')
       : ansicht.art === 'editor'
         ? ansicht.bot
-          ? `Bot „${ansicht.bot.name}“`
-          : 'Neuer Bot'
+          ? tr('Bot „{name}“', { name: ansicht.bot.name })
+          : tr('Neuer Bot')
         : ansicht.art === 'protokoll'
-          ? `Protokoll: ${ansicht.bot.name}`
+          ? tr('Protokoll: {name}', { name: ansicht.bot.name })
           : ansicht.art === 'anleitung'
             ? ANLEITUNG_TITEL
-            : 'Bots';
+            : tr('Bots');
 
   return (
     <Sheet open={open} onClose={onClose} title={titel}>
@@ -237,10 +249,9 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
             )
           }
         >
-          ← Zurück
+          {tr('← Zurück')}
         </button>
       )}
-
       {ansicht.art === 'liste' && (
         <div className="stack">
           <div className="row bot-kopfzeile">
@@ -249,17 +260,19 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
               className="btn btn-sm"
               onClick={() => setAnsicht({ art: 'anleitung' })}
             >
-              ❓ Anleitung
+              {tr('❓ Anleitung')}
             </button>
           </div>
           <p className="muted bot-hinweis">
-            Bots erledigen Wiederkehrendes: erinnern, begrüßen, abstimmen lassen, würfeln, Wörter
-            filtern. Sie laufen auf unserem Server, ohne fremden Code. Jede Bot-Nachricht ist als
-            solche gekennzeichnet.
+            {tr(
+              'Bots erledigen Wiederkehrendes: erinnern, begrüßen, abstimmen lassen, würfeln, Wörter filtern. Sie laufen auf unserem Server, ohne fremden Code. Jede Bot-Nachricht ist als solche gekennzeichnet.',
+            )}
           </p>
-          {bots === null && <p className="muted">Lädt …</p>}
-          {bots?.length === 0 && <p className="muted">In diesem Chat gibt es noch keine Bots.</p>}
-          <ul className="bot-liste" aria-label="Bots in diesem Chat">
+          {bots === null && <p className="muted">{tr('Lädt …')}</p>}
+          {bots?.length === 0 && (
+            <p className="muted">{tr('In diesem Chat gibt es noch keine Bots.')}</p>
+          )}
+          <ul className="bot-liste" aria-label={tr('Bots in diesem Chat')}>
             {bots?.map((bot) => {
               const vorlage = BOT_VORLAGEN.find((v) => v.schluessel === bot.vorlage);
               return (
@@ -271,7 +284,7 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
                     <div className="bot-eintrag-text">
                       <strong>{bot.name}</strong>
                       <span className={`bot-status${bot.aktiv ? '' : ' bot-status-aus'}`}>
-                        {bot.aktiv ? 'aktiv' : 'pausiert'}
+                        {bot.aktiv ? tr('aktiv') : tr('pausiert')}
                       </span>
                     </div>
                   </div>
@@ -282,7 +295,9 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
                         <li key={r.id}>{regelZusammenfassung(r)}</li>
                       ))}
                       {(bot.regeln.wortfilter?.length ?? 0) + (bot.regeln.schimpfwoerter ? 1 : 0) >
-                        0 && <li>Filtert Wörter, bevor eine Nachricht gespeichert wird.</li>}
+                        0 && (
+                        <li>{tr('Filtert Wörter, bevor eine Nachricht gespeichert wird.')}</li>
+                      )}
                     </ul>
                   )}
                   {bot.darfVerwalten && (
@@ -300,21 +315,21 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
                           })
                         }
                       >
-                        Bearbeiten
+                        {tr('Bearbeiten')}
                       </button>
                       <button
                         type="button"
                         className="btn btn-sm"
                         onClick={() => void umschalten(bot)}
                       >
-                        {bot.aktiv ? 'Pausieren' : 'Fortsetzen'}
+                        {bot.aktiv ? tr('Pausieren') : tr('Fortsetzen')}
                       </button>
                       <button
                         type="button"
                         className="btn btn-sm"
                         onClick={() => setAnsicht({ art: 'protokoll', bot })}
                       >
-                        Protokoll
+                        {tr('Protokoll')}
                       </button>
                       <button
                         type="button"
@@ -322,34 +337,38 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
                         aria-expanded={kopie?.id === bot.id}
                         onClick={() => setKopie(kopie?.id === bot.id ? null : bot)}
                       >
-                        In anderen Chat kopieren
+                        {tr('In anderen Chat kopieren')}
                       </button>
                       <button type="button" className="btn btn-sm" onClick={() => exportieren(bot)}>
-                        Als Datei exportieren
+                        {tr('Als Datei exportieren')}
                       </button>
                       <button
                         type="button"
                         className="btn btn-sm btn-danger"
                         onClick={() => setLoeschen(bot)}
                       >
-                        Löschen
+                        {tr('Löschen')}
                       </button>
                     </div>
                   )}
                   {kopie?.id === bot.id && (
-                    <div className="stack bot-kopie" role="group" aria-label="Ziel-Chat wählen">
+                    <div
+                      className="stack bot-kopie"
+                      role="group"
+                      aria-label={tr('Ziel-Chat wählen')}
+                    >
                       {ziele.length === 0 ? (
                         <p className="muted bot-hinweis">
-                          Kein anderer Chat, in dem du Bots verwalten darfst.
+                          {tr('Kein anderer Chat, in dem du Bots verwalten darfst.')}
                         </p>
                       ) : (
                         <select
                           className="select"
-                          aria-label="Ziel-Chat"
+                          aria-label={tr('Ziel-Chat')}
                           value=""
                           onChange={(e) => e.target.value && void kopieren(bot, e.target.value)}
                         >
-                          <option value="">Kopieren nach …</option>
+                          <option value="">{tr('Kopieren nach …')}</option>
                           {ziele.map((c) => (
                             <option key={c.id} value={c.id}>
                               {conversationTitle(c, myId ?? '')}
@@ -358,8 +377,9 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
                         </select>
                       )}
                       <p className="muted bot-hinweis">
-                        Kopiert Name, Regeln und Wortfilter als neuen Bot – ohne gemerkte Werte,
-                        Listen und Protokoll, mit neuer Webhook-Adresse.
+                        {tr(
+                          'Kopiert Name, Regeln und Wortfilter als neuen Bot – ohne gemerkte Werte, Listen und Protokoll, mit neuer Webhook-Adresse.',
+                        )}
                       </p>
                     </div>
                   )}
@@ -368,27 +388,35 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
             })}
           </ul>
           {einfuhr && (
-            <section className="card stack bot-einfuhr" aria-label="Bot importieren">
-              <span className="bot-label">Import: „{einfuhr.datei.name}“</span>
+            <section className="card stack bot-einfuhr" aria-label={tr('Bot importieren')}>
+              <span className="bot-label">
+                {tr('Import: „{name}“', { name: einfuhr.datei.name })}
+              </span>
               <ul className="bot-saetze">
                 {einfuhr.datei.regeln.regeln.map((r) => (
                   <li key={r.id}>{regelZusammenfassung(r)}</li>
                 ))}
                 {(einfuhr.datei.regeln.teilablaeufe?.length ?? 0) > 0 && (
-                  <li>{einfuhr.datei.regeln.teilablaeufe!.length} Teilablauf/-abläufe</li>
+                  <li>
+                    {tr('{anzahl} Teilablauf/-abläufe', {
+                      anzahl: einfuhr.datei.regeln.teilablaeufe!.length,
+                    })}
+                  </li>
                 )}
               </ul>
               <label className="bot-feld">
-                <span>In diesen Chat</span>
+                <span>{tr('In diesen Chat')}</span>
                 <select
                   className="select"
-                  aria-label="Ziel-Chat für den Import"
+                  aria-label={tr('Ziel-Chat für den Import')}
                   value={einfuhr.ziel}
                   onChange={(e) => setEinfuhr({ ...einfuhr, ziel: e.target.value })}
                 >
                   {darfAnlegen && (
                     <option value={conversation.id}>
-                      {conversationTitle(conversation, myId ?? '')} (dieser Chat)
+                      {tr('{conversationTitle} (dieser Chat)', {
+                        conversationTitle: conversationTitle(conversation, myId ?? ''),
+                      })}
                     </option>
                   )}
                   {ziele.map((c) => (
@@ -399,7 +427,7 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
                 </select>
               </label>
               <p className="muted bot-hinweis">
-                Es entsteht ein neuer Bot – ohne gemerkte Werte, mit neuer Webhook-Adresse.
+                {tr('Es entsteht ein neuer Bot – ohne gemerkte Werte, mit neuer Webhook-Adresse.')}
               </p>
               <div className="row bot-knoepfe">
                 <button
@@ -407,22 +435,22 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
                   className="btn btn-sm btn-primary"
                   onClick={() => void importieren()}
                 >
-                  Importieren
+                  {tr('Importieren')}
                 </button>
                 <button type="button" className="btn btn-sm" onClick={() => setEinfuhr(null)}>
-                  Abbrechen
+                  {tr('Abbrechen')}
                 </button>
               </div>
             </section>
           )}
           {(darfAnlegen || ziele.length > 0) && (
             <label className="btn btn-block bot-datei-waehlen">
-              Bot aus Datei importieren …
+              {tr('Bot aus Datei importieren …')}
               <input
                 type="file"
                 accept="application/json,.json"
                 hidden
-                aria-label="Bot-Datei wählen"
+                aria-label={tr('Bot-Datei wählen')}
                 onChange={(e) => {
                   void dateiGewaehlt(e.target.files?.[0]);
                   e.target.value = '';
@@ -437,14 +465,15 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
               disabled={(bots?.length ?? 0) >= BOT_GRENZEN.botsJeChat}
               onClick={() => setAnsicht({ art: 'galerie' })}
             >
-              ＋ Bot hinzufügen
+              {tr('＋ Bot hinzufügen')}
             </button>
           ) : (
-            <p className="muted bot-hinweis">Bots einrichten können die Admins der Gruppe.</p>
+            <p className="muted bot-hinweis">
+              {tr('Bots einrichten können die Admins der Gruppe.')}
+            </p>
           )}
         </div>
       )}
-
       {ansicht.art === 'galerie' && (
         <div className="bot-galerie" role="list">
           {BOT_VORLAGEN.map((v) => (
@@ -467,14 +496,13 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
                 {v.symbol}
               </span>
               <span className="bot-vorlage-text">
-                <strong>{v.titel}</strong>
-                <span className="muted">{v.beschreibung}</span>
+                <strong>{tr(v.titel)}</strong>
+                <span className="muted">{tr(v.beschreibung)}</span>
               </span>
             </button>
           ))}
         </div>
       )}
-
       {ansicht.art === 'editor' && (
         <BotEditor
           conversation={conversation}
@@ -488,18 +516,17 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
           }}
         />
       )}
-
       {ansicht.art === 'protokoll' && <Protokoll bot={ansicht.bot} />}
-
       {ansicht.art === 'anleitung' && <BotsAnleitung ebene={3} />}
-
       {loeschen && (
         <ConfirmDialog
           open
-          title={`„${loeschen.name}“ löschen?`}
-          description="Regeln, gemerkte Werte und das Protokoll sind danach fort. Nachrichten des Bots bleiben im Chat."
-          confirmLabel="Löschen"
-          cancelLabel="Behalten"
+          title={tr('„{name}“ löschen?', { name: loeschen.name })}
+          description={tr(
+            'Regeln, gemerkte Werte und das Protokoll sind danach fort. Nachrichten des Bots bleiben im Chat.',
+          )}
+          confirmLabel={tr('Löschen')}
+          cancelLabel={tr('Behalten')}
           danger
           onCancel={() => setLoeschen(null)}
           onConfirm={() => void wegdamit(loeschen)}
@@ -517,19 +544,21 @@ function Protokoll({ bot }: { bot: BotDto }) {
     botsApi
       .laeufe(bot.id)
       .then(setLaeufe)
-      .catch((error: unknown) => toast(errorMessage(error, 'Protokoll nicht verfügbar'), 'error'));
+      .catch((error: unknown) =>
+        toast(errorMessage(error, tr('Protokoll nicht verfügbar')), 'error'),
+      );
   }, [bot.id]);
-  if (laeufe === null) return <p className="muted">Lädt …</p>;
-  if (laeufe.length === 0) return <p className="muted">Der Bot ist noch nicht gelaufen.</p>;
+  if (laeufe === null) return <p className="muted">{tr('Lädt …')}</p>;
+  if (laeufe.length === 0) return <p className="muted">{tr('Der Bot ist noch nicht gelaufen.')}</p>;
   return (
-    <ul className="bot-protokoll" aria-label="Letzte Läufe">
+    <ul className="bot-protokoll" aria-label={tr('Letzte Läufe')}>
       {laeufe.map((l) => (
         <li key={l.id} className={`bot-lauf bot-lauf-${l.ergebnis}`}>
           <span className="bot-lauf-kopf">
             <span aria-hidden="true">
               {l.ergebnis === 'ok' ? '✅' : l.ergebnis === 'fehler' ? '⚠️' : '•'}
             </span>
-            <time dateTime={l.createdAt}>{new Date(l.createdAt).toLocaleString('de-DE')}</time>
+            <time dateTime={l.createdAt}>{new Date(l.createdAt).toLocaleString(gebiet())}</time>
             <span className="muted">{l.ausloeser}</span>
           </span>
           {l.meldung && <span className="bot-lauf-text">{l.meldung}</span>}
@@ -597,10 +626,10 @@ function BotEditor({
     try {
       if (bot) await botsApi.aendern(bot.id, { name, regeln: werk });
       else await botsApi.anlegen(conversation.id, { name, vorlage, regeln: werk });
-      toast(bot ? 'Bot gespeichert' : 'Bot angelegt', 'success');
+      toast(bot ? tr('Bot gespeichert') : tr('Bot angelegt'), 'success');
       onGespeichert();
     } catch (error) {
-      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -611,9 +640,9 @@ function BotEditor({
     try {
       const neu = await botsApi.webhookNeu(bot.id);
       setWebhook(neu.webhookUrl ?? null);
-      toast('Neue Adresse erzeugt – die alte gilt nicht mehr', 'success');
+      toast(tr('Neue Adresse erzeugt – die alte gilt nicht mehr'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Fehlgeschlagen')), 'error');
     }
   }
 
@@ -645,7 +674,7 @@ function BotEditor({
       <BotTeilablaeufe.Provider value={teile}>
         <div className="stack bot-editor">
           <label className="stack bot-feld">
-            <span className="bot-label">Name des Bots</span>
+            <span className="bot-label">{tr('Name des Bots')}</span>
             <input
               className="input"
               value={name}
@@ -653,7 +682,6 @@ function BotEditor({
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-
           {werk.regeln.map((regel, index) => (
             <RegelKarte
               key={regel.id}
@@ -686,22 +714,24 @@ function BotEditor({
                       ),
                       name: '',
                       ausloeser: { art: 'befehl', befehl: 'befehl' },
-                      aktionen: [{ id: 'a1', art: 'senden', text: 'Hallo {name}!' }],
+                      aktionen: [{ id: 'a1', art: 'senden', text: tr('Hallo {name}!') }],
                     },
                   ],
                 }))
               }
             >
-              ＋ Weitere Regel
+              {tr('＋ Weitere Regel')}
             </button>
           )}
-
           <details className="card bot-teile" open={(werk.teilablaeufe?.length ?? 0) > 0}>
-            <summary className="bot-label">Teilabläufe ({werk.teilablaeufe?.length ?? 0})</summary>
+            <summary className="bot-label">
+              {tr('Teilabläufe ({anzahl})', { anzahl: werk.teilablaeufe?.length ?? 0 })}
+            </summary>
             <p className="muted bot-hinweis">
-              Wiederverwendbare Abläufe ohne Auslöser – aufrufen mit „Teilablauf ausführen“ oder je
-              Eintrag in „Für jeden“. Höchstens {BOT_GRENZEN.teilablaeufe}, höchstens{' '}
-              {BOT_GRENZEN.teilTiefe} Ebenen tief, kein Warten und keine Verzögerung.
+              {tr(
+                'Wiederverwendbare Abläufe ohne Auslöser – aufrufen mit „Teilablauf ausführen“ oder je Eintrag in „Für jeden“. Höchstens {teilablaeufe}, höchstens {teilTiefe} Ebenen tief, kein Warten und keine Verzögerung.',
+                { teilablaeufe: BOT_GRENZEN.teilablaeufe, teilTiefe: BOT_GRENZEN.teilTiefe },
+              )}
             </p>
             {(werk.teilablaeufe ?? []).map((t, i) => (
               <TeilablaufKarte
@@ -727,37 +757,35 @@ function BotEditor({
                   );
                   teilSetzen(werk.teilablaeufe?.length ?? 0, {
                     id,
-                    name: `Teilablauf ${id.slice(1)}`,
-                    aktionen: [{ id: 'a1', art: 'senden', text: 'Hallo aus dem Teilablauf' }],
+                    name: tr('Teilablauf {id}', { id: id.slice(1) }),
+                    aktionen: [{ id: 'a1', art: 'senden', text: tr('Hallo aus dem Teilablauf') }],
                     kanten: [{ von: '@start', nach: 'a1' }],
                   });
                 }}
               >
-                ＋ Teilablauf
+                {tr('＋ Teilablauf')}
               </button>
             )}
           </details>
-
           <details
             className="card bot-filter"
             open={filterOffen}
             onToggle={(e) => setFilterOffen((e.target as HTMLDetailsElement).open)}
           >
-            <summary className="bot-label">Wortfilter</summary>
+            <summary className="bot-label">{tr('Wortfilter')}</summary>
             <WortfilterEditor werk={werk} onChange={setWerk} />
           </details>
-
           {hatWebhook && (
-            <section className="card stack bot-webhook" aria-label="Webhook-Adresse">
-              <span className="bot-label">Webhook-Adresse</span>
+            <section className="card stack bot-webhook" aria-label={tr('Webhook-Adresse')}>
+              <span className="bot-label">{tr('Webhook-Adresse')}</span>
               {webhook ? (
                 <>
                   <code className="bot-url">{webhook}</code>
                   <p className="muted bot-hinweis">
-                    Ein anderer Dienst schickt per POST ein JSON-Objekt an diese geheime Adresse,
-                    etwa <code>{'{"titel":"Server","text":"down"}'}</code>. Felder stehen als{' '}
-                    <code>{'{webhook.titel}'}</code> bereit. Wer die Adresse kennt, kann hier posten
-                    – teile sie nur mit dem Dienst.
+                    {trx(
+                      'Ein anderer Dienst schickt per POST ein JSON-Objekt an diese geheime Adresse, etwa <code>{"titel":"Server","text":"down"}</code>. Felder stehen als <code>{webhook.titel}</code> bereit. Wer die Adresse kennt, kann hier posten – teile sie nur mit dem Dienst.',
+                      { code: (x) => <code>{x}</code> },
+                    )}
                   </p>
                   <div className="row bot-knoepfe">
                     <button
@@ -766,25 +794,24 @@ function BotEditor({
                       onClick={() =>
                         void navigator.clipboard
                           ?.writeText(webhook)
-                          .then(() => toast('Adresse kopiert', 'success'))
-                          .catch(() => toast('Kopieren nicht möglich', 'error'))
+                          .then(() => toast(tr('Adresse kopiert'), 'success'))
+                          .catch(() => toast(tr('Kopieren nicht möglich'), 'error'))
                       }
                     >
-                      Kopieren
+                      {tr('Kopieren')}
                     </button>
                     <button type="button" className="btn btn-sm" onClick={() => void webhookNeu()}>
-                      Neu erzeugen
+                      {tr('Neu erzeugen')}
                     </button>
                   </div>
                 </>
               ) : (
                 <p className="muted bot-hinweis">
-                  Die geheime Adresse erscheint nach dem Speichern.
+                  {tr('Die geheime Adresse erscheint nach dem Speichern.')}
                 </p>
               )}
             </section>
           )}
-
           {fehler && (
             <p className="bot-fehler" role="alert">
               {fehler}
@@ -796,7 +823,7 @@ function BotEditor({
             disabled={busy || Boolean(fehler)}
             onClick={() => void speichern()}
           >
-            {bot ? 'Speichern' : 'Bot anlegen'}
+            {bot ? tr('Speichern') : tr('Bot anlegen')}
           </button>
         </div>
       </BotTeilablaeufe.Provider>
@@ -832,10 +859,13 @@ function TeilablaufKarte({
   );
   const aktuell = useMemo(() => teil, [teil]);
   return (
-    <section className="card stack bot-teil" aria-label={`Teilablauf ${teil.name}`}>
+    <section
+      className="card stack bot-teil"
+      aria-label={tr('Teilablauf {name}', { name: teil.name })}
+    >
       <div className="row bot-zeile">
         <label className="bot-feld">
-          <span>Name des Teilablaufs</span>
+          <span>{tr('Name des Teilablaufs')}</span>
           <input
             className="input"
             value={teil.name}
@@ -844,14 +874,14 @@ function TeilablaufKarte({
           />
         </label>
         <button type="button" className="btn btn-sm btn-danger" onClick={onEntfernen}>
-          Entfernen
+          {tr('Entfernen')}
         </button>
       </div>
       <KnotenEditor
         regel={regel}
         teilablauf
         onChange={(r, f) => {
-          onGraphFehler(f ? `Teilablauf „${aktuell.name}“: ${f}` : null);
+          onGraphFehler(f ? tr('Teilablauf „{name}“: {f}', { name: aktuell.name, f }) : null);
           const neu: Teilablauf = {
             id: aktuell.id,
             name: aktuell.name,
@@ -918,15 +948,18 @@ function RegelKarte({
     try {
       setTest(
         await botsApi.testen(conversation.id, {
-          name: name || 'Bot',
+          name: name || tr('Bot'),
           regeln: werk,
           regelId: regel.id,
           text: probeText || undefined,
-          webhook: regel.ausloeser.art === 'webhook' ? { titel: 'Test', text: 'Probe' } : undefined,
+          webhook:
+            regel.ausloeser.art === 'webhook'
+              ? { titel: tr('Test'), text: tr('Probe') }
+              : undefined,
         }),
       );
     } catch (error) {
-      toast(errorMessage(error, 'Probelauf fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Probelauf fehlgeschlagen')), 'error');
     }
   }
 
@@ -937,8 +970,8 @@ function RegelKarte({
         <input
           id={titelId}
           className="input bot-regel-name"
-          aria-label="Name der Regel"
-          placeholder="Name der Regel"
+          aria-label={tr('Name der Regel')}
+          placeholder={tr('Name der Regel')}
           value={regel.name ?? ''}
           maxLength={BOT_GRENZEN.name}
           onChange={(e) => onChange({ ...regel, name: e.target.value })}
@@ -946,14 +979,14 @@ function RegelKarte({
         <button
           type="button"
           className="icon-btn"
-          aria-label="Regel entfernen"
-          data-tipp="Entfernt diese Regel aus dem Bot"
+          aria-label={tr('Regel entfernen')}
+          data-tipp={tr('Entfernt diese Regel aus dem Bot')}
           onClick={onEntfernen}
         >
           🗑️
         </button>
       </div>
-      <div className="row bot-modus" role="group" aria-label="Bearbeiten mit">
+      <div className="row bot-modus" role="group" aria-label={tr('Bearbeiten mit')}>
         <button
           type="button"
           className="btn btn-sm"
@@ -964,7 +997,7 @@ function RegelKarte({
             onGraphFehler(null);
           }}
         >
-          Assistent
+          {tr('Assistent')}
         </button>
         <button
           type="button"
@@ -972,15 +1005,14 @@ function RegelKarte({
           aria-pressed={knoten}
           onClick={() => setModus('knoten')}
         >
-          Knoten-Editor
+          {tr('Knoten-Editor')}
         </button>
       </div>
       {!linear && (
         <p className="muted bot-hinweis" role="note">
-          Diese Regel ist verzweigt – nur im Knoten-Editor bearbeitbar.
+          {tr('Diese Regel ist verzweigt – nur im Knoten-Editor bearbeitbar.')}
         </p>
       )}
-
       {knoten ? (
         <KnotenEditor
           regel={regel}
@@ -995,17 +1027,15 @@ function RegelKarte({
           <p className="bot-satz" aria-live="polite">
             {regelZusammenfassung(regel)}
           </p>
-
           <fieldset className="bot-block">
-            <legend className="bot-label">Wenn …</legend>
+            <legend className="bot-label">{tr('Wenn …')}</legend>
             <AusloeserFelder
               ausloeser={regel.ausloeser}
               onChange={(a) => onChange({ ...regel, ausloeser: a })}
             />
           </fieldset>
-
           <fieldset className="bot-block">
-            <legend className="bot-label">Und … (optional)</legend>
+            <legend className="bot-label">{tr('Und … (optional)')}</legend>
             {bedingungen.map((b, i) => (
               <div key={i} className="row bot-zeile">
                 <BedingungFelder
@@ -1020,8 +1050,8 @@ function RegelKarte({
                 <button
                   type="button"
                   className="icon-btn"
-                  aria-label="Bedingung entfernen"
-                  data-tipp="Entfernt diese Bedingung"
+                  aria-label={tr('Bedingung entfernen')}
+                  data-tipp={tr('Entfernt diese Bedingung')}
                   onClick={() =>
                     onChange({ ...regel, bedingungen: bedingungen.filter((_, k) => k !== i) })
                   }
@@ -1033,14 +1063,14 @@ function RegelKarte({
             {bedingungen.length < BOT_GRENZEN.bedingungen && (
               <select
                 className="select"
-                aria-label="Bedingung hinzufügen"
+                aria-label={tr('Bedingung hinzufügen')}
                 value=""
                 onChange={(e) => {
                   const neu = neueBedingung(e.target.value);
                   if (neu) onChange({ ...regel, bedingungen: [...bedingungen, neu] });
                 }}
               >
-                <option value="">＋ Bedingung hinzufügen …</option>
+                <option value="">{tr('＋ Bedingung hinzufügen …')}</option>
                 {BEDINGUNG_AUSWAHL.map((x) => (
                   <option key={x.art} value={x.art}>
                     {x.label}
@@ -1049,9 +1079,8 @@ function RegelKarte({
               </select>
             )}
           </fieldset>
-
           <fieldset className="bot-block">
-            <legend className="bot-label">Dann …</legend>
+            <legend className="bot-label">{tr('Dann …')}</legend>
             <ol className="bot-aktionen">
               {regel.aktionen.map((a, i) => (
                 <li key={a.id} className="bot-aktion">
@@ -1061,8 +1090,8 @@ function RegelKarte({
                       <button
                         type="button"
                         className="icon-btn"
-                        aria-label="Nach oben"
-                        data-tipp="Schritt früher ausführen"
+                        aria-label={tr('Nach oben')}
+                        data-tipp={tr('Schritt früher ausführen')}
                         disabled={i === 0}
                         onClick={() => verschieben(i, -1)}
                       >
@@ -1071,8 +1100,8 @@ function RegelKarte({
                       <button
                         type="button"
                         className="icon-btn"
-                        aria-label="Nach unten"
-                        data-tipp="Schritt später ausführen"
+                        aria-label={tr('Nach unten')}
+                        data-tipp={tr('Schritt später ausführen')}
                         disabled={i === regel.aktionen.length - 1}
                         onClick={() => verschieben(i, 1)}
                       >
@@ -1081,8 +1110,8 @@ function RegelKarte({
                       <button
                         type="button"
                         className="icon-btn"
-                        aria-label="Schritt entfernen"
-                        data-tipp="Entfernt diesen Schritt"
+                        aria-label={tr('Schritt entfernen')}
+                        data-tipp={tr('Entfernt diesen Schritt')}
                         disabled={regel.aktionen.length === 1}
                         onClick={() =>
                           onChange({ ...regel, aktionen: regel.aktionen.filter((_, k) => k !== i) })
@@ -1099,7 +1128,7 @@ function RegelKarte({
             {regel.aktionen.length < BOT_GRENZEN.aktionen && (
               <select
                 className="select"
-                aria-label="Schritt hinzufügen"
+                aria-label={tr('Schritt hinzufügen')}
                 value=""
                 onChange={(e) => {
                   const wahl = AKTION_AUSWAHL.find((x) => x.art === e.target.value);
@@ -1114,7 +1143,7 @@ function RegelKarte({
                   });
                 }}
               >
-                <option value="">＋ Schritt hinzufügen …</option>
+                <option value="">{tr('＋ Schritt hinzufügen …')}</option>
                 {AKTION_AUSWAHL.map((x) => (
                   <option key={x.art} value={x.art}>
                     {x.label}
@@ -1125,27 +1154,26 @@ function RegelKarte({
           </fieldset>
         </>
       )}
-
       <div className="bot-probe stack">
-        <span className="bot-label">Ausprobieren (sendet nichts)</span>
+        <span className="bot-label">{tr('Ausprobieren (sendet nichts)')}</span>
         {(regel.ausloeser.art === 'befehl' || regel.ausloeser.art === 'nachricht') && (
           <input
             className="input"
-            aria-label="Probenachricht"
-            placeholder="Probenachricht, z. B. /würfeln"
+            aria-label={tr('Probenachricht')}
+            placeholder={tr('Probenachricht, z. B. /würfeln')}
             value={probeText}
             onChange={(e) => setProbeText(e.target.value)}
           />
         )}
         <button type="button" className="btn btn-sm" onClick={() => void probelauf()}>
-          ▶ Probelauf
+          {tr('▶ Probelauf')}
         </button>
         {test && (
           <div className="bot-test" role="status">
             {test.fehler && <p className="bot-fehler">{test.fehler}</p>}
             {test.nachrichten.map((n, i) => (
               <p key={i} className="bot-test-blase">
-                <span className="bot-kennung">🤖 {name || 'Bot'}</span>
+                <span className="bot-kennung">🤖 {name || tr('Bot')}</span>
                 {n}
               </p>
             ))}
@@ -1179,9 +1207,9 @@ function WortfilterEditor({
   return (
     <div className="stack">
       <p className="muted bot-hinweis">
-        Greift, bevor eine Nachricht gespeichert wird: Ersetzte Wörter stehen nie im Verlauf,
-        blockierte Nachrichten werden gar nicht gesendet. Die Blase zeigt „bearbeitet durch
-        Bot-Filter“.
+        {tr(
+          'Greift, bevor eine Nachricht gespeichert wird: Ersetzte Wörter stehen nie im Verlauf, blockierte Nachrichten werden gar nicht gesendet. Die Blase zeigt „bearbeitet durch Bot-Filter“.',
+        )}
       </p>
       <label className="row bot-haken">
         <input
@@ -1191,12 +1219,12 @@ function WortfilterEditor({
             onChange({ ...werk, schimpfwoerter: e.target.checked ? { aktion: 'ersetzen' } : null })
           }
         />
-        Eingebaute Schimpfwortliste (Deutsch/Englisch)
+        {tr('Eingebaute Schimpfwortliste (Deutsch/Englisch)')}
       </label>
       {werk.schimpfwoerter && (
         <select
           className="select"
-          aria-label="Was mit Schimpfwörtern passiert"
+          aria-label={tr('Was mit Schimpfwörtern passiert')}
           value={werk.schimpfwoerter.aktion}
           onChange={(e) =>
             onChange({ ...werk, schimpfwoerter: { aktion: e.target.value as FilterAktion } })
@@ -1204,26 +1232,26 @@ function WortfilterEditor({
         >
           {FILTER_AKTIONEN.map((f) => (
             <option key={f.wert} value={f.wert}>
-              Schimpfwörter {f.label}
+              {tr('Schimpfwörter {label}', { label: f.label })}
             </option>
           ))}
         </select>
       )}
-      <ul className="bot-filterliste" aria-label="Eigene Wörter">
+      <ul className="bot-filterliste" aria-label={tr('Eigene Wörter')}>
         {filter.map((f, i) => (
           <li key={i} className="bot-filtereintrag stack">
             <div className="row bot-zeile">
               <input
                 className="input"
-                aria-label="Wort oder Ausdruck"
-                placeholder="Wort oder Ausdruck"
+                aria-label={tr('Wort oder Ausdruck')}
+                placeholder={tr('Wort oder Ausdruck')}
                 value={f.muster}
                 maxLength={BOT_GRENZEN.muster}
                 onChange={(e) => setze(i, { muster: e.target.value })}
               />
               <select
                 className="select"
-                aria-label="Aktion"
+                aria-label={tr('Aktion')}
                 value={f.aktion}
                 onChange={(e) => setze(i, { aktion: e.target.value as FilterAktion })}
               >
@@ -1236,8 +1264,8 @@ function WortfilterEditor({
               <button
                 type="button"
                 className="icon-btn"
-                aria-label="Eintrag entfernen"
-                data-tipp="Entfernt dieses Wort aus dem Filter"
+                aria-label={tr('Eintrag entfernen')}
+                data-tipp={tr('Entfernt dieses Wort aus dem Filter')}
                 onClick={() => onChange({ ...werk, wortfilter: filter.filter((_, k) => k !== i) })}
               >
                 ✕
@@ -1246,8 +1274,8 @@ function WortfilterEditor({
             {f.aktion === 'ersetzen' && (
               <input
                 className="input"
-                aria-label="Ersetzen durch"
-                placeholder="Ersetzen durch (leer = ***)"
+                aria-label={tr('Ersetzen durch')}
+                placeholder={tr('Ersetzen durch (leer = ***)')}
                 value={f.ersatz ?? ''}
                 maxLength={BOT_GRENZEN.muster}
                 onChange={(e) => setze(i, { ersatz: e.target.value || null })}
@@ -1260,7 +1288,7 @@ function WortfilterEditor({
                   checked={f.ganzesWort ?? true}
                   onChange={(e) => setze(i, { ganzesWort: e.target.checked })}
                 />
-                nur ganze Wörter
+                {tr('nur ganze Wörter')}
               </label>
               <label className="row bot-haken">
                 <input
@@ -1268,7 +1296,7 @@ function WortfilterEditor({
                   checked={f.grossKlein ?? false}
                   onChange={(e) => setze(i, { grossKlein: e.target.checked })}
                 />
-                Groß/Klein beachten
+                {tr('Groß/Klein beachten')}
               </label>
             </div>
           </li>
@@ -1285,27 +1313,29 @@ function WortfilterEditor({
             })
           }
         >
-          ＋ Wort hinzufügen
+          {tr('＋ Wort hinzufügen')}
         </button>
       )}
       {filter.length > 0 && (
         <label className="stack bot-feld">
-          <span>Probetext</span>
+          <span>{tr('Probetext')}</span>
           <input
             className="input"
             value={probe}
-            placeholder="Probiere einen Satz aus"
+            placeholder={tr('Probiere einen Satz aus')}
             onChange={(e) => setProbe(e.target.value)}
           />
           {vorschau && (
             <span className="bot-hinweis" role="status">
               {vorschau.aktion === null
-                ? 'Kein Treffer.'
+                ? tr('Kein Treffer.')
                 : vorschau.aktion === 'blockieren'
-                  ? 'Würde nicht gesendet.'
+                  ? tr('Würde nicht gesendet.')
                   : vorschau.aktion === 'ausblenden'
-                    ? 'Würde ausgeblendet.'
-                    : `${vorschau.aktion === 'markieren' ? 'Markiert: ' : ''}${vorschau.text}`}
+                    ? tr('Würde ausgeblendet.')
+                    : vorschau.aktion === 'markieren'
+                      ? tr('Markiert: {text}', { text: vorschau.text })
+                      : `${vorschau.text}`}
             </span>
           )}
         </label>

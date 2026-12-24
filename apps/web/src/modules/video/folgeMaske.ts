@@ -5,6 +5,7 @@ import type { GueteInfo } from './einstellungen.js';
 import type { Fortschritt, GelesenesBild } from './bilderLesen.js';
 import { Spur } from './objektFolge.js';
 import { bewegtGlaetten, graustufen } from './verfolgung.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Eine Maske über ein ganzes Video hinweg.
@@ -188,7 +189,7 @@ export async function folgeMasken(
     schritt += 1;
     auftrag.fortschritt?.(
       schritt / plan.length,
-      `Freistellen: Schlüsselbild ${schritt} von ${plan.length}`,
+      tr('Freistellen: Schlüsselbild {schritt} von {anzahl}', { schritt, anzahl: plan.length }),
     );
   }
 

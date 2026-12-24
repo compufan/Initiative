@@ -3,6 +3,7 @@ import { counterpartOf } from '../messenger/helpers.js';
 import { anrufen, useAnruf } from './anruf.js';
 import { istBelegt } from './klingelZustand.js';
 import { GruppenanrufKnopf } from '../gruppenanruf/GruppenanrufKnopf.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * „Anrufen“ und „Videoanruf“ im Kopf eines Direktchats.
@@ -29,9 +30,9 @@ export function AnrufKnoepfe({
       <button
         type="button"
         className="icon-btn"
-        aria-label="Anrufen"
-        data-tipp="Anrufen"
-        title="Anrufen"
+        aria-label={tr('Anrufen')}
+        data-tipp={tr('Anrufen')}
+        title={tr('Anrufen')}
         disabled={belegt}
         onClick={() => void anrufen(conversation.id, gegenueber.userId, false)}
       >
@@ -40,9 +41,9 @@ export function AnrufKnoepfe({
       <button
         type="button"
         className="icon-btn"
-        aria-label="Videoanruf"
-        data-tipp="Videoanruf"
-        title="Videoanruf"
+        aria-label={tr('Videoanruf')}
+        data-tipp={tr('Videoanruf')}
+        title={tr('Videoanruf')}
         disabled={belegt}
         onClick={() => void anrufen(conversation.id, gegenueber.userId, true)}
       >

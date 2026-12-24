@@ -5,6 +5,7 @@ import { useChat } from '../../state/chat.js';
 import { useHochladen } from '../../state/hochladen.js';
 import { toast } from '../../state/ui.js';
 import type { MessageRendererProps } from '../types.js';
+import { tr } from '../../lib/sprache.js';
 
 type RenderedMessage = MessageRendererProps['message'];
 
@@ -46,7 +47,7 @@ export function PendingMedia({
       <div
         className={`msg-bubble ${isMine ? 'msg-bubble-mine' : 'msg-bubble-theirs'} msg-bubble-deleted`}
       >
-        <em>Diese Nachricht wurde gelöscht</em>
+        <em>{tr('Diese Nachricht wurde gelöscht')}</em>
       </div>
     );
   }
@@ -58,7 +59,9 @@ export function PendingMedia({
         <span aria-hidden="true" className="media-placeholder-emoji">
           {emoji}
         </span>
-        <span className="media-placeholder-label">{failed ? 'Senden fehlgeschlagen' : label}</span>
+        <span className="media-placeholder-label">
+          {failed ? tr('Senden fehlgeschlagen') : label}
+        </span>
         {!failed && !message.dateiFehlt && <span className="spinner" aria-hidden="true" />}
       </div>
       {message.clientId && !failed && (
@@ -103,15 +106,17 @@ function Hochladefortschritt({
     return (
       <div className={surfaceClass('media-upload', isMine)}>
         <p className="media-upload-hinweis">
-          Die App wurde neu gestartet. Wähle „{dateiFehlt.name}“ ({formatBytes(dateiFehlt.groesse)})
-          noch einmal aus – der Upload geht dort weiter, wo er stand.
+          {tr(
+            'Die App wurde neu gestartet. Wähle „{name}“ ({formatBytes}) noch einmal aus – der Upload geht dort weiter, wo er stand.',
+            { name: dateiFehlt.name, formatBytes: formatBytes(dateiFehlt.groesse) },
+          )}
         </p>
         <div className="media-upload-knoepfe">
           <button type="button" className="btn btn-sm" onClick={() => auswahl.current?.click()}>
-            Datei wählen
+            {tr('Datei wählen')}
           </button>
           <button type="button" className="btn btn-sm btn-ghost" onClick={abbrechen}>
-            Abbrechen
+            {tr('Abbrechen')}
           </button>
         </div>
         <input
@@ -127,7 +132,10 @@ function Hochladefortschritt({
               .dateiNachreichen(conversationId, clientId, dateiFehlt.index, datei);
             if (!ok) {
               toast(
-                `Das ist nicht dieselbe Datei (${formatBytes(datei.size)} statt ${formatBytes(dateiFehlt.groesse)}).`,
+                tr('Das ist nicht dieselbe Datei ({formatBytes} statt {formatBytes2}).', {
+                  formatBytes: formatBytes(datei.size),
+                  formatBytes2: formatBytes(dateiFehlt.groesse),
+                }),
                 'error',
               );
             }
@@ -144,7 +152,7 @@ function Hochladefortschritt({
       <div
         className="media-upload-leiste"
         role="progressbar"
-        aria-label="Hochladen"
+        aria-label={tr('Hochladen')}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={prozent}
@@ -153,16 +161,21 @@ function Hochladefortschritt({
       </div>
       <div className="media-upload-zeile">
         <span className="media-upload-text">
-          {prozent} % · {formatBytes(stand.geladen)} von {formatBytes(stand.gesamt)}
-          {stand.restSek != null ? ` · ${restzeitText(stand.restSek)}` : ''}
+          {tr('{prozent} % · {formatBytes} von {formatBytes2}{wert}', {
+            prozent,
+            formatBytes: formatBytes(stand.geladen),
+            formatBytes2: formatBytes(stand.gesamt),
+            wert: stand.restSek != null ? ` · ${restzeitText(stand.restSek)}` : '',
+          })}
         </span>
         <button type="button" className="btn btn-sm btn-ghost" onClick={abbrechen}>
-          Abbrechen
+          {tr('Abbrechen')}
         </button>
       </div>
       <p className="media-upload-hinweis">
-        Bitte die App offen lassen – im Hintergrund lädt das Telefon nicht weiter. Bricht es ab,
-        geht es beim nächsten Öffnen an derselben Stelle weiter.
+        {tr(
+          'Bitte die App offen lassen – im Hintergrund lädt das Telefon nicht weiter. Bricht es ab, geht es beim nächsten Öffnen an derselben Stelle weiter.',
+        )}
       </p>
     </div>
   );

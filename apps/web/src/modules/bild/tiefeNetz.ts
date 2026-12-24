@@ -80,6 +80,7 @@ import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import type { Maskenteil, TiefenTeil } from './doc.js';
 import { naechsteMarke } from './maske.js';
 import { netzGroesse, tiefeNormalisieren } from './tiefe.js';
+import { tr } from '../../lib/sprache.js';
 
 const MODELL_URL = '/models/depth-anything-v2-small-uint8.onnx';
 
@@ -96,7 +97,10 @@ export function tiefeVerfuegbar(): boolean {
 
 /** Der Satz, den man zeigt, wenn es nicht geht. */
 export function tiefeGrund(): string {
-  return `„${engineInfo('tiefe').label}“ ist auf diesem Gerät abgeschaltet. Du kannst es in den Einstellungen einschalten.`;
+  return tr(
+    '„{label}“ ist auf diesem Gerät abgeschaltet. Du kannst es in den Einstellungen einschalten.',
+    { label: engineInfo('tiefe').label },
+  );
 }
 
 /**
@@ -164,7 +168,7 @@ export async function tiefensitzungOeffnen(melden?: Fortschritt): Promise<Tiefen
 
   // Vor dem Import melden, nicht danach: Die Laufzeit selbst sind rund 14 MB.
   // Wer bis hierher nichts hört, sieht einen Knopf, der nichts tut.
-  melden?.('Rechenwerk wird geladen …');
+  melden?.(tr('Rechenwerk wird geladen …'));
   const ort = await import('onnxruntime-web/wasm');
   ort.env.wasm.wasmPaths = { wasm: ortWasmUrl, mjs: ortMjsUrl };
   // Mehrere Fäden brauchten die Kopfzeilen COOP/COEP. Die setzen wir nicht –
@@ -176,7 +180,7 @@ export async function tiefensitzungOeffnen(melden?: Fortschritt): Promise<Tiefen
   // „hängt“.
   ort.env.wasm.proxy = true;
 
-  melden?.('Modell wird geladen …');
+  melden?.(tr('Modell wird geladen …'));
   let sitzung: InferenceSession | null = null;
   try {
     sitzung = await ort.InferenceSession.create(MODELL_URL, {
@@ -185,7 +189,7 @@ export async function tiefensitzungOeffnen(melden?: Fortschritt): Promise<Tiefen
     });
   } catch (fehler) {
     await sitzung?.release().catch(() => undefined);
-    const grund = fehler instanceof Error ? fehler.message : 'Unbekannter Fehler';
+    const grund = fehler instanceof Error ? fehler.message : tr('Unbekannter Fehler');
     throw new EngineError(grund, 'tiefe');
   }
 
@@ -221,12 +225,12 @@ export async function tiefenTeilRechnen(
 ): Promise<Maskenteil> {
   if (!tiefeVerfuegbar()) throw new EngineError(tiefeGrund(), 'tiefe');
 
-  melden?.('Bild wird vorbereitet …');
+  melden?.(tr('Bild wird vorbereitet …'));
   const vorlage = vorlageHolen(bild);
 
   const sitzung = await tiefensitzungOeffnen(melden);
   try {
-    melden?.('Tiefe wird geschätzt …');
+    melden?.(tr('Tiefe wird geschätzt …'));
     const karte = await sitzung.karteFuer(vorlage.image);
 
     const teil: TiefenTeil & { id: string; modus: 'dazu'; umkehren: boolean } = {
@@ -257,7 +261,7 @@ export async function tiefenTeilRechnen(
     return teil;
   } catch (fehler) {
     if (fehler instanceof EngineError) throw fehler;
-    const grund = fehler instanceof Error ? fehler.message : 'Unbekannter Fehler';
+    const grund = fehler instanceof Error ? fehler.message : tr('Unbekannter Fehler');
     throw new EngineError(grund, 'tiefe');
   } finally {
     // Immer freigeben – auch nach einem Fehler. Siehe der Abschnitt über den

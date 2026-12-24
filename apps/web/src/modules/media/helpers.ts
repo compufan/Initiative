@@ -12,6 +12,7 @@ import { maxUploadBytesFuer } from '../../lib/uploadGrenzen.js';
 import type { OutboxAttachment } from '../../lib/db.js';
 import { useChat } from '../../state/chat.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Small helpers shared by the media sheets and the chat bubbles. Everything
@@ -97,7 +98,10 @@ export function miniaturSrc(attachment: AttachmentDto, kante: number): string {
  */
 export async function mediaBytes(attachment: AttachmentDto): Promise<Blob> {
   const antwort = await fetch(medienWeg(mediaSrc(attachment), 'bytes'), { credentials: 'include' });
-  if (!antwort.ok) throw new Error(`Das Bild konnte nicht geladen werden (${antwort.status})`);
+  if (!antwort.ok)
+    throw new Error(
+      tr('Das Bild konnte nicht geladen werden ({status})', { status: antwort.status }),
+    );
   return await antwort.blob();
 }
 
@@ -248,19 +252,26 @@ export function errorMessage(error: unknown, fallback: string): string {
 }
 
 export function deviceErrorMessage(error: unknown, device: 'Kamera' | 'Mikrofon'): string {
+  const geraet = device === 'Kamera' ? tr('Kamera') : tr('Mikrofon');
   const name = error instanceof Error ? error.name : '';
   switch (name) {
     case 'NotAllowedError':
     case 'SecurityError':
-      return `Du hast den Zugriff auf ${device === 'Kamera' ? 'die Kamera' : 'das Mikrofon'} nicht erlaubt. Du kannst ihn in den Browser-Einstellungen freigeben.`;
+      return device === 'Kamera'
+        ? tr(
+            'Du hast den Zugriff auf die Kamera nicht erlaubt. Du kannst ihn in den Browser-Einstellungen freigeben.',
+          )
+        : tr(
+            'Du hast den Zugriff auf das Mikrofon nicht erlaubt. Du kannst ihn in den Browser-Einstellungen freigeben.',
+          );
     case 'NotFoundError':
     case 'OverconstrainedError':
-      return `${device} wurde nicht gefunden.`;
+      return tr('{device} wurde nicht gefunden.', { device: geraet });
     case 'NotReadableError':
     case 'AbortError':
-      return `${device} wird gerade von einer anderen App benutzt.`;
+      return tr('{device} wird gerade von einer anderen App benutzt.', { device: geraet });
     default:
-      return `${device} konnte nicht gestartet werden.`;
+      return tr('{device} konnte nicht gestartet werden.', { device: geraet });
   }
 }
 
@@ -283,15 +294,24 @@ export function withinUploadLimit(
      */
     if (size > GROSS_HINWEIS_AB) {
       toast(
-        `Grosse Datei (${formatBytes(size)}): Bitte die App offen lassen, bis sie hochgeladen ist – ` +
-          'im Hintergrund lädt das Telefon nicht weiter. Abgebrochenes geht später an derselben Stelle weiter.',
+        tr(
+          'Grosse Datei ({formatBytes}): Bitte die App offen lassen, bis sie hochgeladen ist – im Hintergrund lädt das Telefon nicht weiter. Abgebrochenes geht später an derselben Stelle weiter.',
+          { formatBytes: formatBytes(size) },
+        ),
         'info',
       );
     }
     return true;
   }
-  const subject = name ? `„${name}“` : 'Die Datei';
-  toast(`${subject} ist zu groß (${formatBytes(size)}, erlaubt sind ${formatBytes(max)})`, 'error');
+  const subject = name ? `„${name}“` : tr('Die Datei');
+  toast(
+    tr('{subject} ist zu groß ({formatBytes}, erlaubt sind {formatBytes2})', {
+      subject,
+      formatBytes: formatBytes(size),
+      formatBytes2: formatBytes(max),
+    }),
+    'error',
+  );
   return false;
 }
 
@@ -387,7 +407,7 @@ export async function sendMedia(
     });
     return true;
   } catch (error) {
-    toast(errorMessage(error, 'Senden fehlgeschlagen'), 'error');
+    toast(errorMessage(error, tr('Senden fehlgeschlagen')), 'error');
     return false;
   }
 }

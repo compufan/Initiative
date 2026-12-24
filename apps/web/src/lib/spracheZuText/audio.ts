@@ -1,3 +1,5 @@
+import { tr } from '../sprache.js';
+
 /**
  * Ton für Whisper: 16 kHz, eine Spur, in Stücken zu 30 Sekunden.
  *
@@ -250,7 +252,7 @@ export async function tonEntpacken(daten: ArrayBuffer): Promise<Float32Array> {
     globalThis.OfflineAudioContext ??
     (globalThis as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext })
       .webkitOfflineAudioContext;
-  if (!Offline) throw new Error('Dieser Browser kann Ton nicht entpacken.');
+  if (!Offline) throw new Error(tr('Dieser Browser kann Ton nicht entpacken.'));
   let puffer: AudioBuffer;
   try {
     puffer = await new Offline(1, 1, ABTASTRATE).decodeAudioData(daten.slice(0));
@@ -259,7 +261,7 @@ export async function tonEntpacken(daten: ArrayBuffer): Promise<Float32Array> {
     try {
       puffer = await new Offline(1, 1, 44_100).decodeAudioData(daten.slice(0));
     } catch {
-      throw new Error('Diese Sprachnachricht lässt sich auf diesem Gerät nicht entpacken.');
+      throw new Error(tr('Diese Sprachnachricht lässt sich auf diesem Gerät nicht entpacken.'));
     }
   }
   const spuren: Float32Array[] = [];

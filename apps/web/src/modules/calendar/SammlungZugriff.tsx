@@ -7,6 +7,7 @@ import { useMyId } from '../../state/session.js';
 import { ShareSheet } from '../files/ShareSheet.js';
 import { useSammlungKette } from './useSammlungKette.js';
 import { zugriffSatz, zugriffsLage } from './terminSammlung.js';
+import { tr } from '../../lib/sprache.js';
 
 interface Props {
   event: CalendarEventDto;
@@ -57,27 +58,26 @@ export function SammlungZugriff({ event, sammlung, collections }: Props) {
       <p className="cal-hint" role="status">
         {lage
           ? zugriffSatz(eingeladene.length, fehlend.map(namen))
-          : 'Zugriff der Eingeladenen wird geprüft …'}
+          : tr('Zugriff der Eingeladenen wird geprüft …')}
       </p>
-
       {lage && fehlend.length > 0 && (
         <>
           {darfVergeben ? (
             <button type="button" className="btn btn-sm" onClick={() => setTeilen(true)}>
-              Freigeben …
+              {tr('Freigeben …')}
             </button>
           ) : (
             <p className="cal-hint">
-              Freigeben kann nur, wem die Sammlung gehört
-              {sammlung.createdBy ? `: ${namen(sammlung.createdBy)}` : ''}.
+              {tr('Freigeben kann nur, wem die Sammlung gehört{wert}.', {
+                wert: sammlung.createdBy ? `: ${namen(sammlung.createdBy)}` : '',
+              })}
             </p>
           )}
           <p className="cal-hint">
-            Wer später eingeladen wird, bekommt den Zugriff nicht von allein.
+            {tr('Wer später eingeladen wird, bekommt den Zugriff nicht von allein.')}
           </p>
         </>
       )}
-
       {darfVergeben && (
         <ShareSheet
           open={teilen}

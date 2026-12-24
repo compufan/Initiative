@@ -3,29 +3,33 @@ import type { MessageRendererProps } from '../types.js';
 import { useMyId } from '../../state/session.js';
 import { memberName } from './helpers.js';
 import { GruppenanrufKarte } from '../gruppenanruf/GruppenanrufKarte.js';
+import { tr } from '../../lib/sprache.js';
 
 export function nameOf(
   conversation: ConversationDto | null,
   userId: string | null,
   myId: string,
 ): string {
-  if (!userId) return 'Jemand';
-  if (userId === myId) return 'Du';
+  if (!userId) return tr('Jemand');
+  if (userId === myId) return tr('Du');
   const member = conversation?.members.find((item) => item.userId === userId);
-  return member ? memberName(member) : 'Jemand';
+  return member ? memberName(member) : tr('Jemand');
 }
 
 function joinNames(names: string[]): string {
-  if (names.length === 0) return 'jemanden';
+  if (names.length === 0) return tr('jemanden');
   if (names.length === 1) return names[0]!;
-  return `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}`;
+  return tr('{names} und {names2}', {
+    names: names.slice(0, -1).join(', '),
+    names2: names[names.length - 1],
+  });
 }
 
 /** „gibt Bodo / dir / sich das Amt“: die Ziele im Dativ. */
 function dativ(targets: string[], actor: string): string[] {
   return targets.map((name) => {
-    if (name === actor) return actor === 'Du' ? 'dir' : 'sich';
-    return name === 'Du' ? 'dir' : name;
+    if (name === actor) return actor === tr('Du') ? tr('dir') : tr('sich');
+    return name === tr('Du') ? tr('dir') : name;
   });
 }
 
@@ -36,100 +40,181 @@ export function describe(
   conversation: ConversationDto | null,
   text?: string | null,
 ): string {
-  const isMe = actor === 'Du';
-  const hat = isMe ? 'hast' : 'hat';
+  const isMe = actor === tr('Du');
+  const hat = isMe ? tr('hast') : tr('hat');
   switch (kind) {
     case 'message.pinned':
-      return `${actor} ${hat} eine Nachricht angeheftet`;
+      return tr('{actor} {hat} eine Nachricht angeheftet', { actor, hat });
     case 'e2e_an':
-      return `🔒 ${actor} ${hat} die Ende-zu-Ende-Verschlüsselung eingeschaltet`;
+      return tr('🔒 {actor} {hat} die Ende-zu-Ende-Verschlüsselung eingeschaltet', { actor, hat });
     // Vom Gerät selbst festgestellt (`lib/e2e/kreis.ts`), nicht vom Server.
     case 'e2e_kreis_neu':
-      return `🔐 Neuer Chat-Schlüssel – ${joinNames(targets)} ${
-        targets.length === 1 ? 'liest' : 'lesen'
-      } ab jetzt mit (auf diesem Gerät festgestellt)`;
+      return targets.length === 1
+        ? tr(
+            '🔐 Neuer Chat-Schlüssel – {joinNames} liest ab jetzt mit (auf diesem Gerät festgestellt)',
+            { joinNames: joinNames(targets) },
+          )
+        : tr(
+            '🔐 Neuer Chat-Schlüssel – {joinNames} lesen ab jetzt mit (auf diesem Gerät festgestellt)',
+            { joinNames: joinNames(targets) },
+          );
     case 'e2e_kreis_weg':
-      return `🔐 Neuer Chat-Schlüssel – ${joinNames(targets)} ${
-        targets.length === 1 ? 'liest' : 'lesen'
-      } nicht mehr mit (auf diesem Gerät festgestellt)`;
+      return targets.length === 1
+        ? tr(
+            '🔐 Neuer Chat-Schlüssel – {joinNames} liest nicht mehr mit (auf diesem Gerät festgestellt)',
+            { joinNames: joinNames(targets) },
+          )
+        : tr(
+            '🔐 Neuer Chat-Schlüssel – {joinNames} lesen nicht mehr mit (auf diesem Gerät festgestellt)',
+            { joinNames: joinNames(targets) },
+          );
     case 'e2e_aus':
-      return `🔓 ${actor} ${hat} die Ende-zu-Ende-Verschlüsselung abgeschaltet – neue Nachrichten sind nicht mehr verschlüsselt`;
+      return tr(
+        '🔓 {actor} {hat} die Ende-zu-Ende-Verschlüsselung abgeschaltet – neue Nachrichten sind nicht mehr verschlüsselt',
+        { actor, hat },
+      );
     // `text` ist die Dauer in Worten („24 Stunden“) oder „aus“.
     case 'conversation.selbstloeschen':
       return text && text !== 'aus'
-        ? `${actor} ${hat} selbstlöschende Nachrichten eingeschaltet – neue Nachrichten verschwinden nach ${text}`
-        : `${actor} ${hat} selbstlöschende Nachrichten ausgeschaltet`;
+        ? tr(
+            '{actor} {hat} selbstlöschende Nachrichten eingeschaltet – neue Nachrichten verschwinden nach {text}',
+            { actor, hat, text },
+          )
+        : tr('{actor} {hat} selbstlöschende Nachrichten ausgeschaltet', { actor, hat });
     // Gruppenverwaltung: `text` ist der Rumpf der Systemzeile (neuer Name,
     // geänderte Schalter) – der Server setzt ihn, damit auch spätere Namen
     // die Zeile nicht umschreiben.
     case 'conversation.renamed':
       return text
-        ? `${actor} ${hat} die Gruppe in „${text}“ umbenannt`
-        : `${actor} ${hat} die Gruppe umbenannt`;
+        ? tr('{actor} {hat} die Gruppe in „{text}“ umbenannt', { actor, hat, text })
+        : tr('{actor} {hat} die Gruppe umbenannt', { actor, hat });
     case 'conversation.avatar':
-      return `${actor} ${hat} das Gruppenbild geändert`;
+      return tr('{actor} {hat} das Gruppenbild geändert', { actor, hat });
     case 'conversation.avatar.removed':
-      return `${actor} ${hat} das Gruppenbild entfernt`;
+      return tr('{actor} {hat} das Gruppenbild entfernt', { actor, hat });
     case 'conversation.description':
-      return `${actor} ${hat} die Beschreibung geändert`;
+      return tr('{actor} {hat} die Beschreibung geändert', { actor, hat });
     // Der Hintergrund gilt für alle im Chat (Migration 0111).
     case 'conversation.hintergrund':
-      return `${actor} ${hat} den Hintergrund geändert`;
+      return tr('{actor} {hat} den Hintergrund geändert', { actor, hat });
     case 'conversation.hintergrund.standard':
-      return `${actor} ${hat} den Hintergrund auf Standard zurückgesetzt`;
+      return tr('{actor} {hat} den Hintergrund auf Standard zurückgesetzt', { actor, hat });
     case 'conversation.settings':
       return text
-        ? `${actor} ${hat} die Gruppeneinstellungen geändert: ${text}`
-        : `${actor} ${hat} die Gruppeneinstellungen geändert`;
+        ? tr('{actor} {hat} die Gruppeneinstellungen geändert: {text}', { actor, hat, text })
+        : tr('{actor} {hat} die Gruppeneinstellungen geändert', { actor, hat });
     case 'member.promoted':
-      return `${actor} ${hat} ${joinNames(targets)} zum Admin gemacht`;
+      return tr('{actor} {hat} {joinNames} zum Admin gemacht', {
+        actor,
+        hat,
+        joinNames: joinNames(targets),
+      });
     case 'member.demoted':
-      return `${actor} ${hat} ${joinNames(targets)} die Adminrechte entzogen`;
+      return tr('{actor} {hat} {joinNames} die Adminrechte entzogen', {
+        actor,
+        hat,
+        joinNames: joinNames(targets),
+      });
     case 'owner.transferred':
-      return `${actor} ${hat} die Gruppe an ${joinNames(targets)} übergeben`;
+      return tr('{actor} {hat} die Gruppe an {joinNames} übergeben', {
+        actor,
+        hat,
+        joinNames: joinNames(targets),
+      });
     case 'member.joined':
-      return `${actor} ${isMe ? 'bist' : 'ist'} über einen Einladungslink beigetreten`;
+      return isMe
+        ? tr('{actor} bist über einen Einladungslink beigetreten', { actor })
+        : tr('{actor} ist über einen Einladungslink beigetreten', { actor });
     case 'member.approved':
-      return `${actor} ${hat} ${joinNames(targets)} aufgenommen`;
+      return tr('{actor} {hat} {joinNames} aufgenommen', {
+        actor,
+        hat,
+        joinNames: joinNames(targets),
+      });
     case 'conversation.created':
-      return `${actor} ${isMe ? 'hast' : 'hat'} ${
-        conversation?.type === 'group' ? 'die Gruppe' : 'den Chat'
-      } erstellt`;
+      return isMe
+        ? conversation?.type === 'group'
+          ? tr('{actor} hast die Gruppe erstellt', { actor })
+          : tr('{actor} hast den Chat erstellt', { actor })
+        : conversation?.type === 'group'
+          ? tr('{actor} hat die Gruppe erstellt', { actor })
+          : tr('{actor} hat den Chat erstellt', { actor });
     case 'members.added':
-      return `${actor} ${isMe ? 'hast' : 'hat'} ${joinNames(targets)} hinzugefügt`;
+      return isMe
+        ? tr('{actor} hast {joinNames} hinzugefügt', { actor, joinNames: joinNames(targets) })
+        : tr('{actor} hat {joinNames} hinzugefügt', { actor, joinNames: joinNames(targets) });
     case 'member.left':
-      return `${actor} ${isMe ? 'hast' : 'hat'} den Chat verlassen`;
+      return isMe
+        ? tr('{actor} hast den Chat verlassen', { actor })
+        : tr('{actor} hat den Chat verlassen', { actor });
     case 'member.removed':
-      return `${actor} ${isMe ? 'hast' : 'hat'} ${joinNames(targets)} entfernt`;
+      return isMe
+        ? tr('{actor} hast {joinNames} entfernt', { actor, joinNames: joinNames(targets) })
+        : tr('{actor} hat {joinNames} entfernt', { actor, joinNames: joinNames(targets) });
     // Der Server bestimmt einen neuen Besitzer, wenn der bisherige geht (Austritt
     // oder Kontolöschung); Handelnder ist der Nachfolger.
     case 'owner.changed':
-      return `${actor} ${isMe ? 'bist' : 'ist'} jetzt Besitzer der Gruppe`;
+      return isMe
+        ? tr('{actor} bist jetzt Besitzer der Gruppe', { actor })
+        : tr('{actor} ist jetzt Besitzer der Gruppe', { actor });
     // 1:1-Anruf: Der Server schreibt aus Sicht des Angerufenen („Verpasster
     // Anruf“, „Anruf, 3:12“); wer selbst angerufen hat, liest es anders.
     case 'anruf':
       if (isMe && text?.startsWith('Verpasst')) {
-        return text.includes('Video') ? 'Videoanruf nicht angenommen' : 'Anruf nicht angenommen';
+        return text.includes('Video')
+          ? tr('Videoanruf nicht angenommen')
+          : tr('Anruf nicht angenommen');
       }
-      return text ?? 'Anruf';
+      return text ?? tr('Anruf');
     // Gruppenanruf: Der Server schreibt Dauer und Teilnehmer in den Text.
     case 'gruppenanruf':
-      return text ?? 'Gruppenanruf';
+      return text ?? tr('Gruppenanruf');
     // Ämter: `text` ist „Emoji Name“ des Amts, so wie es damals hiess.
     case 'amt.vergeben':
-      return `${actor} ${hat} ${joinNames(dativ(targets, actor))} das Amt „${text ?? ''}“ gegeben`;
+      return tr('{actor} {hat} {joinNames} das Amt „{text}“ gegeben', {
+        actor,
+        hat,
+        joinNames: joinNames(dativ(targets, actor)),
+        text: text ?? '',
+      });
     case 'amt.entzogen':
-      return `${actor} ${hat} ${joinNames(dativ(targets, actor))} das Amt „${text ?? ''}“ entzogen`;
+      return tr('{actor} {hat} {joinNames} das Amt „{text}“ entzogen', {
+        actor,
+        hat,
+        joinNames: joinNames(dativ(targets, actor)),
+        text: text ?? '',
+      });
     case 'amt.abgegeben':
-      return `${actor} ${hat} das Amt „${text ?? ''}“ abgegeben`;
+      return tr('{actor} {hat} das Amt „{text}“ abgegeben', { actor, hat, text: text ?? '' });
     case 'amt.rechte':
-      return `${actor} ${hat} die Rechte des Amts „${text ?? ''}“ geändert`;
+      return tr('{actor} {hat} die Rechte des Amts „{text}“ geändert', {
+        actor,
+        hat,
+        text: text ?? '',
+      });
     case 'amt.aufgeloest':
       return targets.length > 0
-        ? `${actor} ${hat} das Amt „${text ?? ''}“ aufgelöst – ${joinNames(targets)} ${
-            targets.length === 1 ? (targets[0] === 'Du' ? 'hast' : 'hat') : 'haben'
-          } es nicht mehr`
-        : `${actor} ${hat} das Amt „${text ?? ''}“ aufgelöst`;
+        ? targets.length === 1
+          ? targets[0] === tr('Du')
+            ? tr('{actor} {hat} das Amt „{text}“ aufgelöst – {joinNames} hast es nicht mehr', {
+                actor,
+                hat,
+                text: text ?? '',
+                joinNames: joinNames(targets),
+              })
+            : tr('{actor} {hat} das Amt „{text}“ aufgelöst – {joinNames} hat es nicht mehr', {
+                actor,
+                hat,
+                text: text ?? '',
+                joinNames: joinNames(targets),
+              })
+          : tr('{actor} {hat} das Amt „{text}“ aufgelöst – {joinNames} haben es nicht mehr', {
+              actor,
+              hat,
+              text: text ?? '',
+              joinNames: joinNames(targets),
+            })
+        : tr('{actor} {hat} das Amt „{text}“ aufgelöst', { actor, hat, text: text ?? '' });
     default:
       return '';
   }
@@ -147,7 +232,7 @@ export function systemText(
   return (
     (system ? describe(system.kind, actor, targets, conversation, message.body) : '') ||
     message.body?.trim() ||
-    'Der Chat wurde aktualisiert'
+    tr('Der Chat wurde aktualisiert')
   );
 }
 
@@ -163,7 +248,7 @@ export function SystemBubble({ message, conversation }: MessageRendererProps) {
   const text =
     (system ? describe(system.kind, actor, targets, conversation, message.body) : '') ||
     message.body?.trim() ||
-    'Der Chat wurde aktualisiert';
+    tr('Der Chat wurde aktualisiert');
 
   return (
     <div className="msg-system">

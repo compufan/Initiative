@@ -6,6 +6,7 @@ import { toast } from '../../state/ui.js';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
 import type { MessageActionProps } from '../types.js';
 import { canModerate } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Dateien, die niemandem mehr gehören – ihr Konto ist gelöscht. „Überall
@@ -44,12 +45,14 @@ export function DateiOhneBesitzAktion({ message, conversation, onClose }: Messag
         await api.conversations.dateiEntfernen(conversation.id, datei.id);
       }
       toast(
-        dateien.length === 1 ? 'Datei entfernt' : `${dateien.length} Dateien entfernt`,
+        dateien.length === 1
+          ? tr('Datei entfernt')
+          : tr('{anzahl} Dateien entfernt', { anzahl: dateien.length }),
         'success',
       );
       onClose();
     } catch (fehler) {
-      toast(fehler instanceof Error ? fehler.message : 'Entfernen hat nicht geklappt', 'error');
+      toast(fehler instanceof Error ? fehler.message : tr('Entfernen hat nicht geklappt'), 'error');
     } finally {
       setBusy(false);
     }
@@ -60,9 +63,11 @@ export function DateiOhneBesitzAktion({ message, conversation, onClose }: Messag
       open
       danger
       busy={busy}
-      title="Datei eines gelöschten Kontos entfernen?"
-      description="Das Konto, dem diese Datei gehörte, gibt es nicht mehr. Sie wird überall in diesem Chat entfernt – auch dort, wo sie weitergeleitet wurde. In Sammlungen anderer bleibt sie."
-      confirmLabel="Im ganzen Chat entfernen"
+      title={tr('Datei eines gelöschten Kontos entfernen?')}
+      description={tr(
+        'Das Konto, dem diese Datei gehörte, gibt es nicht mehr. Sie wird überall in diesem Chat entfernt – auch dort, wo sie weitergeleitet wurde. In Sammlungen anderer bleibt sie.',
+      )}
+      confirmLabel={tr('Im ganzen Chat entfernen')}
       onCancel={onClose}
       onConfirm={() => void entfernen()}
     />

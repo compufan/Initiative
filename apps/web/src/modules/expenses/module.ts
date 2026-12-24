@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { defineWebModule } from '../types.js';
 import { AusgabenScreen } from './AusgabenScreen.js';
 import './styles.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Ausgaben.
@@ -14,8 +15,8 @@ import './styles.css';
  */
 export default defineWebModule({
   key: 'expenses',
-  title: 'Ausgaben',
-  description: 'Ausgaben teilen, Salden sehen und unkompliziert zurückzahlen.',
-  nav: [{ path: '/ausgaben', label: 'Ausgaben', icon: '🧾', order: 35 }],
+  title: tr('Ausgaben'),
+  description: tr('Ausgaben teilen, Salden sehen und unkompliziert zurückzahlen.'),
+  nav: [{ path: '/ausgaben', label: tr('Ausgaben'), icon: '🧾', order: 35 }],
   routes: [{ path: '/ausgaben', element: createElement(AusgabenScreen) }],
 });

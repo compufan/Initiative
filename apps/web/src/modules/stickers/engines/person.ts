@@ -10,6 +10,7 @@
 
 import type { ImageSegmenter } from '@mediapipe/tasks-vision';
 import { MODEL_URLS, loadFileset } from './runtime.js';
+import { tr } from '../../../lib/sprache.js';
 
 let segmenter: ImageSegmenter | null = null;
 let ladend: Promise<ImageSegmenter> | null = null;
@@ -58,7 +59,7 @@ export async function personMask(image: ImageData): Promise<Uint8Array> {
   const mask = masks[masks.length > 1 ? 1 : 0];
   if (!mask) {
     result.close();
-    throw new Error('Das Modell hat keine Maske geliefert.');
+    throw new Error(tr('Das Modell hat keine Maske geliefert.'));
   }
 
   const werte = mask.getAsFloat32Array();

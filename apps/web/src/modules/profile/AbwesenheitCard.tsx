@@ -5,6 +5,7 @@ import { toast } from '../../state/ui.js';
 import { Toggle } from './Toggle.js';
 import { errorMessage } from './helpers.js';
 import { datumsfeld, letzterTag, textVorschlag, zeitraum } from '../messenger/abwesenheit.js';
+import { tr } from '../../lib/sprache.js';
 
 const abwesenheitApi = {
   lesen: () => request<AbwesenheitEinstellung>('GET', '/users/me/abwesenheit'),
@@ -79,9 +80,9 @@ export function AbwesenheitCard() {
         taktStunden: takt,
       });
       uebernehmen(neu);
-      toast(neu.aktiv ? 'Abwesenheit ist aktiv' : 'Abwesenheit geplant', 'success');
+      toast(neu.aktiv ? tr('Abwesenheit ist aktiv') : tr('Abwesenheit geplant'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -92,9 +93,9 @@ export function AbwesenheitCard() {
     try {
       await abwesenheitApi.beenden();
       uebernehmen(await abwesenheitApi.lesen());
-      toast('Abwesenheit beendet', 'success');
+      toast(tr('Abwesenheit beendet'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Beenden fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Beenden fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -102,18 +103,21 @@ export function AbwesenheitCard() {
 
   const lage = stand?.bis
     ? stand.aktiv
-      ? `Aktiv bis einschließlich ${letzterTag(stand.bis)}`
-      : `Geplant ab ${letzterTag(new Date(new Date(stand.von ?? stand.bis).getTime() + 60_000))}`
+      ? tr('Aktiv bis einschließlich {letzterTag}', { letzterTag: letzterTag(stand.bis) })
+      : tr('Geplant ab {letzterTag}', {
+          letzterTag: letzterTag(new Date(new Date(stand.von ?? stand.bis).getTime() + 60_000)),
+        })
     : null;
 
   return (
     <section className="card stack" aria-labelledby="prf-abwesenheit-titel">
       <h2 className="prf-block-title" id="prf-abwesenheit-titel">
-        Abwesenheit
+        {tr('Abwesenheit')}
       </h2>
       <p className="prf-hint">
-        Steht während der Zeit an deinem Profil, im Kopf deiner Einzelchats und in Mitgliederlisten.
-        Endet von selbst nach dem letzten Tag.
+        {tr(
+          'Steht während der Zeit an deinem Profil, im Kopf deiner Einzelchats und in Mitgliederlisten. Endet von selbst nach dem letzten Tag.',
+        )}
       </p>
       {lage && (
         <p className="prf-note" role="status" data-testid="abwesenheit-lage">
@@ -123,7 +127,7 @@ export function AbwesenheitCard() {
       <form className="stack" onSubmit={(e) => void speichern(e)}>
         <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
           <div className="field">
-            <label htmlFor="abw-von">Von</label>
+            <label htmlFor="abw-von">{tr('Von')}</label>
             <input
               id="abw-von"
               className="input"
@@ -134,7 +138,7 @@ export function AbwesenheitCard() {
             />
           </div>
           <div className="field">
-            <label htmlFor="abw-bis">Bis einschließlich</label>
+            <label htmlFor="abw-bis">{tr('Bis einschließlich')}</label>
             <input
               id="abw-bis"
               className="input"
@@ -148,7 +152,7 @@ export function AbwesenheitCard() {
           </div>
         </div>
         <div className="field">
-          <label htmlFor="abw-text">Text am Profil</label>
+          <label htmlFor="abw-text">{tr('Text am Profil')}</label>
           <input
             id="abw-text"
             className="input"
@@ -161,8 +165,10 @@ export function AbwesenheitCard() {
         </div>
         <div className="prf-toggles">
           <Toggle
-            label="Automatisch antworten"
-            description="Im Einzelchat und bei @Erwähnung in Gruppen – einmal je Person, als automatisch markiert"
+            label={tr('Automatisch antworten')}
+            description={tr(
+              'Im Einzelchat und bei @Erwähnung in Gruppen – einmal je Person, als automatisch markiert',
+            )}
             checked={mitAntwort}
             disabled={busy}
             onChange={setMitAntwort}
@@ -170,13 +176,13 @@ export function AbwesenheitCard() {
         </div>
         {mitAntwort && (
           <div className="field">
-            <label htmlFor="abw-antwort">Automatische Antwort</label>
+            <label htmlFor="abw-antwort">{tr('Automatische Antwort')}</label>
             <textarea
               id="abw-antwort"
               className="input"
               rows={3}
               maxLength={1000}
-              placeholder="Ich bin im Urlaub und melde mich danach."
+              placeholder={tr('Ich bin im Urlaub und melde mich danach.')}
               value={antwort}
               disabled={busy}
               onChange={(e) => setAntwort(e.target.value)}
@@ -185,8 +191,10 @@ export function AbwesenheitCard() {
         )}
         <div className="prf-toggles">
           <Toggle
-            label="Benachrichtigungen gesammelt"
-            description="Höchstens eine Mitteilung je Chat im gewählten Abstand, am Ende eine Zusammenfassung"
+            label={tr('Benachrichtigungen gesammelt')}
+            description={tr(
+              'Höchstens eine Mitteilung je Chat im gewählten Abstand, am Ende eine Zusammenfassung',
+            )}
             checked={gesammelt}
             disabled={busy}
             onChange={setGesammelt}
@@ -194,7 +202,7 @@ export function AbwesenheitCard() {
         </div>
         {gesammelt && (
           <div className="field">
-            <label htmlFor="abw-takt">Höchstens alle</label>
+            <label htmlFor="abw-takt">{tr('Höchstens alle')}</label>
             <select
               id="abw-takt"
               className="select"
@@ -204,7 +212,7 @@ export function AbwesenheitCard() {
             >
               {TAKTE.map((t) => (
                 <option key={t} value={t}>
-                  {t === 1 ? '1 Stunde' : `${t} Stunden`}
+                  {t === 1 ? tr('1 Stunde') : tr('{t} Stunden', { t })}
                 </option>
               ))}
             </select>
@@ -212,7 +220,7 @@ export function AbwesenheitCard() {
         )}
         <div className="row" style={{ gap: 'var(--space-2)' }}>
           <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !bis}>
-            {stand?.bis ? 'Ändern' : 'Abwesenheit eintragen'}
+            {stand?.bis ? tr('Ändern') : tr('Abwesenheit eintragen')}
           </button>
           {stand?.bis && (
             <button
@@ -221,7 +229,7 @@ export function AbwesenheitCard() {
               disabled={busy}
               onClick={() => void beenden()}
             >
-              {stand.aktiv ? 'Jetzt beenden' : 'Verwerfen'}
+              {stand.aktiv ? tr('Jetzt beenden') : tr('Verwerfen')}
             </button>
           )}
         </div>

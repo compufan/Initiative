@@ -13,6 +13,7 @@ import {
   parseTime,
   type SlotDuration,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface AddOptionSheetProps {
   poll: PollDto;
@@ -38,7 +39,7 @@ export function AddOptionSheet({ poll, onClose, onAdded }: AddOptionSheetProps) 
     if (isDate) {
       const date = dayFromKey(day);
       if (!date) {
-        toast('Bitte wähle ein gültiges Datum', 'error');
+        toast(tr('Bitte wähle ein gültiges Datum'), 'error');
         return;
       }
       /*
@@ -52,19 +53,19 @@ export function AddOptionSheet({ poll, onClose, onAdded }: AddOptionSheetProps) 
        * sind. `YYYY-MM-DD` lässt sich dafür schlicht vergleichen.
        */
       if (day < dayKey(new Date())) {
-        toast('Der Vorschlag liegt in der Vergangenheit', 'error');
+        toast(tr('Der Vorschlag liegt in der Vergangenheit'), 'error');
         return;
       }
       const minutes = duration === 'allDay' ? 0 : parseTime(time);
       if (minutes == null) {
-        toast('Bitte gib eine gültige Uhrzeit an', 'error');
+        toast(tr('Bitte gib eine gültige Uhrzeit an'), 'error');
         return;
       }
       body = buildSlot(date, minutes, duration);
     } else {
       const trimmed = label.trim();
       if (trimmed.length === 0) {
-        toast('Bitte gib der Option einen Text', 'error');
+        toast(tr('Bitte gib der Option einen Text'), 'error');
         return;
       }
       body = { label: trimmed.slice(0, MAX_OPTION_LABEL) };
@@ -73,15 +74,15 @@ export function AddOptionSheet({ poll, onClose, onAdded }: AddOptionSheetProps) 
     setSaving(true);
     try {
       onAdded(await api.polls.addOption(poll.id, body));
-      toast(isDate ? 'Vorschlag ergänzt' : 'Option ergänzt', 'success');
+      toast(isDate ? tr('Vorschlag ergänzt') : tr('Option ergänzt'), 'success');
       onClose();
     } catch (error) {
       toast(
         error instanceof ApiError && error.isOffline
-          ? 'Keine Verbindung – bitte später erneut versuchen'
+          ? tr('Keine Verbindung – bitte später erneut versuchen')
           : error instanceof ApiError
             ? error.message
-            : 'Die Option konnte nicht ergänzt werden',
+            : tr('Die Option konnte nicht ergänzt werden'),
         'error',
       );
     } finally {
@@ -90,13 +91,15 @@ export function AddOptionSheet({ poll, onClose, onAdded }: AddOptionSheetProps) 
   }
 
   return (
-    <Sheet open onClose={onClose} title={isDate ? 'Vorschlag ergänzen' : 'Option ergänzen'}>
+    <Sheet open onClose={onClose} title={isDate ? tr('Vorschlag ergänzen') : tr('Option ergänzen')}>
       {full ? (
-        <p className="poll-note">Diese Umfrage hat bereits die maximale Anzahl an Optionen.</p>
+        <p className="poll-note">
+          {tr('Diese Umfrage hat bereits die maximale Anzahl an Optionen.')}
+        </p>
       ) : isDate ? (
         <>
           <div className="field">
-            <label htmlFor="poll-add-day">Tag</label>
+            <label htmlFor="poll-add-day">{tr('Tag')}</label>
             <input
               id="poll-add-day"
               className="input"
@@ -106,10 +109,9 @@ export function AddOptionSheet({ poll, onClose, onAdded }: AddOptionSheetProps) 
               onChange={(event) => setDay(event.target.value)}
             />
           </div>
-
           <div className="field">
-            <span className="poll-field-label">Dauer</span>
-            <div className="poll-chips" role="group" aria-label="Dauer">
+            <span className="poll-field-label">{tr('Dauer')}</span>
+            <div className="poll-chips" role="group" aria-label={tr('Dauer')}>
               {DURATION_OPTIONS.map((option) => (
                 <button
                   key={String(option.value)}
@@ -123,10 +125,9 @@ export function AddOptionSheet({ poll, onClose, onAdded }: AddOptionSheetProps) 
               ))}
             </div>
           </div>
-
           {duration !== 'allDay' && (
             <div className="field">
-              <label htmlFor="poll-add-time">Uhrzeit</label>
+              <label htmlFor="poll-add-time">{tr('Uhrzeit')}</label>
               <input
                 id="poll-add-time"
                 className="input"
@@ -139,21 +140,20 @@ export function AddOptionSheet({ poll, onClose, onAdded }: AddOptionSheetProps) 
         </>
       ) : (
         <div className="field">
-          <label htmlFor="poll-add-label">Option</label>
+          <label htmlFor="poll-add-label">{tr('Option')}</label>
           <input
             id="poll-add-label"
             className="input"
             value={label}
             maxLength={MAX_OPTION_LABEL}
-            placeholder="Noch eine Möglichkeit"
+            placeholder={tr('Noch eine Möglichkeit')}
             onChange={(event) => setLabel(event.target.value)}
           />
         </div>
       )}
-
       <div className="row row-between">
         <button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving}>
-          Abbrechen
+          {tr('Abbrechen')}
         </button>
         <button
           type="button"
@@ -161,7 +161,7 @@ export function AddOptionSheet({ poll, onClose, onAdded }: AddOptionSheetProps) 
           onClick={() => void save()}
           disabled={saving || full}
         >
-          {saving ? 'Wird gespeichert …' : 'Hinzufügen'}
+          {saving ? tr('Wird gespeichert …') : tr('Hinzufügen')}
         </button>
       </div>
     </Sheet>

@@ -13,6 +13,7 @@ import { toast } from '../../state/ui.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { Toggle } from './Toggle.js';
 import { errorMessage } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Einstellungen → „Ich auf Fotos“: Einwilligung in die Gesichtserkennung für
@@ -53,7 +54,7 @@ export function GesichterCard() {
       if (fertig) toast(fertig, 'success');
       await laden();
     } catch (e) {
-      toast(errorMessage(e, 'Das hat nicht geklappt'), 'error');
+      toast(errorMessage(e, tr('Das hat nicht geklappt')), 'error');
     } finally {
       setBusy(false);
     }
@@ -67,7 +68,7 @@ export function GesichterCard() {
       setGesichter((await personenApi.fotoZeigen(datei)).gesichter ?? []);
     } catch (e) {
       setFoto(null);
-      toast(errorMessage(e, 'Das Foto liess sich nicht lesen'), 'error');
+      toast(errorMessage(e, tr('Das Foto liess sich nicht lesen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -86,24 +87,26 @@ export function GesichterCard() {
       data-testid="ich-auf-fotos"
     >
       <h2 id="ges-titel" className="card-title">
-        Ich auf Fotos
+        {tr('Ich auf Fotos')}
       </h2>
       {(ich.dienst || an) && (
         <Toggle
-          label="Mein Konto darf mit Gesichtsdaten verknüpft werden"
-          description="Aus: Von deinem Gesicht wird nichts gespeichert. An: Der Server erkennt dich auf Fotos und in Videos dieser Instanz wieder, und die Suche findet dich mit deinem Namen."
+          label={tr('Mein Konto darf mit Gesichtsdaten verknüpft werden')}
+          description={tr(
+            'Aus: Von deinem Gesicht wird nichts gespeichert. An: Der Server erkennt dich auf Fotos und in Videos dieser Instanz wieder, und die Suche findet dich mit deinem Namen.',
+          )}
           checked={an}
           busy={busy}
           onChange={(neu) => setFrage(neu ? 'an' : 'aus')}
         />
       )}
-
       {an && (
         <>
           {ich.vorlagen === 0 && (
             <p className="prf-hint" role="status">
-              Noch weiss der Server nicht, wie du aussiehst: Zeig ihm ein Foto, auf dem du gut zu
-              erkennen bist.
+              {tr(
+                'Noch weiss der Server nicht, wie du aussiehst: Zeig ihm ein Foto, auf dem du gut zu erkennen bist.',
+              )}
             </p>
           )}
           <input
@@ -124,16 +127,16 @@ export function GesichterCard() {
             disabled={busy || !ich.dienst}
             onClick={() => wahl.current?.click()}
           >
-            {ich.vorlagen === 0 ? 'Foto von mir zeigen' : 'Weiteres Foto zeigen'}
+            {ich.vorlagen === 0 ? tr('Foto von mir zeigen') : tr('Weiteres Foto zeigen')}
           </button>
           <p className="prf-hint">
-            Das Foto wird nicht gespeichert, nur die Beschreibung deines Gesichts. Mit zwei, drei
-            Fotos (mit und ohne Brille, von der Seite) klappt es besser. Oder tippe im Betrachter
-            bei einem Foto auf 👤.
+            {tr(
+              'Das Foto wird nicht gespeichert, nur die Beschreibung deines Gesichts. Mit zwei, drei Fotos (mit und ohne Brille, von der Seite) klappt es besser. Oder tippe im Betrachter bei einem Foto auf 👤.',
+            )}
           </p>
           {foto && gesichter && (
             <>
-              <strong>Welches Gesicht bist du?</strong>
+              <strong>{tr('Welches Gesicht bist du?')}</strong>
               <GesichterWahl
                 gesichter={gesichter}
                 busy={busy}
@@ -142,15 +145,14 @@ export function GesichterCard() {
                     await personenApi.fotoZeigen(foto, g.kasten);
                     setFoto(null);
                     setGesichter(null);
-                  }, 'Gemerkt. Ältere Fotos durchsucht der Server in der Nacht.')
+                  }, tr('Gemerkt. Ältere Fotos durchsucht der Server in der Nacht.'))
                 }
               />
             </>
           )}
-
           {vermutet.length > 0 && (
             <>
-              <h3 className="msg-info-label">Bist du das?</h3>
+              <h3 className="msg-info-label">{tr('Bist du das?')}</h3>
               <ul className="per-funde">
                 {vermutet.map((f) => (
                   <li key={f.id} data-testid="mein-fund">
@@ -162,8 +164,11 @@ export function GesichterCard() {
                       </span>
                     )}
                     <span className="fil-meta truncate">
-                      {f.attachment.fileName ?? 'Datei'}
-                      {f.stelleMs != null && ` · ab ${formatDuration(f.stelleMs)}`}
+                      {f.attachment.fileName ?? tr('Datei')}
+                      {f.stelleMs != null &&
+                        tr(' · ab {formatDuration}', {
+                          formatDuration: formatDuration(f.stelleMs),
+                        })}
                     </span>
                     <span className="per-knoepfe">
                       <button
@@ -172,7 +177,7 @@ export function GesichterCard() {
                         disabled={busy}
                         onClick={() => void tun(() => personenApi.entscheiden(f.id, true))}
                       >
-                        Das bin ich
+                        {tr('Das bin ich')}
                       </button>
                       <button
                         type="button"
@@ -180,7 +185,7 @@ export function GesichterCard() {
                         disabled={busy}
                         onClick={() => void tun(() => personenApi.entscheiden(f.id, false))}
                       >
-                        Das bin ich nicht
+                        {tr('Das bin ich nicht')}
                       </button>
                     </span>
                   </li>
@@ -189,51 +194,67 @@ export function GesichterCard() {
             </>
           )}
           <p className="prf-hint">
-            {ich.vorlagen} {ich.vorlagen === 1 ? 'Beschreibung' : 'Beschreibungen'} deines Gesichts
-            gespeichert · auf {ich.bestaetigt} {ich.bestaetigt === 1 ? 'Datei' : 'Dateien'}{' '}
-            bestätigt.
+            {ich.vorlagen === 1
+              ? ich.bestaetigt === 1
+                ? tr(
+                    '{vorlagen} Beschreibung deines Gesichts gespeichert · auf {bestaetigt} Datei bestätigt.',
+                    { vorlagen: ich.vorlagen, bestaetigt: ich.bestaetigt },
+                  )
+                : tr(
+                    '{vorlagen} Beschreibung deines Gesichts gespeichert · auf {bestaetigt} Dateien bestätigt.',
+                    { vorlagen: ich.vorlagen, bestaetigt: ich.bestaetigt },
+                  )
+              : ich.bestaetigt === 1
+                ? tr(
+                    '{vorlagen} Beschreibungen deines Gesichts gespeichert · auf {bestaetigt} Datei bestätigt.',
+                    { vorlagen: ich.vorlagen, bestaetigt: ich.bestaetigt },
+                  )
+                : tr(
+                    '{vorlagen} Beschreibungen deines Gesichts gespeichert · auf {bestaetigt} Dateien bestätigt.',
+                    { vorlagen: ich.vorlagen, bestaetigt: ich.bestaetigt },
+                  )}
           </p>
         </>
       )}
-
       {ich.privat.length > 0 && (
         <>
-          <h3 className="msg-info-label">Private Gesichtergruppen (nur für dich)</h3>
+          <h3 className="msg-info-label">{tr('Private Gesichtergruppen (nur für dich)')}</h3>
           <ul className="per-liste">
             {ich.privat.map((p) => (
               <li key={p.id}>
                 <span className="per-name">
                   {p.name}
                   <span className="fil-meta">
-                    {p.anzahl} {p.anzahl === 1 ? 'Datei' : 'Dateien'}
+                    {p.anzahl === 1
+                      ? tr('{anzahl} Datei', { anzahl: p.anzahl })
+                      : tr('{anzahl} Dateien', { anzahl: p.anzahl })}
                   </span>
                 </span>
                 <button
                   type="button"
                   className="btn btn-sm"
                   disabled={busy}
-                  aria-label={`Gruppe ${p.name} löschen`}
+                  aria-label={tr('Gruppe {name} löschen', { name: p.name })}
                   onClick={() =>
-                    void tun(() => personenApi.privatLoeschen(p.id), 'Gruppe gelöscht')
+                    void tun(() => personenApi.privatLoeschen(p.id), tr('Gruppe gelöscht'))
                   }
                 >
-                  Löschen
+                  {tr('Löschen')}
                 </button>
               </li>
             ))}
           </ul>
         </>
       )}
-
       {markierungen.length > 0 && (
         <>
-          <h3 className="msg-info-label">Von Hand markiert</h3>
+          <h3 className="msg-info-label">{tr('Von Hand markiert')}</h3>
           <ul className="per-liste">
             {markierungen.map((m) => (
               <li key={m.id} data-testid="meine-markierung">
                 <span className="per-name">
-                  {m.fileName ?? 'Eine Datei, die du nicht öffnen darfst'}
-                  {m.von && <span className="fil-meta">von {m.von}</span>}
+                  {m.fileName ?? tr('Eine Datei, die du nicht öffnen darfst')}
+                  {m.von && <span className="fil-meta">{tr('von {von}', { von: m.von })}</span>}
                 </span>
                 <button
                   type="button"
@@ -241,19 +262,18 @@ export function GesichterCard() {
                   disabled={busy}
                   onClick={() => void tun(() => personenApi.markierungLoeschen(m.id))}
                 >
-                  Mich entfernen
+                  {tr('Mich entfernen')}
                 </button>
               </li>
             ))}
           </ul>
         </>
       )}
-
       <ConfirmDialog
         open={frage === 'an'}
-        title="Gesichtserkennung für dein Konto einschalten?"
+        title={tr('Gesichtserkennung für dein Konto einschalten?')}
         description={EINWILLIGUNG}
-        confirmLabel="Ich willige ein"
+        confirmLabel={tr('Ich willige ein')}
         busy={busy}
         onCancel={() => setFrage(null)}
         onConfirm={() => {
@@ -263,24 +283,27 @@ export function GesichterCard() {
       />
       <ConfirmDialog
         open={frage === 'aus'}
-        title="Einwilligung widerrufen?"
-        description="Alle Beschreibungen deines Gesichts und alle Zuordnungen zu Fotos und Videos werden sofort gelöscht. Markierungen von Hand bleiben, bis du sie entfernst."
-        confirmLabel="Widerrufen und löschen"
+        title={tr('Einwilligung widerrufen?')}
+        description={tr(
+          'Alle Beschreibungen deines Gesichts und alle Zuordnungen zu Fotos und Videos werden sofort gelöscht. Markierungen von Hand bleiben, bis du sie entfernst.',
+        )}
+        confirmLabel={tr('Widerrufen und löschen')}
         danger
         onCancel={() => setFrage(null)}
         onConfirm={() => {
           setFrage(null);
           setFoto(null);
           setGesichter(null);
-          void tun(() => personenApi.einwilligen(false), 'Alles gelöscht');
+          void tun(() => personenApi.einwilligen(false), tr('Alles gelöscht'));
         }}
       />
     </section>
   );
 }
 
-const EINWILLIGUNG =
-  'Der Server berechnet aus Fotos von dir eine Zahlenreihe, die dein Gesicht beschreibt (biometrische Daten, Art. 9 DSGVO), und vergleicht damit die Gesichter auf allen nicht verschlüsselten Fotos und Videos dieser Instanz. Findet er dich, steht dein Name dort als Vermutung, bis du sie bestätigst oder ablehnst; sehen und suchen können ihn alle, die die Datei öffnen dürfen. Nichts davon verlässt unseren Server. Zeig nur dein eigenes Gesicht. Die Einwilligung ist freiwillig, ohne sie fehlt dir sonst nichts, und du kannst sie hier jederzeit widerrufen – dann wird alles sofort gelöscht.';
+const EINWILLIGUNG = tr(
+  'Der Server berechnet aus Fotos von dir eine Zahlenreihe, die dein Gesicht beschreibt (biometrische Daten, Art. 9 DSGVO), und vergleicht damit die Gesichter auf allen nicht verschlüsselten Fotos und Videos dieser Instanz. Findet er dich, steht dein Name dort als Vermutung, bis du sie bestätigst oder ablehnst; sehen und suchen können ihn alle, die die Datei öffnen dürfen. Nichts davon verlässt unseren Server. Zeig nur dein eigenes Gesicht. Die Einwilligung ist freiwillig, ohne sie fehlt dir sonst nichts, und du kannst sie hier jederzeit widerrufen – dann wird alles sofort gelöscht.',
+);
 
 /** Das Gesicht aus dem Foto, mit etwas Rand – ohne eigenes Bild vom Server. */
 function Ausschnitt({ fund }: { fund: MeinFund }) {
@@ -299,7 +322,7 @@ function Ausschnitt({ fund }: { fund: MeinFund }) {
     <span className="per-ausschnitt">
       <img
         src={mediaSrc(fund.attachment)}
-        alt="Gesicht aus diesem Foto"
+        alt={tr('Gesicht aus diesem Foto')}
         loading="lazy"
         onLoad={(e) => setMasse([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])}
         style={{

@@ -9,6 +9,7 @@ import { STATUS_TEXT } from './SitzungBubble.js';
 import { kurzDatum, stimmenText } from './protokoll.js';
 import { sitzungApi, type BeschlussEintragDto, type SitzungKurzDto } from './sitzungApi.js';
 import { fehlertext } from './useSitzung.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Alle Sitzungen eines Chats und die Beschlusssammlung: jeder Beschluss mit
@@ -39,7 +40,7 @@ export function SitzungenScreen() {
     void sitzungApi
       .imChat(conversationId)
       .then((r) => !aus && setSitzungen(r.items))
-      .catch((f: unknown) => toast(fehlertext(f, 'Sitzungen nicht ladbar'), 'error'));
+      .catch((f: unknown) => toast(fehlertext(f, tr('Sitzungen nicht ladbar')), 'error'));
     return () => {
       aus = true;
     };
@@ -62,7 +63,7 @@ export function SitzungenScreen() {
           bis: tag(bis, 1),
         })
         .then((r) => !aus && setBeschluesse(r.items))
-        .catch((f: unknown) => toast(fehlertext(f, 'Beschlüsse nicht ladbar'), 'error'));
+        .catch((f: unknown) => toast(fehlertext(f, tr('Beschlüsse nicht ladbar')), 'error'));
     }, 250);
     return () => {
       aus = true;
@@ -72,12 +73,12 @@ export function SitzungenScreen() {
 
   return (
     <Screen
-      title="Sitzungen und Beschlüsse"
+      title={tr('Sitzungen und Beschlüsse')}
       subtitle={chat?.title ?? undefined}
       back={`/chats/${conversationId}`}
       actions={
         <button type="button" className="btn btn-sm btn-primary" onClick={() => setNeu(true)}>
-          ＋ Sitzung
+          {tr('＋ Sitzung')}
         </button>
       }
     >
@@ -89,7 +90,7 @@ export function SitzungenScreen() {
           className={`btn btn-sm${ansicht === 'sitzungen' ? ' btn-primary' : ''}`}
           onClick={() => setAnsicht('sitzungen')}
         >
-          Sitzungen
+          {tr('Sitzungen')}
         </button>
         <button
           type="button"
@@ -98,10 +99,9 @@ export function SitzungenScreen() {
           className={`btn btn-sm${ansicht === 'beschluesse' ? ' btn-primary' : ''}`}
           onClick={() => setAnsicht('beschluesse')}
         >
-          Beschlusssammlung
+          {tr('Beschlusssammlung')}
         </button>
       </div>
-
       {ansicht === 'sitzungen' && (
         <>
           {sitzungen?.length === 0 && (
@@ -109,7 +109,7 @@ export function SitzungenScreen() {
               <div className="emoji" aria-hidden="true">
                 📋
               </div>
-              <p>Noch keine Sitzung in diesem Chat.</p>
+              <p>{tr('Noch keine Sitzung in diesem Chat.')}</p>
             </div>
           )}
           <ul className="list">
@@ -120,9 +120,45 @@ export function SitzungenScreen() {
                   <span className="stack">
                     <strong>{s.titel}</strong>
                     <span className="faint">
-                      {kurzDatum(s.beginn)} · {STATUS_TEXT[s.status]} · {s.topAnzahl} TOP
-                      {s.topAnzahl === 1 ? '' : 's'} · {s.beschlussAnzahl} Beschl
-                      {s.beschlussAnzahl === 1 ? 'uss' : 'üsse'}
+                      {s.topAnzahl === 1
+                        ? s.beschlussAnzahl === 1
+                          ? tr(
+                              '{kurzDatum} · {STATUS_TEXT} · {topAnzahl} TOP · {beschlussAnzahl} Beschluss',
+                              {
+                                kurzDatum: kurzDatum(s.beginn),
+                                STATUS_TEXT: STATUS_TEXT[s.status],
+                                topAnzahl: s.topAnzahl,
+                                beschlussAnzahl: s.beschlussAnzahl,
+                              },
+                            )
+                          : tr(
+                              '{kurzDatum} · {STATUS_TEXT} · {topAnzahl} TOP · {beschlussAnzahl} Beschlüsse',
+                              {
+                                kurzDatum: kurzDatum(s.beginn),
+                                STATUS_TEXT: STATUS_TEXT[s.status],
+                                topAnzahl: s.topAnzahl,
+                                beschlussAnzahl: s.beschlussAnzahl,
+                              },
+                            )
+                        : s.beschlussAnzahl === 1
+                          ? tr(
+                              '{kurzDatum} · {STATUS_TEXT} · {topAnzahl} TOPs · {beschlussAnzahl} Beschluss',
+                              {
+                                kurzDatum: kurzDatum(s.beginn),
+                                STATUS_TEXT: STATUS_TEXT[s.status],
+                                topAnzahl: s.topAnzahl,
+                                beschlussAnzahl: s.beschlussAnzahl,
+                              },
+                            )
+                          : tr(
+                              '{kurzDatum} · {STATUS_TEXT} · {topAnzahl} TOPs · {beschlussAnzahl} Beschlüsse',
+                              {
+                                kurzDatum: kurzDatum(s.beginn),
+                                STATUS_TEXT: STATUS_TEXT[s.status],
+                                topAnzahl: s.topAnzahl,
+                                beschlussAnzahl: s.beschlussAnzahl,
+                              },
+                            )}
                     </span>
                   </span>
                 </Link>
@@ -131,20 +167,19 @@ export function SitzungenScreen() {
           </ul>
         </>
       )}
-
       {ansicht === 'beschluesse' && (
         <>
           <div className="sitzung-filter">
             <input
               className="input"
               type="search"
-              aria-label="Beschlüsse durchsuchen"
-              placeholder="Beschlüsse durchsuchen"
+              aria-label={tr('Beschlüsse durchsuchen')}
+              placeholder={tr('Beschlüsse durchsuchen')}
               value={suche}
               onChange={(e) => setSuche(e.target.value)}
             />
             <label>
-              von
+              {tr('von')}
               <input
                 className="input"
                 type="date"
@@ -153,7 +188,7 @@ export function SitzungenScreen() {
               />
             </label>
             <label>
-              bis
+              {tr('bis')}
               <input
                 className="input"
                 type="date"
@@ -162,7 +197,7 @@ export function SitzungenScreen() {
               />
             </label>
           </div>
-          {beschluesse?.length === 0 && <p className="muted">Keine Beschlüsse gefunden.</p>}
+          {beschluesse?.length === 0 && <p className="muted">{tr('Keine Beschlüsse gefunden.')}</p>}
           <ul className="list">
             {beschluesse?.map((b) => (
               <li key={b.id} className="card sitzung-eintrag">
@@ -171,15 +206,17 @@ export function SitzungenScreen() {
                   {stimmenText(b)}
                 </div>
                 <Link className="faint" to={`/sitzung/${b.meetingId}`}>
-                  {b.meetingTitel} vom {kurzDatum(b.beginn)}
-                  {b.topTitel ? ` · ${b.topTitel}` : ''}
+                  {tr('{meetingTitel} vom {kurzDatum}{wert}', {
+                    meetingTitel: b.meetingTitel,
+                    kurzDatum: kurzDatum(b.beginn),
+                    wert: b.topTitel ? ` · ${b.topTitel}` : '',
+                  })}
                 </Link>
               </li>
             ))}
           </ul>
         </>
       )}
-
       {neu && <SitzungAnlegenSheet conversationId={conversationId} onClose={() => setNeu(false)} />}
     </Screen>
   );

@@ -1,4 +1,5 @@
 import { istVerborgen, type PressenAnsicht, type PressenErgebnis } from '@initiative/shared';
+import { komma, tr } from '../../../lib/sprache.js';
 
 /**
  * Wie das Ergebnis einer Runde gesagt wird – aus Sicht dessen, der zuschaut.
@@ -43,7 +44,7 @@ export interface ErgebnisAnzeige {
   listenTitel: string;
 }
 
-const sekunden = (ms: number) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
+const sekunden = (ms: number) => `${(ms / 1000).toFixed(1).replace('.', komma())} s`;
 
 function offen(
   e: PressenErgebnis | { verborgen: true } | null | undefined,
@@ -52,10 +53,10 @@ function offen(
 }
 
 function rolleVon(state: PressenAnsicht, sitz: number): string | null {
-  if (state.ampel === sitz) return 'Ampel';
+  if (state.ampel === sitz) return tr('Ampel');
   if (state.modus === 'staffette') {
     const team = state.teams.findIndex((t) => t.includes(sitz));
-    return team >= 0 ? `Team ${'AB'[team]}` : null;
+    return team >= 0 ? tr('Team {wert}', { wert: 'AB'[team] }) : null;
   }
   return null;
 }
@@ -63,7 +64,10 @@ function rolleVon(state: PressenAnsicht, sitz: number): string | null {
 /** „Anna“, „Anna und Bodo“, „Anna, Bodo und Cleo“. */
 export function aufzaehlung(namen: string[]): string {
   if (namen.length <= 1) return namen[0] ?? '';
-  return `${namen.slice(0, -1).join(', ')} und ${namen[namen.length - 1]}`;
+  return tr('{namen} und {namen2}', {
+    namen: namen.slice(0, -1).join(', '),
+    namen2: namen[namen.length - 1],
+  });
 }
 
 /**
@@ -106,16 +110,23 @@ export function ergebnisAnzeige(
       getruemmert: e.getruemmert,
     });
   });
-  const listenTitel = entschieden ? 'Endwertung' : `Runde ${state.runde - 1}`;
+  const listenTitel = entschieden
+    ? tr('Endwertung')
+    : tr('Runde {runde}', { runde: state.runde - 1 });
 
   if (atempoPause) {
     const spiegel = state.modus === 'spiegel';
     return {
       art: 'atempo',
-      titel: 'Atempo',
+      titel: tr('Atempo'),
       untertitel: spiegel
-        ? `Gegen den Spiegel gibt es immer Atempo – weiter mit Runde ${state.runde}.`
-        : `Nur ${state.letzterAbstandMs ?? 0} ms Unterschied – ihr tretet noch einmal an (Runde ${state.runde}).`,
+        ? tr('Gegen den Spiegel gibt es immer Atempo – weiter mit Runde {runde}.', {
+            runde: state.runde,
+          })
+        : tr('Nur {letzterAbstandMs} ms Unterschied – ihr tretet noch einmal an (Runde {runde}).', {
+            letzterAbstandMs: state.letzterAbstandMs ?? 0,
+            runde: state.runde,
+          }),
       zeilen,
       listenTitel,
     };
@@ -123,7 +134,10 @@ export function ergebnisAnzeige(
 
   const teamZeile =
     state.modus === 'staffette' && state.teamWertung && state.teamWertung.length >= 2
-      ? `Team A ${sekunden(state.teamWertung[0]!)} : Team B ${sekunden(state.teamWertung[1]!)}`
+      ? tr('Team A {sekunden} : Team B {sekunden2}', {
+          sekunden: sekunden(state.teamWertung[0]!),
+          sekunden2: sekunden(state.teamWertung[1]!),
+        })
       : null;
 
   const imTeam = mySeat != null && state.teams.some((team) => team.includes(mySeat));
@@ -131,7 +145,7 @@ export function ergebnisAnzeige(
     const gewonnen = state.sieger.includes(mySeat);
     return {
       art: gewonnen ? 'sieg' : 'niederlage',
-      titel: gewonnen ? 'Du hast gewonnen' : 'Du wurdest abgeschluckt',
+      titel: gewonnen ? tr('Du hast gewonnen') : tr('Du wurdest abgeschluckt'),
       untertitel: teamZeile,
       zeilen,
       listenTitel,
@@ -142,11 +156,14 @@ export function ergebnisAnzeige(
   const siegerTeam = state.teams.findIndex((team) => team.some((s) => state.sieger.includes(s)));
   const gewinner =
     state.modus === 'staffette' && siegerTeam >= 0
-      ? [`Team ${'AB'[siegerTeam]}`]
+      ? [tr('Team {wert}', { wert: 'AB'[siegerTeam] })]
       : state.sieger.map(nameVon);
   return {
     art: 'neutral',
-    titel: `${aufzaehlung(gewinner)} ${gewinner.length > 1 ? 'haben' : 'hat'} gewonnen`,
+    titel:
+      gewinner.length > 1
+        ? tr('{aufzaehlung} haben gewonnen', { aufzaehlung: aufzaehlung(gewinner) })
+        : tr('{aufzaehlung} hat gewonnen', { aufzaehlung: aufzaehlung(gewinner) }),
     untertitel: teamZeile,
     zeilen,
     listenTitel,
@@ -157,7 +174,11 @@ export function ergebnisAnzeige(
 export function ergebnisAnsage(anzeige: ErgebnisAnzeige): string {
   const ich = anzeige.zeilen.find((z) => z.ich);
   const eigene = ich
-    ? ` Deine Zeit ${sekunden(ich.dauerMs)}, ${(ich.verschuettetDezi / 10).toFixed(1).replace('.', ',')} Milliliter verschüttet, Wertung ${sekunden(ich.wertungMs)}.`
+    ? tr(' Deine Zeit {sekunden}, {replace} Milliliter verschüttet, Wertung {sekunden2}.', {
+        sekunden: sekunden(ich.dauerMs),
+        replace: (ich.verschuettetDezi / 10).toFixed(1).replace('.', komma()),
+        sekunden2: sekunden(ich.wertungMs),
+      })
     : '';
   const untertitel = anzeige.untertitel
     ? ` ${anzeige.untertitel}${/[.!?]$/.test(anzeige.untertitel) ? '' : '.'}`

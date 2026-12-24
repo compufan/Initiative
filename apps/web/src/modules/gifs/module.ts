@@ -3,6 +3,7 @@ import { GifBubble } from './GifBubble.js';
 import { GifKnopf } from './GifKnopf.js';
 import { GifSheet } from './GifSheet.js';
 import './styles.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * GIFs über GIPHY: Auswahl in der Eingabezeile, Blase im Verlauf.
@@ -13,7 +14,7 @@ import './styles.css';
 export default defineWebModule({
   key: 'gifs',
   title: 'GIFs',
-  description: 'GIFs über GIPHY suchen und senden.',
+  description: tr('GIFs über GIPHY suchen und senden.'),
   messageRenderers: { gif: GifBubble },
   composerActions: [
     {

@@ -52,6 +52,7 @@ import {
   type Verbindungsgute,
 } from './logik.js';
 import { medienSchluessel } from './schluessel.js';
+import { tr } from '../../lib/sprache.js';
 
 export type Phase = 'ruhe' | 'verbindet' | 'verbunden' | 'sucht' | 'vorbei';
 
@@ -195,10 +196,12 @@ async function istVerschluesselt(conversationId: string): Promise<boolean> {
 function fehlerText(fehler: unknown): string {
   if (fehler instanceof ApiError) return fehler.message;
   if (fehler instanceof DOMException && fehler.name === 'NotAllowedError') {
-    return 'Kein Zugriff auf Mikrofon oder Kamera – bitte in den Einstellungen des Browsers erlauben.';
+    return tr(
+      'Kein Zugriff auf Mikrofon oder Kamera – bitte in den Einstellungen des Browsers erlauben.',
+    );
   }
   if (fehler instanceof Error && fehler.message) return fehler.message;
-  return 'Der Anruf ließ sich nicht aufbauen.';
+  return tr('Der Anruf ließ sich nicht aufbauen.');
 }
 
 /**
@@ -212,7 +215,7 @@ export async function beitreten(conversationId: string, video: boolean): Promise
     return;
   }
   if (get().eingerichtet === false) {
-    toast(get().einrichtungsHinweis ?? 'Gruppenanrufe sind noch nicht eingerichtet.', 'info');
+    toast(get().einrichtungsHinweis ?? tr('Gruppenanrufe sind noch nicht eingerichtet.'), 'info');
     return;
   }
   if (schliessen !== null) window.clearTimeout(schliessen);
@@ -240,7 +243,9 @@ export async function beitreten(conversationId: string, video: boolean): Promise
       const roh = await epochenRoh(conversationId, anruf.e2eEpoche);
       if (!roh) {
         throw new Error(
-          'Dir fehlt der Schlüssel dieses verschlüsselten Chats für diesen Anruf (vielleicht bist du erst danach beigetreten). Beim nächsten Anruf klappt es.',
+          tr(
+            'Dir fehlt der Schlüssel dieses verschlüsselten Chats für diesen Anruf (vielleicht bist du erst danach beigetreten). Beim nächsten Anruf klappt es.',
+          ),
         );
       }
       const keyProvider = new ExternalE2EEKeyProvider();
@@ -358,7 +363,7 @@ function pulsStarten(anrufId: string, sekunden: number): void {
           // nicht – LiveKit verbindet neu, der nächste Puls kommt.
           if (fehler instanceof ApiError && [403, 404, 410].includes(fehler.status)) {
             abbauen();
-            vorbei(fehler.status === 410 ? 'Der Anruf ist vorbei.' : fehler.message);
+            vorbei(fehler.status === 410 ? tr('Der Anruf ist vorbei.') : fehler.message);
           }
         },
       );
@@ -370,8 +375,8 @@ function pulsStarten(anrufId: string, sekunden: number): void {
 /* ---------- Raum → Zustand --------------------------------------------------- */
 
 function nameVon(p: Participant): string {
-  if (p.isLocal) return 'Du';
-  return p.name || 'Jemand';
+  if (p.isLocal) return tr('Du');
+  return p.name || tr('Jemand');
 }
 
 /** Kacheln aus dem Raum neu berechnen (nach jedem Ereignis). */
@@ -462,8 +467,9 @@ function verdrahtenRaum(r: Room): void {
     })
     .on(RoomEvent.EncryptionError, () => {
       set({
-        hinweis:
+        hinweis: tr(
           'Ein verschlüsseltes Bild ließ sich nicht entschlüsseln – der Schlüssel passt nicht.',
+        ),
       });
     })
     .on(RoomEvent.Disconnected, (grund?: DisconnectReason) => {
@@ -587,7 +593,7 @@ export async function andereStummschalten(kachel: Kachel): Promise<void> {
   if (!anrufId || !kachel.mikroSid) return;
   try {
     await gruppenanrufApi.stummschalten(anrufId, kachel.userId, kachel.mikroSid);
-    toast(`${kachel.name} ist stummgeschaltet`, 'success');
+    toast(tr('{name} ist stummgeschaltet', { name: kachel.name }), 'success');
   } catch (fehler) {
     toast(fehlerText(fehler), 'error');
   }
@@ -599,7 +605,7 @@ export async function entfernen(kachel: Kachel): Promise<void> {
   if (!anrufId) return;
   try {
     await gruppenanrufApi.entfernen(anrufId, kachel.userId);
-    toast(`${kachel.name} ist nicht mehr im Anruf`, 'success');
+    toast(tr('{name} ist nicht mehr im Anruf', { name: kachel.name }), 'success');
   } catch (fehler) {
     toast(fehlerText(fehler), 'error');
   }
@@ -621,7 +627,7 @@ export function verdrahten(): () => void {
         s.phase !== 'vorbei'
       ) {
         abbauen();
-        vorbei('Der Anruf wurde beendet.');
+        vorbei(tr('Der Anruf wurde beendet.'));
       }
     }),
     // Nach einem Neuverbinden der Echtzeit-Leitung: Was lief, neu fragen.

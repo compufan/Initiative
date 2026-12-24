@@ -11,6 +11,7 @@ import { toast } from '../../state/ui.js';
 import type { ComposerActionProps, MessageRendererProps } from '../types.js';
 import { conversationTitle } from './helpers.js';
 import { darfModerieren } from './gruppenRechte.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Meine Kontakte: alle, mit denen ich einen Chat teile – so definiert die App
@@ -64,15 +65,15 @@ export function KontaktTeilenAktion({ conversationId, onClose }: ComposerActionP
         } as ClientMessageMetadata,
       });
     } catch {
-      toast('Kontakt konnte nicht geteilt werden', 'error');
+      toast(tr('Kontakt konnte nicht geteilt werden'), 'error');
     }
   }
 
   return (
-    <Sheet open onClose={onClose} title="Kontakt teilen">
+    <Sheet open onClose={onClose} title={tr('Kontakt teilen')}>
       <div className="stack">
         <div className="field">
-          <label htmlFor="kontakt-suche">Suchen</label>
+          <label htmlFor="kontakt-suche">{tr('Suchen')}</label>
           <input
             id="kontakt-suche"
             className="input"
@@ -83,7 +84,7 @@ export function KontaktTeilenAktion({ conversationId, onClose }: ComposerActionP
           />
         </div>
         {gefiltert.length === 0 ? (
-          <p className="msg-action-hint">Keine Kontakte gefunden.</p>
+          <p className="msg-action-hint">{tr('Keine Kontakte gefunden.')}</p>
         ) : (
           <div className="list msg-kontakt-liste">
             {gefiltert.map((person) => (
@@ -103,7 +104,9 @@ export function KontaktTeilenAktion({ conversationId, onClose }: ComposerActionP
           </div>
         )}
         <p className="msg-action-hint">
-          Geteilt werden Name und Profilbild – so, wie die Empfänger sie ohnehin sehen dürften.
+          {tr(
+            'Geteilt werden Name und Profilbild – so, wie die Empfänger sie ohnehin sehen dürften.',
+          )}
         </p>
       </div>
     </Sheet>
@@ -122,14 +125,15 @@ export function KontaktBubble({ message, isMine }: MessageRendererProps) {
   if (message.deletedAt) {
     return (
       <div className={`msg-bubble ${tone} msg-bubble-deleted`}>
-        <em>Diese Nachricht wurde gelöscht</em>
+        <em>{tr('Diese Nachricht wurde gelöscht')}</em>
       </div>
     );
   }
   if (!profil) {
     return (
       <div className={`msg-bubble ${tone} msg-kontakt`}>
-        <span aria-hidden="true">👤</span> <em>Kontakt nicht verfügbar</em>
+        <span aria-hidden="true">👤</span>
+        <em>{tr('Kontakt nicht verfügbar')}</em>
       </div>
     );
   }
@@ -148,7 +152,7 @@ export function KontaktBubble({ message, isMine }: MessageRendererProps) {
       navigate(`/chats/${chat.id}`);
     } catch (fehler) {
       toast(
-        fehler instanceof Error ? fehler.message : 'Chat konnte nicht gestartet werden',
+        fehler instanceof Error ? fehler.message : tr('Chat konnte nicht gestartet werden'),
         'error',
       );
     }
@@ -160,9 +164,18 @@ export function KontaktBubble({ message, isMine }: MessageRendererProps) {
     try {
       const neu = await api.conversations.addMembers(gruppe.id, [profil.id]);
       useChat.getState().upsertConversation(neu);
-      toast(`${profil.displayName} ist jetzt in „${conversationTitle(neu, ich)}“`, 'success');
+      toast(
+        tr('{displayName} ist jetzt in „{conversationTitle}“', {
+          displayName: profil.displayName,
+          conversationTitle: conversationTitle(neu, ich),
+        }),
+        'success',
+      );
     } catch (fehler) {
-      toast(fehler instanceof Error ? fehler.message : 'Hinzufügen hat nicht geklappt', 'error');
+      toast(
+        fehler instanceof Error ? fehler.message : tr('Hinzufügen hat nicht geklappt'),
+        'error',
+      );
     }
   }
 
@@ -178,16 +191,20 @@ export function KontaktBubble({ message, isMine }: MessageRendererProps) {
       {profil.id !== ich && (
         <div className="msg-kontakt-knoepfe">
           <button type="button" className="btn btn-sm" onClick={() => void schreiben()}>
-            Nachricht schreiben
+            {tr('Nachricht schreiben')}
           </button>
           {gruppen.length > 0 && (
             <button type="button" className="btn btn-sm" onClick={() => setGruppenWahl(true)}>
-              Zu Gruppe hinzufügen
+              {tr('Zu Gruppe hinzufügen')}
             </button>
           )}
         </div>
       )}
-      <Sheet open={gruppenWahl} onClose={() => setGruppenWahl(false)} title="Zu Gruppe hinzufügen">
+      <Sheet
+        open={gruppenWahl}
+        onClose={() => setGruppenWahl(false)}
+        title={tr('Zu Gruppe hinzufügen')}
+      >
         <div className="list">
           {gruppen.map((gruppe) => (
             <button

@@ -3,20 +3,21 @@ import { MELDE_STATUS, type MeldeStatus, type MeldungDto } from '@initiative/sha
 import { verwaltung } from '../../lib/verwaltungApi.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 const STATUS_TEXT: Record<MeldeStatus, string> = {
-  offen: 'Offen',
-  in_bearbeitung: 'In Bearbeitung',
-  erledigt: 'Erledigt',
-  abgewiesen: 'Abgewiesen',
+  offen: tr('Offen'),
+  in_bearbeitung: tr('In Bearbeitung'),
+  erledigt: tr('Erledigt'),
+  abgewiesen: tr('Abgewiesen'),
 };
 
 const GRUND_TEXT: Record<string, string> = {
-  spam: 'Spam',
-  belaestigung: 'Belästigung',
-  unangemessen: 'Unangemessen',
-  gewalt: 'Gewalt/Gefahr',
-  sonstiges: 'Sonstiges',
+  spam: tr('Spam'),
+  belaestigung: tr('Belästigung'),
+  unangemessen: tr('Unangemessen'),
+  gewalt: tr('Gewalt/Gefahr'),
+  sonstiges: tr('Sonstiges'),
 };
 
 /**
@@ -40,7 +41,7 @@ export function MeldungenVerwaltung() {
       .catch((error) => {
         if (!weg) {
           setListe([]);
-          toast(errorMessage(error, 'Meldungen konnten nicht geladen werden'), 'error');
+          toast(errorMessage(error, tr('Meldungen konnten nicht geladen werden')), 'error');
         }
       });
     return () => {
@@ -59,17 +60,17 @@ export function MeldungenVerwaltung() {
   return (
     <section className="card stack" aria-labelledby="adm-meldungen-titel">
       <h2 id="adm-meldungen-titel" className="card-title">
-        Meldungen
+        {tr('Meldungen')}
       </h2>
       <div className="field">
-        <label htmlFor={filterId}>Zeigen</label>
+        <label htmlFor={filterId}>{tr('Zeigen')}</label>
         <select
           id={filterId}
           className="select"
           value={status}
           onChange={(event) => setStatus(event.target.value as MeldeStatus | '')}
         >
-          <option value="">Alle</option>
+          <option value="">{tr('Alle')}</option>
           {MELDE_STATUS.map((wert) => (
             <option key={wert} value={wert}>
               {STATUS_TEXT[wert]}
@@ -77,8 +78,8 @@ export function MeldungenVerwaltung() {
           ))}
         </select>
       </div>
-      {liste === null && <span className="muted">Wird geladen …</span>}
-      {liste?.length === 0 && <span className="muted">Keine Meldungen.</span>}
+      {liste === null && <span className="muted">{tr('Wird geladen …')}</span>}
+      {liste?.length === 0 && <span className="muted">{tr('Keine Meldungen.')}</span>}
       {liste?.map((meldung) => (
         <MeldungZeile key={meldung.id} meldung={meldung} onGeaendert={ersetzt} />
       ))}
@@ -102,9 +103,9 @@ function MeldungZeile({
     setBusy(true);
     try {
       onGeaendert(await verwaltung.sperren.meldungBearbeiten(meldung.id, teil));
-      toast('Meldung gespeichert', 'success');
+      toast(tr('Meldung gespeichert'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -116,18 +117,28 @@ function MeldungZeile({
       style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-3)' }}
     >
       <strong>
-        {GRUND_TEXT[meldung.grund] ?? meldung.grund}:{' '}
         {meldung.targetName
-          ? `${meldung.targetName} (@${meldung.targetUsername})`
-          : 'gelöschtes Konto'}
+          ? `${GRUND_TEXT[meldung.grund] ?? meldung.grund}: ${meldung.targetName} (@${meldung.targetUsername})`
+          : tr('{GRUND_TEXT}: gelöschtes Konto', {
+              GRUND_TEXT: GRUND_TEXT[meldung.grund] ?? meldung.grund,
+            })}
       </strong>
       <span className="faint" style={{ fontSize: '0.78rem' }}>
-        gemeldet von {meldung.reporterName ?? 'gelöschtem Konto'} am{' '}
-        {new Date(meldung.createdAt).toLocaleString('de-DE', {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-        })}
-        {meldung.messageId ? ' · betrifft eine Nachricht' : ''}
+        {meldung.messageId
+          ? tr('gemeldet von {reporterName} am {createdAt} · betrifft eine Nachricht', {
+              reporterName: meldung.reporterName ?? tr('gelöschtem Konto'),
+              createdAt: new Date(meldung.createdAt).toLocaleString(gebiet(), {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              }),
+            })
+          : tr('gemeldet von {reporterName} am {createdAt}', {
+              reporterName: meldung.reporterName ?? tr('gelöschtem Konto'),
+              createdAt: new Date(meldung.createdAt).toLocaleString(gebiet(), {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              }),
+            })}
       </span>
       {meldung.nachrichtAuszug && (
         <blockquote
@@ -142,7 +153,7 @@ function MeldungZeile({
       )}
       {meldung.freitext && <p style={{ margin: 0 }}>„{meldung.freitext}“</p>}
       <div className="field">
-        <label htmlFor={statusId}>Status</label>
+        <label htmlFor={statusId}>{tr('Status')}</label>
         <select
           id={statusId}
           className="select"
@@ -166,7 +177,7 @@ function MeldungZeile({
         }}
       >
         <div className="field" style={{ flex: 1 }}>
-          <label htmlFor={notizId}>Notiz der Verwaltung</label>
+          <label htmlFor={notizId}>{tr('Notiz der Verwaltung')}</label>
           <input
             id={notizId}
             className="input"
@@ -176,7 +187,7 @@ function MeldungZeile({
           />
         </div>
         <button type="submit" className="btn" disabled={busy}>
-          Speichern
+          {tr('Speichern')}
         </button>
       </form>
     </article>

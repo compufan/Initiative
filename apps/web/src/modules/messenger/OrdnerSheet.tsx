@@ -12,6 +12,7 @@ import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { sortieren } from './chatliste.js';
 import { conversationAvatar, conversationTitle } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface OrdnerSheetProps {
   /** `null`: einen neuen anlegen. */
@@ -65,10 +66,10 @@ export function OrdnerSheet({
         ? await verwaltung.liste.ordnerAendern(ordner.id, { name: sauber, chats: auswahl })
         : await verwaltung.liste.ordnerAnlegen({ name: sauber, chats: auswahl });
       onGespeichert(neu);
-      toast(ordner ? 'Ordner gespeichert' : 'Ordner angelegt', 'success');
+      toast(ordner ? tr('Ordner gespeichert') : tr('Ordner angelegt'), 'success');
       onClose();
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Speichern fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Speichern fehlgeschlagen'), 'error');
     } finally {
       setBusy(false);
     }
@@ -80,17 +81,17 @@ export function OrdnerSheet({
     try {
       await verwaltung.liste.ordnerLoeschen(ordner.id);
       onGeloescht(ordner.id);
-      toast('Ordner gelöscht – die Chats bleiben', 'success');
+      toast(tr('Ordner gelöscht – die Chats bleiben'), 'success');
       onClose();
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Löschen fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Löschen fehlgeschlagen'), 'error');
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Sheet open onClose={onClose} title={ordner ? 'Ordner bearbeiten' : 'Neuer Ordner'}>
+    <Sheet open onClose={onClose} title={ordner ? tr('Ordner bearbeiten') : tr('Neuer Ordner')}>
       <form
         className="stack"
         onSubmit={(event) => {
@@ -100,24 +101,27 @@ export function OrdnerSheet({
       >
         {voll ? (
           <p className="muted" style={{ margin: 0 }}>
-            Du hast schon {ORDNER_MAX} Ordner – mehr gehen nicht. Lösch einen, um Platz zu machen.
+            {tr(
+              'Du hast schon {ORDNER_MAX} Ordner – mehr gehen nicht. Lösch einen, um Platz zu machen.',
+              { ORDNER_MAX },
+            )}
           </p>
         ) : (
           <>
             <div className="field">
-              <label htmlFor={nameId}>Name</label>
+              <label htmlFor={nameId}>{tr('Name')}</label>
               <input
                 id={nameId}
                 className="input"
                 value={name}
                 maxLength={ORDNER_NAME_MAX}
                 autoFocus
-                placeholder="z. B. Arbeit"
+                placeholder={tr('z. B. Arbeit')}
                 onChange={(event) => setName(event.target.value)}
               />
             </div>
             <fieldset className="ordner-chats">
-              <legend className="msg-info-label">Chats in diesem Ordner</legend>
+              <legend className="msg-info-label">{tr('Chats in diesem Ordner')}</legend>
               <div className="list msg-picker-list">
                 {sortieren(chats).map((chat) => {
                   const bild = conversationAvatar(chat, myId);
@@ -139,7 +143,9 @@ export function OrdnerSheet({
               </div>
             </fieldset>
             <button type="submit" className="btn btn-primary btn-block" disabled={busy || !sauber}>
-              {ordner ? 'Speichern' : `Ordner anlegen${gewaehlt.size ? ` (${gewaehlt.size})` : ''}`}
+              {ordner
+                ? tr('Speichern')
+                : tr('Ordner anlegen{wert}', { wert: gewaehlt.size ? ` (${gewaehlt.size})` : '' })}
             </button>
           </>
         )}
@@ -147,7 +153,7 @@ export function OrdnerSheet({
           (loeschenFragen ? (
             <div className="row" style={{ gap: 'var(--space-2)' }}>
               <button type="button" className="btn" onClick={() => setLoeschenFragen(false)}>
-                Abbrechen
+                {tr('Abbrechen')}
               </button>
               <button
                 type="button"
@@ -156,7 +162,7 @@ export function OrdnerSheet({
                 disabled={busy}
                 onClick={() => void loeschen()}
               >
-                Ordner wirklich löschen
+                {tr('Ordner wirklich löschen')}
               </button>
             </div>
           ) : (
@@ -165,7 +171,7 @@ export function OrdnerSheet({
               className="btn btn-ghost btn-block"
               onClick={() => setLoeschenFragen(true)}
             >
-              Ordner löschen
+              {tr('Ordner löschen')}
             </button>
           ))}
       </form>

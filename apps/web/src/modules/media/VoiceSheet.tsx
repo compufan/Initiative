@@ -22,6 +22,7 @@ import {
   useObjectUrl,
   withinUploadLimit,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface Recording {
   blob: Blob;
@@ -141,7 +142,7 @@ export function VoiceSheet({ conversationId, onClose }: ComposerActionProps) {
       elapsedRef.current = value;
       setElapsed(value);
       if (value >= MAX_VOICE_MS && recorderRef.current?.state === 'recording') {
-        toast('Maximale Länge von 5 Minuten erreicht', 'info');
+        toast(tr('Maximale Länge von 5 Minuten erreicht'), 'info');
         recorderRef.current.stop();
       }
     }, 200);
@@ -187,7 +188,7 @@ export function VoiceSheet({ conversationId, onClose }: ComposerActionProps) {
     if (!aliveRef.current) return;
     setRecording(false);
     if (blob.size === 0) {
-      toast('Die Aufnahme ist leer geblieben', 'error');
+      toast(tr('Die Aufnahme ist leer geblieben'), 'error');
       return;
     }
     if (!withinUploadLimit('audio', blob.size)) return;
@@ -214,7 +215,7 @@ export function VoiceSheet({ conversationId, onClose }: ComposerActionProps) {
       recorder.onerror = () => {
         setRecording(false);
         teardown();
-        toast('Die Aufnahme ist fehlgeschlagen', 'error');
+        toast(tr('Die Aufnahme ist fehlgeschlagen'), 'error');
       };
       recorder.onstop = () => finish(recorder.mimeType || preferred || 'audio/webm');
       recorder.start(500);
@@ -262,22 +263,24 @@ export function VoiceSheet({ conversationId, onClose }: ComposerActionProps) {
       ]);
       if (ok) onClose();
     } catch (error) {
-      toast(errorMessage(error, 'Sprachnachricht konnte nicht gesendet werden'), 'error');
+      toast(errorMessage(error, tr('Sprachnachricht konnte nicht gesendet werden')), 'error');
     } finally {
       if (aliveRef.current) setSending(false);
     }
   };
 
   return (
-    <Sheet open onClose={onClose} title="Sprachnachricht">
+    <Sheet open onClose={onClose} title={tr('Sprachnachricht')}>
       {!supported ? (
         <EmptyState
           emoji="🎤"
-          title="Aufnahme nicht möglich"
-          description="Dieser Browser unterstützt keine Sprachaufnahmen. Auf dem iPhone brauchst du dafür Safari ab iOS 14.3 – oder du schickst eine Audiodatei über „Datei“."
+          title={tr('Aufnahme nicht möglich')}
+          description={tr(
+            'Dieser Browser unterstützt keine Sprachaufnahmen. Auf dem iPhone brauchst du dafür Safari ab iOS 14.3 – oder du schickst eine Audiodatei über „Datei“.',
+          )}
           action={
             <button type="button" className="btn" onClick={onClose}>
-              Verstanden
+              {tr('Verstanden')}
             </button>
           }
         />
@@ -292,7 +295,7 @@ export function VoiceSheet({ conversationId, onClose }: ComposerActionProps) {
          */
         <TonWerkstatt
           blob={result.blob}
-          uebernehmenText="Fertig"
+          uebernehmenText={tr('Fertig')}
           onAbbruch={() => setWerkstattOffen(false)}
           onFertig={(ergebnis) => {
             setResult({
@@ -301,7 +304,7 @@ export function VoiceSheet({ conversationId, onClose }: ComposerActionProps) {
               durationMs: ergebnis.dauerMs,
             });
             setWerkstattOffen(false);
-            if (ergebnis.bearbeitet) toast('Ton übernommen.', 'success');
+            if (ergebnis.bearbeitet) toast(tr('Ton übernommen.'), 'success');
           }}
         />
       ) : result ? (
@@ -320,18 +323,19 @@ export function VoiceSheet({ conversationId, onClose }: ComposerActionProps) {
               onClick={() => setWerkstattOffen(true)}
               disabled={sending}
             >
-              🎛 Zuschneiden und verzerren
+              {tr('🎛 Zuschneiden und verzerren')}
             </button>
           ) : (
             <p className="ton-hinweis">
-              Zum Zuschneiden und Verzerren darf die Aufnahme höchstens{' '}
-              {Math.round(WERKSTATT_MAX_MS / 1000)} Sekunden lang sein – bearbeiteter Ton wird
-              unkomprimiert gespeichert und würde hier zu gross.
+              {tr(
+                'Zum Zuschneiden und Verzerren darf die Aufnahme höchstens {WERKSTATT_MAX_MS} Sekunden lang sein – bearbeiteter Ton wird unkomprimiert gespeichert und würde hier zu gross.',
+                { WERKSTATT_MAX_MS: Math.round(WERKSTATT_MAX_MS / 1000) },
+              )}
             </p>
           )}
           <div className="row row-between">
             <button type="button" className="btn btn-danger" onClick={discard} disabled={sending}>
-              Verwerfen
+              {tr('Verwerfen')}
             </button>
             <button
               type="button"
@@ -339,7 +343,7 @@ export function VoiceSheet({ conversationId, onClose }: ComposerActionProps) {
               onClick={() => void send()}
               disabled={sending}
             >
-              {sending ? 'Wird gesendet …' : 'Senden'}
+              {sending ? tr('Wird gesendet …') : tr('Senden')}
             </button>
           </div>
         </div>
@@ -360,16 +364,16 @@ export function VoiceSheet({ conversationId, onClose }: ComposerActionProps) {
                 if (recording) stop();
                 else void start();
               }}
-              aria-label={recording ? 'Aufnahme beenden' : 'Aufnahme starten'}
-              data-tipp={recording ? 'Aufnahme beenden' : 'Aufnahme starten'}
+              aria-label={recording ? tr('Aufnahme beenden') : tr('Aufnahme starten')}
+              data-tipp={recording ? tr('Aufnahme beenden') : tr('Aufnahme starten')}
             >
               {recording ? '⏹' : '🎤'}
             </button>
           </div>
           <p className="muted" style={{ margin: 0, textAlign: 'center' }}>
             {recording
-              ? 'Aufnahme läuft · maximal 5 Minuten'
-              : 'Tippe auf das Mikrofon, um aufzunehmen.'}
+              ? tr('Aufnahme läuft · maximal 5 Minuten')
+              : tr('Tippe auf das Mikrofon, um aufzunehmen.')}
           </p>
         </div>
       )}

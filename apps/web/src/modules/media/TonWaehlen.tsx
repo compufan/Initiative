@@ -11,6 +11,7 @@ import {
   supportsRecorder,
 } from './helpers.js';
 import { TonWerkstatt, type TonErgebnis } from './TonWerkstatt.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Einen Ton besorgen: selbst aufnehmen oder eine Datei aussuchen.
@@ -78,7 +79,7 @@ export function TonWaehlen({
     }
     const typ = pickRecorderMime(AUDIO_MIME_CANDIDATES);
     if (!typ) {
-      toast('Dieser Browser kann nicht aufnehmen. Nimm eine Datei.', 'error');
+      toast(tr('Dieser Browser kann nicht aufnehmen. Nimm eine Datei.'), 'error');
       return;
     }
     try {
@@ -133,7 +134,7 @@ export function TonWaehlen({
       <TonWerkstatt
         blob={roh}
         maxSekunden={maxSekunden}
-        uebernehmenText="Ton übernehmen"
+        uebernehmenText={tr('Ton übernehmen')}
         onAbbruch={() => setRoh(null)}
         onFertig={onFertig}
       />
@@ -143,8 +144,10 @@ export function TonWaehlen({
   return (
     <div className="stack">
       <p className="ton-hinweis">
-        Höchstens {maxSekunden} Sekunden. Danach lässt sich der Ausschnitt wählen und der Klang
-        verbiegen.
+        {tr(
+          'Höchstens {maxSekunden} Sekunden. Danach lässt sich der Ausschnitt wählen und der Klang verbiegen.',
+          { maxSekunden },
+        )}
       </p>
       <div className="row" style={{ gap: 'var(--space-2)' }}>
         <button
@@ -154,7 +157,9 @@ export function TonWaehlen({
           onClick={() => void starten()}
           disabled={!kannAufnehmen}
         >
-          {nimmtAuf ? `⏹ Stopp ${formatClock(Math.round(sekunden * 1000))}` : '🎤 Aufnehmen'}
+          {nimmtAuf
+            ? tr('⏹ Stopp {formatClock}', { formatClock: formatClock(Math.round(sekunden * 1000)) })
+            : tr('🎤 Aufnehmen')}
         </button>
         <button
           type="button"
@@ -163,12 +168,12 @@ export function TonWaehlen({
           onClick={() => datei.current?.click()}
           disabled={nimmtAuf}
         >
-          📁 Datei
+          {tr('📁 Datei')}
         </button>
       </div>
       {!kannAufnehmen && (
         <p className="ton-hinweis">
-          Dieser Browser kann nicht aufnehmen – über „Datei“ geht es trotzdem.
+          {tr('Dieser Browser kann nicht aufnehmen – über „Datei“ geht es trotzdem.')}
         </p>
       )}
       <input
@@ -185,12 +190,12 @@ export function TonWaehlen({
           try {
             setRoh(gewaehlt);
           } catch (ausfall) {
-            toast(errorMessage(ausfall, 'Diese Datei ging nicht'), 'error');
+            toast(errorMessage(ausfall, tr('Diese Datei ging nicht')), 'error');
           }
         }}
       />
       <button type="button" className="btn btn-ghost" onClick={onAbbruch} disabled={nimmtAuf}>
-        Abbrechen
+        {tr('Abbrechen')}
       </button>
     </div>
   );

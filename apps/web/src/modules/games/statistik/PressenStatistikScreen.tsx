@@ -31,6 +31,7 @@ import {
   type Metrik,
   type Zeitraum,
 } from './pressenStatistik.js';
+import { tr } from '../../../lib/sprache.js';
 
 /** Gleitendes Mittel: so viele Läufe zählen mit. */
 const FENSTER = 5;
@@ -68,7 +69,7 @@ export function PressenStatistikScreen() {
       })
       .catch((fehler: unknown) => {
         if (abbruch.signal.aborted) return;
-        setLaden({ art: 'fehler', text: errorMessage(fehler, 'Die Statistik kam nicht an.') });
+        setLaden({ art: 'fehler', text: errorMessage(fehler, tr('Die Statistik kam nicht an.')) });
       });
     return () => abbruch.abort();
   }, [filter]);
@@ -87,10 +88,10 @@ export function PressenStatistikScreen() {
   const gefiltert = zeitraum !== 'alles' || modus !== '';
 
   return (
-    <Screen title="Pressen-Statistik" back="/spiele">
+    <Screen title={tr('Pressen-Statistik')} back="/spiele">
       <div className="stat-seite" data-testid="pressen-statistik">
-        <div className="stat-filter" role="group" aria-label="Auswahl">
-          <div role="group" aria-label="Zeitraum" className="stat-chips">
+        <div className="stat-filter" role="group" aria-label={tr('Auswahl')}>
+          <div role="group" aria-label={tr('Zeitraum')} className="stat-chips">
             {ZEITRAEUME.map((z) => (
               <button
                 key={z.wert}
@@ -105,14 +106,14 @@ export function PressenStatistikScreen() {
             ))}
           </div>
           <label className="stat-auswahl">
-            <span>Modus</span>
+            <span>{tr('Modus')}</span>
             <select
               className="select"
               value={modus}
               onChange={(e) => setModus(e.target.value as PressenLaufModus | '')}
               data-testid="stat-modus"
             >
-              <option value="">Alle Modi</option>
+              <option value="">{tr('Alle Modi')}</option>
               {PRESSEN_MODI.map((m) => (
                 <option key={m} value={m}>
                   {MODUS_TEXT[m]}
@@ -121,34 +122,33 @@ export function PressenStatistikScreen() {
             </select>
           </label>
         </div>
-
-        {laden.art === 'laedt' && !daten && <Spinner label="Statistik wird geladen …" />}
+        {laden.art === 'laedt' && !daten && <Spinner label={tr('Statistik wird geladen …')} />}
         {laden.art === 'fehler' && (
           <div className="card stat-fehler" role="alert" data-testid="stat-fehler">
             <p>{laden.text}</p>
             <button type="button" className="btn btn-primary" onClick={nochmal}>
-              Noch einmal versuchen
+              {tr('Noch einmal versuchen')}
             </button>
           </div>
         )}
-
         {leer && (
           <EmptyState
             emoji="📊"
-            title={gefiltert ? 'Keine Läufe in dieser Auswahl' : 'Noch keine Läufe'}
+            title={gefiltert ? tr('Keine Läufe in dieser Auswahl') : tr('Noch keine Läufe')}
             description={
               gefiltert
-                ? 'Wähle einen längeren Zeitraum oder alle Modi.'
-                : 'Sobald eine Runde zu Ende ist, steht dein Lauf hier – gegen den Spiegel schon nach dem ersten Abstellen.'
+                ? tr('Wähle einen längeren Zeitraum oder alle Modi.')
+                : tr(
+                    'Sobald eine Runde zu Ende ist, steht dein Lauf hier – gegen den Spiegel schon nach dem ersten Abstellen.',
+                  )
             }
             action={
               <Link className="btn btn-primary" to="/spiele">
-                Zu den Spielen
+                {tr('Zu den Spielen')}
               </Link>
             }
           />
         )}
-
         {daten && !leer && (
           <div
             className="stat-inhalt"
@@ -157,37 +157,40 @@ export function PressenStatistikScreen() {
           >
             <section aria-labelledby="stat-kopf-titel" className="stack">
               <h2 id="stat-kopf-titel" className="game-section-title">
-                Auf einen Blick
+                {tr('Auf einen Blick')}
               </h2>
               <dl className="stat-kacheln" data-testid="stat-kopf">
-                <Kachel name="Läufe" wert={zahl(daten.kopf.laeufe)} testid="laeufe" />
+                <Kachel name={tr('Läufe')} wert={zahl(daten.kopf.laeufe)} testid="laeufe" />
                 <Kachel
-                  name="Siege"
+                  name={tr('Siege')}
                   wert={zahl(daten.kopf.siege)}
                   testid="siege"
-                  hinweis={`${daten.kopf.niederlagen} Niederlagen · ${daten.kopf.atempo} Atempo`}
+                  hinweis={tr('{niederlagen} Niederlagen · {atempo} Atempo', {
+                    niederlagen: daten.kopf.niederlagen,
+                    atempo: daten.kopf.atempo,
+                  })}
                 />
                 <Kachel
-                  name="Siegquote"
+                  name={tr('Siegquote')}
                   wert={daten.kopf.siegquote == null ? '–' : prozent(daten.kopf.siegquote)}
                   testid="siegquote"
-                  hinweis="Siege zu entschiedenen Partien"
+                  hinweis={tr('Siege zu entschiedenen Partien')}
                 />
                 <Kachel
-                  name="Beste Zeit"
+                  name={tr('Beste Zeit')}
                   wert={daten.rekorde.besteZeit ? sekunden(daten.rekorde.besteZeit.wert) : '–'}
                   testid="beste-zeit"
                 />
                 <Kachel
-                  name="Beste Wertung"
+                  name={tr('Beste Wertung')}
                   wert={
                     daten.rekorde.besteWertung ? sekunden(daten.rekorde.besteWertung.wert) : '–'
                   }
                   testid="beste-wertung"
-                  hinweis="Zeit plus Strafe"
+                  hinweis={tr('Zeit plus Strafe')}
                 />
                 <Kachel
-                  name="Ø Zeit"
+                  name={tr('Ø Zeit')}
                   wert={
                     daten.kopf.durchschnittZeitMs == null
                       ? '–'
@@ -196,7 +199,7 @@ export function PressenStatistikScreen() {
                   testid="durchschnitt-zeit"
                 />
                 <Kachel
-                  name="Ø verschüttet"
+                  name={tr('Ø verschüttet')}
                   wert={
                     daten.kopf.durchschnittVerschuettetDezi == null
                       ? '–'
@@ -205,42 +208,46 @@ export function PressenStatistikScreen() {
                   testid="durchschnitt-verschuettet"
                 />
                 <Kachel
-                  name="Getrunken"
+                  name={tr('Getrunken')}
                   wert={liter(daten.kopf.gesamtGetrunkenDezi)}
                   testid="getrunken"
-                  hinweis={`Trefferquote ${daten.kopf.trefferquote == null ? '–' : prozent(daten.kopf.trefferquote, 1)}`}
+                  hinweis={tr('Trefferquote {wert}', {
+                    wert:
+                      daten.kopf.trefferquote == null ? '–' : prozent(daten.kopf.trefferquote, 1),
+                  })}
                 />
                 <Kachel
-                  name="Verschüttet"
+                  name={tr('Verschüttet')}
                   wert={liter(daten.kopf.gesamtVerschuettetDezi)}
                   testid="verschuettet"
                 />
                 <Kachel
-                  name="Getrümmert"
+                  name={tr('Getrümmert')}
                   wert={zahl(daten.kopf.getruemmert)}
                   testid="getruemmert"
-                  hinweis="Glas leer, in 0,45 s abgestellt"
+                  hinweis={tr('Glas leer, in 0,45 s abgestellt')}
                 />
                 <Kachel
-                  name="Längste Siegesserie"
+                  name={tr('Längste Siegesserie')}
                   wert={zahl(daten.kopf.laengsteSiegesserie)}
                   testid="serie"
-                  hinweis={`aktuell ${daten.kopf.aktuelleSiegesserie}`}
+                  hinweis={tr('aktuell {aktuelleSiegesserie}', {
+                    aktuelleSiegesserie: daten.kopf.aktuelleSiegesserie,
+                  })}
                 />
                 <Kachel
-                  name="Gespielt"
+                  name={tr('Gespielt')}
                   wert={dauerLang(daten.kopf.gesamtDauerMs)}
                   testid="spielzeit"
-                  hinweis="reine Trinkzeit"
+                  hinweis={tr('reine Trinkzeit')}
                 />
               </dl>
             </section>
-
             <section aria-labelledby="stat-verlauf-titel" className="stack">
               <h2 id="stat-verlauf-titel" className="game-section-title">
-                Verlauf
+                {tr('Verlauf')}
               </h2>
-              <div role="group" aria-label="Was das Diagramm zeigt" className="stat-chips">
+              <div role="group" aria-label={tr('Was das Diagramm zeigt')} className="stat-chips">
                 {METRIKEN.map((m) => (
                   <button
                     key={m.wert}
@@ -256,84 +263,84 @@ export function PressenStatistikScreen() {
               </div>
               {linie.length > 0 ? (
                 <LinienDiagramm
-                  titel={`${metrikInfo.text} je Lauf`}
+                  titel={tr('{text} je Lauf', { text: metrikInfo.text })}
                   einheit={metrikInfo.einheit}
                   reihe={linie}
                   fenster={FENSTER}
                 />
               ) : (
-                <p className="game-note">Noch kein Lauf, der ins Ziel kam.</p>
+                <p className="game-note">{tr('Noch kein Lauf, der ins Ziel kam.')}</p>
               )}
               {daten.verlaufGekuerzt && (
                 <p className="game-note">
-                  Das Diagramm zeigt die jüngsten {verlauf.length} Läufe; die Zahlen oben zählen
-                  alle.
+                  {tr(
+                    'Das Diagramm zeigt die jüngsten {anzahl} Läufe; die Zahlen oben zählen alle.',
+                    { anzahl: verlauf.length },
+                  )}
                 </p>
               )}
               {verlauf.some((p) => p.vorzeitig) && (
                 <p className="game-note">
-                  Vorzeitig abgestellte Läufe stehen nicht im Diagramm (ihre Werte sagen nichts über
-                  dein Können).
+                  {tr(
+                    'Vorzeitig abgestellte Läufe stehen nicht im Diagramm (ihre Werte sagen nichts über dein Können).',
+                  )}
                 </p>
               )}
             </section>
-
             {zeiten.length > 0 && (
               <section aria-labelledby="stat-verteilung-titel" className="stack">
                 <h2 id="stat-verteilung-titel" className="game-section-title">
-                  Verteilung der Zeiten
+                  {tr('Verteilung der Zeiten')}
                 </h2>
-                <HistogrammDiagramm titel="Verteilung der Zeiten" werte={zeiten} />
+                <HistogrammDiagramm titel={tr('Verteilung der Zeiten')} werte={zeiten} />
               </section>
             )}
-
             <section aria-labelledby="stat-rekorde-titel" className="stack">
               <h2 id="stat-rekorde-titel" className="game-section-title">
-                Rekorde
+                {tr('Rekorde')}
               </h2>
               <ul className="card stat-rekorde" data-testid="stat-rekorde">
                 <Rekordzeile
-                  name="Schnellste Zeit"
+                  name={tr('Schnellste Zeit')}
                   rekord={daten.rekorde.besteZeit}
                   format={sekunden}
                 />
                 <Rekordzeile
-                  name="Beste Wertung"
+                  name={tr('Beste Wertung')}
                   rekord={daten.rekorde.besteWertung}
                   format={sekunden}
                 />
                 <Rekordzeile
-                  name="Am wenigsten verschüttet"
+                  name={tr('Am wenigsten verschüttet')}
                   rekord={daten.rekorde.saubersterLauf}
                   format={milliliter}
                 />
                 <Rekordzeile
-                  name="Schnellste Reaktion nach „leer“"
+                  name={tr('Schnellste Reaktion nach „leer“')}
                   rekord={daten.rekorde.schnellsteReaktion}
-                  format={(ms) => `${zahl(ms)} ms`}
+                  format={(ms) => tr('{zahl} ms', { zahl: zahl(ms) })}
                 />
                 <Rekordzeile
-                  name="Längste Siegesserie"
+                  name={tr('Längste Siegesserie')}
                   rekord={daten.rekorde.laengsteSiegesserie}
-                  format={(n) => `${zahl(n)} in Folge`}
+                  format={(n) => tr('{zahl} in Folge', { zahl: zahl(n) })}
                 />
               </ul>
             </section>
-
             <section aria-labelledby="stat-modus-titel" className="stack">
               <h2 id="stat-modus-titel" className="game-section-title">
-                Nach Modus
+                {tr('Nach Modus')}
               </h2>
               <div className="stat-tabelle-rahmen">
                 <table data-testid="stat-nach-modus">
-                  <caption className="visually-hidden">Läufe und Bilanz je Modus</caption>
+                  <caption className="visually-hidden">{tr('Läufe und Bilanz je Modus')}</caption>
                   <thead>
                     <tr>
-                      <th scope="col">Modus</th>
-                      <th scope="col">Läufe</th>
-                      <th scope="col">Bilanz</th>
-                      <th scope="col">Beste Wertung</th>
-                      <th scope="col">Ø Zeit</th>
+                      <th scope="col">{tr('Modus')}</th>
+                      <th scope="col">{tr('Läufe')}</th>
+                      <th scope="col">{tr('Bilanz')}</th>
+                      <th scope="col">{tr('Beste Wertung')}</th>
+                      <th scope="col">{tr('Ø Zeit')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -342,7 +349,11 @@ export function PressenStatistikScreen() {
                         <th scope="row">{MODUS_TEXT[m.modus]}</th>
                         <td>{m.laeufe}</td>
                         <td>
-                          {m.siege} S · {m.niederlagen} N · {m.atempo} A
+                          {tr('{siege} S · {niederlagen} N · {atempo} A', {
+                            siege: m.siege,
+                            niederlagen: m.niederlagen,
+                            atempo: m.atempo,
+                          })}
                         </td>
                         <td>{m.besteWertungMs == null ? '–' : sekunden(m.besteWertungMs)}</td>
                         <td>
@@ -353,41 +364,46 @@ export function PressenStatistikScreen() {
                   </tbody>
                 </table>
               </div>
-              <p className="game-note">S = Sieg, N = Niederlage, A = Atempo.</p>
+              <p className="game-note">{tr('S = Sieg, N = Niederlage, A = Atempo.')}</p>
             </section>
-
             <section aria-labelledby="stat-gegner-titel" className="stack">
               <h2 id="stat-gegner-titel" className="game-section-title">
-                Gegner
+                {tr('Gegner')}
               </h2>
               {daten.nachGegner.length === 0 ? (
                 <p className="game-note">
-                  Noch keine gemeinsame Runde mit jemandem – gegen den Spiegel gibt es keinen
-                  Gegner.
+                  {tr(
+                    'Noch keine gemeinsame Runde mit jemandem – gegen den Spiegel gibt es keinen Gegner.',
+                  )}
                 </p>
               ) : (
                 <div className="stat-tabelle-rahmen">
                   <table data-testid="stat-nach-gegner">
                     <caption className="visually-hidden">
-                      Bilanz gegen jeden Gegner, nur abgeschlossene gemeinsame Runden
+                      {tr('Bilanz gegen jeden Gegner, nur abgeschlossene gemeinsame Runden')}
                     </caption>
                     <thead>
                       <tr>
-                        <th scope="col">Gegner</th>
-                        <th scope="col">Runden</th>
-                        <th scope="col">Bilanz (du : er)</th>
-                        <th scope="col">Ø Vorsprung</th>
-                        <th scope="col">Zuletzt</th>
+                        <th scope="col">{tr('Gegner')}</th>
+                        <th scope="col">{tr('Runden')}</th>
+                        <th scope="col">{tr('Bilanz (du : er)')}</th>
+                        <th scope="col">{tr('Ø Vorsprung')}</th>
+                        <th scope="col">{tr('Zuletzt')}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {daten.nachGegner.map((g) => (
                         <tr key={g.userId}>
-                          <th scope="row">{g.name ?? 'Gelöschtes Konto'}</th>
+                          <th scope="row">{g.name ?? tr('Gelöschtes Konto')}</th>
                           <td>{g.runden}</td>
                           <td>
-                            {g.siege} : {g.niederlagen}
-                            {g.atempo > 0 ? ` (${g.atempo} Atempo)` : ''}
+                            {g.atempo > 0
+                              ? tr('{siege} : {niederlagen} ({atempo} Atempo)', {
+                                  siege: g.siege,
+                                  niederlagen: g.niederlagen,
+                                  atempo: g.atempo,
+                                })
+                              : `${g.siege} : ${g.niederlagen}`}
                           </td>
                           <td>
                             {g.durchschnittVorsprungMs == null
@@ -402,39 +418,40 @@ export function PressenStatistikScreen() {
                 </div>
               )}
               <p className="game-note">
-                Gezählt werden nur Runden, die für beide zu Ende sind – der Vergleich steht nur dir
-                und deinem Gegner zur Verfügung, jedem mit seinen eigenen Zahlen.
+                {tr(
+                  'Gezählt werden nur Runden, die für beide zu Ende sind – der Vergleich steht nur dir und deinem Gegner zur Verfügung, jedem mit seinen eigenen Zahlen.',
+                )}
               </p>
             </section>
-
             <section aria-labelledby="stat-malus-titel" className="stack">
               <h2 id="stat-malus-titel" className="game-section-title">
-                Wertung und Ermüdung
+                {tr('Wertung und Ermüdung')}
               </h2>
               {daten.nachMalus.length === 0 ? (
                 <p className="game-note">
-                  Der Zusammenhang erscheint, sobald du mit anderen gespielt hast – gegen den
-                  Spiegel wächst der Malus nicht.
+                  {tr(
+                    'Der Zusammenhang erscheint, sobald du mit anderen gespielt hast – gegen den Spiegel wächst der Malus nicht.',
+                  )}
                 </p>
               ) : (
                 <div className="stat-tabelle-rahmen">
                   <table data-testid="stat-nach-malus">
                     <caption className="visually-hidden">
-                      Durchschnittliche Wertung nach Stufe des Malus (Ermüdung)
+                      {tr('Durchschnittliche Wertung nach Stufe des Malus (Ermüdung)')}
                     </caption>
                     <thead>
                       <tr>
-                        <th scope="col">Malus</th>
-                        <th scope="col">Läufe</th>
-                        <th scope="col">Ø Wertung</th>
-                        <th scope="col">Ø verschüttet</th>
+                        <th scope="col">{tr('Malus')}</th>
+                        <th scope="col">{tr('Läufe')}</th>
+                        <th scope="col">{tr('Ø Wertung')}</th>
+                        <th scope="col">{tr('Ø verschüttet')}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {daten.nachMalus.map((m) => (
                         <tr key={m.vonMs}>
                           <th scope="row">
-                            {m.vonMs}–{m.bisMs} ms
+                            {tr('{vonMs}–{bisMs} ms', { vonMs: m.vonMs, bisMs: m.bisMs })}
                           </th>
                           <td>{m.laeufe}</td>
                           <td>
@@ -454,17 +471,15 @@ export function PressenStatistikScreen() {
                 </div>
               )}
             </section>
-
             <section aria-labelledby="stat-zeiten-titel" className="stack">
               <h2 id="stat-zeiten-titel" className="game-section-title">
-                Wann du am besten trinkst
+                {tr('Wann du am besten trinkst')}
               </h2>
-              <GruppenTabelle titel="Tageszeit" gruppen={tageszeiten} />
-              <GruppenTabelle titel="Wochentag" gruppen={wochentage} />
+              <GruppenTabelle titel={tr('Tageszeit')} gruppen={tageszeiten} />
+              <GruppenTabelle titel={tr('Wochentag')} gruppen={wochentage} />
             </section>
           </div>
         )}
-
         <PressenLaeufeListe filter={filter} />
       </div>
     </Screen>
@@ -508,7 +523,7 @@ function Rekordzeile({
       {rekord ? (
         <Link to={`/spiele/pressen/statistik/${rekord.laufId}`}>
           <strong>{format(rekord.wert)}</strong>
-          <span className="muted"> am {datum(rekord.gespieltAm)}</span>
+          <span className="muted"> {tr('am {datum}', { datum: datum(rekord.gespieltAm) })}</span>
         </Link>
       ) : (
         <span className="muted">–</span>

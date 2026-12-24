@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { formatBytes } from '@initiative/shared';
 import { request } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 interface Zeile {
   userId: string;
@@ -50,12 +51,12 @@ export function TresorVerwaltungCard() {
     try {
       const wert = gb.trim() ? Math.round(Number(gb.replace(',', '.')) * GB) : null;
       if (wert !== null && (!Number.isFinite(wert) || wert <= 0))
-        throw new Error('Bitte eine Zahl größer 0');
+        throw new Error(tr('Bitte eine Zahl größer 0'));
       await request('PUT', '/admin/tresore/grenze', { body: { hoechstensBytes: wert } });
       await laden();
-      toast('Gespeichert.', 'success');
+      toast(tr('Gespeichert.'), 'success');
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Speichern fehlgeschlagen', 'error');
+      toast(e instanceof Error ? e.message : tr('Speichern fehlgeschlagen'), 'error');
     } finally {
       setBusy(false);
     }
@@ -71,63 +72,94 @@ export function TresorVerwaltungCard() {
       setAktion(null);
       setGrund('');
       await laden();
-      toast('Erledigt – die Person wurde benachrichtigt.', 'success');
+      toast(tr('Erledigt – die Person wurde benachrichtigt.'), 'success');
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Das hat nicht geklappt', 'error');
+      toast(e instanceof Error ? e.message : tr('Das hat nicht geklappt'), 'error');
     } finally {
       setBusy(false);
     }
   }
 
   const wort = {
-    sperren: 'Sperren',
-    entsperren: 'Entsperren',
-    loeschen: 'Endgültig löschen',
+    sperren: tr('Sperren'),
+    entsperren: tr('Entsperren'),
+    loeschen: tr('Endgültig löschen'),
   } as const;
 
   return (
     <section className="card stack" aria-labelledby="adm-tresor-title">
       <h2 className="prf-block-title" id="adm-tresor-title">
-        Tresore
+        {tr('Tresore')}
       </h2>
       <p className="prf-hint">
-        Jede Person hat einen Tresor, der auf ihrem Gerät verschlüsselt wird. Hineinsehen kann hier
-        niemand – auf einen begründeten Hinweis lässt er sich sperren oder löschen. Jede Maßnahme
-        braucht einen Grund, wird protokolliert und der Person mitgeteilt.
+        {tr(
+          'Jede Person hat einen Tresor, der auf ihrem Gerät verschlüsselt wird. Hineinsehen kann hier niemand – auf einen begründeten Hinweis lässt er sich sperren oder löschen. Jede Maßnahme braucht einen Grund, wird protokolliert und der Person mitgeteilt.',
+        )}
       </p>
       <label className="row">
-        Tresor je Person höchstens
+        {tr('Tresor je Person höchstens')}
         <input
           className="input"
           style={{ width: 90 }}
           inputMode="decimal"
           placeholder="∞"
-          aria-label="Höchstgröße des Tresors in GB"
+          aria-label={tr('Höchstgröße des Tresors in GB')}
           value={gb}
           onChange={(e) => setGb(e.target.value)}
         />
-        GB
+        {tr('GB')}
         <button
           type="button"
           className="btn btn-sm"
           disabled={busy}
           onClick={() => void grenzeSpeichern()}
         >
-          Speichern
+          {tr('Speichern')}
         </button>
       </label>
-      <p className="prf-hint">Leer: unbegrenzt.</p>
+      <p className="prf-hint">{tr('Leer: unbegrenzt.')}</p>
       {liste.tresore.length === 0 ? (
-        <p className="prf-hint">Noch niemand hat einen Tresor eingerichtet.</p>
+        <p className="prf-hint">{tr('Noch niemand hat einen Tresor eingerichtet.')}</p>
       ) : (
-        <ul className="stack" aria-label="Tresore">
+        <ul className="stack" aria-label={tr('Tresore')}>
           {liste.tresore.map((z) => (
             <li key={z.userId} className="row row-between">
               <span>
-                {z.gesperrtAt ? '⛔ ' : '🔐 '}
-                {z.name || 'Ohne Namen'} · {z.anzahl} {z.anzahl === 1 ? 'Datei' : 'Dateien'} ·{' '}
-                {formatBytes(z.belegtBytes)}
-                {z.gesperrtGrund ? ` · gesperrt: ${z.gesperrtGrund}` : ''}
+                {z.anzahl === 1
+                  ? z.gesperrtGrund
+                    ? tr(
+                        '{wert}{name} · {anzahl} Datei · {formatBytes} · gesperrt: {gesperrtGrund}',
+                        {
+                          wert: z.gesperrtAt ? '⛔ ' : '🔐 ',
+                          name: z.name || tr('Ohne Namen'),
+                          anzahl: z.anzahl,
+                          formatBytes: formatBytes(z.belegtBytes),
+                          gesperrtGrund: z.gesperrtGrund,
+                        },
+                      )
+                    : tr('{wert}{name} · {anzahl} Datei · {formatBytes}', {
+                        wert: z.gesperrtAt ? '⛔ ' : '🔐 ',
+                        name: z.name || tr('Ohne Namen'),
+                        anzahl: z.anzahl,
+                        formatBytes: formatBytes(z.belegtBytes),
+                      })
+                  : z.gesperrtGrund
+                    ? tr(
+                        '{wert}{name} · {anzahl} Dateien · {formatBytes} · gesperrt: {gesperrtGrund}',
+                        {
+                          wert: z.gesperrtAt ? '⛔ ' : '🔐 ',
+                          name: z.name || tr('Ohne Namen'),
+                          anzahl: z.anzahl,
+                          formatBytes: formatBytes(z.belegtBytes),
+                          gesperrtGrund: z.gesperrtGrund,
+                        },
+                      )
+                    : tr('{wert}{name} · {anzahl} Dateien · {formatBytes}', {
+                        wert: z.gesperrtAt ? '⛔ ' : '🔐 ',
+                        name: z.name || tr('Ohne Namen'),
+                        anzahl: z.anzahl,
+                        formatBytes: formatBytes(z.belegtBytes),
+                      })}
               </span>
               <span className="row">
                 <button
@@ -137,14 +169,14 @@ export function TresorVerwaltungCard() {
                     setAktion({ zeile: z, art: z.gesperrtAt ? 'entsperren' : 'sperren' })
                   }
                 >
-                  {z.gesperrtAt ? 'Entsperren' : 'Sperren'}
+                  {z.gesperrtAt ? tr('Entsperren') : tr('Sperren')}
                 </button>
                 <button
                   type="button"
                   className="btn btn-sm btn-danger"
                   onClick={() => setAktion({ zeile: z, art: 'loeschen' })}
                 >
-                  Löschen
+                  {tr('Löschen')}
                 </button>
               </span>
             </li>
@@ -152,18 +184,21 @@ export function TresorVerwaltungCard() {
         </ul>
       )}
       {aktion && (
-        <div className="stack" role="group" aria-label="Begründung">
+        <div className="stack" role="group" aria-label={tr('Begründung')}>
           <strong>
-            {wort[aktion.art]}: Tresor von {aktion.zeile.name || 'Ohne Namen'}
+            {tr('{wort}: Tresor von {name}', {
+              wort: wort[aktion.art],
+              name: aktion.zeile.name || tr('Ohne Namen'),
+            })}
           </strong>
           {aktion.art === 'loeschen' && (
-            <p className="prf-hint">Alles darin ist danach unwiederbringlich weg.</p>
+            <p className="prf-hint">{tr('Alles darin ist danach unwiederbringlich weg.')}</p>
           )}
           <textarea
             className="input"
             rows={2}
-            placeholder="Grund (Pflicht, mindestens 5 Zeichen)"
-            aria-label="Grund"
+            placeholder={tr('Grund (Pflicht, mindestens 5 Zeichen)')}
+            aria-label={tr('Grund')}
             value={grund}
             onChange={(e) => setGrund(e.target.value)}
           />
@@ -177,7 +212,7 @@ export function TresorVerwaltungCard() {
               {wort[aktion.art]}
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => setAktion(null)}>
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
           </div>
         </div>

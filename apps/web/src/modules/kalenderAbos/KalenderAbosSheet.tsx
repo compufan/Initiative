@@ -10,9 +10,10 @@ import { abgerufenText, adresseFehler } from './logik.js';
 import { aboGeaendert, ebeneUmschalten, useAbosImChat } from './useKalenderAbos.js';
 import '../calendar/styles.css';
 import './kalenderAbos.css';
+import { tr } from '../../lib/sprache.js';
 
 function fehlertext(fehler: unknown, sonst: string): string {
-  if (fehler instanceof ApiError && fehler.isOffline) return 'Keine Verbindung';
+  if (fehler instanceof ApiError && fehler.isOffline) return tr('Keine Verbindung');
   if (fehler instanceof Error && fehler.message) return fehler.message;
   return sonst;
 }
@@ -67,38 +68,40 @@ export function KalenderAbosSheet({
           farbe,
           ...(name.trim() ? { name: name.trim() } : {}),
         }),
-      'Der Kalender wurde nicht abonniert',
+      tr('Der Kalender wurde nicht abonniert'),
     );
     if (ok) {
       setUrl('');
       setName('');
-      toast('Kalender abonniert', 'success');
+      toast(tr('Kalender abonniert'), 'success');
     }
   }
 
   function entfernen(abo: AboDto) {
     if (
-      !window.confirm(`„${abo.name}“ nicht mehr abonnieren? Die Termine verschwinden für alle.`)
+      !window.confirm(
+        tr('„{name}“ nicht mehr abonnieren? Die Termine verschwinden für alle.', {
+          name: abo.name,
+        }),
+      )
     ) {
       return;
     }
-    void ausfuehren(() => kalenderAboApi.loeschen(abo.id), 'Das hat nicht geklappt');
+    void ausfuehren(() => kalenderAboApi.loeschen(abo.id), tr('Das hat nicht geklappt'));
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Abonnierte Kalender">
+    <Sheet open={open} onClose={onClose} title={tr('Abonnierte Kalender')}>
       <div className="stack" data-testid="kalender-abos-sheet">
         <p className="muted" style={{ fontSize: '0.85rem' }}>
-          Öffentliche Kalender – Feiertage, Schulferien, der Spielplan des Vereins – als eigene,
-          farbige Ebene im Kalender der Gruppe. Nur lesend, alle sechs Stunden frisch. Sie melden
-          sich nie von selbst; eine Erinnerung gibt es nur, wenn du sie an einem Termin einstellst.
+          {tr(
+            'Öffentliche Kalender – Feiertage, Schulferien, der Spielplan des Vereins – als eigene, farbige Ebene im Kalender der Gruppe. Nur lesend, alle sechs Stunden frisch. Sie melden sich nie von selbst; eine Erinnerung gibt es nur, wenn du sie an einem Termin einstellst.',
+          )}
         </p>
-
-        {!liste && <p className="muted">Wird geladen …</p>}
+        {!liste && <p className="muted">{tr('Wird geladen …')}</p>}
         {liste && liste.abos.length === 0 && (
-          <p className="muted">Diese Gruppe hat noch keinen Kalender abonniert.</p>
+          <p className="muted">{tr('Diese Gruppe hat noch keinen Kalender abonniert.')}</p>
         )}
-
         {liste?.abos.map((abo) => (
           <section key={abo.id} className="abo-karte" aria-label={abo.name}>
             <div className="abo-kopf">
@@ -106,12 +109,18 @@ export function KalenderAbosSheet({
               <strong className="truncate">{abo.name}</strong>
             </div>
             <span className="muted" style={{ fontSize: '0.8rem' }}>
-              {abo.anzahl === 1 ? '1 Termin' : `${abo.anzahl} Termine`} ·{' '}
-              {abgerufenText(abo.abgerufenAt)}
+              {abo.anzahl === 1
+                ? tr('1 Termin · {abgerufenText}', {
+                    abgerufenText: abgerufenText(abo.abgerufenAt),
+                  })
+                : tr('{anzahl} Termine · {abgerufenText}', {
+                    anzahl: abo.anzahl,
+                    abgerufenText: abgerufenText(abo.abgerufenAt),
+                  })}
             </span>
             {abo.fehler && (
               <span className="abo-fehler" role="status">
-                Zuletzt nicht abrufbar: {abo.fehler}
+                {tr('Zuletzt nicht abrufbar: {fehler}', { fehler: abo.fehler })}
               </span>
             )}
             {abo.url && (
@@ -120,11 +129,11 @@ export function KalenderAbosSheet({
               </span>
             )}
             <Toggle
-              label="Für mich ausblenden"
+              label={tr('Für mich ausblenden')}
               checked={abo.ausgeblendet}
               disabled={busy}
               onChange={(an) =>
-                void ausfuehren(() => ebeneUmschalten(abo, an), 'Das hat nicht geklappt')
+                void ausfuehren(() => ebeneUmschalten(abo, an), tr('Das hat nicht geklappt'))
               }
             />
             {darf && (
@@ -136,11 +145,11 @@ export function KalenderAbosSheet({
                   onClick={() =>
                     void ausfuehren(
                       () => kalenderAboApi.aktualisieren(abo.id),
-                      'Der Kalender wurde nicht abgerufen',
+                      tr('Der Kalender wurde nicht abgerufen'),
                     )
                   }
                 >
-                  ↻ Jetzt abrufen
+                  {tr('↻ Jetzt abrufen')}
                 </button>
                 <button
                   type="button"
@@ -148,47 +157,45 @@ export function KalenderAbosSheet({
                   disabled={busy}
                   onClick={() => entfernen(abo)}
                 >
-                  Entfernen
+                  {tr('Entfernen')}
                 </button>
               </div>
             )}
           </section>
         ))}
-
         {liste && !darf && (
           <p className="muted" style={{ fontSize: '0.8rem' }}>
-            Kalender abonnieren dürfen Admins und wer das Amt „Terminverwaltung“ hat.
+            {tr('Kalender abonnieren dürfen Admins und wer das Amt „Terminverwaltung“ hat.')}
           </p>
         )}
-
         {darf && !voll && (
-          <section className="stack" aria-label="Kalender abonnieren">
-            <span className="msg-info-label">Kalender abonnieren</span>
+          <section className="stack" aria-label={tr('Kalender abonnieren')}>
+            <span className="msg-info-label">{tr('Kalender abonnieren')}</span>
             <div className="field">
-              <label htmlFor="abo-url">Adresse (https oder webcal)</label>
+              <label htmlFor="abo-url">{tr('Adresse (https oder webcal)')}</label>
               <input
                 id="abo-url"
                 className="input"
                 inputMode="url"
                 autoComplete="off"
                 value={url}
-                placeholder="webcal://… oder https://….ics"
+                placeholder={tr('webcal://… oder https://….ics')}
                 onChange={(e) => setUrl(e.target.value)}
               />
             </div>
             <div className="field">
-              <label htmlFor="abo-name">Name (optional)</label>
+              <label htmlFor="abo-name">{tr('Name (optional)')}</label>
               <input
                 id="abo-name"
                 className="input"
                 value={name}
                 maxLength={80}
-                placeholder="sonst der Name aus dem Kalender"
+                placeholder={tr('sonst der Name aus dem Kalender')}
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
             <div className="field">
-              <span className="cal-field-label">Farbe der Ebene</span>
+              <span className="cal-field-label">{tr('Farbe der Ebene')}</span>
               <div className="cal-color-row">
                 {EVENT_COLORS.map((c) => (
                   <button
@@ -209,16 +216,19 @@ export function KalenderAbosSheet({
               disabled={busy || !url.trim()}
               onClick={() => void abonnieren()}
             >
-              {busy ? 'Wird abgerufen …' : 'Abonnieren'}
+              {busy ? tr('Wird abgerufen …') : tr('Abonnieren')}
             </button>
             <span className="muted" style={{ fontSize: '0.78rem' }}>
-              Private Kalender gehören nicht hierher: Alle in der Gruppe sehen die Termine. In euer
-              eigenes Kalender-Abo (ICS) kommen sie nicht.
+              {tr(
+                'Private Kalender gehören nicht hierher: Alle in der Gruppe sehen die Termine. In euer eigenes Kalender-Abo (ICS) kommen sie nicht.',
+              )}
             </span>
           </section>
         )}
         {darf && voll && (
-          <p className="muted">Mehr als {liste?.max} Kalender kann eine Gruppe nicht abonnieren.</p>
+          <p className="muted">
+            {tr('Mehr als {max} Kalender kann eine Gruppe nicht abonnieren.', { max: liste?.max })}
+          </p>
         )}
       </div>
     </Sheet>

@@ -40,6 +40,7 @@ import {
 } from './schnitt.js';
 import { SPEICHER_VOLL } from './verfolger.js';
 import { Wischspeicher, type WischStand } from './wischspeicher.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die Abschnitte eines Films samt allem, was an ihnen gerechnet wird.
@@ -341,7 +342,15 @@ export function useSchnitt(auftrag: SchnittAuftrag): SchnittZustand {
     setMasken(erg.masken);
     if (erg.verworfen > 0) {
       toast(
-        `${erg.verworfen} ${erg.verworfen === 1 ? 'Bereich passte' : 'Bereiche passten'} nicht mehr in den Film – höchstens 4 Bereiche wirken an einem Bild.`,
+        erg.verworfen === 1
+          ? tr(
+              '{verworfen} Bereich passte nicht mehr in den Film – höchstens 4 Bereiche wirken an einem Bild.',
+              { verworfen: erg.verworfen },
+            )
+          : tr(
+              '{verworfen} Bereiche passten nicht mehr in den Film – höchstens 4 Bereiche wirken an einem Bild.',
+              { verworfen: erg.verworfen },
+            ),
         'info',
       );
     }

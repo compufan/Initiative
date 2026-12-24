@@ -1,6 +1,7 @@
 import type { ErwaehnbarePerson } from '@initiative/shared';
 import { ALLE_KENNUNG } from '@initiative/shared';
 import { Avatar } from '../../components/Avatar.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die Vorschlagsliste über der Eingabezeile, sobald jemand „@“ tippt.
@@ -22,7 +23,7 @@ export function ErwaehnungsVorschlaege({
 }) {
   if (vorschlaege.length === 0) return null;
   return (
-    <ul id={id} className="msg-erwaehnung-liste" role="listbox" aria-label="Erwähnen">
+    <ul id={id} className="msg-erwaehnung-liste" role="listbox" aria-label={tr('Erwähnen')}>
       {vorschlaege.map((person, index) => (
         <li
           key={person.userId}
@@ -45,7 +46,7 @@ export function ErwaehnungsVorschlaege({
             {person.userId === ALLE_KENNUNG ? 'alle' : person.name}
             <small>
               {person.userId === ALLE_KENNUNG
-                ? 'Alle in der Gruppe benachrichtigen'
+                ? tr('Alle in der Gruppe benachrichtigen')
                 : person.username
                   ? `@${person.username}`
                   : ''}

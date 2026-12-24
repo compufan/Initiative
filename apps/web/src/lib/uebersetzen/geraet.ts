@@ -7,6 +7,7 @@
  */
 
 import { dateiLesen, paarSchluessel, type Paar } from './pakete.js';
+import { tr } from '../sprache.js';
 
 const LEERLAUF_MS = 5 * 60_000;
 
@@ -30,22 +31,22 @@ export function geraetFaehigkeit(): Faehigkeit {
   if (typeof WebAssembly === 'undefined' || typeof Worker === 'undefined') {
     return {
       bereit: false,
-      grund: 'Dieser Browser kann kein WebAssembly im Hintergrund ausführen.',
+      grund: tr('Dieser Browser kann kein WebAssembly im Hintergrund ausführen.'),
     };
   }
   try {
     if (!WebAssembly.validate(SIMD_PROBE)) {
-      return { bereit: false, grund: 'Dieser Browser unterstützt kein WebAssembly-SIMD.' };
+      return { bereit: false, grund: tr('Dieser Browser unterstützt kein WebAssembly-SIMD.') };
     }
   } catch {
-    return { bereit: false, grund: 'Dieser Browser unterstützt kein WebAssembly-SIMD.' };
+    return { bereit: false, grund: tr('Dieser Browser unterstützt kein WebAssembly-SIMD.') };
   }
   const speicher = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   if (speicher !== undefined && speicher < 2) {
-    return { bereit: false, grund: 'Dieses Gerät hat zu wenig Arbeitsspeicher.' };
+    return { bereit: false, grund: tr('Dieses Gerät hat zu wenig Arbeitsspeicher.') };
   }
   if (typeof caches === 'undefined') {
-    return { bereit: false, grund: 'Dieser Browser kann keine Sprachpakete speichern.' };
+    return { bereit: false, grund: tr('Dieser Browser kann keine Sprachpakete speichern.') };
   }
   return { bereit: true };
 }
@@ -82,7 +83,7 @@ function beenden(): void {
   arbeiter = null;
   imWorker.clear();
   for (const [id, antwort] of wartend) {
-    antwort({ id, art: 'fehler', meldung: 'Abgebrochen', speicher: false });
+    antwort({ id, art: 'fehler', meldung: tr('Abgebrochen'), speicher: false });
   }
   wartend.clear();
 }
@@ -98,7 +99,7 @@ function holen(): Worker {
     wartend.delete(antwort.id);
   };
   neu.onerror = () => {
-    geraetAbschalten('Die Übersetzung auf dem Gerät ist abgestürzt.');
+    geraetAbschalten(tr('Die Übersetzung auf dem Gerät ist abgestürzt.'));
     beenden();
   };
   arbeiter = neu;
@@ -117,7 +118,7 @@ async function mitDateien(paar: Paar) {
   const dateien = [];
   for (const datei of paar.dateien) {
     const daten = await dateiLesen(datei);
-    if (!daten) throw new Error('Das Sprachpaket ist unvollständig. Bitte neu herunterladen.');
+    if (!daten) throw new Error(tr('Das Sprachpaket ist unvollständig. Bitte neu herunterladen.'));
     dateien.push({ typ: datei.typ, name: datei.name, daten });
   }
   return { schluessel: paarSchluessel(paar), von: paar.von, nach: paar.nach, dateien };
@@ -154,10 +155,10 @@ export async function aufDemGeraetUebersetzen(
       continue;
     }
     if (antwort.speicher) {
-      geraetAbschalten('Für die Übersetzung auf dem Gerät reicht der Speicher nicht.');
+      geraetAbschalten(tr('Für die Übersetzung auf dem Gerät reicht der Speicher nicht.'));
       beenden();
     }
-    throw new Error(antwort.meldung || 'Übersetzen auf dem Gerät hat nicht geklappt.');
+    throw new Error(antwort.meldung || tr('Übersetzen auf dem Gerät hat nicht geklappt.'));
   }
-  throw new Error('Übersetzen auf dem Gerät hat nicht geklappt.');
+  throw new Error(tr('Übersetzen auf dem Gerät hat nicht geklappt.'));
 }

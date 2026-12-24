@@ -12,6 +12,7 @@ import { STICKER_SIZE } from './render.js';
 import { TonWaehlen } from '../media/TonWaehlen.js';
 import type { TonErgebnis } from '../media/TonWerkstatt.js';
 import { formatClock, timestampName } from '../media/helpers.js';
+import { komma, tr } from '../../lib/sprache.js';
 
 const QUICK_EMOJI = ['😀', '😂', '😍', '🥳', '😎', '🤯', '😭', '👍', '🙏', '🔥', '✨', '💜'];
 
@@ -55,7 +56,7 @@ export function SavePackSheet({
   const [packs, setPacks] = useState<StickerPackDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [target, setTarget] = useState<string>(vorgabePaket ?? 'new');
-  const [name, setName] = useState('Meine Sticker');
+  const [name, setName] = useState(tr('Meine Sticker'));
   const [emoji, setEmoji] = useState('');
   const [saving, setSaving] = useState(false);
   const [laedtHerunter, setLaedtHerunter] = useState(false);
@@ -89,7 +90,7 @@ export function SavePackSheet({
         if (usable) setTarget(usable.id);
       } catch (error) {
         if (!active) return;
-        toast(errorMessage(error, 'Deine Pakete konnten nicht geladen werden'), 'error');
+        toast(errorMessage(error, tr('Deine Pakete konnten nicht geladen werden')), 'error');
       } finally {
         if (active) setLoading(false);
       }
@@ -112,9 +113,9 @@ export function SavePackSheet({
     setLaedtHerunter(true);
     try {
       const weg = await herunterladen(blob, stickerFileName(mime));
-      if (weg === 'geladen') toast('Sticker gespeichert.', 'success');
+      if (weg === 'geladen') toast(tr('Sticker gespeichert.'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error');
     } finally {
       setLaedtHerunter(false);
     }
@@ -148,10 +149,13 @@ export function SavePackSheet({
      */
     if (blob.size > LIMITS.maxUploadBytes.sticker) {
       toast(
-        `Der Sticker ist ${(blob.size / 1_000_000).toFixed(1).replace('.', ',')} MB gross; ` +
-          `erlaubt sind ${Math.round(LIMITS.maxUploadBytes.sticker / 1_000_000)} MB. ` +
-          'Nimm einen kürzeren Ausschnitt, weniger Bilder je Sekunde – oder stell das Motiv frei, ' +
-          'das macht ein GIF gemessen um ein Vielfaches leichter.',
+        tr(
+          'Der Sticker ist {replace} MB gross; erlaubt sind {sticker} MB. Nimm einen kürzeren Ausschnitt, weniger Bilder je Sekunde – oder stell das Motiv frei, das macht ein GIF gemessen um ein Vielfaches leichter.',
+          {
+            replace: (blob.size / 1_000_000).toFixed(1).replace('.', komma()),
+            sticker: Math.round(LIMITS.maxUploadBytes.sticker / 1_000_000),
+          },
+        ),
         'error',
       );
       setSaving(false);
@@ -201,23 +205,22 @@ export function SavePackSheet({
         emoji: firstEmoji(emoji) || null,
         ...(tonAnhang ? { tonAttachmentId: tonAnhang.id, tonDauerMs: ton?.dauerMs } : {}),
       });
-      toast('Sticker gespeichert', 'success');
+      toast(tr('Sticker gespeichert'), 'success');
       onSaved(pack);
     } catch (error) {
-      toast(errorMessage(error, 'Sticker konnte nicht gespeichert werden'), 'error');
+      toast(errorMessage(error, tr('Sticker konnte nicht gespeichert werden')), 'error');
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <Sheet open onClose={saving ? () => {} : onClose} title="Sticker speichern">
+    <Sheet open onClose={saving ? () => {} : onClose} title={tr('Sticker speichern')}>
       <div className="stk-save-preview">
         {preview && (
-          <img src={preview} alt="Vorschau des neuen Stickers" width={128} height={128} />
+          <img src={preview} alt={tr('Vorschau des neuen Stickers')} width={128} height={128} />
         )}
       </div>
-
       {/*
           Ton und Emoji stehen VOR der Paketliste – und das ist kein
           Geschmack, sondern eine gemessene Sache.
@@ -234,7 +237,7 @@ export function SavePackSheet({
           bleibt so einfach zu speichern wie vorher.
       */}
       <div className="field">
-        <label>Ton (optional)</label>
+        <label>{tr('Ton (optional)')}</label>
         {tonOffen ? (
           <TonWaehlen
             maxSekunden={Math.round(LIMITS.stickerTonMaxMs / 1000)}
@@ -242,7 +245,7 @@ export function SavePackSheet({
             onFertig={(ergebnis) => {
               setTon(ergebnis);
               setTonOffen(false);
-              toast('Ton übernommen.', 'success');
+              toast(tr('Ton übernommen.'), 'success');
             }}
           />
         ) : ton ? (
@@ -250,10 +253,10 @@ export function SavePackSheet({
             <span className="muted">🔊 {formatClock(ton.dauerMs)}</span>
             <div className="row" style={{ gap: 'var(--space-2)' }}>
               <button type="button" className="btn btn-sm" onClick={() => setTonOffen(true)}>
-                Ändern
+                {tr('Ändern')}
               </button>
               <button type="button" className="btn btn-sm" onClick={() => setTon(null)}>
-                Entfernen
+                {tr('Entfernen')}
               </button>
             </div>
           </div>
@@ -264,13 +267,12 @@ export function SavePackSheet({
             onClick={() => setTonOffen(true)}
             disabled={saving}
           >
-            🔊 Ton hinzufügen
+            {tr('🔊 Ton hinzufügen')}
           </button>
         )}
       </div>
-
       <div className="field">
-        <label htmlFor="stk-emoji">Emoji (optional)</label>
+        <label htmlFor="stk-emoji">{tr('Emoji (optional)')}</label>
         <input
           id="stk-emoji"
           className="input"
@@ -286,16 +288,15 @@ export function SavePackSheet({
               type="button"
               className={`stk-emoji-btn ${emoji === value ? 'is-active' : ''}`}
               onClick={() => setEmoji(value === emoji ? '' : value)}
-              aria-label={`Emoji ${value}`}
+              aria-label={tr('Emoji {value}', { value })}
             >
               {value}
             </button>
           ))}
         </div>
       </div>
-
       {loading ? (
-        <Spinner label="Pakete werden geladen …" />
+        <Spinner label={tr('Pakete werden geladen …')} />
       ) : (
         <div className="stk-radio-list">
           {packs.map((pack) => {
@@ -314,14 +315,16 @@ export function SavePackSheet({
                   <strong className="truncate">{pack.name}</strong>
                   <span className="muted">
                     {full
-                      ? 'Paket ist voll'
-                      : `${pack.stickerCount} von ${LIMITS.stickersPerPackMax} Stickern`}
+                      ? tr('Paket ist voll')
+                      : tr('{stickerCount} von {stickersPerPackMax} Stickern', {
+                          stickerCount: pack.stickerCount,
+                          stickersPerPackMax: LIMITS.stickersPerPackMax,
+                        })}
                   </span>
                 </span>
               </button>
             );
           })}
-
           <button
             type="button"
             className={`stk-radio ${target === 'new' ? 'is-active' : ''}`}
@@ -330,34 +333,32 @@ export function SavePackSheet({
           >
             <span className="stk-radio-dot" aria-hidden="true" />
             <span className="stk-radio-text">
-              <strong>Neues Paket</strong>
-              <span className="muted">Legt ein eigenes Paket an</span>
+              <strong>{tr('Neues Paket')}</strong>
+              <span className="muted">{tr('Legt ein eigenes Paket an')}</span>
             </span>
           </button>
         </div>
       )}
-
       {target === 'new' && (
         <div className="field">
-          <label htmlFor="stk-new-pack">Name des Pakets</label>
+          <label htmlFor="stk-new-pack">{tr('Name des Pakets')}</label>
           <input
             id="stk-new-pack"
             className="input"
             value={name}
             maxLength={LIMITS.stickerPackNameMax}
             onChange={(event) => setName(event.target.value)}
-            placeholder="z. B. Familie"
+            placeholder={tr('z. B. Familie')}
           />
         </div>
       )}
-
       <button
         type="button"
         className="btn btn-primary btn-block"
         onClick={() => void save()}
         disabled={!canSave}
       >
-        {saving ? 'Wird gespeichert …' : 'Speichern'}
+        {saving ? tr('Wird gespeichert …') : tr('Speichern')}
       </button>
       {/* Der Sticker liegt hier schon fertig als Blob vor – das ist der
           natuerliche Ort fuers Speichern aufs Geraet, und man muss ihn nicht
@@ -368,10 +369,10 @@ export function SavePackSheet({
         onClick={() => void aufsGeraet()}
         disabled={saving || laedtHerunter}
       >
-        {laedtHerunter ? '…' : '⬇ Aufs Handy speichern'}
+        {laedtHerunter ? '…' : tr('⬇ Aufs Handy speichern')}
       </button>
       <button type="button" className="btn btn-ghost btn-block" onClick={onClose} disabled={saving}>
-        Abbrechen
+        {tr('Abbrechen')}
       </button>
     </Sheet>
   );

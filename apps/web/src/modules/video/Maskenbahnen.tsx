@@ -18,6 +18,7 @@ import {
 import { bildBereich, bildZuFilm, filmZuBild } from './raster.js';
 import { filmAnfangMs, type Abschnitt } from './schnitt.js';
 import type { MaskenFortschritt } from './spurdienst.js';
+import { komma, tr } from '../../lib/sprache.js';
 
 /**
  * Die Masken in der Zeitleiste – wo sie gelten, wo sie zu sehen sind, und
@@ -235,7 +236,7 @@ function ankerStellen(maske: Maske, abschnitte: readonly Abschnitt[], s: number)
 /** Eine kurze Beschreibung für Bildschirmleser: wo die Maske zu sehen ist. */
 function zusammenfassen(werte: Uint8Array, umfangMs: number, gesamtMs: number): string {
   const spalten = werte.length;
-  if (spalten === 0) return 'noch nichts';
+  if (spalten === 0) return tr('noch nichts');
   const msJe = umfangMs / spalten;
   const laeufe: string[] = [];
   let start: number | null = null;
@@ -248,36 +249,45 @@ function zusammenfassen(werte: Uint8Array, umfangMs: number, gesamtMs: number): 
     if (!sichtbar && start !== null) {
       const von = Math.min(gesamtMs, start * msJe);
       const bis = Math.min(gesamtMs, x * msJe);
-      if (laeufe.length < 4) laeufe.push(`${zeitKurz(von)} bis ${zeitKurz(bis)}`);
+      if (laeufe.length < 4)
+        laeufe.push(
+          tr('{zeitKurz} bis {zeitKurz2}', { zeitKurz: zeitKurz(von), zeitKurz2: zeitKurz(bis) }),
+        );
       else if (laeufe.length === 4) laeufe.push('…');
       start = null;
     }
   }
-  const teil = laeufe.length > 0 ? `sichtbar ${laeufe.join(', ')}` : 'nirgends sichtbar';
-  return offen ? `${teil}; wird noch verfolgt` : teil;
+  const teil =
+    laeufe.length > 0
+      ? tr('sichtbar {laeufe}', { laeufe: laeufe.join(', ') })
+      : tr('nirgends sichtbar');
+  return offen ? tr('{teil}; wird noch verfolgt', { teil }) : teil;
 }
 
 function zeitKurz(ms: number): string {
   const sekunden = ms / 1000;
-  return `${sekunden.toFixed(1).replace('.', ',')} s`;
+  return `${sekunden.toFixed(1).replace('.', komma())} s`;
 }
 
 /** „noch ~0:35" */
 export function restText(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return '';
   const s = Math.max(1, Math.round(ms / 1000));
-  return `noch ~${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  return tr('noch ~{s}:{padStart}', {
+    s: Math.floor(s / 60),
+    padStart: String(s % 60).padStart(2, '0'),
+  });
 }
 
 /** Was über eine Maske in einem Satz zu sagen ist – Anteil, Restzeit, Fehler. */
 export function maskenStand(fortschritt: MaskenFortschritt | undefined): string {
   if (!fortschritt) return '';
   if (fortschritt.fehler) return fortschritt.fehler;
-  if (fortschritt.anteil >= 1) return 'fertig verfolgt';
+  if (fortschritt.anteil >= 1) return tr('fertig verfolgt');
   const prozent = Math.round(fortschritt.anteil * 100);
   const grob =
     fortschritt.grobAnteil < 1 && fortschritt.grobRestMs > 0
-      ? ` · grob ${restText(fortschritt.grobRestMs)}`
+      ? tr(' · grob {restText}', { restText: restText(fortschritt.grobRestMs) })
       : '';
   const rest = restText(fortschritt.restMs);
   return `${prozent} %${rest ? ` · ${rest}` : ''}${grob}`;
@@ -451,7 +461,7 @@ export function Maskenbahnen({
       ref={rahmen}
       className={`mb${lesend ? ' ist-lesend' : ''}${gesperrt ? ' ist-aus' : ''}`}
       role="group"
-      aria-label={`Bahnen: ${masken.map((maske) => maske.name).join(', ')}`}
+      aria-label={tr('Bahnen: {map}', { map: masken.map((maske) => maske.name).join(', ') })}
       onPointerDown={(ereignis) => {
         if (gesperrt || (ereignis.target as HTMLElement).closest('.mb-griff')) return;
         zug.current = { x: ereignis.clientX, wischt: false, letzte: filmAus(ereignis.clientX) };
@@ -598,21 +608,25 @@ function Bahnzeile({
 
   const maske = masken[0];
   const beschreibung = sammel
-    ? `${masken.length} Bereiche – antippen, um einen zu wählen`
+    ? tr('{anzahl} Bereiche – antippen, um einen zu wählen', { anzahl: masken.length })
     : zusammenfassen(werte.get(maske.id) ?? new Uint8Array(), umfangMs, gesamtMs);
   const geltungText =
     maske.geltung.art === 'ganz'
-      ? 'ganzer Film'
+      ? tr('ganzer Film')
       : maske.geltung.art === 'abschnitte'
-        ? 'nur ein Abschnitt'
-        : 'Zeitraum';
+        ? tr('nur ein Abschnitt')
+        : tr('Zeitraum');
 
   return (
     <div
       className={`mb-zeile${gewaehlt ? ' ist-gewaehlt' : ''}${sammel ? ' ist-sammel' : ''}`}
       style={{ height: `${hoehe}px`, ['--mb-farbe' as string]: `var(--maske-${maske.farbe % 8})` }}
       role="group"
-      aria-label={sammel ? 'Masken' : `Bereich ${maske.name}, ${geltungText}`}
+      aria-label={
+        sammel
+          ? tr('Masken')
+          : tr('Bereich {name}, {geltungText}', { name: maske.name, geltungText })
+      }
     >
       {!sammel && <span className="mb-streifen" aria-hidden="true" />}
       <canvas ref={leinwand} className="mb-leinwand" role="img" aria-label={beschreibung} />
@@ -706,15 +720,15 @@ function Griffe({
     <>
       {griffe.map((griff) => {
         const links = `${(griff.filmMs / umfangMs) * 100}%`;
-        const name = griff.art === 'anfang' ? 'Anfang' : 'Ende';
+        const name = griff.art === 'anfang' ? tr('Anfang') : tr('Ende');
         if (!griff.frei) {
           return (
             <span
               key={`${griff.stueck}-${griff.art}`}
               className={`mb-ueber mb-ueber-${griff.art}`}
               style={{ left: links }}
-              title="reicht über den Film hinaus"
-              aria-label={`${name} des Zeitraums liegt ausserhalb des Films`}
+              title={tr('reicht über den Film hinaus')}
+              aria-label={tr('{name} des Zeitraums liegt ausserhalb des Films', { name })}
             >
               {griff.art === 'anfang' ? '◂' : '▸'}
             </span>
@@ -727,7 +741,7 @@ function Griffe({
             className={`mb-griff mb-griff-${griff.art}`}
             style={{ left: links }}
             role="slider"
-            aria-label={`${name} des Zeitraums von „${maske.name}"`}
+            aria-label={tr('{name} des Zeitraums von „{name2}"', { name, name2: maske.name })}
             aria-valuemin={0}
             aria-valuemax={Math.round(umfangMs)}
             aria-valuenow={Math.round(griff.filmMs)}
@@ -871,7 +885,11 @@ export function MaskenChips({
 
   return (
     <>
-      <div className="zl-leiste mb-chips" role="toolbar" aria-label={`Bereich ${maske.name}`}>
+      <div
+        className="zl-leiste mb-chips"
+        role="toolbar"
+        aria-label={tr('Bereich {name}', { name: maske.name })}
+      >
         {/*
             Reihenfolge nach Gewicht, nicht nach Entstehung: Vorne steht, was
             man ständig braucht (Abspielen, welche Maske, wo sie gilt, ob sie
@@ -890,9 +908,9 @@ export function MaskenChips({
           >
             <span className="mb-punkt" aria-hidden="true" />
             {maske.name}
-            {stand && <span className="mb-stand"> · {stand}</span>}
+            {stand && <span className="mb-stand">· {stand}</span>}
           </span>
-          <div className="mb-wahl" role="radiogroup" aria-label="Wo der Bereich gilt">
+          <div className="mb-wahl" role="radiogroup" aria-label={tr('Wo der Bereich gilt')}>
             <button
               type="button"
               role="radio"
@@ -902,7 +920,7 @@ export function MaskenChips({
                 if (!ganz) setzen({ art: 'ganz' });
               }}
             >
-              Ganzer Film
+              {tr('Ganzer Film')}
             </button>
             <button
               type="button"
@@ -915,7 +933,7 @@ export function MaskenChips({
                 else if (abschnittHier) setzen(geltungNurAbschnitt(abschnittHier.id));
               }}
             >
-              Zeitraum
+              {tr('Zeitraum')}
             </button>
           </div>
           {/*
@@ -928,9 +946,9 @@ export function MaskenChips({
             className="btn btn-sm"
             aria-pressed={maske.aktiv}
             onClick={() => leiste.onAn(maske.id, !maske.aktiv)}
-            title={maske.aktiv ? 'Bereich ausschalten' : 'Bereich einschalten'}
-            aria-label={`„${maske.name}" wirkt`}
-            data-tipp={`„${maske.name}" wirkt`}
+            title={maske.aktiv ? tr('Bereich ausschalten') : tr('Bereich einschalten')}
+            aria-label={tr('„{name}" wirkt', { name: maske.name })}
+            data-tipp={tr('„{name}“ wirkt', { name: maske.name })}
           >
             {maske.aktiv ? '👁' : '🚫'}
           </button>
@@ -938,8 +956,8 @@ export function MaskenChips({
             type="button"
             className="btn btn-sm"
             onClick={() => leiste.onLoeschen(maske.id)}
-            aria-label={`Bereich „${maske.name}" löschen`}
-            data-tipp={`Bereich „${maske.name}" löschen`}
+            aria-label={tr('Bereich „{name}" löschen', { name: maske.name })}
+            data-tipp={tr('Bereich „{name}" löschen', { name: maske.name })}
           >
             🗑
           </button>
@@ -952,43 +970,45 @@ export function MaskenChips({
                 if (!nurHier) setzen(geltungNurAbschnitt(abschnittHier.id));
               }}
             >
-              Nur Abschnitt {hier.nummer + 1}
+              {tr('Nur Abschnitt {nummer}', { nummer: hier.nummer + 1 })}
             </button>
           )}
           <button
             type="button"
             className="btn btn-sm"
             onClick={() => setzen(geltungAbHier(g, bezug, spielkopfMs))}
-            title="Der Bereich gilt ab der Wiedergabestelle"
+            title={tr('Der Bereich gilt ab der Wiedergabestelle')}
           >
-            Ab hier
+            {tr('Ab hier')}
           </button>
           <button
             type="button"
             className="btn btn-sm"
             onClick={() => setzen(geltungBisHier(g, bezug, spielkopfMs))}
-            title="Der Bereich gilt bis zur Wiedergabestelle"
+            title={tr('Der Bereich gilt bis zur Wiedergabestelle')}
           >
-            Bis hier
+            {tr('Bis hier')}
           </button>
           <button type="button" className="btn btn-sm" onClick={zurMaske}>
-            Zum Bereich
+            {tr('Zum Bereich')}
           </button>
           <button
             type="button"
             className="btn btn-sm"
             onClick={() => leiste.onTrennen(maske.id, spielkopfMs)}
-            title="Zwei Bereiche daraus machen, getrennt an der Wiedergabestelle – dann lassen sie sich verschieden einstellen"
+            title={tr(
+              'Zwei Bereiche daraus machen, getrennt an der Wiedergabestelle – dann lassen sie sich verschieden einstellen',
+            )}
           >
-            Hier trennen
+            {tr('Hier trennen')}
           </button>
           {leiste.zurueckMoeglich && (
             <button
               type="button"
               className="btn btn-sm"
               onClick={leiste.onZurueck}
-              aria-label="Letzte Änderung an den Bereichen zurücknehmen"
-              data-tipp="Letzte Änderung an den Bereichen zurücknehmen"
+              aria-label={tr('Letzte Änderung an den Bereichen zurücknehmen')}
+              data-tipp={tr('Letzte Änderung an den Bereichen zurücknehmen')}
               {...halten}
             >
               ↺
@@ -1004,9 +1024,9 @@ export function MaskenChips({
            * schliesst. Zwei gleich benannte Knöpfe liessen eine Vorlesehilfe
            * raten, welcher was tut.
            */
-          aria-label="Bereich fertig – zurück zu den Knöpfen der Zeitleiste"
+          aria-label={tr('Bereich fertig – zurück zu den Knöpfen der Zeitleiste')}
         >
-          Fertig
+          {tr('Fertig')}
         </button>
       </div>
       {fehler && (
@@ -1016,7 +1036,7 @@ export function MaskenChips({
       )}
       {leer && (
         <p className="mb-hinweis" role="status">
-          Der Abschnitt dieses Bereichs ist nicht mehr im Film – er wirkt nirgends.
+          {tr('Der Abschnitt dieses Bereichs ist nicht mehr im Film – er wirkt nirgends.')}
         </p>
       )}
     </>
@@ -1041,7 +1061,7 @@ export function MaskenNamen({
     erster.current?.focus();
   }, []);
   return (
-    <div className="zl-leiste mb-chips" role="toolbar" aria-label="Bereich wählen">
+    <div className="zl-leiste mb-chips" role="toolbar" aria-label={tr('Bereich wählen')}>
       {vorne}
       {leiste.masken.map((maske, i) => (
         <button
@@ -1069,11 +1089,11 @@ export function MaskenNamen({
             onZu();
           }}
         >
-          ＋ Bereich
+          {tr('＋ Bereich')}
         </button>
       )}
       <button type="button" className="btn btn-sm" onClick={onZu}>
-        Abbrechen
+        {tr('Abbrechen')}
       </button>
     </div>
   );

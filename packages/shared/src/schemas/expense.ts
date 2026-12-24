@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { gebiet, tr } from '../sprache.js';
 
 /**
  * Ausgaben: wer hat ausgelegt, wer schuldet wem wie viel.
@@ -42,10 +43,10 @@ export interface ExpenseShareDto {
 export type ExpenseStatus = 'open' | 'reported' | 'confirmed' | 'closed';
 
 export const EXPENSE_STATUS_LABEL: Record<ExpenseStatus, string> = {
-  open: 'Offen',
-  reported: 'Bezahlt',
-  confirmed: 'Bezahlung bestätigt',
-  closed: 'Abgeschlossen',
+  open: tr('Offen'),
+  reported: tr('Bezahlt'),
+  confirmed: tr('Bezahlung bestätigt'),
+  closed: tr('Abgeschlossen'),
 };
 
 /** Von „nichts passiert“ bis „erledigt“ – die Reihenfolge in jeder Anzeige. */
@@ -195,7 +196,7 @@ export function splitEvenly(amountCents: number, anzahl: number): number[] {
 
 /** „12,34 €“ – aus Cent, ohne den Umweg über Fließkomma-Arithmetik. */
 export function formatCents(amountCents: number, currency = 'EUR'): string {
-  return new Intl.NumberFormat('de-DE', { style: 'currency', currency }).format(amountCents / 100);
+  return new Intl.NumberFormat(gebiet(), { style: 'currency', currency }).format(amountCents / 100);
 }
 
 /**

@@ -37,6 +37,7 @@ import { EngineError, engineAvailable, engineInfo, runEngine } from '../stickers
 import { kanteWeichzeichnen, maskeTraegt, vorlageAus } from '../stickers/engines/prepare.js';
 import { naechsteMarke } from './maske.js';
 import type { Maskenteil, NetzTeil } from './doc.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Die Freisteller, die auch im Bildeditor zur Verfügung stehen.
@@ -69,7 +70,10 @@ export function netzVerfuegbar(netz: Netzart): boolean {
 
 /** Der Satz, den man zeigt, wenn es nicht geht. */
 export function netzGrund(netz: Netzart): string {
-  return `„${engineInfo(netz).label}“ ist auf diesem Gerät abgeschaltet. Du kannst es in den Einstellungen einschalten.`;
+  return tr(
+    '„{label}“ ist auf diesem Gerät abgeschaltet. Du kannst es in den Einstellungen einschalten.',
+    { label: engineInfo(netz).label },
+  );
 }
 
 /**
@@ -106,7 +110,7 @@ export async function netzTeilRechnen(
 ): Promise<Maskenteil> {
   if (!netzVerfuegbar(netz)) throw new EngineError(netzGrund(netz), netz);
 
-  melden?.('Bild wird vorbereitet …');
+  melden?.(tr('Bild wird vorbereitet …'));
   const vorlage = vorlageHolen(bild);
 
   const roh = await runEngine(netz, {
@@ -130,8 +134,8 @@ export async function netzTeilRechnen(
   if (!maskeTraegt(weich)) {
     throw new EngineError(
       netz === 'person'
-        ? 'Auf diesem Bild wurde niemand gefunden. Nimm eine der anderen Masken.'
-        : 'Auf diesem Bild wurde kein Motiv gefunden. Nimm eine der anderen Masken.',
+        ? tr('Auf diesem Bild wurde niemand gefunden. Nimm eine der anderen Masken.')
+        : tr('Auf diesem Bild wurde kein Motiv gefunden. Nimm eine der anderen Masken.'),
       netz,
     );
   }

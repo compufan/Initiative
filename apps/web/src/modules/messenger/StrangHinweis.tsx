@@ -7,6 +7,7 @@ import { memberName } from './helpers.js';
 import { mitgliedIn } from './profilAnzeige.js';
 import { useStrangStaende } from './strangStand.js';
 import './strang.css';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Unter einer Nachricht im Verlauf: „💬 5 Antworten · zuletzt 14:03“ mit den
@@ -39,7 +40,7 @@ export function StrangHinweis({
           className="strang-knopf strang-knopf-klein"
           onClick={() => onOeffnen(message.strangId!)}
         >
-          ↳ Antwort im Strang
+          {tr('↳ Antwort im Strang')}
         </button>
       </div>
     );
@@ -52,7 +53,14 @@ export function StrangHinweis({
         className="strang-knopf"
         data-testid="strang-oeffnen"
         onClick={() => onOeffnen(message.id)}
-        aria-label={`Strang öffnen: ${strangZeile(strang)}${ungelesen > 0 ? `, ${ungelesen} ungelesen` : ''}`}
+        aria-label={
+          ungelesen > 0
+            ? tr('Strang öffnen: {strangZeile}, {ungelesen} ungelesen', {
+                strangZeile: strangZeile(strang),
+                ungelesen,
+              })
+            : tr('Strang öffnen: {strangZeile}', { strangZeile: strangZeile(strang) })
+        }
       >
         <span className="strang-avatare" aria-hidden="true">
           {strang.teilnehmer.map((id) => {

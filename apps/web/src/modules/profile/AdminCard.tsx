@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, type AdminStatus } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Admin-Modus ein- und ausschalten.
@@ -44,9 +45,9 @@ export function AdminCard() {
       setStatus(await api.admin.unlock(password));
       setPassword('');
       setOpen(false);
-      toast('Admin-Modus ist an', 'success');
+      toast(tr('Admin-Modus ist an'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Freischalten fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Freischalten fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -56,9 +57,9 @@ export function AdminCard() {
     setBusy(true);
     try {
       setStatus(await api.admin.lock());
-      toast('Admin-Modus ist aus', 'success');
+      toast(tr('Admin-Modus ist aus'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Abschalten fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Abschalten fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -67,19 +68,18 @@ export function AdminCard() {
   return (
     <section className="card stack" aria-labelledby="prf-admin-title" id="admin">
       <h2 className="prf-block-title" id="prf-admin-title">
-        Verwaltung
+        {tr('Verwaltung')}
       </h2>
-
       {status.isAdmin ? (
         <>
           <div className="prf-note is-ok">
-            <strong>Admin-Modus ist an</strong>
+            <strong>{tr('Admin-Modus ist an')}</strong>
             <p className="prf-hint">
-              Du kannst Einladungscodes erstellen und Mitglieder entfernen.
+              {tr('Du kannst Einladungscodes erstellen und Mitglieder entfernen.')}
             </p>
           </div>
           <Link className="btn btn-primary" to="/verwaltung">
-            Verwaltung öffnen
+            {tr('Verwaltung öffnen')}
           </Link>
           <button
             type="button"
@@ -87,13 +87,13 @@ export function AdminCard() {
             disabled={busy}
             onClick={() => void lock()}
           >
-            Admin-Modus abschalten
+            {tr('Admin-Modus abschalten')}
           </button>
         </>
       ) : open ? (
         <form className="stack" onSubmit={(event) => void unlock(event)}>
           <div className="field">
-            <label htmlFor="prf-admin-password">Admin-Passwort</label>
+            <label htmlFor="prf-admin-password">{tr('Admin-Passwort')}</label>
             <input
               id="prf-admin-password"
               className="input"
@@ -113,21 +113,22 @@ export function AdminCard() {
                 setPassword('');
               }}
             >
-              Abbrechen
+              {tr('Abbrechen')}
             </button>
             <button type="submit" className="btn btn-primary" disabled={busy || !password}>
-              Freischalten
+              {tr('Freischalten')}
             </button>
           </div>
         </form>
       ) : (
         <>
           <p className="prf-hint">
-            Mit dem Admin-Passwort schaltest du die Verwaltung frei: Einladungscodes erstellen und
-            zurückziehen, Mitglieder sehen und entfernen.
+            {tr(
+              'Mit dem Admin-Passwort schaltest du die Verwaltung frei: Einladungscodes erstellen und zurückziehen, Mitglieder sehen und entfernen.',
+            )}
           </p>
           <button type="button" className="btn" onClick={() => setOpen(true)}>
-            Admin-Modus freischalten
+            {tr('Admin-Modus freischalten')}
           </button>
         </>
       )}

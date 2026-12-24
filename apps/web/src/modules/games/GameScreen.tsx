@@ -5,7 +5,7 @@ import { Avatar } from '../../components/Avatar.js';
 import { EmptyState, Spinner } from '../../components/Feedback.js';
 import { Screen } from '../../components/Screen.js';
 import { Sheet } from '../../components/Sheet.js';
-import { api } from '../../lib/api.js';
+import { ApiError, api } from '../../lib/api.js';
 import { useChat } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
 import { toast, useHideNav } from '../../state/ui.js';
@@ -24,6 +24,7 @@ import {
   useGameCatalog,
   useUserLookup,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * The full match: board, player bar and the actions around a game.
@@ -60,7 +61,7 @@ export function GameScreen() {
     [session],
   );
   const users = useUserLookup(playerIds);
-  const nameOf = (userId: string) => (userId === myId ? 'Du' : nameFrom(users, userId));
+  const nameOf = (userId: string) => (userId === myId ? tr('Du') : nameFrom(users, userId));
 
   async function submitMove(move: unknown) {
     if (!session || busy) return;
@@ -91,19 +92,19 @@ export function GameScreen() {
         } catch (error) {
           rollback(base);
           const konflikt =
-            error instanceof Error && error.message.includes('Spielstand hat sich geändert');
+            error instanceof ApiError && error.original.includes('Spielstand hat sich geändert');
           if (echtzeit && konflikt && versuch < 4) {
             base = await api.games.byId(base.id);
             apply(base);
             continue;
           }
-          toast(errorMessage(error, 'Zug konnte nicht gesendet werden'), 'error');
+          toast(errorMessage(error, tr('Zug konnte nicht gesendet werden')), 'error');
           void reload();
           return;
         }
       }
     } catch (error) {
-      toast(errorMessage(error, 'Zug konnte nicht gesendet werden'), 'error');
+      toast(errorMessage(error, tr('Zug konnte nicht gesendet werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -114,9 +115,9 @@ export function GameScreen() {
     setBusy(true);
     try {
       apply(await api.games.join(session.id));
-      toast('Du bist dabei', 'success');
+      toast(tr('Du bist dabei'), 'success');
     } catch (error) {
-      toast(errorMessage(error, 'Beitreten fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Beitreten fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -128,9 +129,9 @@ export function GameScreen() {
     try {
       apply(await api.games.abort(session.id));
       setConfirmOpen(false);
-      toast('Du hast aufgegeben', 'info');
+      toast(tr('Du hast aufgegeben'), 'info');
     } catch (error) {
-      toast(errorMessage(error, 'Aufgeben fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Aufgeben fehlgeschlagen')), 'error');
     } finally {
       setBusy(false);
     }
@@ -149,7 +150,7 @@ export function GameScreen() {
       });
       navigate(`/spiele/${created.id}`, { replace: true });
     } catch (error) {
-      toast(errorMessage(error, 'Revanche konnte nicht gestartet werden'), 'error');
+      toast(errorMessage(error, tr('Revanche konnte nicht gestartet werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -160,23 +161,27 @@ export function GameScreen() {
 
   if (!session) {
     return (
-      <Screen title="Spiel" back="/spiele">
+      <Screen title={tr('Spiel')} back="/spiele">
         {loading ? (
-          <Spinner label="Spiel wird geladen" />
+          <Spinner label={tr('Spiel wird geladen')} />
         ) : (
           <EmptyState
             emoji="🎮"
-            title={offline ? 'Keine Verbindung' : 'Spiel nicht gefunden'}
+            title={offline ? tr('Keine Verbindung') : tr('Spiel nicht gefunden')}
             description={
               offline
-                ? 'Die Partie liegt auf dem Server – sobald du wieder online bist, geht es weiter.'
+                ? tr(
+                    'Die Partie liegt auf dem Server – sobald du wieder online bist, geht es weiter.',
+                  )
                 : failed
-                  ? 'Die Partie konnte nicht geladen werden. Vielleicht gehörst du nicht zu diesem Chat.'
-                  : 'Diese Partie gibt es nicht mehr.'
+                  ? tr(
+                      'Die Partie konnte nicht geladen werden. Vielleicht gehörst du nicht zu diesem Chat.',
+                    )
+                  : tr('Diese Partie gibt es nicht mehr.')
             }
             action={
               <Link className="btn btn-primary" to="/spiele">
-                Zu den Spielen
+                {tr('Zu den Spielen')}
               </Link>
             }
           />
@@ -201,8 +206,8 @@ export function GameScreen() {
         conversation
           ? conversationLabel(conversation, myId)
           : session.conversationId == null
-            ? 'Übung – nur für dich'
-            : 'Partie'
+            ? tr('Übung – nur für dich')
+            : tr('Partie')
       }
       back={back}
       actions={
@@ -218,12 +223,12 @@ export function GameScreen() {
         <button
           type="button"
           className="icon-btn"
-          aria-label="Spielstand neu laden"
-          data-tipp="Holt den aktuellen Spielstand vom Server"
+          aria-label={tr('Spielstand neu laden')}
+          data-tipp={tr('Holt den aktuellen Spielstand vom Server')}
           disabled={loading}
           onClick={() => {
             void reload().then((gelungen) => {
-              if (!gelungen) toast('Spielstand konnte nicht geladen werden', 'error');
+              if (!gelungen) toast(tr('Spielstand konnte nicht geladen werden'), 'error');
             });
           }}
         >
@@ -231,10 +236,10 @@ export function GameScreen() {
         </button>
       }
     >
-      <ul className="game-players" aria-label="Mitspielende">
+      <ul className="game-players" aria-label={tr('Mitspielende')}>
         {players.map((player) => {
           const user = users[player.userId];
-          const name = player.userId === myId ? 'Du' : nameFrom(users, player.userId);
+          const name = player.userId === myId ? tr('Du') : nameFrom(users, player.userId);
           const turn = session.status === 'active' && session.turnUserId === player.userId;
           const won = session.winnerUserIds.includes(player.userId);
           return (
@@ -245,7 +250,15 @@ export function GameScreen() {
               <Avatar name={name} id={player.userId} url={user?.avatarUrl ?? null} size={44} />
               <span className="game-player-name truncate">{name}</span>
               <span className="game-player-state">
-                {won ? '👑 Sieg' : turn ? 'am Zug' : finished ? '–' : echtzeit ? 'dabei' : 'wartet'}
+                {won
+                  ? tr('👑 Sieg')
+                  : turn
+                    ? tr('am Zug')
+                    : finished
+                      ? '–'
+                      : echtzeit
+                        ? tr('dabei')
+                        : tr('wartet')}
               </span>
             </li>
           );
@@ -255,12 +268,11 @@ export function GameScreen() {
             <span className="game-player-slot" aria-hidden="true">
               ＋
             </span>
-            <span className="game-player-name truncate">Freier Platz</span>
-            <span className="game-player-state">offen</span>
+            <span className="game-player-name truncate">{tr('Freier Platz')}</span>
+            <span className="game-player-state">{tr('offen')}</span>
           </li>
         )}
       </ul>
-
       <GameBoard
         session={session}
         mySeat={mySeat}
@@ -268,9 +280,7 @@ export function GameScreen() {
         busy={busy}
         onRematch={mySeat != null ? () => void rematch() : undefined}
       />
-
-      {busy && <Spinner label="Zug wird gesendet" />}
-
+      {busy && <Spinner label={tr('Zug wird gesendet')} />}
       {canJoin && (
         <button
           type="button"
@@ -278,14 +288,12 @@ export function GameScreen() {
           disabled={busy}
           onClick={() => void join()}
         >
-          Mitspielen
+          {tr('Mitspielen')}
         </button>
       )}
-
       {mySeat == null && !canJoin && !finished && (
-        <p className="game-note">Du schaust bei dieser Partie zu.</p>
+        <p className="game-note">{tr('Du schaust bei dieser Partie zu.')}</p>
       )}
-
       <div className="game-actions">
         {/*
           Revanche nur für Mitspielende.
@@ -299,9 +307,9 @@ export function GameScreen() {
             className="btn btn-primary"
             disabled={busy}
             onClick={() => void rematch()}
-            data-tipp="Startet dieselbe Aufstellung noch einmal"
+            data-tipp={tr('Startet dieselbe Aufstellung noch einmal')}
           >
-            🔁 Revanche
+            {tr('🔁 Revanche')}
           </button>
         ) : (
           mySeat != null && (
@@ -311,38 +319,39 @@ export function GameScreen() {
               disabled={busy}
               onClick={() => setConfirmOpen(true)}
             >
-              🏳️ Aufgeben
+              {tr('🏳️ Aufgeben')}
             </button>
           )
         )}
         {session.conversationId && (
           <Link className="btn" to={`/chats/${session.conversationId}`}>
-            💬 Zum Chat
+            {tr('💬 Zum Chat')}
           </Link>
         )}
       </div>
-
       <p className="game-note faint">
         {finished
           ? status.text
           : echtzeit
-            ? 'Ergebnisse prüft der Server – du siehst dein eigenes sofort, die der anderen am Rundenende.'
-            : 'Züge prüft der Server – dein Gegenüber sieht sie sofort.'}
+            ? tr(
+                'Ergebnisse prüft der Server – du siehst dein eigenes sofort, die der anderen am Rundenende.',
+              )
+            : tr('Züge prüft der Server – dein Gegenüber sieht sie sofort.')}
       </p>
-
       <Sheet
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
         variant="modal"
-        title="Aufgeben?"
+        title={tr('Aufgeben?')}
       >
         <p className="muted">
-          Die Partie endet sofort und{' '}
-          {players.length > 1 ? 'dein Gegenüber gewinnt' : 'wird abgebrochen'}.
+          {players.length > 1
+            ? tr('Die Partie endet sofort und dein Gegenüber gewinnt.')
+            : tr('Die Partie endet sofort und wird abgebrochen.')}
         </p>
         <div className="game-confirm-actions">
           <button type="button" className="btn" onClick={() => setConfirmOpen(false)}>
-            Weiterspielen
+            {tr('Weiterspielen')}
           </button>
           <button
             type="button"
@@ -350,7 +359,7 @@ export function GameScreen() {
             disabled={busy}
             onClick={() => void abort()}
           >
-            Aufgeben
+            {tr('Aufgeben')}
           </button>
         </div>
       </Sheet>

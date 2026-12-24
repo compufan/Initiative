@@ -17,6 +17,7 @@ import {
 import { geraetFaehigkeit } from '../../lib/uebersetzen/geraet.js';
 import { paarSchluessel, speicherStand, sprachpakete } from '../../lib/uebersetzen/pakete.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Übersetzen: Zielsprache und Sprachpakete für dieses Gerät.
@@ -68,25 +69,26 @@ export function UebersetzenCard() {
     try {
       await sprachpaketLaden(code);
     } catch (fehler) {
-      toast(fehler instanceof Error ? fehler.message : 'Laden hat nicht geklappt', 'error');
+      toast(fehler instanceof Error ? fehler.message : tr('Laden hat nicht geklappt'), 'error');
     }
   }
 
   return (
     <section className="card stack" id="uebersetzen" aria-labelledby="prf-uebersetzen-title">
       <h2 className="prf-block-title" id="prf-uebersetzen-title">
-        Übersetzen
+        {tr('Übersetzen')}
       </h2>
       <p className="prf-hint">
-        „Übersetzen“ im Menü einer Nachricht zeigt die Übersetzung unter dem Original. Mit einem
-        Sprachpaket übersetzt dieses Gerät selbst – der Text verlässt es nicht.
         {state.an
-          ? ' Sprachen ohne Paket übersetzt der eigene Server, nie ein fremder Dienst.'
-          : ''}{' '}
-        Gilt nur für dieses Gerät.
+          ? tr(
+              '„Übersetzen“ im Menü einer Nachricht zeigt die Übersetzung unter dem Original. Mit einem Sprachpaket übersetzt dieses Gerät selbst – der Text verlässt es nicht. Sprachen ohne Paket übersetzt der eigene Server, nie ein fremder Dienst. Gilt nur für dieses Gerät.',
+            )
+          : tr(
+              '„Übersetzen“ im Menü einer Nachricht zeigt die Übersetzung unter dem Original. Mit einem Sprachpaket übersetzt dieses Gerät selbst – der Text verlässt es nicht. Gilt nur für dieses Gerät.',
+            )}
       </p>
       <div className="field">
-        <label htmlFor="uebersetzen-ziel">Übersetzen in</label>
+        <label htmlFor="uebersetzen-ziel">{tr('Übersetzen in')}</label>
         <select
           id="uebersetzen-ziel"
           className="select"
@@ -97,7 +99,11 @@ export function UebersetzenCard() {
             setGewaehlt(code);
           }}
         >
-          <option value="">Automatisch ({sprachName(automatisch, state.sprachen ?? [])})</option>
+          <option value="">
+            {tr('Automatisch ({sprachName})', {
+              sprachName: sprachName(automatisch, state.sprachen ?? []),
+            })}
+          </option>
           {ziele.map((sprache) => (
             <option key={sprache.code} value={sprache.code}>
               {sprache.name}
@@ -105,30 +111,36 @@ export function UebersetzenCard() {
           ))}
         </select>
       </div>
-
       {state.geraet && !geraet && (
         <p className="prf-hint" role="note">
-          Auf diesem Gerät geht Übersetzen nur über den Server:{' '}
-          {geraetFaehigkeit().grund ?? 'Die Sprachpakete sind nicht verfügbar.'}
+          {tr('Auf diesem Gerät geht Übersetzen nur über den Server: {grund}', {
+            grund: geraetFaehigkeit().grund ?? tr('Die Sprachpakete sind nicht verfügbar.'),
+          })}
         </p>
       )}
-
       {geraet && (
-        <div className="stack" aria-label="Sprachpakete">
-          <h3 className="prf-block-title">Sprachpakete auf diesem Gerät</h3>
+        <div className="stack" aria-label={tr('Sprachpakete')}>
+          <h3 className="prf-block-title">{tr('Sprachpakete auf diesem Gerät')}</h3>
           <p className="prf-hint">
-            Übersetzt wird über Englisch: Für Irisch → Deutsch braucht es die Pakete beider
-            Sprachen; Englisch ist immer dabei.
-            {stand &&
-              ` Belegt: ${formatBytes(stand.belegt)}${
-                stand.frei !== null ? ` · frei im Browser: ${formatBytes(stand.frei)}` : ''
-              }.`}
+            {tr(
+              'Übersetzt wird über Englisch: Für Irisch → Deutsch braucht es die Pakete beider Sprachen; Englisch ist immer dabei.{stand}',
+              {
+                stand:
+                  stand &&
+                  (stand.frei !== null
+                    ? tr(' Belegt: {formatBytes} · frei im Browser: {formatBytes2}.', {
+                        formatBytes: formatBytes(stand.belegt),
+                        formatBytes2: formatBytes(stand.frei),
+                      })
+                    : tr(' Belegt: {formatBytes}.', { formatBytes: formatBytes(stand.belegt) })),
+              },
+            )}
           </p>
           <input
             className="input"
             type="search"
-            placeholder="Sprache suchen"
-            aria-label="Sprache suchen"
+            placeholder={tr('Sprache suchen')}
+            aria-label={tr('Sprache suchen')}
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
           />
@@ -141,8 +153,8 @@ export function UebersetzenCard() {
               const richtung =
                 paket.paare.length === 1
                   ? paket.paare[0].von === 'en'
-                    ? ' (nur aus dem Englischen)'
-                    : ' (nur ins Englische)'
+                    ? tr(' (nur aus dem Englischen)')
+                    : tr(' (nur ins Englische)')
                   : '';
               return (
                 <li
@@ -155,32 +167,40 @@ export function UebersetzenCard() {
                     {paket.name}
                     <span className="prf-hint">
                       {' '}
-                      · {formatBytes(paket.groesse)}
-                      {richtung}
-                      {fertig ? ' · auf dem Gerät' : teilweise ? ' · unvollständig' : ''}
+                      {fertig
+                        ? tr('· {formatBytes}{richtung} · auf dem Gerät', {
+                            formatBytes: formatBytes(paket.groesse),
+                            richtung,
+                          })
+                        : teilweise
+                          ? tr('· {formatBytes}{richtung} · unvollständig', {
+                              formatBytes: formatBytes(paket.groesse),
+                              richtung,
+                            })
+                          : `· ${formatBytes(paket.groesse)}${richtung}`}
                     </span>
                   </span>
                   {laeuft ? (
                     <span className="prf-hint" aria-live="polite">
-                      {laeuft.gesamt ? Math.round((laeuft.geladen / laeuft.gesamt) * 100) : 0} %
+                      {laeuft.gesamt ? Math.round((laeuft.geladen / laeuft.gesamt) * 100) : 0}%
                     </span>
                   ) : fertig || teilweise ? (
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
-                      aria-label={`${paket.name} entfernen`}
+                      aria-label={tr('{name} entfernen', { name: paket.name })}
                       onClick={() => void sprachpaketEntfernen(paket.code)}
                     >
-                      Entfernen
+                      {tr('Entfernen')}
                     </button>
                   ) : (
                     <button
                       type="button"
                       className="btn btn-sm"
-                      aria-label={`${paket.name} herunterladen`}
+                      aria-label={tr('{name} herunterladen', { name: paket.name })}
                       onClick={() => void laden(paket.code)}
                     >
-                      Herunterladen
+                      {tr('Herunterladen')}
                     </button>
                   )}
                 </li>
@@ -189,11 +209,12 @@ export function UebersetzenCard() {
           </ul>
         </div>
       )}
-
       {nurServer.length > 0 && (
         <p className="prf-hint">
-          Nur über den eigenen Server: {nurServer.join(', ')}. Dafür geht der Text an den Server
-          dieser Gemeinschaft, nicht an Dritte.
+          {tr(
+            'Nur über den eigenen Server: {nurServer}. Dafür geht der Text an den Server dieser Gemeinschaft, nicht an Dritte.',
+            { nurServer: nurServer.join(', ') },
+          )}
         </p>
       )}
     </section>

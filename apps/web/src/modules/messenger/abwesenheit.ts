@@ -4,6 +4,7 @@
  * läuft; `bis` ist ausschliesslich (Mitternacht nach dem letzten Tag).
  */
 import type { AbwesenheitDto } from '@initiative/shared';
+import { tr } from '../../lib/sprache.js';
 
 /** `bis` (ausschliesslich) als letzter Tag: „3.1.“ */
 export function letzterTag(bis: string | Date): string {
@@ -18,7 +19,7 @@ export function laeuft(a: AbwesenheitDto | null | undefined, jetzt = new Date())
 
 /** Der Text am Profil: eigener Text oder „Abwesend bis 3.1.“ */
 export function abwesenheitText(a: AbwesenheitDto): string {
-  return a.text?.trim() || `Abwesend bis ${letzterTag(a.bis)}`;
+  return a.text?.trim() || tr('Abwesend bis {letzterTag}', { letzterTag: letzterTag(a.bis) });
 }
 
 /** `JJJJ-MM-TT` (Datumsfeld) des lokalen Tages. */
@@ -43,19 +44,23 @@ export function zeitraum(
   bisFeld: string,
   jetzt = new Date(),
 ): { von?: string; bis: string } | { fehler: string } {
-  if (!bisFeld) return { fehler: 'Bitte ein Ende wählen' };
+  if (!bisFeld) return { fehler: tr('Bitte ein Ende wählen') };
   const von = vonFeld ? mitternacht(vonFeld) : jetzt;
   const bisTag = mitternacht(bisFeld);
   const bis = new Date(bisTag.getFullYear(), bisTag.getMonth(), bisTag.getDate() + 1);
-  if (bis.getTime() <= jetzt.getTime()) return { fehler: 'Das Ende liegt in der Vergangenheit' };
-  if (bis.getTime() <= von.getTime()) return { fehler: '„Bis“ liegt vor „von“' };
+  if (bis.getTime() <= jetzt.getTime())
+    return { fehler: tr('Das Ende liegt in der Vergangenheit') };
+  if (bis.getTime() <= von.getTime()) return { fehler: tr('„Bis“ liegt vor „von“') };
   const abSofort = !vonFeld || von.getTime() <= jetzt.getTime();
   return abSofort ? { bis: bis.toISOString() } : { von: von.toISOString(), bis: bis.toISOString() };
 }
 
 /** Vorschlag für den Text, solange keiner eingegeben ist. */
 export function textVorschlag(bisFeld: string): string {
-  if (!bisFeld) return 'Im Urlaub bis …';
+  if (!bisFeld) return tr('Im Urlaub bis …');
   const tag = mitternacht(bisFeld);
-  return `Im Urlaub bis ${tag.getDate()}.${tag.getMonth() + 1}.`;
+  return tr('Im Urlaub bis {getDate}.{getMonth}.', {
+    getDate: tag.getDate(),
+    getMonth: tag.getMonth() + 1,
+  });
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../lib/api.js';
 import { useSession } from '../state/session.js';
+import { tr } from '../lib/sprache.js';
 
 /** Welche Link-Seite gerade offen ist – aus Pfad und Fragment. */
 export interface EmailLink {
@@ -41,7 +42,7 @@ export function EmailLinkScreen({ link, onFertig }: { link: EmailLink; onFertig:
     void (async () => {
       try {
         const antwort = await api.auth.emailBestaetigen(link.token);
-        setMeldung(`Deine Adresse ${antwort.email} ist bestätigt.`);
+        setMeldung(tr('Deine Adresse {email} ist bestätigt.', { email: antwort.email }));
         setZustand('fertig');
         if (useSession.getState().status === 'authenticated') {
           void useSession.getState().refreshUser();
@@ -50,7 +51,7 @@ export function EmailLinkScreen({ link, onFertig }: { link: EmailLink; onFertig:
         setMeldung(
           fehler instanceof ApiError
             ? fehler.message
-            : 'Das hat nicht geklappt. Versuch es erneut.',
+            : tr('Das hat nicht geklappt. Versuch es erneut.'),
         );
         setZustand('fehler');
       }
@@ -60,7 +61,7 @@ export function EmailLinkScreen({ link, onFertig }: { link: EmailLink; onFertig:
   async function neuesPasswort(event: FormEvent) {
     event.preventDefault();
     if (passwort !== wiederholung) {
-      setMeldung('Die beiden Passwörter sind nicht gleich.');
+      setMeldung(tr('Die beiden Passwörter sind nicht gleich.'));
       return;
     }
     setBusy(true);
@@ -68,12 +69,14 @@ export function EmailLinkScreen({ link, onFertig }: { link: EmailLink; onFertig:
     try {
       await api.auth.passwortNeu({ token: link.token, newPassword: passwort });
       setMeldung(
-        'Neues Passwort gesetzt. Alle Geräte wurden abgemeldet – melde dich jetzt neu an.',
+        tr('Neues Passwort gesetzt. Alle Geräte wurden abgemeldet – melde dich jetzt neu an.'),
       );
       setZustand('fertig');
     } catch (fehler) {
       setMeldung(
-        fehler instanceof ApiError ? fehler.message : 'Das hat nicht geklappt. Versuch es erneut.',
+        fehler instanceof ApiError
+          ? fehler.message
+          : tr('Das hat nicht geklappt. Versuch es erneut.'),
       );
     } finally {
       setBusy(false);
@@ -85,13 +88,13 @@ export function EmailLinkScreen({ link, onFertig }: { link: EmailLink; onFertig:
       <div className="page-body" style={{ maxWidth: 420, width: '100%', margin: '0 auto' }}>
         <div className="card stack">
           <h1 style={{ margin: 0, fontSize: '1.3rem' }}>
-            {link.art === 'bestaetigen' ? 'E-Mail-Adresse bestätigen' : 'Neues Passwort'}
+            {link.art === 'bestaetigen' ? tr('E-Mail-Adresse bestätigen') : tr('Neues Passwort')}
           </h1>
-          {zustand === 'laeuft' && <p className="muted">Einen Moment …</p>}
+          {zustand === 'laeuft' && <p className="muted">{tr('Einen Moment …')}</p>}
           {zustand === 'eingabe' && (
             <form className="stack" onSubmit={neuesPasswort}>
               <div className="field">
-                <label htmlFor="neu-passwort">Neues Passwort</label>
+                <label htmlFor="neu-passwort">{tr('Neues Passwort')}</label>
                 <input
                   id="neu-passwort"
                   className="input"
@@ -104,7 +107,7 @@ export function EmailLinkScreen({ link, onFertig }: { link: EmailLink; onFertig:
                 />
               </div>
               <div className="field">
-                <label htmlFor="neu-passwort-2">Noch einmal</label>
+                <label htmlFor="neu-passwort-2">{tr('Noch einmal')}</label>
                 <input
                   id="neu-passwort-2"
                   className="input"
@@ -117,7 +120,7 @@ export function EmailLinkScreen({ link, onFertig }: { link: EmailLink; onFertig:
                 />
               </div>
               <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
-                {busy ? '…' : 'Passwort setzen'}
+                {busy ? '…' : tr('Passwort setzen')}
               </button>
             </form>
           )}
@@ -134,7 +137,7 @@ export function EmailLinkScreen({ link, onFertig }: { link: EmailLink; onFertig:
           )}
           {zustand !== 'laeuft' && zustand !== 'eingabe' && (
             <button type="button" className="btn btn-block" onClick={onFertig}>
-              Zur App
+              {tr('Zur App')}
             </button>
           )}
         </div>

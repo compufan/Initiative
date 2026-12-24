@@ -11,6 +11,7 @@ import {
   type TresorStand,
 } from '../../lib/e2e/tresor.js';
 import { toast } from '../../state/ui.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Tresor-Passwort, Passkeys, Wiederherstellung und automatische Sperre. */
 export function TresorSchlossSheet({
@@ -44,7 +45,7 @@ export function TresorSchlossSheet({
       setWh('');
       setName('');
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Das hat nicht geklappt', 'error');
+      toast(e instanceof Error ? e.message : tr('Das hat nicht geklappt'), 'error');
     } finally {
       setBusy(false);
     }
@@ -53,21 +54,23 @@ export function TresorSchlossSheet({
   const pwPasst = pw.length >= 8 && pw === pw2;
 
   return (
-    <Sheet open onClose={onClose} title="Schloss und Einstellungen">
+    <Sheet open onClose={onClose} title={tr('Schloss und Einstellungen')}>
       <div className="stack">
         <section className="stack" aria-labelledby="tresor-pw">
-          <h3 id="tresor-pw">Tresor-Passwort</h3>
+          <h3 id="tresor-pw">{tr('Tresor-Passwort')}</h3>
           <p className="fil-hint">
             {stand.passwort
-              ? 'Ein Tresor-Passwort ist gesetzt.'
-              : 'Noch kein eigenes Passwort – der Tresor öffnet sich mit deinem Konto.'}
+              ? tr('Ein Tresor-Passwort ist gesetzt.')
+              : tr('Noch kein eigenes Passwort – der Tresor öffnet sich mit deinem Konto.')}
           </p>
           <input
             className="input"
             type="password"
             autoComplete="new-password"
-            placeholder={stand.passwort ? 'Neues Passwort' : 'Passwort (mindestens 8 Zeichen)'}
-            aria-label="Neues Tresor-Passwort"
+            placeholder={
+              stand.passwort ? tr('Neues Passwort') : tr('Passwort (mindestens 8 Zeichen)')
+            }
+            aria-label={tr('Neues Tresor-Passwort')}
             value={pw}
             onChange={(e) => setPw(e.target.value)}
           />
@@ -75,8 +78,8 @@ export function TresorSchlossSheet({
             className="input"
             type="password"
             autoComplete="new-password"
-            placeholder="Wiederholen"
-            aria-label="Neues Tresor-Passwort wiederholen"
+            placeholder={tr('Wiederholen')}
+            aria-label={tr('Neues Tresor-Passwort wiederholen')}
             value={pw2}
             onChange={(e) => setPw2(e.target.value)}
           />
@@ -84,15 +87,15 @@ export function TresorSchlossSheet({
             <input
               className="input"
               autoComplete="off"
-              placeholder="Wiederherstellungsschlüssel (leer: nicht zurückholbar)"
-              aria-label="Wiederherstellungsschlüssel"
+              placeholder={tr('Wiederherstellungsschlüssel (leer: nicht zurückholbar)')}
+              aria-label={tr('Wiederherstellungsschlüssel')}
               value={wh}
               onChange={(e) => setWh(e.target.value)}
             />
           )}
           {!stand.schloss && !wh.trim() && pw && (
             <p className="fil-hint fil-hint-warn">
-              Ohne Wiederherstellungsschlüssel: Passwort vergessen heißt Tresor verloren.
+              {tr('Ohne Wiederherstellungsschlüssel: Passwort vergessen heißt Tresor verloren.')}
             </p>
           )}
           <div className="row">
@@ -104,11 +107,11 @@ export function TresorSchlossSheet({
                 void tun(
                   () =>
                     passwortSetzen(stand, pw, !stand.schloss ? wh.trim() || undefined : undefined),
-                  stand.passwort ? 'Passwort geändert.' : 'Passwort gesetzt.',
+                  stand.passwort ? tr('Passwort geändert.') : tr('Passwort gesetzt.'),
                 )
               }
             >
-              {stand.passwort ? 'Passwort ändern' : 'Passwort setzen'}
+              {stand.passwort ? tr('Passwort ändern') : tr('Passwort setzen')}
             </button>
             {stand.passwort && (
               <button
@@ -118,19 +121,20 @@ export function TresorSchlossSheet({
                 onClick={() =>
                   void tun(
                     () => schlossTeilEntfernen(stand, { passwort: true }),
-                    'Passwort entfernt.',
+                    tr('Passwort entfernt.'),
                   )
                 }
               >
-                Passwort entfernen
+                {tr('Passwort entfernen')}
               </button>
             )}
           </div>
         </section>
-
         <section className="stack" aria-labelledby="tresor-pk">
-          <h3 id="tresor-pk">Passkeys</h3>
-          {stand.passkeys.length === 0 && <p className="fil-hint">Kein Passkey für den Tresor.</p>}
+          <h3 id="tresor-pk">{tr('Passkeys')}</h3>
+          {stand.passkeys.length === 0 && (
+            <p className="fil-hint">{tr('Kein Passkey für den Tresor.')}</p>
+          )}
           {stand.passkeys.map((p) => (
             <div key={p.id} className="row row-between">
               <span>🔑 {p.name}</span>
@@ -141,24 +145,26 @@ export function TresorSchlossSheet({
                 onClick={() =>
                   void tun(
                     () => schlossTeilEntfernen(stand, { passkey: p.credentialId }),
-                    'Passkey entfernt.',
+                    tr('Passkey entfernt.'),
                   )
                 }
               >
-                Entfernen
+                {tr('Entfernen')}
               </button>
             </div>
           ))}
           {prf === 'nein' ? (
             <p className="fil-hint">
-              Dieses Gerät oder dieser Browser kann den Tresor nicht mit einem Passkey schützen.
+              {tr(
+                'Dieses Gerät oder dieser Browser kann den Tresor nicht mit einem Passkey schützen.',
+              )}
             </p>
           ) : (
             <div className="row">
               <input
                 className="input"
-                placeholder="Name, z. B. „Handy“"
-                aria-label="Name des Passkeys"
+                placeholder={tr('Name, z. B. „Handy“')}
+                aria-label={tr('Name des Passkeys')}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -166,30 +172,33 @@ export function TresorSchlossSheet({
                 type="button"
                 className="btn"
                 disabled={busy}
-                onClick={() => void tun(() => passkeyHinzufuegen(name), 'Passkey hinzugefügt.')}
+                onClick={() => void tun(() => passkeyHinzufuegen(name), tr('Passkey hinzugefügt.'))}
               >
-                Passkey hinzufügen
+                {tr('Passkey hinzufügen')}
               </button>
             </div>
           )}
         </section>
-
         {stand.schloss && (
           <section className="stack" aria-labelledby="tresor-wh">
-            <h3 id="tresor-wh">Mit dem Wiederherstellungsschlüssel zurückholbar</h3>
+            <h3 id="tresor-wh">{tr('Mit dem Wiederherstellungsschlüssel zurückholbar')}</h3>
             <p className="fil-hint">
               {stand.wiederherstellung
                 ? stand.wiederherstellungVeraltet
-                  ? 'Hinterlegt – aber dein Wiederherstellungsschlüssel ist inzwischen ein neuer. Gib ihn hier neu ein.'
-                  : 'Ja – mit deinem Wiederherstellungsschlüssel kommst du auch ohne Passwort hinein.'
-                : 'Nein. Wer Passwort und Passkeys verliert, verliert alles im Tresor.'}
+                  ? tr(
+                      'Hinterlegt – aber dein Wiederherstellungsschlüssel ist inzwischen ein neuer. Gib ihn hier neu ein.',
+                    )
+                  : tr(
+                      'Ja – mit deinem Wiederherstellungsschlüssel kommst du auch ohne Passwort hinein.',
+                    )
+                : tr('Nein. Wer Passwort und Passkeys verliert, verliert alles im Tresor.')}
             </p>
             <div className="row">
               <input
                 className="input"
                 autoComplete="off"
-                placeholder="Wiederherstellungsschlüssel"
-                aria-label="Wiederherstellungsschlüssel hinterlegen"
+                placeholder={tr('Wiederherstellungsschlüssel')}
+                aria-label={tr('Wiederherstellungsschlüssel hinterlegen')}
                 value={wh}
                 onChange={(e) => setWh(e.target.value)}
               />
@@ -198,10 +207,10 @@ export function TresorSchlossSheet({
                 className="btn"
                 disabled={!wh.trim() || busy}
                 onClick={() =>
-                  void tun(() => wiederherstellungSetzen(wh), 'Wiederherstellung hinterlegt.')
+                  void tun(() => wiederherstellungSetzen(wh), tr('Wiederherstellung hinterlegt.'))
                 }
               >
-                Hinterlegen
+                {tr('Hinterlegen')}
               </button>
             </div>
             {stand.wiederherstellung && (
@@ -210,19 +219,18 @@ export function TresorSchlossSheet({
                 className="btn btn-sm btn-ghost"
                 disabled={busy}
                 onClick={() =>
-                  void tun(() => wiederherstellungSetzen(null), 'Wiederherstellung entfernt.')
+                  void tun(() => wiederherstellungSetzen(null), tr('Wiederherstellung entfernt.'))
                 }
               >
-                Nicht mehr zurückholbar machen
+                {tr('Nicht mehr zurückholbar machen')}
               </button>
             )}
           </section>
         )}
-
         <section className="stack" aria-labelledby="tresor-auto">
-          <h3 id="tresor-auto">Automatisch sperren</h3>
+          <h3 id="tresor-auto">{tr('Automatisch sperren')}</h3>
           <label className="row">
-            Nach
+            {tr('Nach')}
             <input
               className="input"
               type="number"
@@ -230,10 +238,10 @@ export function TresorSchlossSheet({
               max={60}
               style={{ width: 80 }}
               value={minuten}
-              aria-label="Minuten bis zur automatischen Sperre"
+              aria-label={tr('Minuten bis zur automatischen Sperre')}
               onChange={(e) => setMinuten(Number(e.target.value))}
             />
-            Minuten ohne Bedienung
+            {tr('Minuten ohne Bedienung')}
           </label>
           <button
             type="button"
@@ -244,13 +252,15 @@ export function TresorSchlossSheet({
                 const s = await tresorApi.einstellungen(Math.round(minuten));
                 autoSperre.minutenSetzen(s.autoSperreMin);
                 return s;
-              }, 'Gespeichert.')
+              }, tr('Gespeichert.'))
             }
           >
-            Speichern
+            {tr('Speichern')}
           </button>
           <p className="fil-hint">
-            Außerdem sperrt er sich, sobald die App in den Hintergrund geht oder geschlossen wird.
+            {tr(
+              'Außerdem sperrt er sich, sobald die App in den Hintergrund geht oder geschlossen wird.',
+            )}
           </p>
         </section>
       </div>

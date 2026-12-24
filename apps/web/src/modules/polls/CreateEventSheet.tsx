@@ -5,6 +5,7 @@ import { Sheet } from '../../components/Sheet.js';
 import { ApiError, api } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
 import { formatSlotLong } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 interface CreateEventSheetProps {
   poll: PollDto;
@@ -50,11 +51,11 @@ export function CreateEventSheet({ poll, onClose, onCreated }: CreateEventSheetP
     if (saving) return;
     const trimmed = title.trim();
     if (optionId.length === 0) {
-      toast('Bitte wähle einen Vorschlag', 'error');
+      toast(tr('Bitte wähle einen Vorschlag'), 'error');
       return;
     }
     if (trimmed.length === 0) {
-      toast('Der Termin braucht einen Titel', 'error');
+      toast(tr('Der Termin braucht einen Titel'), 'error');
       return;
     }
     setSaving(true);
@@ -66,16 +67,16 @@ export function CreateEventSheet({ poll, onClose, onCreated }: CreateEventSheetP
         description: description.trim() || null,
         closePoll,
       });
-      toast('Termin erstellt', 'success');
+      toast(tr('Termin erstellt'), 'success');
       onCreated(event, closePoll);
       onClose();
     } catch (error) {
       toast(
         error instanceof ApiError && error.isOffline
-          ? 'Keine Verbindung – der Termin wurde nicht erstellt'
+          ? tr('Keine Verbindung – der Termin wurde nicht erstellt')
           : error instanceof ApiError
             ? error.message
-            : 'Der Termin konnte nicht erstellt werden',
+            : tr('Der Termin konnte nicht erstellt werden'),
         'error',
       );
     } finally {
@@ -84,9 +85,9 @@ export function CreateEventSheet({ poll, onClose, onCreated }: CreateEventSheetP
   }
 
   return (
-    <Sheet open onClose={onClose} title="Termin erstellen">
+    <Sheet open onClose={onClose} title={tr('Termin erstellen')}>
       <div className="field">
-        <label htmlFor="poll-event-option">Vorschlag</label>
+        <label htmlFor="poll-event-option">{tr('Vorschlag')}</label>
         <select
           id="poll-event-option"
           className="select"
@@ -102,16 +103,15 @@ export function CreateEventSheet({ poll, onClose, onCreated }: CreateEventSheetP
         {best?.id === optionId && (
           <span className="poll-hint">
             {hatStimmen
-              ? 'Der Vorschlag mit den meisten Zusagen.'
+              ? tr('Der Vorschlag mit den meisten Zusagen.')
               : niemandGefragt
-                ? 'Noch keine Antworten – vorausgewählt ist der früheste Vorschlag.'
-                : 'Bisher hat niemand zugesagt – vorausgewählt ist der früheste Vorschlag.'}
+                ? tr('Noch keine Antworten – vorausgewählt ist der früheste Vorschlag.')
+                : tr('Bisher hat niemand zugesagt – vorausgewählt ist der früheste Vorschlag.')}
           </span>
         )}
       </div>
-
       <div className="field">
-        <label htmlFor="poll-event-title">Titel</label>
+        <label htmlFor="poll-event-title">{tr('Titel')}</label>
         <input
           id="poll-event-title"
           className="input"
@@ -120,21 +120,19 @@ export function CreateEventSheet({ poll, onClose, onCreated }: CreateEventSheetP
           onChange={(event) => setTitle(event.target.value)}
         />
       </div>
-
       <div className="field">
-        <label htmlFor="poll-event-location">Ort (optional)</label>
+        <label htmlFor="poll-event-location">{tr('Ort (optional)')}</label>
         <OrtFeld
           id="poll-event-location"
           wert={location}
           onChange={setLocation}
           hinweisId="poll-event-location-hint"
           maxLaenge={300}
-          platzhalter="z. B. Vereinsheim"
+          platzhalter={tr('z. B. Vereinsheim')}
         />
       </div>
-
       <div className="field">
-        <label htmlFor="poll-event-description">Beschreibung (optional)</label>
+        <label htmlFor="poll-event-description">{tr('Beschreibung (optional)')}</label>
         <textarea
           id="poll-event-description"
           className="textarea"
@@ -143,19 +141,17 @@ export function CreateEventSheet({ poll, onClose, onCreated }: CreateEventSheetP
           onChange={(event) => setDescription(event.target.value)}
         />
       </div>
-
       <label className="poll-switch">
-        <span>Umfrage danach beenden</span>
+        <span>{tr('Umfrage danach beenden')}</span>
         <input
           type="checkbox"
           checked={closePoll}
           onChange={(event) => setClosePoll(event.target.checked)}
         />
       </label>
-
       <div className="row row-between">
         <button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving}>
-          Abbrechen
+          {tr('Abbrechen')}
         </button>
         <button
           type="button"
@@ -163,7 +159,7 @@ export function CreateEventSheet({ poll, onClose, onCreated }: CreateEventSheetP
           onClick={() => void save()}
           disabled={saving}
         >
-          {saving ? 'Wird erstellt …' : 'Termin erstellen'}
+          {saving ? tr('Wird erstellt …') : tr('Termin erstellen')}
         </button>
       </div>
     </Sheet>

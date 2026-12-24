@@ -50,9 +50,12 @@ import { gueltigeKennung } from './krypto.js';
 import { vergessen as sammlungenVergessen } from './sammlungen.js';
 import { blindeAnfrageFuer, suchindexFuer } from './suche.js';
 import { klarSucheErlaubt } from './sucheEinstellung.js';
+import { tr } from '../sprache.js';
 
 /** Was ein Gerät ohne Schlüssel statt des Textes zeigt. */
-export const GESPERRT_TEXT = '🔒 Verschlüsselte Nachricht – auf diesem Gerät fehlt der Schlüssel';
+export const GESPERRT_TEXT = tr(
+  '🔒 Verschlüsselte Nachricht – auf diesem Gerät fehlt der Schlüssel',
+);
 
 /**
  * Zusatzangaben, die in einem verschlüsselten Chat nicht beim Server liegen:
@@ -281,7 +284,7 @@ function braucht(daten: unknown): boolean {
 
 function meineId(): string {
   const id = useSession.getState().user?.id;
-  if (!id) throw new Error('Nicht angemeldet');
+  if (!id) throw new Error(tr('Nicht angemeldet'));
   return id;
 }
 
@@ -383,7 +386,7 @@ export async function senden<T>(
       frisch = true;
     }
   }
-  throw new Error('Senden fehlgeschlagen – der Chat-Schlüssel hat sich mehrmals geändert');
+  throw new Error(tr('Senden fehlgeschlagen – der Chat-Schlüssel hat sich mehrmals geändert'));
 }
 
 async function bearbeiten<T>(
@@ -397,7 +400,7 @@ async function bearbeiten<T>(
   let frisch = false;
   for (let versuch = 0; versuch < 3; versuch += 1) {
     const bereit = await fuerSenden(conversationId, frisch);
-    if (!bereit) throw new Error('Der Chat ist nicht mehr verschlüsselt');
+    if (!bereit) throw new Error(tr('Der Chat ist nicht mehr verschlüsselt'));
     const altes = [...ergebnisse.entries()].find(([k]) => k.startsWith(`${messageId}|`));
     const alteMeta = (altes ? await altes[1] : null)?.meta ?? {};
     const e2e = await verschluesseln(
@@ -420,7 +423,7 @@ async function bearbeiten<T>(
       frisch = true;
     }
   }
-  throw new Error('Bearbeiten fehlgeschlagen');
+  throw new Error(tr('Bearbeiten fehlgeschlagen'));
 }
 
 /**
@@ -465,7 +468,9 @@ async function standortNachfuehren<T>(
       frisch = true;
     }
   }
-  throw new Error('Standort nicht aktualisiert – der Chat-Schlüssel hat sich mehrmals geändert');
+  throw new Error(
+    tr('Standort nicht aktualisiert – der Chat-Schlüssel hat sich mehrmals geändert'),
+  );
 }
 
 /**
@@ -511,7 +516,7 @@ async function teilen(
       frisch = true;
     }
   }
-  throw new Error('Weitergeben fehlgeschlagen – der Chat-Schlüssel hat sich mehrmals geändert');
+  throw new Error(tr('Weitergeben fehlgeschlagen – der Chat-Schlüssel hat sich mehrmals geändert'));
 }
 
 /** Wem schon gesagt wurde, dass seine Dateischlüssel warten (je Sitzung einmal). */
@@ -534,10 +539,13 @@ async function schluesselWechselMelden(ids: string[]): Promise<void> {
       const m = c.members.find((x) => x.userId === id);
       if (m) return m.nickname || m.user.displayName;
     }
-    return 'jemandem';
+    return tr('jemandem');
   });
   toast(
-    `⚠️ Neuer Schlüssel bei ${namen.join(', ')} – Dateischlüssel gehen erst nach dem Prüfen der Sicherheitsnummer hinaus (Chat-Info → Verschlüsselung)`,
+    tr(
+      '⚠️ Neuer Schlüssel bei {namen} – Dateischlüssel gehen erst nach dem Prüfen der Sicherheitsnummer hinaus (Chat-Info → Verschlüsselung)',
+      { namen: namen.join(', ') },
+    ),
     'error',
   );
 }

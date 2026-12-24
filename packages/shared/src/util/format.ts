@@ -1,6 +1,7 @@
 /** Small formatting helpers shared by client and server (notifications, ICS). */
 
 import { ohneFormatierung } from './formatierung.js';
+import { tr } from '../sprache.js';
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -28,41 +29,41 @@ export function messagePreview(message: {
   metadata?: { erinnerung?: unknown } | null;
   deletedAt?: string | null;
 }): string {
-  if (message.deletedAt) return 'Nachricht gelöscht';
+  if (message.deletedAt) return tr('Nachricht gelöscht');
   switch (message.type) {
     case 'image':
-      return '📷 Foto';
+      return tr('📷 Foto');
     case 'video':
-      return '🎬 Video';
+      return tr('🎬 Video');
     case 'audio':
-      return '🎤 Sprachnachricht';
+      return tr('🎤 Sprachnachricht');
     case 'file':
-      return '📎 Datei';
+      return tr('📎 Datei');
     case 'sticker':
-      return '🌟 Sticker';
+      return tr('🌟 Sticker');
     case 'rezept':
-      return '📷 Foto mit Bearbeitung';
+      return tr('📷 Foto mit Bearbeitung');
     case 'poll':
-      return '📊 Umfrage';
+      return tr('📊 Umfrage');
     case 'event':
-      return message.metadata?.erinnerung ? '🔔 Erinnerung' : '📅 Termin';
+      return message.metadata?.erinnerung ? tr('🔔 Erinnerung') : tr('📅 Termin');
     case 'game':
-      return '🎮 Spiel';
+      return tr('🎮 Spiel');
     case 'location':
-      return '📍 Standort';
+      return tr('📍 Standort');
     case 'contact':
-      return '👤 Kontakt';
+      return tr('👤 Kontakt');
     case 'gif':
-      return '🎞️ GIF';
+      return tr('🎞️ GIF');
     case 'dokument':
-      return '📝 Dokument';
+      return tr('📝 Dokument');
     default:
       // Ohne Markierungen: In der Chatliste und der Mitteilung stünden sonst
       // Sternchen und Unterstriche – und ein Spoiler verriete, was er
       // verbergen soll.
       return message.body?.trim()
-        ? ohneFormatierung(message.body.trim()).trim() || 'Nachricht'
-        : 'Nachricht';
+        ? ohneFormatierung(message.body.trim()).trim() || tr('Nachricht')
+        : tr('Nachricht');
   }
 }
 

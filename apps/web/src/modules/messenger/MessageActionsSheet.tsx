@@ -20,6 +20,7 @@ import { toast } from '../../state/ui.js';
 import { weiterleitbar } from './WeiterleitenSheet.js';
 import { UebersetzenWahlBlatt } from './UebersetzenWahl.js';
 import { sprachenLaden, uebersetzenMoeglich, useUebersetzen } from '../../lib/uebersetzen.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Was einen übersetzbaren Text trägt – dieselben Arten wie beim Server. */
 const UEBERSETZBAR = ['text', 'image', 'video', 'file', 'audio'];
@@ -57,7 +58,7 @@ export function MessageActionsSheet({
   ...handlungen
 }: MessageActionsSheetProps) {
   return (
-    <Sheet open={message != null} onClose={onClose} title="Nachricht">
+    <Sheet open={message != null} onClose={onClose} title={tr('Nachricht')}>
       {message && (
         <Actions
           key={message.id}
@@ -201,7 +202,7 @@ function Actions({
       await useChat.getState().toggleReaction(message, emoji, mine);
       onClose();
     } catch {
-      toast('Reaktion konnte nicht gespeichert werden', 'error');
+      toast(tr('Reaktion konnte nicht gespeichert werden'), 'error');
     }
   }
 
@@ -210,20 +211,20 @@ function Actions({
     try {
       if (!navigator.clipboard) throw new Error('clipboard unavailable');
       await navigator.clipboard.writeText(text);
-      toast('Text kopiert', 'success');
+      toast(tr('Text kopiert'), 'success');
       onClose();
     } catch {
-      toast('Kopieren wird von diesem Browser nicht unterstützt', 'error');
+      toast(tr('Kopieren wird von diesem Browser nicht unterstützt'), 'error');
     }
   }
 
   async function sternUmschalten() {
     try {
       await useChat.getState().toggleStern(message, !gespeichert);
-      toast(gespeichert ? 'Nicht mehr gespeichert' : 'Gespeichert', 'success');
+      toast(gespeichert ? tr('Nicht mehr gespeichert') : tr('Gespeichert'), 'success');
       onClose();
     } catch {
-      toast('Speichern hat nicht geklappt', 'error');
+      toast(tr('Speichern hat nicht geklappt'), 'error');
     }
   }
 
@@ -236,10 +237,10 @@ function Actions({
       if (angeheftet) await api.messages.loesen(message.id);
       else await api.messages.anheften(message.id);
       void angeheftetLaden(message.conversationId);
-      toast(angeheftet ? 'Gelöst' : 'Angeheftet', 'success');
+      toast(angeheftet ? tr('Gelöst') : tr('Angeheftet'), 'success');
       onClose();
     } catch (fehler) {
-      toast(fehler instanceof Error ? fehler.message : 'Hat nicht geklappt', 'error');
+      toast(fehler instanceof Error ? fehler.message : tr('Hat nicht geklappt'), 'error');
     }
   }
   const kannInfo = isMine && !isLocal && !message.deletedAt;
@@ -255,7 +256,7 @@ function Actions({
       }
       onClose();
     } catch {
-      toast('Nachricht konnte nicht gelöscht werden', 'error');
+      toast(tr('Nachricht konnte nicht gelöscht werden'), 'error');
     } finally {
       setBusy(false);
     }
@@ -291,9 +292,15 @@ function Actions({
               key={emoji}
               type="button"
               className={`msg-reaction-choice ${meins ? 'msg-reaction-choice-mine' : ''}`}
-              aria-label={meins ? `${emoji} zurücknehmen` : `Mit ${emoji} reagieren`}
+              aria-label={
+                meins
+                  ? tr('{emoji} zurücknehmen', { emoji })
+                  : tr('Mit {emoji} reagieren', { emoji })
+              }
               aria-pressed={meins}
-              data-tipp={meins ? `${emoji} wieder wegnehmen` : `Mit ${emoji} reagieren`}
+              data-tipp={
+                meins ? `${emoji} wieder wegnehmen` : tr('Mit {emoji} reagieren', { emoji })
+              }
               onClick={() => void react(emoji)}
             >
               {emoji}
@@ -303,8 +310,8 @@ function Actions({
         <button
           type="button"
           className="msg-reaction-choice msg-reaction-mehr"
-          aria-label="Weitere Emoji"
-          data-tipp="Alle Emoji mit Suche"
+          aria-label={tr('Weitere Emoji')}
+          data-tipp={tr('Alle Emoji mit Suche')}
           onClick={() => {
             onEmojiWahl(message);
             onClose();
@@ -313,7 +320,6 @@ function Actions({
           ＋
         </button>
       </div>
-
       <div className="list msg-action-list">
         {canReply && (
           <button
@@ -325,7 +331,7 @@ function Actions({
             }}
           >
             <span aria-hidden="true">↩️</span>
-            <span>Antworten</span>
+            <span>{tr('Antworten')}</span>
           </button>
         )}
         {canReply && onStrang && message.type !== 'system' && conversation?.type === 'group' && (
@@ -338,19 +344,19 @@ function Actions({
             }}
           >
             <span aria-hidden="true">💬</span>
-            <span>Im Strang antworten</span>
+            <span>{tr('Im Strang antworten')}</span>
           </button>
         )}
         {canCopy && (
           <button type="button" className="list-row" onClick={() => void copy()}>
             <span aria-hidden="true">📋</span>
-            <span>Kopieren</span>
+            <span>{tr('Kopieren')}</span>
           </button>
         )}
         {kannUebersetzen && (
           <button type="button" className="list-row" onClick={() => setSprachWahl(true)}>
             <span aria-hidden="true">🌐</span>
-            <span>Übersetzen</span>
+            <span>{tr('Übersetzen')}</span>
           </button>
         )}
         {kannWeiterleiten && (
@@ -363,13 +369,13 @@ function Actions({
             }}
           >
             <span aria-hidden="true">↪️</span>
-            <span>Weiterleiten</span>
+            <span>{tr('Weiterleiten')}</span>
           </button>
         )}
         {kannSpeichern && (
           <button type="button" className="list-row" onClick={() => void sternUmschalten()}>
             <span aria-hidden="true">{gespeichert ? '☆' : '⭐'}</span>
-            <span>{gespeichert ? 'Nicht mehr speichern' : 'Speichern (Stern)'}</span>
+            <span>{gespeichert ? tr('Nicht mehr speichern') : tr('Speichern (Stern)')}</span>
           </button>
         )}
         {canEdit && (
@@ -383,9 +389,11 @@ function Actions({
           >
             <span aria-hidden="true">✏️</span>
             <span>
-              {message.type === 'text' ? 'Bearbeiten' : 'Bildunterschrift bearbeiten'}
+              {message.type === 'text' ? tr('Bearbeiten') : tr('Bildunterschrift bearbeiten')}
               <small className="msg-action-hint">
-                Noch {bearbeitenRestMinuten(message.createdAt)} min möglich
+                {tr('Noch {bearbeitenRestMinuten} min möglich', {
+                  bearbeitenRestMinuten: bearbeitenRestMinuten(message.createdAt),
+                })}
               </small>
             </span>
           </button>
@@ -400,13 +408,13 @@ function Actions({
             }}
           >
             <span aria-hidden="true">🕘</span>
-            <span>Bearbeitungsverlauf</span>
+            <span>{tr('Bearbeitungsverlauf')}</span>
           </button>
         )}
         {darfAnheften && (
           <button type="button" className="list-row" onClick={() => void anheftenUmschalten()}>
             <span aria-hidden="true">📌</span>
-            <span>{angeheftet ? 'Lösen' : 'Anheften'}</span>
+            <span>{angeheftet ? tr('Lösen') : tr('Anheften')}</span>
           </button>
         )}
         {hatReaktionen && (
@@ -419,7 +427,7 @@ function Actions({
             }}
           >
             <span aria-hidden="true">😊</span>
-            <span>Wer hat reagiert?</span>
+            <span>{tr('Wer hat reagiert?')}</span>
           </button>
         )}
         {kannInfo && (
@@ -432,7 +440,7 @@ function Actions({
             }}
           >
             <span aria-hidden="true">ℹ️</span>
-            <span>Info (gelesen, zugestellt)</span>
+            <span>{tr('Info (gelesen, zugestellt)')}</span>
           </button>
         )}
         {!isLocal && (
@@ -445,7 +453,7 @@ function Actions({
             }}
           >
             <span aria-hidden="true">☑️</span>
-            <span>Auswählen</span>
+            <span>{tr('Auswählen')}</span>
           </button>
         )}
         {weitere.map((action) => (
@@ -482,8 +490,8 @@ function Actions({
           >
             <span aria-hidden="true">🙈</span>
             <span>
-              Nur für mich löschen
-              <small className="msg-action-hint">Die anderen sehen sie weiterhin</small>
+              {tr('Nur für mich löschen')}
+              <small className="msg-action-hint">{tr('Die anderen sehen sie weiterhin')}</small>
             </span>
           </button>
         )}
@@ -503,20 +511,19 @@ function Actions({
             <span aria-hidden="true">🗑️</span>
             <span>
               {isLocal ? (
-                'Verwerfen'
+                tr('Verwerfen')
               ) : confirmDelete ? (
-                'Wirklich für alle löschen?'
+                tr('Wirklich für alle löschen?')
               ) : (
                 <>
-                  Für alle löschen
-                  <small className="msg-action-hint">Verschwindet bei allen im Chat</small>
+                  {tr('Für alle löschen')}
+                  <small className="msg-action-hint">{tr('Verschwindet bei allen im Chat')}</small>
                 </>
               )}
             </span>
           </button>
         )}
       </div>
-
       {offeneAktion &&
         createElement(offeneAktion.render, {
           message,

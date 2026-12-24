@@ -6,6 +6,7 @@ import { Sheet } from '../../components/Sheet.js';
 import { api } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
 import { useFiles } from './state.js';
+import { tr } from '../../lib/sprache.js';
 
 interface CollectionSheetProps {
   open: boolean;
@@ -20,9 +21,9 @@ interface CollectionSheetProps {
 }
 
 const STUFEN_TEXT: Record<MemberLevel, string> = {
-  none: 'gar nichts – nur wer ausdrücklich ein Recht bekommt',
-  view: 'ansehen und herunterladen',
-  edit: 'ansehen und Dateien hinzufügen',
+  none: tr('gar nichts – nur wer ausdrücklich ein Recht bekommt'),
+  view: tr('ansehen und herunterladen'),
+  edit: tr('ansehen und Dateien hinzufügen'),
 };
 
 export function CollectionSheet({
@@ -64,7 +65,7 @@ export function CollectionSheet({
   async function speichern() {
     const sauber = name.trim();
     if (!sauber) {
-      toast('Die Sammlung braucht einen Namen.');
+      toast(tr('Die Sammlung braucht einen Namen.'));
       return;
     }
     setBusy(true);
@@ -86,7 +87,7 @@ export function CollectionSheet({
       onSaved?.(ergebnis);
       onClose();
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Speichern fehlgeschlagen');
+      toast(error instanceof Error ? error.message : tr('Speichern fehlgeschlagen'));
     } finally {
       setBusy(false);
     }
@@ -96,7 +97,7 @@ export function CollectionSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title={bearbeiten ? 'Sammlung bearbeiten' : 'Neue Sammlung'}
+      title={bearbeiten ? tr('Sammlung bearbeiten') : tr('Neue Sammlung')}
       actions={
         <button
           type="button"
@@ -104,26 +105,25 @@ export function CollectionSheet({
           disabled={busy}
           onClick={() => void speichern()}
         >
-          {busy ? 'Speichert …' : 'Speichern'}
+          {busy ? tr('Speichert …') : tr('Speichern')}
         </button>
       }
     >
       <div className="stack">
         <div className="field">
-          <label htmlFor="col-name">Name</label>
+          <label htmlFor="col-name">{tr('Name')}</label>
           <input
             id="col-name"
             className="input"
             type="text"
             value={name}
             maxLength={LIMITS.collectionNameMax}
-            placeholder="Urlaubsbilder"
+            placeholder={tr('Urlaubsbilder')}
             onChange={(event) => setName(event.target.value)}
           />
         </div>
-
         <div className="field">
-          <label htmlFor="col-desc">Beschreibung (freiwillig)</label>
+          <label htmlFor="col-desc">{tr('Beschreibung (freiwillig)')}</label>
           <textarea
             id="col-desc"
             className="textarea"
@@ -133,10 +133,9 @@ export function CollectionSheet({
             onChange={(event) => setDescription(event.target.value)}
           />
         </div>
-
         {chat && (
           <fieldset className="field">
-            <legend>Wer im Chat ist, darf …</legend>
+            <legend>{tr('Wer im Chat ist, darf …')}</legend>
             {MEMBER_LEVELS.map((stufe) => (
               <label key={stufe} className="fil-radio">
                 <input
@@ -150,18 +149,17 @@ export function CollectionSheet({
               </label>
             ))}
             {!darfStufeAendern && (
-              <p className="fil-hint">Das darf nur ändern, wem die Sammlung gehört.</p>
+              <p className="fil-hint">{tr('Das darf nur ändern, wem die Sammlung gehört.')}</p>
             )}
           </fieldset>
         )}
-
         {collection && <SammlungVerschluesselung collection={collection} />}
         {collection && <SammlungSucheAus collectionId={collection.id} />}
-
         {!chat && !bearbeiten && (
           <p className="fil-hint">
-            Diese Sammlung gehört zunächst nur dir. Über „Teilen“ kannst du einzelne Personen oder
-            einen ganzen Chat dazunehmen.
+            {tr(
+              'Diese Sammlung gehört zunächst nur dir. Über „Teilen“ kannst du einzelne Personen oder einen ganzen Chat dazunehmen.',
+            )}
           </p>
         )}
       </div>

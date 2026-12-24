@@ -1,5 +1,6 @@
 import type { SuchArt, SuchSortierung } from '@initiative/shared';
 import { SORTIERUNGEN, SUCH_ARTEN, ZEITRAEUME, type ZeitraumWahl } from './nachrichtenSuche.js';
+import { tr } from '../../lib/sprache.js';
 
 export interface Auswahl {
   wert: string;
@@ -39,7 +40,7 @@ export function SuchFilter({
 }) {
   return (
     <>
-      <div className="msg-suche-filter" role="group" aria-label="Art der Nachricht">
+      <div className="msg-suche-filter" role="group" aria-label={tr('Art der Nachricht')}>
         {SUCH_ARTEN.map((eintrag) => (
           <button
             key={eintrag.label}
@@ -52,10 +53,10 @@ export function SuchFilter({
           </button>
         ))}
       </div>
-      <div className="msg-suche-filter" role="group" aria-label="Weitere Filter">
+      <div className="msg-suche-filter" role="group" aria-label={tr('Weitere Filter')}>
         <select
           className="input msg-suche-absender"
-          aria-label="Sortierung"
+          aria-label={tr('Sortierung')}
           value={sortierung}
           onChange={(event) => onSortierung(event.target.value as SuchSortierung)}
         >
@@ -67,7 +68,7 @@ export function SuchFilter({
         </select>
         <select
           className="input msg-suche-absender"
-          aria-label="Zeitraum"
+          aria-label={tr('Zeitraum')}
           value={zeitraum.art}
           onChange={(event) =>
             onZeitraum({ ...zeitraum, art: event.target.value as ZeitraumWahl['art'] })
@@ -82,11 +83,11 @@ export function SuchFilter({
         {chats && onChat && (
           <select
             className="input msg-suche-absender"
-            aria-label="Chat"
+            aria-label={tr('Chat')}
             value={chat ?? ''}
             onChange={(event) => onChat(event.target.value)}
           >
-            <option value="">Alle Chats</option>
+            <option value="">{tr('Alle Chats')}</option>
             {chats.map((c) => (
               <option key={c.wert} value={c.wert}>
                 {c.label}
@@ -97,11 +98,11 @@ export function SuchFilter({
         {absender && onAbsender && absender.length >= 2 && (
           <select
             className="input msg-suche-absender"
-            aria-label="Absender"
+            aria-label={tr('Absender')}
             value={absenderId ?? ''}
             onChange={(event) => onAbsender(event.target.value)}
           >
-            <option value="">Alle Absender</option>
+            <option value="">{tr('Alle Absender')}</option>
             {absender.map((a) => (
               <option key={a.wert} value={a.wert}>
                 {a.label}
@@ -111,9 +112,9 @@ export function SuchFilter({
         )}
       </div>
       {zeitraum.art === 'eigen' && (
-        <div className="msg-suche-filter" role="group" aria-label="Eigener Zeitraum">
+        <div className="msg-suche-filter" role="group" aria-label={tr('Eigener Zeitraum')}>
           <label className="faint" style={{ fontSize: '0.8rem' }}>
-            von{' '}
+            {tr('von')}{' '}
             <input
               type="date"
               className="input msg-suche-absender"
@@ -122,7 +123,7 @@ export function SuchFilter({
             />
           </label>
           <label className="faint" style={{ fontSize: '0.8rem' }}>
-            bis{' '}
+            {tr('bis')}{' '}
             <input
               type="date"
               className="input msg-suche-absender"

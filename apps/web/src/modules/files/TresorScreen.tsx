@@ -28,9 +28,12 @@ import { istNotiz, notizInfo, dauerText } from './notiz.js';
 import { useFiles } from './state.js';
 import { TresorSchlossSheet } from './TresorSchlossSheet.js';
 import { UploadToCollectionSheet } from './UploadToCollectionSheet.js';
+import { gebiet, tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
-export const TRESOR_HINWEIS =
-  'Alles im Tresor wird auf deinem Gerät verschlüsselt, bevor es hochgeht – auch Name und Vorschaubild. Niemand sonst sieht ihn, auch die Verwaltung nicht; teilen, weiterleiten oder durchsuchen lässt er sich nicht. Rechtswidrige Inhalte sind verboten: Erhält die Verwaltung einen begründeten Hinweis, kann sie deinen Tresor sperren oder löschen – hineinsehen kann sie dabei nicht.';
+export const TRESOR_HINWEIS = tr(
+  'Alles im Tresor wird auf deinem Gerät verschlüsselt, bevor es hochgeht – auch Name und Vorschaubild. Niemand sonst sieht ihn, auch die Verwaltung nicht; teilen, weiterleiten oder durchsuchen lässt er sich nicht. Rechtswidrige Inhalte sind verboten: Erhält die Verwaltung einen begründeten Hinweis, kann sie deinen Tresor sperren oder löschen – hineinsehen kann sie dabei nicht.',
+);
 
 const SYMBOL: Record<string, string> = { image: '🖼️', video: '🎬', audio: '🎙️', file: '📄' };
 
@@ -51,12 +54,12 @@ export function TresorScreen() {
       autoSperre.minutenSetzen(s.autoSperreMin);
       if (s.eingerichtet && !s.schloss && !s.gesperrt && !tresorOffen()) {
         await mitKontoOeffnen(s).catch((e: unknown) =>
-          setFehler(e instanceof Error ? e.message : 'Öffnen fehlgeschlagen'),
+          setFehler(e instanceof Error ? e.message : tr('Öffnen fehlgeschlagen')),
         );
       }
       return s;
     } catch (e) {
-      setFehler(e instanceof Error ? e.message : 'Laden fehlgeschlagen');
+      setFehler(e instanceof Error ? e.message : tr('Laden fehlgeschlagen'));
       return null;
     }
   }, []);
@@ -74,14 +77,14 @@ export function TresorScreen() {
     if (!offen) useFiles.getState().setItems(stand.collectionId, []);
   }, [offen, stand, loadItems]);
 
-  const titel = 'Tresor';
+  const titel = tr('Tresor');
   if (!stand) {
     return (
       <Screen title={titel} back="/dateien">
         {fehler ? (
           <p className="fil-hint fil-hint-warn">{fehler}</p>
         ) : (
-          <Spinner label="Tresor wird geladen …" />
+          <Spinner label={tr('Tresor wird geladen …')} />
         )}
       </Screen>
     );
@@ -90,7 +93,7 @@ export function TresorScreen() {
   return (
     <Screen
       title={titel}
-      subtitle="Nur für dich – immer verschlüsselt"
+      subtitle={tr('Nur für dich – immer verschlüsselt')}
       back="/dateien"
       actions={
         offen && !stand.gesperrt ? (
@@ -99,8 +102,8 @@ export function TresorScreen() {
             <button
               type="button"
               className="icon-btn"
-              aria-label="Dateien hinzufügen"
-              data-tipp="Dateien hinzufügen"
+              aria-label={tr('Dateien hinzufügen')}
+              data-tipp={tr('Dateien hinzufügen')}
               onClick={() => setHochladen(true)}
             >
               ⬆️
@@ -111,13 +114,15 @@ export function TresorScreen() {
     >
       {stand.gesperrt && (
         <section className="card stack" role="alert">
-          <strong>Von der Verwaltung gesperrt</strong>
+          <strong>{tr('Von der Verwaltung gesperrt')}</strong>
           <p>
-            Seit {new Date(stand.gesperrt.seit).toLocaleString('de-DE')}. Grund:{' '}
-            {stand.gesperrt.grund}
+            {tr('Seit {seit}. Grund: {grund}', {
+              seit: new Date(stand.gesperrt.seit).toLocaleString(gebiet()),
+              grund: stand.gesperrt.grund,
+            })}
           </p>
           <p className="fil-hint">
-            Öffnen, Hoch- und Herunterladen gehen gerade nicht. Hineinsehen kann niemand.
+            {tr('Öffnen, Hoch- und Herunterladen gehen gerade nicht. Hineinsehen kann niemand.')}
           </p>
         </section>
       )}
@@ -135,30 +140,36 @@ export function TresorScreen() {
       {!stand.gesperrt && stand.eingerichtet && offen && (
         <div className="stack">
           <div className="fil-toolbar">
-            <span className="fil-badge">🔐 Offen</span>
+            <span className="fil-badge">{tr('🔐 Offen')}</span>
             <span className="fil-meta" data-testid="tresor-belegt">
-              {formatBytes(stand.belegtBytes)}
-              {stand.hoechstensBytes ? ` von ${formatBytes(stand.hoechstensBytes)}` : ''} belegt
+              {stand.hoechstensBytes
+                ? tr('{formatBytes} von {formatBytes2} belegt', {
+                    formatBytes: formatBytes(stand.belegtBytes),
+                    formatBytes2: formatBytes(stand.hoechstensBytes),
+                  })
+                : tr('{formatBytes} belegt', { formatBytes: formatBytes(stand.belegtBytes) })}
             </span>
             {stand.schloss && (
               <button type="button" className="btn btn-sm" onClick={() => jetztSperren()}>
-                Jetzt sperren
+                {tr('Jetzt sperren')}
               </button>
             )}
             <button type="button" className="btn btn-sm" onClick={() => setSchloss(true)}>
-              Schloss und Einstellungen
+              {tr('Schloss und Einstellungen')}
             </button>
           </div>
           {!stand.schloss && (
             <p className="fil-hint">
-              Ohne eigenes Schloss öffnet sich der Tresor mit deinem Konto. Unter „Schloss und
-              Einstellungen“ kannst du ein Tresor-Passwort oder einen Passkey setzen.
+              {tr(
+                'Ohne eigenes Schloss öffnet sich der Tresor mit deinem Konto. Unter „Schloss und Einstellungen“ kannst du ein Tresor-Passwort oder einen Passkey setzen.',
+              )}
             </p>
           )}
           {stand.wiederherstellungVeraltet && (
             <p className="fil-hint fil-hint-warn">
-              Dein Wiederherstellungsschlüssel wurde erneuert – hinterlege ihn unter „Schloss und
-              Einstellungen“ neu, sonst holt er den Tresor nicht zurück.
+              {tr(
+                'Dein Wiederherstellungsschlüssel wurde erneuert – hinterlege ihn unter „Schloss und Einstellungen“ neu, sonst holt er den Tresor nicht zurück.',
+              )}
             </p>
           )}
           <TresorInhalt
@@ -214,10 +225,10 @@ function Einrichten({
         stand,
         mitPasswort ? { passwort: pw, ...(zurueck ? { wiederherstellung: wh } : {}) } : {},
       );
-      toast('Dein Tresor ist eingerichtet.', 'success');
+      toast(tr('Dein Tresor ist eingerichtet.'), 'success');
       onFertig(s);
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Einrichten fehlgeschlagen', 'error');
+      toast(e instanceof Error ? e.message : tr('Einrichten fehlgeschlagen'), 'error');
     } finally {
       setBusy(false);
     }
@@ -226,11 +237,12 @@ function Einrichten({
   if (ohneKonto) {
     return (
       <section className="card stack">
-        <strong>Zuerst die Verschlüsselung</strong>
+        <strong>{tr('Zuerst die Verschlüsselung')}</strong>
         <p>
-          Der Tresor ist immer Ende-zu-Ende-verschlüsselt. Richte dafür zuerst unter{' '}
-          <Link to="/profil/einstellungen#verschluesselung">Einstellungen → Verschlüsselung</Link>{' '}
-          deine Schlüssel ein.
+          {trx(
+            'Der Tresor ist immer Ende-zu-Ende-verschlüsselt. Richte dafür zuerst unter <a>Einstellungen → Verschlüsselung</a> deine Schlüssel ein.',
+            { a: (x) => <Link to="/profil/einstellungen#verschluesselung">{x}</Link> },
+          )}
         </p>
       </section>
     );
@@ -238,14 +250,14 @@ function Einrichten({
 
   return (
     <section className="card stack" aria-labelledby="tresor-einrichten">
-      <h2 id="tresor-einrichten">Tresor einrichten</h2>
+      <h2 id="tresor-einrichten">{tr('Tresor einrichten')}</h2>
       <label className="row">
-        <input type="radio" checked={mitPasswort} onChange={() => setMitPasswort(true)} /> Mit
-        eigenem Tresor-Passwort (zusätzlich zur Anmeldung)
+        <input type="radio" checked={mitPasswort} onChange={() => setMitPasswort(true)} />{' '}
+        {tr('Mit eigenem Tresor-Passwort (zusätzlich zur Anmeldung)')}
       </label>
       <label className="row">
-        <input type="radio" checked={!mitPasswort} onChange={() => setMitPasswort(false)} /> Ohne
-        eigenes Passwort – öffnet sich mit deinem Konto
+        <input type="radio" checked={!mitPasswort} onChange={() => setMitPasswort(false)} />{' '}
+        {tr('Ohne eigenes Passwort – öffnet sich mit deinem Konto')}
       </label>
       {mitPasswort && (
         <>
@@ -253,8 +265,8 @@ function Einrichten({
             className="input"
             type="password"
             autoComplete="new-password"
-            placeholder="Tresor-Passwort (mindestens 8 Zeichen)"
-            aria-label="Tresor-Passwort"
+            placeholder={tr('Tresor-Passwort (mindestens 8 Zeichen)')}
+            aria-label={tr('Tresor-Passwort')}
             value={pw}
             onChange={(e) => setPw(e.target.value)}
           />
@@ -262,8 +274,8 @@ function Einrichten({
             className="input"
             type="password"
             autoComplete="new-password"
-            placeholder="Passwort wiederholen"
-            aria-label="Tresor-Passwort wiederholen"
+            placeholder={tr('Passwort wiederholen')}
+            aria-label={tr('Tresor-Passwort wiederholen')}
             value={pw2}
             onChange={(e) => setPw2(e.target.value)}
           />
@@ -273,21 +285,22 @@ function Einrichten({
               checked={zurueck}
               onChange={(e) => setZurueck(e.target.checked)}
             />{' '}
-            Mit dem Wiederherstellungsschlüssel zurückholbar
+            {tr('Mit dem Wiederherstellungsschlüssel zurückholbar')}
           </label>
           {zurueck ? (
             <input
               className="input"
-              placeholder="Dein Wiederherstellungsschlüssel (XXXX-XXXX-…)"
-              aria-label="Wiederherstellungsschlüssel"
+              placeholder={tr('Dein Wiederherstellungsschlüssel (XXXX-XXXX-…)')}
+              aria-label={tr('Wiederherstellungsschlüssel')}
               autoComplete="off"
               value={wh}
               onChange={(e) => setWh(e.target.value)}
             />
           ) : (
             <p className="fil-hint fil-hint-warn" role="alert">
-              Ohne Wiederherstellungsschlüssel gilt: Wer das Tresor-Passwort vergisst (und keinen
-              Passkey hat), verliert alles im Tresor. Niemand kann es zurückholen.
+              {tr(
+                'Ohne Wiederherstellungsschlüssel gilt: Wer das Tresor-Passwort vergisst (und keinen Passkey hat), verliert alles im Tresor. Niemand kann es zurückholen.',
+              )}
             </p>
           )}
         </>
@@ -298,7 +311,7 @@ function Einrichten({
         disabled={!passt || busy}
         onClick={() => void los()}
       >
-        {busy ? 'Wird eingerichtet …' : 'Tresor einrichten'}
+        {busy ? tr('Wird eingerichtet …') : tr('Tresor einrichten')}
       </button>
     </section>
   );
@@ -319,7 +332,7 @@ function Entsperren({ stand }: { stand: TresorStand }) {
       setPw('');
       setWh('');
     } catch (e) {
-      setMeldung(e instanceof Error ? e.message : 'Öffnen fehlgeschlagen');
+      setMeldung(e instanceof Error ? e.message : tr('Öffnen fehlgeschlagen'));
     } finally {
       setBusy(false);
     }
@@ -327,7 +340,7 @@ function Entsperren({ stand }: { stand: TresorStand }) {
 
   return (
     <section className="card stack" aria-labelledby="tresor-entsperren">
-      <h2 id="tresor-entsperren">🔒 Tresor gesperrt</h2>
+      <h2 id="tresor-entsperren">{tr('🔒 Tresor gesperrt')}</h2>
       {stand.passwort && (
         <form
           className="stack"
@@ -340,13 +353,13 @@ function Entsperren({ stand }: { stand: TresorStand }) {
             className="input"
             type="password"
             autoComplete="current-password"
-            placeholder="Tresor-Passwort"
-            aria-label="Tresor-Passwort"
+            placeholder={tr('Tresor-Passwort')}
+            aria-label={tr('Tresor-Passwort')}
             value={pw}
             onChange={(e) => setPw(e.target.value)}
           />
           <button type="submit" className="btn btn-primary" disabled={!pw || busy}>
-            {busy ? 'Öffnet …' : 'Entsperren'}
+            {busy ? tr('Öffnet …') : tr('Entsperren')}
           </button>
         </form>
       )}
@@ -358,20 +371,20 @@ function Entsperren({ stand }: { stand: TresorStand }) {
           disabled={busy}
           onClick={() => void versuchen(() => mitPasskeyOeffnen(p.credentialId))}
         >
-          🔑 Mit Passkey „{p.name}“ öffnen
+          {tr('🔑 Mit Passkey „{name}“ öffnen', { name: p.name })}
         </button>
       ))}
       {stand.wiederherstellung && !mitWh && (
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMitWh(true)}>
-          Passwort vergessen? Mit dem Wiederherstellungsschlüssel öffnen
+          {tr('Passwort vergessen? Mit dem Wiederherstellungsschlüssel öffnen')}
         </button>
       )}
       {mitWh && (
         <div className="stack">
           <input
             className="input"
-            placeholder="Wiederherstellungsschlüssel"
-            aria-label="Wiederherstellungsschlüssel"
+            placeholder={tr('Wiederherstellungsschlüssel')}
+            aria-label={tr('Wiederherstellungsschlüssel')}
             autoComplete="off"
             value={wh}
             onChange={(e) => setWh(e.target.value)}
@@ -382,10 +395,10 @@ function Entsperren({ stand }: { stand: TresorStand }) {
             disabled={!wh.trim() || busy}
             onClick={() => void versuchen(() => mitWiederherstellungOeffnen(wh))}
           >
-            Öffnen
+            {tr('Öffnen')}
           </button>
           <p className="fil-hint">
-            Danach kannst du unter „Schloss und Einstellungen“ ein neues Passwort setzen.
+            {tr('Danach kannst du unter „Schloss und Einstellungen“ ein neues Passwort setzen.')}
           </p>
         </div>
       )}
@@ -395,8 +408,10 @@ function Entsperren({ stand }: { stand: TresorStand }) {
         </p>
       )}
       <p className="fil-hint">
-        Geöffnet bleibt der Tresor nur in dieser Sitzung und sperrt sich nach {stand.autoSperreMin}{' '}
-        Minuten ohne Bedienung oder wenn die App in den Hintergrund geht.
+        {tr(
+          'Geöffnet bleibt der Tresor nur in dieser Sitzung und sperrt sich nach {autoSperreMin} Minuten ohne Bedienung oder wenn die App in den Hintergrund geht.',
+          { autoSperreMin: stand.autoSperreMin },
+        )}
       </p>
     </section>
   );
@@ -415,13 +430,15 @@ function TresorInhalt({
   const [weg, setWeg] = useState<CollectionItemDto | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (!items) return <Spinner label="Inhalt wird entschlüsselt …" />;
+  if (!items) return <Spinner label={tr('Inhalt wird entschlüsselt …')} />;
   if (items.length === 0) {
     return (
       <EmptyState
         emoji="🔐"
-        title="Noch nichts im Tresor"
-        description="Lade Dateien hoch oder leg eine Notiz, Sprachnotiz, ein Foto oder Video direkt hier an."
+        title={tr('Noch nichts im Tresor')}
+        description={tr(
+          'Lade Dateien hoch oder leg eine Notiz, Sprachnotiz, ein Foto oder Video direkt hier an.',
+        )}
       />
     );
   }
@@ -432,9 +449,9 @@ function TresorInhalt({
       await api.collections.removeItem(collectionId, item.id);
       await useFiles.getState().loadItems(collectionId, true);
       onGeaendert();
-      toast('Aus dem Tresor gelöscht.', 'success');
+      toast(tr('Aus dem Tresor gelöscht.'), 'success');
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Löschen fehlgeschlagen', 'error');
+      toast(e instanceof Error ? e.message : tr('Löschen fehlgeschlagen'), 'error');
     } finally {
       setBusy(false);
       setWeg(null);
@@ -444,7 +461,7 @@ function TresorInhalt({
 
   return (
     <>
-      <ul className="fil-grid" aria-label="Inhalt des Tresors">
+      <ul className="fil-grid" aria-label={tr('Inhalt des Tresors')}>
         {items.map((item) => {
           const a = item.attachment;
           const notiz = istNotiz(item) ? notizInfo(item) : null;
@@ -461,7 +478,7 @@ function TresorInhalt({
                   </span>
                 )}
                 <span className="fil-tile-name truncate">
-                  {notiz?.titel ?? a.fileName ?? 'Datei'}
+                  {notiz?.titel ?? a.fileName ?? tr('Datei')}
                 </span>
                 <span className="fil-meta">
                   {notiz?.dauerMs != null ? `▶ ${dauerText(notiz.dauerMs)}` : formatBytes(a.size)}
@@ -483,7 +500,7 @@ function TresorInhalt({
         <Sheet
           open
           onClose={() => setOffen(null)}
-          title={offen.attachment.fileName ?? 'Datei'}
+          title={offen.attachment.fileName ?? tr('Datei')}
           actions={
             <>
               <a
@@ -491,10 +508,10 @@ function TresorInhalt({
                 href={offen.attachment.url}
                 download={offen.attachment.fileName ?? 'datei'}
               >
-                Herunterladen
+                {tr('Herunterladen')}
               </a>
               <button type="button" className="btn btn-danger" onClick={() => setWeg(offen)}>
-                Löschen
+                {tr('Löschen')}
               </button>
             </>
           }
@@ -516,9 +533,9 @@ function TresorInhalt({
       )}
       <ConfirmDialog
         open={weg != null}
-        title="Endgültig löschen?"
-        description="Die Datei liegt nur im Tresor – nach dem Löschen ist sie weg."
-        confirmLabel="Löschen"
+        title={tr('Endgültig löschen?')}
+        description={tr('Die Datei liegt nur im Tresor – nach dem Löschen ist sie weg.')}
+        confirmLabel={tr('Löschen')}
         danger
         busy={busy}
         onCancel={() => setWeg(null)}

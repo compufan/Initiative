@@ -1,4 +1,5 @@
 import type { LinkVorschau } from '@initiative/shared';
+import { tr } from '../../lib/sprache.js';
 
 const LINK = /(https?:\/\/[^\s<>()]+)/i;
 
@@ -50,14 +51,18 @@ export function LinkVorschauKarte({
   );
   if (imEntwurf) {
     return (
-      <div className="msg-link-karte msg-link-entwurf" role="group" aria-label="Link-Vorschau">
+      <div
+        className="msg-link-karte msg-link-entwurf"
+        role="group"
+        aria-label={tr('Link-Vorschau')}
+      >
         {inhalt}
         {onVerwerfen && (
           <button
             type="button"
             className="icon-btn"
-            aria-label="Link-Vorschau entfernen"
-            data-tipp="Link-Vorschau entfernen"
+            aria-label={tr('Link-Vorschau entfernen')}
+            data-tipp={tr('Link-Vorschau entfernen')}
             onClick={onVerwerfen}
           >
             ✕
@@ -72,7 +77,7 @@ export function LinkVorschauKarte({
       href={vorschau.url}
       target="_blank"
       rel="noreferrer noopener"
-      aria-label={`Link öffnen: ${vorschau.titel ?? host(vorschau.url)}`}
+      aria-label={tr('Link öffnen: {titel}', { titel: vorschau.titel ?? host(vorschau.url) })}
     >
       {inhalt}
     </a>

@@ -5,6 +5,8 @@ import { api } from '../../lib/api.js';
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 /**
  * Nachfragen und Erinnern rund um die E-Mail-Adresse.
@@ -44,9 +46,9 @@ export function EmailHinweis() {
     setBusy(true);
     try {
       setUser(await api.auth.emailSetzen({ email: adresse.trim() }));
-      toast('Danke! Bitte bestätige die Adresse über den Link in unserer Mail.', 'success');
+      toast(tr('Danke! Bitte bestätige die Adresse über den Link in unserer Mail.'), 'success');
     } catch (fehler) {
-      toast(errorMessage(fehler, 'Adresse konnte nicht gespeichert werden'), 'error');
+      toast(errorMessage(fehler, tr('Adresse konnte nicht gespeichert werden')), 'error');
     } finally {
       setBusy(false);
     }
@@ -54,15 +56,15 @@ export function EmailHinweis() {
 
   if (fragen) {
     return (
-      <Sheet open onClose={() => void spaeter()} title="Deine E-Mail-Adresse">
+      <Sheet open onClose={() => void spaeter()} title={tr('Deine E-Mail-Adresse')}>
         <form className="stack" onSubmit={speichern}>
           <p className="prf-hint">
-            Damit du ein vergessenes Passwort selbst zurücksetzen kannst, brauchen wir jetzt deine
-            E-Mail-Adresse. Wir nutzen sie nur dafür und für Sicherheitshinweise – keine Werbung,
-            andere Mitglieder sehen sie nicht.
+            {tr(
+              'Damit du ein vergessenes Passwort selbst zurücksetzen kannst, brauchen wir jetzt deine E-Mail-Adresse. Wir nutzen sie nur dafür und für Sicherheitshinweise – keine Werbung, andere Mitglieder sehen sie nicht.',
+            )}
           </p>
           <div className="field">
-            <label htmlFor="email-frage">E-Mail-Adresse</label>
+            <label htmlFor="email-frage">{tr('E-Mail-Adresse')}</label>
             <input
               id="email-frage"
               className="input"
@@ -80,10 +82,10 @@ export function EmailHinweis() {
               disabled={busy}
               onClick={() => void spaeter()}
             >
-              Später erinnern
+              {tr('Später erinnern')}
             </button>
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              Speichern
+              {tr('Speichern')}
             </button>
           </div>
         </form>
@@ -114,14 +116,16 @@ export function EmailHinweis() {
         }}
       >
         <span style={{ flex: 1 }}>
-          Bitte bestätige deine E-Mail-Adresse – sonst kann sie kein Passwort zurücksetzen.{' '}
-          <Link to="/profil/einstellungen#email">Mehr</Link>
+          {trx(
+            'Bitte bestätige deine E-Mail-Adresse – sonst kann sie kein Passwort zurücksetzen. <a>Mehr</a>',
+            { a: (x) => <Link to="/profil/einstellungen#email">{x}</Link> },
+          )}
         </span>
         <button
           type="button"
           className="btn btn-ghost btn-sm"
-          aria-label="Hinweis ausblenden"
-          data-tipp="Bis zum nächsten Start ausblenden"
+          aria-label={tr('Hinweis ausblenden')}
+          data-tipp={tr('Bis zum nächsten Start ausblenden')}
           onClick={() => setWeg(true)}
         >
           ✕

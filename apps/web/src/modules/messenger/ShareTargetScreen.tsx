@@ -11,6 +11,7 @@ import { useChat } from '../../state/chat.js';
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { conversationTitle } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /**
  * Ziel des System-Teilen-Dialogs.
@@ -114,18 +115,18 @@ export function ShareTargetScreen() {
   // EINEN bestimmten Chat und nichts sonst – und bisher gab es dafuer nicht
   // einmal ein Feld.
   const filter = useListenfilter(conversations, {
-    suchePlatzhalter: 'Chat suchen …',
+    suchePlatzhalter: tr('Chat suchen …'),
     suchtext: (chat) =>
       `${conversationTitle(chat, myId)} ${chat.members.map((m) => m.user.username).join(' ')}`,
     facetten: [
       {
         key: 'art',
-        label: 'Art',
+        label: tr('Art'),
         reihenfolge: ['direct', 'group'],
         werte: (chat) => [
           chat.type === 'group'
-            ? { id: 'group', label: 'Gruppe' }
-            : { id: 'direct', label: 'Direkt' },
+            ? { id: 'group', label: tr('Gruppe') }
+            : { id: 'direct', label: tr('Direkt') },
         ],
       },
     ],
@@ -177,27 +178,27 @@ export function ShareTargetScreen() {
       });
       navigate(`/chats/${conversationId}`, { replace: true });
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Teilen fehlgeschlagen', 'error');
+      toast(error instanceof Error ? error.message : tr('Teilen fehlgeschlagen'), 'error');
       setSending(null);
     }
   }
 
   return (
-    <Screen title="Teilen" subtitle="In welchen Chat?" back="/chats">
-      {loading && <Spinner label="Geteilte Inhalte werden gelesen …" />}
-
+    <Screen title={tr('Teilen')} subtitle={tr('In welchen Chat?')} back="/chats">
+      {loading && <Spinner label={tr('Geteilte Inhalte werden gelesen …')} />}
       {nothingToShare && (
         <EmptyState
           emoji="📭"
-          title="Nichts zum Teilen"
-          description="Der Inhalt ist nicht mehr verfügbar. Teile ihn noch einmal aus der anderen App."
+          title={tr('Nichts zum Teilen')}
+          description={tr(
+            'Der Inhalt ist nicht mehr verfügbar. Teile ihn noch einmal aus der anderen App.',
+          )}
         />
       )}
-
       {!loading && !nothingToShare && (
         <>
           <div className="card stack">
-            <strong>Das wird gesendet</strong>
+            <strong>{tr('Das wird gesendet')}</strong>
             {caption && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{caption}</p>}
             {files.length > 0 && (
               <ul className="stack" style={{ margin: 0, padding: 0, listStyle: 'none' }}>
@@ -206,7 +207,7 @@ export function ShareTargetScreen() {
                     <span aria-hidden="true">
                       {kindOf(file) === 'image' ? '🖼️' : kindOf(file) === 'video' ? '🎬' : '📎'}
                     </span>
-                    <span className="truncate">{file.name || 'Datei'}</span>
+                    <span className="truncate">{file.name || tr('Datei')}</span>
                     <span className="faint" style={{ marginLeft: 'auto' }}>
                       {formatBytes(file.size)}
                     </span>
@@ -215,7 +216,6 @@ export function ShareTargetScreen() {
               </ul>
             )}
           </div>
-
           {/* Waehrend gesendet wird bleibt die Leiste stehen, aber gesperrt:
               Verschwaende der gerade sendende Chat durch eine Filteraenderung,
               waere der Spinner weg und der Vorgang saehe abgebrochen aus. */}
@@ -227,12 +227,11 @@ export function ShareTargetScreen() {
               {filter.steuerung}
             </div>
           )}
-
           {conversations.length === 0 ? (
             <EmptyState
               emoji="💬"
-              title="Noch keine Chats"
-              description="Lege zuerst einen Chat an, dann kannst du hierher teilen."
+              title={tr('Noch keine Chats')}
+              description={tr('Lege zuerst einen Chat an, dann kannst du hierher teilen.')}
             />
           ) : (
             <div className="card list" style={{ padding: 0, overflow: 'hidden' }}>
@@ -259,7 +258,7 @@ export function ShareTargetScreen() {
                       {conversationTitle(conversation, myId)}
                     </span>
                     {sending === conversation.id ? (
-                      <span className="spinner" aria-label="Wird gesendet" />
+                      <span className="spinner" aria-label={tr('Wird gesendet')} />
                     ) : (
                       <span className="faint" aria-hidden="true">
                         ›
@@ -270,7 +269,7 @@ export function ShareTargetScreen() {
               })}
               {filter.gefiltert.length === 0 && (
                 <p className="faint" style={{ padding: 'var(--space-3)' }}>
-                  Kein Chat passt dazu.
+                  {tr('Kein Chat passt dazu.')}
                 </p>
               )}
             </div>

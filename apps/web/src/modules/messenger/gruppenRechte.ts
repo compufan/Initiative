@@ -7,6 +7,7 @@
  * beim Lesen auf – und `gruppenRechte.test.ts` hält sie fest.
  */
 import type { ConversationDto, ConversationMemberDto, MemberRole } from '@initiative/shared';
+import { tr } from '../../lib/sprache.js';
 
 /** Besitzer über Admin über Mitglied. Unbekanntes zählt wie ein Mitglied. */
 export function rang(rolle: MemberRole | string | undefined): number {
@@ -111,8 +112,8 @@ export function mitgliedAktionen(
 
 /** Lesbare Dauer für den langsamen Modus. */
 export function langsamText(sekunden: number): string {
-  if (sekunden <= 0) return 'Aus';
+  if (sekunden <= 0) return tr('Aus');
   if (sekunden % 3600 === 0) return `${sekunden / 3600} h`;
-  if (sekunden % 60 === 0) return `${sekunden / 60} min`;
+  if (sekunden % 60 === 0) return tr('{sekunden} min', { sekunden: sekunden / 60 });
   return `${sekunden} s`;
 }

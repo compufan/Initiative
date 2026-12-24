@@ -8,6 +8,7 @@ import { mediaDownloadSrc, mediaSrc } from './helpers.js';
 import { useDialogAnmeldung } from '../../lib/dialogAnmeldung.js';
 import { useDialogFokus } from '../../lib/dialogFokus.js';
 import { SammlungAblegenSheet } from '../files/AddToCollectionSheet.js';
+import { tr } from '../../lib/sprache.js';
 
 interface LightboxProps {
   items: AttachmentDto[];
@@ -253,7 +254,7 @@ export function Lightbox({
       className="media-lightbox"
       role="dialog"
       aria-modal="true"
-      aria-label="Foto"
+      aria-label={tr('Foto')}
       /*
        * Solange Editor oder Sticker-Studio offen sind, ist der Betrachter
        * nicht bedienbar – auch nicht für einen Vorleser. `inert` und nicht
@@ -267,12 +268,17 @@ export function Lightbox({
       inert={werkstattOffen}
     >
       <div className="media-lightbox-bar" style={{ opacity: 1 - fadeOut }}>
-        <button type="button" className="media-round-btn" onClick={onClose} aria-label="Schließen">
+        <button
+          type="button"
+          className="media-round-btn"
+          onClick={onClose}
+          aria-label={tr('Schließen')}
+        >
           ✕
         </button>
         {items.length > 1 && (
           <span className="media-lightbox-count">
-            {Math.min(current, items.length - 1) + 1} / {items.length}
+            {Math.min(current, items.length - 1) + 1}/ {items.length}
           </span>
         )}
         <div className="media-lightbox-tools">
@@ -282,7 +288,7 @@ export function Lightbox({
             (§5.1), und zwar auf jeder Seite mit castbarem Inhalt. Die
             Begründung im Ganzen steht in `fernseher/cast.ts`.
           */}
-          <CastKnopf stuecke={[item.id]} was={item.fileName ?? 'Dieses Foto'} />
+          <CastKnopf stuecke={[item.id]} was={item.fileName ?? tr('Dieses Foto')} />
           {item.kind !== 'video' && (
             <FotoWerkstatt
               foto={item}
@@ -297,8 +303,8 @@ export function Lightbox({
             href={mediaDownloadSrc(item)}
             target="_blank"
             rel="noreferrer"
-            aria-label="Herunterladen"
-            data-tipp="Herunterladen"
+            aria-label={tr('Herunterladen')}
+            data-tipp={tr('Herunterladen')}
           >
             ⬇
           </a>
@@ -314,9 +320,9 @@ export function Lightbox({
           <button
             type="button"
             className="media-round-btn"
-            aria-label="Zur Sammlung hinzufügen"
-            data-tipp="Zur Sammlung hinzufügen"
-            title="Zur Sammlung hinzufügen"
+            aria-label={tr('Zur Sammlung hinzufügen')}
+            data-tipp={tr('Zur Sammlung hinzufügen')}
+            title={tr('Zur Sammlung hinzufügen')}
             onClick={() => setSammlungOffen(true)}
           >
             📁
@@ -324,16 +330,15 @@ export function Lightbox({
           <button
             type="button"
             className="media-round-btn"
-            aria-label="Mehr"
-            data-tipp="Mehr"
-            title="Teilen, Priorität"
+            aria-label={tr('Mehr')}
+            data-tipp={tr('Mehr')}
+            title={tr('Teilen, Priorität')}
             onClick={() => setAktionenOffen(true)}
           >
             ⋯
           </button>
         </div>
       </div>
-
       <DateiAktionen
         open={aktionenOffen}
         onClose={() => setAktionenOffen(false)}
@@ -346,7 +351,6 @@ export function Lightbox({
           onClose={() => setSammlungOffen(false)}
         />
       )}
-
       <div
         className="media-zoom"
         onTouchStart={onTouchStart}
@@ -367,7 +371,7 @@ export function Lightbox({
         ) : (
           <img
             src={mediaSrc(item)}
-            alt={item.fileName ?? 'Foto'}
+            alt={item.fileName ?? tr('Foto')}
             className="media-zoom-image"
             draggable={false}
             style={{
@@ -378,15 +382,14 @@ export function Lightbox({
           />
         )}
       </div>
-
       {items.length > 1 && (
         <div className="media-lightbox-nav">
           <button
             type="button"
             className="media-round-btn"
             onClick={() => go(-1)}
-            aria-label="Vorheriges Foto"
-            data-tipp="Vorheriges Foto"
+            aria-label={tr('Vorheriges Foto')}
+            data-tipp={tr('Vorheriges Foto')}
           >
             ‹
           </button>
@@ -394,15 +397,15 @@ export function Lightbox({
             type="button"
             className="media-round-btn"
             onClick={() => go(1)}
-            aria-label="Nächstes Foto"
-            data-tipp="Nächstes Foto"
+            aria-label={tr('Nächstes Foto')}
+            data-tipp={tr('Nächstes Foto')}
           >
             ›
           </button>
         </div>
       )}
       <p className="media-lightbox-hint">
-        Nach unten wischen zum Schließen · Doppeltippen zum Zoomen
+        {tr('Nach unten wischen zum Schließen · Doppeltippen zum Zoomen')}
       </p>
     </div>,
     document.body,

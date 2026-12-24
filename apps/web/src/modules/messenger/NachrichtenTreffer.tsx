@@ -14,6 +14,7 @@ import { conversationTitle, formatListStamp, memberName, senderName } from './he
 import { SuchFilter } from './SuchFilter.js';
 import { mitTreffern } from './treffer.js';
 import { auszug, JEDERZEIT, useNachrichtenSuche, type ZeitraumWahl } from './nachrichtenSuche.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Was in der Trefferzeile steht: Text um den Treffer, sonst Dateinamen. */
 function trefferText(hit: MessageDto, begriff: string): string {
@@ -81,14 +82,14 @@ export function NachrichtenTreffer({
   const absender = chat
     ? chat.members.map((m) => ({
         wert: m.userId,
-        label: m.userId === myId ? 'Ich' : memberName(m),
+        label: m.userId === myId ? tr('Ich') : memberName(m),
       }))
     : undefined;
 
   return (
-    <div className="chat-hits" role="region" aria-label="Nachrichtentreffer">
+    <div className="chat-hits" role="region" aria-label={tr('Nachrichtentreffer')}>
       <div className="msg-info-label" style={{ padding: '0 var(--space-4)' }}>
-        Nachrichten
+        {tr('Nachrichten')}
       </div>
       <div className="msg-suche" style={{ borderBottom: 'none', background: 'transparent' }}>
         <SuchFilter
@@ -111,12 +112,14 @@ export function NachrichtenTreffer({
       </div>
       {suche.laeuft && suche.treffer.length === 0 && (
         <div style={{ padding: 'var(--space-3) var(--space-4)' }}>
-          <Spinner label="Suche läuft" />
+          <Spinner label={tr('Suche läuft')} />
         </div>
       )}
       {!suche.laeuft && suche.treffer.length === 0 && (
         <p className="muted" style={{ padding: '0 var(--space-4)', fontSize: '0.88rem' }}>
-          {suche.fehler ? 'Nachrichtensuche fehlgeschlagen.' : 'Keine passenden Nachrichten.'}
+          {suche.fehler
+            ? tr('Nachrichtensuche fehlgeschlagen.')
+            : tr('Keine passenden Nachrichten.')}
         </p>
       )}
       <div className="list" aria-busy={suche.laeuft}>
@@ -135,7 +138,7 @@ export function NachrichtenTreffer({
               </span>
               <span style={{ minWidth: 0, flex: 1 }}>
                 <span className="truncate" style={{ display: 'block', fontWeight: 600 }}>
-                  {conversation ? conversationTitle(conversation, myId) : 'Chat'}
+                  {conversation ? conversationTitle(conversation, myId) : tr('Chat')}
                 </span>
                 <span className="muted" style={{ display: 'block', fontSize: '0.84rem' }}>
                   {senderName(conversation, hit.senderId)}:{' '}
@@ -157,7 +160,7 @@ export function NachrichtenTreffer({
             disabled={suche.laeuft}
             onClick={() => void suche.mehr()}
           >
-            {suche.laeuft ? 'Lädt …' : 'Weitere Treffer'}
+            {suche.laeuft ? tr('Lädt …') : tr('Weitere Treffer')}
           </button>
         </div>
       )}

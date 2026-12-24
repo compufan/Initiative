@@ -19,6 +19,7 @@ import {
   type TerminSammlungPlan,
   type TerminStufe,
 } from './terminSammlung.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Was der Zug dem Blatt zu sagen hat – ein frisches Objekt je Meldung. */
 export interface BlattMeldung {
@@ -143,7 +144,7 @@ export function TerminSammlungSheet({
     if (laeuft) return;
     const sauber = name.trim();
     if (!sauber) {
-      setNameFehler('Die Sammlung braucht einen Namen.');
+      setNameFehler(tr('Die Sammlung braucht einen Namen.'));
       nameFeld.current?.focus();
       return;
     }
@@ -160,7 +161,7 @@ export function TerminSammlungSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title="Neue Sammlung"
+      title={tr('Neue Sammlung')}
       actions={
         rest ? undefined : (
           <button
@@ -170,7 +171,7 @@ export function TerminSammlungSheet({
             disabled={laeuft}
             aria-busy={laeuft}
           >
-            {laeuft ? (knopfText ?? 'Legt an …') : 'Anlegen und verknüpfen'}
+            {laeuft ? (knopfText ?? tr('Legt an …')) : tr('Anlegen und verknüpfen')}
           </button>
         )
       }
@@ -179,8 +180,10 @@ export function TerminSammlungSheet({
         {rest && (
           <div className="fil-meldung" role="alert">
             <p>
-              „{rest.name}“ ist angelegt, aber noch nicht mit dem Termin verknüpft. Die Verbindung
-              zum Server ist abgerissen – vielleicht ist es doch angekommen.
+              {tr(
+                '„{name}“ ist angelegt, aber noch nicht mit dem Termin verknüpft. Die Verbindung zum Server ist abgerissen – vielleicht ist es doch angekommen.',
+                { name: rest.name },
+              )}
             </p>
             <div className="fil-meldung-knoepfe">
               <button
@@ -189,30 +192,29 @@ export function TerminSammlungSheet({
                 disabled={laeuft}
                 onClick={onErneut}
               >
-                {laeuft ? (knopfText ?? 'Verknüpft …') : 'Erneut verknüpfen'}
+                {laeuft ? (knopfText ?? tr('Verknüpft …')) : tr('Erneut verknüpfen')}
               </button>
               <button type="button" className="btn btn-sm" disabled={laeuft} onClick={onVerwerfen}>
-                Verwerfen
+                {tr('Verwerfen')}
               </button>
             </div>
           </div>
         )}
-
         {meldung?.feld === 'allgemein' && (
           <p className="cal-error" role="alert">
             {meldung.text}
           </p>
         )}
-
         <fieldset className="fil-sperre" disabled={laeuft || Boolean(rest)}>
           {verknuepft && (
             <p className="cal-hint">
-              Die Verknüpfung mit „{verknuepft.name}“ wird ersetzt. Die Sammlung selbst bleibt.
+              {tr('Die Verknüpfung mit „{name}“ wird ersetzt. Die Sammlung selbst bleibt.', {
+                name: verknuepft.name,
+              })}
             </p>
           )}
-
           <div className="field">
-            <label htmlFor={`${formId}-name`}>Name</label>
+            <label htmlFor={`${formId}-name`}>{tr('Name')}</label>
             <input
               id={`${formId}-name`}
               ref={nameFeld}
@@ -234,24 +236,31 @@ export function TerminSammlungSheet({
             )}
             {anzahlZeichen >= 100 && (
               <p className="cal-hint">
-                {anzahlZeichen} von {LIMITS.collectionNameMax} Zeichen
+                {tr('{anzahlZeichen} von {collectionNameMax} Zeichen', {
+                  anzahlZeichen,
+                  collectionNameMax: LIMITS.collectionNameMax,
+                })}
               </p>
             )}
             {gleichnamig && (
               <p className="cal-hint">
-                {ordnerId ? 'Dort' : 'Auf der obersten Ebene'} gibt es schon „{gleichnamig.name}“ –
-                lieber die verknüpfen?
+                {ordnerId
+                  ? tr('Dort gibt es schon „{name}“ – lieber die verknüpfen?', {
+                      name: gleichnamig.name,
+                    })
+                  : tr('Auf der obersten Ebene gibt es schon „{name}“ – lieber die verknüpfen?', {
+                      name: gleichnamig.name,
+                    })}
               </p>
             )}
           </div>
-
           <div className="fil-gruppe">
-            <span className="fil-gruppe-titel">Wo soll sie liegen?</span>
+            <span className="fil-gruppe-titel">{tr('Wo soll sie liegen?')}</span>
             <OrdnerWahl
               collections={collections}
               wert={ordnerId}
               onChange={setOrdner}
-              label="Wo soll sie liegen?"
+              label={tr('Wo soll sie liegen?')}
               gesperrt={gesperrt}
             />
             {meldung?.feld === 'ordner' && (
@@ -261,10 +270,9 @@ export function TerminSammlungSheet({
             )}
             {ordnerId && <GeerbterZugriff collections={collections} ordnerId={ordnerId} />}
           </div>
-
           <fieldset className="fil-gruppe">
-            <legend className="fil-gruppe-titel">Wer bekommt Zugriff?</legend>
-            <p className="cal-hint">Du bist Besitzer. Die Eingeladenen dürfen:</p>
+            <legend className="fil-gruppe-titel">{tr('Wer bekommt Zugriff?')}</legend>
+            <p className="cal-hint">{tr('Du bist Besitzer. Die Eingeladenen dürfen:')}</p>
             {(['edit', 'view'] as const).map((wert) => (
               <label key={wert} className="fil-radio">
                 <input
@@ -277,20 +285,19 @@ export function TerminSammlungSheet({
               </label>
             ))}
             <p className="cal-hint">
-              Ändern heisst: Dateien hinzufügen, umbenennen, verschieben und entfernen.
+              {tr('Ändern heisst: Dateien hinzufügen, umbenennen, verschieben und entfernen.')}
             </p>
           </fieldset>
-
           {eingeladene.length > 0 && (
             <PersonenWahl
-              label="Wer hinein darf"
+              label={tr('Wer hinein darf')}
               vorschlaege={vorschlaege}
               gewaehlt={gewaehlt}
               onChange={setGewaehlt}
               suchbar={false}
               zusatz={(id) =>
                 event.attendees.find((teilnehmer) => teilnehmer.userId === id)?.status === 'no' ? (
-                  <span className="fil-badge">hat abgesagt</span>
+                  <span className="fil-badge">{tr('hat abgesagt')}</span>
                 ) : null
               }
             />
@@ -304,8 +311,9 @@ export function TerminSammlungSheet({
           </p>
           {eingeladene.length > 0 && (
             <p className="cal-hint">
-              Wer später eingeladen wird, bekommt den Zugriff nicht von allein – im Abschnitt
-              „Sammlung“ lässt sich das nachholen.
+              {tr(
+                'Wer später eingeladen wird, bekommt den Zugriff nicht von allein – im Abschnitt „Sammlung“ lässt sich das nachholen.',
+              )}
             </p>
           )}
         </fieldset>
@@ -350,7 +358,10 @@ function GeerbterZugriff({
   const wer = (erbe ?? []).map((eintrag) => {
     if (eintrag.art === 'person') return `${namen(eintrag.userId)} (${stufeKurz(eintrag.stufe)})`;
     const chat = chats.find((kandidat) => kandidat.id === eintrag.conversationId);
-    return `alle in „${chat ? conversationTitle(chat, myId) : 'einem Chat'}“ (${stufeKurz(eintrag.stufe)})`;
+    return tr('alle in „{wert}“ ({stufeKurz})', {
+      wert: chat ? conversationTitle(chat, myId) : tr('einem Chat'),
+      stufeKurz: stufeKurz(eintrag.stufe),
+    });
   });
   // Ist der oberste sichtbare Ordner selbst ein Kind, gibt es Rechte, die man
   // nicht sehen kann – und das soll da stehen, statt es zu verschweigen.
@@ -359,18 +370,20 @@ function GeerbterZugriff({
   return (
     <div className="stack" data-testid="geerbter-zugriff">
       {erbe === null ? (
-        <p className="cal-hint">Zugriff im Ordner wird geprüft …</p>
+        <p className="cal-hint">{tr('Zugriff im Ordner wird geprüft …')}</p>
       ) : (
         wer.length > 0 && (
           <p className="cal-hint">
-            Wer im Ordner „{ordner?.name}“ schon Zugriff hat, bekommt ihn auch hier:{' '}
-            {wer.join(', ')}.
+            {tr('Wer im Ordner „{name}“ schon Zugriff hat, bekommt ihn auch hier: {wer}.', {
+              name: ordner?.name,
+              wer: wer.join(', '),
+            })}
           </p>
         )
       )}
       {verdeckt && (
         <p className="cal-hint">
-          Weitere Personen können über Ordner Zugriff haben, die du selbst nicht siehst.
+          {tr('Weitere Personen können über Ordner Zugriff haben, die du selbst nicht siehst.')}
         </p>
       )}
     </div>

@@ -1,3 +1,5 @@
+import { tr } from '../../../lib/sprache.js';
+
 /**
  * Ein kleiner ZIP-Leser für den WhatsApp-Export – ohne Abhängigkeit.
  *
@@ -56,7 +58,7 @@ export async function zipVerzeichnis(datei: Blob): Promise<ZipEintrag[]> {
       break;
     }
   }
-  if (ende < 0) throw new ZipFehler('Das ist keine ZIP-Datei (oder sie ist unvollständig).');
+  if (ende < 0) throw new ZipFehler(tr('Das ist keine ZIP-Datei (oder sie ist unvollständig).'));
 
   let anzahl = schwanz.getUint16(ende + 10, true);
   let groesse = schwanz.getUint32(ende + 12, true);
@@ -65,11 +67,12 @@ export async function zipVerzeichnis(datei: Blob): Promise<ZipEintrag[]> {
   if (anzahl === 0xffff || groesse === 0xffffffff || start === 0xffffffff) {
     const zeiger = ende - 20;
     if (zeiger < 0 || schwanz.getUint32(zeiger, true) !== ENDE64_ZEIGER) {
-      throw new ZipFehler('ZIP64-Verzeichnis nicht gefunden.');
+      throw new ZipFehler(tr('ZIP64-Verzeichnis nicht gefunden.'));
     }
     const lage = zahl64(schwanz, zeiger + 8);
     const satz = await bytes(datei, lage, lage + 56);
-    if (satz.getUint32(0, true) !== ENDE64) throw new ZipFehler('ZIP64-Verzeichnis beschädigt.');
+    if (satz.getUint32(0, true) !== ENDE64)
+      throw new ZipFehler(tr('ZIP64-Verzeichnis beschädigt.'));
     anzahl = zahl64(satz, 32);
     groesse = zahl64(satz, 40);
     start = zahl64(satz, 48);
@@ -81,7 +84,7 @@ export async function zipVerzeichnis(datei: Blob): Promise<ZipEintrag[]> {
   let p = 0;
   for (let n = 0; n < anzahl; n += 1) {
     if (p + 46 > verzeichnis.byteLength || verzeichnis.getUint32(p, true) !== VERZEICHNIS) {
-      throw new ZipFehler('Das Inhaltsverzeichnis der ZIP-Datei ist beschädigt.');
+      throw new ZipFehler(tr('Das Inhaltsverzeichnis der ZIP-Datei ist beschädigt.'));
     }
     const schalter = verzeichnis.getUint16(p + 8, true);
     const methode = verzeichnis.getUint16(p + 10, true);
@@ -131,14 +134,18 @@ export async function zipVerzeichnis(datei: Blob): Promise<ZipEintrag[]> {
 
 /** Einen Eintrag auspacken – als Blob, damit große Videos nicht in den Speicher müssen. */
 export async function zipAuspacken(datei: Blob, eintrag: ZipEintrag, typ = ''): Promise<Blob> {
-  if (eintrag.verschluesselt) throw new ZipFehler(`„${eintrag.name}“ ist verschlüsselt.`);
+  if (eintrag.verschluesselt)
+    throw new ZipFehler(tr('„{name}“ ist verschlüsselt.', { name: eintrag.name }));
   const kopf = await bytes(datei, eintrag.kopf, eintrag.kopf + 30);
-  if (kopf.getUint32(0, true) !== LOKAL) throw new ZipFehler(`„${eintrag.name}“ ist beschädigt.`);
+  if (kopf.getUint32(0, true) !== LOKAL)
+    throw new ZipFehler(tr('„{name}“ ist beschädigt.', { name: eintrag.name }));
   const daten = eintrag.kopf + 30 + kopf.getUint16(26, true) + kopf.getUint16(28, true);
   const roh = datei.slice(daten, daten + eintrag.komprimiert);
   if (eintrag.methode === 0) return new Blob([roh], { type: typ });
   if (eintrag.methode !== 8) {
-    throw new ZipFehler(`„${eintrag.name}“ ist mit einem unbekannten Verfahren gepackt.`);
+    throw new ZipFehler(
+      tr('„{name}“ ist mit einem unbekannten Verfahren gepackt.', { name: eintrag.name }),
+    );
   }
   const strom = roh.stream().pipeThrough(new DecompressionStream('deflate-raw'));
   const blob = await new Response(strom).blob();

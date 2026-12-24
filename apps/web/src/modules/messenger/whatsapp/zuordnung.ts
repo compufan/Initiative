@@ -8,6 +8,7 @@
  */
 import type { MessageDto } from '@initiative/shared';
 import { request } from '../../../lib/api.js';
+import { gebiet, tr } from '../../../lib/sprache.js';
 
 export interface ZuordnungsEreignis {
   conversationId: string;
@@ -130,10 +131,19 @@ export interface Herkunft {
 
 /** „Importiert aus WhatsApp von Anna am 12.03.2025 · dort „Bodo WA“ · nicht zugeordnet“ */
 export function herkunftText(h: Herkunft): string {
-  const am = new Date(h.importiertAm).toLocaleDateString('de-DE');
-  const teile = [`Importiert aus WhatsApp von ${h.importiertVonName ?? 'jemandem'} am ${am}`];
-  if (h.name) teile.push(`dort „${h.name}“`);
-  teile.push(h.zugeordnet ? `zugeordnet: ${h.zugeordnetName ?? 'jemand'}` : 'nicht zugeordnet');
+  const am = new Date(h.importiertAm).toLocaleDateString(gebiet());
+  const teile = [
+    tr('Importiert aus WhatsApp von {importiertVonName} am {am}', {
+      importiertVonName: h.importiertVonName ?? tr('jemandem'),
+      am,
+    }),
+  ];
+  if (h.name) teile.push(tr('dort „{name}“', { name: h.name }));
+  teile.push(
+    h.zugeordnet
+      ? tr('zugeordnet: {zugeordnetName}', { zugeordnetName: h.zugeordnetName ?? tr('jemand') })
+      : tr('nicht zugeordnet'),
+  );
   return teile.join(' · ');
 }
 

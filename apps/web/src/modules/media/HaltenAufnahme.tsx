@@ -17,6 +17,7 @@ import {
 } from './helpers.js';
 import { abbruchFortschritt, beimLoslassen, haltenLage } from './haltenGeste.js';
 import { TonAufnahme } from './tonAufnahme.js';
+import { tr } from '../../lib/sprache.js';
 
 const MAX_MS = 5 * 60 * 1000;
 
@@ -75,7 +76,7 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
       const ms = aufnahme.current?.dauerMs ?? 0;
       setDauer(ms);
       if (ms >= MAX_MS) {
-        toast('Maximale Länge von 5 Minuten erreicht', 'info');
+        toast(tr('Maximale Länge von 5 Minuten erreicht'), 'info');
         void senden();
       }
     }, 200);
@@ -115,7 +116,7 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
     try {
       const ergebnis = await laufend.beenden();
       if (ergebnis.blob.size === 0) {
-        toast('Die Aufnahme ist leer geblieben', 'error');
+        toast(tr('Die Aufnahme ist leer geblieben'), 'error');
         return;
       }
       if (!withinUploadLimit('audio', ergebnis.blob.size)) return;
@@ -136,7 +137,7 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
         }),
       ]);
     } catch (fehler) {
-      toast(fehler instanceof Error ? fehler.message : 'Senden fehlgeschlagen', 'error');
+      toast(fehler instanceof Error ? fehler.message : tr('Senden fehlgeschlagen'), 'error');
     } finally {
       if (lebt.current) {
         start.current = null;
@@ -191,7 +192,7 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
     if (lage === 'abbrechen') {
       klickSchlucken.current = true;
       verwerfen();
-      toast('Aufnahme verworfen', 'info');
+      toast(tr('Aufnahme verworfen'), 'info');
     } else if (lage === 'sperren') {
       klickSchlucken.current = true;
       setVersatz(0);
@@ -225,9 +226,11 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
       <button
         type="button"
         className={`icon-btn msg-composer-pinned media-halten${laeuft ? ' is-recording' : ''}`}
-        aria-label="Sprachnachricht – gedrückt halten zum Aufnehmen, tippen für das Aufnahmeblatt"
+        aria-label={tr(
+          'Sprachnachricht – gedrückt halten zum Aufnehmen, tippen für das Aufnahmeblatt',
+        )}
         ref={knopf}
-        data-tipp-zeigen="Gedrückt halten: aufnehmen · Klicken: Aufnahmeblatt"
+        data-tipp-zeigen={tr('Gedrückt halten: aufnehmen · Klicken: Aufnahmeblatt')}
         onPointerDown={(ereignis) => void beginnen(ereignis)}
         onPointerMove={bewegen}
         onPointerUp={loslassen}
@@ -248,7 +251,9 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
       {hinweisOffen && zustand === 'ruhe' && (
         <Ersthinweis
           anker={knopf}
-          text="Mikrofon gedrückt halten zum Aufnehmen, loslassen sendet. Nach rechts wischen bricht ab, nach oben sperrt. Kurz tippen öffnet das Aufnahmeblatt."
+          text={tr(
+            'Mikrofon gedrückt halten zum Aufnehmen, loslassen sendet. Nach rechts wischen bricht ab, nach oben sperrt. Kurz tippen öffnet das Aufnahmeblatt.',
+          )}
           onSchliessen={hinweisErledigt}
         />
       )}
@@ -267,7 +272,7 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
                   className="media-halten-hinweis"
                   style={{ transform: `translateX(${versatz}px)`, opacity: 1 - anteil * 0.7 }}
                 >
-                  Zum Abbrechen nach rechts wischen ›
+                  {tr('Zum Abbrechen nach rechts wischen ›')}
                 </span>
                 <span className="media-halten-schloss" aria-hidden="true">
                   🔒
@@ -277,9 +282,9 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
             )}
             {zustand === 'gesperrt' && (
               <>
-                <span className="media-halten-hinweis">Aufnahme läuft</span>
+                <span className="media-halten-hinweis">{tr('Aufnahme läuft')}</span>
                 <button type="button" className="btn btn-ghost btn-sm" onClick={verwerfen}>
-                  Verwerfen
+                  {tr('Verwerfen')}
                 </button>
                 <button
                   type="button"
@@ -287,11 +292,13 @@ export function HaltenAufnahme({ conversationId, oeffnen }: ComposerKnopfProps) 
                   onClick={() => void senden()}
                   autoFocus
                 >
-                  Senden
+                  {tr('Senden')}
                 </button>
               </>
             )}
-            {zustand === 'sendet' && <span className="media-halten-hinweis">Wird gesendet …</span>}
+            {zustand === 'sendet' && (
+              <span className="media-halten-hinweis">{tr('Wird gesendet …')}</span>
+            )}
           </div>,
           document.body,
         )}

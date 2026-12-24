@@ -21,6 +21,8 @@ import {
   useGameCatalog,
   useUserLookup,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 const FINISHED_LIMIT = 6;
 
@@ -38,7 +40,7 @@ export function GamesScreen() {
     [sessions],
   );
   const users = useUserLookup(playerIds);
-  const nameOf = (userId: string) => (userId === myId ? 'Du' : nameFrom(users, userId));
+  const nameOf = (userId: string) => (userId === myId ? tr('Du') : nameFrom(users, userId));
 
   const { running, done } = useMemo(() => {
     const sorted = sessions.slice().sort(compareSessions(myId));
@@ -60,7 +62,7 @@ export function GamesScreen() {
       const session = await api.games.create({ gameKey: 'pressen', opponentIds: [] });
       navigate(`/spiele/${session.id}`);
     } catch (error) {
-      toast(errorMessage(error, 'Die Übung konnte nicht gestartet werden'), 'error');
+      toast(errorMessage(error, tr('Die Übung konnte nicht gestartet werden')), 'error');
     } finally {
       setUebtGerade(false);
     }
@@ -82,7 +84,8 @@ export function GamesScreen() {
         </span>
         <span className="game-row-facts">
           <span className="game-row-title truncate">
-            <span aria-hidden="true">{info.emoji}</span> {info.name}
+            <span aria-hidden="true">{info.emoji}</span>
+            {info.name}
           </span>
           <span className="game-row-players truncate">{playersLabel(session, myId, nameOf)}</span>
         </span>
@@ -93,28 +96,29 @@ export function GamesScreen() {
 
   return (
     <Screen
-      title="Spiele"
+      title={tr('Spiele')}
       actions={
         games.length > 0 ? (
           <button type="button" className="btn btn-sm btn-primary" onClick={() => start(null)}>
-            Spiel starten
+            {tr('Spiel starten')}
           </button>
         ) : undefined
       }
     >
       {pressenDa && (
-        <section className="stack" aria-label="Pressen allein">
-          <h2 className="game-section-title">Pressen allein</h2>
+        <section className="stack" aria-label={tr('Pressen allein')}>
+          <h2 className="game-section-title">{tr('Pressen allein')}</h2>
           <div className="game-catalog">
             <article className="card game-card" data-testid="spiegel-karte">
               <span className="game-card-emoji" aria-hidden="true">
                 🪞
               </span>
               <div className="game-card-facts">
-                <h3 className="game-card-title">Gegen den Spiegel üben</h3>
+                <h3 className="game-card-title">{tr('Gegen den Spiegel üben')}</h3>
                 <p className="game-card-text">
-                  Allein trinken, so oft du magst – ohne Chat, ohne Mitteilung, nur für dich. Das
-                  zweite Männchen trinkt synchron zu deinem; es gibt immer Atempo.
+                  {tr(
+                    'Allein trinken, so oft du magst – ohne Chat, ohne Mitteilung, nur für dich. Das zweite Männchen trinkt synchron zu deinem; es gibt immer Atempo.',
+                  )}
                 </p>
               </div>
               <button
@@ -124,7 +128,7 @@ export function GamesScreen() {
                 onClick={() => void spiegelStarten()}
                 data-testid="spiegel-starten"
               >
-                {uebtGerade ? 'Wird gestartet …' : 'Üben'}
+                {uebtGerade ? tr('Wird gestartet …') : tr('Üben')}
               </button>
             </article>
             <article className="card game-card" data-testid="statistik-karte">
@@ -132,10 +136,11 @@ export function GamesScreen() {
                 📊
               </span>
               <div className="game-card-facts">
-                <h3 className="game-card-title">Meine Statistik</h3>
+                <h3 className="game-card-title">{tr('Meine Statistik')}</h3>
                 <p className="game-card-text">
-                  Alle deine Läufe, auch die längst beendeten: Bestzeiten, Verlauf, Bilanz gegen
-                  jeden Gegner.
+                  {tr(
+                    'Alle deine Läufe, auch die längst beendeten: Bestzeiten, Verlauf, Bilanz gegen jeden Gegner.',
+                  )}
                 </p>
               </div>
               <Link
@@ -143,27 +148,29 @@ export function GamesScreen() {
                 to="/spiele/pressen/statistik"
                 data-testid="pressen-statistik-link"
               >
-                Ansehen
+                {tr('Ansehen')}
               </Link>
             </article>
             <MeinMaennchen />
           </div>
         </section>
       )}
-
-      <section className="stack" aria-label="Laufende Partien">
+      <section className="stack" aria-label={tr('Laufende Partien')}>
         <h2 className="game-section-title">
-          Laufende Partien {refreshing && <span className="muted">· wird aktualisiert …</span>}
+          {tr('Laufende Partien')}{' '}
+          {refreshing && <span className="muted">{tr('· wird aktualisiert …')}</span>}
         </h2>
         {running.length === 0 ? (
           <EmptyState
             emoji="🎮"
-            title="Keine laufende Partie"
-            description="Fordere jemanden aus einem Chat heraus – die Einladung landet direkt im Chatverlauf."
+            title={tr('Keine laufende Partie')}
+            description={tr(
+              'Fordere jemanden aus einem Chat heraus – die Einladung landet direkt im Chatverlauf.',
+            )}
             action={
               games.length > 0 ? (
                 <button type="button" className="btn btn-primary" onClick={() => start(null)}>
-                  Spiel starten
+                  {tr('Spiel starten')}
                 </button>
               ) : undefined
             }
@@ -172,28 +179,28 @@ export function GamesScreen() {
           <div className="card game-list">{running.map(renderRow)}</div>
         )}
       </section>
-
       {done.length > 0 && (
-        <section className="stack" aria-label="Beendete Partien">
-          <h2 className="game-section-title">Zuletzt gespielt</h2>
+        <section className="stack" aria-label={tr('Beendete Partien')}>
+          <h2 className="game-section-title">{tr('Zuletzt gespielt')}</h2>
           <div className="card game-list">{done.map(renderRow)}</div>
         </section>
       )}
-
-      <section className="stack" aria-label="Spiele">
-        <h2 className="game-section-title">Alle Spiele</h2>
-        {loading && games.length === 0 && <Spinner label="Katalog wird geladen …" />}
+      <section className="stack" aria-label={tr('Spiele')}>
+        <h2 className="game-section-title">{tr('Alle Spiele')}</h2>
+        {loading && games.length === 0 && <Spinner label={tr('Katalog wird geladen …')} />}
         {failed && games.length > 0 && (
           <p className="game-note">
-            Der Katalog kam nicht durch – du siehst den zuletzt bekannten Stand.
+            {tr('Der Katalog kam nicht durch – du siehst den zuletzt bekannten Stand.')}
           </p>
         )}
         {games.length === 0 && !loading ? (
           failed ? (
             <EmptyState
               emoji="🕹️"
-              title="Keine Spiele verfügbar"
-              description="Der Server hat gerade keinen Spielkatalog. Versuch es später noch einmal."
+              title={tr('Keine Spiele verfügbar')}
+              description={tr(
+                'Der Server hat gerade keinen Spielkatalog. Versuch es später noch einmal.',
+              )}
             />
           ) : (
             <KeineSpiele />
@@ -210,24 +217,27 @@ export function GamesScreen() {
                   <p className="game-card-text">{game.description}</p>
                   <p className="game-card-meta">
                     {game.minPlayers === game.maxPlayers
-                      ? `${game.minPlayers} Spielende`
-                      : `${game.minPlayers}–${game.maxPlayers} Spielende`}
+                      ? tr('{minPlayers} Spielende', { minPlayers: game.minPlayers })
+                      : tr('{minPlayers}–{maxPlayers} Spielende', {
+                          minPlayers: game.minPlayers,
+                          maxPlayers: game.maxPlayers,
+                        })}
                   </p>
                 </div>
                 <button type="button" className="btn btn-primary" onClick={() => start(game.key)}>
-                  Spielen
+                  {tr('Spielen')}
                 </button>
               </article>
             ))}
           </div>
         )}
       </section>
-
       <p className="game-note faint">
-        Die Spielregeln laufen auf dem Server – jeder Zug wird dort geprüft, damit alle dasselbe
-        Spielfeld sehen. <Link to="/chats">Zu den Chats</Link>
+        {trx(
+          'Die Spielregeln laufen auf dem Server – jeder Zug wird dort geprüft, damit alle dasselbe Spielfeld sehen. <a>Zu den Chats</a>',
+          { a: (x) => <Link to="/chats">{x}</Link> },
+        )}
       </p>
-
       <GameSetup
         open={setupOpen}
         onClose={() => setSetupOpen(false)}
@@ -257,12 +267,12 @@ function KeineSpiele() {
   return (
     <EmptyState
       emoji="🕹️"
-      title="Keine Spiele eingeschaltet"
-      description="Für diese Gemeinschaft sind keine Spiele eingeschaltet."
+      title={tr('Keine Spiele eingeschaltet')}
+      description={tr('Für diese Gemeinschaft sind keine Spiele eingeschaltet.')}
       action={
         admin ? (
           <Link className="btn btn-primary" to="/verwaltung#spiele-freigabe">
-            Spiele einschalten
+            {tr('Spiele einschalten')}
           </Link>
         ) : undefined
       }

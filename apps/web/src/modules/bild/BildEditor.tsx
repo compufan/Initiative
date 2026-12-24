@@ -105,6 +105,8 @@ import {
 } from './entwurf.js';
 import { Ersthinweis, useEinmalHinweis } from '../../components/Ersthinweis.js';
 import './styles.css';
+import { tr } from '../../lib/sprache.js';
+import { trx } from '../../lib/trx.js';
 
 type Werkzeug = 'zuschnitt' | 'ton' | 'bereich' | 'malen' | 'text';
 
@@ -125,15 +127,15 @@ type Werkzeug = 'zuschnitt' | 'ton' | 'bereich' | 'malen' | 'text';
  * Rand hat ein Bereich nicht.
  */
 const BEREICHSREGLER: { key: keyof Bereichston; label: string; min: number; max: number }[] = [
-  { key: 'belichtung', label: 'Belichtung', min: -3, max: 3 },
-  { key: 'kontrast', label: 'Kontrast', min: -1, max: 1 },
-  { key: 'lichter', label: 'Lichter', min: -1, max: 1 },
-  { key: 'tiefen', label: 'Tiefen', min: -1, max: 1 },
-  { key: 'schwarz', label: 'Schwarz', min: -1, max: 1 },
-  { key: 'waerme', label: 'Wärme', min: -1, max: 1 },
-  { key: 'toenung', label: 'Tönung', min: -1, max: 1 },
-  { key: 'saettigung', label: 'Sättigung', min: -1, max: 1 },
-  { key: 'dynamik', label: 'Dynamik', min: -1, max: 1 },
+  { key: 'belichtung', label: tr('Belichtung'), min: -3, max: 3 },
+  { key: 'kontrast', label: tr('Kontrast'), min: -1, max: 1 },
+  { key: 'lichter', label: tr('Lichter'), min: -1, max: 1 },
+  { key: 'tiefen', label: tr('Tiefen'), min: -1, max: 1 },
+  { key: 'schwarz', label: tr('Schwarz'), min: -1, max: 1 },
+  { key: 'waerme', label: tr('Wärme'), min: -1, max: 1 },
+  { key: 'toenung', label: tr('Tönung'), min: -1, max: 1 },
+  { key: 'saettigung', label: tr('Sättigung'), min: -1, max: 1 },
+  { key: 'dynamik', label: tr('Dynamik'), min: -1, max: 1 },
   /*
    * Die Farbfilter fürs Schwarz-Weiss stehen NICHT hier.
    *
@@ -153,8 +155,8 @@ const BEREICHSREGLER: { key: keyof Bereichston; label: string; min: number; max:
    * Mattscheibe (gleichmässig weich), „Bokeh“ eine Linse (Lichter werden zu
    * Scheiben, weiter hinten grösser). Beide dürfen zugleich wirken.
    */
-  { key: 'unschaerfe', label: 'Weichzeichnen', min: 0, max: 1 },
-  { key: 'bokeh', label: 'Bokeh', min: 0, max: 1 },
+  { key: 'unschaerfe', label: tr('Weichzeichnen'), min: 0, max: 1 },
+  { key: 'bokeh', label: tr('Bokeh'), min: 0, max: 1 },
 ];
 
 /** Eine Kennung, die sich nicht wiederholt. */
@@ -164,28 +166,32 @@ function neueId(vorsatz: string): string {
 
 /** Die vier Kurven, in der Reihenfolge, in der man sie anfasst. */
 const KURVENKANAELE: { key: keyof Kurven; label: string; farbe: string }[] = [
-  { key: 'gesamt', label: 'Gesamt', farbe: 'currentColor' },
-  { key: 'rot', label: 'Rot', farbe: '#ef4444' },
-  { key: 'gruen', label: 'Grün', farbe: '#22c55e' },
-  { key: 'blau', label: 'Blau', farbe: '#3b82f6' },
+  { key: 'gesamt', label: tr('Gesamt'), farbe: 'currentColor' },
+  { key: 'rot', label: tr('Rot'), farbe: '#ef4444' },
+  { key: 'gruen', label: tr('Grün'), farbe: '#22c55e' },
+  { key: 'blau', label: tr('Blau'), farbe: '#3b82f6' },
 ];
 
 /** Die drei Regler eines Farbbandes. */
 const BANDREGLER: { key: keyof Farbband; label: string; tipp: string }[] = [
   {
     key: 'farbton',
-    label: 'Farbton',
-    tipp: 'Dreht diesen Farbbereich in Richtung seiner Nachbarn – Laub ins Gelbe oder ins Blaue',
+    label: tr('Farbton'),
+    tipp: tr(
+      'Dreht diesen Farbbereich in Richtung seiner Nachbarn – Laub ins Gelbe oder ins Blaue',
+    ),
   },
   {
     key: 'saettigung',
-    label: 'Sättigung',
-    tipp: 'Nur dieser Farbbereich wird kräftiger oder blasser',
+    label: tr('Sättigung'),
+    tipp: tr('Nur dieser Farbbereich wird kräftiger oder blasser'),
   },
   {
     key: 'helligkeit',
-    label: 'Helligkeit',
-    tipp: 'Nur dieser Farbbereich wird heller oder dunkler – ein blauer Himmel ohne alles andere',
+    label: tr('Helligkeit'),
+    tipp: tr(
+      'Nur dieser Farbbereich wird heller oder dunkler – ein blauer Himmel ohne alles andere',
+    ),
   },
 ];
 
@@ -203,21 +209,21 @@ const TONREGLER: {
 }[] = [
   {
     key: 'belichtung',
-    label: 'Belichtung',
+    label: tr('Belichtung'),
     min: -3,
     max: 3,
     schritt: 0.05,
-    zeigen: (wert) => `${wert > 0 ? '+' : ''}${wert.toFixed(2)} EV`,
+    zeigen: (wert) => tr('{wert}{wert2} EV', { wert: wert > 0 ? '+' : '', wert2: wert.toFixed(2) }),
   },
-  { key: 'kontrast', label: 'Kontrast', min: -1, max: 1, schritt: 0.01 },
-  { key: 'lichter', label: 'Lichter', min: -1, max: 1, schritt: 0.01 },
-  { key: 'tiefen', label: 'Tiefen', min: -1, max: 1, schritt: 0.01 },
-  { key: 'schwarz', label: 'Schwarz', min: -1, max: 1, schritt: 0.01 },
-  { key: 'waerme', label: 'Wärme', min: -1, max: 1, schritt: 0.01 },
-  { key: 'toenung', label: 'Tönung', min: -1, max: 1, schritt: 0.01 },
-  { key: 'saettigung', label: 'Sättigung', min: -1, max: 1, schritt: 0.01 },
-  { key: 'dynamik', label: 'Dynamik', min: -1, max: 1, schritt: 0.01 },
-  { key: 'schaerfe', label: 'Schärfe', min: 0, max: 1, schritt: 0.01 },
+  { key: 'kontrast', label: tr('Kontrast'), min: -1, max: 1, schritt: 0.01 },
+  { key: 'lichter', label: tr('Lichter'), min: -1, max: 1, schritt: 0.01 },
+  { key: 'tiefen', label: tr('Tiefen'), min: -1, max: 1, schritt: 0.01 },
+  { key: 'schwarz', label: tr('Schwarz'), min: -1, max: 1, schritt: 0.01 },
+  { key: 'waerme', label: tr('Wärme'), min: -1, max: 1, schritt: 0.01 },
+  { key: 'toenung', label: tr('Tönung'), min: -1, max: 1, schritt: 0.01 },
+  { key: 'saettigung', label: tr('Sättigung'), min: -1, max: 1, schritt: 0.01 },
+  { key: 'dynamik', label: tr('Dynamik'), min: -1, max: 1, schritt: 0.01 },
+  { key: 'schaerfe', label: tr('Schärfe'), min: 0, max: 1, schritt: 0.01 },
   /*
    * Weite und Schwelle stehen direkt unter der Schärfe – sie gehören ihr.
    *
@@ -228,13 +234,13 @@ const TONREGLER: {
    */
   {
     key: 'schaerfeRadius',
-    label: 'Schärfe-Weite',
+    label: tr('Schärfe-Weite'),
     min: 0.5,
     max: SCHAERFE_RADIUS_MAX,
     schritt: 0.5,
   },
-  { key: 'schaerfeSchwelle', label: 'Schärfe-Schwelle', min: 0, max: 1, schritt: 0.01 },
-  { key: 'vignette', label: 'Vignette', min: -1, max: 1, schritt: 0.01 },
+  { key: 'schaerfeSchwelle', label: tr('Schärfe-Schwelle'), min: 0, max: 1, schritt: 0.01 },
+  { key: 'vignette', label: tr('Vignette'), min: -1, max: 1, schritt: 0.01 },
 ];
 
 /**
@@ -250,25 +256,29 @@ const TONREGLER: {
  * Namen benutzen. Zwei Listen liefen unweigerlich auseinander.
  */
 const REGLER_TIPP: Partial<Record<keyof Anpassung | keyof Bereichston, string>> = {
-  belichtung: 'Macht das ganze Bild heller oder dunkler – wie eine längere Belichtungszeit.',
-  kontrast: 'Zieht Hell und Dunkel auseinander. Zu viel davon frisst Zeichnung in beiden.',
-  lichter: 'Holt Zeichnung in die hellen Stellen zurück – gegen ausgebrannten Himmel.',
-  tiefen: 'Hellt die dunklen Stellen auf, ohne den Rest anzufassen.',
-  schwarz: 'Legt fest, ab wo Dunkel wirklich Schwarz ist. Gibt dem Bild Halt.',
-  waerme: 'Verschiebt die Farben zwischen kühlem Blau und warmem Gelb.',
-  toenung: 'Der Ausgleich in die andere Richtung: zwischen Grün und Magenta.',
-  saettigung: 'Verstärkt alle Farben gleichmässig. Ganz nach links wird das Bild grau.',
-  dynamik: 'Hebt blasse Farben an und lässt kräftige Farben und Hauttöne in Ruhe.',
-  schaerfe: 'Betont Kanten. Sparsam einsetzen – zu viel sieht nach Blech aus.',
-  schaerfeRadius:
+  belichtung: tr('Macht das ganze Bild heller oder dunkler – wie eine längere Belichtungszeit.'),
+  kontrast: tr('Zieht Hell und Dunkel auseinander. Zu viel davon frisst Zeichnung in beiden.'),
+  lichter: tr('Holt Zeichnung in die hellen Stellen zurück – gegen ausgebrannten Himmel.'),
+  tiefen: tr('Hellt die dunklen Stellen auf, ohne den Rest anzufassen.'),
+  schwarz: tr('Legt fest, ab wo Dunkel wirklich Schwarz ist. Gibt dem Bild Halt.'),
+  waerme: tr('Verschiebt die Farben zwischen kühlem Blau und warmem Gelb.'),
+  toenung: tr('Der Ausgleich in die andere Richtung: zwischen Grün und Magenta.'),
+  saettigung: tr('Verstärkt alle Farben gleichmässig. Ganz nach links wird das Bild grau.'),
+  dynamik: tr('Hebt blasse Farben an und lässt kräftige Farben und Hauttöne in Ruhe.'),
+  schaerfe: tr('Betont Kanten. Sparsam einsetzen – zu viel sieht nach Blech aus.'),
+  schaerfeRadius: tr(
     'Wie breit der betonte Saum an einer Kante wird. Klein trifft feine Strukturen, gross wirkt auch auf einem grossen Foto.',
-  schaerfeSchwelle:
+  ),
+  schaerfeSchwelle: tr(
     'Ab welchem Unterschied überhaupt geschärft wird. Höher heisst: glatte Flächen und Rauschen bleiben in Ruhe.',
-  vignette: 'Dunkelt die Ecken ab und zieht den Blick zur Mitte.',
-  unschaerfe:
+  ),
+  vignette: tr('Dunkelt die Ecken ab und zieht den Blick zur Mitte.'),
+  unschaerfe: tr(
     'Macht den Bereich gleichmässig weich wie eine Mattscheibe. Wirkt nur innerhalb der Maske – nichts von draussen wird hereingemischt.',
-  bokeh:
+  ),
+  bokeh: tr(
     'Unschärfe wie von einer Linse: Lichter werden zu hellen Scheiben, weiter hinten grösser. Bleibt in der Maske und holt keine Farbe von draussen herein.',
+  ),
 };
 
 const FARBEN = [
@@ -283,7 +293,7 @@ const FARBEN = [
 ];
 
 const VERHAELTNISSE: { label: string; wert: number | null }[] = [
-  { label: 'Frei', wert: null },
+  { label: tr('Frei##form'), wert: null },
   { label: '1:1', wert: 1 },
   { label: '4:5', wert: 4 / 5 },
   { label: '3:2', wert: 3 / 2 },
@@ -525,7 +535,7 @@ export function BildEditor({
   onClose,
   onFertig,
   onDokument,
-  dokumentName = 'Übernehmen',
+  dokumentName = tr('Übernehmen##anwenden'),
   zielName,
   startVerhaeltnis,
   startDoc,
@@ -534,7 +544,7 @@ export function BildEditor({
   onStapel,
   onAenderung,
   ohneEntwurf = false,
-  titel = 'Bild bearbeiten',
+  titel = tr('Bild bearbeiten'),
   ueberBuehne,
   unterBuehne,
   sitzung,
@@ -631,7 +641,9 @@ export function BildEditor({
       .then((modul) => modul.laufzeitEntscheiden())
       .then((laufzeit) => {
         if (!gilt) return;
-        setGrafikAus(laufzeit.taugt ? null : { grund: laufzeit.grund ?? 'Keine Grafikeinheit.' });
+        setGrafikAus(
+          laufzeit.taugt ? null : { grund: laufzeit.grund ?? tr('Keine Grafikeinheit.') },
+        );
       })
       .catch(() => {
         // Schlägt schon die Prüfung fehl, bleibt der Knopf bedienbar und die
@@ -666,7 +678,7 @@ export function BildEditor({
    */
   const freistellerFehlt =
     gewaehlterFreisteller(qualitaet, grafikAus === null) === null
-      ? netzGrund('object') || netzGrund('birefnet') || 'Kein Freistellverfahren eingeschaltet.'
+      ? netzGrund('object') || netzGrund('birefnet') || tr('Kein Freistellverfahren eingeschaltet.')
       : null;
 
   const [teilId, setTeilId] = useState<string | null>(null);
@@ -1198,7 +1210,7 @@ export function BildEditor({
       })
       .catch((error: unknown) => {
         if (weg) return;
-        toast(errorMessage(error, 'Das Bild konnte nicht geladen werden'), 'error');
+        toast(errorMessage(error, tr('Das Bild konnte nicht geladen werden')), 'error');
         schliessenRef.current();
       })
       .finally(() => {
@@ -2078,7 +2090,7 @@ export function BildEditor({
     );
     const neu: Schriftzug = {
       id,
-      text: 'Text',
+      text: tr('Text'),
       x: mitte.x,
       y: mitte.y,
       groesse: Math.round(Math.max(sicht.w, sicht.h) / 12),
@@ -2332,7 +2344,10 @@ export function BildEditor({
     if (!vorhanden && aktuell.bereiche.length >= bereicheMax) {
       toast(
         bereicheGrund ??
-          `Mehr als ${bereicheMax} Bereiche gehen nicht. Lösch einen, wenn du einen neuen brauchst.`,
+          tr(
+            'Mehr als {bereicheMax} Bereiche gehen nicht. Lösch einen, wenn du einen neuen brauchst.',
+            { bereicheMax },
+          ),
         'info',
       );
       return;
@@ -2353,7 +2368,7 @@ export function BildEditor({
     } else {
       const neu: Bereich = {
         id: neueId('b'),
-        name: `Bereich ${aktuell.bereiche.length + 1}`,
+        name: tr('Bereich {anzahl}', { anzahl: aktuell.bereiche.length + 1 }),
         aktiv: true,
         teile: [teil],
         anpassung: { ...BEREICH_NEUTRAL },
@@ -2377,18 +2392,18 @@ export function BildEditor({
     if (!quellBild || !aktuell || netzLaeuft) return;
     if (!vorhandenOderPlatz(aktuell)) return;
     setNetzFehler(null);
-    setNetzLaeuft('Wird vorbereitet …');
+    setNetzLaeuft(tr('Wird vorbereitet …'));
     try {
       const teil = await netzTeilRechnen(quellBild, netz, (text) => setNetzLaeuft(text));
       // Hat das Bild unterdessen gewechselt (im Videoeditor: ein anderes
       // Stellbild), gehört die Maske zu keinem Bild mehr, das hier steht.
       if (bildRef.current !== quellBild) return;
-      teilEinsetzen([teil], netz === 'person' ? 'Person' : 'Motiv');
+      teilEinsetzen([teil], netz === 'person' ? tr('Person') : tr('Motiv'));
     } catch (fehler) {
       // Der Satz aus dem `EngineError` ist für den Anwender geschrieben –
       // „Fehler“ hilft niemandem, „ist abgeschaltet, du kannst es
       // einschalten“ schon.
-      setNetzFehler(errorMessage(fehler, 'Das Netz konnte nicht laufen'));
+      setNetzFehler(errorMessage(fehler, tr('Das Netz konnte nicht laufen')));
     } finally {
       setNetzLaeuft(null);
     }
@@ -2479,7 +2494,7 @@ export function BildEditor({
     tippRechnetRef.current = true;
     const meinLauf = (tippLaufRef.current += 1);
     setNetzFehler(null);
-    setNetzLaeuft(wahl.mitNetz ? 'Wird angesehen …' : 'Farben werden verfolgt …');
+    setNetzLaeuft(wahl.mitNetz ? tr('Wird angesehen …') : tr('Farben werden verfolgt …'));
     try {
       const teil = await tippTeilRechnen(
         quellBild,
@@ -2520,11 +2535,11 @@ export function BildEditor({
         // Kein `merken()` davor: `teilEinsetzen` merkt selbst, und zwei
         // Schritte für einen Tipp hiessen, dass der erste Druck auf ↺ nichts
         // tut. Denselben Fehler gab es einmal beim Löschen von Pinselstrichen.
-        teilEinsetzen([teil], `Bereich ${aktuell.bereiche.length + 1}`);
+        teilEinsetzen([teil], tr('Bereich {anzahl}', { anzahl: aktuell.bereiche.length + 1 }));
         setTeilId(teil.id);
       }
     } catch (fehler) {
-      setNetzFehler(errorMessage(fehler, 'Der Tipp konnte nicht gerechnet werden'));
+      setNetzFehler(errorMessage(fehler, tr('Der Tipp konnte nicht gerechnet werden')));
     } finally {
       tippRechnetRef.current = false;
       setNetzLaeuft(null);
@@ -2564,7 +2579,7 @@ export function BildEditor({
       stelle.x >= vorlage.image.width ||
       stelle.y >= vorlage.image.height
     ) {
-      setNetzFehler('Diese Stelle liegt ausserhalb des Bildes.');
+      setNetzFehler(tr('Diese Stelle liegt ausserhalb des Bildes.'));
       return;
     }
 
@@ -2650,13 +2665,13 @@ export function BildEditor({
     if (!quellBild || !aktuell || netzLaeuft) return;
     if (!vorhandenOderPlatz(aktuell)) return;
     setNetzFehler(null);
-    setNetzLaeuft('Wird vorbereitet …');
+    setNetzLaeuft(tr('Wird vorbereitet …'));
     try {
       const teil = await tiefenTeilRechnen(quellBild, (text) => setNetzLaeuft(text));
       if (bildRef.current !== quellBild) return;
-      teilEinsetzen([teil], 'Tiefe');
+      teilEinsetzen([teil], tr('Tiefe'));
     } catch (fehler) {
-      setNetzFehler(errorMessage(fehler, 'Die Tiefenkarte konnte nicht gerechnet werden'));
+      setNetzFehler(errorMessage(fehler, tr('Die Tiefenkarte konnte nicht gerechnet werden')));
     } finally {
       setNetzLaeuft(null);
     }
@@ -2744,22 +2759,24 @@ export function BildEditor({
       gewaehlterFreisteller(qualitaetRef.current, grafikAusRef.current === null) ??
       (netzVerfuegbar('person') ? 'person' : null);
     setNetzFehler(null);
-    setNetzLaeuft('Wird vorbereitet …');
+    setNetzLaeuft(tr('Wird vorbereitet …'));
     try {
       const tiefe = await tiefenTeilRechnen(quellBild, (text) => setNetzLaeuft(text));
       if (bildRef.current !== quellBild) return;
       if (!kante) {
-        teilEinsetzen([tiefe], 'Tiefe', 0.6);
+        teilEinsetzen([tiefe], tr('Tiefe'), 0.6);
         setNetzFehler(
-          'Kein Freistellverfahren eingeschaltet – es wurde nur die Tiefe gerechnet. Die Kante am Motiv bleibt damit weich.',
+          tr(
+            'Kein Freistellverfahren eingeschaltet – es wurde nur die Tiefe gerechnet. Die Kante am Motiv bleibt damit weich.',
+          ),
         );
         return;
       }
       const silhouette = await netzTeilRechnen(quellBild, kante, (text) => setNetzLaeuft(text));
       if (bildRef.current !== quellBild) return;
-      teilEinsetzen([tiefe, { ...silhouette, modus: 'weg' }], 'Motiv + Tiefe', 0.6);
+      teilEinsetzen([tiefe, { ...silhouette, modus: 'weg' }], tr('Motiv + Tiefe'), 0.6);
     } catch (fehler) {
-      setNetzFehler(errorMessage(fehler, 'Motiv und Tiefe konnten nicht gerechnet werden'));
+      setNetzFehler(errorMessage(fehler, tr('Motiv und Tiefe konnten nicht gerechnet werden')));
     } finally {
       setNetzLaeuft(null);
     }
@@ -2780,9 +2797,10 @@ export function BildEditor({
     // ein Neuzeichnen genügt also, damit die Knöpfe hell werden.
     setEngineStand((wert) => wert + 1);
     toast(
-      `„${engineInfo(schluessel).label}“ ist eingeschaltet. Der erste Lauf lädt ${firstUseMb(
-        engineInfo(schluessel),
-      )} MB.`,
+      tr('„{label}“ ist eingeschaltet. Der erste Lauf lädt {firstUseMb} MB.', {
+        label: engineInfo(schluessel).label,
+        firstUseMb: firstUseMb(engineInfo(schluessel)),
+      }),
       'success',
     );
   }
@@ -2811,7 +2829,10 @@ export function BildEditor({
     if (aktuell.bereiche.length < bereicheMax) return true;
     toast(
       bereicheGrund ??
-        `Mehr als ${bereicheMax} Bereiche gehen nicht. Wähl einen aus, in den die Maske soll, oder lösch einen.`,
+        tr(
+          'Mehr als {bereicheMax} Bereiche gehen nicht. Wähl einen aus, in den die Maske soll, oder lösch einen.',
+          { bereicheMax },
+        ),
       'info',
     );
     return false;
@@ -2823,7 +2844,7 @@ export function BildEditor({
     merken();
     const neu: Bereich = {
       id: neueId('b'),
-      name: `Bereich ${aktuell.bereiche.length + 1}`,
+      name: tr('Bereich {anzahl}', { anzahl: aktuell.bereiche.length + 1 }),
       aktiv: true,
       teile: [],
       anpassung: { ...BEREICH_NEUTRAL },
@@ -2874,7 +2895,7 @@ export function BildEditor({
   function bereichNameFertig() {
     if (!aktiverBereich || aktiverBereich.name.trim() !== '') return;
     const nummer = (doc?.bereiche.findIndex((b) => b.id === aktiverBereich.id) ?? 0) + 1;
-    bereichUmbenennen(`Bereich ${nummer}`);
+    bereichUmbenennen(tr('Bereich {nummer}', { nummer }));
   }
 
   function bereichLoeschen(id: string) {
@@ -3005,7 +3026,7 @@ export function BildEditor({
         canvas.toBlob((wert) => auf(wert), 'image/jpeg', 0.92),
       ));
     if (!fertig) {
-      toast('Das bearbeitete Bild konnte nicht erzeugt werden.', 'error');
+      toast(tr('Das bearbeitete Bild konnte nicht erzeugt werden.'), 'error');
       return null;
     }
     const endung = fertig.type === 'image/webp' ? 'webp' : 'jpg';
@@ -3019,7 +3040,7 @@ export function BildEditor({
       if (!fertig) return;
       await herunterladen(fertig.blob, fertig.name);
     } catch (error) {
-      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error');
     } finally {
       setSpeichert(false);
     }
@@ -3049,7 +3070,7 @@ export function BildEditor({
       if (kennung) await entwurfLoeschen(kennung);
       onClose();
     } catch (error) {
-      toast(errorMessage(error, 'Das Rezept konnte nicht erzeugt werden'), 'error');
+      toast(errorMessage(error, tr('Das Rezept konnte nicht erzeugt werden')), 'error');
     } finally {
       setSpeichert(false);
     }
@@ -3069,7 +3090,7 @@ export function BildEditor({
     try {
       await onStapel(doc.anpassung);
     } catch (error) {
-      toast(errorMessage(error, 'Das Übertragen ist fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Das Übertragen ist fehlgeschlagen')), 'error');
     } finally {
       setSpeichert(false);
     }
@@ -3082,7 +3103,7 @@ export function BildEditor({
       await onDokument(doc, bild.naturalWidth, bild.naturalHeight);
       onClose();
     } catch (error) {
-      toast(errorMessage(error, 'Das Übernehmen ist fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Das Übernehmen ist fehlgeschlagen')), 'error');
     } finally {
       setSpeichert(false);
     }
@@ -3098,7 +3119,7 @@ export function BildEditor({
       if (kennung) await entwurfLoeschen(kennung);
       onClose();
     } catch (error) {
-      toast(errorMessage(error, 'Speichern fehlgeschlagen'), 'error');
+      toast(errorMessage(error, tr('Speichern fehlgeschlagen')), 'error');
     } finally {
       setSpeichert(false);
     }
@@ -3118,17 +3139,19 @@ export function BildEditor({
     !onRezept || !bild || !doc
       ? ''
       : !rezeptMoeglich()
-        ? 'Dieser Browser kann keine Rezepte packen.'
+        ? tr('Dieser Browser kann keine Rezepte packen.')
         : (rezeptHindernis(doc, bild.naturalWidth, bild.naturalHeight) ?? '');
   const rezeptGeht = Boolean(onRezept && bild && doc && rezeptSperre === '' && rezeptLohnt(doc));
 
   /** Der eine Satz, der am Knopf steht – als Tipp und beim Tippen darauf. */
   const rezeptGrund =
     rezeptSperre !== ''
-      ? `Kein Rezept möglich. ${rezeptSperre} Die Kopie geht wie immer.`
+      ? tr('Kein Rezept möglich. {rezeptSperre} Die Kopie geht wie immer.', { rezeptSperre })
       : !rezeptGeht
-        ? 'Noch nichts eingestellt – ein Rezept beschriebe nichts.'
-        : 'Schickt das UNBEARBEITETE Bild und die Bearbeitung als Anweisung daneben – der Empfänger sieht dasselbe Ergebnis, kann aber das Original ansehen und die Regler weiterschieben.';
+        ? tr('Noch nichts eingestellt – ein Rezept beschriebe nichts.')
+        : tr(
+            'Schickt das UNBEARBEITETE Bild und die Bearbeitung als Anweisung daneben – der Empfänger sieht dasselbe Ergebnis, kann aber das Original ansehen und die Regler weiterschieben.',
+          );
 
   return createPortal(
     <div
@@ -3143,8 +3166,8 @@ export function BildEditor({
           type="button"
           className="icon-btn"
           onClick={schliessenVersuchen}
-          aria-label="Schließen"
-          data-tipp="Schließen"
+          aria-label={tr('Schließen')}
+          data-tipp={tr('Schließen')}
         >
           ✕
         </button>
@@ -3154,8 +3177,8 @@ export function BildEditor({
           className="icon-btn"
           onClick={zurueck}
           disabled={!kannZurueck || gesperrt}
-          aria-label="Rückgängig"
-          data-tipp="Rückgängig"
+          aria-label={tr('Rückgängig')}
+          data-tipp={tr('Rückgängig')}
         >
           ↺
         </button>
@@ -3164,8 +3187,8 @@ export function BildEditor({
           className="btn btn-sm"
           onClick={wieder}
           disabled={!kannVor || gesperrt}
-          aria-label="Wiederherstellen"
-          data-tipp="Wiederherstellen"
+          aria-label={tr('Wiederherstellen')}
+          data-tipp={tr('Wiederherstellen')}
         >
           ↻
         </button>
@@ -3185,8 +3208,8 @@ export function BildEditor({
           type="button"
           className={`btn btn-sm ${vergleich ? 'is-active' : ''}`}
           ref={vorherKnopf}
-          aria-label="Vorher: Original zeigen, solange gedrückt"
-          data-tipp-zeigen="Gedrückt halten: Original zeigen"
+          aria-label={tr('Vorher: Original zeigen, solange gedrückt')}
+          data-tipp-zeigen={tr('Gedrückt halten: Original zeigen')}
           aria-pressed={vergleich}
           disabled={!doc || !hatBearbeitung}
           onPointerDown={() => {
@@ -3202,12 +3225,14 @@ export function BildEditor({
           onKeyUp={() => vergleichSetzen(false)}
           onBlur={() => vergleichSetzen(false)}
         >
-          👁 Vorher
+          {tr('👁 Vorher')}
         </button>
         {vorherHinweis && doc && hatBearbeitung && (
           <Ersthinweis
             anker={vorherKnopf}
-            text="„Vorher“ gedrückt halten zeigt das Original. Loslassen zeigt wieder deine Bearbeitung."
+            text={tr(
+              '„Vorher“ gedrückt halten zeigt das Original. Loslassen zeigt wieder deine Bearbeitung.',
+            )}
             onSchliessen={vorherHinweisErledigt}
           />
         )}
@@ -3218,17 +3243,16 @@ export function BildEditor({
             type="button"
             className="btn btn-sm"
             onClick={() => setLupe({ zoom: 1, x: 0, y: 0 })}
-            aria-label="Ansicht zurücksetzen"
-            data-tipp="Ansicht zurücksetzen"
-            title="Ansicht zurücksetzen"
+            aria-label={tr('Ansicht zurücksetzen')}
+            data-tipp={tr('Ansicht zurücksetzen')}
+            title={tr('Ansicht zurücksetzen')}
           >
             🔍 {Math.round(lupe.zoom * 10) / 10}×
           </button>
         )}
       </header>
-
       <div className="bild-buehne">
-        {laedt && <p className="bild-hinweis">Bild wird geladen …</p>}
+        {laedt && <p className="bild-hinweis">{tr('Bild wird geladen …')}</p>}
         <canvas
           ref={canvasRef}
           className="bild-leinwand"
@@ -3240,9 +3264,7 @@ export function BildEditor({
         />
         {ueberBuehne}
       </div>
-
       {unterBuehne && <div className="bild-zeitleiste">{unterBuehne}</div>}
-
       <div
         className={`bild-panel ${werkzeug === 'ton' || werkzeug === 'bereich' ? 'ist-ton' : ''}`}
         inert={gesperrt}
@@ -3252,16 +3274,16 @@ export function BildEditor({
           <>
             <div className="bild-reihe">
               <button type="button" className="btn btn-sm" onClick={() => drehen(-1)}>
-                ↺ Links
+                {tr('↺ Links')}
               </button>
               <button type="button" className="btn btn-sm" onClick={() => drehen(1)}>
-                ↻ Rechts
+                {tr('↻ Rechts')}
               </button>
               <button type="button" className="btn btn-sm" onClick={spiegeln}>
-                ⇄ Spiegeln
+                {tr('⇄ Spiegeln')}
               </button>
               <button type="button" className="btn btn-sm" onClick={zuschnittGanz}>
-                Ganzes Bild
+                {tr('Ganzes Bild')}
               </button>
             </div>
             <div className="bild-reihe">
@@ -3274,8 +3296,8 @@ export function BildEditor({
                   onClick={() => verhaeltnisSetzen(eintrag.wert)}
                   title={
                     eintrag.wert === null
-                      ? 'Ziehe die Ecken – ohne festes Verhältnis.'
-                      : `Auf ${eintrag.label} zuschneiden`
+                      ? tr('Ziehe die Ecken – ohne festes Verhältnis.')
+                      : tr('Auf {label} zuschneiden', { label: eintrag.label })
                   }
                 >
                   {eintrag.label}
@@ -3283,7 +3305,7 @@ export function BildEditor({
               ))}
             </div>
             <label className="bild-schieber">
-              <span>Geraderichten</span>
+              <span>{tr('Geraderichten')}</span>
               <input
                 type="range"
                 min={-NEIGUNG_MAX}
@@ -3291,8 +3313,8 @@ export function BildEditor({
                 step={0.1}
                 value={doc?.neigung ?? 0}
                 onChange={(event) => neigenSetzen(Number(event.target.value))}
-                aria-label="Geraderichten – Bild um kleine Winkel drehen"
-                data-tipp-zeigen="Geraderichten – Bild um kleine Winkel drehen"
+                aria-label={tr('Geraderichten – Bild um kleine Winkel drehen')}
+                data-tipp-zeigen={tr('Geraderichten – Bild um kleine Winkel drehen')}
               />
               <output>{(doc?.neigung ?? 0).toFixed(1)}°</output>
             </label>
@@ -3303,22 +3325,22 @@ export function BildEditor({
                 onClick={() => neigenSetzen(0)}
                 disabled={!doc || doc.neigung === 0}
               >
-                Neigung zurück
+                {tr('Neigung zurück')}
               </button>
             </div>
             <p className="bild-hinweis">
-              Zieh an den Ecken oder Kanten. Innerhalb des Rahmens verschiebst du den Ausschnitt.
-              Mit <b>Geraderichten</b> kippst du einen schiefen Horizont gerade – der Ausschnitt
-              rückt dabei so weit nach, dass keine leeren Ecken entstehen.
+              {trx(
+                'Zieh an den Ecken oder Kanten. Innerhalb des Rahmens verschiebst du den Ausschnitt. Mit <b>Geraderichten</b> kippst du einen schiefen Horizont gerade – der Ausschnitt rückt dabei so weit nach, dass keine leeren Ecken entstehen.',
+                { b: (x) => <b>{x}</b> },
+              )}
             </p>
           </>
         )}
-
         {werkzeug === 'ton' && doc && (
           <>
             <div className="bild-reihe">
               <button type="button" className="btn btn-sm" onClick={automatik}>
-                ✨ Automatik
+                {tr('✨ Automatik')}
               </button>
               <button
                 type="button"
@@ -3326,7 +3348,7 @@ export function BildEditor({
                 onClick={tonZuruecksetzen}
                 disabled={istNeutral(doc.anpassung)}
               >
-                Zurücksetzen
+                {tr('Zurücksetzen')}
               </button>
             </div>
             {/*
@@ -3335,7 +3357,7 @@ export function BildEditor({
               geht, weil alle Regler bei null nichts tun und in dieselbe
               Richtung stärker werden.
             */}
-            <div className="bild-reihe" role="group" aria-label="Vorlagen">
+            <div className="bild-reihe" role="group" aria-label={tr('Vorlagen')}>
               {VORLAGEN.map((vorlage) => (
                 <button
                   key={vorlage.id}
@@ -3361,7 +3383,7 @@ export function BildEditor({
             </div>
             {vorlageId && (
               <label className="bild-schieber">
-                <span>Stärke</span>
+                <span>{tr('Stärke')}</span>
                 <input
                   type="range"
                   min={0}
@@ -3373,7 +3395,6 @@ export function BildEditor({
                 <span className="bild-wert">{Math.round(vorlageStaerke * 100)}</span>
               </label>
             )}
-
             {doc.anpassung.saettigung < 0 && (
               <>
                 {/*
@@ -3383,7 +3404,7 @@ export function BildEditor({
                   betreten.
                 */}
                 <label className="bild-schieber">
-                  <span>S/W-Filter Rot</span>
+                  <span>{tr('S/W-Filter Rot')}</span>
                   <input
                     type="range"
                     min={-1}
@@ -3395,7 +3416,7 @@ export function BildEditor({
                   <span className="bild-wert">{Math.round(doc.anpassung.swRot * 100)}</span>
                 </label>
                 <label className="bild-schieber">
-                  <span>S/W-Filter Grün</span>
+                  <span>{tr('S/W-Filter Grün')}</span>
                   <input
                     type="range"
                     min={-1}
@@ -3407,13 +3428,12 @@ export function BildEditor({
                   <span className="bild-wert">{Math.round(doc.anpassung.swGruen * 100)}</span>
                 </label>
                 <p className="bild-hinweis">
-                  Wie ein Filter vor dem Objektiv: Rot macht Himmel und Laub dunkel, Grün hebt Laub
-                  und senkt Rot. Ohne Filter bekommen eine rote Rose und ein blauer Himmel gleicher
-                  Helligkeit denselben Grauton.
+                  {tr(
+                    'Wie ein Filter vor dem Objektiv: Rot macht Himmel und Laub dunkel, Grün hebt Laub und senkt Rot. Ohne Filter bekommen eine rote Rose und ein blauer Himmel gleicher Helligkeit denselben Grauton.',
+                  )}
                 </p>
               </>
             )}
-
             {TONREGLER.map((regler) => {
               const wert = doc.anpassung[regler.key];
               return (
@@ -3444,10 +3464,10 @@ export function BildEditor({
               );
             })}
             <p className="bild-hinweis">
-              Doppeltippen auf einen Regler stellt ihn zurück. Die Regler wirken auf das Foto, nicht
-              auf das Gemalte oder die Schrift.
+              {tr(
+                'Doppeltippen auf einen Regler stellt ihn zurück. Die Regler wirken auf das Foto, nicht auf das Gemalte oder die Schrift.',
+              )}
             </p>
-
             {/*
               Zwei aufklappbare Abschnitte und keine zwei weiteren Reiter.
 
@@ -3458,8 +3478,8 @@ export function BildEditor({
               kosten sie eine Zeile.
             */}
             <details className="bild-klapp">
-              <summary>Kurven</summary>
-              <div className="bild-reihe" role="group" aria-label="Kanal der Kurve">
+              <summary>{tr('Kurven')}</summary>
+              <div className="bild-reihe" role="group" aria-label={tr('Kanal der Kurve')}>
                 {KURVENKANAELE.map((kanal) => (
                   <button
                     key={kanal.key}
@@ -3483,22 +3503,23 @@ export function BildEditor({
               */}
               <Kurvenfeld
                 key={kurvenKanal}
-                label={`Kurve ${KURVENKANAELE.find((k) => k.key === kurvenKanal)?.label ?? ''}`}
+                label={tr('Kurve {label}', {
+                  label: KURVENKANAELE.find((k) => k.key === kurvenKanal)?.label ?? '',
+                })}
                 farbe={KURVENKANAELE.find((k) => k.key === kurvenKanal)?.farbe}
                 punkte={(doc.anpassung.kurven ?? KURVEN_NEUTRAL)[kurvenKanal]}
                 onBeginn={() => merkenGebuendelt(`kurve-${kurvenKanal}`)}
                 onAendern={(punkte) => kurveSetzen(kurvenKanal, punkte)}
               />
               <p className="bild-hinweis">
-                Tippen setzt einen Punkt, Ziehen verschiebt ihn. Die gestrichelte Linie ist „nichts
-                tun“: Was darüber liegt, wird heller, was darunter liegt, dunkler. Die Enden bleiben
-                links und rechts – ihre Höhe ist der Schwarz- und der Weisspunkt.
+                {tr(
+                  'Tippen setzt einen Punkt, Ziehen verschiebt ihn. Die gestrichelte Linie ist „nichts tun“: Was darüber liegt, wird heller, was darunter liegt, dunkler. Die Enden bleiben links und rechts – ihre Höhe ist der Schwarz- und der Weisspunkt.',
+                )}
               </p>
             </details>
-
             <details className="bild-klapp">
-              <summary>Farben einzeln</summary>
-              <div className="bild-reihe" role="group" aria-label="Farbband">
+              <summary>{tr('Farben einzeln')}</summary>
+              <div className="bild-reihe" role="group" aria-label={tr('Farbband')}>
                 {BAENDER.map((band, i) => (
                   <button
                     key={band.key}
@@ -3545,12 +3566,11 @@ export function BildEditor({
                 );
               })}
               <p className="bild-hinweis">
-                Wirkt nur auf den gewählten Farbbereich – Laub grüner machen, ohne die Haut
-                anzufassen. Graue und sehr blasse Stellen bleiben, wie sie sind: Dort gibt es keinen
-                Farbton, an dem sich etwas festmachen liesse.
+                {tr(
+                  'Wirkt nur auf den gewählten Farbbereich – Laub grüner machen, ohne die Haut anzufassen. Graue und sehr blasse Stellen bleiben, wie sie sind: Dort gibt es keinen Farbton, an dem sich etwas festmachen liesse.',
+                )}
               </p>
             </details>
-
             {/*
               Die Entfaltung steht hier unten und zugeklappt, und das ist eine
               Aussage über die Reihenfolge: Erst Licht und Farbe, dann der
@@ -3581,10 +3601,9 @@ export function BildEditor({
             )}
           </>
         )}
-
         {werkzeug === 'bereich' && doc && (
           <>
-            <div className="bild-reihe" role="group" aria-label="Bereiche">
+            <div className="bild-reihe" role="group" aria-label={tr('Bereiche')}>
               {doc.bereiche.map((bereich) => (
                 <button
                   key={bereich.id}
@@ -3612,7 +3631,7 @@ export function BildEditor({
               ))}
               {doc.bereiche.length < bereicheMax ? (
                 <button type="button" className="btn btn-sm" onClick={bereichAnlegen}>
-                  ＋ Bereich
+                  {tr('＋ Bereich')}
                 </button>
               ) : (
                 /*
@@ -3621,22 +3640,26 @@ export function BildEditor({
                  */
                 <span className="bild-hinweis">
                   {bereicheGrund ??
-                    `Mehr als ${bereicheMax} Bereiche gehen nicht – lösch einen${
-                      imFilm ? ', oder tipp weitere Gegenstände in einen Bereich' : ''
-                    }.`}
+                    (imFilm
+                      ? tr(
+                          'Mehr als {bereicheMax} Bereiche gehen nicht – lösch einen, oder tipp weitere Gegenstände in einen Bereich.',
+                          { bereicheMax },
+                        )
+                      : tr('Mehr als {bereicheMax} Bereiche gehen nicht – lösch einen.', {
+                          bereicheMax,
+                        }))}
                 </span>
               )}
             </div>
-
-            <div className="bild-reihe" role="group" aria-label="Maske hinzufügen">
+            <div className="bild-reihe" role="group" aria-label={tr('Maske hinzufügen')}>
               <button type="button" className="btn btn-sm" onClick={() => teilAnlegen('verlauf')}>
-                ↗ Verlauf
+                {tr('↗ Verlauf')}
               </button>
               <button type="button" className="btn btn-sm" onClick={() => teilAnlegen('radial')}>
-                ◎ Radial
+                {tr('◎ Radial')}
               </button>
               <button type="button" className="btn btn-sm" onClick={() => teilAnlegen('pinsel')}>
-                🖌 Pinsel
+                {tr('🖌 Pinsel')}
               </button>
               <button
                 type="button"
@@ -3645,7 +3668,7 @@ export function BildEditor({
                 disabled={netzLaeuft !== null || !netzVerfuegbar('person')}
                 title={netzVerfuegbar('person') ? undefined : netzGrund('person')}
               >
-                👤 Person
+                {tr('👤 Person')}
               </button>
               {/*
                   EIN Knopf „Motiv“, und die Güte steht als Schalter darunter.
@@ -3667,16 +3690,16 @@ export function BildEditor({
                 disabled={netzLaeuft !== null || freistellerFehlt !== null}
                 title={freistellerFehlt ?? undefined}
               >
-                🖼 Motiv
+                {tr('🖼 Motiv')}
               </button>
               <button
                 type="button"
                 className="btn btn-sm"
                 onClick={() => void tiefeTeilAnlegen()}
                 disabled={netzLaeuft !== null || !tiefeVerfuegbar()}
-                title={tiefeVerfuegbar() ? 'Schätzt die Entfernung je Bildpunkt' : tiefeGrund()}
+                title={tiefeVerfuegbar() ? tr('Schätzt die Entfernung je Bildpunkt') : tiefeGrund()}
               >
-                🔭 Tiefe
+                {tr('🔭 Tiefe')}
               </button>
               {/*
                   „Antippen“ steht in DIESER Reihe, obwohl es ein Zustand ist
@@ -3698,9 +3721,9 @@ export function BildEditor({
                 aria-pressed={tippAktiv}
                 onClick={() => setBereichModus(tippAktiv ? 'griffe' : 'antippen')}
                 disabled={netzLaeuft !== null}
-                title="Tippe ins Bild auf das, was in den Bereich gehört"
+                title={tr('Tippe ins Bild auf das, was in den Bereich gehört')}
               >
-                👆 Antippen {tippAktiv ? 'an' : 'aus'}
+                {tippAktiv ? tr('👆 Antippen an') : tr('👆 Antippen aus')}
               </button>
               <button
                 type="button"
@@ -3709,14 +3732,13 @@ export function BildEditor({
                 disabled={netzLaeuft !== null || !tiefeVerfuegbar()}
                 title={
                   tiefeVerfuegbar()
-                    ? 'Kante vom Freisteller, Entfernung vom Tiefenmodell'
+                    ? tr('Kante vom Freisteller, Entfernung vom Tiefenmodell')
                     : tiefeGrund()
                 }
               >
-                🎯 Motiv + Tiefe
+                {tr('🎯 Motiv + Tiefe')}
               </button>
             </div>
-
             {/*
                 Die Einstellungen zum Antippen – eingerückt, wie die Güte
                 darunter und wie der Antipp-Schalter im Sticker-Studio.
@@ -3748,10 +3770,15 @@ export function BildEditor({
                       writeEngineSetting('tippen', naechst);
                     }}
                     disabled={netzLaeuft !== null}
-                    title="Statt nach Farbe zu fluten, versteht ein Netz, was ein Gegenstand ist."
+                    title={tr(
+                      'Statt nach Farbe zu fluten, versteht ein Netz, was ein Gegenstand ist.',
+                    )}
                   >
-                    {tippMitNetz ? '☑' : '☐'} mit Netz
-                    {!tippNetzVerfuegbar() && ` — einmalig ${firstUseMb(engineInfo('tippen'))} MB`}
+                    {tr('{wert} mit Netz', { wert: tippMitNetz ? '☑' : '☐' })}
+                    {!tippNetzVerfuegbar() &&
+                      tr(' — einmalig {firstUseMb} MB', {
+                        firstUseMb: firstUseMb(engineInfo('tippen')),
+                      })}
                   </button>
                   {/*
                       Plus und Minus gelten für BEIDE Wege. Ein Minus-Tipp
@@ -3766,7 +3793,7 @@ export function BildEditor({
                     onClick={() => setTippVorzeichen(tippVorzeichen === 'weg' ? 'dazu' : 'weg')}
                     disabled={netzLaeuft !== null}
                   >
-                    {tippVorzeichen === 'weg' ? '➖ Wegnehmen' : '➕ Dazunehmen'}
+                    {tippVorzeichen === 'weg' ? tr('➖ Wegnehmen') : tr('➕ Dazunehmen')}
                   </button>
                   <button
                     type="button"
@@ -3774,7 +3801,7 @@ export function BildEditor({
                     onClick={() => void tippZurueck()}
                     disabled={netzLaeuft !== null || !tippTeilJetzt}
                   >
-                    ↩ Letzten Tipp zurück
+                    {tr('↩ Letzten Tipp zurück')}
                   </button>
                 </div>
                 {/*
@@ -3788,7 +3815,7 @@ export function BildEditor({
                 */}
                 {!tippNetzGilt && (
                   <label className="feld bild-tipp-regler">
-                    <span>Farbtoleranz {tippToleranz}</span>
+                    <span>{tr('Farbtoleranz {tippToleranz}', { tippToleranz })}</span>
                     <input
                       type="range"
                       min={2}
@@ -3801,20 +3828,26 @@ export function BildEditor({
                   </label>
                 )}
                 <p className="bild-hinweis">
-                  {tippTeilJetzt
-                    ? `${tippTeilJetzt.punkte.length === 1 ? '1 Stelle' : `${tippTeilJetzt.punkte.length} Stellen`} ${
-                        tippVorzeichen === 'weg' ? 'weggenommen' : 'dazugenommen'
-                      }. `
-                    : ''}
-                  {tippNetzGilt
-                    ? 'Tippe mitten auf das Ding – das Netz nimmt es mit seiner ganzen Kante.'
-                    : 'Tippe auf eine Farbfläche. Passt der Ausschnitt nicht, zieh die Toleranz – die Maske rechnet mit.'}
+                  {`${
+                    tippTeilJetzt
+                      ? `${tippTeilJetzt.punkte.length === 1 ? tr('1 Stelle') : tr('{anzahl} Stellen', { anzahl: tippTeilJetzt.punkte.length })} ${
+                          tippVorzeichen === 'weg' ? tr('weggenommen') : tr('dazugenommen')
+                        }. `
+                      : ''
+                  }${
+                    tippNetzGilt
+                      ? tr('Tippe mitten auf das Ding – das Netz nimmt es mit seiner ganzen Kante.')
+                      : tr(
+                          'Tippe auf eine Farbfläche. Passt der Ausschnitt nicht, zieh die Toleranz – die Maske rechnet mit.',
+                        )
+                  }`}
                   {imFilm &&
-                    ' Jeder Gegenstand, den du antippst, wird für sich verfolgt – auch mehrere in einem Bereich.'}
+                    tr(
+                      ' Jeder Gegenstand, den du antippst, wird für sich verfolgt – auch mehrere in einem Bereich.',
+                    )}
                 </p>
               </div>
             )}
-
             {/*
                 Die Güte als Schalter, nicht als eigener Knopf.
 
@@ -3840,14 +3873,17 @@ export function BildEditor({
                   if (naechst === 'hoch') einschalten(freistellerFuer('hoch'));
                 }}
               >
-                ✨ Hohe Qualität {qualitaet === 'hoch' ? 'an' : 'aus'}
+                {qualitaet === 'hoch' ? tr('✨ Hohe Qualität an') : tr('✨ Hohe Qualität aus')}
                 {qualitaet !== 'hoch' &&
                   !netzVerfuegbar('birefnet') &&
-                  ` — einmalig ${firstUseMb(engineInfo('birefnet'))} MB`}
+                  tr(' — einmalig {firstUseMb} MB', {
+                    firstUseMb: firstUseMb(engineInfo('birefnet')),
+                  })}
               </button>
               <span className="bild-hinweis-klein">
-                Gilt für „Motiv“ und „Motiv + Tiefe“: die genaueste Kante – an Haaren, Zäunen,
-                Brillenbügeln.
+                {tr(
+                  'Gilt für „Motiv“ und „Motiv + Tiefe“: die genaueste Kante – an Haaren, Zäunen, Brillenbügeln.',
+                )}
               </span>
             </div>
             {/*
@@ -3856,7 +3892,6 @@ export function BildEditor({
                 Berührung entgegen. Genau das war schon einmal eine Meldung.
             */}
             {grafikAus && <p className="bild-hinweis bild-hinweis-warn">{grafikAus.grund}</p>}
-
             {netzLaeuft && <p className="bild-hinweis">⏳ {netzLaeuft}</p>}
             {netzFehler && (
               /*
@@ -3895,10 +3930,11 @@ export function BildEditor({
             */}
             {!netzVerfuegbar('object') && (
               <p className="bild-hinweis">
-                „Motiv“ ist abgeschaltet und lädt beim ersten Mal {firstUseMb(engineInfo('object'))}{' '}
-                MB.{' '}
+                {tr('„Motiv“ ist abgeschaltet und lädt beim ersten Mal {firstUseMb} MB.', {
+                  firstUseMb: firstUseMb(engineInfo('object')),
+                })}{' '}
                 <button type="button" className="btn btn-sm" onClick={() => einschalten('object')}>
-                  Einschalten
+                  {tr('Einschalten')}
                 </button>
               </p>
             )}
@@ -3906,31 +3942,33 @@ export function BildEditor({
               <p className="bild-hinweis">
                 {netzGrund('person')}{' '}
                 <button type="button" className="btn btn-sm" onClick={() => einschalten('person')}>
-                  Einschalten
+                  {tr('Einschalten')}
                 </button>
               </p>
             )}
             {!netzVerfuegbar('birefnet') && (
               <p className="bild-hinweis">
-                „Hohe Qualität“ ist abgeschaltet und lädt beim ersten Mal{' '}
-                {firstUseMb(engineInfo('birefnet'))} MB. Es braucht eine Grafikeinheit, gibt dafür
-                die genaueste Kante.{' '}
+                {tr(
+                  '„Hohe Qualität“ ist abgeschaltet und lädt beim ersten Mal {firstUseMb} MB. Es braucht eine Grafikeinheit, gibt dafür die genaueste Kante.',
+                  { firstUseMb: firstUseMb(engineInfo('birefnet')) },
+                )}{' '}
                 <button
                   type="button"
                   className="btn btn-sm"
                   onClick={() => einschalten('birefnet')}
                 >
-                  Einschalten
+                  {tr('Einschalten')}
                 </button>
               </p>
             )}
             {!tiefeVerfuegbar() && (
               <p className="bild-hinweis">
-                „Tiefenschärfe“ ist abgeschaltet und lädt beim ersten Mal{' '}
-                {firstUseMb(engineInfo('tiefe'))} MB. Damit sind „🔭 Tiefe“ und „🎯 Motiv + Tiefe“
-                gesperrt.{' '}
+                {tr(
+                  '„Tiefenschärfe“ ist abgeschaltet und lädt beim ersten Mal {firstUseMb} MB. Damit sind „🔭 Tiefe“ und „🎯 Motiv + Tiefe“ gesperrt.',
+                  { firstUseMb: firstUseMb(engineInfo('tiefe')) },
+                )}{' '}
                 <button type="button" className="btn btn-sm" onClick={() => einschalten('tiefe')}>
-                  Einschalten
+                  {tr('Einschalten')}
                 </button>
               </p>
             )}
@@ -3940,16 +3978,14 @@ export function BildEditor({
                * ganze Punkt und lässt sich nicht erraten – also steht er da.
                */
               <p className="bild-hinweis">
-                „🎯 Motiv + Tiefe“ nimmt die Kante vom Freisteller und die Entfernung vom
-                Tiefenmodell: Das Motiv bleibt scharf, dahinter wächst die Unschärfe mit der
-                Entfernung. „🔭 Tiefe“ allein wirkt auch IM Motiv – gut für Bilder ohne
-                freistellbares Motiv, dafür mit weicher Silhouette.
+                {tr(
+                  '„🎯 Motiv + Tiefe“ nimmt die Kante vom Freisteller und die Entfernung vom Tiefenmodell: Das Motiv bleibt scharf, dahinter wächst die Unschärfe mit der Entfernung. „🔭 Tiefe“ allein wirkt auch IM Motiv – gut für Bilder ohne freistellbares Motiv, dafür mit weicher Silhouette.',
+                )}
               </p>
             )}
-
             {aktiverBereich ? (
               <>
-                <div className="bild-reihe" role="group" aria-label="Masken des Bereichs">
+                <div className="bild-reihe" role="group" aria-label={tr('Masken des Bereichs')}>
                   {aktiverBereich.teile.map((teil, nummer) => (
                     <button
                       key={teil.id}
@@ -3957,29 +3993,28 @@ export function BildEditor({
                       className={`btn btn-sm ${teil.id === teilId ? 'is-active' : ''}`}
                       aria-pressed={teil.id === teilId}
                       onClick={() => setTeilId(teil.id)}
-                    >
-                      {teil.modus === 'weg' ? '−' : teil.modus === 'nur' ? '∩' : '+'}{' '}
-                      {teil.art === 'verlauf'
-                        ? 'Verlauf'
+                    >{`${teil.modus === 'weg' ? '−' : teil.modus === 'nur' ? '∩' : '+'} ${
+                      teil.art === 'verlauf'
+                        ? tr('Verlauf##maske')
                         : teil.art === 'radial'
-                          ? 'Radial'
+                          ? tr('Radial')
                           : teil.art === 'pinsel'
-                            ? 'Pinsel'
+                            ? tr('Pinsel')
                             : teil.art === 'tiefe'
-                              ? 'Tiefe'
+                              ? tr('Tiefe')
                               : teil.art === 'tipp'
                                 ? teil.mitNetz
-                                  ? 'Getippt'
-                                  : 'Farbe'
-                                : 'Motiv'}{' '}
-                      {nummer + 1}
-                    </button>
+                                  ? tr('Getippt')
+                                  : tr('Farbe')
+                                : tr('Motiv')
+                    } ${nummer + 1}`}</button>
                   ))}
                   {aktiverBereich.teile.length === 0 && (
-                    <span className="bild-hinweis">Noch keine Maske – wähle oben eine Form.</span>
+                    <span className="bild-hinweis">
+                      {tr('Noch keine Maske – wähle oben eine Form.')}
+                    </span>
                   )}
                 </div>
-
                 {/*
                     Im Film bleibt eine Form an der Szene: Sie folgt der Kamera
                     (`bildweise.ts`), nicht einem Gegenstand, der sich bewegt.
@@ -3993,11 +4028,11 @@ export function BildEditor({
                     aktivesTeil.art === 'radial' ||
                     aktivesTeil.art === 'pinsel') && (
                     <p className="bild-hinweis">
-                      Diese Form bleibt an der Szene – sie folgt der Kamera, nicht einem Gegenstand.
-                      Für etwas, das sich bewegt: 👆 Antippen.
+                      {tr(
+                        'Diese Form bleibt an der Szene – sie folgt der Kamera, nicht einem Gegenstand. Für etwas, das sich bewegt: 👆 Antippen.',
+                      )}
                     </p>
                   )}
-
                 {aktivesTeil && (
                   <div className="bild-reihe">
                     <button
@@ -4013,13 +4048,13 @@ export function BildEditor({
                                 : 'dazu',
                         })
                       }
-                      title="Dazunehmen, wegnehmen oder schneiden"
+                      title={tr('Dazunehmen, wegnehmen oder schneiden')}
                     >
                       {aktivesTeil.modus === 'dazu'
-                        ? '+ Dazu'
+                        ? tr('+ Dazu')
                         : aktivesTeil.modus === 'weg'
-                          ? '− Weg'
-                          : '∩ Nur'}
+                          ? tr('− Weg')
+                          : tr('∩ Nur')}
                     </button>
                     <button
                       type="button"
@@ -4027,18 +4062,17 @@ export function BildEditor({
                       aria-pressed={aktivesTeil.umkehren}
                       onClick={() => teilAendern({ umkehren: !aktivesTeil.umkehren })}
                     >
-                      ⇄ Umkehren
+                      {tr('⇄ Umkehren')}
                     </button>
                     <button
                       type="button"
                       className="btn btn-sm"
                       onClick={() => teilLoeschen(aktivesTeil.id)}
                     >
-                      🗑 Maske
+                      {tr('🗑 Maske')}
                     </button>
                   </div>
                 )}
-
                 {/*
                     Warum tut dieser Knopf nichts?
 
@@ -4064,15 +4098,19 @@ export function BildEditor({
                     if (befund === 'ohne-wirkung') {
                       return (
                         <p className="bild-hinweis">
-                          Diese Maske wirkt noch nicht: „
-                          {aktivesTeil.modus === 'weg' ? 'Weg' : 'Nur'}“ nimmt von dem weg, was
-                          vorher ausgewählt ist – und davor ist noch nichts.{' '}
+                          {aktivesTeil.modus === 'weg'
+                            ? tr(
+                                'Diese Maske wirkt noch nicht: „Weg“ nimmt von dem weg, was vorher ausgewählt ist – und davor ist noch nichts.',
+                              )
+                            : tr(
+                                'Diese Maske wirkt noch nicht: „Nur“ nimmt von dem weg, was vorher ausgewählt ist – und davor ist noch nichts.',
+                              )}{' '}
                           <button
                             type="button"
                             className="btn btn-sm"
                             onClick={() => teilAendern({ modus: 'dazu' })}
                           >
-                            Auf „Dazu“ stellen
+                            {tr('Auf „Dazu“ stellen')}
                           </button>
                         </p>
                       );
@@ -4080,20 +4118,22 @@ export function BildEditor({
                     if (befund === 'deckt-alles') {
                       return (
                         <p className="bild-hinweis">
-                          Diese Maske ist leer, umgekehrt deckt sie deshalb das ganze Bild ab. Mal
-                          etwas hinein – oder nimm das Umkehren zurück.
+                          {tr(
+                            'Diese Maske ist leer, umgekehrt deckt sie deshalb das ganze Bild ab. Mal etwas hinein – oder nimm das Umkehren zurück.',
+                          )}
                         </p>
                       );
                     }
                     return null;
                   })()}
-
                 {aktivesTeil?.art === 'radial' && (
                   <label
                     className="bild-schieber"
-                    data-tipp="Wie weich der Rand der Ellipse ausläuft – klein heisst harte Kante"
+                    data-tipp={tr(
+                      'Wie weich der Rand der Ellipse ausläuft – klein heisst harte Kante',
+                    )}
                   >
-                    <span>Weichheit</span>
+                    <span>{tr('Weichheit')}</span>
                     <input
                       type="range"
                       min={0.02}
@@ -4109,7 +4149,6 @@ export function BildEditor({
                     <span className="bild-wert">{Math.round(aktivesTeil.weichheit * 100)}</span>
                   </label>
                 )}
-
                 {aktivesTeil?.art === 'tiefe' && (
                   <>
                     {/*
@@ -4119,7 +4158,7 @@ export function BildEditor({
                      * und müssen kein Knopf mit Fortschrittsanzeige werden.
                      */}
                     <label className="bild-schieber">
-                      <span>Fokus</span>
+                      <span>{tr('Fokus')}</span>
                       <input
                         type="range"
                         min={0}
@@ -4133,7 +4172,7 @@ export function BildEditor({
                       <span className="bild-wert">{Math.round(aktivesTeil.fokus * 100)}</span>
                     </label>
                     <label className="bild-schieber">
-                      <span>Tiefenbereich</span>
+                      <span>{tr('Tiefenbereich')}</span>
                       <input
                         type="range"
                         min={0.02}
@@ -4147,15 +4186,12 @@ export function BildEditor({
                       <span className="bild-wert">{Math.round(aktivesTeil.spanne * 100)}</span>
                     </label>
                     <p className="bild-hinweis">
-                      „Fokus“ ist die Entfernung, die scharf bleibt – 100 ist ganz vorne, 0 ganz
-                      hinten. „Tiefenbereich“ sagt, wie schnell es davor und dahinter unscharf wird.
-                      Wie stark, stellst du unten ein: „Bokeh“ macht die Scheiben mit der Entfernung
-                      zum Fokus größer (bis zum Wert am Regler), „Weichzeichnen“ verwischt
-                      gleichmäßig weich. Beide lassen sich mischen.
+                      {tr(
+                        '„Fokus“ ist die Entfernung, die scharf bleibt – 100 ist ganz vorne, 0 ganz hinten. „Tiefenbereich“ sagt, wie schnell es davor und dahinter unscharf wird. Wie stark, stellst du unten ein: „Bokeh“ macht die Scheiben mit der Entfernung zum Fokus größer (bis zum Wert am Regler), „Weichzeichnen“ verwischt gleichmäßig weich. Beide lassen sich mischen.',
+                      )}
                     </p>
                   </>
                 )}
-
                 {aktivesTeil?.art === 'pinsel' && (
                   <>
                     <div className="bild-reihe">
@@ -4165,7 +4201,7 @@ export function BildEditor({
                         aria-pressed={pinselModus === 'malen'}
                         onClick={() => setPinselModus('malen')}
                       >
-                        🖌 Malen
+                        {tr('🖌 Malen')}
                       </button>
                       <button
                         type="button"
@@ -4173,7 +4209,7 @@ export function BildEditor({
                         aria-pressed={pinselModus === 'radieren'}
                         onClick={() => setPinselModus('radieren')}
                       >
-                        🧽 Radieren
+                        {tr('🧽 Radieren')}
                       </button>
                       <button
                         type="button"
@@ -4186,19 +4222,20 @@ export function BildEditor({
                           // Striche und trifft nach Gefühl.
                           setSchleier(true);
                         }}
-                        title="Einen einzelnen Strich antippen und entfernen"
+                        title={tr('Einen einzelnen Strich antippen und entfernen')}
                       >
-                        ✂️ Strich löschen
+                        {tr('✂️ Strich löschen')}
                       </button>
                     </div>
                     {pinselModus === 'weg' && (
                       <p className="bild-hinweis">
-                        Tippe einen Strich an, um ihn zu entfernen – auch einen alten, ohne alles
-                        danach zurückzunehmen. Für „den letzten wieder weg“ genügt ↺ oben.
+                        {tr(
+                          'Tippe einen Strich an, um ihn zu entfernen – auch einen alten, ohne alles danach zurückzunehmen. Für „den letzten wieder weg“ genügt ↺ oben.',
+                        )}
                       </p>
                     )}
                     <label className="bild-schieber">
-                      <span>Pinsel</span>
+                      <span>{tr('Pinsel')}</span>
                       <input
                         type="range"
                         min={4}
@@ -4210,7 +4247,6 @@ export function BildEditor({
                     </label>
                   </>
                 )}
-
                 <div className="bild-reihe">
                   <button
                     type="button"
@@ -4218,7 +4254,7 @@ export function BildEditor({
                     aria-pressed={schleier}
                     onClick={() => setSchleier((wert) => !wert)}
                   >
-                    👁 Maske zeigen
+                    {tr('👁 Maske zeigen')}
                   </button>
                   <button
                     type="button"
@@ -4238,19 +4274,18 @@ export function BildEditor({
                       );
                     }}
                   >
-                    {aktiverBereich.aktiv ? 'An' : 'Aus'}
+                    {aktiverBereich.aktiv ? tr('An##schalter') : tr('Aus')}
                   </button>
                   <button
                     type="button"
                     className="btn btn-sm"
                     onClick={() => bereichLoeschen(aktiverBereich.id)}
                   >
-                    🗑 Bereich
+                    {tr('🗑 Bereich')}
                   </button>
                 </div>
-
                 <label className="feld bild-tipp-regler">
-                  <span>Name</span>
+                  <span>{tr('Name')}</span>
                   <input
                     type="text"
                     value={aktiverBereich.name}
@@ -4259,7 +4294,6 @@ export function BildEditor({
                     onBlur={bereichNameFertig}
                   />
                 </label>
-
                 {BEREICHSREGLER.map((regler) => {
                   const wert = aktiverBereich.anpassung[regler.key];
                   return (
@@ -4280,16 +4314,19 @@ export function BildEditor({
                       />
                       <span className="bild-wert">
                         {regler.key === 'belichtung'
-                          ? `${wert > 0 ? '+' : ''}${wert.toFixed(2)} EV`
-                          : // Ein Regler von 0 bis 1 hat kein Vorzeichen: „60“, nicht „+60“.
-                            `${wert > 0 && regler.min < 0 ? '+' : ''}${Math.round(wert * 100)}`}
+                          ? tr('{wert}{wert2} EV', {
+                              wert: wert > 0 ? '+' : '',
+                              wert2: wert.toFixed(2),
+                            })
+                          : `${wert > 0 && regler.min < 0 ? '+' : ''}${Math.round(wert * 100)}`}
                       </span>
                     </label>
                   );
                 })}
                 <p className="bild-hinweis">
-                  Der Bereich wirkt nur dort, wo seine Maske greift – rot eingefärbt, solange „Maske
-                  zeigen“ an ist. Zieh an den weissen Griffen im Bild.
+                  {tr(
+                    'Der Bereich wirkt nur dort, wo seine Maske greift – rot eingefärbt, solange „Maske zeigen“ an ist. Zieh an den weissen Griffen im Bild.',
+                  )}
                 </p>
               </>
             ) : bereichFehlt ? (
@@ -4303,13 +4340,13 @@ export function BildEditor({
               </p>
             ) : (
               <p className="bild-hinweis">
-                Ein Bereich ist eine Anpassung, die nur an einer Stelle wirkt: der Himmel dunkler,
-                das Gesicht heller. Leg oben eine Form an.
+                {tr(
+                  'Ein Bereich ist eine Anpassung, die nur an einer Stelle wirkt: der Himmel dunkler, das Gesicht heller. Leg oben eine Form an.',
+                )}
               </p>
             )}
           </>
         )}
-
         {werkzeug === 'malen' && (
           <>
             {/*
@@ -4321,10 +4358,10 @@ export function BildEditor({
             <div className="bild-reihe">
               {(
                 [
-                  ['farbe', '✏️ Malen'],
-                  ['pixel', '▦ Verpixeln'],
-                  ['weich', '💧 Verwischen'],
-                  ['klon', '🩹 Stempel'],
+                  ['farbe', tr('✏️ Malen')],
+                  ['pixel', tr('▦ Verpixeln')],
+                  ['weich', tr('💧 Verwischen')],
+                  ['klon', tr('🩹 Stempel')],
                 ] as const
               ).map(([wert, beschriftung]) => (
                 <button
@@ -4341,11 +4378,15 @@ export function BildEditor({
             {malart === 'klon' && (
               <p className="bild-hinweis">
                 {klonQuelle
-                  ? 'Die Quelle steht. Mal jetzt über die Stelle, die verschwinden soll – gelesen wird vom gesetzten Punkt aus, im selben Abstand.'
-                  : 'Tipp zuerst auf eine saubere Stelle, von der kopiert werden soll. Danach malst du damit über den Fleck.'}{' '}
+                  ? tr(
+                      'Die Quelle steht. Mal jetzt über die Stelle, die verschwinden soll – gelesen wird vom gesetzten Punkt aus, im selben Abstand.',
+                    )
+                  : tr(
+                      'Tipp zuerst auf eine saubere Stelle, von der kopiert werden soll. Danach malst du damit über den Fleck.',
+                    )}{' '}
                 {klonQuelle && (
                   <button type="button" className="btn btn-sm" onClick={() => setKlonQuelle(null)}>
-                    Quelle neu setzen
+                    {tr('Quelle neu setzen')}
                   </button>
                 )}
               </p>
@@ -4359,13 +4400,13 @@ export function BildEditor({
                     className={`bild-farbe ${farbe === wert ? 'is-active' : ''}`}
                     style={{ background: wert }}
                     onClick={() => setFarbe(wert)}
-                    aria-label={`Farbe ${wert}`}
+                    aria-label={tr('Farbe {wert}', { wert })}
                   />
                 ))}
               </div>
             )}
             <label className="bild-schieber">
-              <span>Strich</span>
+              <span>{tr('Strich')}</span>
               <input
                 type="range"
                 min={2}
@@ -4385,7 +4426,7 @@ export function BildEditor({
                 }}
                 disabled={!doc || doc.striche.length === 0}
               >
-                Letzten Strich zurück
+                {tr('Letzten Strich zurück')}
               </button>
               <button
                 type="button"
@@ -4396,20 +4437,19 @@ export function BildEditor({
                 }}
                 disabled={!doc || doc.striche.length === 0}
               >
-                Alles wegwischen
+                {tr('Alles wegwischen')}
               </button>
             </div>
             <p className="bild-hinweis">
-              Der Strich klebt am Bild: Drehst du später, dreht er mit.
+              {tr('Der Strich klebt am Bild: Drehst du später, dreht er mit.')}
             </p>
           </>
         )}
-
         {werkzeug === 'text' && (
           <>
             <div className="bild-reihe">
               <button type="button" className="btn btn-sm" onClick={textHinzufuegen}>
-                ＋ Schriftzug
+                {tr('＋ Schriftzug')}
               </button>
               {doc?.texte.map((text) => (
                 <button
@@ -4429,7 +4469,7 @@ export function BildEditor({
                   rows={2}
                   value={aktiverText.text}
                   onChange={(event) => textAendern({ text: event.target.value })}
-                  placeholder="Was soll draufstehen?"
+                  placeholder={tr('Was soll draufstehen?')}
                 />
                 <div className="bild-reihe">
                   {SCHRIFTEN.map((schrift) => (
@@ -4452,7 +4492,7 @@ export function BildEditor({
                       className={`bild-farbe ${aktiverText.farbe === wert ? 'is-active' : ''}`}
                       style={{ background: wert }}
                       onClick={() => textAendern({ farbe: wert })}
-                      aria-label={`Schriftfarbe ${wert}`}
+                      aria-label={tr('Schriftfarbe {wert}', { wert })}
                     />
                   ))}
                 </div>
@@ -4462,7 +4502,7 @@ export function BildEditor({
                     className={`btn btn-sm ${aktiverText.fett ? 'is-active' : ''}`}
                     onClick={() => textAendern({ fett: !aktiverText.fett })}
                   >
-                    <strong>F</strong> Fett
+                    {trx('<b>F</b> Fett', { b: (x) => <strong>{x}</strong> })}
                   </button>
                   <button
                     type="button"
@@ -4476,9 +4516,9 @@ export function BildEditor({
                             : '#111111',
                       })
                     }
-                    title="Eine Kontur hält die Schrift auch über unruhigem Bild lesbar."
+                    title={tr('Eine Kontur hält die Schrift auch über unruhigem Bild lesbar.')}
                   >
-                    ◌ Kontur {aktiverText.kontur ? 'an' : 'aus'}
+                    {aktiverText.kontur ? tr('◌ Kontur an') : tr('◌ Kontur aus')}
                   </button>
                   {aktiverText.kontur && (
                     <button
@@ -4491,8 +4531,8 @@ export function BildEditor({
                       }
                       data-tipp={
                         aktiverText.kontur === '#111111'
-                          ? 'Tippen macht die Kontur hell'
-                          : 'Tippen macht die Kontur dunkel'
+                          ? tr('Tippen macht die Kontur hell')
+                          : tr('Tippen macht die Kontur dunkel')
                       }
                     >
                       {/*
@@ -4503,15 +4543,15 @@ export function BildEditor({
                         Nachbarknöpfe trug dieser auch keine Markierung, die
                         ihn als Anzeige kenntlich gemacht hätte.
                       */}
-                      Kontur: {aktiverText.kontur === '#111111' ? 'dunkel' : 'hell'}
+                      {aktiverText.kontur === '#111111' ? tr('Kontur: dunkel') : tr('Kontur: hell')}
                     </button>
                   )}
                   <button type="button" className="btn btn-sm" onClick={textLoeschen}>
-                    🗑 Löschen
+                    {tr('🗑 Löschen')}
                   </button>
                 </div>
                 <label className="bild-schieber">
-                  <span>Größe</span>
+                  <span>{tr('Größe')}</span>
                   <input
                     type="range"
                     /*
@@ -4528,19 +4568,19 @@ export function BildEditor({
                   <span className="bild-wert">{aktiverText.groesse}</span>
                 </label>
                 <p className="bild-hinweis">
-                  Tipp ins Bild, um den Schriftzug dorthin zu setzen – oder zieh ihn an seinen
-                  Platz.
+                  {tr(
+                    'Tipp ins Bild, um den Schriftzug dorthin zu setzen – oder zieh ihn an seinen Platz.',
+                  )}
                 </p>
               </>
             ) : (
               <p className="bild-hinweis">
-                Noch kein Schriftzug. „＋ Schriftzug“ legt einen in der Bildmitte an.
+                {tr('Noch kein Schriftzug. „＋ Schriftzug“ legt einen in der Bildmitte an.')}
               </p>
             )}
           </>
         )}
       </div>
-
       <div className="bild-fuss">
         <div className="bild-reiter">
           <button
@@ -4548,35 +4588,40 @@ export function BildEditor({
             className={`bild-reiter-knopf ${werkzeug === 'zuschnitt' ? 'is-active' : ''}`}
             onClick={() => setWerkzeug('zuschnitt')}
           >
-            <span aria-hidden="true">✂️</span> Zuschnitt
+            <span aria-hidden="true">✂️</span>
+            {tr('Zuschnitt')}
           </button>
           <button
             type="button"
             className={`bild-reiter-knopf ${werkzeug === 'ton' ? 'is-active' : ''}`}
             onClick={() => setWerkzeug('ton')}
           >
-            <span aria-hidden="true">🎚️</span> Ton
+            <span aria-hidden="true">🎚️</span>
+            {tr('Ton##bild')}
           </button>
           <button
             type="button"
             className={`bild-reiter-knopf ${werkzeug === 'bereich' ? 'is-active' : ''}`}
             onClick={() => setWerkzeug('bereich')}
           >
-            <span aria-hidden="true">🎯</span> Bereiche
+            <span aria-hidden="true">🎯</span>
+            {tr('Bereiche')}
           </button>
           <button
             type="button"
             className={`bild-reiter-knopf ${werkzeug === 'malen' ? 'is-active' : ''}`}
             onClick={() => setWerkzeug('malen')}
           >
-            <span aria-hidden="true">✏️</span> Malen
+            <span aria-hidden="true">✏️</span>
+            {tr('Malen')}
           </button>
           <button
             type="button"
             className={`bild-reiter-knopf ${werkzeug === 'text' ? 'is-active' : ''}`}
             onClick={() => setWerkzeug('text')}
           >
-            <span aria-hidden="true">🅣</span> Text
+            <span aria-hidden="true">🅣</span>
+            {tr('Text')}
           </button>
         </div>
         {/* Gibt es keinen Ablageort in der App, ist „aufs Handy“ nicht die
@@ -4603,7 +4648,7 @@ export function BildEditor({
               onClick={() => void aufsHandy()}
               disabled={laedt || speichert}
             >
-              ⬇ Aufs Handy {onFertig ? '' : 'speichern'}
+              {onFertig ? tr('⬇ Aufs Handy ') : tr('⬇ Aufs Handy speichern')}
             </button>
           )}
           {onFertig && !onDokument && (
@@ -4613,7 +4658,7 @@ export function BildEditor({
               onClick={() => void inDieApp()}
               disabled={laedt || speichert}
             >
-              {speichert ? '…' : (zielName ?? 'Als neue Datei sichern')}
+              {speichert ? '…' : (zielName ?? tr('Als neue Datei sichern'))}
             </button>
           )}
           {onStapel && stapelAnzahl > 0 && !onDokument && (
@@ -4622,9 +4667,11 @@ export function BildEditor({
               className="btn btn-sm"
               onClick={() => void stapelUebertragen()}
               disabled={laedt || speichert || istNeutral(doc?.anpassung ?? NEUTRAL)}
-              data-tipp="Belichtung, Farbe, Kurven und Farbbänder auf die anderen Bilder der Auswahl – Zuschnitt, Striche und Bereiche bleiben, wo sie sind"
+              data-tipp={tr(
+                'Belichtung, Farbe, Kurven und Farbbänder auf die anderen Bilder der Auswahl – Zuschnitt, Striche und Bereiche bleiben, wo sie sind',
+              )}
             >
-              ✨ Auf alle {stapelAnzahl + 1}
+              {tr('✨ Auf alle {stapelAnzahl}', { stapelAnzahl: stapelAnzahl + 1 })}
             </button>
           )}
           {onRezept && !onDokument && (
@@ -4664,23 +4711,24 @@ export function BildEditor({
               aria-disabled={laedt || speichert || !rezeptGeht}
               data-tipp={rezeptGrund}
             >
-              🧪 Als Rezept
+              {tr('🧪 Als Rezept')}
             </button>
           )}
         </div>
         {unberuehrt && !laedt && !onDokument && (
           <p className="bild-hinweis">
-            Noch nichts geändert – gespeichert würde eine Kopie des Originals.
+            {tr('Noch nichts geändert – gespeichert würde eine Kopie des Originals.')}
           </p>
         )}
       </div>
-
       <ConfirmDialog
         open={schliessFrage}
-        title="Bearbeitung verwerfen?"
-        description="Regler, Bereiche, Striche und Schrift gehen verloren. Ein Modelllauf, der schon gerechnet hat, ist danach noch einmal fällig."
-        confirmLabel="Verwerfen"
-        cancelLabel="Weiter bearbeiten"
+        title={tr('Bearbeitung verwerfen?')}
+        description={tr(
+          'Regler, Bereiche, Striche und Schrift gehen verloren. Ein Modelllauf, der schon gerechnet hat, ist danach noch einmal fällig.',
+        )}
+        confirmLabel={tr('Verwerfen')}
+        cancelLabel={tr('Weiter bearbeiten')}
         danger
         onCancel={() => setSchliessFrage(false)}
         onConfirm={() => {
@@ -4696,7 +4744,6 @@ export function BildEditor({
           onClose();
         }}
       />
-
       {/*
        * Gefragt wird, nicht angewandt.
        *
@@ -4708,10 +4755,13 @@ export function BildEditor({
        */}
       <ConfirmDialog
         open={entwurfsfrage !== null}
-        title="Entwurf weiterführen?"
-        description={`Zu diesem Bild liegt eine unfertige Bearbeitung ${entwurfsfrage?.alter ?? ''} – aus einer Sitzung, die nicht zu Ende gebracht wurde.`}
-        confirmLabel="Weiterführen"
-        cancelLabel="Neu anfangen"
+        title={tr('Entwurf weiterführen?')}
+        description={tr(
+          'Zu diesem Bild liegt eine unfertige Bearbeitung {alter} – aus einer Sitzung, die nicht zu Ende gebracht wurde.',
+          { alter: entwurfsfrage?.alter ?? '' },
+        )}
+        confirmLabel={tr('Weiterführen')}
+        cancelLabel={tr('Neu anfangen')}
         onCancel={() => {
           setEntwurfsfrage(null);
           if (kennung) void entwurfLoeschen(kennung);

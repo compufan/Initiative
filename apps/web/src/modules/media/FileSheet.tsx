@@ -11,6 +11,7 @@ import {
   sendMedia,
   withinUploadLimit,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 /** Any file, checked against the shared upload ceiling before it is queued. */
 export function FileSheet({ conversationId, onClose }: ComposerActionProps) {
@@ -42,12 +43,11 @@ export function FileSheet({ conversationId, onClose }: ComposerActionProps) {
   };
 
   return (
-    <Sheet open onClose={onClose} title="Datei senden">
+    <Sheet open onClose={onClose} title={tr('Datei senden')}>
       <label className="btn btn-primary btn-block">
-        {file ? 'Andere Datei wählen' : 'Datei auswählen'}
+        {file ? tr('Andere Datei wählen') : tr('Datei auswählen')}
         <input type="file" className="media-visually-hidden" onChange={pick} />
       </label>
-
       {file ? (
         <>
           <div className="card media-file-card">
@@ -59,29 +59,29 @@ export function FileSheet({ conversationId, onClose }: ComposerActionProps) {
               <span className="media-file-meta">{formatBytes(file.size)}</span>
             </span>
           </div>
-
           <input
             className="input"
             value={caption}
             onChange={(event) => setCaption(event.target.value)}
-            placeholder="Nachricht dazu (optional)"
-            aria-label="Nachricht zur Datei"
+            placeholder={tr('Nachricht dazu (optional)')}
+            aria-label={tr('Nachricht zur Datei')}
           />
-
           <button
             type="button"
             className="btn btn-primary btn-block"
             onClick={() => void send()}
             disabled={sending}
           >
-            {sending ? 'Wird gesendet …' : 'Senden'}
+            {sending ? tr('Wird gesendet …') : tr('Senden')}
           </button>
         </>
       ) : (
         <EmptyState
           emoji="📎"
-          title="Noch keine Datei gewählt"
-          description={`Dokumente, PDFs, Archive – bis zu ${formatBytes(maxUploadBytesFuer('file'))} pro Datei.`}
+          title={tr('Noch keine Datei gewählt')}
+          description={tr('Dokumente, PDFs, Archive – bis zu {formatBytes} pro Datei.', {
+            formatBytes: formatBytes(maxUploadBytesFuer('file')),
+          })}
         />
       )}
     </Sheet>

@@ -1,3 +1,5 @@
+import { tr } from './sprache.js';
+
 /**
  * Einhängepunkte der Ende-zu-Ende-Verschlüsselung in `api.ts` und
  * `realtime.ts` – ohne dass diese die Krypto-Bausteine laden müssen.
@@ -65,7 +67,7 @@ export interface SendeOptionen {
  */
 export class E2eAusFehler extends Error {
   constructor() {
-    super('Nicht gesendet – die Verschlüsselung wurde ausgeschaltet');
+    super(tr('Nicht gesendet – die Verschlüsselung wurde ausgeschaltet'));
     this.name = 'E2eAusFehler';
   }
 }

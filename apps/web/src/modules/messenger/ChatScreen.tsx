@@ -70,6 +70,7 @@ import {
   memberName,
   typingLabel,
 } from './helpers.js';
+import { tr } from '../../lib/sprache.js';
 
 const NO_MESSAGES: ChatMessage[] = [];
 const KEINE_GEPLANTEN: never[] = [];
@@ -256,7 +257,7 @@ export function ChatScreen() {
     useChat
       .getState()
       .loadMessages(conversationId)
-      .catch(() => toast('Nachrichten konnten nicht geladen werden', 'error'));
+      .catch(() => toast(tr('Nachrichten konnten nicht geladen werden'), 'error'));
   }, [conversationId]);
 
   // Freeze the read marker when the chat opens so the divider does not jump
@@ -569,8 +570,8 @@ export function ChatScreen() {
        */
       toast(
         grund === 'nicht-im-verlauf'
-          ? 'Die Nachricht ist nicht mehr da'
-          : 'Der Verlauf liess sich gerade nicht weit genug laden. Versuch es noch einmal.',
+          ? tr('Die Nachricht ist nicht mehr da')
+          : tr('Der Verlauf liess sich gerade nicht weit genug laden. Versuch es noch einmal.'),
         'info',
       );
       return;
@@ -732,16 +733,16 @@ export function ChatScreen() {
     .filter((entry) => entry.userId !== myId)
     .map((entry) => {
       const member = conversation?.members.find((item) => item.userId === entry.userId);
-      return member ? memberName(member) : 'Jemand';
+      return member ? memberName(member) : tr('Jemand');
     });
 
-  let status = 'Chat wird geladen …';
+  let status = tr('Chat wird geladen …');
   if (typingNames.length > 0) {
     const aufnehmend = typingEntries
       .filter((entry) => entry.userId !== myId && entry.art === 'audio')
       .map((entry) => {
         const member = conversation?.members.find((item) => item.userId === entry.userId);
-        return member ? memberName(member) : 'Jemand';
+        return member ? memberName(member) : tr('Jemand');
       });
     status = typingLabel(typingNames, aufnehmend);
   } else if (conversation?.type === 'group') {
@@ -760,7 +761,7 @@ export function ChatScreen() {
     try {
       const { items } = await api.messages.erwaehnungen(conversationId);
       if (items.length === 0) {
-        toast('Keine ungelesenen Erwähnungen', 'info');
+        toast(tr('Keine ungelesenen Erwähnungen'), 'info');
         return;
       }
       const ziel = items[erwaehnungStelle.current % items.length]!;
@@ -768,7 +769,7 @@ export function ChatScreen() {
       await useChat.getState().ladenBis(conversationId, ziel);
       await jumpTo(ziel);
     } catch {
-      toast('Springen hat nicht geklappt', 'error');
+      toast(tr('Springen hat nicht geklappt'), 'error');
     }
   }
 
@@ -795,13 +796,13 @@ export function ChatScreen() {
               sichtbar im Knopf zur Chat-Info, für die Überschriftennavigation
               einer Vorlesehilfe steht er zusätzlich hier. */}
           <h1 className="visually-hidden">
-            {conversation ? conversationTitle(conversation, myId) : 'Chat'}
+            {conversation ? conversationTitle(conversation, myId) : tr('Chat')}
           </h1>
           <button
             type="button"
             className="icon-btn"
-            aria-label="Zurück zu den Chats"
-            data-tipp="Zurück zu den Chats"
+            aria-label={tr('Zurück zu den Chats')}
+            data-tipp={tr('Zurück zu den Chats')}
             onClick={() => navigate('/chats')}
           >
             ‹
@@ -840,7 +841,7 @@ export function ChatScreen() {
             )}
             <span style={{ minWidth: 0 }}>
               <span className="msg-header-title truncate">
-                {conversation ? conversationTitle(conversation, myId) : 'Chat'}
+                {conversation ? conversationTitle(conversation, myId) : tr('Chat')}
               </span>
               <span
                 className={`msg-header-status truncate ${typingNames.length > 0 ? 'is-typing' : ''}`}
@@ -850,14 +851,14 @@ export function ChatScreen() {
             </span>
             {/* Name = sichtbarer Titel + Zweck (WCAG 2.5.3): Wer „Barrierefrei“
                 liest und sagt, trifft den Knopf. */}
-            <span className="visually-hidden">, Chat-Info öffnen</span>
+            <span className="visually-hidden">{tr(', Chat-Info öffnen')}</span>
           </button>
           {conversation && <AnrufKnoepfe conversation={conversation} myId={myId} />}
           <button
             type="button"
             className="icon-btn msg-header-suche"
-            aria-label="Im Chat suchen"
-            data-tipp="Im Chat suchen"
+            aria-label={tr('Im Chat suchen')}
+            data-tipp={tr('Im Chat suchen')}
             aria-expanded={sucheOffen}
             onClick={() => setSucheOffen((offen) => !offen)}
           >
@@ -866,8 +867,8 @@ export function ChatScreen() {
           <button
             type="button"
             className="icon-btn"
-            aria-label="Chat-Menü"
-            data-tipp="Chat-Menü"
+            aria-label={tr('Chat-Menü')}
+            data-tipp={tr('Chat-Menü')}
             aria-haspopup="dialog"
             onClick={() => setMenueOffen(true)}
           >
@@ -875,7 +876,6 @@ export function ChatScreen() {
           </button>
         </header>
       )}
-
       {sucheOffen && !auswahl && (
         <ChatSuche
           conversationId={conversationId}
@@ -887,17 +887,13 @@ export function ChatScreen() {
           }}
         />
       )}
-
       <VerlaufsAntraege conversation={conversation} myId={myId} />
-
       {conversation && <VerschluesselungBanner chat={conversation} />}
-
       <AngeheftetBanner
         conversationId={conversationId}
         conversation={conversation}
         onSprung={(id) => void jumpTo(id)}
       />
-
       {/* Hintergrund des Chats (für alle): Vorlage über `--hg` (verwaltung.css),
           eigenes Bild über `--hg-bild` (chatHintergrund.css); sonst scheint das
           Bild aus der Verwaltung durch. */}
@@ -913,16 +909,15 @@ export function ChatScreen() {
           ref={scrollRef}
           onScroll={onScroll}
           role="region"
-          aria-label="Nachrichten"
+          aria-label={tr('Nachrichten')}
           tabIndex={0}
         >
           <div className="msg-content" ref={contentRef}>
             {hasMore && (
               <div className="msg-loader">
-                {loading ? <Spinner label="Ältere Nachrichten" /> : '…'}
+                {loading ? <Spinner label={tr('Ältere Nachrichten')} /> : '…'}
               </div>
             )}
-
             {/*
              * Unter dem Nachlader: Erst wenn nichts Älteres mehr kommt, steht
              * hier wirklich der Anfang dessen, was ich sehen darf. Darüber
@@ -930,13 +925,11 @@ export function ChatScreen() {
              * falsch, solange noch eine Seite unterwegs ist.
              */}
             {!hasMore && <VerlaufsGrenze conversation={conversation} myId={myId} />}
-
             {messages.length === 0 && loading && (
               <div className="msg-loader">
-                <Spinner label="Nachrichten werden geladen" />
+                <Spinner label={tr('Nachrichten werden geladen')} />
               </div>
             )}
-
             {/*
              * Zwei leere Verläufe, zwei Wahrheiten. Wer gerade erst
              * dazugekommen ist, sieht womöglich nur deshalb nichts, weil
@@ -948,17 +941,18 @@ export function ChatScreen() {
               (hatGrenze ? (
                 <EmptyState
                   emoji="🕐"
-                  title="Seit deinem Beitritt ist hier nichts geschrieben worden"
-                  description="Was davor liegt, siehst du nur, wenn alle anderen zustimmen."
+                  title={tr('Seit deinem Beitritt ist hier nichts geschrieben worden')}
+                  description={tr('Was davor liegt, siehst du nur, wenn alle anderen zustimmen.')}
                 />
               ) : (
                 <EmptyState
                   emoji="👋"
-                  title="Noch keine Nachrichten"
-                  description="Schreib die erste Nachricht – sie landet sofort bei allen Mitgliedern."
+                  title={tr('Noch keine Nachrichten')}
+                  description={tr(
+                    'Schreib die erste Nachricht – sie landet sofort bei allen Mitgliedern.',
+                  )}
                 />
               ))}
-
             {items.map((item) => {
               if (item.kind === 'day') {
                 return (
@@ -970,7 +964,7 @@ export function ChatScreen() {
               if (item.kind === 'unread') {
                 return (
                   <div key={item.key} className="msg-unread">
-                    <span>Neue Nachrichten</span>
+                    <span>{tr('Neue Nachrichten')}</span>
                   </div>
                 );
               }
@@ -1002,26 +996,28 @@ export function ChatScreen() {
             })}
           </div>
         </div>
-
         {(conversation?.ungeleseneErwaehnungen ?? 0) > 0 && (
           <button
             type="button"
             className="msg-jump msg-jump-erwaehnung"
-            aria-label={`Zur nächsten Erwähnung (${conversation?.ungeleseneErwaehnungen} ungelesen)`}
-            data-tipp={`Zur nächsten Erwähnung (${conversation?.ungeleseneErwaehnungen} ungelesen)`}
-            title="Zur nächsten Erwähnung"
+            aria-label={tr('Zur nächsten Erwähnung ({ungeleseneErwaehnungen} ungelesen)', {
+              ungeleseneErwaehnungen: conversation?.ungeleseneErwaehnungen,
+            })}
+            data-tipp={tr('Zur nächsten Erwähnung ({ungeleseneErwaehnungen} ungelesen)', {
+              ungeleseneErwaehnungen: conversation?.ungeleseneErwaehnungen,
+            })}
+            title={tr('Zur nächsten Erwähnung')}
             onClick={() => void zurErwaehnung()}
           >
             @<span className="chat-badge">{conversation?.ungeleseneErwaehnungen}</span>
           </button>
         )}
-
         {showJump && (
           <button
             type="button"
             className="msg-jump"
-            aria-label="Zu den neuesten Nachrichten"
-            data-tipp="Zu den neuesten Nachrichten"
+            aria-label={tr('Zu den neuesten Nachrichten')}
+            data-tipp={tr('Zu den neuesten Nachrichten')}
             onClick={() => scrollToBottom(true)}
           >
             ↓
@@ -1031,7 +1027,6 @@ export function ChatScreen() {
           </button>
         )}
       </div>
-
       {(geplantAnzahl > 0 || conversation?.selbstloeschenS) && (
         <div className="msg-zusatzleiste">
           {geplantAnzahl > 0 && (
@@ -1040,10 +1035,9 @@ export function ChatScreen() {
               className="msg-zusatz-knopf"
               onClick={() => setGeplantOffen(true)}
             >
-              🕒{' '}
               {geplantAnzahl === 1
-                ? '1 geplante Nachricht'
-                : `${geplantAnzahl} geplante Nachrichten`}
+                ? tr('🕒 1 geplante Nachricht')
+                : tr('🕒 {geplantAnzahl} geplante Nachrichten', { geplantAnzahl })}
             </button>
           )}
           {conversation?.selbstloeschenS ? (
@@ -1051,15 +1045,18 @@ export function ChatScreen() {
               type="button"
               className="msg-zusatz-knopf"
               onClick={() => setSelbstloeschenOffen(true)}
-              aria-label={`Selbstlöschende Nachrichten: ${selbstloeschenText(conversation.selbstloeschenS)}`}
-              data-tipp={`Selbstlöschende Nachrichten: ${selbstloeschenText(conversation.selbstloeschenS)}`}
+              aria-label={tr('Selbstlöschende Nachrichten: {selbstloeschenText}', {
+                selbstloeschenText: selbstloeschenText(conversation.selbstloeschenS),
+              })}
+              data-tipp={tr('Selbstlöschende Nachrichten: {selbstloeschenText}', {
+                selbstloeschenText: selbstloeschenText(conversation.selbstloeschenS),
+              })}
             >
               ⏱ {selbstloeschenText(conversation.selbstloeschenS)}
             </button>
           ) : null}
         </div>
       )}
-
       <Composer
         conversationId={conversationId}
         conversation={conversation}
@@ -1070,7 +1067,6 @@ export function ChatScreen() {
         onBearbeitenEnde={() => setBearbeiten(null)}
         onLetzteBearbeiten={letzteBearbeiten}
       />
-
       <MessageActionsSheet
         message={actionsFor}
         conversation={conversation}
@@ -1087,7 +1083,6 @@ export function ChatScreen() {
         onEmojiWahl={setEmojiFuer}
         onStrang={(message) => setStrangOffen({ wurzelId: message.strangId ?? message.id })}
       />
-
       <StrangSheet
         conversationId={conversationId}
         conversation={conversation}
@@ -1105,17 +1100,15 @@ export function ChatScreen() {
           onEmojiWahl: setEmojiFuer,
         }}
       />
-
       <RundmailSheet
         open={rundmailOffen}
         conversation={conversation}
         onClose={() => setRundmailOffen(false)}
       />
-
       <EmojiPicker
         open={emojiFuer != null}
         onClose={() => setEmojiFuer(null)}
-        titel="Reagieren mit …"
+        titel={tr('Reagieren mit …')}
         onWaehlen={(emoji) => {
           const ziel = emojiFuer;
           setEmojiFuer(null);
@@ -1128,28 +1121,24 @@ export function ChatScreen() {
           useChat
             .getState()
             .toggleReaction(aktuell, emoji, meins)
-            .catch(() => toast('Reaktion konnte nicht gespeichert werden', 'error'));
+            .catch(() => toast(tr('Reaktion konnte nicht gespeichert werden'), 'error'));
         }}
       />
-
       <WeiterleitenSheet
         nachrichten={weiterleiten}
         onClose={() => setWeiterleiten([])}
         onFertig={() => setAuswahl(null)}
       />
-
       <NachrichtenInfoSheet
         message={infoFuer}
         conversation={conversation}
         onClose={() => setInfoFuer(null)}
       />
-
       <ReaktionenSheet
         message={reaktionenFuer}
         conversation={conversation}
         onClose={() => setReaktionenFuer(null)}
       />
-
       <ChatMenue
         open={menueOffen}
         conversationId={conversationId}
@@ -1173,21 +1162,17 @@ export function ChatScreen() {
             : undefined
         }
       />
-
       <WhatsappImportSheet
         open={whatsappOffen}
         conversation={conversation ?? null}
         onClose={() => setWhatsappOffen(false)}
       />
-
       <BearbeitungsverlaufSheet />
-
       <GeplantListeSheet
         conversationId={conversationId}
         open={geplantOffen}
         onClose={() => setGeplantOffen(false)}
       />
-
       <SelbstloeschenSheet
         open={selbstloeschenOffen}
         conversation={conversation}
@@ -1197,13 +1182,11 @@ export function ChatScreen() {
         }
         onClose={() => setSelbstloeschenOffen(false)}
       />
-
       <ChatHintergrundSheet
         open={hintergrundOffen}
         conversation={conversation}
         onClose={() => setHintergrundOffen(false)}
       />
-
       <ChatInfoSheet
         open={infoOpen}
         conversation={conversation}

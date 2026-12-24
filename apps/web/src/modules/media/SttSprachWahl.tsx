@@ -1,11 +1,12 @@
 import { WHISPER_SPRACHEN } from '../../lib/spracheZuText/dekodieren.js';
+import { gebiet, tr } from '../../lib/sprache.js';
 
 /** Deutscher Name einer Whisper-Sprache (`jw` heißt sonst Javanisch nicht). */
 export function sttSprachName(code: string): string {
-  if (code === 'auto') return 'Automatisch erkennen';
+  if (code === 'auto') return tr('Automatisch erkennen');
   const echt = code === 'jw' ? 'jv' : code === 'haw' ? 'haw' : code;
   try {
-    const name = new Intl.DisplayNames(['de'], { type: 'language' }).of(echt);
+    const name = new Intl.DisplayNames([gebiet()], { type: 'language' }).of(echt);
     if (name && name !== echt) return name;
   } catch {
     /* alter Browser */
@@ -27,7 +28,7 @@ export function SttSprachWahl({
   id,
   wert,
   onWahl,
-  label = 'Gesprochene Sprache',
+  label = tr('Gesprochene Sprache'),
   vorgabe,
   autoFocus,
   beschreibung,
@@ -57,7 +58,7 @@ export function SttSprachWahl({
         onChange={(e) => onWahl(e.target.value)}
       >
         {vorgabe !== undefined && <option value="">{vorgabe}</option>}
-        <option value="auto">Automatisch erkennen</option>
+        <option value="auto">{tr('Automatisch erkennen')}</option>
         {sttSprachListe().map((s) => (
           <option key={s.code} value={s.code}>
             {s.name}
