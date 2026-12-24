@@ -1,4 +1,5 @@
 import { API_BASE } from '../../lib/api.js';
+import { medienWeg } from '../../lib/medienWeg.js';
 import { timestampName } from '../media/helpers.js';
 
 /**
@@ -121,7 +122,7 @@ export function supportsWebp(): boolean {
 export async function stickerBytes(url: string): Promise<Blob> {
   // Wie `mediaBytes`: Der Keks geht bei einem `fetch` zu fremder Herkunft nur
   // mit, wenn man ausdrücklich darum bittet.
-  const antwort = await fetch(`${stickerSrc(url)}/bytes`, { credentials: 'include' });
+  const antwort = await fetch(medienWeg(stickerSrc(url), 'bytes'), { credentials: 'include' });
   if (!antwort.ok) throw new Error(`Der Sticker konnte nicht geladen werden (${antwort.status})`);
   return await antwort.blob();
 }

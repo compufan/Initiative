@@ -73,6 +73,8 @@
  */
 
 import { api } from '../../lib/api.js';
+import { mitInstanz } from '../../lib/instanz.js';
+import { medienWeg } from '../../lib/medienWeg.js';
 
 /** Der Standard-Empfänger von Google. Ohne Registrierung nutzbar. */
 const STANDARD_EMPFAENGER = 'CC1AD845';
@@ -561,7 +563,10 @@ export async function stueckFuer(attachmentId: string): Promise<CastStueck> {
   }
   const feld = karte.feld ?? 'tv';
   return {
-    url: `${karte.basis}/miniatur?kante=1280&${feld}=${encodeURIComponent(karte.karte)}`,
+    // Der Fernseher schickt keinen Instanz-Kopf – die Adresse muss sie nennen.
+    url: mitInstanz(
+      medienWeg(karte.basis, 'miniatur', `kante=1280&${feld}=${encodeURIComponent(karte.karte)}`),
+    ),
     // Der Miniaturweg gibt immer ein JPEG heraus – siehe `services/miniatur.rs`.
     mime: 'image/jpeg',
     titel,

@@ -32,6 +32,7 @@ interface Welt {
   code: string;
   adminToken: string;
   adminId: string;
+  adminName: string;
   mitglied: { id: string; username: string; email: string; password: string };
 }
 
@@ -111,6 +112,7 @@ test.beforeAll(async () => {
       code: (await code.json()).code as string,
       adminToken,
       adminId: adminSitzung.user.id as string,
+      adminName: `iadm${k}`,
       mitglied: {
         id: (await mit.json()).user.id as string,
         username: `imit${k}`,
@@ -299,6 +301,80 @@ test('ein Instanz-Admin verwaltet seine Instanz, aber nichts Sicherheitskritisch
     await liste.locator('#instanz-neu-slug').fill(`chor${k}`);
     await liste.getByRole('button', { name: 'Instanz anlegen' }).click();
     await expect(liste).toContainText(`Chor ${k}`);
+  } finally {
+    await http.dispose();
+  }
+});
+
+test('ein Foto aus einer Sammlung der weiteren Instanz lässt sich bearbeiten', async ({ page }) => {
+  test.skip(!!grund, grund ?? '');
+  const w = welt!;
+  const http = await request.newContext();
+  try {
+    await ersteSchritteGesehen(page, [w.adminId], w.slug);
+    await page.goto(`/?instanz=${w.slug}`);
+    // 32 × 32 aus der Leinwand – ein echtes PNG ohne Testdatei.
+    const png = Buffer.from(
+      await page.evaluate(() => {
+        const c = document.createElement('canvas');
+        c.width = c.height = 32;
+        c.getContext('2d')!.fillRect(4, 4, 20, 20);
+        return c.toDataURL('image/png').split(',')[1]!;
+      }),
+      'base64',
+    );
+    const token = await anmelden(http, w.adminName, w.slug);
+    const kopf = { authorization: `Bearer ${token}`, [KOPF]: w.slug };
+    const upload = await json(
+      await http.post(`${API}/media/uploads`, {
+        headers: kopf,
+        data: { kind: 'image', mime: 'image/png', size: png.length, fileName: 'fahrt.png' },
+      }),
+    );
+    const id = upload.attachmentId as string;
+    const hoch = await http.post(`${API}/media/uploads/${id}/data`, {
+      headers: kopf,
+      multipart: { file: { name: 'a.png', mimeType: 'image/png', buffer: png } },
+    });
+    expect(hoch.ok(), `Hochladen: ${hoch.status()}`).toBeTruthy();
+    await http.post(`${API}/media/uploads/${id}/complete`, {
+      headers: kopf,
+      data: { width: 32, height: 32 },
+    });
+    const sammlung = await json(
+      await http.post(`${API}/collections`, { headers: kopf, data: { name: 'Fahrt' } }),
+    );
+    await http.post(`${API}/collections/${sammlung.id}/items`, {
+      headers: kopf,
+      data: { attachmentId: id },
+    });
+
+    // Anmelden IM Browser: Bilder brauchen den Medien-Keks der Instanz.
+    await page.evaluate(
+      async ([slug, konto]) => {
+        const antwort = await fetch('/api/v1/auth/login', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-initiative-instanz': slug! },
+          body: JSON.stringify({ username: konto, password: 'passwort123' }),
+        });
+        const { accessToken } = await antwort.json();
+        localStorage.setItem(
+          `initiative.tokens@${slug}`,
+          JSON.stringify({ accessToken, expiresAt: Date.now() + 3_600_000 }),
+        );
+      },
+      [w.slug, w.adminName],
+    );
+    const wege: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes(`/media/${id}`)) wege.push(r.url());
+    });
+    await page.goto(`/dateien/${sammlung.id}?instanz=${w.slug}`);
+    await page.locator('.fil-tile-open').first().click();
+    await page.getByRole('button', { name: 'Bild bearbeiten' }).click();
+    await expect(page.locator('.bild-leinwand')).toBeVisible({ timeout: 30_000 });
+    expect(wege.some((u) => u.includes(`/bytes?instanz=${w.slug}`))).toBe(true);
+    expect(wege.some((u) => u.includes(`/miniatur?instanz=${w.slug}&kante=`))).toBe(true);
   } finally {
     await http.dispose();
   }

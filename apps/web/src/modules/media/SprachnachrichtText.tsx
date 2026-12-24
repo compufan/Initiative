@@ -12,6 +12,7 @@ import { SttWahlBlatt, type SttWahlModus } from './SttWahlBlatt.js';
 import { sttSprachName } from './SttSprachWahl.js';
 import { mediaSrc } from './helpers.js';
 import { validAccessToken } from '../../lib/api.js';
+import { medienWeg } from '../../lib/medienWeg.js';
 import { surfaceClass } from './MediaFrame.js';
 import './spracheZuText.css';
 
@@ -23,7 +24,7 @@ import './spracheZuText.css';
 async function tonHolen(attachment: AttachmentDto): Promise<ArrayBuffer> {
   try {
     const token = await validAccessToken();
-    const antwort = await fetch(`${mediaSrc(attachment)}/bytes`, {
+    const antwort = await fetch(medienWeg(mediaSrc(attachment), 'bytes'), {
       credentials: 'include',
       headers: token ? { authorization: `Bearer ${token}` } : {},
     });

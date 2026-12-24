@@ -7,6 +7,7 @@ import {
   type MessageType,
 } from '@initiative/shared';
 import { API_BASE } from '../../lib/api.js';
+import { medienWeg } from '../../lib/medienWeg.js';
 import { maxUploadBytesFuer } from '../../lib/uploadGrenzen.js';
 import type { OutboxAttachment } from '../../lib/db.js';
 import { useChat } from '../../state/chat.js';
@@ -27,6 +28,8 @@ export function baseMime(mime: string): string {
 /** Attachment URLs are relative to the API, which may live on another host. */
 export function mediaSrc(attachment: AttachmentDto): string {
   const url = attachment.url;
+  // Entschlüsselt der Service Worker der App – unter ihrer eigenen Adresse.
+  if (url.startsWith('/e2e-medien/')) return url;
   if (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('//')) return url;
   return `${API_BASE}${url}`;
 }
@@ -69,7 +72,7 @@ export function miniaturSrc(attachment: AttachmentDto, kante: number): string {
     return attachment.url;
   }
   const dichte = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
-  return `${mediaSrc(attachment)}/miniatur?kante=${Math.round(kante * dichte)}`;
+  return medienWeg(mediaSrc(attachment), 'miniatur', `kante=${Math.round(kante * dichte)}`);
 }
 
 /**
@@ -93,7 +96,7 @@ export function miniaturSrc(attachment: AttachmentDto, kante: number): string {
  * die Antwort. Dasselbe gilt für den Keks selbst.
  */
 export async function mediaBytes(attachment: AttachmentDto): Promise<Blob> {
-  const antwort = await fetch(`${mediaSrc(attachment)}/bytes`, { credentials: 'include' });
+  const antwort = await fetch(medienWeg(mediaSrc(attachment), 'bytes'), { credentials: 'include' });
   if (!antwort.ok) throw new Error(`Das Bild konnte nicht geladen werden (${antwort.status})`);
   return await antwort.blob();
 }
@@ -112,7 +115,7 @@ export async function mediaBytes(attachment: AttachmentDto): Promise<Blob> {
  * geht so.
  */
 export function mediaDownloadSrc(attachment: AttachmentDto): string {
-  return `${mediaSrc(attachment)}/download`;
+  return medienWeg(mediaSrc(attachment), 'download');
 }
 
 const EXTENSIONS: Record<string, string> = {
