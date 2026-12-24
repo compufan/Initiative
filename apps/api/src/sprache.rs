@@ -480,6 +480,7 @@ const FELDER: &[(&str, &[&str])] = &[
     ("/sprache-zu-text/katalog", &["hinweis"]),
     ("/collections", &[FESTE_SAMMLUNG]),
     ("/collections/", &[FESTE_SAMMLUNG]),
+    ("/dateien/", &[FESTE_SAMMLUNG]),
 ];
 
 fn felder_fuer(pfad: &str) -> Option<&'static [&'static str]> {
@@ -736,6 +737,7 @@ mod tests {
         felder_uebersetzen(&mut wert, felder);
         assert_eq!(wert[0]["name"], "Vault");
         assert_eq!(wert[1]["name"], "Tresor");
+        assert!(felder_fuer("/api/v1/dateien/suche").is_some());
     }
 
     #[test]
