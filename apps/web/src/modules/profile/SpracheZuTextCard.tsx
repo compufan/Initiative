@@ -139,7 +139,7 @@ export function SpracheZuTextCard() {
                     {laeuft ? (
                       <>
                         <span className="prf-hint" aria-live="polite">
-                          {laeuft.gesamt ? Math.round((laeuft.geladen / laeuft.gesamt) * 100) : 0}%
+                          {laeuft.gesamt ? Math.round((laeuft.geladen / laeuft.gesamt) * 100) : 0} %
                         </span>
                         <button
                           type="button"

@@ -754,7 +754,7 @@ export function BuchungSheet({
               <option value="">{tr('– eigene Angaben –')}</option>
               {ausgaben.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.title}· {formatCents(a.amountCents, a.currency)}
+                  {a.title} · {formatCents(a.amountCents, a.currency)}
                 </option>
               ))}
             </select>

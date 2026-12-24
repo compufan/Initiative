@@ -134,7 +134,7 @@ export function GegenstandSheet({
           <ul className="inv-ausleihen">
             {g.verlauf.map((a) => (
               <li key={a.id} className="muted">
-                {wer(a, myId)}· {a.menge > 1 ? `${a.menge}× · ` : ''}
+                {wer(a, myId)} · {a.menge > 1 ? `${a.menge}× · ` : ''}
                 {STATUS_TEXT[a.status]}
                 {a.zurueckAt && ` ${datumText(a.zurueckAt)}`}
                 {!a.zurueckAt && ` ${datumText(a.createdAt)}`}
@@ -199,7 +199,7 @@ function AusleiheZeile({
     <div className={`inv-ausleihe${ueberfaellig ? ' is-ueberfaellig' : ''}`}>
       <div>
         <strong>{wer(a, myId)}</strong>
-        {a.menge > 1 && tr(' · {menge} Stück', { menge: a.menge })}· {STATUS_TEXT[a.status]}
+        {a.menge > 1 && tr(' · {menge} Stück', { menge: a.menge })} · {STATUS_TEXT[a.status]}
         {ueberfaellig && <span className="inv-marke"> {tr('überfällig')}</span>}
         {!a.entleiherImChat && <span className="muted"> {tr('(nicht mehr im Chat)')}</span>}
       </div>

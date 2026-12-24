@@ -411,7 +411,7 @@ export function Fernsehansicht({
           ›
         </button>
         <span className="fa-zaehler">
-          {anzahl > 0 ? imKreis(stelle, anzahl) + 1 : 0}/ {anzahl}
+          {anzahl > 0 ? imKreis(stelle, anzahl) + 1 : 0} / {anzahl}
         </span>
         {/* Nur im Hochformat sichtbar – siehe `.fa-quer` in styles.css. */}
         <span className="fa-quer">{tr('Telefon quer halten')}</span>

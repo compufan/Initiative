@@ -192,7 +192,7 @@ export function AusleihenFormular({ gegenstand: g, onClose, onFertig }: Props) {
             <option value="">{tr('Kein Termin')}</option>
             {termine.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.title}– {new Date(t.startsAt).toLocaleDateString(gebiet())}
+                {t.title} – {new Date(t.startsAt).toLocaleDateString(gebiet())}
               </option>
             ))}
           </select>

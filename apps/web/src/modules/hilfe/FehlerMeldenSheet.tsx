@@ -180,9 +180,8 @@ export function FehlerMeldenSheet({ open, onClose }: { open: boolean; onClose: (
                   {diagnose.fehler.map((eintrag, index) => (
                     <li key={`${eintrag.zeit}-${index}`}>
                       <code>
-                        {eintrag.zeit.slice(11, 19)}
-                        {eintrag.name}: {eintrag.text}
-                        {eintrag.ort ? ` (${eintrag.ort})` : ''}· {eintrag.route}
+                        {eintrag.zeit.slice(11, 19)} {eintrag.name}: {eintrag.text}
+                        {eintrag.ort ? ` (${eintrag.ort})` : ''} · {eintrag.route}
                       </code>
                     </li>
                   ))}

@@ -134,7 +134,7 @@ export function EventBubble({ message, isMine }: MessageRendererProps) {
                 <span aria-hidden="true">🔔 </span>
                 {zeile.kopf}
               </strong>
-              {zeile.text && <>– {zeile.text}</>}
+              {zeile.text && <> – {zeile.text}</>}
             </p>
           );
         })()}

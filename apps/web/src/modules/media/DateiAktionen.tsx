@@ -265,7 +265,7 @@ export function DateiAktionen({
               onClick={() => setBereich(bereich === 'prioritaet' ? 'keiner' : 'prioritaet')}
             >
               {tr('⚖️ Priorität ändern')}
-              {gemeinsam && <span className="fil-meta">· {PRIORITAET_TEXT[gemeinsam].label}</span>}
+              {gemeinsam && <span className="fil-meta"> · {PRIORITAET_TEXT[gemeinsam].label}</span>}
             </button>
             {bereich === 'prioritaet' && (
               <div className="stack">
@@ -285,7 +285,7 @@ export function DateiAktionen({
                     onClick={() => void prioritaetSetzen(wert)}
                   >
                     <strong>{PRIORITAET_TEXT[wert].label}</strong>
-                    <span className="fil-meta">— {PRIORITAET_TEXT[wert].hinweis}</span>
+                    <span className="fil-meta"> — {PRIORITAET_TEXT[wert].hinweis}</span>
                   </button>
                 ))}
               </div>

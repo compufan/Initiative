@@ -182,7 +182,7 @@ export function UebersetzenCard() {
                   </span>
                   {laeuft ? (
                     <span className="prf-hint" aria-live="polite">
-                      {laeuft.gesamt ? Math.round((laeuft.geladen / laeuft.gesamt) * 100) : 0}%
+                      {laeuft.gesamt ? Math.round((laeuft.geladen / laeuft.gesamt) * 100) : 0} %
                     </span>
                   ) : fertig || teilweise ? (
                     <button

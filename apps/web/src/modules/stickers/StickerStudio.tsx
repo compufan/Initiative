@@ -2449,7 +2449,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                 value={Math.round(doc.scale * 100)}
                 onChange={(event) => setZoom(Number(event.target.value) / 100)}
               />
-              <span className="stk-slider-value">{Math.round(doc.scale * 100)}%</span>
+              <span className="stk-slider-value">{Math.round(doc.scale * 100)} %</span>
             </label>
             <label className="stk-slider">
               <span>{tr('Drehen')}</span>

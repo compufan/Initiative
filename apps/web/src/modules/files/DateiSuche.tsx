@@ -274,7 +274,7 @@ export function DateiSuche({
                     aria-pressed={an}
                     onClick={() => setPerson(an ? null : p.id)}
                   >
-                    {name(p.id)}· {p.anzahl}
+                    {name(p.id)} · {p.anzahl}
                   </button>
                 );
               })}
@@ -292,7 +292,7 @@ export function DateiSuche({
                 data-tipp={tr('Als Datum erkannt – tippen, um es als Wort zu suchen')}
                 onClick={() => setKeinDatum(datum.text)}
               >
-                📅 {datum.beschreibung}✕
+                📅 {datum.beschreibung} ✕
               </button>
             )}
             {keinDatum && !datum && (

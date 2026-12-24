@@ -409,8 +409,7 @@ export function EventDetailScreen() {
       </section>
       <section className="card cal-block" aria-label={tr('Teilnehmende')}>
         <h2 className="cal-block-title">
-          {tr('Teilnehmende')}
-          <span className="muted">({attendees.length})</span>
+          {tr('Teilnehmende')} <span className="muted">({attendees.length})</span>
         </h2>
         {attendees.length === 0 ? (
           <p className="cal-empty-line">{tr('Noch niemand eingeladen.')}</p>

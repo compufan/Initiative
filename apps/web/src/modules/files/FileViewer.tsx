@@ -374,7 +374,7 @@ function Unbekannt({ datei, hinweis }: { datei: AttachmentDto; hinweis?: string 
       </div>
       <strong className="truncate">{datei.fileName ?? tr('Datei')}</strong>
       <span className="fv-meta">
-        {datei.mime}· {formatBytes(datei.size)}
+        {datei.mime} · {formatBytes(datei.size)}
       </span>
       <p className="fv-hint">
         {tr('{hinweis} Zum Öffnen brauchst du eine passende App auf dem Gerät.', {

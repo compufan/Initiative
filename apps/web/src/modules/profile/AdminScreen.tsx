@@ -303,7 +303,7 @@ export function AdminScreen() {
               <p className="prf-hint" style={{ margin: 0 }}>
                 {trx('Treiber: {driver}', { driver: <code>{storage.driver}</code> })}
                 {storage.bucket && (
-                  <>{trx('· Bucket: {bucket}', { bucket: <code>{storage.bucket}</code> })}</>
+                  <> {trx('· Bucket: {bucket}', { bucket: <code>{storage.bucket}</code> })}</>
                 )}
                 <br />
                 {trx('Erwarteter Browser-Origin: {browserOrigin}', {

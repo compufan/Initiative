@@ -71,7 +71,7 @@ export function MeineDiensteScreen() {
                   : tr('{name}: Wer übernimmt?', { name: t.name })}
               </span>
               <span className="muted">
-                {tagText(t.dienstBeginn, t.zeitzone)}· {chatNamen[t.conversationId] ?? ''}
+                {tagText(t.dienstBeginn, t.zeitzone)} · {chatNamen[t.conversationId] ?? ''}
               </span>
             </button>
           ))}
@@ -95,7 +95,7 @@ export function MeineDiensteScreen() {
                   {m.dienst.erledigtAt && ' ✓'}
                 </span>
                 <span className="muted">
-                  {zeitText(m.dienst.beginn, m.zeitzone)}· {chatNamen[m.conversationId] ?? ''}
+                  {zeitText(m.dienst.beginn, m.zeitzone)} · {chatNamen[m.conversationId] ?? ''}
                 </span>
               </button>
             </li>

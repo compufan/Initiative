@@ -8,7 +8,7 @@ export function NamensZusatz({ mitglied }: { mitglied: ConversationMemberDto | u
   if (!beiname && !titel) return null;
   return (
     <>
-      {beiname && <span className="namens-beiname">»{beiname}«</span>}
+      {beiname && <span className="namens-beiname"> »{beiname}«</span>}
       {titel && (
         <span className="badge namens-titel" data-testid="chat-titel">
           {titel}

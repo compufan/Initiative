@@ -52,7 +52,7 @@ export function AboEbenen({ ebenen }: { ebenen: AboDto[] }) {
         >
           <span className="abo-punkt" style={{ background: abo.farbe }} aria-hidden="true" />
           {abo.name}
-          {mehrereGruppen && <span className="muted">· {namen.get(abo.conversationId)}</span>}
+          {mehrereGruppen && <span className="muted"> · {namen.get(abo.conversationId)}</span>}
         </button>
       ))}
     </div>

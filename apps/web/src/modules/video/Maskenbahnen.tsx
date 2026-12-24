@@ -908,7 +908,7 @@ export function MaskenChips({
           >
             <span className="mb-punkt" aria-hidden="true" />
             {maske.name}
-            {stand && <span className="mb-stand">· {stand}</span>}
+            {stand && <span className="mb-stand"> · {stand}</span>}
           </span>
           <div className="mb-wahl" role="radiogroup" aria-label={tr('Wo der Bereich gilt')}>
             <button

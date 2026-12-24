@@ -278,7 +278,7 @@ export function Lightbox({
         </button>
         {items.length > 1 && (
           <span className="media-lightbox-count">
-            {Math.min(current, items.length - 1) + 1}/ {items.length}
+            {Math.min(current, items.length - 1) + 1} / {items.length}
           </span>
         )}
         <div className="media-lightbox-tools">

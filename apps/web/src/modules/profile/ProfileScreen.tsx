@@ -296,7 +296,7 @@ export function ProfileScreen() {
             data-tipp={tr('Anzeigenamen ändern')}
           >
             <span className="prf-name">{user.displayName}</span>
-            <span className="visually-hidden">{tr('– Anzeigenamen ändern')}</span>
+            <span className="visually-hidden"> {tr('– Anzeigenamen ändern')}</span>
             <span className="prf-pencil" aria-hidden="true">
               ✏️
             </span>

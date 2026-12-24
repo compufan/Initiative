@@ -89,7 +89,7 @@ export function EmailCard() {
         </p>
       ) : (
         <p className="prf-hint" data-testid="email-zustand">
-          <strong>{user.email}</strong>–{' '}
+          <strong>{user.email}</strong> –{' '}
           {bestaetigt ? (
             tr('bestätigt')
           ) : (

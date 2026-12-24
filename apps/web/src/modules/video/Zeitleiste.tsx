@@ -260,7 +260,7 @@ export function Zeitleiste({
         <div className="zl-leiste">
           {abspielKnopf}
           <span className="zl-zeit">
-            {zeitText(spielkopfMs)}/ {zeitText(gesamt)}
+            {zeitText(spielkopfMs)} / {zeitText(gesamt)}
           </span>
           <span className="zl-luecke" />
           <button

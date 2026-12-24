@@ -4588,40 +4588,35 @@ export function BildEditor({
             className={`bild-reiter-knopf ${werkzeug === 'zuschnitt' ? 'is-active' : ''}`}
             onClick={() => setWerkzeug('zuschnitt')}
           >
-            <span aria-hidden="true">✂️</span>
-            {tr('Zuschnitt')}
+            <span aria-hidden="true">✂️</span> {tr('Zuschnitt')}
           </button>
           <button
             type="button"
             className={`bild-reiter-knopf ${werkzeug === 'ton' ? 'is-active' : ''}`}
             onClick={() => setWerkzeug('ton')}
           >
-            <span aria-hidden="true">🎚️</span>
-            {tr('Ton##bild')}
+            <span aria-hidden="true">🎚️</span> {tr('Ton##bild')}
           </button>
           <button
             type="button"
             className={`bild-reiter-knopf ${werkzeug === 'bereich' ? 'is-active' : ''}`}
             onClick={() => setWerkzeug('bereich')}
           >
-            <span aria-hidden="true">🎯</span>
-            {tr('Bereiche')}
+            <span aria-hidden="true">🎯</span> {tr('Bereiche')}
           </button>
           <button
             type="button"
             className={`bild-reiter-knopf ${werkzeug === 'malen' ? 'is-active' : ''}`}
             onClick={() => setWerkzeug('malen')}
           >
-            <span aria-hidden="true">✏️</span>
-            {tr('Malen')}
+            <span aria-hidden="true">✏️</span> {tr('Malen')}
           </button>
           <button
             type="button"
             className={`bild-reiter-knopf ${werkzeug === 'text' ? 'is-active' : ''}`}
             onClick={() => setWerkzeug('text')}
           >
-            <span aria-hidden="true">🅣</span>
-            {tr('Text')}
+            <span aria-hidden="true">🅣</span> {tr('Text')}
           </button>
         </div>
         {/* Gibt es keinen Ablageort in der App, ist „aufs Handy“ nicht die

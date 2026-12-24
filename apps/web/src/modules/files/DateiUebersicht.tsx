@@ -320,7 +320,7 @@ export function DateiUebersicht({
                     }
                   >
                     <strong>{option.label}</strong>
-                    <span className="fil-meta">— {option.hinweis}</span>
+                    <span className="fil-meta"> — {option.hinweis}</span>
                   </button>
                 ))}
               </div>

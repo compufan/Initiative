@@ -43,7 +43,7 @@ export function MiniSpieler() {
       >
         <strong className="truncate">{titel.absender}</strong>
         <span className="truncate muted">
-          {titel.chat}· {formatDuration(position * 1000)}
+          {titel.chat} · {formatDuration(position * 1000)}
           {dauer > 0 ? ` / ${formatDuration(dauer * 1000)}` : ''}
         </span>
       </button>

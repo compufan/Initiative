@@ -49,7 +49,7 @@ export function InventarListe({ liste, laedt, fehler, neuLaden, leer, chatNamen,
               aria-pressed={ansicht === a.wert}
               onClick={() => setAnsicht(a.wert)}
             >
-              {a.label}({zahlen[a.wert]})
+              {a.label} ({zahlen[a.wert]})
             </button>
           ),
         )}

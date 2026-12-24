@@ -21,7 +21,7 @@ export function InventarEintrag({ conversationId }: { conversationId: string }) 
     <section className="stack">
       <button type="button" className="btn btn-block" onClick={() => setOffen(true)}>
         {tr('📦 Ausleihe & Inventar')}
-        {teile.length > 0 && <span className="muted">· {teile.join(' · ')}</span>}
+        {teile.length > 0 && <span className="muted"> · {teile.join(' · ')}</span>}
       </button>
       <InventarSheet open={offen} conversationId={conversationId} onClose={() => setOffen(false)} />
     </section>

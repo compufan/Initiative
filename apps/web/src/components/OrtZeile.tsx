@@ -180,7 +180,7 @@ function KartenLink({
       rel="noopener noreferrer"
     >
       {children}
-      <span className="visually-hidden">{tr('– öffnet in {name}', { name: app.name })}</span>
+      <span className="visually-hidden"> {tr('– öffnet in {name}', { name: app.name })}</span>
     </a>
   );
 }

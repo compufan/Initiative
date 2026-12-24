@@ -206,9 +206,8 @@ function FehlerZeile({
             {fehler.map((eintrag, index) => (
               <li key={`${eintrag.zeit}-${index}`}>
                 <code>
-                  {String(eintrag.zeit ?? '').slice(11, 19)}
-                  {eintrag.name}: {eintrag.text}
-                  {eintrag.ort ? ` (${eintrag.ort})` : ''}· {eintrag.route}
+                  {String(eintrag.zeit ?? '').slice(11, 19)} {eintrag.name}: {eintrag.text}
+                  {eintrag.ort ? ` (${eintrag.ort})` : ''} · {eintrag.route}
                 </code>
               </li>
             ))}

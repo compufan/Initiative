@@ -89,7 +89,7 @@ export function GespeichertScreen() {
                       {item.senderId === myId ? tr('Du') : senderName(chat, item.senderId)}
                     </strong>
                     <span className="faint">
-                      {chat ? conversationTitle(chat, myId) : tr('Chat')}·{' '}
+                      {chat ? conversationTitle(chat, myId) : tr('Chat')} ·{' '}
                       {formatListStamp(item.createdAt)}
                     </span>
                   </span>

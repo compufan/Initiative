@@ -193,7 +193,7 @@ export function AdminUebersicht() {
                 optimum={0}
                 value={daten.speicher.platte.prozent}
               >
-                {daten.speicher.platte.prozent}%
+                {daten.speicher.platte.prozent} %
               </meter>
             </div>
           ) : (
@@ -345,8 +345,7 @@ export function AdminUebersicht() {
                       {e.stufe}
                     </span>{' '}
                     <time dateTime={e.at}>{new Date(e.at).toLocaleString(gebiet())}</time>{' '}
-                    <code>{e.ziel.replace(/^initiative_api::/, '')}</code>
-                    {e.text}
+                    <code>{e.ziel.replace(/^initiative_api::/, '')}</code> {e.text}
                   </li>
                 ))}
               </ul>

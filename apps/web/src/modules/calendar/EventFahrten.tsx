@@ -123,7 +123,7 @@ export function EventFahrten({ event, name }: Props) {
                 <p className="fahrt-kopf">
                   {trx('🚗 {name} fährt', { name: <strong>{name(a.userId)}</strong> })}
                   {a.ort && <> {tr('ab {ort}', { ort: a.ort })}</>}
-                  {a.abfahrt && <>· {zeit(a.abfahrt)}</>}
+                  {a.abfahrt && <> · {zeit(a.abfahrt)}</>}
                 </p>
                 <p className="muted fahrt-plaetze">
                   {plaetzeText(a)}

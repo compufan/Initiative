@@ -331,7 +331,7 @@ export function DienstplanSheet({ planId, onClose }: Props) {
               .filter((t) => t.status !== 'offen')
               .map((t) => (
                 <li key={t.id} className="dienst-zeile-eintrag muted">
-                  {tauschText(t)}– {STATUS[t.status]}
+                  {tauschText(t)} – {STATUS[t.status]}
                   {t.angenommenVon && tr(' von {name}', { name: name(t.angenommenVon) })}
                 </li>
               ))}

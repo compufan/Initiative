@@ -870,7 +870,7 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
               ))}
               {ausgaenge(k).map((a) => (
                 <div key={a} className="bot-feld">
-                  <span>{ausgangText(a, k)}→</span>
+                  <span>{ausgangText(a, k)} →</span>
                   {zieleVon(graph, k.id, a).map((z) => {
                     const ziel = knotenFinden(graph, z);
                     const name = ziel ? knotenTitel(ziel).slice(0, 60) : z;

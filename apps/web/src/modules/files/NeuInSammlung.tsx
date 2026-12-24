@@ -44,25 +44,21 @@ export function NeuInSammlung({
       >
         <div className="stack">
           <button type="button" className="list-row" onClick={() => setWas('notiz')}>
-            <span aria-hidden="true">📝</span>
-            {tr('Notiz')}
+            <span aria-hidden="true">📝</span> {tr('Notiz')}
           </button>
           {supportsRecorder() && (
             <button type="button" className="list-row" onClick={() => setWas('sprachnotiz')}>
-              <span aria-hidden="true">🎙️</span>
-              {tr('Sprachnotiz')}
+              <span aria-hidden="true">🎙️</span> {tr('Sprachnotiz')}
             </button>
           )}
           {kamera && (
             <button type="button" className="list-row" onClick={() => setWas('foto')}>
-              <span aria-hidden="true">📷</span>
-              {tr('Foto aufnehmen')}
+              <span aria-hidden="true">📷</span> {tr('Foto aufnehmen')}
             </button>
           )}
           {kamera && supportsRecorder() && (
             <button type="button" className="list-row" onClick={() => setWas('video')}>
-              <span aria-hidden="true">🎥</span>
-              {tr('Video aufnehmen')}
+              <span aria-hidden="true">🎥</span> {tr('Video aufnehmen')}
             </button>
           )}
           <p className="fil-hint">

@@ -216,7 +216,7 @@ export function TextMitPlatzhaltern({
         <option value="">{tr('Platzhalter einfügen …')}</option>
         {PLATZHALTER.map((p) => (
           <option key={p.name} value={p.name}>
-            {p.name}– {p.erklaerung}
+            {p.name} – {p.erklaerung}
           </option>
         ))}
       </select>

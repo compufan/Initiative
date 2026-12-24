@@ -311,8 +311,7 @@ export function GruppenanrufOberflaeche() {
     return (
       <div className="ganruf-leiste" data-testid="gruppenanruf-leiste">
         <button type="button" className="ganruf-leiste-zurueck" onClick={() => verkleinern(false)}>
-          <span aria-hidden="true">{g.video ? '🎥' : '📞'}</span>
-          {titel}· {status}
+          <span aria-hidden="true">{g.video ? '🎥' : '📞'}</span> {titel} · {status}
         </button>
         <button
           type="button"

@@ -274,7 +274,7 @@ export function MedienUebersicht({
                     {eintrag.attachment.fileName ?? tr('Datei')}
                   </a>
                   <span className="muted mu-unter">
-                    {formatBytes(eintrag.attachment.size)}· {datum(eintrag.createdAt)}·{' '}
+                    {formatBytes(eintrag.attachment.size)} · {datum(eintrag.createdAt)} ·{' '}
                     {senderName(conversation, eintrag.senderId)}
                   </span>
                 </span>
@@ -308,7 +308,7 @@ export function MedienUebersicht({
                     {eintrag.url.replace(/^https?:\/\//i, '')}
                   </a>
                   <span className="muted mu-unter truncate">
-                    {datum(eintrag.createdAt)}· {senderName(conversation, eintrag.senderId)}·{' '}
+                    {datum(eintrag.createdAt)} · {senderName(conversation, eintrag.senderId)} ·{' '}
                     {eintrag.text}
                   </span>
                 </span>

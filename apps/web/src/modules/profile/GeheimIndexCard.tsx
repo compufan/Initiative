@@ -163,7 +163,7 @@ export default function GeheimIndexCard() {
                         {laedt ? (
                           <>
                             <span className="prf-hint" aria-live="polite">
-                              {Math.round((laedt.geladen / laedt.gesamt) * 100)}%
+                              {Math.round((laedt.geladen / laedt.gesamt) * 100)} %
                             </span>
                             <button
                               type="button"

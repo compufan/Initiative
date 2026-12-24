@@ -223,7 +223,7 @@ function RundmailInhalt({
             onChange={(event) => setText(event.target.value)}
           />
           <span className="faint" style={{ fontSize: '0.75rem' }}>
-            {text.length}/ {TEXT_MAX}
+            {text.length} / {TEXT_MAX}
           </span>
         </div>
         {stand.verschluesselt ? (

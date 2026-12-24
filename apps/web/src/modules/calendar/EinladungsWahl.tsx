@@ -665,8 +665,7 @@ export function EinladungsWahl({
                 onKeyDown={gruppenTaste}
                 onClick={() => setGruppenOffen((offen) => !offen)}
               >
-                {tr('Gruppenchat …')}
-                <span aria-hidden="true">{gruppenOffen ? '▴' : '▾'}</span>
+                {tr('Gruppenchat …')} <span aria-hidden="true">{gruppenOffen ? '▴' : '▾'}</span>
               </button>
             )}
           </div>

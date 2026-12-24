@@ -566,7 +566,7 @@ function Schieber({
     <label className="feld ton-schieber">
       <span>
         {titel}
-        {zusatz && <span className="ton-zusatz">· {zusatz}</span>}
+        {zusatz && <span className="ton-zusatz"> · {zusatz}</span>}
       </span>
       <input
         type="range"

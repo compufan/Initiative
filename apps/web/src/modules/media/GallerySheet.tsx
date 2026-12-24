@@ -466,7 +466,7 @@ export function GallerySheet({ conversationId, onClose }: ComposerActionProps) {
         </span>
         <span>
           {tr('Fotos in HD senden')}
-          <span className="muted">{tr('· bis 4096 statt 1920 Punkte')}</span>
+          <span className="muted"> {tr('· bis 4096 statt 1920 Punkte')}</span>
         </span>
       </label>
       {(loading || umrechnen) && <Spinner label={tr('Vorschau wird erstellt …')} />}

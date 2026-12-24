@@ -52,7 +52,7 @@ export function BearbeitungsZeile({
       {zeilen.quelle &&
         (quelle ? (
           <button type="button" className="fv-bearbeitung-link" onClick={() => oeffnen([quelle])}>
-            ✎ {zeilen.quelle}›
+            ✎ {zeilen.quelle} ›
           </button>
         ) : (
           <span>✎ {zeilen.quelle}</span>
@@ -63,7 +63,7 @@ export function BearbeitungsZeile({
           className="fv-bearbeitung-link"
           onClick={() => oeffnen(dto.versionen.map((v) => v.anhang))}
         >
-          {zeilen.versionen}›
+          {zeilen.versionen} ›
         </button>
       )}
       {zeigen && zeigen.length > 0 && (

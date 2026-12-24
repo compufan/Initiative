@@ -772,7 +772,7 @@ function Auskunft({
     return (
       <button type="button" className="cast-hinweis cast-hinweis-knopf" onClick={oeffnen}>
         {text}
-        {weiter && <span className="cast-hinweis-mehr">{tr('Hier tippen.')}</span>}
+        {weiter && <span className="cast-hinweis-mehr"> {tr('Hier tippen.')}</span>}
       </button>
     );
   }

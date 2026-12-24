@@ -57,7 +57,7 @@ export function ChoiceOptions({ poll, disabled, onVote }: ChoiceOptionsProps) {
                 </span>
                 <span className="poll-option-label">{optionLabel(option)}</span>
                 <span className="poll-option-count">
-                  {count}· {percent}%
+                  {count} · {percent}%
                 </span>
               </span>
             </button>
@@ -131,7 +131,7 @@ function QuizOptionen({ poll, disabled, onVote }: ChoiceOptionsProps) {
                   <span className="poll-option-label">{optionLabel(option)}</span>
                   {aufgeloest && (
                     <span className="poll-option-count">
-                      {tallyOf(poll, option.id).yes}· {percent}%
+                      {tallyOf(poll, option.id).yes} · {percent}%
                     </span>
                   )}
                 </span>

@@ -171,7 +171,7 @@ export function GruppenInfo({ chat, myId }: { chat: ConversationDto; myId: strin
             onChange={(event) => setBeschreibung(event.target.value)}
           />
           <span id={`${textId}-zaehler`} className="faint" style={{ fontSize: '0.75rem' }}>
-            {beschreibung.length}/ {BESCHREIBUNG_MAX}
+            {beschreibung.length} / {BESCHREIBUNG_MAX}
           </span>
         </div>
         <div className="row" style={{ gap: 'var(--space-2)' }}>
