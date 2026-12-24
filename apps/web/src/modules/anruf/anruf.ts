@@ -23,6 +23,14 @@ import {
   type EndeGrund,
   type Ereignis,
 } from './klingelZustand.js';
+import {
+  tonAnschliessen,
+  tonBeenden,
+  tonFreigeben as tonElementFreigeben,
+  tonProblem,
+  tonVorbereiten,
+  type TonProblem,
+} from './ton.js';
 import { tr } from '../../lib/sprache.js';
 
 export interface AnrufStore extends AnrufZustand {
@@ -42,6 +50,12 @@ export interface AnrufStore extends AnrufZustand {
   fernTeilt: boolean;
   /** Warum das Teilen gerade nicht ging (kurz unter dem Status). */
   teilenHinweis: string | null;
+  /** Zur Leiste verkleinert – die App darunter ist bedienbar. */
+  klein: boolean;
+  /** Der Browser hält den Ton zurück, bis jemand tippt. */
+  tonGesperrt: boolean;
+  /** Woran es liegt, wenn nichts zu hören ist (siehe `ton.ts`). */
+  tonProblem: TonProblem;
 }
 
 export const useAnruf = create<AnrufStore>(() => ({
@@ -57,6 +71,9 @@ export const useAnruf = create<AnrufStore>(() => ({
   bildschirm: null,
   fernTeilt: false,
   teilenHinweis: null,
+  klein: false,
+  tonGesperrt: false,
+  tonProblem: null,
 }));
 
 const api = {
@@ -112,6 +129,7 @@ function abbauen(): void {
     /* schon zu */
   }
   verbindung = null;
+  tonBeenden();
   zustand()
     .lokal?.getTracks()
     .forEach((spur) => spur.stop());
@@ -129,7 +147,22 @@ function abbauen(): void {
     frontKamera: true,
     qualitaet: null,
     wackelt: false,
+    tonGesperrt: false,
+    tonProblem: null,
   });
+}
+
+/** In der Berührung (Anrufen/Annehmen): das Ton-Element freischalten. */
+function tonStarten(): void {
+  tonVorbereiten((tonGesperrt) => useAnruf.setState({ tonGesperrt }));
+}
+
+export function tonFreigeben(): void {
+  tonElementFreigeben();
+}
+
+export function verkleinern(klein: boolean): void {
+  useAnruf.setState({ klein });
 }
 
 function senden(ereignis: Parameters<typeof realtime.send>[0]): boolean {
@@ -192,6 +225,7 @@ async function verbindungBauen(anrufId: string): Promise<RTCPeerConnection> {
     const bisher = zustand().entfernt?.getTracks() ?? [];
     const spuren = [...bisher.filter((s) => s.id !== ereignis.track.id), ereignis.track];
     useAnruf.setState({ entfernt: new MediaStream(spuren) });
+    tonAnschliessen(spuren);
   };
   pc.onconnectionstatechange = () => {
     const lage = pc.connectionState;
@@ -234,6 +268,12 @@ function statistikStarten(): void {
       let rtt: number | null = null;
       let verloren = 0;
       let empfangen = 0;
+      const ton = {
+        pakete: null as number | null,
+        energie: null as number | null,
+        eigene: null as number | null,
+      };
+      const zahl = (wert: unknown) => (typeof wert === 'number' ? wert : null);
       bericht.forEach((eintrag: RTCStats & Record<string, unknown>) => {
         if (eintrag.type === 'candidate-pair' && eintrag.state === 'succeeded') {
           const wert = eintrag.currentRoundTripTime;
@@ -242,7 +282,13 @@ function statistikStarten(): void {
         if (eintrag.type === 'inbound-rtp') {
           verloren += Number(eintrag.packetsLost ?? 0);
           empfangen += Number(eintrag.packetsReceived ?? 0);
+          if (eintrag.kind === 'audio') {
+            ton.pakete = zahl(eintrag.packetsReceived);
+            ton.energie = zahl(eintrag.totalAudioEnergy);
+          }
         }
+        if (eintrag.type === 'media-source' && eintrag.kind === 'audio')
+          ton.eigene = zahl(eintrag.totalAudioEnergy);
       });
       let anteil: number | null = null;
       if (vorher) {
@@ -251,7 +297,11 @@ function statistikStarten(): void {
         anteil = v + e > 0 ? Math.max(0, v) / (v + e) : 0;
       }
       vorher = { verloren, empfangen };
-      useAnruf.setState({ qualitaet: qualitaet(rtt, anteil) });
+      const { verbundenSeit, stumm } = zustand();
+      useAnruf.setState({
+        qualitaet: qualitaet(rtt, anteil),
+        tonProblem: tonProblem(ton, verbundenSeit ? (Date.now() - verbundenSeit) / 1000 : 0, stumm),
+      });
     } catch {
       /* Statistik ist ein Zusatz */
     }
@@ -267,6 +317,8 @@ export async function anrufen(
   if (istBelegt(zustand())) return;
   const anrufId = uuidv7();
   melden({ typ: 'anrufen', anrufId, conversationId, gegenueber, video });
+  useAnruf.setState({ klein: false });
+  tonStarten();
   try {
     const lokal = await medienHolen(video);
     // Auch „vorbei“ zählt: Wer auflegt, während die Kamera-Freigabe offen ist,
@@ -326,6 +378,7 @@ export async function annehmen(): Promise<void> {
   if (jetzt.phase !== 'klingelt_ein' || !jetzt.anrufId) return;
   const anrufId = jetzt.anrufId;
   melden({ typ: 'annehmen', anrufId });
+  tonStarten();
   try {
     // `allSettled`, nicht `all`: Scheitert die Abfrage, kommt das Mikrofon
     // trotzdem noch – und bliebe ohne Besitzer an.
@@ -532,6 +585,7 @@ async function angebotErhalten(p: {
   von: string;
   video: boolean;
 }): Promise<void> {
+  if (!istBelegt(zustand())) useAnruf.setState({ klein: false });
   melden({ typ: 'angebot', ...p });
 }
 

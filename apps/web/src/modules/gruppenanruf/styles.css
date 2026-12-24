@@ -210,48 +210,6 @@
   flex: none;
 }
 
-/* Verkleinert: eine Leiste über der Navigation, der Anruf läuft weiter. */
-.ganruf-leiste {
-  position: fixed;
-  z-index: 190;
-  left: var(--space-2);
-  right: var(--space-2);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 72px);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  border-radius: 999px;
-  background: #16a34a;
-  color: #fff;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
-}
-
-.ganruf-leiste .icon-btn {
-  color: #fff;
-}
-
-.ganruf-leiste-zurueck {
-  all: unset;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.ganruf-an {
-  background: rgba(255, 255, 255, 0.3);
-  border-radius: 999px;
-}
-
-.ganruf-rot {
-  background: #dc2626;
-  border-radius: 999px;
-}
-
 /* „Gruppenanruf läuft – beitreten“ oben über der App. */
 .ganruf-banner {
   position: fixed;

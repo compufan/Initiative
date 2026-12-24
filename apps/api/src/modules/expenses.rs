@@ -29,8 +29,8 @@ use crate::services::calendar::require_event;
 use crate::services::conversations::assert_membership;
 use crate::services::events::assert_attendee;
 use crate::services::expenses::{
-    balances, may_edit, paypal_me_url, readable_expense, require_expense, split_evenly,
-    to_expense_dto, unpassende_personen, PERSONEN_MAX, VISIBILITIES,
+    balances, may_edit, paypal_me_url, push_zu_ausgabe, readable_expense, require_expense,
+    split_evenly, to_expense_dto, unpassende_personen, Anlass, PERSONEN_MAX, VISIBILITIES,
 };
 use crate::state::AppState;
 use crate::validate::{clean, Validator};
@@ -332,6 +332,7 @@ async fn create(
 
     let expense = require_expense(&state.pool, id).await?;
     crate::services::expenses::melde_ausgabe(&state, &expense).await;
+    push_zu_ausgabe(&state, &expense, user.id(), Anlass::Neu).await;
     Ok((
         StatusCode::CREATED,
         Json(to_expense_dto(&state.pool, expense, user.id()).await?),
@@ -476,6 +477,7 @@ async fn remove(
         .await?;
     // Vor dem Loeschen gelesen, deshalb sind die Empfaenger noch bekannt.
     crate::services::expenses::melde_ausgabe_geloescht(&state, &expense).await;
+    push_zu_ausgabe(&state, &expense, user.id(), Anlass::Geloescht).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -561,6 +563,16 @@ async fn settle(
 
     // Anteil und Stand der Ausgabe zusammen – wie bei `settle_up`.
     let mut tx = state.pool.begin().await?;
+    // Der Stand davor entscheidet, ob dies die erste Meldung, die Gegen-
+    // zeichnung oder nur ein zweiter Tipp ist (dann keine Mitteilung).
+    let vorher: Option<(bool, bool, Option<Uuid>)> = sqlx::query_as(
+        "select settled_at is not null, confirmed_at is not null, settled_by
+           from expense_shares where expense_id = $1 and user_id = $2 for update",
+    )
+    .bind(id)
+    .bind(ziel)
+    .fetch_optional(&mut *tx)
+    .await?;
     abhaken(&mut tx, id, ziel, user.id(), input.settled).await?;
 
     // Ist alles abgehakt, gilt die ganze Ausgabe als erledigt.
@@ -584,6 +596,16 @@ async fn settle(
     let expense = require_expense(&state.pool, id).await?;
     // Allen Beteiligten Bescheid sagen – jedem seine eigene Fassung.
     crate::services::expenses::melde_ausgabe(&state, &expense).await;
+    let anlass = match vorher {
+        Some((false, _, _)) if input.settled => Some(Anlass::Bezahlt(ziel)),
+        Some((true, false, von)) if input.settled && von != Some(user.id()) => {
+            Some(Anlass::Bestaetigt(ziel))
+        }
+        _ => None,
+    };
+    if let Some(anlass) = anlass {
+        push_zu_ausgabe(&state, &expense, user.id(), anlass).await;
+    }
     Ok(Json(to_expense_dto(&state.pool, expense, user.id()).await?))
 }
 

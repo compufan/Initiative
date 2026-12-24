@@ -5,6 +5,7 @@ import type { Track } from 'livekit-client';
 import { Avatar } from '../../components/Avatar.js';
 import { useChat } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
+import { AnrufLeiste, MiniBild, ZurAppKnopf } from '../anruf/AnrufLeiste.js';
 import { browserUmgebung, teilenMoeglich } from '../anruf/bildschirm.js';
 import { conversationTitle } from '../messenger/helpers.js';
 import {
@@ -206,6 +207,14 @@ export function GruppenanrufOberflaeche() {
     if (parameter && treffer?.[1]) void standLaden(treffer[1]);
   }, [location.pathname, location.search]);
 
+  // „Zurück“ macht den Anruf klein (wie beim Anruf zu zweit).
+  const pfad = useRef(location.pathname);
+  useEffect(() => {
+    if (pfad.current === location.pathname) return;
+    pfad.current = location.pathname;
+    if (useGruppenanruf.getState().phase === 'verbunden') verkleinern(true);
+  }, [location.pathname]);
+
   useEffect(() => {
     if (!imAnruf && g.phase !== 'vorbei') return undefined;
     const takt = window.setInterval(() => setJetzt(Date.now()), 1000);
@@ -308,29 +317,32 @@ export function GruppenanrufOberflaeche() {
   const eigeneGute = kacheln.find((k) => k.lokal)?.gute ?? null;
 
   if (g.klein) {
+    const mini =
+      kacheln.find((k) => k.schluessel === haupt && !k.lokal && k.spur) ??
+      kacheln.find((k) => !k.lokal && k.spur);
     return (
-      <div className="ganruf-leiste" data-testid="gruppenanruf-leiste">
-        <button type="button" className="ganruf-leiste-zurueck" onClick={() => verkleinern(false)}>
-          <span aria-hidden="true">{g.video ? '🎥' : '📞'}</span> {titel} · {status}
-        </button>
-        <button
-          type="button"
-          className={`icon-btn${g.stumm ? ' ganruf-an' : ''}`}
-          aria-pressed={g.stumm}
-          aria-label={tr('Stumm')}
-          onClick={() => void stummSchalten()}
-        >
-          {g.stumm ? '🔇' : '🎙️'}
-        </button>
-        <button
-          type="button"
-          className="icon-btn ganruf-rot"
-          aria-label={tr('Auflegen')}
-          onClick={() => void auflegen()}
-        >
-          ✆
-        </button>
-      </div>
+      <>
+        <AnrufLeiste
+          testId="gruppenanruf-leiste"
+          symbol={g.video ? '🎥' : '📞'}
+          titel={titel}
+          status={status}
+          stumm={g.stumm}
+          hinweis={
+            g.tonGesperrt
+              ? { text: tr('🔊 Ton einschalten'), onClick: () => void tonFreigeben() }
+              : null
+          }
+          onZurueck={() => verkleinern(false)}
+          onStumm={() => void stummSchalten()}
+          onAuflegen={() => void auflegen()}
+        />
+        {mini?.spur && (
+          <MiniBild titel={titel} onZurueck={() => verkleinern(false)}>
+            <Video spur={mini.spur} spiegeln={false} ganz={mini.bildschirm} />
+          </MiniBild>
+        )}
+      </>
     );
   }
 
@@ -356,15 +368,7 @@ export function GruppenanrufOberflaeche() {
       data-testid="gruppenanruf"
     >
       <div className="ganruf-kopf">
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label={tr('Verkleinern')}
-          title={tr('Verkleinern – der Anruf läuft weiter')}
-          onClick={() => verkleinern(true)}
-        >
-          ⌄
-        </button>
+        <ZurAppKnopf onClick={() => verkleinern(true)} />
         <div className="ganruf-kopf-text">
           <h2 id="ganruf-titel" className="ganruf-titel">
             {titel}

@@ -344,7 +344,7 @@ pub struct Statistik {
 
 fn mittel(werte: impl Iterator<Item = f64>) -> Option<f64> {
     let (summe, n) = werte.fold((0.0, 0u64), |(s, n), w| (s + w, n + 1));
-    (n > 0).then(|| summe / n as f64)
+    (n > 0).then_some(summe / n as f64)
 }
 
 fn rekord(l: &LaufZeile, wert: i64) -> Rekord {
@@ -498,7 +498,7 @@ pub fn berechne(laeufe: &[LaufZeile], gegner_namen: &HashMap<Uuid, String>) -> S
             niederlagen: k.niederlagen,
             atempo: k.atempo,
             durchschnitt_vorsprung_ms: (k.vorsprung_n > 0)
-                .then(|| k.vorsprung / k.vorsprung_n as f64),
+                .then_some(k.vorsprung / k.vorsprung_n as f64),
             letzte_runde: k.letzte.unwrap_or_default(),
         })
         .collect();

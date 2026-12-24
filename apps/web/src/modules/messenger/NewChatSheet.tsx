@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LIMITS, type UserDto } from '@initiative/shared';
 import { PersonenWahl } from '../../components/PersonenWahl.js';
+import { useMitglieder } from '../../components/useMitglieder.js';
 import { Sheet } from '../../components/Sheet.js';
 import { api } from '../../lib/api.js';
 import { useChat } from '../../state/chat.js';
@@ -28,17 +29,18 @@ export function NewChatSheet({ open, onClose }: NewChatSheetProps) {
   const myId = useMyId();
   const [picked, setPicked] = useState<string[]>([]);
 
+  const mitglieder = useMitglieder(open);
   /**
-   * Wen man schon kennt – aus den eigenen Unterhaltungen.
-   *
-   * „Dieselben Leute wie in der grossen Gruppe, aber ohne zwei“ war bisher
-   * reine Tipparbeit, obwohl die App diese Leute längst kennt.
+   * Alle Mitglieder der Instanz. Bis sie geladen sind (oder ohne Netz) die,
+   * die man aus den eigenen Unterhaltungen schon kennt.
    */
   const bekannte = useMemo(() => {
-    const gesammelt = new Map<string, { id: string; displayName: string }>();
+    const gesammelt = new Map<string, { id: string; displayName: string }>(
+      mitglieder.map((person) => [person.id, person]),
+    );
     for (const chat of conversations) {
       for (const mitglied of chat.members) {
-        if (mitglied.userId === myId) continue;
+        if (mitglied.userId === myId || gesammelt.has(mitglied.userId)) continue;
         gesammelt.set(mitglied.userId, {
           id: mitglied.userId,
           displayName: mitglied.user.displayName,
@@ -46,7 +48,7 @@ export function NewChatSheet({ open, onClose }: NewChatSheetProps) {
       }
     }
     return [...gesammelt.values()].sort((a, b) => a.displayName.localeCompare(b.displayName, 'de'));
-  }, [conversations, myId]);
+  }, [conversations, mitglieder, myId]);
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -148,6 +150,7 @@ export function NewChatSheet({ open, onClose }: NewChatSheetProps) {
         <UserSearch
           autoFocus
           placeholder={tr('Wen möchtest du anschreiben?')}
+          vorschlaege={mitglieder}
           wartetAuf={oeffnet}
           onPick={(user) => void open1to1(user)}
         />
@@ -156,6 +159,7 @@ export function NewChatSheet({ open, onClose }: NewChatSheetProps) {
           label={tr('Wer in die Gruppe soll')}
           suchePlatzhalter={tr('Mitglieder suchen')}
           vorschlaege={bekannte}
+          filtern
           gewaehlt={picked}
           onChange={setPicked}
         />

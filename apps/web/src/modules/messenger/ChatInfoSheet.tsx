@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { ConversationDto, ConversationMemberDto } from '@initiative/shared';
 import { Avatar } from '../../components/Avatar.js';
 import { PersonenWahl } from '../../components/PersonenWahl.js';
+import { useMitglieder } from '../../components/useMitglieder.js';
 import { Sheet } from '../../components/Sheet.js';
 import { api } from '../../lib/api.js';
 import { useChat } from '../../state/chat.js';
@@ -78,20 +79,20 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
 
+  const mitglieder = useMitglieder(open && adding);
   /**
-   * Wen man schon kennt: alle aus den eigenen Unterhaltungen, die hier noch
-   * fehlen.
-   *
-   * Bisher musste man jeden Namen tippen – auch den von jemandem, mit dem man
-   * täglich schreibt. Wer nur das Gesicht kennt und nicht die Schreibweise,
-   * kam gar nicht weiter.
+   * Alle Mitglieder der Instanz, die hier noch fehlen. Bis sie geladen sind
+   * (oder ohne Netz) die aus den eigenen Unterhaltungen.
    */
   const bekannte = useMemo(() => {
     const drin = new Set(conversation?.members.map((mitglied) => mitglied.userId) ?? []);
-    const gesammelt = new Map<string, { id: string; displayName: string }>();
+    const gesammelt = new Map<string, { id: string; displayName: string }>(
+      mitglieder.filter((p) => !drin.has(p.id)).map((person) => [person.id, person]),
+    );
     for (const chat of conversations) {
       for (const mitglied of chat.members) {
         if (mitglied.userId === myId || drin.has(mitglied.userId)) continue;
+        if (gesammelt.has(mitglied.userId)) continue;
         gesammelt.set(mitglied.userId, {
           id: mitglied.userId,
           displayName: mitglied.user.displayName,
@@ -99,7 +100,7 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
       }
     }
     return [...gesammelt.values()].sort((a, b) => a.displayName.localeCompare(b.displayName, 'de'));
-  }, [conversations, conversation, myId]);
+  }, [conversations, conversation, mitglieder, myId]);
   const [busy, setBusy] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [frage, setFrage] = useState<'leeren' | 'loeschen' | null>(null);
@@ -270,6 +271,7 @@ export function ChatInfoSheet({ open, conversation, onClose, onHintergrund }: Ch
             label={tr('Wer dazukommen soll')}
             suchePlatzhalter={tr('Jemanden suchen')}
             vorschlaege={bekannte}
+            filtern
             gewaehlt={picked}
             onChange={setPicked}
             // Wer schon drin ist, taucht gar nicht erst auf – auch nicht über

@@ -776,6 +776,16 @@ export const api = {
   },
   users: {
     search: (q: string, limit = 20) => get<ListResult<UserDto>>('/users', { query: { q, limit } }),
+    /** Alle Mitglieder der Instanz (seitenweise geholt), ohne mich und Blockierte. */
+    mitglieder: async (): Promise<UserDto[]> => {
+      const nachId = new Map<string, UserDto>();
+      for (let ab = 0; ;) {
+        const { items } = await get<ListResult<UserDto>>('/users/mitglieder', { query: { ab } });
+        for (const person of items) nachId.set(person.id, person);
+        ab += items.length;
+        if (items.length < 200) return [...nachId.values()];
+      }
+    },
     byId: (id: string) => get<UserDto>(`/users/${id}`),
     /**
      * Mehrere auf einmal. Eine Liste mit acht Beteiligten war vorher acht

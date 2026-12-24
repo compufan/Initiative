@@ -455,6 +455,14 @@ function verdrahtenRaum(r: Room): void {
     .on(RoomEvent.ConnectionQualityChanged, neu)
     .on(RoomEvent.ParticipantNameChanged, neu)
     .on(RoomEvent.AudioPlaybackStatusChanged, () => set({ tonGesperrt: !r.canPlaybackAudio }))
+    // Das eigene Mikrofon ist an, liefert aber nur Stille (gesperrt, belegt).
+    .on(RoomEvent.LocalAudioSilenceDetected, () =>
+      set({
+        hinweis: tr(
+          'Dein Mikrofon liefert keinen Ton – ist es im Handy gesperrt oder von einer anderen App belegt?',
+        ),
+      }),
+    )
     .on(RoomEvent.Reconnecting, () => set({ phase: 'sucht' }))
     .on(RoomEvent.SignalReconnecting, () => set({ phase: 'sucht' }))
     .on(RoomEvent.Reconnected, () => {

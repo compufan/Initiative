@@ -357,3 +357,90 @@ async fn jede_person_bekommt_die_mitteilung_in_ihrer_sprache() {
         }
     }
 }
+
+/// Gemeldet wurde: „Ausgaben geben keine Push-Nachricht.“ Mitteilung bekommt,
+/// wen es Geld angeht – nie, wer es selbst eingetragen hat, nie bloße
+/// Chatmitglieder, und nicht zweimal für denselben Haken.
+#[tokio::test(flavor = "multi_thread")]
+async fn ausgaben_melden_sich_bei_den_beteiligten() {
+    let Some(p) = aufbauen().await else { return };
+    let (a, b, c) = (
+        p.konto(&format!("xa{}", kurz())).await,
+        p.konto(&format!("xb{}", kurz())).await,
+        p.konto(&format!("xc{}", kurz())).await,
+    );
+    let chat = p.gruppe(&a, &[&b, &c]).await;
+    p.leeren();
+    let (status, ausgabe) = p
+        .call(
+            "POST",
+            "/api/v1/expenses",
+            &a.token,
+            Some(json!({
+                "title": "Pizza", "amountCents": 3000, "currency": "EUR",
+                "conversationId": chat, "visibility": "conversation",
+                "shares": [{"userId": a.id}, {"userId": b.id}],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{ausgabe}");
+    assert_eq!(p.empfaenger(), vec![b.id], "nur B trägt einen Anteil");
+    {
+        let liste = p.push.lock().unwrap();
+        assert!(liste[0]
+            .1
+            .body
+            .contains("„Pizza“ für 30,00 €, dein Anteil 15,00 €"));
+        assert_eq!(liste[0].1.url, "/ausgaben");
+    }
+
+    // B markiert: A erfährt es. Ein zweiter Tipp meldet nichts mehr.
+    let id = ausgabe["id"].as_str().unwrap();
+    let haken = format!("/api/v1/expenses/{id}/settle");
+    p.leeren();
+    for _ in 0..2 {
+        let (status, body) = p.call("POST", &haken, &b.token, Some(json!({}))).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    assert_eq!(p.empfaenger(), vec![a.id]);
+
+    // A bestätigt den Eingang: B erfährt es.
+    p.leeren();
+    p.call("POST", &haken, &a.token, Some(json!({"userId": b.id})))
+        .await;
+    assert_eq!(p.empfaenger(), vec![b.id]);
+    assert!(p.push.lock().unwrap()[0].1.body.contains("bestätigt"));
+
+    // Mitteilungen aus: nichts.
+    sqlx::query("update users set settings = '{\"notifications\":{\"push\":false}}' where id = $1")
+        .bind(b.id)
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    p.leeren();
+    p.call("DELETE", &format!("/api/v1/expenses/{id}"), &a.token, None)
+        .await;
+    assert!(p.empfaenger().is_empty());
+
+    // Auf Englisch bleibt der Betrag ein Betrag und der Titel, wie er ist.
+    let englisch = |text: &str| {
+        initiative_api::sprache::push_englisch(&initiative_api::dto::PushPayload {
+            title: "Ausgaben".into(),
+            body: text.into(),
+            tag: None,
+            url: "/ausgaben".into(),
+            conversation_id: None,
+            message_id: None,
+            kind: "expense".into(),
+        })
+        .body
+    };
+    assert_eq!(
+        englisch("Anna hat 15,00 € für „Pizza“ als bezahlt markiert."),
+        "Anna marked 15.00 € for “Pizza” as paid."
+    );
+    assert_eq!(
+        englisch("Anna: „Pizza“ für 30,00 €, dein Anteil 15,00 €"),
+        "Anna: “Pizza” for 30.00 €, your share 15.00 €"
+    );
+}

@@ -12,6 +12,8 @@ interface UserSearchProps {
   selectedIds?: string[];
   placeholder?: string;
   autoFocus?: boolean;
+  /** Steht da, solange nichts getippt ist – meist alle Mitglieder. */
+  vorschlaege?: UserDto[];
   /**
    * Die Kennung dessen, auf den gerade gewartet wird.
    *
@@ -29,6 +31,7 @@ export function UserSearch({
   selectedIds = [],
   placeholder = tr('Nach Namen suchen'),
   autoFocus,
+  vorschlaege = [],
   wartetAuf = null,
   onPick,
 }: UserSearchProps) {
@@ -69,7 +72,9 @@ export function UserSearch({
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  const visible = results.filter((user) => !excludeIds.includes(user.id));
+  const visible = (query.trim().length === 0 ? vorschlaege : results).filter(
+    (user) => !excludeIds.includes(user.id),
+  );
 
   return (
     <div className="stack">
@@ -85,7 +90,7 @@ export function UserSearch({
         onChange={(event) => setQuery(event.target.value)}
       />
       {loading && <Spinner label={tr('Suche läuft')} />}
-      {!loading && query.trim().length === 0 && (
+      {!loading && query.trim().length === 0 && visible.length === 0 && (
         <p className="muted" style={{ margin: 0, fontSize: '0.88rem' }}>
           {tr('Tippe einen Namen oder Benutzernamen ein.')}
         </p>

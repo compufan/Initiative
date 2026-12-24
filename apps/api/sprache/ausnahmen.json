@@ -67,6 +67,14 @@
     "{wer} hat {ziele} hinzugefügt",
     "{wer} ist beigetreten"
   ],
+  "services/auslagern.rs": [
+    "{schluessel}: Gegenlesen drüben gescheitert – {fehler}",
+    "{schluessel}: Nachmessen drüben gescheitert – {fehler}",
+    "{schluessel}: Prüfsumme drüben stimmt nicht ({ist} statt {soll}) – ferne Fassung entfernt",
+    "{schluessel}: drüben liegen {drueben} statt {erwartet} Bytes",
+    "{schluessel}: liegt gar nicht da",
+    "{schluessel}: {groesse} Bytes sind zu gross für den Umzug über den Arbeitsspeicher (die warme Ablage hat keinen lokalen Pfad)"
+  ],
   "services/ausleihe.rs": [
     "a.id, a.gegenstand_id, a.entleiher_id, a.menge, a.status,\n    a.von, a.bis, a.notiz, a.rueckgabe_notiz, a.event_id, a.angelegt_von, a.bestaetigt_von,\n    a.bestaetigt_at, a.ausgegeben_at, a.rueckgabe_gemeldet_at, a.zurueck_at, a.zurueck_von,\n    a.zurueckgefordert_at, a.created_at, a.updated_at",
     "{menge}× „{name}“"

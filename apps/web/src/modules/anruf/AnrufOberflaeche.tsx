@@ -16,9 +16,13 @@ import {
   lautsprecherWaehlbar,
   nachholen,
   stummSchalten,
+  tonFreigeben,
   useAnruf,
+  verkleinern,
 } from './anruf.js';
 import { endeText } from './klingelZustand.js';
+import { AnrufLeiste, MiniBild, ZurAppKnopf } from './AnrufLeiste.js';
+import { tonElement } from './ton.js';
 import { ansicht, browserUmgebung, teilenMoeglich } from './bildschirm.js';
 import { tr } from '../../lib/sprache.js';
 
@@ -28,17 +32,14 @@ import { tr } from '../../lib/sprache.js';
  * wechselt, Strom bleibt), den Strom bekommt.
  */
 function useStrom<T extends HTMLMediaElement>(strom: MediaStream | null) {
-  const ref = useRef<T | null>(null);
-  const setzen = useCallback(
+  return useCallback(
     (element: T | null) => {
-      ref.current = element;
       if (!element) return;
       if (element.srcObject !== strom) element.srcObject = strom;
       if (strom) void element.play().catch(() => {});
     },
     [strom],
   );
-  return [ref, setzen] as const;
 }
 
 const QUALITAET_TEXT = {
@@ -68,15 +69,9 @@ export function AnrufOberflaeche() {
   const imGespraech = anruf.phase === 'verbunden' || anruf.phase === 'verbindet';
   const teile = anruf.bildschirm !== null;
   const bild = ansicht({ video: anruf.video, teile, fernTeilt: anruf.fernTeilt, imGespraech });
-  // Im Sprachanruf bleibt der Ton im <audio> – auch wenn drüben ein
-  // Bildschirm dazukommt, läuft das Video stumm daneben (kein Aussetzer).
-  const [entferntVideo, entferntVideoSetzen] = useStrom<HTMLVideoElement>(
-    bild.gross ? anruf.entfernt : null,
-  );
-  const [entferntTon, entferntTonSetzen] = useStrom<HTMLAudioElement>(
-    anruf.video ? null : anruf.entfernt,
-  );
-  const [, lokalVideoSetzen] = useStrom<HTMLVideoElement>(
+  // Der Ton läuft getrennt (`ton.ts`) – das Bild ist immer stumm.
+  const entferntVideoSetzen = useStrom<HTMLVideoElement>(bild.gross ? anruf.entfernt : null);
+  const lokalVideoSetzen = useStrom<HTMLVideoElement>(
     bild.klein === 'bildschirm' ? anruf.bildschirm : bild.klein === 'kamera' ? anruf.lokal : null,
   );
   const [teilen] = useState(() => teilenMoeglich(browserUmgebung()));
@@ -100,9 +95,18 @@ export function AnrufOberflaeche() {
       auflegenRef.current?.focus();
   }, [anruf.phase]);
 
+  // Mit „Zurück“ will man in die App: Der Anruf wird klein statt unsichtbar
+  // dahinter die Seite zu wechseln.
+  const pfad = useRef(location.pathname);
+  useEffect(() => {
+    if (pfad.current === location.pathname) return;
+    pfad.current = location.pathname;
+    if (useAnruf.getState().phase === 'verbunden') verkleinern(true);
+  }, [location.pathname]);
+
   // Lautsprecher: zwischen Standard und einem anderen Ausgabegerät wechseln.
   useEffect(() => {
-    const element = (anruf.video ? entferntVideo.current : entferntTon.current) as
+    const element = tonElement() as
       (HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> }) | null;
     if (!element?.setSinkId || !navigator.mediaDevices?.enumerateDevices) return;
     void navigator.mediaDevices.enumerateDevices().then((geraete) => {
@@ -113,7 +117,7 @@ export function AnrufOberflaeche() {
         : ausgaenge.find((g) => g.deviceId === 'default');
       if (ziel) void element.setSinkId?.(ziel.deviceId).catch(() => {});
     });
-  }, [anruf.lautsprecher, anruf.video, entferntTon, entferntVideo]);
+  }, [anruf.lautsprecher]);
 
   if (anruf.phase === 'ruhe') return null;
 
@@ -137,6 +141,41 @@ export function AnrufOberflaeche() {
       ? anrufDauer((jetzt - anruf.verbundenSeit) / 1000)
       : null;
   const zeigeVideo = bild.zeigeVideo;
+  const tonText =
+    anruf.phase !== 'verbunden' || !anruf.tonProblem
+      ? null
+      : anruf.tonProblem === 'hier'
+        ? tr(
+            'Dein Mikrofon liefert keinen Ton – ist es im Handy gesperrt oder von einer anderen App belegt?',
+          )
+        : anruf.tonProblem === 'dort'
+          ? tr('Von {name} kommt kein Ton an.', { name })
+          : tr('Von {name} kommt nur Stille – vielleicht ist dort das Mikrofon aus.', { name });
+
+  if (anruf.klein && anruf.phase !== 'klingelt_ein') {
+    return (
+      <>
+        <AnrufLeiste
+          testId="anruf-leiste"
+          symbol={anruf.video ? '🎥' : '📞'}
+          titel={name}
+          status={dauer ?? status}
+          stumm={anruf.stumm}
+          hinweis={
+            anruf.tonGesperrt ? { text: tr('🔊 Ton einschalten'), onClick: tonFreigeben } : null
+          }
+          onZurueck={() => verkleinern(false)}
+          onStumm={imGespraech ? stummSchalten : undefined}
+          onAuflegen={anruf.phase === 'vorbei' ? undefined : auflegen}
+        />
+        {bild.gross && (
+          <MiniBild titel={name} onZurueck={() => verkleinern(false)}>
+            <video ref={entferntVideoSetzen} autoPlay playsInline muted />
+          </MiniBild>
+        )}
+      </>
+    );
+  }
 
   return (
     <div
@@ -155,7 +194,7 @@ export function AnrufOberflaeche() {
           className={`anruf-fern${bild.gross === 'bildschirm' ? ' anruf-fern-bildschirm' : ''}`}
           autoPlay
           playsInline
-          muted={!anruf.video}
+          muted
           aria-label={
             bild.gross === 'bildschirm'
               ? tr('Bildschirm von {name}', { name })
@@ -183,7 +222,9 @@ export function AnrufOberflaeche() {
           }
         />
       )}
-      {!anruf.video && <audio ref={entferntTonSetzen} autoPlay />}
+      {anruf.phase !== 'klingelt_ein' && anruf.phase !== 'vorbei' && (
+        <ZurAppKnopf onClick={() => verkleinern(true)} />
+      )}
       <div className="anruf-kopf">
         {!bild.gross && (
           <Avatar
@@ -217,6 +258,16 @@ export function AnrufOberflaeche() {
         {imGespraech && anruf.teilenHinweis && (
           <p className="anruf-teilt" role="status">
             {anruf.teilenHinweis}
+          </p>
+        )}
+        {anruf.tonGesperrt && imGespraech && (
+          <button type="button" className="btn btn-primary" onClick={tonFreigeben}>
+            {tr('🔊 Ton einschalten')}
+          </button>
+        )}
+        {tonText && (
+          <p className="anruf-teilt" role="status" data-testid="anruf-ton">
+            {tonText}
           </p>
         )}
         {anruf.phase === 'verbunden' && anruf.qualitaet && (

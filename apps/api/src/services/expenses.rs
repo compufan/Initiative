@@ -663,31 +663,149 @@ pub async fn melde_abrechnung(
         )
         .await;
 
-    if !beglichen || !state.push.enabled() {
+    if !beglichen {
         return;
     }
+    let name = anzeigename(state, wer).await;
+    let betrag = format_summen(summen);
+    push_ausgabe(
+        state,
+        &[mit],
+        &format!("{name} hat {betrag} als bezahlt markiert."),
+        "settled",
+    )
+    .await;
+}
 
-    let name = sqlx::query_scalar::<_, String>("select display_name from users where id = $1")
-        .bind(wer)
+async fn anzeigename(state: &AppState, person: Uuid) -> String {
+    sqlx::query_scalar::<_, String>("select display_name from users where id = $1")
+        .bind(person)
         .fetch_optional(&state.pool)
         .await
         .ok()
         .flatten()
-        .unwrap_or_else(|| "Jemand".to_string());
+        .unwrap_or_else(|| "Jemand".to_string())
+}
 
-    let payload = crate::dto::PushPayload {
-        title: "Ausgaben".to_string(),
-        body: format!("{name} hat {} als bezahlt markiert.", format_summen(summen)),
-        tag: Some("expense-settled".to_string()),
-        url: "/ausgaben".to_string(),
-        conversation_id: None,
-        message_id: None,
-        kind: "expense".to_string(),
+/// Eine Mitteilung zu Ausgaben. Wer Mitteilungen abgeschaltet hat, bekommt
+/// keine. `marke` hält verschiedene Ausgaben auseinander: Eine neue Mitteilung
+/// ersetzt nur die zum selben Gegenstand.
+async fn push_ausgabe(state: &AppState, an: &[Uuid], text: &str, marke: &str) {
+    if an.is_empty() || !state.push.enabled() {
+        return;
+    }
+    let empfaenger: Vec<Uuid> = match sqlx::query_scalar(
+        "select id from users
+          where id = any($1)
+            and coalesce(settings #>> '{notifications,push}', 'true') <> 'false'",
+    )
+    .bind(an)
+    .fetch_all(&state.pool)
+    .await
+    {
+        Ok(ids) => ids,
+        Err(fehler) => {
+            tracing::warn!(%fehler, "Empfänger der Ausgabenmitteilung nicht geladen");
+            return;
+        }
     };
-    let _ = state
-        .push
-        .send_to_users(&state.pool, &[mit], &payload)
-        .await;
+    super::notify::notify_users(
+        state,
+        &empfaenger,
+        &crate::dto::PushPayload {
+            title: "Ausgaben".to_string(),
+            body: text.to_string(),
+            tag: Some(format!("expense:{marke}")),
+            url: "/ausgaben".to_string(),
+            conversation_id: None,
+            message_id: None,
+            kind: "expense".to_string(),
+        },
+    )
+    .await;
+}
+
+/// Was mit einer Ausgabe geschah – für die Mitteilung.
+pub enum Anlass {
+    Neu,
+    Geloescht,
+    /// Der Anteil dieser Person wurde als bezahlt markiert.
+    Bezahlt(Uuid),
+    /// Die Gegenseite hat den Eingang bzw. die Zahlung bestätigt.
+    Bestaetigt(Uuid),
+}
+
+/// Sagt per Push Bescheid, wen es Geld angeht: wer einen Anteil trägt und wer
+/// ausgelegt hat, außer dem, der es gerade selbst getan hat. Bloße Zuschauer
+/// bekommen nichts, und wem die Ausgabe verborgen ist, erst recht nicht – die
+/// Auswahl läuft durch [`empfaenger`].
+pub async fn push_zu_ausgabe(state: &AppState, expense: &ExpenseRow, wer: Uuid, anlass: Anlass) {
+    if !state.push.enabled() {
+        return;
+    }
+    let anteile: Vec<(Uuid, i64)> =
+        sqlx::query_as("select user_id, amount_cents from expense_shares where expense_id = $1")
+            .bind(expense.id)
+            .fetch_all(&state.pool)
+            .await
+            .unwrap_or_default();
+    let Ok(erlaubt) = empfaenger(&state.pool, expense).await else {
+        return;
+    };
+    let mut ziele: Vec<Uuid> = match &anlass {
+        // Nur die beiden Seiten dieses Anteils.
+        Anlass::Bezahlt(ziel) | Anlass::Bestaetigt(ziel) => {
+            std::iter::once(*ziel).chain(expense.paid_by).collect()
+        }
+        _ => anteile
+            .iter()
+            .map(|(id, _)| *id)
+            .chain(expense.paid_by)
+            .collect(),
+    };
+    ziele.sort();
+    ziele.dedup();
+    ziele.retain(|id| *id != wer && erlaubt.contains(id));
+    if ziele.is_empty() {
+        return;
+    }
+    let name = anzeigename(state, wer).await;
+    let titel = &expense.title;
+    let marke = expense.id.to_string();
+    let anteil_von = |id: Uuid| {
+        anteile
+            .iter()
+            .find(|(person, _)| *person == id)
+            .map(|(_, cents)| format_betrag(*cents, &expense.currency))
+    };
+    match anlass {
+        Anlass::Neu => {
+            let summe = format_betrag(expense.amount_cents, &expense.currency);
+            for ziel in ziele {
+                let text = match anteil_von(ziel).filter(|_| expense.paid_by != Some(ziel)) {
+                    Some(anteil) => {
+                        format!("{name}: „{titel}“ für {summe}, dein Anteil {anteil}")
+                    }
+                    None => format!("{name}: „{titel}“ für {summe}, von dir ausgelegt"),
+                };
+                push_ausgabe(state, &[ziel], &text, &marke).await;
+            }
+        }
+        Anlass::Geloescht => {
+            let text = format!("{name} hat die Ausgabe „{titel}“ gelöscht.");
+            push_ausgabe(state, &ziele, &text, &marke).await;
+        }
+        Anlass::Bezahlt(ziel) => {
+            let betrag = anteil_von(ziel).unwrap_or_default();
+            let text = format!("{name} hat {betrag} für „{titel}“ als bezahlt markiert.");
+            push_ausgabe(state, &ziele, &text, &marke).await;
+        }
+        Anlass::Bestaetigt(ziel) => {
+            let betrag = anteil_von(ziel).unwrap_or_default();
+            let text = format!("{name} hat die Zahlung von {betrag} für „{titel}“ bestätigt.");
+            push_ausgabe(state, &ziele, &text, &marke).await;
+        }
+    }
 }
 
 /// Cent als Text – „12,50 €“. Nur für Meldungen; gerechnet wird in Cent.

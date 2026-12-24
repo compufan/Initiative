@@ -26,6 +26,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/users", get(search))
         .route("/users/batch", get(batch))
+        .route("/users/mitglieder", get(mitglieder))
         .route("/users/me", patch(update_me).delete(loeschen))
         .route("/users/me/export", get(export))
         .route(
@@ -84,6 +85,45 @@ async fn search(
     .fetch_all(&state.pool)
     .await?;
 
+    Ok(Json(ListResult::new(
+        fuer_mich(&state, user.id(), rows.iter()).await?,
+    )))
+}
+
+const MITGLIEDER_SEITE: i64 = 200;
+
+#[derive(Debug, Deserialize)]
+struct MitgliederQuery {
+    /// Weiter nach dieser Zahl von Einträgen.
+    #[serde(default)]
+    ab: i64,
+}
+
+/// Alle Mitglieder dieser Instanz, nach Namen, seitenweise.
+///
+/// Der Kreis ist geschlossen: Wer drin ist, kam mit einer Einladung. Beim
+/// Anlegen einer Gruppe standen trotzdem nur die da, mit denen es schon einen
+/// Chat gab – wer neu war, musste jeden Namen kennen. Blockierte fehlen wie in
+/// der Suche.
+async fn mitglieder(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Query(query): Query<MitgliederQuery>,
+) -> AppResult<Json<ListResult<UserDto>>> {
+    let rows = sqlx::query_as::<_, UserRow>(
+        "select * from users
+         where id <> $1
+           and not exists (select 1 from user_blocks b
+                            where (b.blocker_id = $1 and b.blocked_id = users.id)
+                               or (b.blocked_id = $1 and b.blocker_id = users.id))
+         order by lower(display_name), id
+         limit $2 offset $3",
+    )
+    .bind(user.id())
+    .bind(MITGLIEDER_SEITE)
+    .bind(query.ab.max(0))
+    .fetch_all(&state.pool)
+    .await?;
     Ok(Json(ListResult::new(
         fuer_mich(&state, user.id(), rows.iter()).await?,
     )))

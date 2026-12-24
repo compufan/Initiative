@@ -1012,6 +1012,29 @@ async fn blockieren_sperrt_schreiben_suche_profil_und_hinzufuegen() {
         .call("GET", &format!("/api/v1/users?q=ba{n}"), &b.token, None)
         .await;
     assert!(suche["items"].as_array().unwrap().is_empty());
+    // Die Mitgliederliste (neue Gruppe) zeigt alle anderen – auch ohne
+    // gemeinsamen Chat –, aber weder mich noch Blockierte.
+    let fremd = p.konto(&format!("bz{n}")).await;
+    let mut gesehen: Vec<String> = Vec::new();
+    loop {
+        let (s, seite) = p
+            .call(
+                "GET",
+                &format!("/api/v1/users/mitglieder?ab={}", gesehen.len()),
+                &a.token,
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::OK);
+        let seite = seite["items"].as_array().unwrap().clone();
+        gesehen.extend(seite.iter().map(|m| m["id"].as_str().unwrap().to_string()));
+        if seite.len() < 200 {
+            break;
+        }
+    }
+    assert!(gesehen.contains(&fremd.id.to_string()));
+    assert!(!gesehen.contains(&a.id.to_string()));
+    assert!(!gesehen.contains(&b.id.to_string()));
     // Profil ohne zuletzt online und ohne Angaben – auch im Chat.
     let (_, profil) = p
         .call("GET", &format!("/api/v1/users/{}", b.id), &a.token, None)

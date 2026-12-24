@@ -136,7 +136,7 @@ test('mit Medienserver: starten, beitreten, sehen, entfernen, auflegen', async (
   await expect.poll(() => fremdesBildLaeuft(seiteB), { timeout: 30_000 }).toBe(true);
 
   // Die Karte im Chat: läuft, mit „Zum Anruf“ für wer dabei ist.
-  await seiteA.getByRole('button', { name: 'Verkleinern' }).click();
+  await seiteA.getByRole('button', { name: 'Zur App' }).click();
   await expect(seiteA.getByTestId('gruppenanruf-leiste')).toBeVisible();
   const karte = seiteA.getByTestId('gruppenanruf-karte');
   await expect(karte).toContainText('läuft');

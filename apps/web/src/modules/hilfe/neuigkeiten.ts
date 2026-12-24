@@ -33,6 +33,25 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 6,
+    datum: '2026-12-24',
+    titel: tr('Telefonieren und weiterarbeiten'),
+    punkte: [
+      tr(
+        'Während eines Anrufs kommst du mit „Zur App“ oder der Zurück-Taste in die App. Der Anruf läuft in einer Leiste oben weiter.',
+      ),
+      tr(
+        'Bleibt ein Anruf still, sagt dir die App, ob es an deinem Mikrofon oder an der anderen Seite liegt.',
+      ),
+      tr(
+        'Neue Gruppe oder neuer Chat: Du siehst sofort alle Mitglieder und kannst alle auf einmal auswählen, ohne nach Namen zu suchen.',
+      ),
+      tr(
+        'Ausgaben melden sich mit einer Mitteilung: wenn du einen Anteil trägst, wenn jemand bezahlt hat und wenn eine Zahlung bestätigt wurde.',
+      ),
+    ],
+  },
+  {
     nr: 5,
     datum: '2026-12-23',
     titel: tr('Mehr Platz für Gruppen'),

@@ -719,7 +719,7 @@ dass dein altes Passwort nicht mehr geht.</p>
 <table>
 <tr><th>Was</th><th>Wozu</th><th>Wie lange</th></tr>
 <tr><td>Benutzername, Anzeigename, Passwort (nur als Prüfwert, nie im Klartext)</td>
-    <td>Damit du dich anmelden kannst und andere dich erkennen</td>
+    <td>Damit du dich anmelden kannst und andere dich erkennen. Anzeigename, Benutzername und Profilbild sehen alle Mitglieder, etwa beim Anlegen einer Gruppe</td>
     <td>Bis du dein Konto löschst</td></tr>
 <tr><td>E-Mail-Adresse, ob und wann sie bestätigt wurde, eine beantragte neue Adresse</td>
     <td>Anmelden, Passwort zurücksetzen, Sicherheitshinweise (siehe „E-Mails“)</td>
