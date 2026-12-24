@@ -1,3 +1,4 @@
+import { AktualisierenKnopf } from './AktualisierenKnopf.js';
 import { useUi } from '../state/ui.js';
 import { hilfeOeffnen } from '../modules/hilfe/hilfeStore.js';
 
@@ -24,9 +25,7 @@ export function UpdateBanner() {
       >
         Was ist neu?
       </button>
-      <button type="button" className="btn btn-sm btn-primary" onClick={apply}>
-        Aktualisieren
-      </button>
+      <AktualisierenKnopf className="btn btn-sm btn-primary" />
     </div>
   );
 }

@@ -855,7 +855,7 @@ export function ChatScreen() {
           {conversation && <AnrufKnoepfe conversation={conversation} myId={myId} />}
           <button
             type="button"
-            className="icon-btn"
+            className="icon-btn msg-header-suche"
             aria-label="Im Chat suchen"
             data-tipp="Im Chat suchen"
             aria-expanded={sucheOffen}

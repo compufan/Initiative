@@ -100,6 +100,21 @@
   padding-inline: 2px;
 }
 
+/* Auf dem Handy blieben neben fünf Knöpfen vier Pixel für den Namen. Die Suche
+   steht auch im ⋮-Menü; der Rest rückt zusammen. */
+@media (max-width: 480px) {
+  .app-header.msg-header {
+    gap: 0;
+    padding-inline: var(--space-2);
+  }
+  .msg-header .msg-header-main {
+    gap: var(--space-2);
+  }
+  .msg-header .msg-header-suche {
+    display: none;
+  }
+}
+
 .msg-header-title {
   display: block;
   font-weight: 650;

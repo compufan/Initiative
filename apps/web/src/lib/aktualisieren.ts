@@ -132,10 +132,16 @@ export async function nachUpdateSuchen(): Promise<UpdateStand> {
  * nichts. Hier wird auf `controllerchange` gewartet UND nach kurzer Frist
  * ohnehin neu geladen: Der neue Arbeiter hat `skipWaiting` dann längst
  * bekommen, und ein Neuladen holt die Seite durch ihn.
+ *
+ * Wartet er nach der Frist immer noch, ist der alte beschäftigt (eine zweite
+ * installierte App im selben Browser, ein laufender Download). Ein Neuladen
+ * brächte jetzt nur die alte Fassung samt Band zurück – der Knopf wirkte tot.
+ * Dann bis `hoechstens` weiter nachfassen und erst danach laden.
  */
 export function neueFassungAnwenden(
   frist = 2500,
   neuLaden: () => void = () => window.location.reload(),
+  hoechstens = 10_000,
 ): void {
   let geladen = false;
   const einmal = () => {
@@ -155,5 +161,15 @@ export function neueFassungAnwenden(
     if (wartend.state === 'activated') einmal();
   });
   wartend.postMessage({ type: 'SKIP_WAITING' });
-  window.setTimeout(einmal, frist);
+  const beginn = Date.now();
+  const nachfassen = () => {
+    if (geladen) return;
+    if (anmeldung?.waiting !== wartend || Date.now() - beginn >= hoechstens) {
+      einmal();
+      return;
+    }
+    wartend.postMessage({ type: 'SKIP_WAITING' });
+    window.setTimeout(nachfassen, 500);
+  };
+  window.setTimeout(nachfassen, frist);
 }

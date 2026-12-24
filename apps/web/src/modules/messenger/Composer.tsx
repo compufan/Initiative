@@ -371,6 +371,10 @@ export function Composer({
     setVorschauErlaubt(null);
     gewaehlt.current = [];
     stopTyping();
+    // Der Bezug fällt weg, weil gesendet wird – keine Änderung am Entwurf.
+    // Sonst legte der Effekt oben den gerade abgeschickten Text neu ab, und er
+    // stünde nach dem Senden wieder in der Zeile.
+    bisherigeAntwort.current = { chat: conversationId, id: null };
     onCancelReply();
     window.requestAnimationFrame(resize);
     try {

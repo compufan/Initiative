@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Sheet } from '../../components/Sheet.js';
+import { AktualisierenKnopf } from '../../screens/AktualisierenKnopf.js';
 import {
   aenderungenLaden,
   alsGesehenMerken,
@@ -27,6 +28,8 @@ export function NeuigkeitenSheet({
   return (
     <Sheet open={open} onClose={onClose} title={nurNeue ? 'Neu in dieser Version' : 'Was ist neu'}>
       <div className="stack">
+        {/* Das Band oben liegt hinter dem Blatt – hier noch einmal greifbar. */}
+        <AktualisierenKnopf className="btn btn-primary btn-block" />
         {nurNeue && (
           <p className="prf-hint">Die App wurde gerade aktualisiert. Das hat sich geändert:</p>
         )}
