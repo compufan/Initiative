@@ -5,8 +5,10 @@
 //! * `name` – nur wer bzw. was („Anna“, „Neuer Termin …“), kein Text.
 //! * `nichts` – nur „Es gibt neue Nachrichten“. Alle diese Mitteilungen
 //!   teilen sich einen `tag`, das Gerät fasst sie zu einer zusammen und
-//!   zählt mit („… (4)“). Kein Chat, keine Nachricht, kein Name in der
-//!   Nutzlast – auch verschlüsselt erfahren Apple und Google dann nichts.
+//!   zählt mit („… (4)“). Kein Name und kein Text in der Nutzlast. Bei
+//!   Nachrichten stehen Chat- und Nachrichtenkennung darin (wie alles
+//!   verschlüsselt bis zum Gerät): Damit zeigt das Gerät nichts, was schon
+//!   gelesen ist.
 //!
 //! Angewandt wird es zentral beim Versand ([`super::PushService::send_to_users`]),
 //! damit keine der vielen Stellen, die eine Mitteilung bauen, es vergessen
@@ -103,8 +105,8 @@ pub fn fuer_stufe(payload: &PushPayload, stufe: Stufe) -> PushPayload {
             .to_string(),
             tag: Some(ZUSAMMEN_TAG.to_string()),
             url: "/".to_string(),
-            conversation_id: None,
-            message_id: None,
+            conversation_id: payload.conversation_id.filter(|_| ist_nachricht(kind)),
+            message_id: payload.message_id.filter(|_| ist_nachricht(kind)),
             kind: payload.kind.clone(),
         },
     }
@@ -164,7 +166,14 @@ mod tests {
         assert_eq!(p.body, "Es gibt neue Nachrichten");
         assert_eq!(p.tag.as_deref(), Some(ZUSAMMEN_TAG));
         assert_eq!(p.url, "/");
-        assert!(p.conversation_id.is_none() && p.message_id.is_none());
+        // Nur die Kennungen – damit Gelesenes nicht mehr gezeigt wird.
+        assert!(p.conversation_id.is_some() && p.message_id.is_some());
+        let termin = PushPayload {
+            kind: "event".into(),
+            ..nachricht()
+        };
+        let t = fuer_stufe(&termin, Stufe::Nichts);
+        assert!(t.conversation_id.is_none() && t.message_id.is_none());
         let roh = serde_json::to_string(&p).unwrap();
         assert!(!roh.contains("Anna") && !roh.contains("Treffen"));
     }

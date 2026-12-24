@@ -12,6 +12,12 @@ import {
 import { anhangAusPfad, medienPruefer, type Pruefer } from './lib/medienPruefung.js';
 import { spracheSetzen } from '@initiative/shared/sprache';
 import { e2eKopfzeilen, e2eMedienOeffnen, PUSH_ENGLISCH, pushText } from './lib/e2e/pushOeffnen.js';
+import {
+  gelesenesSchliessen,
+  nochUngelesen,
+  ZUSAMMEN_TAG,
+  type OffeneNachricht,
+} from './lib/gelesenMarken.js';
 import { bundFuer } from './lib/e2e/schluesselbund.js';
 import { mitInstanz, slugAusAdresse, SOFTWARE_NAME } from './lib/instanz.js';
 import { fensterFuer, irgendeinFenster } from './lib/pushFenster.js';
@@ -616,89 +622,162 @@ async function fensterHolen(): Promise<readonly WindowClient[]> {
  * Botschaft wartet, bis das Fenster wieder läuft, und löst dort das Nachholen
  * aus (`state/chat.ts`).
  */
-/** Siehe `push/inhalt.rs` (`ZUSAMMEN_TAG`). */
-const ZUSAMMEN_TAG = 'neu-zusammen';
+/** Was eine Mitteilung mitträgt. */
+interface MitteilungDaten {
+  url: string;
+  /** Die Nachricht, um die es geht (UUIDv7, zeitlich geordnet). */
+  nachricht?: string;
+  /** Nur Sammelmitteilung: ungelesene Nachrichten dahinter … */
+  offen?: OffeneNachricht[];
+  /** … und Neuigkeiten, die keine Nachricht sind. */
+  weitere?: number;
+}
+
+/** Nacheinander: Gleichzeitige pushes zählten sonst beide vom selben Stand. */
+let pushSchlange: Promise<unknown> = Promise.resolve();
 
 self.addEventListener('push', (event) => {
   const payload = nutzlastLesen(event.data);
   spracheSetzen(payload.sprache ?? 'de', payload.sprache === 'en' ? PUSH_ENGLISCH : {});
 
-  event.waitUntil(
-    (async () => {
-      const fenster = await fensterHolen();
-      for (const client of fenster) client.postMessage({ type: 'push', payload });
-
-      const imChat = fenster.some(
-        (client) =>
-          // Nur „sichtbar“, nicht „fokussiert“: Der Server schickt für einen
-          // sichtbaren Chat ohnehin nichts mehr (`chat.sichtbar`); das hier ist
-          // der Rückfall für einen Push, der der Meldung zuvorkam. Auf dem
-          // iPhone ist `focused` in der installierten App nicht verlässlich.
-          client.visibilityState === 'visible' &&
-          Boolean(payload.conversationId) &&
-          client.url.includes(payload.conversationId as string),
-      );
-      const tag = payload.tag ?? payload.kind;
-      // „Ohne Ton senden“: Die Mitteilung kommt, aber ohne Ton und Vibration
-      // (`notify_new_message_mit` im Server).
-      const leise = payload.kind === 'message-leise';
-      /*
-       * Anrufe (`services/anrufe.rs`): „Anruf von …“ klingelt laut und bleibt
-       * stehen, bis man reagiert – ausser die App ist offen, dann klingelt die
-       * App selbst. „anruf-ende“ (anderswo angenommen/abgelehnt) ersetzt die
-       * Klingel-Mitteilung (gleicher `tag`) und verschwindet gleich wieder.
-       */
-      const anruf = payload.kind === 'anruf';
-      const anrufVorbei = payload.kind === 'anruf-ende';
-      const appOffen = fenster.some((client) => client.visibilityState === 'visible');
-      const still = imChat || leise || anrufVorbei || (anruf && appOffen);
-
-      // „Inhalt in Mitteilungen: Nichts“ (`push/inhalt.rs`): alle teilen sich
-      // einen `tag` – eine Mitteilung, die mitzählt, statt einer je Nachricht.
-      let zusammenBody: string | null = null;
-      let zusammenAnzahl = 1;
-      if (tag === ZUSAMMEN_TAG) {
-        const offen = await self.registration.getNotifications({ tag: ZUSAMMEN_TAG });
-        const bisher = offen.reduce(
-          (n, m) => Math.max(n, Number((m.data as { anzahl?: number } | null)?.anzahl) || 1),
-          offen.length ? 1 : 0,
-        );
-        zusammenAnzahl = bisher + 1;
-        zusammenBody = zusammenAnzahl > 1 ? `${payload.body} (${zusammenAnzahl})` : payload.body;
-      }
-
-      await self.registration.showNotification(payload.title, {
-        // Verschlüsselte Chats: hier, auf dem Gerät, geöffnet.
-        body:
-          zusammenBody ??
-          (await pushText(
-            payload.body,
-            payload.conversationId ?? undefined,
-            bundFuer(instanzDerNachricht(payload)),
-          )),
-        icon: payload.icon ?? SYMBOL_ICON,
-        badge: payload.badge ?? SYMBOL_BADGE,
-        tag,
-        renotify: Boolean(payload.tag) && !still,
-        silent: still,
-        requireInteraction: anruf && !appOffen,
-        ...(anruf && !appOffen ? { vibrate: [400, 200, 400, 200, 400] } : {}),
-        // Mit Instanzen: Der Tipp öffnet die Instanz, aus der die Nachricht kam.
-        data: {
-          url: zielMitInstanz(payload.url ?? '/', instanzDerNachricht(payload)),
-          anzahl: zusammenAnzahl,
-        },
-      } as NotificationOptions);
-
-      // Wer den Chat vor Augen hat, braucht die Meldung nicht: gezeigt (für
-      // Safari), aber sofort wieder weg. Ebenso ein beendetes Klingeln.
-      if (imChat || anrufVorbei || (anruf && appOffen)) {
-        const gezeigt = await self.registration.getNotifications({ tag });
-        for (const mitteilung of gezeigt) mitteilung.close();
-      }
-    })(),
-  );
+  const zeigen = pushSchlange.then(() => pushZeigen(payload));
+  pushSchlange = zeigen.catch(() => {});
+  event.waitUntil(zeigen);
 });
+
+async function pushZeigen(payload: PushPayload): Promise<void> {
+  const fenster = await fensterHolen();
+  for (const client of fenster) client.postMessage({ type: 'push', payload });
+
+  const imChat = fenster.some(
+    (client) =>
+      // Nur „sichtbar“, nicht „fokussiert“: Der Server schickt für einen
+      // sichtbaren Chat ohnehin nichts mehr (`chat.sichtbar`); das hier ist
+      // der Rückfall für einen Push, der der Meldung zuvorkam. Auf dem
+      // iPhone ist `focused` in der installierten App nicht verlässlich.
+      client.visibilityState === 'visible' &&
+      Boolean(payload.conversationId) &&
+      client.url.includes(payload.conversationId as string),
+  );
+  const tag = payload.tag ?? payload.kind;
+  // „Ohne Ton senden“: Die Mitteilung kommt, aber ohne Ton und Vibration
+  // (`notify_new_message_mit` im Server).
+  const leise = payload.kind === 'message-leise';
+  /*
+   * Anrufe (`services/anrufe.rs`): „Anruf von …“ klingelt laut und bleibt
+   * stehen, bis man reagiert – ausser die App ist offen, dann klingelt die
+   * App selbst. „anruf-ende“ (anderswo angenommen/abgelehnt) ersetzt die
+   * Klingel-Mitteilung (gleicher `tag`) und verschwindet gleich wieder.
+   */
+  const anruf = payload.kind === 'anruf';
+  const anrufVorbei = payload.kind === 'anruf-ende';
+  const appOffen = fenster.some((client) => client.visibilityState === 'visible');
+  const still = imChat || leise || anrufVorbei || (anruf && appOffen);
+
+  const nachricht: OffeneNachricht | null =
+    payload.kind.startsWith('message') && payload.conversationId && payload.messageId
+      ? [payload.conversationId, payload.messageId]
+      : null;
+  /*
+   * Schon gelesen: Die Mitteilung war noch unterwegs, als der Chat gelesen
+   * wurde (`lib/gelesenMarken.ts`). Gezeigt werden muss sie wegen Safari
+   * trotzdem – leise, unter eigenem `tag`, damit sie keine gültige ersetzt,
+   * und sofort wieder weg.
+   */
+  if (nachricht && (await nochUngelesen([nachricht])).length === 0) {
+    const kurz = 'gelesen';
+    await self.registration.showNotification(payload.title, {
+      body: payload.body.startsWith('e2e1:') ? '' : payload.body,
+      icon: payload.icon ?? SYMBOL_ICON,
+      badge: payload.badge ?? SYMBOL_BADGE,
+      tag: kurz,
+      silent: true,
+    });
+    for (const m of await self.registration.getNotifications({ tag: kurz })) m.close();
+    return;
+  }
+
+  const daten: MitteilungDaten = {
+    // Mit Instanzen: Der Tipp öffnet die Instanz, aus der die Nachricht kam.
+    url: zielMitInstanz(payload.url ?? '/', instanzDerNachricht(payload)),
+    ...(payload.messageId ? { nachricht: payload.messageId } : {}),
+  };
+
+  // Mehrere Nachrichten kommen in beliebiger Reihenfolge an: Die ältere darf
+  // die neuere nicht verdrängen. Die neuere bleibt stehen, leise erneuert.
+  if (nachricht && tag !== ZUSAMMEN_TAG && !imChat) {
+    const neuere = (await self.registration.getNotifications({ tag })).find((m) => {
+      const steht = (m.data as MitteilungDaten | null)?.nachricht;
+      return typeof steht === 'string' && steht > nachricht[1];
+    });
+    if (neuere) {
+      await self.registration.showNotification(neuere.title, {
+        body: neuere.body,
+        icon: neuere.icon || SYMBOL_ICON,
+        badge: neuere.badge || SYMBOL_BADGE,
+        tag,
+        silent: true,
+        data: neuere.data as unknown,
+      });
+      await gelesenesSchliessenWennGelesen(nachricht);
+      return;
+    }
+  }
+
+  // „Inhalt in Mitteilungen: Nichts“ (`push/inhalt.rs`): alle teilen sich
+  // einen `tag` – eine Mitteilung, die mitzählt, statt einer je Nachricht.
+  // Gezählt wird nur, was noch ungelesen ist.
+  let zusammenBody: string | null = null;
+  if (tag === ZUSAMMEN_TAG) {
+    const bisher = (await self.registration.getNotifications({ tag: ZUSAMMEN_TAG })).map(
+      (m) => m.data as (MitteilungDaten & { anzahl?: number }) | null,
+    );
+    const offen = await nochUngelesen(bisher.flatMap((d) => d?.offen ?? []));
+    if (nachricht && !offen.some(([, id]) => id === nachricht[1])) offen.push(nachricht);
+    // `anzahl` ohne `offen`: noch von einer älteren Fassung gezeigt.
+    const weitere =
+      bisher.reduce((n, d) => n + (d?.weitere ?? (d?.offen ? 0 : (d?.anzahl ?? 1))), 0) +
+      (nachricht ? 0 : 1);
+    daten.offen = offen;
+    daten.weitere = weitere;
+    const anzahl = offen.length + weitere;
+    zusammenBody = anzahl > 1 ? `${payload.body} (${anzahl})` : payload.body;
+  }
+
+  await self.registration.showNotification(payload.title, {
+    // Verschlüsselte Chats: hier, auf dem Gerät, geöffnet.
+    body:
+      zusammenBody ??
+      (await pushText(
+        payload.body,
+        payload.conversationId ?? undefined,
+        bundFuer(instanzDerNachricht(payload)),
+      )),
+    icon: payload.icon ?? SYMBOL_ICON,
+    badge: payload.badge ?? SYMBOL_BADGE,
+    tag,
+    renotify: Boolean(payload.tag) && !still,
+    silent: still,
+    requireInteraction: anruf && !appOffen,
+    ...(anruf && !appOffen ? { vibrate: [400, 200, 400, 200, 400] } : {}),
+    data: daten,
+  } as NotificationOptions);
+
+  // Wer den Chat vor Augen hat, braucht die Meldung nicht: gezeigt (für
+  // Safari), aber sofort wieder weg. Ebenso ein beendetes Klingeln.
+  if (imChat || anrufVorbei || (anruf && appOffen)) {
+    const gezeigt = await self.registration.getNotifications({ tag });
+    for (const mitteilung of gezeigt) mitteilung.close();
+  }
+  // Während des Zeigens gelesen? Dann gleich wieder weg.
+  if (nachricht) await gelesenesSchliessenWennGelesen(nachricht);
+}
+
+async function gelesenesSchliessenWennGelesen(nachricht: OffeneNachricht): Promise<void> {
+  if ((await nochUngelesen([nachricht])).length === 0) {
+    await gelesenesSchliessen(self.registration, nachricht[0]);
+  }
+}
 
 /** Die Instanz einer Push-Nachricht (`instanz`, nur mit `INSTANZEN=an`). */
 function instanzDerNachricht(payload: PushPayload): string | null {

@@ -264,3 +264,124 @@ test('Chatliste holt nach stumm gestorbener Leitung beim Zurückkommen nach', as
   await expect(zeile.locator('.chat-badge')).toHaveText('2');
   await context.close();
 });
+
+/**
+ * Gemeldet: Nach drei Nachrichten kam zuerst die Mitteilung zur letzten, und
+ * nachdem man den Chat gelesen hatte, trafen die zu den früheren noch ein.
+ *
+ * Die Push-Dienste stellen verspätet und in beliebiger Reihenfolge zu; das
+ * Gerät muss selbst wissen, was gelesen ist. Zugestellt wird hier über das
+ * Prüfwerkzeug des Browsers, alles dahinter (Service Worker, Lesemarke) ist echt.
+ */
+test('Mitteilungen nur für Ungelesenes, auch wenn sie verspätet eintreffen', async ({
+  browser,
+  baseURL,
+}) => {
+  const http = await request.newContext();
+  const wurzel = baseURL ?? 'http://localhost:5173';
+  const a = await registrieren(http, 'pga');
+  const b = await registrieren(http, 'pgb');
+  const kopf = { authorization: `Bearer ${a.accessToken}` };
+  const chat = (
+    await (
+      await http.post(`${API}/conversations`, {
+        headers: kopf,
+        data: { type: 'direct', memberIds: [b.user.id] },
+      })
+    ).json()
+  ).id as string;
+  const senden = async (text: string): Promise<string> => {
+    const antwort = await http.post(`${API}/conversations/${chat}/messages`, {
+      headers: kopf,
+      data: { type: 'text', body: text },
+    });
+    expect(antwort.ok()).toBeTruthy();
+    const koerper = await antwort.json();
+    return (koerper.message ?? koerper).id as string;
+  };
+  const ids: string[] = [];
+  for (let i = 0; i < 25; i += 1) ids.push(await senden(`Zeile ${i}\nund noch\neine`));
+
+  const context = await browser.newContext();
+  await context.grantPermissions(['notifications'], { origin: new URL(wurzel).origin });
+  const page = await context.newPage();
+  await anmelden(page, b, wurzel);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+
+  const cdp = await context.newCDPSession(page);
+  const anmeldung = new Promise<string>((fertig) => {
+    cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
+      const eine = registrations.find((r) => !r.isDeleted);
+      if (eine) fertig(eine.registrationId);
+    });
+  });
+  await cdp.send('ServiceWorker.enable');
+  const registrationId = await anmeldung;
+  const zustellen = (nr: number, extra: object = {}) =>
+    cdp.send('ServiceWorker.deliverPushMessage', {
+      origin: new URL(wurzel).origin,
+      registrationId,
+      data: JSON.stringify({
+        title: 'A',
+        body: `Text ${nr}`,
+        tag: `conversation:${chat}`,
+        url: `/chats/${chat}?m=${ids[nr]}`,
+        conversationId: chat,
+        messageId: ids[nr],
+        kind: 'message',
+        ...extra,
+      }),
+    });
+  const gezeigt = () =>
+    page.evaluate(async () => {
+      const r = await navigator.serviceWorker.ready;
+      return (await r.getNotifications()).map((m) => m.body);
+    });
+
+  // Die neueste zuerst, dann eine ältere: Die neueste bleibt stehen.
+  await zustellen(24);
+  await expect.poll(gezeigt).toEqual(['Text 24']);
+  await zustellen(3);
+  await page.waitForTimeout(1_000);
+  expect(await gezeigt()).toEqual(['Text 24']);
+
+  // „Inhalt: Nichts“: eine Mitteilung, die mitzählt.
+  const nichts = { body: 'Neues', tag: 'neu-zusammen', url: '/' };
+  await zustellen(1, nichts);
+  await zustellen(2, nichts);
+  await expect.poll(async () => (await gezeigt()).sort()).toEqual(['Neues (2)', 'Text 24']);
+
+  // Über eine ältere Mitteilung in den Chat – also nicht am Ende: trotzdem
+  // ist alles gelesen, und die Mitteilungen verschwinden.
+  await page.goto(`${wurzel}/chats/${chat}?m=${ids[2]}`);
+  await expect(page.getByText('Zeile 2', { exact: false }).first()).toBeVisible();
+  const ungelesen = async () => {
+    const antwort = await http.get(`${API}/conversations`, {
+      headers: { authorization: `Bearer ${b.accessToken}` },
+    });
+    const { items } = (await antwort.json()) as { items: { id: string; unreadCount: number }[] };
+    return items.find((c) => c.id === chat)?.unreadCount;
+  };
+  await expect.poll(ungelesen, { timeout: 10_000 }).toBe(0);
+  await expect.poll(gezeigt).toEqual([]);
+
+  // Kommt etwas dazu, während man weiter oben liest: auch gelesen.
+  ids.push(await senden('während des Lesens'));
+  await expect(page.getByText('während des Lesens')).toBeAttached();
+  await expect.poll(ungelesen, { timeout: 10_000 }).toBe(0);
+
+  // Zurück in der Liste treffen die verspäteten ein: keine Mitteilung mehr.
+  await page.goto(wurzel);
+  await expect(page.getByRole('heading', { name: 'Chats' })).toBeVisible();
+  await zustellen(5);
+  await zustellen(25);
+  await zustellen(6, nichts);
+  await page.waitForTimeout(1_500);
+  expect(await gezeigt()).toEqual([]);
+
+  // Wirklich Neues kommt weiterhin an.
+  ids.push(await senden('neu'));
+  await zustellen(26);
+  await expect.poll(gezeigt).toEqual(['Text 26']);
+  await context.close();
+});

@@ -121,13 +121,6 @@ describe('Chat offen', () => {
     expect(zaehler()).toBe(0);
   });
 
-  it('zählt hoch, wenn der Chat offen ist, aber nach oben gescrollt', () => {
-    sicht.chatOffenSetzen('c1');
-    sicht.untenSetzen(false);
-    handlers.get('message.new')!({ message: nachricht('0002', 'du') } as never);
-    expect(zaehler()).toBe(1);
-  });
-
   it('zählt hoch, wenn der Chat nicht offen ist', () => {
     handlers.get('message.new')!({ message: nachricht('0002', 'du') } as never);
     expect(zaehler()).toBe(1);

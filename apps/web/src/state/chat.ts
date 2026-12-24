@@ -16,6 +16,7 @@ import {
 import { ApiError, api, getTokens } from '../lib/api.js';
 import { spaeterSenden } from '../lib/warteschlange.js';
 import { aboAuffrischen } from '../lib/push.js';
+import { gelesenMerken, gelesenVergessen, gelesenesSchliessen } from '../lib/gelesenMarken.js';
 import { realtime } from '../lib/realtime.js';
 import {
   beiSichtbarkeitsaenderung,
@@ -693,7 +694,7 @@ export const useChat = create<ChatState>((set, get) => ({
     }
     if (!neuerAlsGemeldet) return;
     gemeldet.set(conversationId, last.id);
-    schliesseMitteilungen(conversationId);
+    mitteilungenErledigen(conversationId, last.id);
     // Über REST statt Socket: Der Socket quittiert nichts, und eine halboffene
     // Leitung (iPhone) verschluckte die Lesemarke – die Liste zeigte die
     // Nachricht beim nächsten Laden wieder als neu. Scheitert die Anfrage,
@@ -1316,16 +1317,15 @@ function eigeneKennung(): string | null {
  */
 const gemeldet = new Map<string, string>();
 
-/** Mitteilungen dieses Chats vom Gerät nehmen: gelesen, also erledigt. */
-function schliesseMitteilungen(conversationId: string): void {
+/**
+ * Gelesen, also erledigt: für den Service Worker merken (Mitteilungen, die
+ * noch unterwegs sind) und schon gezeigte vom Gerät nehmen.
+ */
+function mitteilungenErledigen(conversationId: string, messageId: string): void {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-  void navigator.serviceWorker.ready
-    .then((registration) =>
-      registration.getNotifications({ tag: `conversation:${conversationId}` }),
-    )
-    .then((liste) => {
-      for (const mitteilung of liste) mitteilung.close();
-    })
+  void gelesenMerken(conversationId, messageId)
+    .then(() => navigator.serviceWorker.ready)
+    .then((registration) => gelesenesSchliessen(registration, conversationId))
     .catch(() => {});
 }
 
@@ -1354,7 +1354,7 @@ export function ungelesenAbgleichen(item: ConversationDto): ConversationDto {
  * Chatliste des Servers. Wer die Liste offen hatte, sah die neue Antwort in
  * der Vorschau, aber keinen (oder einen veralteten) Ungelesen-Zähler – bis
  * zum nächsten Laden. Gezählt wird wie auf dem Server: alles, was nicht von
- * mir ist, auch Systemzeilen. Ist der Chat offen und unten, setzt
+ * mir ist, auch Systemzeilen. Ist der Chat offen, setzt
  * `markRead` den Zähler sofort zurück und meldet das Lesen – vorher blieb das
  * aus, weil der Zähler schon 0 war.
  */
@@ -1369,7 +1369,7 @@ function ungelesenMitzaehlen(message: MessageDto): void {
   // UUIDv7: lexikalisch = zeitlich. Schon Bekanntes zählt nicht doppelt.
   if (gespraech.lastMessage && gespraech.lastMessage.id >= message.id) return;
   if ((messages[message.conversationId] ?? []).some((item) => item.id === message.id)) return;
-  // Chat offen, sichtbar und unten: die Nachricht ist schon gelesen. Kein
+  // Chat offen und sichtbar: die Nachricht ist schon gelesen. Kein
   // Hochzählen (die Liste hinter dem Chat soll gar nicht erst aufblitzen);
   // gemeldet wird sie von `markRead`, sobald der Chat sie zeigt.
   if (neuesSofortGesehen(message.conversationId)) return;
@@ -1569,6 +1569,7 @@ export function chatModulVergessen(): void {
   ausstehendeAktionen = [];
   aktionsFehler.clear();
   gemeldet.clear();
+  void gelesenVergessen();
   leereKarteGeladen.clear();
 }
 
@@ -1762,7 +1763,7 @@ export function connectChatRealtime(): void {
       if (!bekannt || bekannt < lastReadMessageId) gemeldet.set(conversationId, lastReadMessageId);
       const gespraech = useChat.getState().conversations.find((item) => item.id === conversationId);
       if (!gespraech?.lastMessage || gespraech.lastMessage.id <= lastReadMessageId) {
-        schliesseMitteilungen(conversationId);
+        mitteilungenErledigen(conversationId, lastReadMessageId);
       } else if (gespraech.unreadCount > 0) {
         // Gelesen bis mitten im Chat: wie viel noch offen ist, weiss der Server.
         nachholen();

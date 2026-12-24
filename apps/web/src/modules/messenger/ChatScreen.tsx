@@ -57,7 +57,7 @@ import { imVerlauf } from '../../lib/straenge.js';
 import { WhatsappImportSheet } from './whatsapp/WhatsappImportSheet.js';
 import { EmojiPicker } from './EmojiPicker.js';
 import { suchbegriffSetzen } from './suchbegriff.js';
-import { chatOffenSetzen, untenSetzen } from '../../state/sichtbarkeit.js';
+import { chatOffenSetzen } from '../../state/sichtbarkeit.js';
 import {
   conversationAvatar,
   conversationTitle,
@@ -422,7 +422,8 @@ export function ChatScreen() {
   }, [conversationId]);
 
   useEffect(() => {
-    if (messages.length > 0 && atBottom.current) useChat.getState().markRead(conversationId);
+    // Offen heisst gelesen, egal wie weit gescrollt ist (`neuesSofortGesehen`).
+    if (messages.length > 0) useChat.getState().markRead(conversationId);
   }, [messages, conversationId]);
 
   function onScroll() {
@@ -432,9 +433,7 @@ export function ChatScreen() {
     const bottom = distance < 80;
     if (bottom !== atBottom.current) {
       atBottom.current = bottom;
-      untenSetzen(bottom);
       setShowJump(!bottom);
-      if (bottom) useChat.getState().markRead(conversationId);
     }
     if (element.scrollTop < 260 && hasMore && !loading && !restore.current) {
       restore.current = { height: element.scrollHeight, top: element.scrollTop };
@@ -579,7 +578,6 @@ export function ChatScreen() {
     // Nicht mehr „unten“: Sonst zöge das nächste Bild (oder eine neue
     // Nachricht) den Verlauf wieder ans Ende, weg vom Ziel.
     atBottom.current = false;
-    untenSetzen(false);
     setShowJump(true);
     target.scrollIntoView({ block: 'center', behavior: 'smooth' });
     /*

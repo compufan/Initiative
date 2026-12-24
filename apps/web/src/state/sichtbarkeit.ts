@@ -20,7 +20,6 @@ import { realtime } from '../lib/realtime.js';
 export const SICHTBAR_ERNEUERN_MS = 15_000;
 
 let offen: string | null = null;
-let unten = true;
 let letzteMeldung: string | null | undefined;
 let timer: ReturnType<typeof setInterval> | null = null;
 let beobachter: Array<() => void> = [];
@@ -35,14 +34,16 @@ export function chatVorAugen(): string | null {
 }
 
 /**
- * Ist `conversationId` offen, sichtbar und bis zum Ende gescrollt? Nur dann
- * ist eine neu eintreffende Nachricht schon gesehen.
+ * Ist `conversationId` offen und sichtbar? Dann gilt als gelesen, was darin
+ * steht und was dazukommt – auch weiter oben gescrollt. Wer über eine
+ * Mitteilung kommt, landet bei deren Nachricht und nicht am Ende; daran
+ * gebunden blieb der Chat ungelesen, und es kamen weitere Mitteilungen.
  */
 export function neuesSofortGesehen(conversationId: string): boolean {
-  return unten && chatVorAugen() === conversationId;
+  return chatVorAugen() === conversationId;
 }
 
-/** Ruft `fn` bei jedem Wechsel von Chat, Sichtbarkeit oder Scrollstand. */
+/** Ruft `fn` bei jedem Wechsel von Chat oder Sichtbarkeit. */
 export function beiSichtbarkeitsaenderung(fn: () => void): () => void {
   beobachter.push(fn);
   return () => {
@@ -69,14 +70,7 @@ function geaendert(): void {
 export function chatOffenSetzen(conversationId: string | null): void {
   if (offen === conversationId) return;
   offen = conversationId;
-  unten = true;
   geaendert();
-}
-
-export function untenSetzen(istUnten: boolean): void {
-  if (unten === istUnten) return;
-  unten = istUnten;
-  for (const fn of beobachter.slice()) fn();
 }
 
 let verdrahtet = false;
@@ -107,7 +101,6 @@ export function sichtbarkeitVerdrahten(): void {
 /** Nur für Tests. */
 export function sichtbarkeitZuruecksetzen(): void {
   offen = null;
-  unten = true;
   letzteMeldung = undefined;
   beobachter = [];
   if (timer) clearInterval(timer);

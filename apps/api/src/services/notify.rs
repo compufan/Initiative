@@ -287,7 +287,7 @@ async fn nachricht_melden(
             tag: Some(format!("conversation:{}", message.conversation_id)),
             url: adresse.clone(),
             conversation_id: Some(message.conversation_id),
-            message_id: None,
+            message_id: Some(message.id),
             kind: art.to_string(),
         };
         ziele.push((without_preview, payload));
