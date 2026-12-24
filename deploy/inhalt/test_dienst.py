@@ -1,5 +1,5 @@
 """Tests für den Inhaltsdienst: OCR (PP-OCRv6, Ersatz Tesseract), Bilder und
-Videos (SigLIP 2, ffmpeg), Speicherverwaltung.
+Videos (SigLIP 2, ffmpeg), Gesprochenes (ohne Modelle), Speicherverwaltung.
 
 Aufruf: `cd deploy/inhalt && python3 -m unittest -v test_dienst.py`.
 Der Rauchtest braucht numpy, opencv-python-headless, onnxruntime,
@@ -10,6 +10,7 @@ braucht dazu sentencepiece und ffmpeg und lädt SigLIP 2 (~510 MB).
 
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -18,6 +19,7 @@ import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -29,6 +31,37 @@ SCHRIFT = Path("/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf")
 ALLES_DA = all(
     importlib.util.find_spec(m) for m in ("numpy", "cv2", "onnxruntime", "pypdfium2", "PIL")
 ) and SCHRIFT.exists()
+
+
+def server(test: unittest.TestCase, klasse) -> int:
+    s = ThreadingHTTPServer(("127.0.0.1", 0), klasse)
+    s.daemon_threads = True
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    test.addCleanup(s.server_close)
+    test.addCleanup(s.shutdown)
+    return s.server_port
+
+
+def quelle_fuer(roh: bytes):
+    """Wie der Zugang der API: ein Pfad, Bereiche."""
+
+    class Quelle(BaseHTTPRequestHandler):
+        def log_message(self, *_a):
+            pass
+
+        def do_GET(self):
+            m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("range", "bytes=0-"))
+            teil = roh[int(m[1]) : int(m[2]) + 1 if m[2] else None]
+            self.send_response(206)
+            self.send_header("content-length", str(len(teil)))
+            self.send_header("content-range", f"bytes {m[1]}-{int(m[1]) + len(teil) - 1}/{len(roh)}")
+            self.end_headers()
+            try:
+                self.wfile.write(teil)
+            except OSError:
+                pass
+
+    return Quelle
 
 
 class Woerterbuch(unittest.TestCase):
@@ -58,7 +91,9 @@ class Heif(unittest.TestCase):
             bild = np.zeros((480, 640, 3), np.uint8)
             bild[:, :320] = (0, 0, 220)  # links rot (BGR)
             cv2.imwrite(quelle, bild)
-            subprocess.run(["heif-enc", "-o", heic, quelle], check=True, capture_output=True)
+            if subprocess.run(["heif-enc", "-o", heic, quelle], capture_output=True).returncode:
+                # Neuere libheif lädt den Encoder als eigenes Paket nach.
+                self.skipTest("heif-enc ohne HEVC-Encoder")
             gelesen = dienst.bild_lesen(heic)
             self.assertEqual(gelesen.shape, (480, 640, 3))
             self.assertGreater(int(gelesen[240, 80, 2]), 180)
@@ -229,38 +264,9 @@ class Bilder(unittest.TestCase):
 
     def test_video_ueber_die_schnittstelle(self):
         import json
-        import re
-        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
         roh = Path(self.video).read_bytes()
-
-        class Quelle(BaseHTTPRequestHandler):
-            """Wie der Zugang der API: ein Pfad, Bereiche."""
-
-            def log_message(self, *_a):
-                pass
-
-            def do_GET(self):
-                m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("range", "bytes=0-"))
-                teil = roh[int(m[1]) : int(m[2]) + 1 if m[2] else None]
-                self.send_response(206)
-                self.send_header("content-length", str(len(teil)))
-                self.send_header("content-range", f"bytes {m[1]}-{int(m[1]) + len(teil) - 1}/{len(roh)}")
-                self.end_headers()
-                try:
-                    self.wfile.write(teil)
-                except OSError:
-                    pass
-
-        def server(klasse):
-            s = ThreadingHTTPServer(("127.0.0.1", 0), klasse)
-            s.daemon_threads = True
-            threading.Thread(target=s.serve_forever, daemon=True).start()
-            self.addCleanup(s.server_close)
-            self.addCleanup(s.shutdown)
-            return s.server_port
-
-        quelle, api = server(Quelle), server(dienst.Anfrage)
+        quelle, api = server(self, quelle_fuer(roh)), server(self, dienst.Anfrage)
 
         def fragen(pfad, **mehr):
             q = urllib.parse.urlencode({"port": quelle, "pfad": "/abc", "mime": "video/mp4", **mehr})
@@ -283,6 +289,122 @@ class Bilder(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as fehler:
             fragen("/video/info", mime="application/x-mpegurl")
         self.assertEqual(fehler.exception.code, 415)
+
+
+@unittest.skipUnless(importlib.util.find_spec("numpy"), "numpy fehlt")
+class Gesprochenes(unittest.TestCase):
+    """Alles um die Erkennung herum; sie selbst läuft in der CI im Container."""
+
+    RATE = 16000
+
+    def setUp(self):
+        import numpy as np
+        import ton
+
+        self.np, self.ton = np, ton
+
+    def test_portionen_schneiden_lange_rede_an_leiser_stelle(self):
+        rng = self.np.random.default_rng(1)
+        rede = rng.standard_normal(50 * self.RATE).astype(self.np.float32) * 0.1
+        rede[18 * self.RATE : 18 * self.RATE + 4000] *= 0.001
+        teile = self.ton.portionen(rede, [(0, len(rede))], 20.0)
+        self.assertEqual(teile[0][0], 0)
+        self.assertAlmostEqual(teile[0][1] / self.RATE, 18.1, delta=0.2)
+        for (_, b), (a, _) in zip(teile, teile[1:]):
+            self.assertEqual(a, b, "nichts geht verloren")
+        self.assertEqual(teile[-1][1], len(rede))
+        self.assertTrue(all(b - a <= 20 * self.RATE for a, b in teile))
+        self.assertEqual(self.ton.portionen(rede, [], 20.0), [])
+
+    def test_ausrichten_findet_die_rahmen(self):
+        np = self.np
+        # Rahmen: leer A A leer B B (gleiche Marken brauchen Leere dazwischen).
+        werte = np.full((7, 3), -9.0, np.float32)
+        for t, m in enumerate([0, 1, 1, 0, 1, 2, 2]):
+            werte[t, m] = -0.1
+        self.assertEqual(self.ton.ctc_pfad(werte, [1, 1, 2], 0), [(1, 3), (4, 5), (5, 7)])
+        self.assertIsNone(self.ton.ctc_pfad(werte[:2], [1, 1, 2], 0))
+
+    def test_stuecke_enden_an_saetzen_und_pausen(self):
+        worte = [(i * 0.5, i * 0.5 + 0.4, "ja" + ("." if i in (3, 30) else "")) for i in range(50)]
+        s = self.ton.stuecke([*worte, (60.0, 60.5, "Später.")])
+        self.assertEqual([x["von"] for x in s], [0, 15500, 60000])
+        self.assertEqual(s[-1], {"von": 60000, "bis": 60500, "text": "Später."})
+        self.assertTrue(all(x["bis"] - x["von"] <= 30000 for x in s))
+
+    def test_schleifen_fallen_auf(self):
+        self.assertTrue(self.ton.schleife([5, 6, 7] * 12))
+        self.assertFalse(self.ton.schleife(list(range(40))))
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg fehlt")
+    def test_ton_aus_dateien(self):
+        with tempfile.TemporaryDirectory() as ordner:
+            ziel = Path(ordner)
+            ff = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi"]
+            subprocess.run([*ff, "-i", "sine=440:d=4", f"{ziel}/a.wav"], check=True)
+            subprocess.run([*ff, "-i", "testsrc=s=64x64:d=1", f"{ziel}/stumm.mp4"], check=True)
+
+            def adresse(name):
+                return f"http://127.0.0.1:{server(self, quelle_fuer((ziel / name).read_bytes()))}/x"
+
+            laut = dienst.ton_lesen(adresse("a.wav"), "audio/wav", 1000, 60000)
+            self.assertAlmostEqual(len(laut) / self.RATE, 3.0, delta=0.05)
+            self.assertGreater(float(abs(laut).max()), 0.05)
+            self.assertIsNone(dienst.ton_lesen(adresse("stumm.mp4"), "video/mp4", 0, 5000))
+            with self.assertRaises(ValueError):
+                dienst.ton_lesen(adresse("a.wav"), "audio/flac", 0, 5000)
+
+    def abschnitt(self, sicherheit, sprachen=None, sprache="", dauer=30):
+        """Ein Abschnitt mit nachgemachten Modellen."""
+        np = self.np
+        laut = np.full(dauer * self.RATE, 0.1, np.float32)
+        stille = mock.MagicMock()
+        stille.benutzen.return_value.__enter__.return_value.sprache.return_value = [(0, len(laut))]
+        with (
+            mock.patch.object(dienst, "modell_dateien"),
+            mock.patch.object(dienst, "ton_lesen", return_value=laut),
+            mock.patch.object(dienst, "stille_modell", stille),
+            mock.patch.object(dienst, "_mitschreiben", return_value=([(0.5, 1.0, "Hallo.")], sicherheit)),
+            mock.patch.object(dienst, "_hoeren", side_effect=lambda t: t) as hoeren,
+            mock.patch.object(dienst, "_sprachen", return_value=sprachen),
+            mock.patch.object(dienst, "_schreiben", return_value=[(0.0, 2.0, "Merhaba.")]),
+        ):
+            return dienst.ton_abschnitt("x", "audio/wav", 60000, 90000, sprache), hoeren.called
+
+    def test_nur_bei_unsicherheit_fragt_er_whisper(self):
+        import ton
+
+        keine = dict.fromkeys(ton.WHISPER_SPRACHEN, 0.0)
+        erg, gefragt = self.abschnitt(-0.01)
+        self.assertEqual((erg["sprache"], gefragt), ("auto", False))
+        self.assertEqual(erg["stuecke"][0]["von"], 60500)
+        # Unsicher, aber doch Deutsch (Rauschen): Cohere bleibt.
+        erg, gefragt = self.abschnitt(-0.3, {**keine, "de": 0.9})
+        self.assertEqual((erg["sprache"], gefragt), ("auto", True))
+        erg, _ = self.abschnitt(-0.6, {**keine, "tr": 0.9})
+        self.assertEqual((erg["sprache"], erg["stuecke"][0]["text"][:8]), ("tr", "Merhaba."))
+        self.assertIn("Whisper", erg["modell"])
+        # Kauderwelsch kommt nicht in den Index.
+        self.assertEqual(self.abschnitt(-0.9, sprache="auto")[0]["stuecke"], [])
+
+    def test_abschnitt_endet_leise_und_kommt_voran(self):
+        erg, _ = self.abschnitt(-0.01)
+        self.assertFalse(erg["ende"])
+        self.assertTrue(80000 <= erg["bisMs"] <= 90000)
+        erg, _ = self.abschnitt(-0.01, dauer=12)
+        self.assertEqual((erg["ende"], erg["bisMs"]), (True, 90000))
+
+    def test_fehlende_modelle_holt_der_hintergrund(self):
+        with tempfile.TemporaryDirectory() as ordner:
+            geholt = threading.Event()
+            with (
+                mock.patch.object(dienst, "MODELLE", Path(ordner)),
+                mock.patch.object(dienst, "HERUNTERLADEN", True),
+                mock.patch.object(dienst, "modell_holen", side_effect=lambda _m: geholt.set()),
+            ):
+                with self.assertRaises(dienst.KeinPlatz):
+                    dienst.modell_dateien(dienst.TON_ERSATZ)
+                self.assertTrue(geholt.wait(5))
 
 
 if __name__ == "__main__":

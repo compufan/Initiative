@@ -277,9 +277,9 @@ struct Offen {
 }
 
 /// Ein Zugang zu genau einer Datei; mit dem Wert verschwindet er.
-struct Zugang {
-    port: u16,
-    pfad: String,
+pub(super) struct Zugang {
+    pub(super) port: u16,
+    pub(super) pfad: String,
     dienst: tokio::task::JoinHandle<()>,
 }
 
@@ -290,7 +290,11 @@ impl Drop for Zugang {
 }
 
 impl Zugang {
-    async fn oeffnen(state: &AppState, datei: &Datei, kalt: bool) -> Result<Self, DienstFehler> {
+    pub(super) async fn oeffnen(
+        state: &AppState,
+        datei: &Datei,
+        kalt: bool,
+    ) -> Result<Self, DienstFehler> {
         let io = |f: std::io::Error| DienstFehler::Anders(f.to_string());
         let lauscher = tokio::net::TcpListener::bind(("0.0.0.0", 0))
             .await
@@ -351,7 +355,7 @@ async fn stueck_senden(State(offen): State<Arc<Offen>>, kopf: HeaderMap) -> Resp
         Ok(Some(strom)) => strom.stream,
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(fehler) => {
-            tracing::warn!(%fehler, "Inhaltssuche: Video nicht lesbar");
+            tracing::warn!(%fehler, "Inhaltssuche: Aufnahme nicht lesbar");
             return StatusCode::BAD_GATEWAY.into_response();
         }
     };

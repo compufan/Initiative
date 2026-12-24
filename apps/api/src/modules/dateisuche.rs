@@ -179,9 +179,12 @@ pub struct DateiTreffer {
     /// Ende-zu-Ende verschlüsselt: Name und Art kennt nur das Gerät.
     pub verschluesselt: bool,
     pub punkte: i32,
-    /// Nur „Nach Inhalt suchen“ bei Videos: die passendste Stelle (ms).
+    /// Nur „Nach Inhalt suchen“ bei Aufnahmen: die passendste Stelle (ms) …
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stelle_ms: Option<i32>,
+    /// … und was dort gesagt wird.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zitat: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -595,7 +598,7 @@ async fn suchen(
         limit: frage.limit,
     };
     if frage.inhalt == Some(true) && !frage.q.trim().is_empty() {
-        let k = crate::services::inhalt::suche::kandidaten(&state, &frage.q).await?;
+        let mut k = crate::services::inhalt::suche::kandidaten(&state, &frage.q).await?;
         if filter.arten.is_none() && !k.arten.is_empty() {
             filter.arten = Some(k.arten.join(","));
         }
@@ -608,8 +611,12 @@ async fn suchen(
         };
         let mut seite = dateien_suchen(&state, user.id(), quelle, filter).await?;
         seite.inhalt = Some(k.info);
+        // Erst hier, bei dem, was die Person öffnen darf.
         for t in &mut seite.items {
-            t.stelle_ms = k.stellen.get(&t.wurzel_id).copied();
+            if let Some(stelle) = k.stellen.remove(&t.wurzel_id) {
+                t.stelle_ms = Some(stelle.ms);
+                t.zitat = stelle.zitat;
+            }
         }
         return Ok(Json(seite));
     }
@@ -870,6 +877,7 @@ async fn dateien_suchen(
             verschluesselt: z.geheim,
             punkte: z.punkte,
             stelle_ms: None,
+            zitat: None,
         });
     }
     Ok(SuchSeite {

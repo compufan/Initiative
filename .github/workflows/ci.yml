@@ -195,7 +195,8 @@ jobs:
         run: |
           pip install numpy==2.2.1 onnxruntime==1.20.1 pypdfium2==4.30.1 opencv-python-headless==4.10.0.84 sentencepiece==0.2.1 pillow==11.0.0
           command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg; }
-          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libheif-examples || true
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libheif-examples libheif-plugin-x265 libheif-plugin-libde265 || true
+          sudo apt-get install -y -q --no-install-recommends espeak-ng
           test -f /usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf || { sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core; }
       - name: Unit- und Rauchtests
         working-directory: deploy/inhalt
@@ -258,6 +259,33 @@ jobs:
           docker exec inhalt sh -c 'heif-enc -q 80 -o /tmp/probe.heic /modelle/probe.png' >/dev/null
           docker exec inhalt cat /tmp/probe.heic > /tmp/probe.heic
           curl -fsS --max-time 300 --data-binary @/tmp/probe.heic http://127.0.0.1:5001/bild | grep -q "Wohnung"
+          # Gesprochenes: Der Container lädt das Modell selbst (~545 MB) und
+          # holt sich den Ton vom Runner, wie sonst von der API.
+          espeak-ng -v de -s 150 -w /tmp/rede.wav "Guten Tag. Die Kaffeemaschine in der Werkstatt tropft schon wieder. Wir reparieren sie am Samstag."
+          python3 - <<'PY'
+          import json, threading, time, urllib.error, urllib.request
+          from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+          roh = open("/tmp/rede.wav", "rb").read()
+          class Quelle(BaseHTTPRequestHandler):
+              def do_GET(self):
+                  self.send_response(200)
+                  self.send_header("content-length", str(len(roh)))
+                  self.end_headers()
+                  self.wfile.write(roh)
+          s = ThreadingHTTPServer(("0.0.0.0", 0), Quelle)
+          threading.Thread(target=s.serve_forever, daemon=True).start()
+          ziel = f"http://127.0.0.1:5001/ton?port={s.server_port}&pfad=/rede&mime=audio/wav&von=0&bis=120000"
+          for _ in range(60):
+              try:
+                  erg = json.load(urllib.request.urlopen(ziel, data=b"", timeout=300))
+                  break
+              except urllib.error.HTTPError as fehler:
+                  print(fehler.code, fehler.read().decode(), flush=True)
+                  assert fehler.code == 503
+                  time.sleep(10)
+          print(erg)
+          assert "Kaffeemaschine" in erg["stuecke"][0]["text"] and erg["ende"]
+          PY
           docker exec inhalt python dienst.py pruefen | tee /tmp/pruefen.json
           grep -q '"ffmpeg": true' /tmp/pruefen.json && grep -q '"heif": true' /tmp/pruefen.json
           test "$(docker inspect -f '{{.State.OOMKilled}} {{.RestartCount}}' inhalt)" = "false 0"

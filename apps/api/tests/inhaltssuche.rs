@@ -1,5 +1,5 @@
-//! Inhaltssuche, Stufen 1 und 2 (`services::inhalt`, Migrationen 0117, 0119) – gegen einen
-//! nachgeahmten Inhaltsdienst auf einem freien lokalen Port.
+//! Inhaltssuche, Stufen 1 bis 3 (`services::inhalt`, Migrationen 0117, 0119,
+//! 0121) – gegen einen nachgeahmten Inhaltsdienst auf einem freien lokalen Port.
 //!
 //! Geprüft: Text aus PDF/Text wird erfasst und über Volltext (Wortstamm) und
 //! Bedeutung gefunden, Art-Wörter filtern („pdf …“), Orte aus GPS („Fotos
@@ -10,6 +10,9 @@
 //! Stufe 2: Fotos und Videos nach dem, was zu sehen ist, mit der Stelle im
 //! Video; ein abgebrochenes Video macht am nächsten Abschnitt weiter; der
 //! Zugang für ffmpeg liefert Bereiche und verschwindet danach.
+//! Stufe 3: Gesprochenes mit Ausschnitt und Stelle, in Abschnitten, die einen
+//! Abbruch überstehen; Grenze je Aufnahme; Verschlüsseltes, Tresor und
+//! Ausgenommenes hört der Dienst nie.
 
 use std::sync::{Arc, Mutex};
 
@@ -37,6 +40,9 @@ struct Videos {
     /// Ab diesem Abschnitt (ms) einmal scheitern.
     scheitern_bei: Option<i64>,
     zugang: String,
+    /// Gesprochenes: Beginn und mitgegebene Sprache je Abschnitt.
+    gehoert: Vec<(i64, String)>,
+    ton_scheitern_bei: Option<i64>,
 }
 
 struct Probe {
@@ -91,7 +97,56 @@ type Frage = std::collections::HashMap<String, String>;
 
 async fn attrappe(gesehen: Arc<Mutex<Vec<String>>>, videos: Arc<Mutex<Videos>>) -> String {
     let (info_videos, gesehen_bild) = (videos.clone(), gesehen.clone());
+    let (ton, gesehen_ton) = (videos.clone(), gesehen.clone());
     let dienst = Router::new()
+        // Eine „Aufnahme“ ist Text: `DAUER <ms>`, dann Zeilen `<ms> <Satz>`.
+        .route(
+            "/ton",
+            post(move |Query(q): Query<Frage>| {
+                let (ton, gesehen) = (ton.clone(), gesehen_ton.clone());
+                async move {
+                    let von: i64 = q["von"].parse().unwrap();
+                    let bis: i64 = q["bis"].parse().unwrap();
+                    let text = reqwest::Client::builder()
+                        .no_proxy()
+                        .build()
+                        .unwrap()
+                        .get(format!("http://127.0.0.1:{}{}", q["port"], q["pfad"]))
+                        .send()
+                        .await
+                        .unwrap()
+                        .text()
+                        .await
+                        .unwrap();
+                    gesehen.lock().unwrap().push(text.clone());
+                    let mut zeilen = text.lines();
+                    let Some(dauer) = zeilen
+                        .next()
+                        .and_then(|z| z.strip_prefix("DAUER "))
+                        .and_then(|z| z.parse::<i64>().ok())
+                    else {
+                        return Ok(Json(json!({ "modell": "Tonattrappe", "stuecke": [],
+                            "sprache": "", "bisMs": bis, "ende": true, "ohneTon": true })));
+                    };
+                    let mut t = ton.lock().unwrap();
+                    t.gehoert.push((von, q["sprache"].clone()));
+                    if t.ton_scheitern_bei == Some(von) {
+                        t.ton_scheitern_bei = None;
+                        return Err(StatusCode::INTERNAL_SERVER_ERROR);
+                    }
+                    let ende = dauer <= bis;
+                    let bis = if ende { bis } else { bis - 5000 };
+                    let stuecke: Vec<Value> = zeilen
+                        .filter_map(|z| z.split_once(' '))
+                        .map(|(ms, satz)| (ms.parse::<i64>().unwrap(), satz))
+                        .filter(|(ms, _)| (von..bis).contains(ms))
+                        .map(|(ms, satz)| json!({ "von": ms, "bis": ms + 20_000, "text": satz }))
+                        .collect();
+                    Ok(Json(json!({ "modell": "Tonattrappe", "stuecke": stuecke,
+                                    "sprache": "auto", "bisMs": bis, "ende": ende })))
+                }
+            }),
+        )
         .route(
             "/bild",
             post(move |body: Bytes| {
@@ -124,7 +179,9 @@ async fn attrappe(gesehen: Arc<Mutex<Vec<String>>>, videos: Arc<Mutex<Videos>>) 
                         .await
                         .unwrap();
                     assert_eq!(a.status().as_u16(), 206);
-                    assert_eq!(a.bytes().await.unwrap().as_ref(), b"FILM");
+                    let teil = a.bytes().await.unwrap();
+                    // „FILM“, oder „DAUER 9000“ im Test für Gesprochenes.
+                    assert!([b"FILM", b"R 90"].contains(&teil.as_ref().try_into().unwrap()));
                     Json(json!({ "dauerMs": 130_000, "lat": 48.137, "lon": 11.575 }))
                 }
             }),
@@ -585,7 +642,13 @@ async fn inhalte_erfassen_finden_und_nur_was_man_oeffnen_darf() {
     assert_eq!(stand.stufen[0].modell.as_deref(), Some("Attrappe"));
     assert!(stand.stufen[1].aktiv && stand.stufen[1].erfasst >= 1);
     assert_eq!(stand.stufen[1].modell.as_deref(), Some("Bildattrappe"));
-    assert!(!stand.stufen[2].aktiv);
+    assert!(stand.stufen[2].aktiv);
+    assert!(stand.stufen[2]
+        .hinweis
+        .as_deref()
+        .unwrap()
+        .contains("ersten 3 Stunden"));
+    assert!(!stand.stufen[3].aktiv);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -762,4 +825,198 @@ async fn heic_wird_erfasst_und_altes_nachgeholt() {
         .await
         .unwrap();
     assert_eq!(inhalt::heif_nachholen(&p.state).await.unwrap(), 0);
+}
+
+/// Gesprochenes: Sprachnachricht, Tonspur im Video und eine lange Aufnahme.
+#[tokio::test(flavor = "multi_thread")]
+async fn gesprochenes_mit_ausschnitt_und_stelle() {
+    let _allein = NACHEINANDER.lock().await;
+    let Some(p) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let k = Uuid::now_v7().simple().to_string()[24..].to_string();
+    let anna = p.konto(&format!("tonja{k}")).await;
+    let bert = p.konto(&format!("udo{k}")).await;
+    let ordner = p.sammlung(&anna, &format!("Aufnahmen {k}")).await;
+    let satz = "Also ich finde ja dass wir am Samstag alle zusammen die Kaffeemaschine reparieren sollten denn sie tropft";
+    let nachricht = p
+        .hochladen(
+            &anna,
+            "audio",
+            "audio/webm",
+            "nachricht.webm",
+            format!("DAUER 40000\n1000 Hallo.\n10000 {satz}").as_bytes(),
+        )
+        .await;
+    // Elf Minuten: mehr als eine Runde, und mittendrin ein Fehler.
+    let lang = p
+        .hochladen(
+            &anna,
+            "file",
+            "audio/mpeg",
+            "sitzung.mp3",
+            b"DAUER 660000\n5000 Wir beginnen mit dem Protokoll von gestern\n\
+              117000 Unser neues Fahrzeug steht\n640000 Zum Schluss danke ich der Kassenwartin",
+        )
+        .await;
+    let film = p
+        .hochladen(
+            &anna,
+            "file",
+            "video/quicktime",
+            "film.mov",
+            b"DAUER 9000\n3000 Schaut mal die Lokomotive kommt",
+        )
+        .await;
+    let geheim = p
+        .hochladen(
+            &anna,
+            "file",
+            "application/octet-stream",
+            "verschluesselt.bin",
+            b"DAUER 9000\n0 TONGEHEIM",
+        )
+        .await;
+    let tresor = p
+        .hochladen(
+            &anna,
+            "audio",
+            "audio/ogg",
+            "t.ogg",
+            b"DAUER 9000\n0 TONTRESOR",
+        )
+        .await;
+    for a in [&nachricht, &lang, &film, &geheim] {
+        p.ablegen(&anna, &ordner, a).await;
+    }
+    sqlx::query("update attachments set im_tresor = true where id = $1")
+        .bind(Uuid::parse_str(&tresor).unwrap())
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    let auftrag = |id: &str| {
+        sqlx::query_as::<_, (String, i32, Option<String>, bool)>(
+            "select zustand, stand_ms, sprache, gekuerzt from inhalt_auftraege
+              where wurzel_id = $1 and stufe = 'ton'",
+        )
+        .bind(Uuid::parse_str(id).unwrap())
+        .fetch_optional(&p.state.pool)
+    };
+    p.videos.lock().unwrap().ton_scheitern_bei = Some(115_000);
+    p.erfassen().await;
+    // Der erste Abschnitt ist gespeichert, der Rest offen.
+    let (zustand, stand, sprache, _) = auftrag(&lang).await.unwrap().unwrap();
+    assert_eq!((zustand.as_str(), stand), ("offen", 115_000));
+    assert_eq!(sprache.as_deref(), Some("auto"));
+    sqlx::query("update inhalt_auftraege set naechster_at = null")
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    p.videos.lock().unwrap().gehoert.clear();
+    p.erfassen().await;
+    let auto = |ms: i64| (ms, "auto".to_string());
+    assert_eq!(
+        p.videos.lock().unwrap().gehoert,
+        vec![115_000, 230_000, 345_000, 460_000, 575_000]
+            .into_iter()
+            .map(auto)
+            .collect::<Vec<_>>(),
+        "geht am Abbruch weiter, mit der erkannten Sprache"
+    );
+    for id in [&nachricht, &lang, &film] {
+        assert_eq!(auftrag(id).await.unwrap().unwrap().0, "fertig");
+    }
+
+    // Wortstamm, mit Ausschnitt und Stelle im Stück (nicht dessen Anfang).
+    let seite = p.suche(&anna, "Kaffeemaschinen", true).await;
+    let t = &seite["items"][0];
+    assert_eq!(seite["items"].as_array().unwrap().len(), 1, "{seite}");
+    assert_eq!(t["attachment"]["fileName"], "nachricht.webm");
+    let zitat = t["zitat"].as_str().unwrap();
+    assert!(zitat.contains("die Kaffeemaschine reparieren"), "{zitat}");
+    let ms = t["stelleMs"].as_i64().unwrap();
+    assert!((18_000..22_000).contains(&ms), "{ms}");
+    let seite = p.suche(&anna, "Kassenwartin", true).await;
+    assert_eq!(seite["items"][0]["attachment"]["fileName"], "sitzung.mp3");
+    assert!(seite["items"][0]["stelleMs"].as_i64().unwrap() >= 640_000);
+    assert_eq!(p.namen(&anna, "Lokomotive", true).await, vec!["film.mov"]);
+    // Nach Bedeutung: „Auto“ sagt niemand, „Fahrzeug“ schon.
+    let seite = p.suche(&anna, "Auto", true).await;
+    let t = seite["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["attachment"]["fileName"] == "sitzung.mp3")
+        .expect("nach Bedeutung gefunden");
+    assert_eq!(t["stelleMs"], 117_000);
+    assert_eq!(t["zitat"], "Unser neues Fahrzeug steht");
+    // Ohne Schalter und für Fremde: nichts, auch kein Ausschnitt.
+    assert!(p.namen(&anna, "Kaffeemaschine", false).await.is_empty());
+    let fremd = p.suche(&bert, "Kaffeemaschine", true).await;
+    assert!(fremd["items"].as_array().unwrap().is_empty());
+    assert!(!fremd.to_string().contains("reparieren"));
+    // Verschlüsseltes und der Tresor kamen nie beim Dienst an.
+    assert!(!p.gesehen.lock().unwrap().iter().any(|t| t.contains("TON")));
+
+    // Ausgenommen: weg; zurückgenommen: von vorn, ohne die alte Sprache.
+    let reste = |id: &str| {
+        sqlx::query_scalar::<_, i64>("select count(*) from inhalt_stuecke where wurzel_id = $1")
+            .bind(Uuid::parse_str(id).unwrap())
+            .fetch_one(&p.state.pool)
+    };
+    let aus = |an: bool| {
+        p.senden(
+            "PUT",
+            "/api/v1/dateien/suche/aus",
+            Some(&anna.token),
+            Some(json!({ "ids": [nachricht], "kontext": an })),
+        )
+    };
+    assert!(reste(&nachricht).await.unwrap() >= 2);
+    assert_eq!(aus(true).await.0, StatusCode::OK);
+    assert_eq!(reste(&nachricht).await.unwrap(), 0);
+    assert!(p.namen(&anna, "Kaffeemaschine", true).await.is_empty());
+    assert_eq!(aus(false).await.0, StatusCode::OK);
+    inhalt::abgleichen(&p.state.pool).await.unwrap();
+    p.videos.lock().unwrap().gehoert.clear();
+    p.erfassen().await;
+    assert_eq!(p.videos.lock().unwrap().gehoert, vec![(0, String::new())]);
+    assert_eq!(
+        p.namen(&anna, "Kaffeemaschine", true).await,
+        vec!["nachricht.webm"]
+    );
+
+    // Nachträglich verschlüsselt: Mitschrift weg.
+    sqlx::query("insert into e2e_dateien (wurzel_id, zustand) values ($1, 'verschluesselt')")
+        .bind(Uuid::parse_str(&film).unwrap())
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    inhalt::abgleichen(&p.state.pool).await.unwrap();
+    assert_eq!(reste(&film).await.unwrap(), 0);
+    assert!(p.namen(&anna, "Lokomotive", true).await.is_empty());
+
+    // Über der Grenze: Der Anfang zählt, und die Verwaltung sagt es.
+    let endlos = p
+        .hochladen(
+            &anna,
+            "audio",
+            "audio/mpeg",
+            "endlos.mp3",
+            b"DAUER 999999999\n1000 Der Dampfkessel ist schon warm heute",
+        )
+        .await;
+    p.ablegen(&anna, &ordner, &endlos).await;
+    p.erfassen().await;
+    let (zustand, stand, _, gekuerzt) = auftrag(&endlos).await.unwrap().unwrap();
+    assert_eq!((zustand.as_str(), gekuerzt), ("fertig", true));
+    assert!(i64::from(stand) <= inhalt::ton::HOECHSTENS_MS);
+    assert_eq!(
+        p.namen(&anna, "Dampfkessel", true).await,
+        vec!["endlos.mp3"]
+    );
+    let stand = inhalt::stand(&p.state).await.unwrap();
+    let hinweis = stand.stufen[2].hinweis.clone().unwrap();
+    assert!(hinweis.contains("fehlt der Rest"), "{hinweis}");
 }

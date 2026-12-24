@@ -17,6 +17,15 @@
   white-space: nowrap;
 }
 
+.fil-zitat {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
 .fil-section {
   margin: var(--space-2) 0 0;
   color: var(--text-muted);

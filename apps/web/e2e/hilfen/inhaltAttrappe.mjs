@@ -62,6 +62,13 @@ createServer((anfrage, antwort) => {
       ];
       return json(200, { modell: 'Bildattrappe', dim: 768, bilder });
     }
+    // Jede Aufnahme: von 20 bis 40 s ein Satz, in dem „Kaffeemaschine“ fällt.
+    if (pfad === '/ton') {
+      const text = 'Am Samstag reparieren wir alle zusammen endlich die Kaffeemaschine im Hof.';
+      const stuecke = [{ von: 20000, bis: 40000, text }];
+      const rest = { sprache: 'auto', bisMs: 120000, ende: true };
+      return json(200, { modell: 'Tonattrappe', stuecke, ...rest });
+    }
     if (pfad === '/einbetten') {
       const { texte, stufe } = JSON.parse(rumpf.toString('utf8') || '{}');
       if (stufe === 'bild') {

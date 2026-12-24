@@ -323,7 +323,17 @@ function Inhalt({ datei, startMs }: { datei: AttachmentDto; startMs?: number }) 
           <span className="fv-meta">{formatDuration(datei.durationMs)}</span>
         )}
         {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-        <audio className="fv-audio" src={quelle} controls preload="metadata" />
+        <audio
+          key={datei.id}
+          className="fv-audio"
+          src={quelle}
+          controls
+          preload="metadata"
+          onLoadedMetadata={(ereignis) => {
+            // Ein Suchtreffer: gleich an die Stelle.
+            if (startMs) ereignis.currentTarget.currentTime = startMs / 1000;
+          }}
+        />
       </div>
     );
   }

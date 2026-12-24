@@ -13,6 +13,7 @@ interface Stufe {
   verschluesselt: number;
   etaSekunden: number | null;
   modell: string | null;
+  hinweis: string | null;
 }
 
 interface Stand {
@@ -83,6 +84,7 @@ export function InhaltssucheVerwaltungCard() {
                 {s.ausgenommen > 0 && ` · ${s.ausgenommen} ausgenommen`}
                 {s.offen > 0 && s.etaSekunden != null && ` · Rest ${dauerText(s.etaSekunden)}`}
                 {s.modell && ` · Modell: ${s.modell}`}
+                {s.hinweis && ` · ${s.hinweis}`}
               </>
             ) : (
               ': folgt in einer späteren Stufe'

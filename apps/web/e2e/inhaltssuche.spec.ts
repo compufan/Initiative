@@ -122,7 +122,9 @@ test('Nach Inhalt suchen: Schalter, Hinweis und ein Treffer im PDF-Text', async 
   await expect(bereich.getByTestId('datei-suche-treffer')).toContainText('scan-0042.pdf');
 });
 
-test('Zu sehen: ein Foto und ein Video, das an der passenden Stelle aufgeht', async ({ page }) => {
+test('Zu sehen und zu hören: Treffer in Video und Ton gehen an der Stelle auf', async ({
+  page,
+}) => {
   const http = await request.newContext();
   const k = kennung();
   const sitzung = await (
@@ -151,17 +153,23 @@ test('Zu sehen: ein Foto und ein Video, das an der passenden Stelle aufgeht', as
     'image/png',
   );
   const film = await hochladen(http, kopf, 'b.mp4', Buffer.from('film'), 'video', 'video/mp4');
+  const rede = await hochladen(http, kopf, 'c.ogg', Buffer.from('rede'), 'audio', 'audio/ogg');
   const c = await (
     await http.post(`${API}/collections`, { headers: kopf, data: { name: `Album ${k}` } })
   ).json();
-  for (const id of [foto, film]) {
+  for (const id of [foto, film, rede]) {
     await http.post(`${API}/collections/${c.id}/items`, {
       headers: kopf,
       data: { attachmentId: id },
     });
   }
   let dienst = true;
-  for (const wort of ['Hut', 'Hund']) {
+  // „Kaffeemaschine“ sagt die Attrappe in jeder Aufnahme: Video und Ton.
+  for (const [wort, anzahl] of [
+    ['Hut', 1],
+    ['Hund', 1],
+    ['Kaffeemaschinen', 2],
+  ] as const) {
     await expect
       .poll(
         async () => {
@@ -172,11 +180,11 @@ test('Zu sehen: ein Foto und ein Video, das an der passenden Stelle aufgeht', as
             })
           ).json();
           dienst = seite.inhalt?.dienst ?? false;
-          return dienst ? seite.items.length : 1;
+          return dienst ? seite.items.length : anzahl;
         },
         { timeout: 20_000 },
       )
-      .toBe(1);
+      .toBe(anzahl);
   }
   test.skip(!dienst, 'API ohne INHALT_URL');
 
@@ -210,4 +218,17 @@ test('Zu sehen: ein Foto und ein Video, das an der passenden Stelle aufgeht', as
   await expect(video).toBeAttached();
   await video.dispatchEvent('loadedmetadata');
   await expect(video).toHaveAttribute('data-stelle', '7');
+  await page.keyboard.press('Escape');
+  await expect(video).toHaveCount(0);
+
+  // Gesagt: mit Ausschnitt; eine Tonaufnahme geht ebenso an der Stelle auf.
+  await suche.fill('Kaffeemaschinen');
+  await expect(treffer).toHaveCount(2);
+  const ton = treffer.filter({ hasText: 'c.ogg' });
+  await expect(ton.getByTestId('datei-suche-zitat')).toContainText('endlich die Kaffeemaschine');
+  await expect(ton.getByTestId('datei-suche-stelle')).toHaveText('▶ passt ab 0:33');
+  await ton.getByRole('button').first().click();
+  const aufnahme = page.locator('audio.fv-audio');
+  await aufnahme.dispatchEvent('loadedmetadata');
+  await expect(aufnahme).toHaveAttribute('data-stelle', /^3[23]\./);
 });

@@ -1459,7 +1459,9 @@ Bedeutung („Auto“ findet „Fahrzeugschein“), versteht Art-Wörter („pdf
 „Fotos“, „Tabelle“), Datumsangaben (wie bisher) und Orte aus den GPS-Daten
 von Fotos („Fotos München“). Stufe 2 findet Fotos und Videos nach dem, was zu
 sehen ist („grüner Hut“), Text in Fotos und Orte aus Videos; ein Treffer im
-Video öffnet es an der passenden Stelle. Die Arbeit macht der optionale Dienst
+Video öffnet es an der passenden Stelle. Stufe 3 findet Gesprochenes in
+Audiodateien, Sprachnachrichten und Videos, zeigt den Satz und öffnet die
+Aufnahme dort. Die Arbeit macht der optionale Dienst
 `erschliesser` (`deploy/inhalt/`, Abbild `ghcr.io/<owner>/initiative-inhalt`).
 Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
 
@@ -1471,7 +1473,7 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   auffindbar), Tresordateien, alles „von der Kontextsuche ausgenommene“ –
   schon Erfasstes wird dann gelöscht.
 - **Wo es liegt:** im Schema der Instanz (`inhalt_auftraege`, `inhalt_stuecke`,
-  `inhalt_orte`, Migrationen 0117 und 0119). Vektoren sucht die API im eigenen
+  `inhalt_orte`, Migrationen 0117, 0119 und 0121). Vektoren sucht die API im eigenen
   Speicher (100 000 Textstücke rund 40 MB, 100 000 Fotos/Videobilder rund
   80 MB und ~40 ms je Suche); Postgres bleibt das Alpine-Abbild.
 - **Texterkennung (OCR):** PP-OCRv6 small aus PaddleOCR (Zeilen finden +
@@ -1499,21 +1501,50 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   die nötigen Stellen über einen kurzlebigen Zugang der API im Compose-Netz
   (zufälliger Port und Pfad, nicht veröffentlicht), von der Storage Box mit
   höchstens 4 MB/s. Nach einem Neustart geht es am nächsten Abschnitt weiter.
+- **Gesprochenes:** Cohere Transcribe 2.0 Nano (4 Bit, ONNX) schreibt mit,
+  Silero VAD überspringt Stille. Es erkennt seine 14 Sprachen selbst (deutsch,
+  englisch, französisch, italienisch, spanisch, portugiesisch, griechisch,
+  niederländisch, polnisch, arabisch, vietnamesisch, chinesisch, japanisch,
+  koreanisch). Ist es bei einer Probe unsicher, bestimmt Whisper small die
+  Sprache und schreibt andere Sprachen (Türkisch, Ukrainisch …) mit; es wird
+  erst dann geholt. Gemessen auf einem Kern (2,1 GHz, AVX-512) an freien
+  deutschen Aufnahmen, Wortfehler nach Angleichen von Gross-/Kleinschreibung und
+  Satzzeichen:
+
+  | | FLEURS (110 Sätze, 26 Min.) | Europaparlament (VoxPopuli, 100, 13 Min.) | Rechenzeit je Audiominute |
+  | --- | --- | --- | --- |
+  | Cohere, 4 Bit | 4,7 % | 9,5 % | 13 s |
+  | dasselbe, Ton vorher auf Opus 16 kbit/s | 4,7 % | 9,6 % | 14 s |
+  | Whisper small, 4 Bit | 12,3 % | 15,7 % | 33–55 s |
+
+  Je Aufnahme werden höchstens die ersten 3 Stunden erfasst; die Verwaltung
+  zählt, wo der Rest fehlt. Erfasst wird in Abschnitten von 2 Minuten, nach
+  einem Neustart geht es am nächsten weiter, nach 10 Minuten Aufnahme kommt
+  erst anderes an die Reihe. Gesang und Kauderwelsch lässt der Dienst weg, wenn
+  das Modell selbst unsicher ist. Der Ton wird wie das Video nur über den
+  kurzlebigen Zugang gelesen.
 - **Arbeitsspeicher (gemessen):** Der Dienst liest seine Grenze aus dem
   Container und entlädt vor dem Laden, was gerade niemand braucht – mit allen
-  Aufgaben nacheinander höchstens ~620 MB, `INHALT_MEM_LIMIT` bleibt bei 900m.
-  Einzeln: Leerlauf ~25 MB, Textmodell ~300 MB (volle Stapel ~430), Bildteil
-  ~110 MB, Suchtextteil für Bilder ~140 MB, ffmpeg ~80 MB (4K ~270), OCR geladen ~+170 MB (Spitze je Seite ~330 MB – Zeilen werden einzeln gelesen, die Seite in
+  Aufgaben nacheinander höchstens ~660 MB (dazu eingeblendete Modelldateien, die das
+  System bei Bedarf freigibt), `INHALT_MEM_LIMIT` bleibt bei 900m.
+  Einzeln: Leerlauf ~25 MB, Textmodell ~300 MB (volle Stapel ~350), Bildteil
+  ~110 MB, Suchtextteil für Bilder ~140 MB, ffmpeg ~80 MB (4K ~270), Mitschreiben ~450 MB, Whisper ~650 MB (nur für andere Sprachen), OCR geladen ~+170 MB (Spitze je Seite ~330 MB – Zeilen werden einzeln gelesen, die Seite in
   Streifen erkannt), Ortsliste ~25 MB. Auf dem VPS 1000 G12 (8 GB) passt das
   neben dem Stapel; `INHALT_MEM_LIMIT` (900m) fängt Ausreisser ab. Modelle
-  einmalig ~700 MB im Volume `inhalt-modelle` (Text ~130 MB, OCR ~31 MB,
-  Bilder ~510 MB; die Bildmodelle holt der Dienst nach dem Start selbst,
-  Prüfsumme fest). Bis dahin sucht die App ohne Bilder.
+  einmalig ~1,25 GB im Volume `inhalt-modelle` (Text ~130 MB, OCR ~31 MB,
+  Bilder ~510 MB, Gesprochenes ~550 MB; bei Bedarf Whisper ~525 MB). Bild- und
+  Tonmodelle holt der Dienst nach dem Start selbst, Prüfsumme fest. Bis dahin
+  sucht die App ohne sie, die Aufträge warten.
 - **Lizenzen (geprüft):** Modell paraphrase-multilingual-MiniLM-L12-v2
   (Apache-2.0, Modellkarte von sentence-transformers), PP-OCRv6_small_det/rec
   (Apache-2.0, Modellkarten von PaddlePaddle; PaddleOCR Apache-2.0),
   SigLIP 2 (Apache-2.0, Modellkarten von google/siglip2-base-patch16-224 und
   der ONNX-Fassung der onnx-community; eine Lizenzdatei liegt dort nicht),
+  Cohere Transcribe 2.0 Nano (Apache-2.0, Modellkarten von
+  CohereLabs/cohere-transcribe-2.0-nano und der ONNX-Fassung der
+  onnx-community), Whisper small (Apache-2.0, Modellkarte von
+  openai/whisper-small; die Karte der ONNX-Fassung verweist nur darauf),
+  Silero VAD 5.1.2 (MIT),
   sentencepiece (Apache-2.0), ffmpeg aus Debian 12 (GPL-2.0-or-later,
   unverändert, nur als eigener Prozess), libheif-examples aus Debian 12
   (heif-convert MIT, libheif/libde265 LGPL-3.0-or-later, mitgeladen x265

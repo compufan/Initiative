@@ -17,7 +17,8 @@
 //! Videobilder sind rund 80 MB im Speicher (768 Bytes, Massstab, Kennung,
 //! Stelle). In der Datenbank liegen sie schon als i8 – gerundet auf den
 //! grössten Wert des Vektors, weil die Schwelle hier in Hundertsteln misst.
-//! Neues kommt blockweise dazu, ohne den Bestand zu kopieren.
+//! Gesprochenes (Stufe 3) hat die Textvektoren, aber ebenso als i8 und mit
+//! Stelle. Neues kommt blockweise dazu, ohne den Bestand zu kopieren.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -64,7 +65,7 @@ fn runden(v: &[f32]) -> (Vec<i8>, f32) {
     (werte, massstab)
 }
 
-/// Bildvektoren in der Datenbank: Massstab (float32) und ein i8 je Wert.
+/// Bild- und Tonvektoren in der Datenbank: Massstab (float32) und ein i8 je Wert.
 pub fn als_i8_bytes(v: &[f32]) -> Vec<u8> {
     let (werte, massstab) = runden(v);
     let mut aus = Vec::with_capacity(4 + werte.len());
@@ -90,7 +91,7 @@ const BLOCK: usize = 4096;
 struct Block {
     wurzeln: Vec<Uuid>,
     massstab: Vec<f32>,
-    /// Stelle im Video (ms), −1: keine.
+    /// Stelle in der Aufnahme (ms), −1: keine.
     stellen: Vec<i32>,
     werte: Vec<i8>,
 }
@@ -103,7 +104,7 @@ pub struct Satz {
     anzahl: i64,
 }
 
-/// Eine Familie, die passt – bei Videos mit der besten Stelle (ms).
+/// Eine Familie, die passt – bei Aufnahmen mit der besten Stelle (ms).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Treffer {
     pub wurzel: Uuid,
@@ -212,7 +213,7 @@ pub async fn aktuell(pool: &PgPool, schema: &str, stufe: &'static str) -> AppRes
     .fetch(pool);
     let mut geladen = satz.anzahl;
     while let Some((wurzel, von, roh, nr)) = zeilen.try_next().await? {
-        if stufe == super::STUFE_BILD {
+        if stufe != super::STUFE_TEXT {
             let (werte, massstab) = aus_i8_bytes(&roh);
             satz.hinzu(wurzel, von, &werte, massstab);
         } else {

@@ -137,13 +137,40 @@ const DATEN = [
       'Findet Fotos und Videostellen nach dem, was zu sehen ist – im optionalen Inhaltsdienst auf dem Server; ausgeführt mit onnxruntime (MIT) und SentencePiece (Apache-2.0). Lizenz laut Modellkarte beider Repositorien (google/siglip2-base-patch16-224 und ONNX-Fassung), eine eigene Lizenzdatei liegt dort nicht.',
   },
   {
+    name: 'Cohere Transcribe 2.0 Nano (4 Bit, ONNX)',
+    lizenz: 'Apache-2.0',
+    urheber: 'Cohere Labs (ONNX-Fassung: onnx-community)',
+    quelle: 'https://huggingface.co/onnx-community/cohere-transcribe-2.0-nano-ONNX',
+    teil: 'daten',
+    hinweis:
+      'Schreibt mit, was in Audiodateien, Sprachnachrichten und Videos gesagt wird, damit „Nach Inhalt suchen“ es findet – im optionalen Inhaltsdienst auf dem Server; ausgeführt mit onnxruntime (MIT) und tokenizers (Apache-2.0). Lizenz laut Modellkarte beider Repositorien (CohereLabs/cohere-transcribe-2.0-nano und ONNX-Fassung). Wird nicht an Geräte ausgeliefert.',
+  },
+  {
+    name: 'Whisper small (4 Bit, ONNX, im Inhaltsdienst)',
+    lizenz: 'Apache-2.0',
+    urheber: 'OpenAI (ONNX-Fassung: onnx-community)',
+    quelle: 'https://huggingface.co/onnx-community/whisper-small',
+    teil: 'daten',
+    hinweis:
+      'Schreibt im Inhaltsdienst auf dem Server Aufnahmen in Sprachen mit, die Cohere Transcribe nicht kann, und wird erst dann geladen. Lizenz laut Modellkarte von openai/whisper-small.',
+  },
+  {
+    name: 'Silero VAD 5.1.2',
+    lizenz: 'MIT',
+    urheber: 'Silero Team',
+    quelle: 'https://github.com/snakers4/silero-vad',
+    teil: 'daten',
+    hinweis:
+      'Findet im Inhaltsdienst auf dem Server, wo in einer Aufnahme gesprochen wird; Stille wird übersprungen.',
+  },
+  {
     name: 'FFmpeg (Debian-Paket, im Inhaltsdienst)',
     lizenz: 'GPL-2.0-or-later',
     urheber: 'FFmpeg-Entwickler; Paket: Debian Multimedia Maintainers',
     quelle: 'https://packages.debian.org/source/bookworm/ffmpeg',
     teil: 'daten',
     hinweis:
-      'Holt einzelne Bilder aus Videos, im optionalen Inhaltsdienst auf dem Server. Unveränderte Programme ffmpeg und ffprobe aus Debian 12 (mit GPL-Teilen gebaut), aufgerufen als eigener Prozess, nicht eingebunden. Quelltext beim Debian-Paket. Wird nicht an Geräte ausgeliefert.',
+      'Holt einzelne Bilder und den Ton aus Videos und Audiodateien, im optionalen Inhaltsdienst auf dem Server. Unveränderte Programme ffmpeg und ffprobe aus Debian 12 (mit GPL-Teilen gebaut), aufgerufen als eigener Prozess, nicht eingebunden. Quelltext beim Debian-Paket. Wird nicht an Geräte ausgeliefert.',
   },
   {
     name: 'libheif, libde265 und heif-convert (Debian-Pakete, im Inhaltsdienst)',

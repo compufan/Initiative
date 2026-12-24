@@ -1,4 +1,4 @@
-//! Inhaltssuche („Nach Inhalt suchen“) – Inhalte erschliessen, Stufen 1 und 2.
+//! Inhaltssuche („Nach Inhalt suchen“) – Inhalte erschliessen, Stufen 1 bis 3.
 //!
 //! # Was erfasst wird
 //!
@@ -10,6 +10,8 @@
 //!     nächsten Ort aufgelöst (GeoNames, CC BY 4.0) – „Fotos München“.
 //!   * **Bilder** (Stufe 2, [`bild`]): was auf Fotos und in Videos zu sehen
 //!     ist („grüner Hut“), und Text in Fotos.
+//!   * **Gesprochenes** (Stufe 3, [`ton`]): Mitschrift von Audiodateien,
+//!     Sprachnachrichten und Videos, mit der Stelle.
 //!
 //! Die Arbeit macht der Inhaltsdienst (`deploy/inhalt`, `INHALT_URL`). Fehlt
 //! er, legt dieser Dienst trotzdem die Aufträge an (die Verwaltung zeigt, was
@@ -41,6 +43,7 @@ pub mod anfrage;
 mod bild;
 pub mod gps;
 pub mod suche;
+pub mod ton;
 pub mod vektoren;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -61,8 +64,10 @@ use crate::storage::{ByteRange, Storage};
 
 /// Texte, Dokumente, Orte aus Fotos.
 pub const STUFE_TEXT: &str = "text";
-/// Fotos und Videobilder; `ton`, `gesicht` folgen.
+/// Fotos und Videobilder.
 pub const STUFE_BILD: &str = "bild";
+/// Gesprochenes; `gesicht` folgt.
+pub const STUFE_TON: &str = "ton";
 /// Takt des Dienstes.
 const TAKT: Duration = Duration::from_secs(20);
 /// Grösser wird nichts erfasst (wie `INHALT_MAX_MB` im Dienst).
@@ -225,6 +230,7 @@ pub async fn anlegen(pool: &PgPool, alle: bool) -> AppResult<u64> {
     for (stufe, welche) in [
         (STUFE_TEXT, "a.kind in ('image', 'file')"),
         (STUFE_BILD, BILD_ODER_VIDEO),
+        (STUFE_TON, TON_ODER_VIDEO),
     ] {
         n += sqlx::query(&format!(
             "insert into inhalt_auftraege (wurzel_id, stufe, besitzer_id, angelegt_at)
@@ -254,6 +260,10 @@ const ANLEGEN_JE_RUNDE: u64 = 5000;
 /// Was Stufe 2 ansieht: Fotos und Videos, auch als Datei hochgeladene.
 const BILD_ODER_VIDEO: &str =
     "(a.kind in ('image', 'video') or (a.kind = 'file' and a.mime ~ '^(image|video)/'))";
+
+/// Was Stufe 3 anhört: Ton und Videos, auch als Datei hochgeladene.
+const TON_ODER_VIDEO: &str =
+    "(a.kind in ('audio', 'video') or (a.kind = 'file' and a.mime ~ '^(audio|video)/'))";
 
 /// Die Inhaltsdaten dieser Familien löschen (Texte, Vektoren, Orte).
 async fn daten_loeschen(conn: &mut sqlx::PgConnection, wurzeln: &[Uuid]) -> AppResult<()> {
@@ -435,6 +445,8 @@ enum Ergebnis {
     Zustand(&'static str),
     /// Jetzt nicht (Storage Box am Tag) – Auftrag bleibt offen.
     Spaeter,
+    /// Ein Stück geschafft, der Rest kommt bald wieder dran.
+    Weiter,
     /// Inzwischen ausgenommen, verschlüsselt oder gelöscht: nichts ändern.
     Ueberholt,
 }
@@ -474,14 +486,18 @@ async fn erfassen(
     }
     let kalt = datei.ablage != "lokal";
     let url = state.config.inhalt_url.as_str();
-    if stufe == STUFE_BILD {
+    if stufe == STUFE_BILD || stufe == STUFE_TON {
         if kalt && !nacht {
             return Ok(Ergebnis::Spaeter);
         }
         if kalt {
             kalt_merken(pool, wurzel, stufe).await.map_err(anders)?;
         }
-        return bild::erfassen(state, wurzel, &datei, kalt).await;
+        return if stufe == STUFE_TON {
+            ton::erfassen(state, wurzel, &datei, kalt).await
+        } else {
+            bild::erfassen(state, wurzel, &datei, kalt).await
+        };
     }
     let _platz = ampel(state.config.inhalt_parallel).acquire().await;
     let bild = datei.kind == "image" && crate::services::aufnahme::lesbar(&datei.mime);
@@ -711,6 +727,7 @@ async fn bearbeiten(state: &AppState, wurzel: Uuid, stufe: &str, nacht: bool) ->
         Err(DienstFehler::NichtLesbar) => ("nicht_lesbar", None, None),
         Err(DienstFehler::Datei(text)) => ("fehler", None, Some(text)),
         Ok(Ergebnis::Ueberholt) => return true,
+        Ok(Ergebnis::Weiter) => ("weiter", None, None),
         Ok(Ergebnis::Spaeter) | Err(DienstFehler::Weg) => {
             // Kurz zurückstellen, sonst griffe die nächste Runde sofort
             // wieder dieselben und käme an den übrigen nie vorbei.
@@ -727,15 +744,20 @@ async fn bearbeiten(state: &AppState, wurzel: Uuid, stufe: &str, nacht: bool) ->
         "update inhalt_auftraege
             set zustand = case when $3 = 'versuch'
                                then case when versuche + 1 >= $7 then 'fehler' else 'offen' end
+                               when $3 = 'weiter' then 'offen'
                                else $3 end,
                 modell = coalesce($4, modell),
                 fehler = $5,
-                versuche = versuche + case when $5::text is null then 0 else 1 end,
+                versuche = case when $3 = 'weiter' then 0 else versuche end
+                         + case when $5::text is null then 0 else 1 end,
                 naechster_at = case $3 when 'versuch' then now() + make_interval(hours => power(2, versuche)::int)
                                        when 'offen' then now() + interval '2 minutes' end,
-                erledigt_at = case when $3 in ('versuch', 'offen') then null else now() end,
+                erledigt_at = case when $3 in ('versuch', 'offen', 'weiter') then null else now() end,
                 fortschritt_at = case when $3 = 'fertig' then now() else fortschritt_at end,
-                dauer_ms = case when $3 = 'fertig' then $6 else dauer_ms end,
+                -- Gesprochenes kommt in mehreren Runden zusammen.
+                dauer_ms = case when $3 in ('fertig', 'weiter')
+                                then $6 + case when stufe = 'ton' then coalesce(dauer_ms, 0) else 0 end
+                                else dauer_ms end,
                 lease_bis = null
           where wurzel_id = $1 and stufe = $2 and zustand = 'offen'",
     )
@@ -784,7 +806,7 @@ async fn war_kalt(pool: &PgPool, wurzel: Uuid, stufe: &str) -> bool {
 
 /// Eine Runde: offene Aufträge beanspruchen (Lease 10 Minuten) und
 /// bearbeiten, höchstens `INHALT_PARALLEL` gleichzeitig. Frische Uploads
-/// zuerst, dann Texte vor Bildern. Gibt zurück, wie viele vorankamen.
+/// zuerst, dann Texte vor Bildern vor Gesprochenem. Gibt zurück, wie viele vorankamen.
 pub async fn runde(state: &AppState, nacht: bool, anzahl: i64) -> AppResult<usize> {
     if state.config.inhalt_url.is_empty() {
         return Ok(0);
@@ -792,11 +814,12 @@ pub async fn runde(state: &AppState, nacht: bool, anzahl: i64) -> AppResult<usiz
     let auftraege: Vec<(Uuid, String)> = sqlx::query_as(
         "with w as (
            select j.wurzel_id, j.stufe from inhalt_auftraege j
-            where j.stufe in ('text', 'bild') and j.zustand = 'offen'
+            where j.stufe in ('text', 'bild', 'ton') and j.zustand = 'offen'
               and (j.naechster_at is null or j.naechster_at <= now())
               and (j.lease_bis is null or j.lease_bis < now())
               and ($2 or j.angelegt_at > now() - interval '2 days')
-            order by j.angelegt_at > now() - interval '2 days' desc, j.stufe = 'text' desc,
+            order by j.angelegt_at > now() - interval '2 days' desc,
+                     array_position(array['text', 'bild', 'ton'], j.stufe),
                      j.angelegt_at desc
             limit $1
             for update skip locked)
@@ -823,6 +846,7 @@ pub fn gleich(state: &AppState, id: Uuid) {
         for (stufe, welche) in [
             (STUFE_TEXT, "a.kind in ('image', 'file')"),
             (STUFE_BILD, BILD_ODER_VIDEO),
+            (STUFE_TON, TON_ODER_VIDEO),
         ] {
             let mit_dienst = !state.config.inhalt_url.is_empty();
             // Neu und gleich beansprucht – die Runde nimmt ihn dann nicht auch.
@@ -916,6 +940,8 @@ pub struct StufenStand {
     /// Geschätzte Rechenzeit für das Offene (Sekunden).
     pub eta_sekunden: Option<i64>,
     pub modell: Option<String>,
+    /// Was diese Stufe nicht ganz erfasst (Grenze je Aufnahme).
+    pub hinweis: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -979,6 +1005,7 @@ async fn stufen_stand(
             (offen as f64 * ms / 1000.0 / parallel as f64).ceil() as i64
         }),
         modell,
+        hinweis: None,
     })
 }
 
@@ -1000,6 +1027,29 @@ pub async fn stand(state: &AppState) -> AppResult<Stand> {
         5000.0,
     )
     .await?;
+    let mut ton = stufen_stand(
+        &state.pool,
+        parallel,
+        STUFE_TON,
+        "Gesprochenes in Audio und Video",
+        60_000.0,
+    )
+    .await?;
+    let gekuerzt: i64 = sqlx::query_scalar(
+        "select count(*) from inhalt_auftraege
+          where stufe = 'ton' and zustand = 'fertig' and gekuerzt",
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    ton.hinweis = Some(format!(
+        "je Aufnahme höchstens die ersten {} Stunden{}",
+        ton::HOECHSTENS_MS / 3_600_000,
+        match gekuerzt {
+            0 => String::new(),
+            1 => " (bei 1 Datei fehlt der Rest)".into(),
+            n => format!(" (bei {n} Dateien fehlt der Rest)"),
+        }
+    ));
     let geplant = |stufe, name| StufenStand {
         stufe,
         name,
@@ -1016,12 +1066,7 @@ pub async fn stand(state: &AppState) -> AppResult<Stand> {
             "{}–{} Uhr",
             state.config.inhalt_nacht.0, state.config.inhalt_nacht.1
         ),
-        stufen: vec![
-            text,
-            bilder,
-            geplant("ton", "Sprache in Videos"),
-            geplant("gesicht", "Gesichter"),
-        ],
+        stufen: vec![text, bilder, ton, geplant("gesicht", "Gesichter")],
     };
     if aus.eingerichtet {
         let status = tokio::time::timeout(
@@ -1042,7 +1087,7 @@ pub async fn stand(state: &AppState) -> AppResult<Stand> {
                         .collect()
                 })
                 .unwrap_or_default();
-            for (stelle, feld) in [(0, "textModell"), (1, "bildModell")] {
+            for (stelle, feld) in [(0, "textModell"), (1, "bildModell"), (2, "tonModell")] {
                 if aus.stufen[stelle].modell.is_none() {
                     aus.stufen[stelle].modell = s[feld].as_str().map(str::to_string);
                 }

@@ -3,7 +3,8 @@
 //! (`modules::dateisuche`, Quelle `Inhalt`): Was die Person nicht öffnen
 //! darf, fällt dort heraus, egal wie gut es hier passt.
 //!
-//! Punkte je Familie (zusammengezählt): Volltext 3–6, Bedeutung 1–5, Bild 1–5, Ort 4.
+//! Punkte je Familie (zusammengezählt): Volltext 3–6, Bedeutung 1–5, Bild 1–5,
+//! Gesprochenes nach Bedeutung 1–5, Ort 4.
 //! Die Namenssuche zählt wie gewohnt (je Wort 1–3); je Datei gilt der höhere
 //! Wert aus Name und Inhalt.
 
@@ -13,7 +14,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::anfrage::zerlegen;
-use super::{vektoren, STUFE_BILD, STUFE_TEXT};
+use super::{ton, vektoren, STUFE_BILD, STUFE_TEXT, STUFE_TON};
 use crate::error::AppResult;
 use crate::state::AppState;
 use crate::suche_token;
@@ -31,8 +32,15 @@ pub struct Kandidaten {
     pub arten: Vec<&'static str>,
     pub mimes: Vec<String>,
     pub info: serde_json::Value,
-    /// Videos: die beste Stelle (ms) je Familie.
-    pub stellen: HashMap<Uuid, i32>,
+    /// Aufnahmen: die beste Stelle je Familie. Ein gesagtes Wort geht vor
+    /// dem Bild, das Bild vor Gesprochenem, das nur dem Sinn nach passt.
+    pub stellen: HashMap<Uuid, Stelle>,
+}
+
+pub struct Stelle {
+    pub ms: i32,
+    /// Was dort gesagt wird.
+    pub zitat: Option<String>,
 }
 
 /// Der Teil der Anfrage, der ein Bild beschreiben könnte: ohne Dateinamen und
@@ -80,7 +88,7 @@ pub async fn kandidaten(state: &AppState, q: &str) -> AppResult<Kandidaten> {
     let mut volltext = false;
     let mut bedeutung = false;
     let mut bilder = false;
-    let mut stellen: HashMap<Uuid, i32> = HashMap::new();
+    let mut stellen: HashMap<Uuid, Stelle> = HashMap::new();
     if !inhalt_text.trim().is_empty() {
         let treffer: Vec<(Uuid, f32)> = sqlx::query_as(
             "select s.wurzel_id, max(ts_rank_cd(s.tsv, q))::float4
@@ -95,6 +103,25 @@ pub async fn kandidaten(state: &AppState, q: &str) -> AppResult<Kandidaten> {
         .fetch_all(pool)
         .await?;
         volltext = true;
+        let gefunden: Vec<Uuid> = treffer.iter().map(|(w, _)| *w).collect();
+        let gesagt: Vec<(Uuid, i32, i32, String)> = sqlx::query_as(
+            "select w, von, bis,
+                    ts_headline('german', text, q,
+                                E'StartSel=\x02, StopSel=\x03, HighlightAll=true')
+               from (select distinct on (s.wurzel_id) s.wurzel_id as w, s.von, s.bis, s.text, q
+                       from inhalt_stuecke s, websearch_to_tsquery('german', $1) q
+                      where s.stufe = 'ton' and s.wurzel_id = any($2) and s.tsv @@ q
+                      order by s.wurzel_id, ts_rank_cd(s.tsv, q) desc, s.von) bestes",
+        )
+        .bind(&inhalt_text)
+        .bind(&gefunden)
+        .fetch_all(pool)
+        .await?;
+        for (w, von, bis, markiert) in gesagt {
+            let (ms, zitat) = ton::ausschnitt(&markiert, von, bis);
+            let zitat = Some(zitat);
+            stellen.insert(w, Stelle { ms, zitat });
+        }
         for (w, rang) in treffer {
             *punkte.entry(w).or_default() += 3 + ((rang * 10.0) as i32).clamp(0, 3);
         }
@@ -111,15 +138,20 @@ pub async fn kandidaten(state: &AppState, q: &str) -> AppResult<Kandidaten> {
                     }
                 }
             );
+            let mut sinngemaess: Vec<vektoren::Treffer> = Vec::new();
             if let Some(v) = text_vektor {
+                let gesagt = vektoren::aktuell(pool, &state.instanz.schema, STUFE_TON).await?;
                 let satz = vektoren::aktuell(pool, &state.instanz.schema, STUFE_TEXT).await?;
-                let liste = tokio::task::spawn_blocking(move || {
-                    satz.suchen(&v, vektoren::SCHWELLE, HOECHSTENS as usize)
+                let (liste, aufnahmen) = tokio::task::spawn_blocking(move || {
+                    let suchen =
+                        |s: &vektoren::Satz| s.suchen(&v, vektoren::SCHWELLE, HOECHSTENS as usize);
+                    (suchen(&satz), suchen(&gesagt))
                 })
                 .await
                 .unwrap_or_default();
                 bedeutung = true;
-                for t in liste {
+                sinngemaess = aufnahmen;
+                for t in liste.iter().chain(&sinngemaess) {
                     *punkte.entry(t.wurzel).or_default() +=
                         (((t.kosinus - 0.35) * 10.0).round() as i32).clamp(1, 5);
                 }
@@ -136,9 +168,30 @@ pub async fn kandidaten(state: &AppState, q: &str) -> AppResult<Kandidaten> {
                     *punkte.entry(t.wurzel).or_default() +=
                         (((t.kosinus - vektoren::SCHWELLE_BILD) * 100.0).ceil() as i32).clamp(1, 5);
                     if let Some(ms) = t.stelle {
-                        stellen.insert(t.wurzel, ms);
+                        let zitat = None;
+                        stellen.entry(t.wurzel).or_insert(Stelle { ms, zitat });
                     }
                 }
+            }
+            sinngemaess.retain(|t| !stellen.contains_key(&t.wurzel));
+            let (w, von): (Vec<Uuid>, Vec<i32>) = sinngemaess
+                .iter()
+                .filter_map(|t| Some((t.wurzel, t.stelle?)))
+                .unzip();
+            let saetze: Vec<(Uuid, i32, i32, String)> = sqlx::query_as(
+                "select s.wurzel_id, s.von, s.bis, s.text
+                   from unnest($1::uuid[], $2::int[]) as t (w, von)
+                   join inhalt_stuecke s
+                     on s.wurzel_id = t.w and s.stufe = 'ton' and s.stueck = t.von",
+            )
+            .bind(&w)
+            .bind(&von)
+            .fetch_all(pool)
+            .await?;
+            for (w, von, bis, text) in saetze {
+                let (ms, zitat) = ton::ausschnitt(&text, von, bis);
+                let zitat = Some(zitat);
+                stellen.insert(w, Stelle { ms, zitat });
             }
         }
     }

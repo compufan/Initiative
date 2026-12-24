@@ -211,8 +211,9 @@ export function DateiSuche({
         {nachInhalt && (
           <p className="fil-hint" data-testid="datei-suche-inhalt-hinweis">
             Sucht auch im Text von PDFs, Dokumenten und Fotos, nach dem, was auf Fotos und in Videos
-            zu sehen ist („grüner Hut“), nach Bedeutung und nach dem Aufnahmeort. Verschlüsselte
-            Dateien werden vorerst nur über ihren Namen gefunden.
+            zu sehen ist („grüner Hut“) und was in Videos, Sprachnachrichten und Audiodateien gesagt
+            wird, nach Bedeutung und nach dem Aufnahmeort. Verschlüsselte Dateien werden vorerst nur
+            über ihren Namen gefunden.
             {erkannt && !erkannt.dienst
               ? ' Auf diesem Server werden Inhalte noch nicht erfasst – gesucht wird in Namen und schon erfassten Texten.'
               : erkannt && erkannt.volltext && !erkannt.bedeutung
@@ -355,6 +356,11 @@ export function DateiSuche({
                 {t.stelleMs != null && (
                   <span className="fil-meta" data-testid="datei-suche-stelle">
                     ▶ passt ab {formatDuration(t.stelleMs)}
+                  </span>
+                )}
+                {t.zitat && (
+                  <span className="fil-meta fil-zitat" data-testid="datei-suche-zitat">
+                    „{t.zitat}“
                   </span>
                 )}
                 {t.sammlungen.length > 0 && (

@@ -1,4 +1,4 @@
-"""Inhalte erschliessen für die Dateisuche (Kontextsuche) – Stufen 1 und 2.
+"""Inhalte erschliessen für die Dateisuche (Kontextsuche) – Stufen 1 bis 3.
 
 Ein eigener, kleiner Dienst neben der API (Compose-Profil `inhaltssuche`),
 gebaut wie der Übersetzer: Modelle erst bei der ersten Anfrage laden, nach
@@ -29,6 +29,12 @@ Schnittstelle (nur im Compose-Netz, nie aus dem Internet):
                               per Range von der Adresse des Anfragenden
                               (http://<Absender>:<port><pfad>), also nur die
                               nötigen Stellen, nie ganz auf Platte oder RAM
+  POST /ton?port=…&pfad=…&mime=…&von=…&bis=…&sprache=…  (ms; Datei wie bei
+                              /video) -> {"modell", "stuecke": [{"von",
+                              "bis", "text"}], "sprache", "bisMs", "ende",
+                              "ohneTon"} – ein Abschnitt Gesprochenes.
+                              Weiter geht es ab `bisMs` (geschnitten wird an
+                              einer leisen Stelle) mit der `sprache` daraus
   GET  /ort?lat=…&lon=…       -> {"name", "land", "woerter"} (offline,
                               GeoNames-Städte, CC BY 4.0)
 
@@ -47,6 +53,10 @@ Werkzeuge und Lizenzen (alle geprüft, siehe docs/DEPLOYMENT.md):
   * Bilder: SigLIP 2 base patch16-224 (Google, Apache-2.0) als ONNX mit
     4-Bit-Gewichten, Bild- und Textteil getrennt (63 bzw. 443 MB Datei, rund
     110 bzw. 140 MB im Speicher), Zerleger SentencePiece (Apache-2.0),
+  * Gesprochenes (siehe `ton.py`): Cohere Transcribe 2 Nano (Apache-2.0,
+    ONNX mit 4 Bit von der onnx-community), 14 Sprachen, 545 MB Datei; für
+    andere Sprachen Whisper small (OpenAI, Apache-2.0), erst bei Bedarf
+    geholt (525 MB); Stille überspringt Silero VAD (MIT, 2 MB),
   * HEIC/HEIF/AVIF (Fotos vom iPhone): `heif-convert` aus Debian
     (libheif-examples: Programm MIT, libheif und libde265 LGPL-3.0-or-later,
     mitgeladen x265 GPL-2.0-or-later) als eigener Prozess; ffmpeg aus
@@ -81,6 +91,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Optional
 from xml.etree import ElementTree
+
+import ton as tonteil
 
 HIER = Path(__file__).resolve().parent
 # Bildbomben: OpenCV liest höchstens 50 Megapixel (~150 MB Pixel).
@@ -194,6 +206,73 @@ BILD_MODELL = {
             SIGLIP + "tokenizer.model",
             "61a7b147390c64585d6c3543dd6fc636906c9af3865a5548f27f31aee1d4c8e2",
         ),
+    },
+}
+
+# Gesprochenes: Verglichen an 210 deutschen Aufnahmen (39 Min., FLEURS und
+# Europaparlament) auf einem Kern – Zahlen in docs/DEPLOYMENT.md.
+COHERE = (
+    "https://huggingface.co/onnx-community/cohere-transcribe-2.0-nano-ONNX/resolve/"
+    "772ddbc4c50b683b944afd58dc48e1bbc9040797/"
+)
+WHISPER = (
+    "https://huggingface.co/onnx-community/whisper-small/resolve/"
+    "36050c46d777d46dc4b5f43f6d90574fc38f8732/"
+)
+TON_MODELL = {
+    "name": "Cohere Transcribe 2 Nano (4 Bit)",
+    "kurz": "cohere-transcribe2-nano-q4",
+    # Die Namen der `_data`-Dateien stehen so in den .onnx-Dateien.
+    "dateien": {
+        "encoder_model_q4.onnx": (
+            COHERE + "onnx/encoder_model_q4.onnx",
+            "785079b9d128be0c60875457f9d532d54a3877f9872a508618951c5806341030",
+        ),
+        "encoder_model_q4.onnx_data": (
+            COHERE + "onnx/encoder_model_q4.onnx_data",
+            "455bd3e0856f847048a851f46bdbd1ae1b4e270ba2b1f0e9268bfc94a5e4cfaa",
+        ),
+        "decoder_model_merged_q4.onnx": (
+            COHERE + "onnx/decoder_model_merged_q4.onnx",
+            "4cfefda868de8c21a6dc61f1b02866fa9a6a2a6adc665f3fa2ed7d7d4aae2a87",
+        ),
+        "decoder_model_merged_q4.onnx_data": (
+            COHERE + "onnx/decoder_model_merged_q4.onnx_data",
+            "f16753ba8f7be5743b85430768d2f956aee6cf88bd16ca858e2234488a385a67",
+        ),
+        "tokenizer.json": (COHERE + "tokenizer.json", "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5"),
+        "zeit.json": (COHERE + "alignment_tokenizer/tokenizer.json", "408e25243b93fe1e1bf62eb77bc2dece0e969f2a9175d95b0b0ba98aaea40801"),
+    },
+}
+STILLE_MODELL = {
+    "name": "Silero VAD 5.1.2",
+    "kurz": "silero-vad-5.1.2",
+    "dateien": {
+        "vad.onnx": (
+            "https://raw.githubusercontent.com/snakers4/silero-vad/"
+            "6478567951ae5c9979ad7b234185b5515f4be7a1/src/silero_vad/data/silero_vad.onnx",
+            "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f",
+        ),
+    },
+}
+TON_ERSATZ = {
+    "name": "Whisper small (4 Bit)",
+    "kurz": "whisper-small-q4",
+    "dateien": {
+        "encoder.onnx": (
+            WHISPER + "onnx/encoder_model_q4.onnx",
+            "9f088ad0fe15ba2cf094c9fb22ac7fe1111fc9ef317c1e4d1f6a3bca38a931ba",
+        ),
+        "erster.onnx": (
+            WHISPER + "onnx/decoder_model_q4.onnx",
+            "f9df829aeac7345c9b08c95cdaf8fdf9af82bba9e446c75f840889000afa124c",
+        ),
+        "weiter.onnx": (
+            WHISPER + "onnx/decoder_with_past_model_q4.onnx",
+            "d4ebca1f524757f3ebea0591412ec15889acf7384c2830f039a824951d765a17",
+        ),
+        "tokenizer.json": (WHISPER + "tokenizer.json", "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566"),
+        "generation_config.json": (WHISPER + "generation_config.json", "f538b28220c6a6d6f1af1458d4141cacb4ef4963df3de98a19490440c412ddf0"),
     },
 }
 
@@ -459,8 +538,9 @@ def verschlanken(quelle: Path, ab: int = 1 << 20) -> Path:
     return ziel
 
 
-def sitzung(modell: Path):
-    """onnxruntime-Sitzung auf einem Kern, sparsam (ohne Arena, schlank)."""
+def sitzung(modell: Path, ohne: tuple[str, ...] = ()):
+    """onnxruntime-Sitzung auf einem Kern, sparsam (ohne Arena, schlank).
+    `ohne`: Optimierungen, die beim Laden dieses Modells zu viel brauchen."""
     import onnxruntime as ort
 
     optionen = ort.SessionOptions()
@@ -471,11 +551,19 @@ def sitzung(modell: Path):
     optionen.enable_cpu_mem_arena = False
     try:
         return ort.InferenceSession(
-            str(verschlanken(modell)), optionen, providers=["CPUExecutionProvider"]
+            str(verschlanken(modell)),
+            optionen,
+            providers=["CPUExecutionProvider"],
+            disabled_optimizers=list(ohne) or None,
         )
     except Exception as fehler:  # noqa: BLE001 – dann mit mehr Speicher
         print("Schlankes Modell geht nicht:", modell.name, str(fehler)[:200], flush=True)
-        return ort.InferenceSession(str(modell), optionen, providers=["CPUExecutionProvider"])
+        return ort.InferenceSession(
+            str(modell),
+            optionen,
+            providers=["CPUExecutionProvider"],
+            disabled_optimizers=list(ohne) or None,
+        )
 
 
 class TextModell:
@@ -499,8 +587,8 @@ class TextModell:
     def einbetten(self, texte: list[str]) -> list[list[float]]:
         np = self.np
         aus: list[list[float]] = []
-        for i in range(0, len(texte), 8):
-            teil = self.tok.encode_batch(texte[i : i + 8])
+        for i in range(0, len(texte), 2):
+            teil = self.tok.encode_batch(texte[i : i + 2])
             ids = np.array([t.ids for t in teil], dtype=np.int64)
             maske = np.array([t.attention_mask for t in teil], dtype=np.int64)
             feed = {"input_ids": ids, "attention_mask": maske}
@@ -515,8 +603,8 @@ class TextModell:
         return aus
 
 
-# Geladen rund 300 MB, bei vollen Stapeln (8 lange Stücke) kurz mehr.
-text_modell = Verzoegert(TEXT_MODELL["name"], TextModell, mb=380)
+# Geladen rund 270 MB, bei vollen Stapeln (2 lange Stücke) kurz mehr.
+text_modell = Verzoegert(TEXT_MODELL["name"], TextModell, mb=320)
 
 
 # ---- Bilder: SigLIP 2, Bild- und Textteil unabhängig
@@ -905,7 +993,7 @@ def _ffmpeg(befehl: list[str], frist: float) -> tuple[bytes, str]:
         raise RuntimeError("ffmpeg brauchte zu lange") from fehler
     text = fertig.stderr.decode("utf-8", errors="replace")
     if fertig.returncode != 0 and not fertig.stdout:
-        raise ValueError("Video nicht lesbar: " + text.strip()[-200:])
+        raise ValueError("Datei nicht lesbar: " + text.strip()[-400:])
     return fertig.stdout, text
 
 
@@ -1041,6 +1129,230 @@ def video_abschnitt(
             aus = [{"ms": ms, "vektor": modell.einbetten(bild)} for ms, bild in bilder]
     speicher_zurueckgeben()
     return {"modell": BILD_MODELL["name"], "dim": BILD_MODELL["dim"], "bilder": aus}
+
+
+# ---------------------------------------------------------------- Gesprochenes
+
+TON_FORMAT = {
+    **VIDEO_FORMAT,
+    "audio/mpeg": "mp3",
+    "audio/mp3": "mp3",
+    "audio/mp4": "mov",
+    "audio/m4a": "mov",
+    "audio/x-m4a": "mov",
+    "audio/3gpp": "mov",
+    "audio/aac": "aac",
+    "audio/x-aac": "aac",
+    "audio/ogg": "ogg",
+    "audio/opus": "ogg",
+    "application/ogg": "ogg",
+    "audio/webm": "matroska",
+    "audio/wav": "wav",
+    "audio/x-wav": "wav",
+    "audio/wave": "wav",
+    "audio/vnd.wave": "wav",
+    "audio/flac": "flac",
+    "audio/x-flac": "flac",
+    "audio/amr": "amr",
+    "audio/aiff": "aiff",
+    "audio/x-aiff": "aiff",
+}
+# Länger ist ein Abschnitt je Anfrage nicht (ms).
+TON_ABSCHNITT = 300_000
+# Portionen für die Erkennung: 20 s brauchen ~400 MB (35 s: 520). So passt das
+# Textmodell daneben, und eine Suche wartet nicht auf das Ende der Aufnahme.
+TON_PORTION_S = 20.0
+# Unter dieser Sicherheit ist es wohl keine der 14 Sprachen: nachsehen.
+TON_UNSICHER = -0.15
+# Darunter ist es Kauderwelsch (Gesang, fremde Sprache mittendrin).
+TON_UNSINN = -0.5
+
+_nachladen: set[str] = set()
+_nachladen_schloss = threading.Lock()
+
+
+def modell_dateien(modell: dict) -> Path:
+    """Der Ordner mit den geprüften Dateien. Fehlt etwas, holt es ein
+    Hintergrundlauf und der Auftrag kommt später wieder (503): Hunderte MB
+    dauern länger, als eine Anfrage warten darf."""
+    ordner = MODELLE / modell["kurz"]
+    if all(geprueft(ordner / name, sha) for name, (_, sha) in modell["dateien"].items()):
+        return ordner
+    if not HERUNTERLADEN:
+        raise RuntimeError(f"{modell['name']} fehlt und Herunterladen ist aus")
+    with _nachladen_schloss:
+        if modell["kurz"] not in _nachladen:
+            _nachladen.add(modell["kurz"])
+            threading.Thread(target=_im_hintergrund, args=(modell,), daemon=True).start()
+    raise KeinPlatz(f"{modell['name']} wird noch geladen")
+
+
+def modell_holen(modell: dict) -> Path:
+    ordner = MODELLE / modell["kurz"]
+    for name, (url, sha) in modell["dateien"].items():
+        herunterladen(url, ordner / name, sha)
+    return ordner
+
+
+def _im_hintergrund(modell: dict) -> None:
+    try:
+        modell_holen(modell)
+    except Exception as fehler:  # noqa: BLE001 – der nächste Auftrag stösst es wieder an
+        print(modell["name"], "nicht geladen:", str(fehler)[:200], flush=True)
+        time.sleep(300)
+    finally:
+        with _nachladen_schloss:
+            _nachladen.discard(modell["kurz"])
+
+
+def _cohere() -> tonteil.Cohere:
+    from tokenizers import Tokenizer
+
+    ordner = modell_dateien(TON_MODELL)
+    return tonteil.Cohere(
+        sitzung(ordner / "encoder_model_q4.onnx"),
+        sitzung(ordner / "decoder_model_merged_q4.onnx"),
+        Tokenizer.from_file(str(ordner / "tokenizer.json")),
+        Tokenizer.from_file(str(ordner / "zeit.json")),
+    )
+
+
+def _whisper_feder() -> tonteil.WhisperFeder:
+    from tokenizers import Tokenizer
+
+    ordner = modell_dateien(TON_ERSATZ)
+    gesperrt = json.loads((ordner / "generation_config.json").read_text())["suppress_tokens"]
+    # Das Vorausrechnen fester Werte entpackt das Wörterbuch (gemessen: beim
+    # Laden kurz 660 statt 260 MB je Decoder) – und spart dann kaum Zeit.
+    ohne = ("ConstantFolding",)
+    return tonteil.WhisperFeder(
+        sitzung(ordner / "erster.onnx", ohne),
+        sitzung(ordner / "weiter.onnx", ohne),
+        Tokenizer.from_file(str(ordner / "tokenizer.json")),
+        gesperrt,
+    )
+
+
+# Gemessen: eigener Speicher im Betrieb; die eingeblendeten Gewichte (~320 MB)
+# gibt das System zurück, wenn es eng wird.
+ton_ffmpeg = Verzoegert("ffmpeg (Ton)", object, mb=90)
+stille_modell = Verzoegert(
+    STILLE_MODELL["name"],
+    lambda: tonteil.Stille(sitzung(modell_dateien(STILLE_MODELL) / "vad.onnx")),
+    mb=20,
+)
+ton_modell = Verzoegert(TON_MODELL["name"], _cohere, mb=420)
+whisper_ohr = Verzoegert(
+    TON_ERSATZ["name"] + ", Hören",
+    lambda: tonteil.WhisperOhr(sitzung(modell_dateien(TON_ERSATZ) / "encoder.onnx")),
+    mb=380,
+)
+whisper_feder = Verzoegert(TON_ERSATZ["name"] + ", Schreiben", _whisper_feder, mb=580)
+
+
+def ton_lesen(adresse: str, mime: str, von: int, bis: int):
+    """Ein Ausschnitt als 16-kHz-Mono (float32); `None`: keine Tonspur."""
+    import numpy as np
+
+    try:
+        with ton_ffmpeg.benutzen():
+            roh, _ = _ffmpeg(
+                ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-v", "error", "-threads", "1",
+                 "-ss", f"{von / 1000:.3f}",
+                 "-protocol_whitelist", "http,tcp", "-rw_timeout", "60000000",
+                 "-f", TON_FORMAT[mime], "-i", adresse, "-t", f"{(bis - von) / 1000:.3f}",
+                 "-map", "0:a:0", "-vn", "-sn", "-dn", "-ac", "1", "-ar", str(tonteil.RATE),
+                 "-f", "s16le", "pipe:1"],
+                400,
+            )  # fmt: skip
+    except ValueError as fehler:
+        # „Stream map '0:a:0' matches no streams. To ignore this, add …“
+        if "matches no streams" in str(fehler) or "add a trailing '?'" in str(fehler):
+            return None
+        raise
+    finally:
+        ton_ffmpeg.entladen()
+    return np.frombuffer(roh[: len(roh) // 2 * 2], np.int16).astype(np.float32) / 32768
+
+
+# Je Modell eine kleine Funktion: `with … as x` hielte `x` bis zum Ende der
+# äusseren Funktion fest, und zwei der Modelle zusammen sind zu gross.
+def _mitschreiben(ton) -> tuple[list, float]:
+    with ton_modell.benutzen() as cohere:
+        return cohere.erkennen(ton), cohere.sicherheit
+
+
+def _hoeren(teile: list) -> list:
+    with whisper_ohr.benutzen() as ohr:
+        return [ohr.kodieren(t) for t in teile]
+
+
+def _sprachen(kodiert) -> dict[str, float]:
+    with whisper_feder.benutzen() as feder:
+        return feder.sprachen(kodiert)
+
+
+def _schreiben(kodiert, sekunden: float, sprache: str) -> list:
+    with whisper_feder.benutzen() as feder:
+        return feder.schreiben(kodiert, sekunden, sprache)
+
+
+def ton_abschnitt(adresse: str, mime: str, von: int, bis: int, sprache: str = "") -> dict:
+    """Ein Abschnitt einer Aufnahme: Stille weg, mitschreiben, Zeiten dazu."""
+    rate = tonteil.RATE
+    aus = {"modell": TON_MODELL["name"], "stuecke": [], "sprache": sprache, "bisMs": bis}
+    # Fehlen die Modelle noch, gar nicht erst lesen.
+    modell_dateien(STILLE_MODELL)
+    modell_dateien(TON_MODELL)
+    ton = ton_lesen(adresse, mime, von, bis)
+    if ton is None:
+        return {**aus, "ende": True, "ohneTon": True}
+    ende = len(ton) < (bis - von - 500) * rate // 1000
+    if not ende:
+        # Nicht mitten im Wort aufhören: an der leisesten Stelle der letzten
+        # 10 s, der nächste Abschnitt beginnt genau dort.
+        ton = ton[: tonteil.leise_stelle(ton, max(len(ton) // 2, len(ton) - 10 * rate))]
+        aus["bisMs"] = von + len(ton) * 1000 // rate
+    aus["ende"] = ende
+    if len(ton) < rate // 5:
+        return aus
+    with stille_modell.benutzen() as stille:
+        teile = tonteil.portionen(ton, stille.sprache(ton), TON_PORTION_S)
+    if not sprache and teile:
+        sprache = ton_sprache(ton, teile)
+    aus["sprache"] = sprache
+    worte: list[tuple[float, float, str]] = []
+    if sprache in ("", "auto"):
+        for a, b in teile:
+            # Je Portion freigeben: Dazwischen darf eine Suche Platz schaffen.
+            neu, sicherheit = _mitschreiben(ton[a:b])
+            if sicherheit >= TON_UNSINN:
+                worte += [(a / rate + x, a / rate + y, w) for x, y, w in neu]
+    else:
+        aus["modell"] = TON_ERSATZ["name"]
+        # Erst alles hören, dann alles schreiben: So passt es in den Speicher.
+        kodiert = _hoeren([ton[a:b] for a, b in teile])
+        for (a, b), k in zip(teile, kodiert):
+            saetze = _schreiben(k, (b - a) / rate, sprache)
+            worte += [(a / rate + x, a / rate + y, satz) for x, y, satz in saetze]
+    for s in tonteil.stuecke(worte):
+        aus["stuecke"].append({**s, "von": s["von"] + von, "bis": s["bis"] + von})
+    speicher_zurueckgeben()
+    return aus
+
+
+def ton_sprache(ton, teile: list[tuple[int, int]]) -> str:
+    """`auto`: Cohere kann es (es erkennt die Sprache selbst). Sonst das
+    Kürzel für Whisper, `""`: noch nichts gesagt. Whisper wird dafür nur
+    geladen, wenn Cohere bei einer kurzen Probe unsicher ist."""
+    a, b = max(teile, key=lambda t: t[1] - t[0])
+    probe = ton[a : min(b, a + 12 * tonteil.RATE)]
+    worte, sicherheit = _mitschreiben(probe)
+    if not worte or sicherheit >= TON_UNSICHER:
+        return "auto" if worte else ""
+    wahrsch = _sprachen(_hoeren([probe])[0])
+    bekannt = sum(wahrsch[s] for s in tonteil.COHERE_SPRACHEN)
+    return "auto" if bekannt >= 0.5 else max(wahrsch, key=lambda s: wahrsch[s])
 
 
 def ocr_bereit() -> bool:
@@ -1367,15 +1679,17 @@ such_ampel = threading.BoundedSemaphore(1)
 
 
 def vorab() -> None:
-    """Die Bildmodelle im Hintergrund auf die Platte holen (nicht in den
+    """Die Bild- und Tonmodelle im Hintergrund auf die Platte holen (nicht in den
     Speicher): Sonst liefe die erste Suche in einen Abruf von 440 MB."""
     while HERUNTERLADEN:
         try:
             bild_dateien("bild")
             bild_dateien("text")
+            modell_holen(STILLE_MODELL)
+            modell_holen(TON_MODELL)
             return
         except Exception as fehler:  # noqa: BLE001 – später noch einmal
-            print("Bildmodelle noch nicht geladen:", str(fehler)[:200], flush=True)
+            print("Modelle noch nicht geladen:", str(fehler)[:200], flush=True)
             time.sleep(600)
 
 
@@ -1416,10 +1730,14 @@ class Anfrage(BaseHTTPRequestHandler):
                         {"name": ocr_modell.name, "stufe": "ocr", "geladen": ocr_modell.geladen()},
                         {"name": bild_modell.name, "stufe": "bild", "geladen": bild_modell.geladen()},
                         {"name": bild_text_modell.name, "stufe": "bild", "geladen": bild_text_modell.geladen()},
+                        {"name": ton_modell.name, "stufe": "ton", "geladen": ton_modell.geladen()},
+                        {"name": TON_ERSATZ["name"], "stufe": "ton",
+                         "geladen": whisper_ohr.geladen() or whisper_feder.geladen()},
                         {"name": staedte.name, "stufe": "ort", "geladen": staedte.geladen()},
                     ],
                     "textModell": TEXT_MODELL["name"],
                     "bildModell": BILD_MODELL["name"],
+                    "tonModell": TON_MODELL["name"],
                     "dim": TEXT_MODELL["dim"],
                     "grenzeMb": speicher_grenze_mb(),
                     "ramMb": rss_mb(),
@@ -1473,7 +1791,7 @@ class Anfrage(BaseHTTPRequestHandler):
                 if not self.rumpf_speichern(datei, laenge):
                     return self.antworten(413, {"fehler": "zu gross"})
                 return self.rechnen(lambda: foto(datei.name))
-        if url.path in ("/video/info", "/video/bilder"):
+        if url.path in ("/video/info", "/video/bilder", "/ton"):
             return self.video(url)
         if url.path == "/ocr":
             with tempfile.NamedTemporaryFile(prefix="ocr-") as datei:
@@ -1514,7 +1832,7 @@ class Anfrage(BaseHTTPRequestHandler):
     def video(self, url) -> None:
         frage = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
         mime = frage.get("mime", "").split(";")[0].strip().lower()
-        if mime not in VIDEO_FORMAT:
+        if mime not in (TON_FORMAT if url.path == "/ton" else VIDEO_FORMAT):
             return self.antworten(415, {"fehler": "Art nicht lesbar"})
         try:
             port, pfad = int(frage["port"]), frage["pfad"]
@@ -1524,6 +1842,13 @@ class Anfrage(BaseHTTPRequestHandler):
                 von, bis, schritt = (int(frage[k]) for k in ("von", "bis", "schritt"))
                 if not (0 <= von < bis and schritt >= 1000 and bis - von <= schritt * JE_ABSCHNITT):
                     raise ValueError("Bereich")
+            if url.path == "/ton":
+                von, bis = int(frage["von"]), int(frage["bis"])
+                sprache = frage.get("sprache", "")
+                if not (0 <= von < bis <= von + TON_ABSCHNITT):
+                    raise ValueError("Bereich")
+                if sprache not in ("", "auto", *tonteil.WHISPER_SPRACHEN):
+                    raise ValueError("Sprache")
             sparsam = frage.get("sparsam") == "1"
         except (KeyError, ValueError):
             return self.antworten(400, {"fehler": "port, pfad oder Bereich fehlt"})
@@ -1531,6 +1856,8 @@ class Anfrage(BaseHTTPRequestHandler):
         adresse = f"http://{self.client_address[0]}:{port}{pfad}"
         if url.path == "/video/info":
             return self.rechnen(lambda: video_info(adresse, mime))
+        if url.path == "/ton":
+            return self.rechnen(lambda: ton_abschnitt(adresse, mime, von, bis, sprache))
         return self.rechnen(lambda: video_abschnitt(adresse, mime, von, bis, schritt, sparsam))
 
     def rumpf_speichern(self, datei, laenge: int) -> bool:
@@ -1571,6 +1898,8 @@ def main(argv: list[str]) -> int:
         ocr_modell.holen()
         bild_modell.holen()
         bild_text_modell.holen()
+        for modell in (STILLE_MODELL, TON_MODELL, TON_ERSATZ):
+            modell_holen(modell)
         print("Modelle geladen:", " / ".join(v.name for v in Verzoegert.alle if v.geladen()))
         return 0
     if befehl == "pruefen":
