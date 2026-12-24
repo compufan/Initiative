@@ -70,8 +70,15 @@ jobs:
       - run: pnpm --filter @initiative/web build
 
   e2e:
-    name: Browser (Playwright)
+    name: Browser (Playwright) ${{ matrix.teil }}/4
     runs-on: ubuntu-latest
+    # Vier Teile nebeneinander, jeder mit eigener Datenbank und eigener API:
+    # Am Stück dauerte die Reihe rund 80 Minuten, und jeder Push dazwischen
+    # brach sie ab. Aufgeteilt wird nach Dateien.
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:16-alpine
@@ -122,11 +129,11 @@ jobs:
       # `erinnern_einmal` ruft erinnern.spec.ts auf (ein Durchgang des Dienstes).
       - run: cargo build --manifest-path apps/api/Cargo.toml --bin initiative-api --bin erinnern_einmal
       - run: pnpm --filter @initiative/web exec playwright install --with-deps chromium
-      - run: pnpm --filter @initiative/web exec playwright test --project=chromium
+      - run: pnpm --filter @initiative/web exec playwright test --project=chromium --shard=${{ matrix.teil }}/4
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.teil }}
           path: apps/web/playwright-report/
           retention-days: 7
 
