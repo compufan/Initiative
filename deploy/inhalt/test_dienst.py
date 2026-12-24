@@ -291,6 +291,126 @@ class Bilder(unittest.TestCase):
         self.assertEqual(fehler.exception.code, 415)
 
 
+def gesichter_malen(leute=((280, 150, 0), (800, 150, 1))):
+    """Gemalte Köpfe (Mitte, Grösse, Aussehen) – hier liegt kein Foto von
+    echten Menschen. Das Modell findet sie trotzdem."""
+    import cv2
+    import numpy as np
+
+    bild = np.full((720, 1100, 3), 200, np.uint8)
+    arten = (
+        dict(haut=(150, 180, 230), haar=(30, 50, 80), auge=0.36, nase=0.0, mund=0.32),
+        dict(haut=(70, 100, 150), haar=(20, 20, 20), auge=0.42, nase=0.08, mund=0.49),
+    )
+    for mitte, r, art in leute:
+        a = arten[art]
+
+        def oval(x, y, b, h, farbe):
+            cv2.ellipse(bild, (int(mitte + x * r), int(330 + y * r)), (int(b * r), int(h * r)),
+                        0, 0, 360, farbe, -1, cv2.LINE_AA)  # fmt: skip
+
+        dunkel = tuple(int(0.72 * c) for c in a["haut"])
+        hell = tuple(min(255, int(1.08 * c)) for c in a["haut"])
+        oval(0, -0.25, 0.98, 1.2, a["haar"])
+        oval(0, 0.05, 0.8, 1.08, a["haut"])
+        oval(0, 1.5, 0.38, 0.5, dunkel)
+        for s in (-1, 1):
+            oval(s * a["auge"], -0.12, 0.2, 0.11, (245, 245, 245))
+            oval(s * a["auge"], -0.12, 0.09, 0.1, (60, 40, 30))
+            oval(s * a["auge"], -0.36, 0.2, 0.04, a["haar"])
+            oval(s * 0.12, 0.32 + a["nase"], 0.05, 0.035, dunkel)
+        oval(0, 0.2 + a["nase"], 0.08, 0.16, hell)
+        if art:
+            oval(0, 0.8, 0.55, 0.35, a["haar"])
+        oval(0, 0.62, a["mund"], 0.09, (70, 60, 190))
+    return cv2.GaussianBlur(bild, (0, 0), 3)
+
+
+@unittest.skipUnless(importlib.util.find_spec("cv2") and shutil.which("ffmpeg"), "OpenCV/ffmpeg fehlt")
+class Gesichter(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import cv2
+
+        dienst.modell_holen(dienst.GESICHT_MODELLE["sface"])
+        cls.ordner = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.ordner.cleanup)
+        cls.foto, leer = f"{cls.ordner.name}/zwei.png", f"{cls.ordner.name}/leer.png"
+        cv2.imwrite(cls.foto, gesichter_malen())
+        cv2.imwrite(leer, gesichter_malen(()))
+        cls.video = f"{cls.ordner.name}/film.mp4"
+        # 4 s niemand, 4 s zwei Köpfe.
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y"]
+            + [t for b in (leer, cls.foto) for t in ("-loop", "1", "-t", "4", "-r", "10", "-i", b)]
+            + ["-filter_complex", "[0][1]concat=n=2,format=yuv420p", "-c:v", "libx264", cls.video],
+            check=True,
+        )
+
+    def fragen(self, weg, daten=b"", **mehr):
+        import json
+
+        api = server(self, dienst.Anfrage)
+        url = f"http://127.0.0.1:{api}{weg}?{urllib.parse.urlencode(mehr)}"
+        offen = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with offen.open(urllib.request.Request(url, method="POST", data=daten), timeout=120) as a:
+            return json.load(a)
+
+    def test_foto_und_video_ueber_die_schnittstelle(self):
+        roh = Path(self.foto).read_bytes()
+        erg = self.fragen("/gesichter", roh, modell="sface")["gesichter"]
+        self.assertEqual(len(erg), 2)
+        erg.sort(key=lambda g: g["kasten"][0])
+        for g, mitte in zip(erg, (280 / 1100, 800 / 1100)):
+            x, _, b, _ = g["kasten"]
+            self.assertAlmostEqual(x + b / 2, mitte, delta=0.03)
+            self.assertAlmostEqual(sum(w * w for w in g["vektor"]), 1.0, places=4)
+            self.assertEqual(len(g["vektor"]), 128)
+        # Zum Auswählen: kleine Bilder, keine Vektoren.
+        wahl = self.fragen("/gesichter", roh, modell="sface", bilder=1)["gesichter"]
+        self.assertTrue(all(g["bild"] and "vektor" not in g for g in wahl))
+        quelle = server(self, quelle_fuer(Path(self.video).read_bytes()))
+        film = self.fragen("/video/gesichter", port=quelle, pfad="/abc", mime="video/mp4",
+                           modell="sface", stellen="1000,6000")["bilder"]  # fmt: skip
+        self.assertEqual([(b["ms"], len(b["gesichter"])) for b in film], [(1000, 0), (6000, 2)])
+        im_film = min(film[1]["gesichter"], key=lambda g: g["kasten"][0])
+        self.assertGreater(sum(a * b for a, b in zip(im_film["vektor"], erg[0]["vektor"])), 0.9)
+
+    def test_falsche_anfragen(self):
+        for pfad, frage in (
+            ("/gesichter", dict(modell="anderes")),
+            ("/video/gesichter", dict(port=1, pfad="/a", mime="video/mp4", modell="sface", stellen="-5")),
+        ):
+            with self.assertRaises(urllib.error.HTTPError) as fehler:
+                self.fragen(pfad, b"x", **frage)
+            self.assertEqual(fehler.exception.code, 400)
+
+    def test_buffalo_l_wird_nie_von_allein_geholt(self):
+        geholt = []
+        with (
+            mock.patch.object(dienst, "modell_holen", side_effect=geholt.append),
+            mock.patch.object(dienst, "bild_dateien"),
+            mock.patch.object(dienst, "HERUNTERLADEN", True),
+        ):
+            dienst.vorab()
+        self.assertIn(dienst.GESICHT_MODELLE["sface"], geholt)
+        self.assertNotIn(dienst.GESICHT_MODELLE["buffalo_l"], geholt)
+
+    def test_scrfd_ausgaben_lesen(self):
+        import numpy as np
+
+        roh = []
+        for schritt in (8, 16, 32):
+            n = (640 // schritt) ** 2 * 2
+            roh += [np.zeros((n, 1), np.float32), np.zeros((n, 4), np.float32), np.zeros((n, 10), np.float32)]
+        # Raster 16, Zeile 3, Spalte 5, zweiter Anker: Mitte (80, 48).
+        i = (3 * 40 + 5) * 2 + 1
+        roh[3][i], roh[4][i], roh[5][i] = 0.9, (1, 2, 3, 4), 0.5
+        z = dienst.gesichtsteil.scrfd_lesen(roh, 640)
+        self.assertEqual(z.shape, (1, 15))
+        self.assertEqual(z[0, :6].tolist(), [64, 16, 64, 96, 88, 56])
+
+
 @unittest.skipUnless(importlib.util.find_spec("numpy"), "numpy fehlt")
 class Gesprochenes(unittest.TestCase):
     """Alles um die Erkennung herum; sie selbst läuft in der CI im Container."""

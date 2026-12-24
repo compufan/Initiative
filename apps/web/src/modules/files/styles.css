@@ -17,6 +17,101 @@
   white-space: nowrap;
 }
 
+/* Personen auf Fotos: Liste, Eingabezeile, Gesichter zum Antippen. */
+.per-liste,
+.per-funde {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.per-liste li,
+.per-funde li,
+.per-zeile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.per-name {
+  display: flex;
+  flex: 1 1 8rem;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.per-zeile .input {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.per-funde .fil-meta {
+  flex: 1 1 6rem;
+  min-width: 0;
+}
+
+.per-umbruch {
+  white-space: normal;
+}
+
+.per-knoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.per-gesichter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.per-gesicht {
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  overflow: hidden;
+  border: 3px solid transparent;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+
+.per-gesicht.is-an {
+  border-color: var(--accent);
+}
+
+.per-gesicht img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.per-ausschnitt {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+
+.per-ausschnitt img {
+  position: absolute;
+  max-width: none;
+}
+
+.per-video {
+  font-size: 2rem;
+}
+
 .fil-zitat {
   display: -webkit-box;
   overflow: hidden;
@@ -330,6 +425,25 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
+}
+
+/* Schmal: Der Name bekommt eine eigene Zeile, statt neben den Knöpfen auf
+   drei Buchstaben zu schrumpfen. */
+@media (max-width: 480px) {
+  .fv-bar:not(.fv-bar-bottom) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 0;
+  }
+
+  .fv-bar:not(.fv-bar-bottom) > :first-child {
+    margin-right: auto;
+  }
+
+  .fv-title {
+    flex-basis: 100%;
+    order: 1;
+  }
 }
 
 .fv-meta {

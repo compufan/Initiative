@@ -9,6 +9,7 @@ import { useDialogFokus } from '../../lib/dialogFokus.js';
 import { mediaSrc, standbildHolen } from '../media/helpers.js';
 import { FernsehKnopf } from '../fernseher/FernsehKnopf.js';
 import { CastKnopf } from '../fernseher/CastKnopf.js';
+import { PersonenBlatt } from './PersonenBlatt.js';
 import { DateiAktionen } from '../media/DateiAktionen.js';
 
 interface FileViewerProps {
@@ -59,6 +60,7 @@ export function FileViewer({
   /** Solange Editor oder Studio offen sind, deutet der Betrachter keine Tasten. */
   const [werkstattOffen, setWerkstattOffen] = useState(false);
   const [aktionenOffen, setAktionenOffen] = useState(false);
+  const [personenOffen, setPersonenOffen] = useState(false);
   // Schrumpft die Liste unter dem Betrachter (neu geladen, etwas entfernt),
   // bleibt er auf der letzten Datei stehen – statt unsichtbar offen zu
   // bleiben und die Seite dahinter weiter zu sperren.
@@ -78,7 +80,7 @@ export function FileViewer({
   }, []);
 
   useEffect(() => {
-    if (werkstattOffen || aktionenOffen) return undefined;
+    if (werkstattOffen || aktionenOffen || personenOffen) return undefined;
     const beiTaste = (event: KeyboardEvent) => {
       /*
        * Esc nur, wenn über dem Betrachter WIRKLICH nichts liegt.
@@ -121,7 +123,7 @@ export function FileViewer({
     };
     window.addEventListener('keydown', beiTaste);
     return () => window.removeEventListener('keydown', beiTaste);
-  }, [items.length, onClose, werkstattOffen, aktionenOffen]);
+  }, [items.length, onClose, werkstattOffen, aktionenOffen, personenOffen]);
 
   if (!datei) return null;
 
@@ -143,6 +145,17 @@ export function FileViewer({
         </div>
         {(datei.kind === 'image' || datei.kind === 'video') && (
           <CastKnopf stuecke={[datei.id]} was={datei.fileName ?? 'Diese Datei'} />
+        )}
+        {(datei.kind === 'image' || datei.kind === 'video') && (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Personen"
+            data-tipp="Wer ist hier zu sehen?"
+            onClick={() => setPersonenOffen(true)}
+          >
+            👤
+          </button>
         )}
         {datei.kind === 'image' && (
           <FotoWerkstatt
@@ -222,6 +235,8 @@ export function FileViewer({
           </button>
         </footer>
       )}
+
+      <PersonenBlatt datei={datei} open={personenOffen} onClose={() => setPersonenOffen(false)} />
 
       {aktionen && (
         <DateiAktionen

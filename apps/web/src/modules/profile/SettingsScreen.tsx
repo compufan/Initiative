@@ -7,6 +7,7 @@ import { EmailCard } from './EmailCard.js';
 import { EmailEinstellungenCard } from './EmailEinstellungenCard.js';
 import { PrivacyCard } from './PrivacyCard.js';
 import { PrivatsphaereCard } from './PrivatsphaereCard.js';
+import { GesichterCard } from './GesichterCard.js';
 import { GeraeteCard } from './GeraeteCard.js';
 import { AdminCard } from './AdminCard.js';
 import { CutoutCard } from './CutoutCard.js';
@@ -68,6 +69,7 @@ export function SettingsScreen() {
       <VerschluesselungCard />
       <AdminCard />
       <PrivatsphaereCard />
+      <GesichterCard />
       <GeraeteCard />
       <PrivacyCard />
       <AccountCard />

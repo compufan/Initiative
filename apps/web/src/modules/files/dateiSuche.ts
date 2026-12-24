@@ -50,6 +50,8 @@ export interface InhaltErkannt {
   arten: string[];
   /** Erkannte Orte (aus GPS-Daten von Fotos). */
   orte: string[];
+  /** Wörter, die Personen auf Fotos oder in Videos sind. */
+  personen?: string[];
   volltext: boolean;
   bedeutung: boolean;
   /** Ob der Server einen Inhaltsdienst hat. */

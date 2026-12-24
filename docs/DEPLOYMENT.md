@@ -1461,7 +1461,9 @@ von Fotos („Fotos München“). Stufe 2 findet Fotos und Videos nach dem, was 
 sehen ist („grüner Hut“), Text in Fotos und Orte aus Videos; ein Treffer im
 Video öffnet es an der passenden Stelle. Stufe 3 findet Gesprochenes in
 Audiodateien, Sprachnachrichten und Videos, zeigt den Satz und öffnet die
-Aufnahme dort. Die Arbeit macht der optionale Dienst
+Aufnahme dort. Stufe 4 findet Personen auf Fotos und in Videos („Anna und Mark
+in Riga im Dezember 2025“): markierte immer, wiedererkannte nur, wenn sie
+selbst zugestimmt haben. Die Arbeit macht der optionale Dienst
 `erschliesser` (`deploy/inhalt/`, Abbild `ghcr.io/<owner>/initiative-inhalt`).
 Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
 
@@ -1473,7 +1475,8 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   auffindbar), Tresordateien, alles „von der Kontextsuche ausgenommene“ –
   schon Erfasstes wird dann gelöscht.
 - **Wo es liegt:** im Schema der Instanz (`inhalt_auftraege`, `inhalt_stuecke`,
-  `inhalt_orte`, Migrationen 0117, 0119 und 0121). Vektoren sucht die API im eigenen
+  `inhalt_orte`, Migrationen 0117, 0119 und 0121; Gesichter siehe unten).
+  Vektoren sucht die API im eigenen
   Speicher (100 000 Textstücke rund 40 MB, 100 000 Fotos/Videobilder rund
   80 MB und ~40 ms je Suche); Postgres bleibt das Alpine-Abbild.
 - **Texterkennung (OCR):** PP-OCRv6 small aus PaddleOCR (Zeilen finden +
@@ -1523,16 +1526,51 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   erst anderes an die Reihe. Gesang und Kauderwelsch lässt der Dienst weg, wenn
   das Modell selbst unsicher ist. Der Ton wird wie das Video nur über den
   kurzlebigen Zugang gelesen.
+- **Personen (Migration 0122):** YuNet findet Gesichter, SFace beschreibt sie. Ohne
+  Einwilligung (Einstellungen → „Ich auf Fotos“, Vorgabe aus) läuft die Stufe
+  gar nicht; gespeichert werden Vorlagen nur zu Mitgliedern, die zugestimmt haben
+  (`gesicht_personen`, `gesicht_vorlagen`), und wo sie zu sehen sind
+  (`gesicht_funde`, ohne Vektor). Von allen anderen bleibt nur die Zahl der
+  Gesichter je Datei. Stimmt jemand neu zu, liest der Dienst nachts noch einmal
+  alle Dateien, auf denen Gesichter waren. Löschen, Verschlüsseln, Tresor und
+  Ausnehmen räumen per Datenbank-Auslöser in derselben Transaktion auf. Markierungen von Hand
+  (`personen_markierungen`) gehen immer.
+
+  Die Schwelle (Kosinus 0,45) stammt aus einer Messung an 423 gemeinfreien
+  NASA-Fotos mit genau einem Gesicht, 59 Personen, Namen aus den Bildtiteln
+  (einige davon falsch, die Zahlen sind also eher zu schlecht):
+
+  | Schwelle | falsch je 1000 fremde Gesichter (1 / 3 / 5 Vorlagen) | verpasst (1 / 3 / 5 Vorlagen) |
+  | --- | --- | --- |
+  | 0,363 (Vorgabe von OpenCV) | 3,1 / 8,9 / 14,4 | 23 / 10 / 9 % |
+  | 0,42 | 0,3 / 0,9 / 1,5 | 30 / 15 / 13 % |
+  | **0,45** | 0,1 / 0,4 / 0,7 | 33 / 16 / 14 % |
+  | 0,50 | 0,1 / 0,2 / 0,5 | 42 / 21 / 16 % |
+
+  Eineiige Zwillinge verwechselt es meistens (60 % der Vergleiche). Unter 64
+  Punkten Breite verpasst es die Hälfte, unter 32 vergleicht es gar nicht.
+  Rechenzeit auf einem Kern: 0,1 s Suchen je Foto und 0,03 s je Gesicht, mit
+  Lesen 0,4 s bei 12 Megapixeln.
+- **Anderes Gesichtsmodell (buffalo_l):** Nicht Teil der App. Nur ein globaler
+  Admin kann eine Instanz darauf umstellen (Verwaltung → „Inhaltssuche“),
+  nachdem er bestätigt hat, dass die Nutzung nicht-kommerzielle Forschung ist
+  oder eine Lizenz von InsightFace vorliegt; erst dann lädt der Dienst es (191 MB). Alle
+  Gesichter der Instanz werden neu erfasst, Vektoren verschiedener Modelle nie
+  verglichen. Speicher und Zeit sind nur an einem Nachbau gleicher Grösse mit
+  Zufallsgewichten gemessen (~390 MB, 0,3 s je Foto und 0,1 s je Gesicht), die
+  Schwelle 0,5 und die Trefferquote gar nicht.
+- **Private Gesichtergruppen:** Vorgabe aus. Eingeschaltet speichert der Server auch
+  Gesichter von Leuten, die nicht gefragt wurden – vorher `docs/DSFA-Vorlage.md` ausfüllen.
 - **Arbeitsspeicher (gemessen):** Der Dienst liest seine Grenze aus dem
   Container und entlädt vor dem Laden, was gerade niemand braucht – mit allen
   Aufgaben nacheinander höchstens ~660 MB (dazu eingeblendete Modelldateien, die das
   System bei Bedarf freigibt), `INHALT_MEM_LIMIT` bleibt bei 900m.
   Einzeln: Leerlauf ~25 MB, Textmodell ~300 MB (volle Stapel ~350), Bildteil
-  ~110 MB, Suchtextteil für Bilder ~140 MB, ffmpeg ~80 MB (4K ~270), Mitschreiben ~450 MB, Whisper ~650 MB (nur für andere Sprachen), OCR geladen ~+170 MB (Spitze je Seite ~330 MB – Zeilen werden einzeln gelesen, die Seite in
+  ~110 MB, Suchtextteil für Bilder ~140 MB, ffmpeg ~80 MB (4K ~270), Mitschreiben ~450 MB, Whisper ~650 MB (nur für andere Sprachen), Gesichter ~190 MB, OCR geladen ~+170 MB (Spitze je Seite ~330 MB – Zeilen werden einzeln gelesen, die Seite in
   Streifen erkannt), Ortsliste ~25 MB. Auf dem VPS 1000 G12 (8 GB) passt das
   neben dem Stapel; `INHALT_MEM_LIMIT` (900m) fängt Ausreisser ab. Modelle
-  einmalig ~1,25 GB im Volume `inhalt-modelle` (Text ~130 MB, OCR ~31 MB,
-  Bilder ~510 MB, Gesprochenes ~550 MB; bei Bedarf Whisper ~525 MB). Bild- und
+  einmalig ~1,3 GB im Volume `inhalt-modelle` (Text ~130 MB, OCR ~31 MB,
+  Bilder ~510 MB, Gesprochenes ~550 MB, Gesichter ~39 MB; bei Bedarf Whisper ~525 MB). Bild- und
   Tonmodelle holt der Dienst nach dem Start selbst, Prüfsumme fest. Bis dahin
   sucht die App ohne sie, die Aufträge warten.
 - **Lizenzen (geprüft):** Modell paraphrase-multilingual-MiniLM-L12-v2
@@ -1544,7 +1582,8 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   CohereLabs/cohere-transcribe-2.0-nano und der ONNX-Fassung der
   onnx-community), Whisper small (Apache-2.0, Modellkarte von
   openai/whisper-small; die Karte der ONNX-Fassung verweist nur darauf),
-  Silero VAD 5.1.2 (MIT),
+  Silero VAD 5.1.2 (MIT), YuNet (MIT) und SFace (Apache-2.0), beide aus dem
+  OpenCV Zoo mit Lizenzdatei,
   sentencepiece (Apache-2.0), ffmpeg aus Debian 12 (GPL-2.0-or-later,
   unverändert, nur als eigener Prozess), libheif-examples aus Debian 12
   (heif-convert MIT, libheif/libde265 LGPL-3.0-or-later, mitgeladen x265

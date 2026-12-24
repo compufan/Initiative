@@ -1,0 +1,314 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { formatDuration } from '@initiative/shared';
+import { mediaSrc } from '../media/helpers.js';
+import { GesichterWahl } from '../files/GesichterWahl.js';
+import {
+  personenApi,
+  type GesichtWahl,
+  type IchAufFotos,
+  type MeineMarkierung,
+  type MeinFund,
+} from '../files/personen.js';
+import { toast } from '../../state/ui.js';
+import { ConfirmDialog } from './ConfirmDialog.js';
+import { Toggle } from './Toggle.js';
+import { errorMessage } from './helpers.js';
+
+/**
+ * Einstellungen → „Ich auf Fotos“: Einwilligung in die Gesichtserkennung für
+ * das eigene Konto (Vorgabe aus, Art. 9 DSGVO), das eigene Gesicht zeigen,
+ * Vermutungen bestätigen – und Markierungen von Hand austragen.
+ *
+ * Ändert sich der Sinn des Einwilligungstextes, `gesicht::FASSUNG` hochzählen.
+ */
+export function GesichterCard() {
+  const [ich, setIch] = useState<IchAufFotos | null>(null);
+  const [funde, setFunde] = useState<MeinFund[]>([]);
+  const [markierungen, setMarkierungen] = useState<MeineMarkierung[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [frage, setFrage] = useState<'an' | 'aus' | null>(null);
+  const [foto, setFoto] = useState<File | null>(null);
+  const [gesichter, setGesichter] = useState<GesichtWahl[] | null>(null);
+  const wahl = useRef<HTMLInputElement>(null);
+
+  const laden = useCallback(async () => {
+    const stand = await personenApi.ich();
+    const [f, m] = await Promise.all([
+      stand.zugestimmtAt ? personenApi.meineFunde() : Promise.resolve({ items: [] }),
+      personenApi.meineMarkierungen(),
+    ]);
+    setIch(stand);
+    setFunde(f.items);
+    setMarkierungen(m.items);
+  }, []);
+
+  useEffect(() => {
+    void laden().catch(() => undefined);
+  }, [laden]);
+
+  async function tun(was: () => Promise<unknown>, fertig?: string) {
+    setBusy(true);
+    try {
+      await was();
+      if (fertig) toast(fertig, 'success');
+      await laden();
+    } catch (e) {
+      toast(errorMessage(e, 'Das hat nicht geklappt'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function fotoGewaehlt(datei: File) {
+    setBusy(true);
+    setGesichter(null);
+    setFoto(datei);
+    try {
+      setGesichter((await personenApi.fotoZeigen(datei)).gesichter ?? []);
+    } catch (e) {
+      setFoto(null);
+      toast(errorMessage(e, 'Das Foto liess sich nicht lesen'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Ohne Dienst und ohne Markierung gibt es hier nichts zu regeln.
+  if (!ich || (!ich.dienst && !ich.zugestimmtAt && markierungen.length === 0)) return null;
+  const an = ich.zugestimmtAt != null;
+  const vermutet = funde.filter((f) => f.zustand === 'vorschlag');
+
+  return (
+    <section
+      className="card stack"
+      id="ich-auf-fotos"
+      aria-labelledby="ges-titel"
+      data-testid="ich-auf-fotos"
+    >
+      <h2 id="ges-titel" className="card-title">
+        Ich auf Fotos
+      </h2>
+      {(ich.dienst || an) && (
+        <Toggle
+          label="Mein Konto darf mit Gesichtsdaten verknüpft werden"
+          description="Aus: Von deinem Gesicht wird nichts gespeichert. An: Der Server erkennt dich auf Fotos und in Videos dieser Instanz wieder, und die Suche findet dich mit deinem Namen."
+          checked={an}
+          busy={busy}
+          onChange={(neu) => setFrage(neu ? 'an' : 'aus')}
+        />
+      )}
+
+      {an && (
+        <>
+          {ich.vorlagen === 0 && (
+            <p className="prf-hint" role="status">
+              Noch weiss der Server nicht, wie du aussiehst: Zeig ihm ein Foto, auf dem du gut zu
+              erkennen bist.
+            </p>
+          )}
+          <input
+            ref={wahl}
+            type="file"
+            accept="image/*"
+            hidden
+            data-testid="gesicht-foto"
+            onChange={(e) => {
+              const datei = e.target.files?.[0];
+              e.target.value = '';
+              if (datei) void fotoGewaehlt(datei);
+            }}
+          />
+          <button
+            type="button"
+            className={ich.vorlagen === 0 ? 'btn btn-primary' : 'btn'}
+            disabled={busy || !ich.dienst}
+            onClick={() => wahl.current?.click()}
+          >
+            {ich.vorlagen === 0 ? 'Foto von mir zeigen' : 'Weiteres Foto zeigen'}
+          </button>
+          <p className="prf-hint">
+            Das Foto wird nicht gespeichert, nur die Beschreibung deines Gesichts. Mit zwei, drei
+            Fotos (mit und ohne Brille, von der Seite) klappt es besser. Oder tippe im Betrachter
+            bei einem Foto auf 👤.
+          </p>
+          {foto && gesichter && (
+            <>
+              <strong>Welches Gesicht bist du?</strong>
+              <GesichterWahl
+                gesichter={gesichter}
+                busy={busy}
+                onWahl={(g) =>
+                  void tun(async () => {
+                    await personenApi.fotoZeigen(foto, g.kasten);
+                    setFoto(null);
+                    setGesichter(null);
+                  }, 'Gemerkt. Ältere Fotos durchsucht der Server in der Nacht.')
+                }
+              />
+            </>
+          )}
+
+          {vermutet.length > 0 && (
+            <>
+              <h3 className="msg-info-label">Bist du das?</h3>
+              <ul className="per-funde">
+                {vermutet.map((f) => (
+                  <li key={f.id} data-testid="mein-fund">
+                    {f.attachment.kind === 'image' ? (
+                      <Ausschnitt fund={f} />
+                    ) : (
+                      <span className="per-ausschnitt per-video" aria-hidden="true">
+                        🎬
+                      </span>
+                    )}
+                    <span className="fil-meta truncate">
+                      {f.attachment.fileName ?? 'Datei'}
+                      {f.stelleMs != null && ` · ab ${formatDuration(f.stelleMs)}`}
+                    </span>
+                    <span className="per-knoepfe">
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        disabled={busy}
+                        onClick={() => void tun(() => personenApi.entscheiden(f.id, true))}
+                      >
+                        Das bin ich
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={busy}
+                        onClick={() => void tun(() => personenApi.entscheiden(f.id, false))}
+                      >
+                        Das bin ich nicht
+                      </button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p className="prf-hint">
+            {ich.vorlagen} {ich.vorlagen === 1 ? 'Beschreibung' : 'Beschreibungen'} deines Gesichts
+            gespeichert · auf {ich.bestaetigt} {ich.bestaetigt === 1 ? 'Datei' : 'Dateien'}{' '}
+            bestätigt.
+          </p>
+        </>
+      )}
+
+      {ich.privat.length > 0 && (
+        <>
+          <h3 className="msg-info-label">Private Gesichtergruppen (nur für dich)</h3>
+          <ul className="per-liste">
+            {ich.privat.map((p) => (
+              <li key={p.id}>
+                <span className="per-name">
+                  {p.name}
+                  <span className="fil-meta">
+                    {p.anzahl} {p.anzahl === 1 ? 'Datei' : 'Dateien'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={busy}
+                  aria-label={`Gruppe ${p.name} löschen`}
+                  onClick={() =>
+                    void tun(() => personenApi.privatLoeschen(p.id), 'Gruppe gelöscht')
+                  }
+                >
+                  Löschen
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {markierungen.length > 0 && (
+        <>
+          <h3 className="msg-info-label">Von Hand markiert</h3>
+          <ul className="per-liste">
+            {markierungen.map((m) => (
+              <li key={m.id} data-testid="meine-markierung">
+                <span className="per-name">
+                  {m.fileName ?? 'Eine Datei, die du nicht öffnen darfst'}
+                  {m.von && <span className="fil-meta">von {m.von}</span>}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={busy}
+                  onClick={() => void tun(() => personenApi.markierungLoeschen(m.id))}
+                >
+                  Mich entfernen
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <ConfirmDialog
+        open={frage === 'an'}
+        title="Gesichtserkennung für dein Konto einschalten?"
+        description={EINWILLIGUNG}
+        confirmLabel="Ich willige ein"
+        busy={busy}
+        onCancel={() => setFrage(null)}
+        onConfirm={() => {
+          setFrage(null);
+          void tun(() => personenApi.einwilligen(true));
+        }}
+      />
+      <ConfirmDialog
+        open={frage === 'aus'}
+        title="Einwilligung widerrufen?"
+        description="Alle Beschreibungen deines Gesichts und alle Zuordnungen zu Fotos und Videos werden sofort gelöscht. Markierungen von Hand bleiben, bis du sie entfernst."
+        confirmLabel="Widerrufen und löschen"
+        danger
+        onCancel={() => setFrage(null)}
+        onConfirm={() => {
+          setFrage(null);
+          setFoto(null);
+          setGesichter(null);
+          void tun(() => personenApi.einwilligen(false), 'Alles gelöscht');
+        }}
+      />
+    </section>
+  );
+}
+
+const EINWILLIGUNG =
+  'Der Server berechnet aus Fotos von dir eine Zahlenreihe, die dein Gesicht beschreibt (biometrische Daten, Art. 9 DSGVO), und vergleicht damit die Gesichter auf allen nicht verschlüsselten Fotos und Videos dieser Instanz. Findet er dich, steht dein Name dort als Vermutung, bis du sie bestätigst oder ablehnst; sehen und suchen können ihn alle, die die Datei öffnen dürfen. Nichts davon verlässt unseren Server. Zeig nur dein eigenes Gesicht. Die Einwilligung ist freiwillig, ohne sie fehlt dir sonst nichts, und du kannst sie hier jederzeit widerrufen – dann wird alles sofort gelöscht.';
+
+/** Das Gesicht aus dem Foto, mit etwas Rand – ohne eigenes Bild vom Server. */
+function Ausschnitt({ fund }: { fund: MeinFund }) {
+  const [x, y, b, h] = fund.kasten;
+  // Quadratisch in Bildpunkten, damit nichts verzerrt.
+  const [[w, v], setMasse] = useState([fund.attachment.width || 1, fund.attachment.height || 1] as [
+    number,
+    number,
+  ]);
+  const seite = Math.min(w, v, 1.8 * Math.max(b * w, h * v));
+  const breite = seite / w;
+  const hoehe = seite / v;
+  const links = Math.min(1 - breite, Math.max(0, x + b / 2 - breite / 2));
+  const oben = Math.min(1 - hoehe, Math.max(0, y + h / 2 - hoehe / 2));
+  return (
+    <span className="per-ausschnitt">
+      <img
+        src={mediaSrc(fund.attachment)}
+        alt="Gesicht aus diesem Foto"
+        loading="lazy"
+        onLoad={(e) => setMasse([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])}
+        style={{
+          width: `${100 / breite}%`,
+          height: `${100 / hoehe}%`,
+          left: `${(-links / breite) * 100}%`,
+          top: `${(-oben / hoehe) * 100}%`,
+        }}
+      />
+    </span>
+  );
+}

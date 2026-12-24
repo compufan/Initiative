@@ -598,7 +598,7 @@ async fn suchen(
         limit: frage.limit,
     };
     if frage.inhalt == Some(true) && !frage.q.trim().is_empty() {
-        let mut k = crate::services::inhalt::suche::kandidaten(&state, &frage.q).await?;
+        let mut k = crate::services::inhalt::suche::kandidaten(&state, user.id(), &frage.q).await?;
         if filter.arten.is_none() && !k.arten.is_empty() {
             filter.arten = Some(k.arten.join(","));
         }
@@ -1059,15 +1059,16 @@ async fn aus_setzen(
     .bind(user.id())
     .fetch_one(&state.pool)
     .await?;
-    let mut conn = state.pool.acquire().await?;
+    let mut tx = state.pool.begin().await?;
     schalter_setzen(
-        &mut conn,
+        &mut tx,
         user.id(),
         &wurzeln,
         eingabe.normal,
         eingabe.kontext,
     )
     .await?;
+    tx.commit().await?;
     let fremd = eingabe.ids.len() as i64 - eigene_anhaenge;
     Ok(Json(serde_json::json!({
         "geaendert": eigene_anhaenge,

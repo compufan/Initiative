@@ -1,4 +1,4 @@
-//! Inhaltssuche („Nach Inhalt suchen“) – Inhalte erschliessen, Stufen 1 bis 3.
+//! Inhaltssuche („Nach Inhalt suchen“) – Inhalte erschliessen, Stufen 1 bis 4.
 //!
 //! # Was erfasst wird
 //!
@@ -12,6 +12,8 @@
 //!     ist („grüner Hut“), und Text in Fotos.
 //!   * **Gesprochenes** (Stufe 3, [`ton`]): Mitschrift von Audiodateien,
 //!     Sprachnachrichten und Videos, mit der Stelle.
+//!   * **Personen** (Stufe 4, [`gesicht`]): nur Leute, die zugestimmt haben;
+//!     dazu Markierungen von Hand ([`personen`]).
 //!
 //! Die Arbeit macht der Inhaltsdienst (`deploy/inhalt`, `INHALT_URL`). Fehlt
 //! er, legt dieser Dienst trotzdem die Aufträge an (die Verwaltung zeigt, was
@@ -41,7 +43,9 @@
 
 pub mod anfrage;
 mod bild;
+pub mod gesicht;
 pub mod gps;
+pub mod personen;
 pub mod suche;
 pub mod ton;
 pub mod vektoren;
@@ -66,8 +70,10 @@ use crate::storage::{ByteRange, Storage};
 pub const STUFE_TEXT: &str = "text";
 /// Fotos und Videobilder.
 pub const STUFE_BILD: &str = "bild";
-/// Gesprochenes; `gesicht` folgt.
+/// Gesprochenes.
 pub const STUFE_TON: &str = "ton";
+/// Personen – nur, solange es Vorlagen zum Vergleichen gibt.
+pub const STUFE_GESICHT: &str = "gesicht";
 /// Takt des Dienstes.
 const TAKT: Duration = Duration::from_secs(20);
 /// Grösser wird nichts erfasst (wie `INHALT_MAX_MB` im Dienst).
@@ -227,11 +233,7 @@ pub async fn anfrage_einbetten(url: &str, stufe: &str, text: &str) -> Option<Vec
 /// sonst nur die der letzten Stunde (billig, jede Runde).
 pub async fn anlegen(pool: &PgPool, alle: bool) -> AppResult<u64> {
     let mut n = 0;
-    for (stufe, welche) in [
-        (STUFE_TEXT, "a.kind in ('image', 'file')"),
-        (STUFE_BILD, BILD_ODER_VIDEO),
-        (STUFE_TON, TON_ODER_VIDEO),
-    ] {
+    for (stufe, welche) in stufen(pool).await? {
         n += sqlx::query(&format!(
             "insert into inhalt_auftraege (wurzel_id, stufe, besitzer_id, angelegt_at)
              select distinct on (w) w, $2, a.besitzer_id, a.created_at
@@ -252,6 +254,20 @@ pub async fn anlegen(pool: &PgPool, alle: bool) -> AppResult<u64> {
         .rows_affected();
     }
     Ok(n)
+}
+
+/// Welche Stufe welche Dateien ansieht. Gesichter nur, wenn jemand zugestimmt
+/// hat – sonst gibt es nichts zu vergleichen.
+async fn stufen(pool: &PgPool) -> AppResult<Vec<(&'static str, &'static str)>> {
+    let mut liste = vec![
+        (STUFE_TEXT, "a.kind in ('image', 'file')"),
+        (STUFE_BILD, BILD_ODER_VIDEO),
+    ];
+    if gesicht::noetig(pool).await? {
+        liste.push((STUFE_GESICHT, BILD_ODER_VIDEO));
+    }
+    liste.push((STUFE_TON, TON_ODER_VIDEO));
+    Ok(liste)
 }
 
 /// So viele Aufträge je Stufe und Runde.
@@ -320,6 +336,9 @@ pub async fn abgleichen(pool: &PgPool) -> AppResult<()> {
         let mut conn = pool.acquire().await?;
         ausnehmen(&mut conn, &aus).await?;
     }
+    let mut conn = pool.acquire().await?;
+    gesicht::leere_auftraege(&mut conn).await?;
+    drop(conn);
     // Verschlüsselt, seit sie erfasst wurden (Netz unter `verschluesselt`).
     let geheim: Vec<Uuid> = sqlx::query_scalar(
         "select distinct j.wurzel_id from inhalt_auftraege j
@@ -451,16 +470,9 @@ enum Ergebnis {
     Ueberholt,
 }
 
-/// Eine Familie erfassen. `nacht`: auch Dateien von der Storage Box.
-async fn erfassen(
-    state: &AppState,
-    wurzel: Uuid,
-    stufe: &str,
-    nacht: bool,
-) -> Result<Ergebnis, DienstFehler> {
-    let anders = |f: crate::error::AppError| DienstFehler::Anders(f.to_string());
-    let pool = &state.pool;
-    let datei: Option<Datei> = sqlx::query_as(
+/// Die Datei einer Familie, am liebsten die auf der Platte.
+async fn datei_holen(pool: &PgPool, wurzel: Uuid) -> AppResult<Option<Datei>> {
+    Ok(sqlx::query_as(
         "select a.kind, a.mime, a.storage_key, a.size, a.ablage, a.duration_ms,
                 (exists (select 1 from e2e_dateien e where e.wurzel_id = $1)
                  or (a.mime = 'application/octet-stream' and a.file_name = 'verschluesselt.bin')) as geheim,
@@ -472,8 +484,19 @@ async fn erfassen(
     )
     .bind(wurzel)
     .fetch_optional(pool)
-    .await
-    .map_err(|f| anders(f.into()))?;
+    .await?)
+}
+
+/// Eine Familie erfassen. `nacht`: auch Dateien von der Storage Box.
+async fn erfassen(
+    state: &AppState,
+    wurzel: Uuid,
+    stufe: &str,
+    nacht: bool,
+) -> Result<Ergebnis, DienstFehler> {
+    let anders = |f: crate::error::AppError| DienstFehler::Anders(f.to_string());
+    let pool = &state.pool;
+    let datei = datei_holen(pool, wurzel).await.map_err(anders)?;
     let Some(datei) = datei else {
         return Ok(Ergebnis::Zustand("nicht_lesbar"));
     };
@@ -486,17 +509,17 @@ async fn erfassen(
     }
     let kalt = datei.ablage != "lokal";
     let url = state.config.inhalt_url.as_str();
-    if stufe == STUFE_BILD || stufe == STUFE_TON {
+    if stufe != STUFE_TEXT {
         if kalt && !nacht {
             return Ok(Ergebnis::Spaeter);
         }
         if kalt {
             kalt_merken(pool, wurzel, stufe).await.map_err(anders)?;
         }
-        return if stufe == STUFE_TON {
-            ton::erfassen(state, wurzel, &datei, kalt).await
-        } else {
-            bild::erfassen(state, wurzel, &datei, kalt).await
+        return match stufe {
+            STUFE_TON => ton::erfassen(state, wurzel, &datei, kalt).await,
+            STUFE_GESICHT => gesicht::erfassen(state, wurzel, &datei, kalt).await,
+            _ => bild::erfassen(state, wurzel, &datei, kalt).await,
         };
     }
     let _platz = ampel(state.config.inhalt_parallel).acquire().await;
@@ -806,7 +829,7 @@ async fn war_kalt(pool: &PgPool, wurzel: Uuid, stufe: &str) -> bool {
 
 /// Eine Runde: offene Aufträge beanspruchen (Lease 10 Minuten) und
 /// bearbeiten, höchstens `INHALT_PARALLEL` gleichzeitig. Frische Uploads
-/// zuerst, dann Texte vor Bildern vor Gesprochenem. Gibt zurück, wie viele vorankamen.
+/// zuerst, dann Texte vor Bildern vor Personen vor Gesprochenem. Gibt zurück, wie viele vorankamen.
 pub async fn runde(state: &AppState, nacht: bool, anzahl: i64) -> AppResult<usize> {
     if state.config.inhalt_url.is_empty() {
         return Ok(0);
@@ -814,12 +837,13 @@ pub async fn runde(state: &AppState, nacht: bool, anzahl: i64) -> AppResult<usiz
     let auftraege: Vec<(Uuid, String)> = sqlx::query_as(
         "with w as (
            select j.wurzel_id, j.stufe from inhalt_auftraege j
-            where j.stufe in ('text', 'bild', 'ton') and j.zustand = 'offen'
+            where (j.stufe in ('text', 'bild', 'ton') or (j.stufe = 'gesicht' and $3))
+              and j.zustand = 'offen'
               and (j.naechster_at is null or j.naechster_at <= now())
               and (j.lease_bis is null or j.lease_bis < now())
               and ($2 or j.angelegt_at > now() - interval '2 days')
             order by j.angelegt_at > now() - interval '2 days' desc,
-                     array_position(array['text', 'bild', 'ton'], j.stufe),
+                     array_position(array['text', 'bild', 'gesicht', 'ton'], j.stufe),
                      j.angelegt_at desc
             limit $1
             for update skip locked)
@@ -829,6 +853,7 @@ pub async fn runde(state: &AppState, nacht: bool, anzahl: i64) -> AppResult<usiz
     )
     .bind(anzahl)
     .bind(nacht)
+    .bind(gesicht::noetig(&state.pool).await?)
     .fetch_all(&state.pool)
     .await?;
     let ergebnisse: Vec<bool> = futures_util::stream::iter(auftraege)
@@ -843,11 +868,7 @@ pub async fn runde(state: &AppState, nacht: bool, anzahl: i64) -> AppResult<usiz
 pub fn gleich(state: &AppState, id: Uuid) {
     let state = state.clone();
     tokio::spawn(async move {
-        for (stufe, welche) in [
-            (STUFE_TEXT, "a.kind in ('image', 'file')"),
-            (STUFE_BILD, BILD_ODER_VIDEO),
-            (STUFE_TON, TON_ODER_VIDEO),
-        ] {
+        for (stufe, welche) in stufen(&state.pool).await.unwrap_or_default() {
             let mit_dienst = !state.config.inhalt_url.is_empty();
             // Neu und gleich beansprucht – die Runde nimmt ihn dann nicht auch.
             let wurzel: Option<Uuid> = sqlx::query_scalar(&format!(
@@ -898,6 +919,9 @@ pub fn starten(state: AppState) -> tokio::task::JoinHandle<()> {
                         tracing::warn!(%fehler, "Inhaltssuche: HEIC-Fotos nicht vorgemerkt");
                     }
                 }
+            }
+            if let Err(fehler) = gesicht::vorlagen_nachholen(&state).await {
+                tracing::warn!(%fehler, "Gesichtsvorlagen nicht berechnet");
             }
             match anlegen(&state.pool, alle).await {
                 // Viel Altes: gleich in der nächsten Runde weiter anlegen.
@@ -955,6 +979,30 @@ pub struct Stand {
     pub parallel: usize,
     pub nacht: String,
     pub stufen: Vec<StufenStand>,
+    pub gesichter: GesichterStand,
+}
+
+/// Was die Verwaltung an der Personensuche einstellt – nur Zahlen, keine Namen.
+#[derive(Debug, Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct GesichterStand {
+    pub private_gruppen: bool,
+    pub modell: String,
+    pub zugestimmt: i64,
+    pub privat: i64,
+}
+
+impl GesichterStand {
+    async fn lesen(pool: &PgPool) -> AppResult<Self> {
+        Ok(sqlx::query_as(
+            "select e.private_gruppen, e.modell,
+                    (select count(*) from gesicht_personen where art = 'konto') as zugestimmt,
+                    (select count(*) from gesicht_personen where art = 'privat') as privat
+               from gesicht_einstellungen e",
+        )
+        .fetch_one(pool)
+        .await?)
+    }
 }
 
 /// Eine Stufe aus den Aufträgen; `vorgabe_ms`: Dauer je Datei, solange noch
@@ -1050,11 +1098,22 @@ pub async fn stand(state: &AppState) -> AppResult<Stand> {
             n => format!(" (bei {n} Dateien fehlt der Rest)"),
         }
     ));
-    let geplant = |stufe, name| StufenStand {
-        stufe,
-        name,
-        ..Default::default()
-    };
+    let mut gesichter = stufen_stand(
+        &state.pool,
+        parallel,
+        STUFE_GESICHT,
+        "Personen auf Fotos und Videos",
+        2000.0,
+    )
+    .await?;
+    let g = GesichterStand::lesen(&state.pool).await?;
+    gesichter.modell = Some(gesicht::modell_name(&g.modell).to_string());
+    gesichter.hinweis = Some(match g.zugestimmt {
+        0 if g.privat == 0 => "wartet, bis jemand zustimmt – vorher sucht niemand Gesichter".into(),
+        0 => "niemand hat zugestimmt, nur private Gruppen".into(),
+        1 => "1 Person hat zugestimmt".into(),
+        n => format!("{n} Personen haben zugestimmt"),
+    });
     let mut aus = Stand {
         eingerichtet: !state.config.inhalt_url.is_empty(),
         erreichbar: false,
@@ -1066,7 +1125,8 @@ pub async fn stand(state: &AppState) -> AppResult<Stand> {
             "{}–{} Uhr",
             state.config.inhalt_nacht.0, state.config.inhalt_nacht.1
         ),
-        stufen: vec![text, bilder, ton, geplant("gesicht", "Gesichter")],
+        stufen: vec![text, bilder, ton, gesichter],
+        gesichter: g,
     };
     if aus.eingerichtet {
         let status = tokio::time::timeout(

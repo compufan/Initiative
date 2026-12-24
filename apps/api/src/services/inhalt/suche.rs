@@ -4,17 +4,22 @@
 //! darf, fällt dort heraus, egal wie gut es hier passt.
 //!
 //! Punkte je Familie (zusammengezählt): Volltext 3–6, Bedeutung 1–5, Bild 1–5,
-//! Gesprochenes nach Bedeutung 1–5, Ort 4.
+//! Gesprochenes nach Bedeutung 1–5, Ort 4, Personen 6 (nur vermutet: 4).
+//!
+//! Stehen Personen in der Anfrage („Anna und Mark in Riga“), müssen alle auf
+//! dem Bild sein und ein genannter Ort muss stimmen; was sonst noch dasteht,
+//! grenzt weiter ein, solange davon überhaupt etwas passt.
+//!
 //! Die Namenssuche zählt wie gewohnt (je Wort 1–3); je Datei gilt der höhere
 //! Wert aus Name und Inhalt.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::json;
 use uuid::Uuid;
 
 use super::anfrage::zerlegen;
-use super::{ton, vektoren, STUFE_BILD, STUFE_TEXT, STUFE_TON};
+use super::{personen, ton, vektoren, STUFE_BILD, STUFE_TEXT, STUFE_TON};
 use crate::error::AppResult;
 use crate::state::AppState;
 use crate::suche_token;
@@ -57,7 +62,7 @@ fn bildworte(text: &str) -> String {
     }
 }
 
-pub async fn kandidaten(state: &AppState, q: &str) -> AppResult<Kandidaten> {
+pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandidaten> {
     let z = zerlegen(q);
     let pool = &state.pool;
     let woerter: Vec<String> = suche_token::anfrage(&z.rest)
@@ -77,12 +82,17 @@ pub async fn kandidaten(state: &AppState, q: &str) -> AppResult<Kandidaten> {
         .fetch_all(pool)
         .await?
     };
-    let inhalt_text: String = z
+    let ist_ort = |w: &str| orte.contains(&suche_token::suchform(w).trim().to_string());
+    let ohne_orte: String = z
         .rest
         .split_whitespace()
-        .filter(|w| !orte.contains(&suche_token::suchform(w).trim().to_string()))
+        .filter(|w| !ist_ort(w))
         .collect::<Vec<_>>()
         .join(" ");
+
+    let leute = personen::erkennen(pool, ich, &ohne_orte).await?;
+    // Was ein Bild oder ein Text sagen soll – ohne die Namen von Personen.
+    let inhalt_text = leute.as_ref().map_or(&ohne_orte, |l| &l.rest).clone();
 
     let mut punkte: HashMap<Uuid, i32> = HashMap::new();
     let mut volltext = false;
@@ -195,12 +205,45 @@ pub async fn kandidaten(state: &AppState, q: &str) -> AppResult<Kandidaten> {
             }
         }
     }
-    if !orte.is_empty() {
-        let hier: Vec<Uuid> =
-            sqlx::query_scalar("select wurzel_id from inhalt_orte where woerter && $1 limit 2000")
-                .bind(&orte)
-                .fetch_all(pool)
-                .await?;
+    let hier: Vec<Uuid> = if orte.is_empty() {
+        Vec::new()
+    } else {
+        sqlx::query_scalar("select wurzel_id from inhalt_orte where woerter && $1 limit 2000")
+            .bind(&orte)
+            .fetch_all(pool)
+            .await?
+    };
+    if let Some(leute) = &leute {
+        let mut dabei = leute.gemeinsam();
+        if !orte.is_empty() {
+            let hier: HashSet<Uuid> = hier.iter().copied().collect();
+            dabei.retain(|w, _| hier.contains(w));
+        }
+        if dabei.keys().any(|w| punkte.contains_key(w)) {
+            dabei.retain(|w, _| punkte.contains_key(w));
+        }
+        let mut gemeinsam: HashMap<Uuid, i32> = HashMap::with_capacity(dabei.len());
+        for (w, wo) in dabei {
+            let p = punkte.get(&w).copied().unwrap_or(0) + if wo.sicher { 6 } else { 4 };
+            gemeinsam.insert(w, p);
+            if let Some(ms) = wo.stelle {
+                stellen.entry(w).or_insert(Stelle { ms, zitat: None });
+            }
+        }
+        // „Anna“ kann auch in einem Text stehen: der Wortlaut zählt weiter.
+        let im_text: Vec<Uuid> = sqlx::query_scalar(
+            "select distinct wurzel_id from inhalt_stuecke
+              where tsv @@ websearch_to_tsquery('german', $1) limit $2",
+        )
+        .bind(&z.rest)
+        .bind(HOECHSTENS)
+        .fetch_all(pool)
+        .await?;
+        for w in im_text {
+            gemeinsam.entry(w).or_insert(3);
+        }
+        punkte = gemeinsam;
+    } else {
         for w in hier {
             *punkte.entry(w).or_default() += 4;
         }
@@ -224,6 +267,7 @@ pub async fn kandidaten(state: &AppState, q: &str) -> AppResult<Kandidaten> {
         info: json!({
             "arten": z.art_woerter,
             "orte": ort_namen,
+            "personen": leute.map(|l| l.namen).unwrap_or_default(),
             "volltext": volltext,
             "bedeutung": bedeutung,
             "bilder": bilder,

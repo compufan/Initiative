@@ -1,4 +1,4 @@
-"""Inhalte erschliessen für die Dateisuche (Kontextsuche) – Stufen 1 bis 3.
+"""Inhalte erschliessen für die Dateisuche (Kontextsuche) – Stufen 1 bis 4.
 
 Ein eigener, kleiner Dienst neben der API (Compose-Profil `inhaltssuche`),
 gebaut wie der Übersetzer: Modelle erst bei der ersten Anfrage laden, nach
@@ -35,6 +35,12 @@ Schnittstelle (nur im Compose-Netz, nie aus dem Internet):
                               "ohneTon"} – ein Abschnitt Gesprochenes.
                               Weiter geht es ab `bisMs` (geschnitten wird an
                               einer leisen Stelle) mit der `sprache` daraus
+  POST /gesichter?modell=…    Rumpf: ein Foto -> {"modell", "gesichter":
+                              [{"kasten", "sicherheit", "vektor"}]}; mit
+                              bilder=1 kleine Ausschnitte statt der Vektoren
+                              (zum Auswählen). Nichts davon wird gespeichert
+  POST /video/gesichter?port=…&pfad=…&mime=…&modell=…&stellen=ms,ms  ->
+                              {"modell", "bilder": [{"ms", "gesichter"}]}
   GET  /ort?lat=…&lon=…       -> {"name", "land", "woerter"} (offline,
                               GeoNames-Städte, CC BY 4.0)
 
@@ -57,6 +63,10 @@ Werkzeuge und Lizenzen (alle geprüft, siehe docs/DEPLOYMENT.md):
     ONNX mit 4 Bit von der onnx-community), 14 Sprachen, 545 MB Datei; für
     andere Sprachen Whisper small (OpenAI, Apache-2.0), erst bei Bedarf
     geholt (525 MB); Stille überspringt Silero VAD (MIT, 2 MB),
+  * Gesichter (siehe `gesicht.py`): YuNet (MIT) und SFace (Apache-2.0) aus dem
+    OpenCV Zoo, 39 MB Dateien, rund 190 MB im Speicher; auf Wunsch eines globalen
+    Admins buffalo_l von InsightFace (nur nicht-kommerzielle Forschung, nicht
+    mitgeliefert),
   * HEIC/HEIF/AVIF (Fotos vom iPhone): `heif-convert` aus Debian
     (libheif-examples: Programm MIT, libheif und libde265 LGPL-3.0-or-later,
     mitgeladen x265 GPL-2.0-or-later) als eigener Prozess; ffmpeg aus
@@ -92,6 +102,7 @@ from pathlib import Path
 from typing import Callable, Optional
 from xml.etree import ElementTree
 
+import gesicht as gesichtsteil
 import ton as tonteil
 
 HIER = Path(__file__).resolve().parent
@@ -273,6 +284,48 @@ TON_ERSATZ = {
         ),
         "tokenizer.json": (WHISPER + "tokenizer.json", "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566"),
         "generation_config.json": (WHISPER + "generation_config.json", "f538b28220c6a6d6f1af1458d4141cacb4ef4963df3de98a19490440c412ddf0"),
+    },
+}
+
+# Gesichter: Lizenzdateien an der Quelle geprüft (YuNet MIT, SFace Apache-2.0).
+OPENCV_ZOO = "https://huggingface.co/opencv/"
+BUFFALO = (
+    "https://huggingface.co/immich-app/buffalo_l/resolve/"
+    "d09715916a0778919a770c343533641e250b8699/"
+)
+GESICHT_MODELLE = {
+    "sface": {
+        "name": "YuNet + SFace",
+        "kurz": "yunet-sface",
+        "dateien": {
+            "yunet.onnx": (
+                OPENCV_ZOO + "face_detection_yunet/resolve/"
+                "3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/face_detection_yunet_2023mar.onnx",
+                "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+            ),
+            "sface.onnx": (
+                OPENCV_ZOO + "face_recognition_sface/resolve/"
+                "3d7082438a6e4551e840c9b2bb60b71e8da4b524/face_recognition_sface_2021dec.onnx",
+                "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
+            ),
+        },
+    },
+    # NICHT mitgeliefert und nie vorab geholt (`vorab`, `laden`): nur für
+    # nicht-kommerzielle Forschung frei. Erst wenn die API danach fragt, und das
+    # tut sie nur, nachdem ein globaler Admin den Lizenzhinweis bestätigt hat.
+    "buffalo_l": {
+        "name": "InsightFace buffalo_l",
+        "kurz": "insightface-buffalo-l",
+        "dateien": {
+            "finden.onnx": (
+                BUFFALO + "detection/model.onnx",
+                "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91",
+            ),
+            "kennen.onnx": (
+                BUFFALO + "recognition/model.onnx",
+                "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
+            ),
+        },
     },
 }
 
@@ -1131,6 +1184,82 @@ def video_abschnitt(
     return {"modell": BILD_MODELL["name"], "dim": BILD_MODELL["dim"], "bilder": aus}
 
 
+# ---------------------------------------------------------------- Gesichter
+
+
+def _sface() -> gesichtsteil.Sface:
+    return gesichtsteil.Sface(modell_dateien(GESICHT_MODELLE["sface"]), THREADS)
+
+
+def _buffalo() -> gesichtsteil.BuffaloL:
+    return gesichtsteil.BuffaloL(modell_dateien(GESICHT_MODELLE["buffalo_l"]), sitzung)
+
+
+def gesicht_da(modell: dict) -> bool:
+    ordner = MODELLE / modell["kurz"]
+    return all((ordner / name).exists() for name in modell["dateien"])
+
+
+gesicht_modelle = {
+    "sface": Verzoegert(GESICHT_MODELLE["sface"]["name"], _sface, mb=200),
+    "buffalo_l": Verzoegert(GESICHT_MODELLE["buffalo_l"]["name"], _buffalo, mb=420),
+}
+
+
+def foto_gesichter(pfad: str, modell: str, bilder: bool) -> dict:
+    modell_dateien(GESICHT_MODELLE[modell])  # fehlt es, erst holen (503)
+    bild = bild_lesen(pfad)
+    with gesicht_modelle[modell].benutzen() as m:
+        gesichter = gesichtsteil.beschreiben(m, bild, bilder=bilder, vektoren=not bilder)
+    del bild
+    speicher_zurueckgeben()
+    return {"modell": modell, "gesichter": gesichter}
+
+
+def video_stelle(adresse: str, mime: str, ms: int):
+    """Ein Bild in Gesichtsgrösse, möglichst genau das an `ms`: vom
+    Schlüsselbild davor (oft ist es das selbst) bis zur Stelle dekodieren."""
+    import cv2
+    import numpy as np
+
+    kante = gesichtsteil.KANTE
+    for wahl in (f"select='gte(t,{ms / 1000 - 0.002:.3f})',", ""):
+        roh, _ = _ffmpeg(
+            ["ffmpeg", "-nostdin", "-v", "error", "-threads", "1",
+             "-ss", f"{ms / 1000 + 0.001:.3f}", "-noaccurate_seek", "-copyts",
+             *_quelle(adresse, mime), "-map", "0:v:0", "-an", "-sn", "-dn",
+             "-vf", f"{wahl}scale='min({kante},iw)':'min({kante},ih)'"
+                    ":force_original_aspect_ratio=decrease:flags=area",
+             "-frames:v", "1", "-threads", "1", "-f", "image2pipe", "-c:v", "bmp", "pipe:1"],
+            90,
+        )  # fmt: skip
+        if roh:
+            return cv2.imdecode(np.frombuffer(roh, np.uint8), cv2.IMREAD_COLOR)
+    return None
+
+
+def video_gesichter(adresse: str, mime: str, stellen: list[int], modell: str) -> dict:
+    modell_dateien(GESICHT_MODELLE[modell])
+    aus = []
+    for ms in stellen:
+        try:
+            with ffmpeg_platz.benutzen():
+                bild = video_stelle(adresse, mime, ms)
+        except KeinPlatz:
+            raise
+        except (ValueError, RuntimeError) as fehler:
+            print("Videostelle übersprungen:", str(fehler)[:200], flush=True)
+            continue
+        finally:
+            ffmpeg_platz.entladen()
+        if bild is None:
+            continue
+        with gesicht_modelle[modell].benutzen() as m:
+            aus.append({"ms": ms, "gesichter": gesichtsteil.beschreiben(m, bild)})
+    speicher_zurueckgeben()
+    return {"modell": modell, "bilder": aus}
+
+
 # ---------------------------------------------------------------- Gesprochenes
 
 TON_FORMAT = {
@@ -1679,7 +1808,7 @@ such_ampel = threading.BoundedSemaphore(1)
 
 
 def vorab() -> None:
-    """Die Bild- und Tonmodelle im Hintergrund auf die Platte holen (nicht in den
+    """Die Bild-, Ton- und Gesichtsmodelle im Hintergrund auf die Platte holen (nicht in den
     Speicher): Sonst liefe die erste Suche in einen Abruf von 440 MB."""
     while HERUNTERLADEN:
         try:
@@ -1687,6 +1816,7 @@ def vorab() -> None:
             bild_dateien("text")
             modell_holen(STILLE_MODELL)
             modell_holen(TON_MODELL)
+            modell_holen(GESICHT_MODELLE["sface"])
             return
         except Exception as fehler:  # noqa: BLE001 – später noch einmal
             print("Modelle noch nicht geladen:", str(fehler)[:200], flush=True)
@@ -1733,11 +1863,17 @@ class Anfrage(BaseHTTPRequestHandler):
                         {"name": ton_modell.name, "stufe": "ton", "geladen": ton_modell.geladen()},
                         {"name": TON_ERSATZ["name"], "stufe": "ton",
                          "geladen": whisper_ohr.geladen() or whisper_feder.geladen()},
+                        *({"name": v.name, "stufe": "gesicht", "geladen": v.geladen()}
+                          for v in gesicht_modelle.values()),
                         {"name": staedte.name, "stufe": "ort", "geladen": staedte.geladen()},
                     ],
                     "textModell": TEXT_MODELL["name"],
                     "bildModell": BILD_MODELL["name"],
                     "tonModell": TON_MODELL["name"],
+                    # Welche Gesichtsmodelle liegen geprüft da?
+                    "gesichtModelle": {
+                        k: gesicht_da(m) for k, m in GESICHT_MODELLE.items()
+                    },
                     "dim": TEXT_MODELL["dim"],
                     "grenzeMb": speicher_grenze_mb(),
                     "ramMb": rss_mb(),
@@ -1791,7 +1927,17 @@ class Anfrage(BaseHTTPRequestHandler):
                 if not self.rumpf_speichern(datei, laenge):
                     return self.antworten(413, {"fehler": "zu gross"})
                 return self.rechnen(lambda: foto(datei.name))
-        if url.path in ("/video/info", "/video/bilder", "/ton"):
+        if url.path == "/gesichter":
+            frage = urllib.parse.parse_qs(url.query)
+            modell = frage.get("modell", ["sface"])[0]
+            if modell not in GESICHT_MODELLE:
+                return self.antworten(400, {"fehler": "modell"})
+            bilder = frage.get("bilder", [""])[0] == "1"
+            with tempfile.NamedTemporaryFile(prefix="gesicht-") as datei:
+                if not self.rumpf_speichern(datei, laenge):
+                    return self.antworten(413, {"fehler": "zu gross"})
+                return self.rechnen(lambda: foto_gesichter(datei.name, modell, bilder))
+        if url.path in ("/video/info", "/video/bilder", "/video/gesichter", "/ton"):
             return self.video(url)
         if url.path == "/ocr":
             with tempfile.NamedTemporaryFile(prefix="ocr-") as datei:
@@ -1842,6 +1988,13 @@ class Anfrage(BaseHTTPRequestHandler):
                 von, bis, schritt = (int(frage[k]) for k in ("von", "bis", "schritt"))
                 if not (0 <= von < bis and schritt >= 1000 and bis - von <= schritt * JE_ABSCHNITT):
                     raise ValueError("Bereich")
+            if url.path == "/video/gesichter":
+                stellen = [int(s) for s in frage["stellen"].split(",")]
+                modell = frage["modell"]
+                if not 0 < len(stellen) <= JE_ABSCHNITT or min(stellen) < 0:
+                    raise ValueError("Stellen")
+                if modell not in GESICHT_MODELLE:
+                    raise ValueError("Modell")
             if url.path == "/ton":
                 von, bis = int(frage["von"]), int(frage["bis"])
                 sprache = frage.get("sprache", "")
@@ -1856,6 +2009,8 @@ class Anfrage(BaseHTTPRequestHandler):
         adresse = f"http://{self.client_address[0]}:{port}{pfad}"
         if url.path == "/video/info":
             return self.rechnen(lambda: video_info(adresse, mime))
+        if url.path == "/video/gesichter":
+            return self.rechnen(lambda: video_gesichter(adresse, mime, stellen, modell))
         if url.path == "/ton":
             return self.rechnen(lambda: ton_abschnitt(adresse, mime, von, bis, sprache))
         return self.rechnen(lambda: video_abschnitt(adresse, mime, von, bis, schritt, sparsam))
@@ -1898,7 +2053,7 @@ def main(argv: list[str]) -> int:
         ocr_modell.holen()
         bild_modell.holen()
         bild_text_modell.holen()
-        for modell in (STILLE_MODELL, TON_MODELL, TON_ERSATZ):
+        for modell in (STILLE_MODELL, TON_MODELL, TON_ERSATZ, GESICHT_MODELLE["sface"]):
             modell_holen(modell)
         print("Modelle geladen:", " / ".join(v.name for v in Verzoegert.alle if v.geladen()))
         return 0

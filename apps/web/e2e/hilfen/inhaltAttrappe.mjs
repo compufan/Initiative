@@ -31,6 +31,29 @@ function sicht(text, frage) {
   return v;
 }
 
+/** „GESICHTER paula fremd“ in der Datei: je Wort ein Gesicht, nebeneinander;
+ * dasselbe Wort sieht immer gleich aus. */
+function gesichter(text, bilder) {
+  const worte = /GESICHTER ([a-z ]+)/.exec(text)?.[1].trim().split(/ +/) ?? [];
+  return worte.map((wort, i) => {
+    let h = 7;
+    for (const z of wort) h = (h * 31 + z.codePointAt(0)) % 2147483647;
+    const v = Array.from({ length: 128 }, () => {
+      h = (h * 48271) % 2147483647;
+      return h / 2147483647 - 0.5;
+    });
+    const laenge = Math.hypot(...v);
+    return {
+      kasten: [0.05 + 0.3 * i, 0.2, 0.2, 0.3],
+      ...(bilder ? { bild: PUNKT } : { vektor: v.map((x) => x / laenge) }),
+    };
+  });
+}
+
+/** Ein Bildpunkt (PNG), wo der echte Dienst einen Ausschnitt schickt. */
+const PUNKT =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
 createServer((anfrage, antwort) => {
   const json = (status, daten) => {
     antwort.writeHead(status, { 'content-type': 'application/json' });
@@ -49,6 +72,11 @@ createServer((anfrage, antwort) => {
       const text = rumpf.toString('latin1');
       return json(200, { stuecke: [{ von: 1, bis: 1, text }], seiten: 1, ocr: false });
     }
+    if (pfad === '/gesichter') {
+      const bilder = /[?&]bilder=1/.test(anfrage.url ?? '');
+      return json(200, { gesichter: gesichter(rumpf.toString('latin1'), bilder) });
+    }
+    if (pfad === '/video/gesichter') return json(200, { bilder: [] });
     if (pfad === '/bild') {
       const vektor = sicht(rumpf.toString('latin1'), false);
       return json(200, { modell: 'Bildattrappe', dim: 768, vektor, text: '' });

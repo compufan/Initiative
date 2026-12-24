@@ -232,3 +232,99 @@ test('Zu sehen und zu hören: Treffer in Video und Ton gehen an der Stelle auf',
   await aufnahme.dispatchEvent('loadedmetadata');
   await expect(aufnahme).toHaveAttribute('data-stelle', /^3[23]\./);
 });
+
+test('Ich auf Fotos: einwilligen, bestätigen, finden, markieren, widerrufen', async ({ page }) => {
+  const http = await request.newContext();
+  const k = kennung();
+  const name = `Paula${k}`;
+  const sitzung = await (
+    await http.post(`${API}/auth/register`, {
+      data: {
+        username: `ges${k}`,
+        displayName: name,
+        password: 'richtigespasswort',
+        email: `ges${k}@example.org`,
+      },
+    })
+  ).json();
+  const kopf = { authorization: `Bearer ${sitzung.accessToken}` };
+  const lesen = async (pfad: string) => (await http.get(`${API}${pfad}`, { headers: kopf })).json();
+  test.skip(!(await lesen('/gesichter/ich')).dienst, 'API ohne INHALT_URL');
+
+  await angemeldet(page, sitzung);
+  // Ein Bildpunkt; die „Gesichter“ stehen als Text dahinter (Attrappe).
+  const bild = (leute: string) =>
+    Buffer.concat([
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+      Buffer.from(`GESICHTER ${leute}`),
+    ]);
+
+  await page.goto('/profil/einstellungen');
+  const karte = page.getByTestId('ich-auf-fotos');
+  const schalter = karte.getByRole('switch', { name: /mit Gesichtsdaten verknüpft/ });
+  await expect(schalter).not.toBeChecked();
+  await expect(karte.getByRole('button', { name: 'Foto von mir zeigen' })).toHaveCount(0);
+  await schalter.click();
+  await expect(page.getByText(/biometrische Daten, Art. 9 DSGVO/)).toBeVisible();
+  await page.getByRole('button', { name: 'Ich willige ein' }).click();
+  await expect(karte.getByRole('button', { name: 'Foto von mir zeigen' })).toBeVisible();
+  await karte
+    .getByTestId('gesicht-foto')
+    .setInputFiles({ name: 'wir.png', mimeType: 'image/png', buffer: bild(`fremd${k} ${k}`) });
+  await expect(karte.getByTestId('gesicht')).toHaveCount(2);
+  await karte.getByRole('button', { name: 'Gesicht 2 von 2' }).click();
+  await expect(karte.getByText(/1 Beschreibung deines Gesichts/)).toBeVisible();
+
+  const id = await hochladen(http, kopf, 'fest.png', bild(`${k} anders${k}`), 'image', 'image/png');
+  const ordner = await (
+    await http.post(`${API}/collections`, { headers: kopf, data: { name: `Fest ${k}` } })
+  ).json();
+  const abgelegt = await http.post(`${API}/collections/${ordner.id}/items`, {
+    headers: kopf,
+    data: { attachmentId: id },
+  });
+  expect(abgelegt.ok()).toBeTruthy();
+  await expect
+    .poll(async () => (await lesen(`/dateien/${id}/personen`)).funde.length, { timeout: 60_000 })
+    .toBe(1);
+  await page.reload();
+  await expect(karte.getByTestId('mein-fund')).toHaveCount(1);
+  await karte.getByTestId('mein-fund').scrollIntoViewIfNeeded();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBeTruthy();
+  await karte.getByRole('button', { name: 'Das bin ich', exact: true }).click();
+  await expect(karte.getByTestId('mein-fund')).toHaveCount(0);
+  await expect(karte.getByText(/auf 1 Datei bestätigt/)).toBeVisible();
+
+  // Die Suche kennt den Namen; im Betrachter steht, wer zu sehen ist.
+  await page.goto('/dateien');
+  await page.getByRole('searchbox', { name: 'Sammlungen und Dateien suchen …' }).fill(name);
+  const bereich = page.getByTestId('datei-suche');
+  await bereich.getByTestId('datei-suche-inhalt').check();
+  await expect(bereich.getByText(`👤 ${name}`)).toBeVisible();
+  const treffer = bereich.getByTestId('datei-suche-treffer');
+  await expect(treffer).toHaveCount(1);
+  await treffer.getByRole('button').first().click();
+  await page.getByRole('button', { name: 'Personen', exact: true }).click();
+  const blatt = page.getByTestId('personen-blatt');
+  await expect(blatt.getByTestId('person-fund')).toContainText('Du');
+  await expect(blatt.getByTestId('person-fund')).toContainText('bestätigt');
+  await blatt.getByLabel('Name', { exact: true }).fill('Tante Erna');
+  await blatt.getByRole('button', { name: 'Markieren', exact: true }).click();
+  await expect(blatt.getByTestId('person-markierung')).toContainText('Tante Erna');
+  await blatt.getByTestId('gesichter-zeigen').click();
+  await expect(blatt.getByTestId('gesicht')).toHaveCount(2);
+  await blatt.getByRole('button', { name: 'Markierung Tante Erna entfernen' }).click();
+  await expect(blatt.getByTestId('person-markierung')).toHaveCount(0);
+
+  await page.goto('/profil/einstellungen');
+  await schalter.click();
+  await page.getByRole('button', { name: 'Widerrufen und löschen' }).click();
+  await expect(schalter).not.toBeChecked();
+  expect((await lesen('/gesichter/ich')).vorlagen).toBe(0);
+  expect((await lesen(`/dateien/${id}/personen`)).funde).toHaveLength(0);
+});

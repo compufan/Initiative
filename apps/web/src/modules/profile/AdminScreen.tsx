@@ -271,7 +271,7 @@ export function AdminScreen() {
       {global !== undefined && <InstanzMarkeCard />}
       <SpieleFreigabeCard />
       <TresorVerwaltungCard />
-      <InhaltssucheVerwaltungCard />
+      <InhaltssucheVerwaltungCard global={sicherheit} />
 
       {sicherheit && (
         <section className="card stack" aria-labelledby="adm-storage-title">

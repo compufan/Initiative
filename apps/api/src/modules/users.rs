@@ -248,6 +248,38 @@ pub async fn export_daten(pool: &sqlx::PgPool, id: Uuid) -> AppResult<Value> {
     )
     .await;
 
+    // Stufe 4 der Inhaltssuche: Einwilligung, Vorlagen (die Zahlenreihe selbst
+    // als Base64), Funde, Markierungen und eigene private Gruppen. Dateinamen
+    // nur, wo ich die Datei öffnen darf – der Name gehört sonst anderen.
+    let gesichter = sammeln(
+        "with ich as (select * from gesicht_personen where user_id = $1),
+              darf as materialized (
+                select x.wurzel_id, min(coalesce(a.file_name, 'Datei')) as datei
+                  from (select f.wurzel_id from gesicht_funde f join ich on ich.id = f.person_id
+                        union select wurzel_id from personen_markierungen where user_id = $1) x
+                  join attachments a on a.wurzel_id = x.wurzel_id and a.status = 'ready'
+                 where a.besitzer_id = $1 or darf_anhang_sehen(a.id, $1)
+                 group by x.wurzel_id)
+         select json_build_object(
+           'einwilligung', (select json_build_object('seit', erstellt_at, 'fassung', fassung)
+                              from ich where art = 'konto'),
+           'vorlagen', (select coalesce(json_agg(json_build_object(
+                'gruppe', ich.name, 'modell', v.modell, 'angelegt', v.erstellt_at,
+                'werteBase64', encode(v.vektor, 'base64'))), '[]'::json)
+              from gesicht_vorlagen v join ich on ich.id = v.person_id),
+           'funde', (select coalesce(json_agg(json_build_object(
+                'gruppe', ich.name, 'datei', d.datei, 'zustand', f.zustand,
+                'aehnlichkeit', f.aehnlichkeit, 'stelleMs', f.stelle_ms,
+                'ausschnitt', f.kasten, 'am', f.erstellt_at)), '[]'::json)
+              from gesicht_funde f join ich on ich.id = f.person_id
+              left join darf d on d.wurzel_id = f.wurzel_id),
+           'markierungen', (select coalesce(json_agg(json_build_object(
+                'datei', d.datei, 'entfernt', m.entfernt, 'am', m.erstellt_at)), '[]'::json)
+              from personen_markierungen m left join darf d on d.wurzel_id = m.wurzel_id
+             where m.user_id = $1))",
+    )
+    .await;
+
     Ok(json!({
         "hinweis": "Alles, was dieser Dienst über dich gespeichert hat. Nachrichten anderer Leute aus gemeinsamen Chats sind nicht enthalten – die gehören ihnen.",
         "erstelltAm": chrono::Utc::now().to_rfc3339(),
@@ -268,6 +300,7 @@ pub async fn export_daten(pool: &sqlx::PgPool, id: Uuid) -> AppResult<Value> {
         "meineTermine": termine,
         "pushGeraete": geraete,
         "meineFehlermeldungen": fehlermeldungen,
+        "personenAufFotos": gesichter,
     }))
 }
 

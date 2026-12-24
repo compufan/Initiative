@@ -1,5 +1,5 @@
-//! Inhaltssuche, Stufen 1 bis 3 (`services::inhalt`, Migrationen 0117, 0119,
-//! 0121) – gegen einen nachgeahmten Inhaltsdienst auf einem freien lokalen Port.
+//! Inhaltssuche, Stufen 1 bis 4 (`services::inhalt`, Migrationen 0117, 0119,
+//! 0121, 0122) – gegen einen nachgeahmten Inhaltsdienst auf einem freien lokalen Port.
 //!
 //! Geprüft: Text aus PDF/Text wird erfasst und über Volltext (Wortstamm) und
 //! Bedeutung gefunden, Art-Wörter filtern („pdf …“), Orte aus GPS („Fotos
@@ -13,6 +13,10 @@
 //! Stufe 3: Gesprochenes mit Ausschnitt und Stelle, in Abschnitten, die einen
 //! Abbruch überstehen; Grenze je Aufnahme; Verschlüsseltes, Tresor und
 //! Ausgenommenes hört der Dienst nie.
+//! Stufe 4: Ohne Einwilligung bleibt kein Gesicht gespeichert; Bestätigen,
+//! Ablehnen (bleibt), Widerruf; Löschen, Ausnehmen, Verschlüsseln und Tresor
+//! nehmen die Gesichtsdaten mit; private Gruppen sieht nur eine Person;
+//! Markierungen von Hand; Personen in der Suche; Wechsel des Modells.
 
 use std::sync::{Arc, Mutex};
 
@@ -95,10 +99,59 @@ fn sicht(text: &str) -> Vec<f32> {
 
 type Frage = std::collections::HashMap<String, String>;
 
+/// Gesichter zum Nachahmen: „GESICHTER anna bert“ – jedes Wort ein Gesicht,
+/// nebeneinander, dasselbe Wort immer dieselbe Person. Je Modell andere Achsen.
+fn gesichter(text: &str, modell: &str, bilder: bool) -> Vec<Value> {
+    text.split("GESICHTER ")
+        .nth(1)
+        .unwrap_or("")
+        .split_whitespace()
+        .enumerate()
+        .map(|(i, wort)| {
+            let mut v = vec![0f32; if modell == "sface" { 128 } else { 512 }];
+            let achse = ["anna", "bert", "cora", "oma"]
+                .iter()
+                .position(|n| *n == wort)
+                .unwrap_or(9);
+            v[achse] = 1.0;
+            let mut g = json!({ "kasten": [0.05 + 0.2 * i as f32, 0.1, 0.1, 0.2] });
+            if bilder {
+                g["bild"] = json!("QQ==");
+            } else {
+                g["vektor"] = json!(v);
+            }
+            g
+        })
+        .collect()
+}
+
 async fn attrappe(gesehen: Arc<Mutex<Vec<String>>>, videos: Arc<Mutex<Videos>>) -> String {
     let (info_videos, gesehen_bild) = (videos.clone(), gesehen.clone());
     let (ton, gesehen_ton) = (videos.clone(), gesehen.clone());
     let dienst = Router::new()
+        .route(
+            "/gesichter",
+            post(|Query(q): Query<Frage>, body: Bytes| async move {
+                let text = String::from_utf8_lossy(&body).to_string();
+                Json(json!({ "gesichter":
+                    gesichter(&text, &q["modell"], q.contains_key("bilder")) }))
+            }),
+        )
+        // Im Film ist ab 65 s Anna zu sehen.
+        .route(
+            "/video/gesichter",
+            post(|Query(q): Query<Frage>| async move {
+                let bilder: Vec<Value> = q["stellen"]
+                    .split(',')
+                    .map(|ms| ms.parse::<i64>().unwrap())
+                    .map(|ms| {
+                        let wer = if ms == 65_000 { "GESICHTER anna" } else { "" };
+                        json!({ "ms": ms, "gesichter": gesichter(wer, &q["modell"], false) })
+                    })
+                    .collect();
+                Json(json!({ "bilder": bilder }))
+            }),
+        )
         // Eine „Aufnahme“ ist Text: `DAUER <ms>`, dann Zeilen `<ms> <Satz>`.
         .route(
             "/ton",
@@ -453,12 +506,14 @@ async fn aufbauen() -> Option<Probe> {
     config.local_storage_dir = format!("./.data/inhaltssuche-{}", Uuid::now_v7().simple());
     let state = AppState::new(config).await.expect("state");
     MIGRATOR.run(&state.pool).await.expect("migrations");
-    Some(Probe {
+    let p = Probe {
         router: app::build(state.clone()),
         state,
         gesehen,
         videos,
-    })
+    };
+    p.saubere_gesichter().await;
+    Some(p)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -648,7 +703,8 @@ async fn inhalte_erfassen_finden_und_nur_was_man_oeffnen_darf() {
         .as_deref()
         .unwrap()
         .contains("ersten 3 Stunden"));
-    assert!(!stand.stufen[3].aktiv);
+    // Personen: ohne eine Einwilligung gibt es dort nichts zu tun.
+    assert_eq!(stand.stufen[3].erfasst + stand.stufen[3].offen, 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1019,4 +1075,547 @@ async fn gesprochenes_mit_ausschnitt_und_stelle() {
     let stand = inhalt::stand(&p.state).await.unwrap();
     let hinweis = stand.stufen[2].hinweis.clone().unwrap();
     assert!(hinweis.contains("fehlt der Rest"), "{hinweis}");
+}
+
+const FOTO_ZWEI: &[u8] = b"strand GESICHTER anna bert";
+
+impl Probe {
+    /// Alles Biometrische zu dieser Datei bzw. diesem Konto (oder allen).
+    async fn zahl(&self, sql: &str, id: Option<&str>) -> i64 {
+        sqlx::query_scalar(sql)
+            .bind(id.map(|i| Uuid::parse_str(i).unwrap()))
+            .fetch_one(&self.state.pool)
+            .await
+            .unwrap()
+    }
+
+    async fn gesichtsdaten(&self, datei: &str) -> i64 {
+        self.zahl(
+            "select (select count(*) from gesicht_funde where wurzel_id = $1)
+                  + (select count(*) from gesicht_vorlagen where wurzel_id = $1)",
+            Some(datei),
+        )
+        .await
+    }
+
+    async fn ruf(&self, methode: &str, pfad: &str, wer: &Konto, rumpf: Option<Value>) -> Value {
+        let (s, r) = self
+            .senden(methode, &format!("/api/v1{pfad}"), Some(&wer.token), rumpf)
+            .await;
+        assert!(s.is_success(), "{methode} {pfad}: {s} {r}");
+        r
+    }
+
+    async fn status(
+        &self,
+        methode: &str,
+        pfad: &str,
+        wer: &Konto,
+        rumpf: Option<Value>,
+    ) -> StatusCode {
+        self.senden(methode, &format!("/api/v1{pfad}"), Some(&wer.token), rumpf)
+            .await
+            .0
+    }
+
+    async fn foto_zeigen(&self, wer: &Konto, foto: &[u8], kasten: &str) -> (StatusCode, Value) {
+        let anfrage = Request::builder()
+            .method("POST")
+            .uri(format!("/api/v1/gesichter/ich/foto{kasten}"))
+            .header("authorization", format!("Bearer {}", wer.token))
+            .body(Body::from(foto.to_vec()))
+            .unwrap();
+        let antwort = self.router.clone().oneshot(anfrage).await.unwrap();
+        let status = antwort.status();
+        let roh = antwort.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&roh).unwrap_or(Value::Null))
+    }
+
+    /// Vorgemerkte Vorlagen rechnen (auch die der Nebenaufgabe abwarten).
+    async fn nachholen(&self) {
+        for _ in 0..50 {
+            inhalt::gesicht::vorlagen_nachholen(&self.state)
+                .await
+                .unwrap();
+            if self
+                .zahl(
+                    "select count(*) from gesicht_vorlagen where vektor is null and $1::uuid is null",
+                    None,
+                )
+                .await
+                == 0
+            {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("Vorlagen werden nicht fertig");
+    }
+
+    async fn personen(&self, wer: &Konto, datei: &str) -> Value {
+        self.ruf("GET", &format!("/dateien/{datei}/personen"), wer, None)
+            .await
+    }
+
+    async fn saubere_gesichter(&self) {
+        for sql in [
+            "delete from gesicht_personen",
+            "delete from inhalt_auftraege where stufe = 'gesicht'",
+            "update gesicht_einstellungen set modell = 'sface', private_gruppen = false",
+        ] {
+            sqlx::query(sql).execute(&self.state.pool).await.unwrap();
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn personen_nur_mit_einwilligung() {
+    let _allein = NACHEINANDER.lock().await;
+    let Some(p) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let k = Uuid::now_v7().simple().to_string()[24..].to_string();
+    let (n_anna, n_bert) = (format!("anna{k}"), format!("bert{k}"));
+    // Die Dateien gehören jemand anderem: Die Namenssuche kennt auch Besitzer.
+    let wirt = p.konto(&format!("wirt{k}")).await;
+    let anna = p.konto(&n_anna).await;
+    let bert = p.konto(&n_bert).await;
+    let fremd = p.konto(&format!("fremd{k}")).await;
+    let ordner = p.sammlung(&wirt, &format!("Leute {k}")).await;
+    let mut ids = Vec::new();
+    for (name, inhalt) in [
+        ("beide.png", FOTO_ZWEI),
+        ("anna.png", b"hut GESICHTER anna".as_slice()),
+        ("leer.png", b"torte".as_slice()),
+        ("weg.png", b"GESICHTER anna".as_slice()),
+    ] {
+        let id = p.hochladen(&wirt, "image", "image/png", name, inhalt).await;
+        p.ablegen(&wirt, &ordner, &id).await;
+        ids.push(id);
+    }
+    let film = p
+        .hochladen(&wirt, "video", "video/mp4", "film.mp4", b"\0\0\0\0FILM....")
+        .await;
+    p.ablegen(&wirt, &ordner, &film).await;
+    let [beide, solo, leer, weg] = <[String; 4]>::try_from(ids).unwrap();
+    for wer in [&anna, &bert] {
+        p.ruf(
+            "POST",
+            &format!("/collections/{ordner}/grants"),
+            &wirt,
+            Some(json!({ "userId": wer.id, "level": "view" })),
+        )
+        .await;
+    }
+
+    // Vorgabe aus: keine Stufe, keine Auswahl, nichts gespeichert.
+    p.erfassen().await;
+    assert_eq!(p.gesichtsdaten(&beide).await, 0);
+    let auftraege = "select count(*) from inhalt_auftraege
+                      where stufe = 'gesicht' and ($1::uuid is null or wurzel_id = $1)";
+    assert_eq!(p.zahl(auftraege, None).await, 0);
+    let (s, _) = p.foto_zeigen(&anna, FOTO_ZWEI, "").await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let gesichter_pfad = format!("/dateien/{beide}/gesichter");
+    assert_eq!(
+        p.status("GET", &gesichter_pfad, &anna, None).await,
+        StatusCode::FORBIDDEN
+    );
+
+    // Einwilligen, ein Foto zeigen, das eigene Gesicht wählen.
+    p.ruf("PUT", "/gesichter/ich", &anna, Some(json!({ "an": true })))
+        .await;
+    let (s, r) = p.foto_zeigen(&anna, FOTO_ZWEI, "").await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(r["gesichter"].as_array().unwrap().len(), 2);
+    assert_eq!(r["gesichter"][0]["bild"], "QQ==");
+    assert!(r["gesichter"][0].get("vektor").is_none());
+    assert_eq!(
+        p.ruf("GET", "/gesichter/ich", &anna, None).await["vorlagen"],
+        0
+    );
+    let (s, r) = p
+        .foto_zeigen(&anna, FOTO_ZWEI, "?kasten=0.05,0.1,0.1,0.2")
+        .await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    p.erfassen().await;
+
+    // Anna steht überall, wo sie ist – Berts Gesicht hinterlässt nichts.
+    let hier = p.personen(&bert, &beide).await;
+    assert_eq!(hier["funde"].as_array().unwrap().len(), 1, "{hier}");
+    assert_eq!(hier["funde"][0]["name"], n_anna.as_str());
+    assert_eq!(hier["funde"][0]["zustand"], "vorschlag");
+    assert_eq!(hier["funde"][0]["meins"], false);
+    assert_eq!(
+        p.zahl(
+            "select count(*) from gesicht_vorlagen where $1::uuid is null",
+            None
+        )
+        .await,
+        1
+    );
+    let im_film = p.personen(&anna, &film).await;
+    assert_eq!(im_film["funde"][0]["stelleMs"], 65_000);
+    let anzahl = "select gesichter::bigint from inhalt_auftraege
+                   where stufe = 'gesicht' and wurzel_id = $1";
+    assert_eq!(p.zahl(anzahl, Some(&beide)).await, 2);
+    assert_eq!(p.zahl(anzahl, Some(&leer)).await, 0);
+
+    // Suche: Person, Person + Inhalt, beide Personen zusammen; nie für Fremde.
+    let alle = vec!["anna.png", "beide.png", "film.mp4", "weg.png"];
+    assert_eq!(p.namen(&bert, &n_anna, true).await, alle);
+    assert_eq!(
+        p.namen(&bert, &format!("{n_anna} mit Hut"), true).await,
+        vec!["anna.png"]
+    );
+    // Bert ist (noch) nirgends erkannt: Die Antwort sagt, wen sie kennt.
+    let seite = p
+        .suche(&anna, &format!("{n_anna} und {n_bert}"), true)
+        .await;
+    assert_eq!(seite["inhalt"]["personen"], json!([n_anna]));
+    assert_eq!(
+        p.namen(&anna, &format!("{n_anna} in München"), true).await,
+        vec!["film.mp4"]
+    );
+    assert!(p.namen(&fremd, &n_anna, true).await.is_empty());
+    assert_eq!(
+        p.status("GET", &format!("/dateien/{beide}/personen"), &fremd, None)
+            .await,
+        StatusCode::NOT_FOUND
+    );
+
+    // Entscheiden darf nur Anna selbst.
+    let fund = hier["funde"][0]["id"].as_str().unwrap().to_string();
+    let entscheiden = format!("/gesichter/funde/{fund}");
+    assert_eq!(
+        p.status("PUT", &entscheiden, &bert, Some(json!({ "ja": true })))
+            .await,
+        StatusCode::NOT_FOUND
+    );
+    p.ruf("PUT", &entscheiden, &anna, Some(json!({ "ja": true })))
+        .await;
+    p.nachholen().await;
+    let ich = p.ruf("GET", "/gesichter/ich", &anna, None).await;
+    assert_eq!(
+        (&ich["vorlagen"], &ich["bestaetigt"]),
+        (&json!(2), &json!(1))
+    );
+    // Ein Nein bleibt, auch wenn alles noch einmal verglichen wird.
+    let solo_fund = p.personen(&anna, &solo).await["funde"][0]["id"].clone();
+    p.ruf(
+        "PUT",
+        &format!("/gesichter/funde/{}", solo_fund.as_str().unwrap()),
+        &anna,
+        Some(json!({ "ja": false })),
+    )
+    .await;
+    // Bert kommt dazu und nimmt sich aus dem gemeinsamen Foto: Alles mit
+    // Gesichtern wird noch einmal verglichen, das leere Foto nicht.
+    p.ruf("PUT", "/gesichter/ich", &bert, Some(json!({ "an": true })))
+        .await;
+    let anna_kasten = json!({ "kasten": [0.05, 0.1, 0.1, 0.2] });
+    assert_eq!(
+        p.status("POST", &gesichter_pfad, &bert, Some(anna_kasten))
+            .await,
+        StatusCode::CONFLICT
+    );
+    let bert_kasten = json!({ "kasten": [0.25, 0.1, 0.1, 0.2] });
+    p.ruf("POST", &gesichter_pfad, &bert, Some(bert_kasten))
+        .await;
+    p.nachholen().await;
+    let offen = "select count(*) from inhalt_auftraege
+                  where stufe = 'gesicht' and wurzel_id = $1 and zustand = 'offen'";
+    assert_eq!(p.zahl(offen, Some(&beide)).await, 1);
+    assert_eq!(p.zahl(offen, Some(&leer)).await, 0);
+    p.erfassen().await;
+    assert!(p.personen(&anna, &solo).await["funde"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        p.namen(&anna, &format!("{n_anna} und {n_bert}"), true)
+            .await,
+        vec!["beide.png"]
+    );
+    let stand = inhalt::stand(&p.state).await.unwrap();
+    let stand = serde_json::to_value(&stand).unwrap();
+    assert_eq!(stand["gesichter"]["zugestimmt"], 2);
+    assert_eq!(stand["stufen"][3]["aktiv"], true, "{}", stand["stufen"][3]);
+
+    // Der Export nennt alles.
+    let export = p.ruf("GET", "/users/me/export", &anna, None).await;
+    let teil = &export["personenAufFotos"];
+    assert!(teil["einwilligung"]["seit"].is_string(), "{teil}");
+    assert_eq!(teil["vorlagen"].as_array().unwrap().len(), 2);
+    assert!(teil["funde"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["datei"] == "beide.png"));
+
+    // Löschen, Ausnehmen, Verschlüsseln, Tresor: Die Gesichtsdaten gehen mit –
+    // jeweils in derselben Transaktion.
+    assert!(p.gesichtsdaten(&weg).await > 0);
+    let id = |i: &str| Uuid::parse_str(i).unwrap();
+    for (sql, datei) in [
+        (
+            "update attachments set im_tresor = true where id = $1",
+            &weg,
+        ),
+        (
+            "insert into e2e_dateien (wurzel_id, zustand) values ($1, 'verschluesselt')",
+            &weg,
+        ),
+        ("delete from attachments where id = $1", &weg),
+        (
+            "update attachments set im_tresor = true where id = $1",
+            &beide,
+        ),
+    ] {
+        let mut tx = p.state.pool.begin().await.unwrap();
+        sqlx::query("delete from collection_items where attachment_id = $1")
+            .bind(id(datei))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(sql)
+            .bind(id(datei))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let rest: i64 = sqlx::query_scalar(
+            "select (select count(*) from gesicht_funde where wurzel_id = $1)
+                  + (select count(*) from gesicht_vorlagen where wurzel_id = $1)
+                  + (select count(*) from inhalt_auftraege where wurzel_id = $1 and stufe = 'gesicht')",
+        )
+        .bind(id(datei))
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(rest, 0, "{sql}");
+        tx.rollback().await.unwrap();
+    }
+    let aus = |pfad: &'static str, rumpf: Value| p.status("PUT", pfad, &wirt, Some(rumpf));
+    let ausnehmen = json!({ "ids": [weg], "kontext": true });
+    assert_eq!(aus("/dateien/suche/aus", ausnehmen).await, StatusCode::OK);
+    assert_eq!(p.gesichtsdaten(&weg).await, 0);
+
+    // Während jemand löscht, schreibt niemand Gesichtsdaten (und wartet nicht).
+    let mut sperre = p.state.pool.begin().await.unwrap();
+    sqlx::query("select pg_advisory_xact_lock_shared(gesicht_schloss())")
+        .execute(&mut *sperre)
+        .await
+        .unwrap();
+    assert_eq!(
+        p.status("PUT", &entscheiden, &anna, Some(json!({ "ja": true })))
+            .await,
+        StatusCode::CONFLICT
+    );
+    sperre.rollback().await.unwrap();
+
+    // Widerruf: alles von Anna weg, Berts Daten bleiben.
+    p.ruf("PUT", "/gesichter/ich", &anna, Some(json!({ "an": false })))
+        .await;
+    let von = "select (select count(*) from gesicht_personen where user_id = $1)
+                    + (select count(*) from gesicht_vorlagen v
+                        where not exists (select 1 from gesicht_personen p where p.id = v.person_id))";
+    assert_eq!(p.zahl(von, Some(&anna.id)).await, 0);
+    assert_eq!(p.zahl(von, Some(&bert.id)).await, 1);
+    assert!(p.namen(&bert, &n_anna, true).await.is_empty());
+    let hier = p.personen(&anna, &beide).await;
+    assert_eq!(hier["funde"].as_array().unwrap().len(), 1);
+    assert_eq!(hier["funde"][0]["userId"], bert.id.as_str());
+
+    // Konto gelöscht: Berts Gesichtsdaten auch.
+    sqlx::query("delete from users where id = $1")
+        .bind(id(&bert.id))
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        p.zahl(
+            "select count(*) from gesicht_vorlagen where $1::uuid is null",
+            None
+        )
+        .await,
+        0
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn markierungen_private_gruppen_und_modellwechsel() {
+    let _allein = NACHEINANDER.lock().await;
+    let Some(p) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let k = Uuid::now_v7().simple().to_string()[24..].to_string();
+    let n_bert = format!("berta{k}");
+    let anna = p.konto(&format!("annika{k}")).await;
+    let bert = p.konto(&n_bert).await;
+    let ordner = p.sammlung(&anna, &format!("Fest {k}")).await;
+    let foto = p
+        .hochladen(
+            &anna,
+            "image",
+            "image/png",
+            "fest.png",
+            b"GESICHTER anna oma",
+        )
+        .await;
+    let oma = p
+        .hochladen(&anna, "image", "image/png", "oma.png", b"GESICHTER oma")
+        .await;
+    for a in [&foto, &oma] {
+        p.ablegen(&anna, &ordner, a).await;
+    }
+    p.erfassen().await;
+
+    // Von Hand: Mitglied und freier Name, ohne jede Biometrie.
+    let pfad = format!("/dateien/{foto}/personen");
+    p.ruf("POST", &pfad, &anna, Some(json!({ "userId": bert.id })))
+        .await;
+    p.ruf(
+        "POST",
+        &pfad,
+        &anna,
+        Some(json!({ "name": format!("Tante Käthe{k}") })),
+    )
+    .await;
+    assert_eq!(p.namen(&anna, &n_bert, true).await, vec!["fest.png"]);
+    assert_eq!(
+        p.namen(&anna, &format!("Fotos von Tante Käthe{k}"), true)
+            .await,
+        vec!["fest.png"]
+    );
+    // Bert darf die Datei nicht öffnen, sich aber austragen – und dabei bleibt es.
+    assert_eq!(
+        p.status("GET", &pfad, &bert, None).await,
+        StatusCode::NOT_FOUND
+    );
+    let meine = p.ruf("GET", "/gesichter/markierungen", &bert, None).await;
+    assert!(meine["items"][0]["fileName"].is_null(), "{meine}");
+    let eintrag = format!(
+        "/dateien/personen/{}",
+        meine["items"][0]["id"].as_str().unwrap()
+    );
+    p.ruf("DELETE", &eintrag, &bert, None).await;
+    assert!(p.namen(&anna, &n_bert, true).await.is_empty());
+    assert_eq!(
+        p.status("POST", &pfad, &anna, Some(json!({ "userId": bert.id })))
+            .await,
+        StatusCode::FORBIDDEN
+    );
+
+    // Private Gruppen: erst, wenn der Admin sie erlaubt.
+    let gesicht = json!({ "kasten": [0.25, 0.1, 0.1, 0.2], "name": format!("Oma{k}") });
+    let gpfad = format!("/dateien/{foto}/gesichter");
+    assert_eq!(
+        p.status("POST", &gpfad, &anna, Some(gesicht.clone())).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        p.status(
+            "PUT",
+            "/admin/gesichter",
+            &anna,
+            Some(json!({ "privateGruppen": true }))
+        )
+        .await,
+        StatusCode::FORBIDDEN
+    );
+    let admin = p.konto(&format!("chefin{k}")).await;
+    for sql in [
+        "update users set is_admin = true where id = $1",
+        "insert into konten.globale_admins (konto_id) values ($1)",
+    ] {
+        sqlx::query(sql)
+            .bind(Uuid::parse_str(&admin.id).unwrap())
+            .execute(&p.state.pool)
+            .await
+            .unwrap();
+    }
+    p.ruf(
+        "PUT",
+        "/admin/gesichter",
+        &admin,
+        Some(json!({ "privateGruppen": true })),
+    )
+    .await;
+    p.ruf("POST", &gpfad, &anna, Some(gesicht)).await;
+    p.nachholen().await;
+    p.erfassen().await;
+    let hier = p.personen(&anna, &oma).await;
+    assert_eq!(hier["funde"][0]["privat"], true, "{hier}");
+    assert_eq!(
+        p.namen(&anna, &format!("Oma{k}"), true).await,
+        vec!["fest.png", "oma.png"]
+    );
+    // Auch wer die Sammlung sieht, erfährt nichts von Annas Gruppe.
+    p.ruf(
+        "POST",
+        &format!("/collections/{ordner}/grants"),
+        &anna,
+        Some(json!({ "userId": bert.id, "level": "view" })),
+    )
+    .await;
+    assert!(p.personen(&bert, &oma).await["funde"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert!(p.namen(&bert, &format!("Oma{k}"), true).await.is_empty());
+
+    // Anderes Modell: nur mit bestätigter Lizenz; alte Vektoren sind weg, das
+    // bestätigte Foto wird neu beschrieben, Vermutungen kommen neu.
+    let modell = |m: &str, l: bool| json!({ "modell": m, "lizenzBestaetigt": l });
+    let mpfad = "/admin/gesichter/modell";
+    assert_eq!(
+        p.status("PUT", mpfad, &anna, Some(modell("buffalo_l", true)))
+            .await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        p.status("PUT", mpfad, &admin, Some(modell("buffalo_l", false)))
+            .await,
+        StatusCode::BAD_REQUEST
+    );
+    p.ruf("PUT", mpfad, &admin, Some(modell("buffalo_l", true)))
+        .await;
+    p.nachholen().await;
+    let alt = "select count(*) from gesicht_vorlagen
+                where $1::uuid is null and (modell <> 'buffalo_l' or length(vektor) <> 2048)";
+    assert_eq!(p.zahl(alt, None).await, 0);
+    p.erfassen().await;
+    assert_eq!(
+        p.personen(&anna, &oma).await["funde"][0]["zustand"],
+        "vorschlag"
+    );
+    let bestaetigt = "select count(*) from gesicht_einstellungen where lizenz_von = $1";
+    assert_eq!(p.zahl(bestaetigt, Some(&admin.id)).await, 1);
+
+    // Abgeschaltet: alle privaten Gruppen sofort weg.
+    p.ruf(
+        "PUT",
+        "/admin/gesichter",
+        &admin,
+        Some(json!({ "privateGruppen": false })),
+    )
+    .await;
+    assert_eq!(
+        p.zahl(
+            "select count(*) from gesicht_personen where $1::uuid is null",
+            None
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        p.zahl(
+            "select count(*) from gesicht_vorlagen where $1::uuid is null",
+            None
+        )
+        .await,
+        0
+    );
 }

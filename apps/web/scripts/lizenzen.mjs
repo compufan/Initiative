@@ -155,6 +155,24 @@ const DATEN = [
       'Schreibt im Inhaltsdienst auf dem Server Aufnahmen in Sprachen mit, die Cohere Transcribe nicht kann, und wird erst dann geladen. Lizenz laut Modellkarte von openai/whisper-small.',
   },
   {
+    name: 'YuNet (face_detection_yunet_2023mar)',
+    lizenz: 'MIT',
+    urheber: 'Shiqi Yu, OpenCV Zoo',
+    quelle: 'https://huggingface.co/opencv/face_detection_yunet',
+    teil: 'daten',
+    hinweis:
+      'Findet Gesichter auf Fotos und in Videos – im optionalen Inhaltsdienst auf dem Server und nur, wenn jemand für sich zugestimmt hat; ausgeführt mit OpenCV (Apache-2.0).',
+  },
+  {
+    name: 'SFace (face_recognition_sface_2021dec)',
+    lizenz: 'Apache-2.0',
+    urheber: 'Yaoyao Zhong, Weihong Deng u. a., OpenCV Zoo',
+    quelle: 'https://huggingface.co/opencv/face_recognition_sface',
+    teil: 'daten',
+    hinweis:
+      'Beschreibt Gesichter, damit Mitglieder mit Einwilligung wiedererkannt werden – im optionalen Inhaltsdienst auf dem Server. Das InsightFace-Modell buffalo_l (nur nicht-kommerzielle Forschung) gehört nicht zur App und wird nie mitgeliefert.',
+  },
+  {
     name: 'Silero VAD 5.1.2',
     lizenz: 'MIT',
     urheber: 'Silero Team',

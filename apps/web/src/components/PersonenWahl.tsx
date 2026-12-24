@@ -69,6 +69,8 @@ interface Props {
    * dann alle Annas auf einmal.
    */
   filtern?: boolean;
+  /** Antippen genügt, es wird nichts gesammelt: ohne „Alle auswählen“ und Zahl. */
+  einzeln?: boolean;
 }
 
 export function PersonenWahl({
@@ -82,6 +84,7 @@ export function PersonenWahl({
   suchePlatzhalter = 'Jemanden suchen (auch ausserhalb des Chats) …',
   zusatz,
   filtern = false,
+  einzeln = false,
 }: Props) {
   const [suche, setSuche] = useState('');
   const [treffer, setTreffer] = useState<Person[]>([]);
@@ -220,26 +223,27 @@ export function PersonenWahl({
 
   return (
     <div className="pw" role="group" aria-label={label}>
-      <div className="pw-kopf">
-        <button
-          type="button"
-          className="btn btn-sm"
-          disabled={waehlbar.length === 0}
-          onClick={() =>
-            onChange(
-              alleGewaehlt
-                ? gewaehlt.filter((id) => fest.includes(id))
-                : [...new Set([...gewaehlt, ...waehlbar.map((person) => person.id)])],
-            )
-          }
-        >
-          {alleGewaehlt ? 'Auswahl leeren' : 'Alle auswählen'}
-        </button>
-        <span className="pw-zahl">
-          {anzahl} {anzahl === 1 ? 'Person' : 'Personen'}
-        </span>
-      </div>
-
+      {!einzeln && (
+        <div className="pw-kopf">
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={waehlbar.length === 0}
+            onClick={() =>
+              onChange(
+                alleGewaehlt
+                  ? gewaehlt.filter((id) => fest.includes(id))
+                  : [...new Set([...gewaehlt, ...waehlbar.map((person) => person.id)])],
+              )
+            }
+          >
+            {alleGewaehlt ? 'Auswahl leeren' : 'Alle auswählen'}
+          </button>
+          <span className="pw-zahl">
+            {anzahl} {anzahl === 1 ? 'Person' : 'Personen'}
+          </span>
+        </div>
+      )}
       {suchbar && (
         <input
           type="search"

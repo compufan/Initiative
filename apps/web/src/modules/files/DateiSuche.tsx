@@ -203,6 +203,7 @@ export function DateiSuche({
             <span className="fil-meta" data-testid="datei-suche-erkannt">
               {[
                 ...erkannt.arten.map((a) => `Art: ${a}`),
+                ...(erkannt.personen ?? []).map((p) => `👤 ${p}`),
                 ...erkannt.orte.map((o) => `📍 ${o}`),
               ].join(' · ')}
             </span>
@@ -212,8 +213,9 @@ export function DateiSuche({
           <p className="fil-hint" data-testid="datei-suche-inhalt-hinweis">
             Sucht auch im Text von PDFs, Dokumenten und Fotos, nach dem, was auf Fotos und in Videos
             zu sehen ist („grüner Hut“) und was in Videos, Sprachnachrichten und Audiodateien gesagt
-            wird, nach Bedeutung und nach dem Aufnahmeort. Verschlüsselte Dateien werden vorerst nur
-            über ihren Namen gefunden.
+            wird, nach Bedeutung, nach dem Aufnahmeort und nach Personen, die markiert oder erkannt
+            sind („Anna und Mark in Riga“). Verschlüsselte Dateien werden vorerst nur über ihren
+            Namen gefunden.
             {erkannt && !erkannt.dienst
               ? ' Auf diesem Server werden Inhalte noch nicht erfasst – gesucht wird in Namen und schon erfassten Texten.'
               : erkannt && erkannt.volltext && !erkannt.bedeutung

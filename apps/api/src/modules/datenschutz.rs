@@ -204,6 +204,39 @@ vor einer Verbraucherschlichtungsstelle teilzunehmen.</p>"##,
 /// Was die Installation über sich weiss – alles, was der Text nicht fest
 /// behaupten darf. Getrennt vom Zustand, damit sich die Seite ohne Datenbank
 /// prüfen lässt.
+/// Biometrische Daten (Art. 9 DSGVO): was `services::inhalt::gesicht` tut.
+fn gesichter_abschnitt(private_gruppen: bool) -> String {
+    let privat = if private_gruppen {
+        "<p><strong>Private Gesichtergruppen</strong> sind hier eingeschaltet: Mitglieder dürfen \
+         auch Gesichter anderer Leute für sich benennen. Dann speichert der Server auch deren \
+         Beschreibung. Sehen kann eine solche Gruppe nur, wer sie angelegt hat; sie wird anderen \
+         nicht vorgeschlagen. Möchtest du das für dein Gesicht nicht, schreib uns – wir löschen \
+         es.</p>\n"
+    } else {
+        ""
+    };
+    format!(
+        "<h2>Personen auf Fotos und in Videos</h2>\n<p>Unter Einstellungen → „Ich auf Fotos“ \
+         kannst du einwilligen, dass dein Konto mit Gesichtsdaten verknüpft wird. Voreingestellt \
+         ist das aus. Nur dann speichern wir Zahlenreihen, die dein Gesicht beschreiben \
+         (biometrische Daten), vergleichen sie auf unserem eigenen Server mit den Gesichtern auf \
+         nicht verschlüsselten Fotos und in Videos und merken uns, wo du vermutlich zu sehen \
+         bist, damit die Suche dich findet. Das Foto, auf dem du dein Gesicht zeigst, bewahren wir nicht \
+         auf. Deinen Namen sieht dort, wer die Datei öffnen darf; du bestätigst oder lehnst ab. \
+         Rechtsgrundlage ist deine ausdrückliche Einwilligung (Art. 6 Abs. 1 lit. a und Art. 9 \
+         Abs. 2 lit. a DSGVO). Sie ist freiwillig; du kannst sie dort jederzeit widerrufen, dann \
+         löschen wir alles davon sofort. Ebenso verschwinden die Gesichtsdaten zu einer Datei, sobald sie \
+         gelöscht, verschlüsselt, in den Tresor gelegt oder von der Kontextsuche ausgenommen \
+         wird, und alle deine Gesichtsdaten mit deinem Konto. In deinem Datenexport stehen sie mit drin.</p>\n\
+         <p>Wer nicht eingewilligt hat, wird nicht erkannt: Gibt es hier eingewilligte Mitglieder, \
+         sucht das Programm zwar alle Gesichter im Bild und vergleicht sie, verwirft das Ergebnis aber sofort. Übrig \
+         bleibt nur, wie viele Gesichter zu sehen sind.</p>\n{privat}\
+         <p>Unabhängig davon können Mitglieder von Hand eintragen, wer auf einem Bild ist. Das ist \
+         keine Gesichtserkennung. Bist du so markiert, kannst du dich in denselben \
+         Einstellungen selbst entfernen; niemand anderes kann dich dort dann wieder eintragen.</p>\n"
+    )
+}
+
 struct Lage {
     /// Name der Instanz, schon für HTML gesichert.
     app: String,
@@ -225,6 +258,8 @@ struct Lage {
     uebersetzen_geraet: bool,
     /// Ob der Inhaltsdienst für „Nach Inhalt suchen“ eingetragen ist (`INHALT_URL`).
     inhaltssuche: bool,
+    /// Private Gesichtergruppen erlaubt (Stufe 4 der Inhaltssuche).
+    private_gesichter: bool,
     /// Ob ein GIPHY-Schlüssel eingetragen ist (`GIPHY_API_KEY`).
     gifs: bool,
     /// Wer die Mails zustellt, wenn über Brevo versendet wird
@@ -278,6 +313,12 @@ async fn datenschutz(State(state): State<AppState>) -> Response {
         uebersetzen: !config.uebersetzen_url.is_empty(),
         uebersetzen_geraet: crate::modules::uebersetzen::geraet::an(),
         inhaltssuche: !config.inhalt_url.is_empty(),
+        private_gesichter: sqlx::query_scalar("select private_gruppen from gesicht_einstellungen")
+            .fetch_optional(&state.pool)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or(false),
         gifs: !config.giphy_api_key.is_empty(),
         mail_dienst: (config.mail.modus == crate::mail::MailModus::Brevo).then(|| {
             config
@@ -423,8 +464,8 @@ fn datenschutz_seite(lage: &Lage) -> String {
          der sich „grüner Hut“ mit dem vergleichen lässt, was zu sehen ist – und ordnet die \
          GPS-Daten von Fotos und Videos dem nächsten Ort zu. Was in Audiodateien, \
          Sprachnachrichten und Videos gesprochen wird, schreibt es mit (je Aufnahme höchstens die \
-         ersten drei Stunden); wer spricht, wird nicht erkannt. Gesichter werden dabei nicht \
-         erkannt und niemand wird zugeordnet. Nichts \
+         ersten drei Stunden); wer spricht, wird nicht erkannt. Gesichter erkennt es nur wieder, \
+         wenn jemand für sich selbst zugestimmt hat (nächster Abschnitt). Nichts \
          davon geht an einen fremden Dienst. Gespeichert werden der erkannte Text und die Mitschrift, diese \
          Beschreibung (bei Aufnahmen mit der Stelle, nicht das Bild oder der Ton selbst) und der Ortsname in der Datenbank deiner Instanz; gefunden wird eine \
          Datei nur von Personen, die sie ohnehin öffnen dürfen. Dateien, die du „von der \
@@ -433,6 +474,7 @@ fn datenschutz_seite(lage: &Lage) -> String {
          gelöscht, verschwinden auch ihre Inhaltsdaten. Ortsnamen: GeoNames \
          (geonames.org), Lizenz CC BY 4.0.</p>\n"
             .to_string()
+            + &gesichter_abschnitt(lage.private_gesichter)
     } else {
         String::new()
     };
@@ -1114,6 +1156,7 @@ mod tests {
             uebersetzen: false,
             uebersetzen_geraet: false,
             inhaltssuche: false,
+            private_gesichter: false,
             gifs: false,
             mail_dienst: None,
         }
@@ -1252,5 +1295,20 @@ mod tests {
         });
         assert!(mit.contains("Brevo (Sendinblue SAS"));
         assert!(mit.contains("Auftragsverarbeiter"));
+    }
+
+    #[test]
+    fn gesichter_stehen_nur_mit_inhaltsdienst_darin() {
+        assert!(!datenschutz_seite(&lage()).contains("Art. 9"));
+        let mit = |private_gesichter| {
+            datenschutz_seite(&Lage {
+                inhaltssuche: true,
+                private_gesichter,
+                ..lage()
+            })
+        };
+        assert!(mit(false).contains("Art. 9"));
+        assert!(!mit(false).contains("Private Gesichtergruppen"));
+        assert!(mit(true).contains("Private Gesichtergruppen"));
     }
 }
