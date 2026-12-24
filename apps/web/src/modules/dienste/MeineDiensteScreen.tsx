@@ -38,7 +38,9 @@ export function MeineDiensteScreen() {
     laden();
     const a = realtime.on('dienstplan.updated', laden);
     const b = realtime.on('dienstplan.deleted', laden);
+    const v = realtime.nachVerbindung(laden);
     return () => {
+      v();
       a();
       b();
     };

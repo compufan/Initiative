@@ -20,6 +20,8 @@ export function useAufgabe(id: string | null): {
   const [weg, setWeg] = useState(false);
   // Eine offline gemachte Änderung wurde abgelehnt: den Serverstand neu holen.
   const abgelehnt = useVerbindung((s) => s.abgelehnt);
+  const [runde, setRunde] = useState(0);
+  useEffect(() => realtime.nachVerbindung(() => setRunde((r) => r + 1)), []);
 
   useEffect(() => {
     if (!id) return undefined;
@@ -47,7 +49,7 @@ export function useAufgabe(id: string | null): {
       aus1();
       aus2();
     };
-  }, [id, abgelehnt]);
+  }, [id, abgelehnt, runde]);
 
   return { aufgabe, laedt, weg, setzen: setAufgabe };
 }
@@ -71,6 +73,7 @@ export function useAufgabenListe(
   const [fehler, setFehler] = useState(false);
   const [runde, setRunde] = useState(0);
   const abgelehnt = useVerbindung((s) => s.abgelehnt);
+  useEffect(() => realtime.nachVerbindung(() => setRunde((r) => r + 1)), []);
 
   useEffect(() => {
     if (!laden) return undefined;

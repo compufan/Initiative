@@ -52,6 +52,8 @@ export function WhatsappImporteEintrag({ conversation }: { conversation: Convers
     });
   }, [laden, chat]);
 
+  useEffect(() => realtime.nachVerbindung(laden), [laden]);
+
   if (!importe || importe.length === 0) return null;
   const mirZugeordnet = importe.flatMap((i) => i.namen).filter((n) => n.userId === myId);
   const zuBestaetigen = mirZugeordnet.filter((n) => !n.bestaetigt).length;

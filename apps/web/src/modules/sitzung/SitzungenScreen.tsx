@@ -34,6 +34,7 @@ export function SitzungenScreen() {
       }),
     [conversationId],
   );
+  useEffect(() => realtime.nachVerbindung(() => setStand((x) => x + 1)), []);
 
   useEffect(() => {
     let aus = false;

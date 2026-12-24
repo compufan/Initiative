@@ -30,6 +30,11 @@ export function useInventar(conversationId: string | null) {
     });
   }, [conversationId, neuLaden]);
 
+  useEffect(
+    () => (conversationId ? realtime.nachVerbindung(neuLaden) : undefined),
+    [conversationId, neuLaden],
+  );
+
   const setzen = useCallback((g: GegenstandDto) => {
     setListe((alt) => [...alt.filter((x) => x.id !== g.id), g]);
   }, []);
@@ -54,6 +59,8 @@ export function useGegenstand(id: string) {
       if (p.gegenstandId === id) neuLaden();
     });
   }, [id, neuLaden]);
+
+  useEffect(() => realtime.nachVerbindung(neuLaden), [neuLaden]);
 
   return { g, neuLaden };
 }

@@ -23,7 +23,9 @@ function beiAenderung(f: () => void, chat?: string): () => void {
   const weg = realtime.on('kalenderabos.updated', (p) => {
     if (!chat || p.conversationId === chat) f();
   });
+  const verbunden = realtime.nachVerbindung(f);
   return () => {
+    verbunden();
     lokal.delete(f);
     weg();
   };

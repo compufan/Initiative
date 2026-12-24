@@ -33,7 +33,9 @@ export function DienstplaeneEintrag({ conversationId }: { conversationId: string
     };
     const a = realtime.on('dienstplan.updated', geaendert);
     const b = realtime.on('dienstplan.deleted', geaendert);
+    const v = realtime.nachVerbindung(laden);
     return () => {
+      v();
       a();
       b();
     };

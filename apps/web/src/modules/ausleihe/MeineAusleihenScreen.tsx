@@ -35,6 +35,8 @@ export function MeineAusleihenScreen() {
     neuLaden();
     return realtime.on('inventar.updated', () => neuLaden());
   }, [neuLaden]);
+  useEffect(() => realtime.nachVerbindung(neuLaden), [neuLaden]);
+
   return (
     <Screen title={tr('Meine Ausleihen')} back="/chats">
       <InventarListe

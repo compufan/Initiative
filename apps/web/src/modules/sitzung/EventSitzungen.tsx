@@ -27,6 +27,7 @@ export function EventSitzungen({ event }: { event: CalendarEventDto }) {
       }),
     [event.conversationId],
   );
+  useEffect(() => realtime.nachVerbindung(() => setStand((x) => x + 1)), []);
   useEffect(() => {
     let aus = false;
     void sitzungApi

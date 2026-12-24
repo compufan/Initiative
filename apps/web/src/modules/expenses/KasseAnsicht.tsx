@@ -93,6 +93,7 @@ export function KasseAnsicht({ chat }: { chat: ConversationDto }) {
       }),
     [chatId, laden],
   );
+  useEffect(() => realtime.nachVerbindung(() => void laden()), [laden]);
 
   const mitglieder = useMemo(() => chat.members.map((m) => m.userId), [chat.members]);
   const name = useNamen(mitglieder, myId);

@@ -13,6 +13,7 @@ const stand = new Map<string, AemterDto>();
 const hoerer = new Map<string, Set<() => void>>();
 const laufend = new Set<string>();
 let ereignisse: (() => void) | null = null;
+let verbunden: (() => void) | null = null;
 
 function melden(chat: string) {
   for (const f of hoerer.get(chat) ?? []) f();
@@ -43,6 +44,9 @@ function abonnieren(chat: string, f: () => void): () => void {
   menge.add(f);
   ereignisse ??= realtime.on('aemter.updated', (p) => {
     if (hoerer.has(p.conversationId)) void aemterNeuLaden(p.conversationId);
+  });
+  verbunden ??= realtime.nachVerbindung(() => {
+    for (const offen of hoerer.keys()) void aemterNeuLaden(offen);
   });
   void aemterNeuLaden(chat);
   return () => {

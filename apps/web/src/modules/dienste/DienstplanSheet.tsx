@@ -67,7 +67,9 @@ export function DienstplanSheet({ planId, onClose }: Props) {
     const weg = realtime.on('dienstplan.deleted', ({ dienstplanId }) => {
       if (dienstplanId === planId) onClose();
     });
+    const v = realtime.nachVerbindung(laden);
     return () => {
+      v();
       ab();
       weg();
     };

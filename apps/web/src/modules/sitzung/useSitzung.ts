@@ -48,7 +48,9 @@ export function useSitzung(id: string | null) {
     const ab2 = realtime.on('meeting.deleted', ({ meetingId }) => {
       if (meetingId === id) setGeloescht(true);
     });
+    const ab3 = realtime.nachVerbindung(() => void laden());
     return () => {
+      ab3();
       ab1();
       ab2();
     };

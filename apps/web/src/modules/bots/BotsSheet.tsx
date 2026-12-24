@@ -129,6 +129,8 @@ export function BotsSheet({ open, conversation, onClose }: BotsSheetProps) {
     });
   }, [open, laden, conversation.id]);
 
+  useEffect(() => (open ? realtime.nachVerbindung(() => void laden()) : undefined), [open, laden]);
+
   async function umschalten(bot: BotDto) {
     try {
       await botsApi.aendern(bot.id, { aktiv: !bot.aktiv });

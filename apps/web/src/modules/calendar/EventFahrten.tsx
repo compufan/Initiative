@@ -54,6 +54,8 @@ export function EventFahrten({ event, name }: Props) {
     });
   }, [event.id, laden]);
 
+  useEffect(() => realtime.nachVerbindung(laden), [laden]);
+
   async function tun(aktion: () => Promise<FahrtenDto | void>, fehlerText: string) {
     if (busy) return;
     setBusy(true);

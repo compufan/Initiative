@@ -362,6 +362,15 @@ export class RealtimeClient {
     return () => set!.delete(handler as Handler);
   }
 
+  /**
+   * Nach jedem Verbindungsaufbau, sobald der Server zuhört. Was in der Lücke
+   * davor geschah, kam nie als Ereignis an – wer eine Liste zeigt, lädt sie
+   * hier noch einmal.
+   */
+  nachVerbindung(nachladen: () => void): () => void {
+    return this.on('hello', () => nachladen());
+  }
+
   onStateChange(handler: (state: ConnectionState) => void): () => void {
     this.stateHandlers.add(handler);
     return () => this.stateHandlers.delete(handler);

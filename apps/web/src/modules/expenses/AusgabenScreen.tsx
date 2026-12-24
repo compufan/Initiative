@@ -148,7 +148,9 @@ export function AusgabenScreen() {
         .then(({ items }) => setBalances(items))
         .catch(() => {});
     });
+    const abVerbunden = realtime.nachVerbindung(() => void laden());
     return () => {
+      abVerbunden();
       abAusgabe();
       abGeloescht();
     };
