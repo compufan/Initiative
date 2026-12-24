@@ -317,10 +317,7 @@ async fn beitreten(
     let link = gueltiger_link(&mut *tx, &token, true).await?;
     let chat = link.conversation_id;
 
-    if get_membership(&state.pool, chat, user.id())
-        .await?
-        .is_some()
-    {
+    if get_membership(&mut *tx, chat, user.id()).await?.is_some() {
         tx.rollback().await?;
         return Ok(Json(
             json!({ "status": "mitglied", "conversationId": chat }),

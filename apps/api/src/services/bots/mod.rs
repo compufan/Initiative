@@ -175,7 +175,7 @@ pub async fn bots_mit_art(
     .await?)
 }
 
-pub async fn bot_laden(pool: &sqlx::PgPool, id: Uuid) -> AppResult<BotRow> {
+pub async fn bot_laden(pool: impl sqlx::PgExecutor<'_>, id: Uuid) -> AppResult<BotRow> {
     sqlx::query_as::<_, BotRow>("select * from bots where id = $1")
         .bind(id)
         .fetch_optional(pool)

@@ -29,7 +29,7 @@ pub const CHECK_SCOPES: &[&str] = &["nobody", "author", "members", "listed"];
 /// sah Notizen und Unterlagen weiter. Ein Chat ist jetzt nur ein Ort, an dem
 /// eine Karte steht, und verleiht keinen Zugang (`migrations/0023_einladen.sql`).
 pub async fn is_attendee(
-    pool: &PgPool,
+    pool: impl sqlx::PgExecutor<'_>,
     event: &CalendarEventRow,
     user_id: Uuid,
 ) -> AppResult<bool> {

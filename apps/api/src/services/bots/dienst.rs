@@ -503,7 +503,7 @@ async fn auftraege(state: &AppState) -> AppResult<usize> {
             }
             continue;
         }
-        let Ok(bot) = bot_laden(&state.pool, bot_id).await else {
+        let Ok(bot) = bot_laden(&mut *tx, bot_id).await else {
             continue;
         };
         // Wie jeder Lauf: nur solange der Ersteller hier schreiben dürfte.

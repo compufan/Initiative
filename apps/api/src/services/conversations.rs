@@ -20,7 +20,7 @@ pub async fn require_conversation(pool: &PgPool, id: Uuid) -> AppResult<Conversa
 }
 
 pub async fn get_membership(
-    pool: &PgPool,
+    pool: impl sqlx::PgExecutor<'_>,
     conversation_id: Uuid,
     user_id: Uuid,
 ) -> AppResult<Option<ConversationMemberRow>> {

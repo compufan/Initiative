@@ -897,3 +897,54 @@ async fn fahrten_bei_absage_weg() {
         .await;
     assert_eq!(status, StatusCode::CONFLICT);
 }
+
+/// Eine Aktion darf nur EINE Verbindung brauchen. Hielt sie eine und wartete auf
+/// eine zweite, blockierten wenige gleichzeitige Aktionen den ganzen Vorrat –
+/// weitere Instanzen haben höchstens fünf Verbindungen.
+#[tokio::test(flavor = "multi_thread")]
+async fn aufgaben_kommen_mit_einer_verbindung_aus() {
+    let Some(p) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let a = p.konto(&format!("ea{}", kurz())).await;
+    let b = p.konto(&format!("eb{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+    let (status, neu) = p
+        .call(
+            "POST",
+            "/aufgaben",
+            &a.token,
+            Some(json!({ "conversationId": chat, "titel": "Zelt holen", "werWill": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{neu}");
+    let id = neu["id"].as_str().unwrap().to_string();
+
+    let mut belegt = Vec::new();
+    for _ in 0..11 {
+        belegt.push(p.state.pool.acquire().await.unwrap());
+    }
+    let beginn = std::time::Instant::now();
+    let (status, r) = p
+        .call(
+            "PATCH",
+            &format!("/aufgaben/{id}"),
+            &a.token,
+            Some(json!({ "titel": "Zelt bringen", "zustaendig": [b.id] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{r}");
+    assert_eq!(r["titel"], "Zelt bringen");
+    let (status, r) = p
+        .call(
+            "POST",
+            &format!("/aufgaben/{id}/uebernehmen"),
+            &a.token,
+            None,
+        )
+        .await;
+    // Schon vergeben – die Prüfung lief also, ohne auf den Vorrat zu warten.
+    assert_eq!(status, StatusCode::CONFLICT, "{r}");
+    assert!(beginn.elapsed() < std::time::Duration::from_secs(10));
+}

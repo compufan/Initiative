@@ -178,7 +178,7 @@ async fn adresse_setzen(
                 .fetch_one(&mut *tx)
                 .await?
                 || (state.instanzen.an
-                    && crate::instanzen::konten::adresse_vergeben(&state.pool, &adresse).await?);
+                    && crate::instanzen::konten::adresse_vergeben(&mut *tx, &adresse).await?);
         if vergeben {
             return Err(AppError::conflict(
                 "Diese E-Mail-Adresse gehört schon zu einem anderen Konto.",

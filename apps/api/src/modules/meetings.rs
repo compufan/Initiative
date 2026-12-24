@@ -1794,7 +1794,7 @@ async fn freigeben(
     if let Some(termin) = m.event_id {
         if let Ok(row) = crate::services::calendar::require_event(&state, termin).await {
             if row.deleted_at.is_none()
-                && crate::services::events::is_attendee(&state.pool, &row, ich).await?
+                && crate::services::events::is_attendee(&mut *tx, &row, ich).await?
             {
                 sqlx::query(
                     "insert into event_notes (id, event_id, author_id, title, body, edit_scope,

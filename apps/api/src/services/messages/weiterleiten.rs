@@ -191,24 +191,35 @@ pub async fn weiterleiten(
     metadata.insert("weitergeleitet".into(), kennzeichen);
     let metadata = Value::Object(metadata);
 
-    let mut tx = state.pool.begin().await?;
-    let quellen: Vec<Uuid> = sqlx::query_scalar(
-        "select id from attachments
-          where message_id = $1 and status = 'ready'
-          order by created_at asc, id asc
-          for share",
-    )
-    .bind(original.id)
-    .fetch_all(&mut *tx)
-    .await?;
     // Weiterleiten darf nur, was man selbst sehen darf. Ein Verweis auf ein
-    // fremdes Bild, für das die Freigabe fehlt, bleibt, wo er ist.
-    for quelle in &quellen {
+    // fremdes Bild, für das die Freigabe fehlt, bleibt, wo er ist. Geprüft wird
+    // vor der Transaktion – darin noch eine zweite Verbindung zu brauchen, legt
+    // bei kleinem Vorrat alle lahm.
+    const QUELLEN: &str = "select id from attachments
+          where message_id = $1 and status = 'ready'
+          order by created_at asc, id asc";
+    let geprueft: Vec<Uuid> = sqlx::query_scalar(QUELLEN)
+        .bind(original.id)
+        .fetch_all(&state.pool)
+        .await?;
+    for quelle in &geprueft {
         if !crate::services::attachments::darf_anhang_sehen(&state.pool, *quelle, user_id).await? {
             return Err(AppError::forbidden(
                 "Auf mindestens eine dieser Dateien hast du keinen Zugriff",
             ));
         }
+    }
+
+    let mut tx = state.pool.begin().await?;
+    let quellen: Vec<Uuid> = sqlx::query_scalar(&format!("{QUELLEN} for share"))
+        .bind(original.id)
+        .fetch_all(&mut *tx)
+        .await?;
+    // Kam inzwischen etwas dazu, ist es ungeprüft.
+    if quellen.iter().any(|q| !geprueft.contains(q)) {
+        return Err(AppError::conflict(
+            "Die Nachricht hat sich gerade geändert – bitte noch einmal weiterleiten",
+        ));
     }
 
     let mut angelegte = Vec::with_capacity(ziele.len());

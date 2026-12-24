@@ -175,7 +175,7 @@ pub async fn name_vergeben(pool: &PgPool, benutzername: &str) -> AppResult<bool>
 }
 
 /// Gehört die Adresse schon zu einem Konto (in irgendeiner Instanz)?
-pub async fn adresse_vergeben(pool: &PgPool, email: &str) -> AppResult<bool> {
+pub async fn adresse_vergeben(pool: impl sqlx::PgExecutor<'_>, email: &str) -> AppResult<bool> {
     Ok(
         sqlx::query_scalar("select exists (select 1 from konten.konten where email = lower($1))")
             .bind(email)

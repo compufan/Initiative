@@ -216,22 +216,38 @@ async fn aendern(
 ) -> AppResult<Json<AufgabeDto>> {
     let ich = user.id();
     /*
-     * Die Zeile bleibt bis zum Ende gesperrt, und erst danach wird der Stand
-     * gelesen: Ein gleichzeitiges Ändern oder „Übernehmen“ (sperrt dieselbe
-     * Zeile) läuft so nacheinander statt mit veralteten Werten darüber.
+     * Erst lesen, dann sperren und vergleichen: Ein gleichzeitiges Ändern oder
+     * „Übernehmen“ (sperrt dieselbe Zeile) läuft so nacheinander statt mit
+     * veralteten Werten darüber. Hat sich die Zeile dazwischen bewegt, noch
+     * einmal von vorn – unter der Sperre zu lesen bräuchte eine zweite
+     * Verbindung, und darauf warten bei kleinem Vorrat alle.
      */
-    let mut tx = state.pool.begin().await?;
-    sqlx::query("select 1 from aufgaben where id = $1 for update")
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?;
-    let alt = sichtbar(&state, id, ich).await?;
+    let mut versuche = 0;
+    let (mut tx, alt) = loop {
+        let alt = sichtbar(&state, id, ich).await?;
+        let mut tx = state.pool.begin().await?;
+        let stand: Option<DateTime<Utc>> =
+            sqlx::query_scalar("select updated_at from aufgaben where id = $1 for update")
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        match stand {
+            None => return Err(AppError::not_found("Aufgabe nicht gefunden")),
+            Some(stand) if stand == alt.updated_at => break (tx, alt),
+            Some(_) if versuche >= 5 => {
+                return Err(AppError::conflict(
+                    "Die Aufgabe wird gerade geändert. Bitte gleich nochmal versuchen.",
+                ))
+            }
+            Some(_) => versuche += 1,
+        }
+    };
     if e.stand.is_some_and(|stand| stand != alt.updated_at) {
         return Err(AppError::conflict(
             "Die Aufgabe wurde inzwischen geändert. Bitte neu öffnen und nochmal versuchen.",
         ));
     }
-    if !dienst::rechte_von(&state.pool, &alt, ich).await?.bearbeiten {
+    if !dienst::rechte_von(&mut *tx, &alt, ich).await?.bearbeiten {
         return Err(AppError::forbidden(
             "Ändern dürfen Ersteller, Zuständige und Admins.",
         ));
@@ -246,7 +262,7 @@ async fn aendern(
     )?;
     let zustaendig = e.zustaendig.as_deref().map(eindeutig);
     if let Some(z) = &zustaendig {
-        dienst::zustaendige_pruefen(&state.pool, alt.conversation_id, z).await?;
+        dienst::zustaendige_pruefen(&mut *tx, alt.conversation_id, z).await?;
     }
     let mut frist = e.frist.unwrap_or(alt.frist);
     let event_id = e.event_id.unwrap_or(alt.event_id);
@@ -361,7 +377,7 @@ async fn uebernehmen(
             .bind(id)
             .fetch_all(&mut *tx)
             .await?;
-    let admin = dienst::mitglied(&state.pool, a.conversation_id, ich).await?;
+    let admin = dienst::mitglied(&mut *tx, a.conversation_id, ich).await?;
     let r = dienst::rechte(
         ich,
         zeile.created_by,

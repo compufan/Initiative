@@ -1470,15 +1470,20 @@ async fn in_chat_teilen(
         }
     };
 
-    let mut tx = state.pool.begin().await?;
-    let mut neue: Vec<Uuid> = Vec::new();
-    let mut arten: Vec<String> = Vec::new();
-    for (stelle, id) in input.ids.iter().enumerate() {
+    // Vor der Transaktion: Wer eine Verbindung hält und auf eine zweite wartet,
+    // legt bei kleinem Vorrat alle lahm.
+    for id in &input.ids {
         if !darf_anhang_sehen(&state.pool, *id, user.id()).await? {
             return Err(AppError::forbidden(
                 "Auf mindestens eine dieser Dateien hast du keinen Zugriff",
             ));
         }
+    }
+
+    let mut tx = state.pool.begin().await?;
+    let mut neue: Vec<Uuid> = Vec::new();
+    let mut arten: Vec<String> = Vec::new();
+    for (stelle, id) in input.ids.iter().enumerate() {
         let row =
             sqlx::query_as::<_, AttachmentRow>("select * from attachments where id = $1 for share")
                 .bind(id)

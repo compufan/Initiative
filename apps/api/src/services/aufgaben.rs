@@ -283,7 +283,11 @@ pub fn rechte(
 
 /// Mitglied? Sonst 404 – eine Aufgabe in einem fremden Chat gibt es nicht.
 /// Liefert, ob die Person dort Admin ist.
-pub async fn mitglied(pool: &PgPool, chat: Uuid, person: Uuid) -> AppResult<bool> {
+pub async fn mitglied(
+    pool: impl sqlx::PgExecutor<'_>,
+    chat: Uuid,
+    person: Uuid,
+) -> AppResult<bool> {
     let rolle: Option<String> = sqlx::query_scalar(
         "select role from conversation_members where conversation_id = $1 and user_id = $2",
     )
@@ -297,7 +301,11 @@ pub async fn mitglied(pool: &PgPool, chat: Uuid, person: Uuid) -> AppResult<bool
     }
 }
 
-pub async fn rechte_von(pool: &PgPool, a: &AufgabeDto, person: Uuid) -> AppResult<Rechte> {
+pub async fn rechte_von(
+    pool: impl sqlx::PgExecutor<'_>,
+    a: &AufgabeDto,
+    person: Uuid,
+) -> AppResult<Rechte> {
     let admin = mitglied(pool, a.conversation_id, person).await?;
     Ok(rechte(
         person,
@@ -310,7 +318,11 @@ pub async fn rechte_von(pool: &PgPool, a: &AufgabeDto, person: Uuid) -> AppResul
 }
 
 /// Nur Mitglieder des Chats können zuständig sein.
-pub async fn zustaendige_pruefen(pool: &PgPool, chat: Uuid, personen: &[Uuid]) -> AppResult<()> {
+pub async fn zustaendige_pruefen(
+    pool: impl sqlx::PgExecutor<'_>,
+    chat: Uuid,
+    personen: &[Uuid],
+) -> AppResult<()> {
     if personen.len() > ZUSTAENDIGE_MAX {
         return Err(AppError::bad_request("Zu viele Zuständige."));
     }
