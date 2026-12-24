@@ -1,3 +1,4 @@
+import { eingabeFehler, nameProblem } from '../lib/anmeldeFehler.js';
 import { rechtsSeite } from '../lib/rechtliches.js';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../lib/api.js';
@@ -112,6 +113,11 @@ export function AuthScreen() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    const problem = mode === 'register' ? nameProblem(username) : null;
+    if (problem) {
+      setError(problem);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -197,7 +203,7 @@ export function AuthScreen() {
       }
       setError(
         caught instanceof ApiError
-          ? caught.message
+          ? eingabeFehler(caught, username)
           : tr('Etwas ist schiefgelaufen. Bitte erneut versuchen.'),
       );
     } finally {
