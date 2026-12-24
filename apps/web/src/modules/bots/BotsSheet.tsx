@@ -78,9 +78,9 @@ type Ansicht =
 
 const FILTER_AKTIONEN: { wert: FilterAktion; label: string }[] = [
   { wert: 'ersetzen', label: tr('ersetzen') },
-  { wert: 'markieren', label: 'markieren' },
-  { wert: 'ausblenden', label: 'ausblenden' },
-  { wert: 'blockieren', label: 'blockieren' },
+  { wert: 'markieren', label: tr('markieren') },
+  { wert: 'ausblenden', label: tr('ausblenden') },
+  { wert: 'blockieren', label: tr('blockieren') },
 ];
 
 function klonen<T>(wert: T): T {

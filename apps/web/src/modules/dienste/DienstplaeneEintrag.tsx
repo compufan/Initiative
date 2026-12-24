@@ -46,7 +46,7 @@ export function DienstplaeneEintrag({ conversationId }: { conversationId: string
       : ids
           .map((id) =>
             id === myId
-              ? 'du'
+              ? tr('du')
               : (chat?.members.find((m) => m.userId === id)?.user.displayName ?? '?'),
           )
           .join(', ');

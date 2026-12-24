@@ -145,7 +145,10 @@ export function InhaltssucheVerwaltungCard({ global }: { global: boolean }) {
       <p className="prf-hint">
         {tr(
           'Neue Uploads werden gleich erfasst, ältere Dateien nachts ({nacht}), höchstens {parallel} gleichzeitig. Dateien auf der Storage Box werden dafür einmal gelesen – für Personen noch einmal, wenn jemand neu zustimmt.',
-          { nacht: stand.nacht, parallel: stand.parallel },
+          {
+            nacht: tr('{start} Uhr', { start: stand.nacht.split(' ')[0]! }),
+            parallel: stand.parallel,
+          },
         )}
       </p>
       {stand.eingerichtet && (

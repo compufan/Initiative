@@ -157,10 +157,14 @@ function rustSchluessel(text) {
 export function apiLesen() {
   const alle = new Set();
   const texte = {};
+  // Manches steht in SQL oder in einer Katalogdatei, nicht als eigener Text.
+  let drumherum = '';
   for (const name of readdirSync(join(API, 'src'), { recursive: true })) {
     const datei = String(name).replaceAll('\\', '/');
+    if (datei.endsWith('.json')) drumherum += readFileSync(join(API, 'src', datei), 'utf8');
     if (!datei.endsWith('.rs')) continue;
     const roh = readFileSync(join(API, 'src', datei), 'utf8');
+    drumherum += roh;
     const ende = roh.search(/#\[cfg\(test\)\]\s*mod /);
     const quelle = ende < 0 ? roh : roh.slice(0, ende);
     for (const treffer of quelle.matchAll(RUST_TEXT)) {
@@ -189,18 +193,19 @@ export function apiLesen() {
       (texte[datei] ??= new Set()).add(schluessel);
     }
   }
-  return { alle, texte };
+  return { alle, texte, drumherum };
 }
 
 export function apiPruefen() {
-  const { alle, texte } = apiLesen();
+  const { alle, texte, drumherum } = apiLesen();
   const json = (name) => JSON.parse(readFileSync(join(API, 'sprache', name), 'utf8'));
   const en = json('en.json');
   const ausnahmen = json('ausnahmen.json');
   const stellen = (t) => (t.replaceAll('!}', '}').match(/\{+\w+\}+/g) ?? []).sort().join();
   const aus = [];
   for (const [k, v] of Object.entries(en)) {
-    if (!alle.has(k)) aus.push(`API en.json unbenutzt: ${k}`);
+    if (!alle.has(k) && !drumherum.includes(`'${k}'`) && !drumherum.includes(`"${k}"`))
+      aus.push(`API en.json unbenutzt: ${k}`);
     if (stellen(k) !== stellen(v)) aus.push(`API Platzhalter verschieden: ${k} → ${v}`);
   }
   const offen = {};
@@ -214,24 +219,26 @@ export function apiPruefen() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const schreiben = (datei, wert) =>
-    writeFileSync(join(SPRACHE, datei), `${JSON.stringify(wert, null, 2)}\n`);
+  // In der Form, die auch der Formatierer schreibt – sonst wäre jede Zeile „geändert“.
+  const { format, resolveConfig } = await import('prettier');
+  const ablegen = async (pfad, wert) =>
+    writeFileSync(
+      pfad,
+      await format(JSON.stringify(wert), { ...(await resolveConfig(pfad)), filepath: pfad }),
+    );
+  const schreiben = (datei, wert) => ablegen(join(SPRACHE, datei), wert);
   let stand = pruefen();
   if (process.argv.includes('--schreiben')) {
-    schreiben('de.json', stand.de);
+    await schreiben('de.json', stand.de);
     const behalten = Object.keys(stand.de).filter((k) => k in stand.en);
-    schreiben('en.json', Object.fromEntries(behalten.map((k) => [k, stand.en[k]])));
+    await schreiben('en.json', Object.fromEntries(behalten.map((k) => [k, stand.en[k]])));
     stand = pruefen();
   }
   if (process.argv.includes('--ausnahmen')) {
-    schreiben('ausnahmen.json', stand.fest);
+    await schreiben('ausnahmen.json', stand.fest);
+    await ablegen(join(API, 'sprache', 'ausnahmen.json'), apiPruefen().offen);
     stand = pruefen();
   }
-  if (process.argv.includes('--ausnahmen'))
-    writeFileSync(
-      join(API, 'sprache', 'ausnahmen.json'),
-      `${JSON.stringify(apiPruefen().offen, null, 2)}\n`,
-    );
   const zeilen = [...beanstandungen(stand), ...apiPruefen().aus];
   zeilen.forEach((z) => console.error(z));
   console.log(`${Object.keys(stand.de).length} Texte, ${zeilen.length} Beanstandungen`);

@@ -445,8 +445,12 @@ pub fn seite_englisch(html: &str) -> (String, Vec<String>) {
 /// Mehr liest die Übersetzung einer Antwort nicht in den Speicher.
 const ANTWORT_MAX: usize = 1024 * 1024;
 
+/// Kein Feld: „Meine Uploads“, „Bearbeitete Dateien“ und der Tresor heissen, wie
+/// der Server sie nennt; alle anderen Sammlungen, wie jemand sie genannt hat.
+const FESTE_SAMMLUNG: &str = "name der festen Sammlungen";
+
 /// Wo auch eine gelungene Antwort Sätze des Servers trägt: Pfadstück und die
-/// Felder darin. `name` eines Amts gehört nur bei einer Vorlage dem Server.
+/// Felder darin (mit `/` am Ende: alles darunter). `name` eines Amts gehört nur bei einer Vorlage dem Server.
 const FELDER: &[(&str, &[&str])] = &[
     ("/aemter", &["bezeichnung", "beschreibung", "name"]),
     ("/games", &["name", "description"]),
@@ -459,14 +463,29 @@ const FELDER: &[(&str, &[&str])] = &[
     ("/bots/testen", &["meldung"]),
     ("/bots", &["pausiertGrund"]),
     ("/dienstplaene", &["rhythmusText"]),
+    ("/dienstplaene/", &["rhythmusText"]),
+    ("/dienste/", &["rhythmusText"]),
+    ("/dienst-tausche/", &["rhythmusText"]),
+    ("/gruppenanruf", &["hinweis"]),
+    ("/gruppenanrufe/", &["hinweis"]),
+    ("/e2e/dateien/", &["grund"]),
+    ("/bearbeitung", &["grund"]),
+    ("/kalender-abos", &["fehler"]),
+    ("/kalender-abos/", &["fehler"]),
+    ("/geplant", &["fehler"]),
+    ("/geplant/", &["fehler"]),
+    ("/admin/instanzen", &["grund"]),
+    ("/admin/instanzen/", &["grund"]),
+    ("/admin/inhaltssuche", &["name", "hinweis"]),
+    ("/sprache-zu-text/katalog", &["hinweis"]),
+    ("/collections", &[FESTE_SAMMLUNG]),
+    ("/collections/", &[FESTE_SAMMLUNG]),
 ];
 
 fn felder_fuer(pfad: &str) -> Option<&'static [&'static str]> {
     FELDER
         .iter()
-        .find(|(ende, _)| {
-            pfad.ends_with(ende) || (*ende == "/dienstplaene" && pfad.contains("/dienst"))
-        })
+        .find(|(ende, _)| pfad.ends_with(ende) || (ende.ends_with('/') && pfad.contains(ende)))
         .map(|(_, felder)| *felder)
 }
 
@@ -490,8 +509,13 @@ fn felder_uebersetzen(wert: &mut Value, felder: &[&str]) {
         Value::Object(objekt) => {
             // Ein selbst angelegtes Amt heisst, wie es jemand genannt hat.
             let eigenes = objekt.get("vorlage").is_some_and(Value::is_null);
+            let fest = felder.contains(&FESTE_SAMMLUNG)
+                && matches!(
+                    objekt.get("art").and_then(Value::as_str),
+                    Some("eigene" | "bearbeitet" | "tresor")
+                );
             for (name, inhalt) in objekt.iter_mut() {
-                if felder.contains(&name.as_str())
+                if (felder.contains(&name.as_str()) || (fest && name == "name"))
                     && !(eigenes && name == "name")
                     && !inhalt.is_object()
                     && !inhalt
@@ -700,6 +724,18 @@ mod tests {
             wert["error"]["details"][0]["message"],
             "at most 80 characters"
         );
+    }
+
+    #[test]
+    fn nur_feste_sammlungen_heissen_englisch() {
+        let felder = felder_fuer("/api/v1/collections/1").unwrap();
+        let mut wert = serde_json::json!([
+            { "art": "tresor", "name": "Tresor" },
+            { "art": "normal", "name": "Tresor" },
+        ]);
+        felder_uebersetzen(&mut wert, felder);
+        assert_eq!(wert[0]["name"], "Vault");
+        assert_eq!(wert[1]["name"], "Tresor");
     }
 
     #[test]

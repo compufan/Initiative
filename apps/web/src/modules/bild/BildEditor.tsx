@@ -4458,7 +4458,7 @@ export function BildEditor({
                   className={`btn btn-sm ${text.id === gewaehlterText ? 'is-active' : ''}`}
                   onClick={() => setGewaehlterText(text.id)}
                 >
-                  {text.text.split('\n')[0].slice(0, 12) || '(leer)'}
+                  {text.text.split('\n')[0].slice(0, 12) || tr('(leer)')}
                 </button>
               ))}
             </div>

@@ -12,6 +12,15 @@
 import type { AnArbeiter, VomArbeiter } from './birefnet.worker.js';
 import { tr } from '../../../lib/sprache.js';
 
+/** Der Arbeiter spricht deutsch; hier wird daraus die Sprache der Oberfläche. */
+function meldung(text: string): string {
+  const mb = /^Modell wird geladen … (\d+) MB$/.exec(text)?.[1];
+  if (mb) return tr('Modell wird geladen … {gelesen} MB', { gelesen: mb });
+  if (text === 'Modell wird eingerichtet …') return tr('Modell wird eingerichtet …');
+  if (text === 'Wird freigestellt …') return tr('Wird freigestellt …');
+  return text;
+}
+
 export type Fortschritt = (anteil: number, text: string) => void;
 
 /** Was der Kanal von einem Arbeiter braucht – mehr nicht. */
@@ -88,7 +97,7 @@ export class BirefnetKanal {
     if (!auftrag) return;
     switch (nachricht.art) {
       case 'fortschritt':
-        auftrag.melden?.(nachricht.anteil, nachricht.text);
+        auftrag.melden?.(nachricht.anteil, meldung(nachricht.text));
         return;
       case 'fertig':
         this.offen = null;

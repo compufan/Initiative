@@ -65,6 +65,7 @@
   ],
   "modules/games/GameScreen.tsx": ["Spielstand hat sich geändert"],
   "modules/profile/SpracheCard.tsx": ["Sprache / Language"],
+  "modules/stickers/engines/birefnetKanal.ts": ["Modell wird eingerichtet …"],
   "modules/video/rle.ts": [
     "Maske endet nach {} von {} Werten",
     "Maske hat {} statt {} Werte",

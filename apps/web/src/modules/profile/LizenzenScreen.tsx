@@ -51,6 +51,16 @@ interface Liste {
   texte: Record<string, string>;
 }
 
+/** Die Liste entsteht beim Bauen und ist deutsch beschriftet. */
+const TITEL: Record<string, string> = {
+  web: tr('Im Browser'),
+  wasm: tr('Fest in den Rechenwerken'),
+  schrift: tr('Schriften'),
+  daten: tr('Daten'),
+  modell: tr('Modelle'),
+  api: tr('Auf dem Server'),
+};
+
 const ERKLAERUNG: Record<string, string> = {
   web: tr('Läuft in deinem Browser und wird mit der App an dich ausgeliefert.'),
   wasm: tr(
@@ -146,7 +156,7 @@ export function LizenzenScreen() {
       {gefiltert.map((gruppe) => (
         <section className="card stack" key={gruppe.teil}>
           <h2 className="prf-block-title">
-            {gruppe.titel}
+            {TITEL[gruppe.teil] ?? gruppe.titel}
             <span className="badge">{gruppe.eintraege.length}</span>
           </h2>
           <p className="prf-hint" style={{ margin: 0 }}>

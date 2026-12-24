@@ -53,24 +53,26 @@ async function dienstArbeiter(): Promise<string> {
     if (!navigator.serviceWorker.controller) teile.push(tr('steuert diese Seite nicht'));
     return teile.join(', ');
   } catch {
-    return 'unbekannt';
+    return tr('unbekannt');
   }
 }
 
 function plattform(): string {
   const daten = (navigator as { userAgentData?: { platform?: string; mobile?: boolean } })
     .userAgentData;
-  if (daten?.platform) return `${daten.platform}${daten.mobile ? ' (mobil)' : ''}`;
-  return navigator.platform || 'unbekannt';
+  if (daten?.platform) return `${daten.platform}${daten.mobile ? tr(' (mobil)') : ''}`;
+  return navigator.platform || tr('unbekannt');
 }
 
 /** Alles einsammeln. Scheitert eine Frage, steht „unbekannt“ da – nie ein Abbruch. */
 export async function diagnoseSammeln(): Promise<Diagnose> {
   const [appStand, apiStand, arbeiter] = await Promise.all([
-    ladeAppStand().catch(() => 'unbekannt'),
+    ladeAppStand().catch(() => tr('unbekannt')),
     api
       .health()
-      .then((wert) => wert.version ?? 'unbekannt')
+      .then((wert) =>
+        wert.version && wert.version !== 'unbekannt' ? wert.version : tr('unbekannt'),
+      )
       .catch(() => tr('nicht erreichbar')),
     dienstArbeiter(),
   ]);

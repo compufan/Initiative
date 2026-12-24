@@ -139,7 +139,7 @@ export function Zahl({
 export function Uhrzeit({
   wert,
   onChange,
-  label = 'um',
+  label = tr('um##uhrzeit'),
 }: {
   wert: string;
   onChange: (s: string) => void;

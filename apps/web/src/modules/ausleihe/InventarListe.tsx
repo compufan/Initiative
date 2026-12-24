@@ -72,7 +72,7 @@ export function InventarListe({ liste, laedt, fehler, neuLaden, leer, chatNamen,
               (a) => a.status === 'ausgeliehen' || a.status === 'rueckgabe',
             );
             const bei = unterwegs
-              .map((a) => (a.entleiherId === myId ? 'dir' : (a.entleiherName ?? '?')))
+              .map((a) => (a.entleiherId === myId ? tr('dir') : (a.entleiherName ?? '?')))
               .join(', ');
             const ueber = g.ausleihen.some((a) => istUeberfaellig(a));
             const wartet = g.rechte.verwalten && g.ausleihen.some((a) => a.status === 'angefragt');

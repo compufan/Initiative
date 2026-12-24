@@ -78,9 +78,9 @@ export function sttTempo(paket: Pick<WhisperPaket, 'fuer'>, grafik: boolean | nu
       : tr('ohne Grafikeinheit sehr langsam (ein Vielfaches der Nachrichtenlänge)');
   }
   if (paket.fuer === 'prozessor') {
-    return grafik ? 'zügig' : tr('dauert etwa so lange wie die Nachricht');
+    return grafik ? tr('zügig') : tr('dauert etwa so lange wie die Nachricht');
   }
-  return 'schnell';
+  return tr('schnell');
 }
 
 /** Ob das Blatt vor diesem Modell warnt: gedacht für die Grafikeinheit, die fehlt. */

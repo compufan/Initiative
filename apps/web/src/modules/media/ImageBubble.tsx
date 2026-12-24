@@ -86,7 +86,7 @@ function ImageTile({
 export function ImageBubble({ message, isMine, conversation }: MessageRendererProps) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const chatFassung = useChatFassung(message.conversationId);
-  const absender = isMine ? 'dir' : senderName(conversation, message.senderId);
+  const absender = isMine ? tr('dir') : senderName(conversation, message.senderId);
   // Ein Album (`ChatScreen` fasst Nachrichten zusammen) trägt auch Videos.
   const album = message.metadata?.albumNachrichten;
   const images = message.attachments.filter(

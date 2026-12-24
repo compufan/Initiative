@@ -576,7 +576,7 @@ function VerlaufSheet({
         Y.applyUpdate(alt, teil);
       const knoten = yXmlFragmentToProseMirrorRootNode(alt.getXmlFragment(FRAGMENT), schema);
       alt.destroy();
-      setVorschau({ name: version.name, text: klartext(knoten) || '(leer)' });
+      setVorschau({ name: version.name, text: klartext(knoten) || tr('(leer)') });
     } catch {
       toast(tr('Version konnte nicht geladen werden'), 'error');
     }

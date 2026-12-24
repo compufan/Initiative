@@ -223,7 +223,7 @@ export function EventPollCard({ event, canManage, onConfirmed }: EventPollCardPr
                   />
                   <span className="truncate">
                     {chatName(conversations, chat.id, myId)}
-                    {chat.id === event.conversationId && ' (Ursprung)'}
+                    {chat.id === event.conversationId && tr(' (Ursprung)')}
                   </span>
                 </label>
               ))}

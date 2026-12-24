@@ -152,7 +152,7 @@ function ImportKarte({
     <div className="card stack" style={{ padding: 'var(--space-3)' }}>
       <strong>
         {tr('Importiert von {wert} am {am}', {
-          wert: imp.importerId === myId ? 'dir' : (imp.importerName ?? tr('jemandem')),
+          wert: imp.importerId === myId ? tr('dir') : (imp.importerName ?? tr('jemandem')),
           am,
         })}
       </strong>

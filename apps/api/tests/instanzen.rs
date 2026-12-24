@@ -1430,3 +1430,55 @@ fn image_bild() -> Vec<u8> {
     // Ein Punkt als PNG – genug für Logo und Symbol.
     png_pixel()
 }
+
+/// „Ich auf Fotos“ und die Schalter der Verwaltung gelten nur in der Instanz,
+/// in der sie gesetzt wurden.
+#[tokio::test]
+async fn gesichter_einstellungen_bleiben_in_ihrer_instanz() {
+    let p = probe!(true);
+    let k = kurz();
+    let alice = p.registrieren(&format!("anna{k}"), None, None).await;
+    let slug = format!("g{k}");
+    let zeile = p
+        .state
+        .instanzen
+        .anlegen(&slug, "Instanz G", alice.id.parse().unwrap(), None)
+        .await
+        .expect("anlegen");
+    let b = p.state.instanzen.zustand(zeile.id).await.unwrap();
+    let alice_b = p.anmelden(&alice.name, Some(&slug)).await;
+
+    let (s, r) = p
+        .rufen(
+            "PUT",
+            "/api/v1/gesichter/ich",
+            &alice,
+            Some(json!({ "an": true })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert!(r["zugestimmtAt"].is_string());
+    sqlx::query("update gesicht_einstellungen set private_gruppen = true, modell = 'buffalo_l'")
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+
+    let (s, r) = p
+        .rufen("GET", "/api/v1/gesichter/ich", &alice_b, None)
+        .await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert!(r["zugestimmtAt"].is_null(), "{r}");
+    assert_eq!(r["privatErlaubt"], false, "{r}");
+    let (tabelle, modell): (String, String) = sqlx::query_as(
+        "select 'gesicht_einstellungen'::regclass::oid::regclass::text, modell from gesicht_einstellungen",
+    )
+    .fetch_one(&b.pool)
+    .await
+    .unwrap();
+    assert_eq!(modell, "sface", "{tabelle}");
+    // Zurück: Die Datenbank gehört allen Tests.
+    sqlx::query("update gesicht_einstellungen set private_gruppen = false, modell = 'sface'")
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+}

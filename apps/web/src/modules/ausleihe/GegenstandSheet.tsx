@@ -46,7 +46,7 @@ export function GegenstandSheet({
 
   const besitzer = g.besitzerId
     ? g.besitzerId === myId
-      ? 'dir'
+      ? tr('dir')
       : (g.besitzerName ?? memberName(members, g.besitzerId, myId))
     : tr('der Gruppe');
   const darfAusleihen = g.besitzerId !== myId || g.rechte.verwalten;

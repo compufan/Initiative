@@ -39,7 +39,7 @@ export function AboutCard() {
     void api
       .health()
       .then((value) => {
-        if (!cancelled) setApiCommit(value.version ?? tr('unbekannt'));
+        if (!cancelled) setApiCommit(value.version?.replace('unbekannt', '') || tr('unbekannt'));
       })
       .catch(() => {
         if (!cancelled) setApiCommit(tr('nicht erreichbar'));

@@ -354,7 +354,11 @@ export function AdminUebersicht() {
           )}
           <p className="prf-hint">
             {trx('Version {version} · läuft seit {laeuftSeit}', {
-              version: <code>{daten.version.slice(0, 12) || tr('unbekannt')}</code>,
+              version: (
+                <code>
+                  {daten.version.replace('unbekannt', '').slice(0, 12) || tr('unbekannt')}
+                </code>
+              ),
               laeuftSeit: new Date(daten.laeuftSeit).toLocaleString(gebiet()),
             })}
           </p>
