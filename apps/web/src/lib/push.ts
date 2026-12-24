@@ -1,5 +1,5 @@
 import { ApiError, api } from './api.js';
-import { appName } from './instanz.js';
+import { appName, zuBesuchAus } from './instanz.js';
 import { tr } from './sprache.js';
 
 /**
@@ -318,6 +318,9 @@ export async function disablePush(): Promise<void> {
  */
 export async function aboAuffrischen(): Promise<PushErgebnis | null> {
   if (pushStatus() !== 'granted') return null;
+  // Nur zu Besuch: Diese Instanz meldet ihre eigene App an. Sonst käme jede
+  // ihrer Mitteilungen doppelt.
+  if (zuBesuchAus()) return null;
   try {
     const registration = await navigator.serviceWorker.ready;
     // Wer Push hier ausgeschaltet hat, hat kein Abo – dann bleibt es so.

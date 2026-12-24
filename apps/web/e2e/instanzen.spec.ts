@@ -192,6 +192,69 @@ test('mit Code aus einem bestehenden Konto beitreten, Marke sehen und wechseln',
   });
 });
 
+test('installierte App der ersten Instanz: Mitteilung aus einer anderen ist nur ein Besuch', async ({
+  page,
+}) => {
+  test.skip(!!grund, grund ?? '');
+  const w = welt!;
+  await ersteSchritteGesehen(page, [w.adminId], w.slug);
+  // Wie vom Startbildschirm geöffnet.
+  await page.addInitScript(() => {
+    const echt = window.matchMedia.bind(window);
+    window.matchMedia = (q: string) =>
+      q.includes('display-mode: standalone')
+        ? ({
+            ...echt('all'),
+            matches: true,
+            media: q,
+            addEventListener() {},
+            removeEventListener() {},
+          } as MediaQueryList)
+        : echt(q);
+  });
+  await page.goto('/');
+  await page.locator('#username').fill(w.adminName);
+  await page.locator('#password').fill('passwort123');
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+  await expect(page.locator('.app-inhalt')).toBeVisible();
+  await expect(page.getByTestId('besuch-leiste')).toHaveCount(0);
+
+  // Android öffnet die Mitteilung in dieser App.
+  await page.goto(`/chats?instanz=${w.slug}`);
+  const leiste = page.getByTestId('besuch-leiste');
+  // Dort (auf diesem Gerät) noch nicht angemeldet: auch dann ein Rückweg.
+  await expect(leiste).toContainText(w.name);
+  await page.evaluate((slug) => {
+    const { accessToken } = JSON.parse(localStorage.getItem('initiative.tokens')!);
+    localStorage.setItem(
+      `initiative.tokens@${slug}`,
+      JSON.stringify({ accessToken, expiresAt: 0 }),
+    );
+  }, w.slug);
+  await page.reload();
+  await expect(page.locator('.app-inhalt')).toBeVisible();
+  await expect(leiste).toBeVisible();
+  await leiste.getByRole('button', { name: /^Zurück zu/ }).click();
+  await expect(page).toHaveURL(/instanz=haupt/);
+  await expect(page.locator('.app-inhalt')).toBeVisible();
+  await expect(leiste).toHaveCount(0);
+
+  // Später wieder nach vorn geholt: von allein zurück.
+  await page.goto(`/chats?instanz=${w.slug}`);
+  await expect(leiste).toBeVisible();
+  await page.evaluate(() => {
+    const sicht = (zustand: string) => {
+      Object.defineProperty(document, 'visibilityState', { value: zustand, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    sicht('hidden');
+    const jetzt = Date.now();
+    Date.now = () => jetzt + 60_000;
+    sicht('visible');
+  });
+  await expect(page).toHaveURL(/instanz=haupt/, { timeout: 10_000 });
+});
+
 test('jede Instanz hat ihr eigenes Manifest, und dessen start_url öffnet sie', async ({
   page,
   browser,

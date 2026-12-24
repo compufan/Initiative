@@ -106,4 +106,49 @@ describe('Instanz je Fenster', () => {
     const { aktiveInstanz } = await import('./instanz.js');
     expect(aktiveInstanz()).toBeNull();
   });
+
+  describe('installierte App zu Besuch in einer anderen Instanz', () => {
+    const lokal = speicher();
+    async function laden(href: string, fenster: ReturnType<typeof speicher>) {
+      vi.stubGlobal('localStorage', lokal);
+      vi.stubGlobal('sessionStorage', fenster);
+      vi.stubGlobal('window', { location: { ...urlTeile(href), assign: () => {} } });
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(display-mode: standalone)' }));
+      vi.resetModules();
+      return import('./instanz.js');
+    }
+    const urlTeile = (href: string) => ({ href, pathname: new URL(href).pathname });
+
+    it('Mitteilung aus einer anderen: kennt den Rückweg, auch nach dem Neuladen', async () => {
+      lokal.m.clear();
+      const fenster = speicher();
+      expect((await laden('https://app.example/', fenster)).zuBesuchAus()).toBeNull();
+      const besuch = await laden('https://app.example/chats/1?instanz=orden', fenster);
+      expect(besuch.aktiveInstanz()).toBe('orden');
+      expect(besuch.zuBesuchAus()).toBe('haupt');
+      const neu = await laden('https://app.example/chats/1', fenster);
+      expect(neu.zuBesuchAus()).toBe('haupt');
+      neu.wechseln('haupt');
+      const zurueck = await laden('https://app.example/?instanz=haupt', fenster);
+      expect(zurueck.zuBesuchAus()).toBeNull();
+      // Kaltstart aus einer Mitteilung: Das Gerät weiss, welche App das ist.
+      const kalt = await laden('https://app.example/chats/2?instanz=orden', speicher());
+      expect(kalt.zuBesuchAus()).toBe('haupt');
+    });
+
+    it('wer selbst wechselt, bleibt – und die andere App ist nie zu Besuch bei sich', async () => {
+      lokal.m.clear();
+      const fenster = speicher();
+      (await laden('https://app.example/', fenster)).wechseln('orden');
+      const da = await laden('https://app.example/?instanz=orden', fenster);
+      expect(da.zuBesuchAus()).toBeNull();
+      const zweite = speicher();
+      await laden('https://app.example/?instanz=orden', zweite);
+      const chat = await laden('https://app.example/chats/1?instanz=orden', zweite);
+      expect(chat.zuBesuchAus()).toBeNull();
+      // Ohne Vorwissen lieber nichts behaupten.
+      const kalt = await laden('https://app.example/chats/2?instanz=orden', speicher());
+      expect(kalt.zuBesuchAus()).toBeNull();
+    });
+  });
 });

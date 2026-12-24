@@ -114,6 +114,72 @@ let aktiv: string | null = (() => {
   return lesen();
 })();
 
+/*
+ * Die EIGENE Instanz dieser installierten App.
+ *
+ * Alle Apps liegen unter derselben Adresse. Öffnet eine Mitteilung (oder ein
+ * Link) aus Instanz 2 ein Fenster, entscheidet das Betriebssystem, in welcher
+ * App – Android nimmt auch die von Instanz 1. Die zeigte dann Instanz 2 und
+ * blieb dort: Ihr Symbol holt sie nur wieder nach vorn, ohne neu zu laden.
+ *
+ * Deshalb merkt sich das Fenster, womit sein Symbol es gestartet hat
+ * (`EIGENE`). Ist es woanders, ohne dass jemand in den Einstellungen dorthin
+ * gewechselt hat (`GEWOLLT`), ist es nur zu Besuch: Es sagt das, führt zurück
+ * (`BesuchLeiste`) und meldet dort keine Mitteilungen an.
+ */
+const EIGENE = 'initiative.instanzEigene';
+const GEWOLLT = 'initiative.instanzGewollt';
+/** Welche App auf diesem Gerät fremde Mitteilungen abbekommt (Gerätespeicher). */
+const FAENGT = 'initiative.instanzFaengt';
+
+function wert(speicher: () => Storage | undefined, schluessel: string): string | null {
+  try {
+    return gueltigerSlug(speicher()?.getItem(schluessel));
+  } catch {
+    return null;
+  }
+}
+function setzen(speicher: () => Storage | undefined, schluessel: string, slug: string): void {
+  try {
+    speicher()?.setItem(schluessel, slug);
+  } catch {
+    /* privater Modus – dann ohne Rückweg */
+  }
+}
+const fensterSpeicher = () => globalThis.sessionStorage as Storage | undefined;
+const geraeteSpeicher = () => globalThis.localStorage as Storage | undefined;
+
+(() => {
+  if (typeof window === 'undefined' || !alsAppInstalliert()) return;
+  const hier = aktiv ?? ERSTE_INSTANZ;
+  const eigene = wert(fensterSpeicher, EIGENE);
+  if (eigene) {
+    // Diese App hat eine fremde Mitteilung abbekommen – beim nächsten Kaltstart
+    // aus einer Mitteilung wissen wir damit, in welcher App wir sind.
+    if (eigene !== hier && wert(fensterSpeicher, GEWOLLT) !== hier) {
+      setzen(geraeteSpeicher, FAENGT, eigene);
+    }
+    return;
+  }
+  // Das App-Symbol öffnet `/` (vor den Instanzen installiert) oder `/?instanz=`;
+  // Mitteilungen und Links führen an eine bestimmte Stelle.
+  // Ohne Marke in der Adresse und in der ersten: deren App (jede andere trägt sie).
+  const vomSymbol =
+    (window.location?.pathname ?? '/') === '/' ||
+    (hier === ERSTE_INSTANZ && !slugAusAdresse(window.location?.href ?? ''));
+  const neu = vomSymbol ? hier : wert(geraeteSpeicher, FAENGT);
+  if (neu) setzen(fensterSpeicher, EIGENE, neu);
+})();
+
+/** Zu Besuch in einer anderen Instanz: die eigene, in die es zurückgeht – sonst `null`. */
+export function zuBesuchAus(): string | null {
+  if (typeof window === 'undefined' || !alsAppInstalliert()) return null;
+  const eigene = wert(fensterSpeicher, EIGENE);
+  const hier = aktiv ?? ERSTE_INSTANZ;
+  if (!eigene || eigene === hier || wert(fensterSpeicher, GEWOLLT) === hier) return null;
+  return eigene;
+}
+
 /** Die gewählte Instanz – `null`, solange keine gewählt ist. */
 export function aktiveInstanz(): string | null {
   return aktiv;
@@ -184,7 +250,9 @@ export function _setzenFuerTests(slug: string | null): void {
  * In eine andere Instanz wechseln: merken und neu laden. Das Token für sie
  * holt die App beim Start mit dem gemeinsamen Erneuerungs-Keks.
  */
-export function wechseln(slug: string, pfad = '/', kopf?: KopfAngaben): void {
+export function wechseln(slug: string, pfad = '/', kopf?: KopfAngaben, besuch = false): void {
+  // Eine Mitteilung ist ein Besuch, alles andere hat jemand so gewollt.
+  if (!besuch) setzen(fensterSpeicher, GEWOLLT, slug);
   // Was der Kopf der Ziel-Instanz braucht, schon vor dem Laden ablegen –
   // `instanz-kopf.js` stellt damit Manifest und Symbol ein, bevor ein Browser
   // sie liest (Installieren, „Zum Startbildschirm“).

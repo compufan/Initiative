@@ -10,6 +10,7 @@ import { ZweiterFaktorHinweis } from './modules/profile/ZweiterFaktorHinweis.js'
 import { HilfeHost } from './modules/hilfe/HilfeHost.js';
 import { SplashScreen } from './screens/SplashScreen.js';
 import { UpdateBanner } from './screens/UpdateBanner.js';
+import { BesuchLeiste } from './screens/BesuchLeiste.js';
 import { initModules, moduleNavItems, moduleRoutes } from './modules/registry.js';
 import { appModules } from './modules/registry.js';
 import { connectChatRealtime, useChat } from './state/chat.js';
@@ -100,7 +101,8 @@ function ServiceWorkerBridge() {
         // Aus einer anderen Instanz (Push): dorthin wechseln, statt fremde
         // Kennungen in dieser zu öffnen.
         const ziel = slugAusAdresse(data.url);
-        if (ziel && ziel !== (aktiveInstanz() ?? ERSTE_INSTANZ)) wechseln(ziel, data.url);
+        if (ziel && ziel !== (aktiveInstanz() ?? ERSTE_INSTANZ))
+          wechseln(ziel, data.url, undefined, true);
         else navigate(data.url);
       }
       // Rechte entzogen: Der Arbeiter hat das Bild schon aus dem Speicher.
@@ -142,6 +144,7 @@ function AuthedApp() {
         {tr('Zum Inhalt springen')}
       </a>
       <ServiceWorkerBridge />
+      <BesuchLeiste />
       <UpdateBanner />
       <OfflineBanner />
       <main id="inhalt" className="app-inhalt" tabIndex={-1}>
@@ -210,6 +213,7 @@ export function App() {
         <SplashScreen />
       ) : status === 'anonymous' ? (
         <>
+          <BesuchLeiste />
           <AuthScreen />
           <ToastHost />
           <Tipp />
