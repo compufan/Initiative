@@ -78,12 +78,17 @@ impl Probe {
 
     /// Mails an diese Adresse nach einem Durchgang des Versanddienstes.
     async fn mails(&self, an: &str) -> Vec<SenkenMail> {
-        mail::dienst::durchgang(&self.state).await.unwrap();
-        // Ein paralleler Test kann die Zeile gerade selbst beansprucht haben
-        // (gleiche Datenbank, gleiche Senke): warten, bis nichts mehr „sendet“.
-        for _ in 0..50 {
+        // Ein Durchgang nimmt höchstens 20 Mails, die ältesten zuerst – andere
+        // Tests hinterlassen in derselben Datenbank welche –, und ein paralleler
+        // Test kann die Zeile gerade selbst beansprucht haben. Also so lange, bis
+        // für diese Adresse nichts mehr ansteht.
+        for _ in 0..100 {
+            mail::dienst::durchgang(&self.state).await.unwrap();
             let sendet: i64 = sqlx::query_scalar(
-                "select count(*) from mail_ausgang where status = 'sendet' and empfaenger = $1",
+                "select count(*) from mail_ausgang
+                  where empfaenger = $1
+                    and (status = 'sendet'
+                         or (status = 'offen' and naechster_versuch_at <= now()))",
             )
             .bind(an.trim().to_lowercase())
             .fetch_one(&self.state.pool)

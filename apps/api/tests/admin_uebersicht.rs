@@ -119,7 +119,27 @@ impl Probe {
     }
 
     async fn mails(&self, an: &str, vorlage: &str) -> usize {
-        mail::dienst::durchgang(&self.state).await.unwrap();
+        // Ein Durchgang nimmt höchstens 20 Mails, die ältesten zuerst – andere
+        // Tests hinterlassen in derselben Datenbank welche –, und ein paralleler
+        // Test kann die Zeile gerade selbst beansprucht haben. Also so lange, bis
+        // für diese Adresse nichts mehr ansteht.
+        for _ in 0..100 {
+            mail::dienst::durchgang(&self.state).await.unwrap();
+            let sendet: i64 = sqlx::query_scalar(
+                "select count(*) from mail_ausgang
+                  where empfaenger = $1
+                    and (status = 'sendet'
+                         or (status = 'offen' and naechster_versuch_at <= now()))",
+            )
+            .bind(an.trim().to_lowercase())
+            .fetch_one(&self.state.pool)
+            .await
+            .unwrap();
+            if sendet == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
         mail::senke_abholen(an)
             .into_iter()
             .filter(|m| m.vorlage == vorlage)

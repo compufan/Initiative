@@ -25,7 +25,12 @@ const FIREFOX: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 
 const IPHONE: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
 const GEHEIMNIS: &str = "betrieb-geheimnis-fuer-tests-0123456789";
 
+/// Die Tests hier laufen nacheinander: Jeder Durchgang des Versands nimmt sich
+/// auch die Mails der anderen, und nach dem Senden ist ihr Anhang geleert.
+static EINZELN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 struct Probe {
+    _allein: tokio::sync::MutexGuard<'static, ()>,
     router: Router,
     state: AppState,
 }
@@ -138,12 +143,17 @@ impl Probe {
     }
 
     async fn mails(&self, an: &str) -> Vec<SenkenMail> {
-        mail::dienst::durchgang(&self.state).await.unwrap();
-        // Ein paralleler Test kann die Zeile gerade selbst beansprucht haben
-        // (gleiche Datenbank, gleiche Senke): warten, bis nichts mehr „sendet“.
-        for _ in 0..50 {
+        // Ein Durchgang nimmt höchstens 20 Mails, die ältesten zuerst – andere
+        // Tests hinterlassen in derselben Datenbank welche –, und ein paralleler
+        // Test kann die Zeile gerade selbst beansprucht haben. Also so lange, bis
+        // für diese Adresse nichts mehr ansteht.
+        for _ in 0..100 {
+            mail::dienst::durchgang(&self.state).await.unwrap();
             let sendet: i64 = sqlx::query_scalar(
-                "select count(*) from mail_ausgang where status = 'sendet' and empfaenger = $1",
+                "select count(*) from mail_ausgang
+                  where empfaenger = $1
+                    and (status = 'sendet'
+                         or (status = 'offen' and naechster_versuch_at <= now()))",
             )
             .bind(an.trim().to_lowercase())
             .fetch_one(&self.state.pool)
@@ -212,6 +222,7 @@ impl Probe {
 }
 
 async fn aufbauen() -> Option<Probe> {
+    let allein = EINZELN.lock().await;
     let url = std::env::var("TEST_DATABASE_URL")
         .or_else(|_| std::env::var("DATABASE_URL"))
         .ok()?;
@@ -229,6 +240,7 @@ async fn aufbauen() -> Option<Probe> {
     let state = AppState::new(config).await.expect("state");
     MIGRATOR.run(&state.pool).await.expect("migrations");
     Some(Probe {
+        _allein: allein,
         router: app::build(state.clone()),
         state,
     })
