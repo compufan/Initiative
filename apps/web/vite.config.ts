@@ -190,11 +190,14 @@ export default defineConfig(({ mode }) => {
       },
     },
     /*
-     * Beide lädt erst der Worker für verschlüsselte Dateien. Fände Vite sie
-     * dabei zum ersten Mal, lüde es die Seite mitten im Erfassen neu.
+     * Was erst später geladen wird: der Worker für verschlüsselte Dateien und
+     * der Service Worker. Fände Vite es dabei zum ersten Mal, lüde es die
+     * Seite mitten in der Arbeit neu (auch mitten in einem Browser-Test).
      */
     optimizeDeps: {
       include: [
+        'workbox-window',
+        'workbox-precaching',
         'pdfjs-dist/legacy/build/pdf.min.mjs',
         'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
         'tesseract.js-core/tesseract-core-simd-lstm.js',
