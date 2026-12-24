@@ -119,7 +119,8 @@ Ausführlichere Beschreibungen stehen in [FEATURES.md](FEATURES.md), die Bots in
 - ✅ **Notizen und Listen** – auch direkt an einem Termin.
 - ✅ **Großer Speicher** – selten genutzte Dateien wandern automatisch auf die Storage Box und kommen bei Bedarf zurück.
 - 🕒 **Dateisuche über alle Sammlungen** – Teilbegriffe, Datumsangaben, Dateiart, nur Dateien mit Zugriff (in Arbeit).
-- 🕒 **Inhaltssuche** – nach Bildinhalt, PDF-Text, Tonspur und Personen (markiert, oder wiedererkannt mit Einwilligung); verschlüsselte Dateien werden auf dem Gerät erfasst.
+- 🕒 **Inhaltssuche** – nach Bildinhalt, PDF-Text, Tonspur und Personen (markiert, oder wiedererkannt mit Einwilligung).
+- ✅ **In verschlüsselten Dateien suchen** – das eigene Gerät liest Dokumente, Scans, Bilder, Videos und Ton selbst (einschaltbar, pausierbar); der Server bekommt nur Unkenntliches. Ohne Personensuche.
 - 🕒 **Von der Suche ausnehmen** – je Datei, mehrere markierte oder eigene Dateien einer Sammlung; Häkchen beim Hochladen (Verschlüsseln, Kontextsuche, normale Suche).
 - 🕒 **Bearbeitete Versionen** – Verweis auf die Ausgangsdatei, Sammlung „Bearbeitete Dateien“ mit Paaren (in Arbeit).
 - 🕒 **Tresor** – eigene, immer verschlüsselte Sammlung je Person, nicht teilbar, nie durchsuchbar, auf Wunsch mit eigenem Passwort oder Passkey.

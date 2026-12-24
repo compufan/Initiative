@@ -26,6 +26,7 @@ import { e2eApi, type EigenerChatSchluessel, type EigenerSammlungSchluessel } fr
 import { schluesselAusPaeckchen } from './chats.js';
 import { blindToken, blindTokens, hex, zufall, type Epochenschluessel } from './krypto.js';
 import { schluesselAusPaeckchen as sammlungsSchluessel } from './sammlungen.js';
+import { INHALT_PRAEFIX, wortstamm } from '../geheimIndex/token.js';
 
 /** Höchstens so viele Token je Nachricht (sehr lange Texte: der Anfang). */
 const TOKEN_MAX = 4000;
@@ -51,6 +52,8 @@ export interface BlinderSatz {
 export async function blindeAnfrage(
   q: string,
   schluessel: Epochenschluessel[],
+  /** Auch im Inhalt von Dateien (`lib/geheimIndex/token.ts`). */
+  inhalt = false,
 ): Promise<{ saetze: BlinderSatz[]; begriffe: number }> {
   const anfrage = suchAnfrage(q);
   const saetze: BlinderSatz[] = [];
@@ -63,6 +66,19 @@ export async function blindeAnfrage(
         p: await blindToken(s.suche, `p:${anfang}`),
         f: await blindTokens(s.suche, begriff.pflicht),
       });
+      // Inhalte haben keine Trigramme: ganze Wörter und Wortstämme, bei drei
+      // Buchstaben der Wortanfang. Längere Anfänge findet das Gerät selbst.
+      if (inhalt && begriff.art === 'infix') {
+        const kurz = Array.from(begriff.wort).length === INHALT_PRAEFIX;
+        saetze.push({
+          b,
+          w: await blindToken(s.suche, `w:${begriff.wort}`),
+          p: await blindToken(s.suche, `p:${anfang}`),
+          f: [
+            await blindToken(s.suche, kurz ? `p:${begriff.wort}` : `s:${wortstamm(begriff.wort)}`),
+          ],
+        });
+      }
     }
   }
   return { saetze, begriffe: anfrage.length };
@@ -153,6 +169,7 @@ export async function blindeAnfrageFuer(
   q: string,
   meineId: string | null,
   conversationId?: string,
+  inhalt = false,
 ): Promise<BlindeAnfrage | null> {
   const anfrage = suchAnfrage(q);
   if (anfrage.length === 0) return null;
@@ -168,7 +185,7 @@ export async function blindeAnfrageFuer(
     for (const s of geoeffnet) if (s) offen.push(s);
   }
   if (offen.length === 0) return null;
-  const { saetze, begriffe } = await blindeAnfrage(q, offen);
+  const { saetze, begriffe } = await blindeAnfrage(q, offen, inhalt);
   let laengster = 0;
   anfrage.forEach((b, i) => {
     if (Array.from(b.wort).length > Array.from(anfrage[laengster]!.wort).length) laengster = i;

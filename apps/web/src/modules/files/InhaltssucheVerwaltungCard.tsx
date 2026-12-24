@@ -16,6 +16,8 @@ interface Stufe {
   ausgenommen: number;
   nichtLesbar: number;
   verschluesselt: number;
+  /** Davon von Geräten der Mitglieder erfasst. */
+  aufGeraeten?: number;
   etaSekunden: number | null;
   modell: string | null;
   hinweis: string | null;
@@ -109,7 +111,8 @@ export function InhaltssucheVerwaltungCard({ global }: { global: boolean }) {
               <>
                 {': '}
                 {s.erfasst} erfasst · {s.offen} offen · {s.fehler} fehlgeschlagen
-                {s.verschluesselt > 0 && ` · ${s.verschluesselt} verschlüsselt (nur Name)`}
+                {s.verschluesselt > 0 &&
+                  ` · ${s.verschluesselt} verschlüsselt (${s.aufGeraeten ?? 0} von Geräten erfasst)`}
                 {s.ausgenommen > 0 && ` · ${s.ausgenommen} ausgenommen`}
                 {s.offen > 0 && s.etaSekunden != null && ` · Rest ${dauerText(s.etaSekunden)}`}
                 {s.modell && ` · Modell: ${s.modell}`}

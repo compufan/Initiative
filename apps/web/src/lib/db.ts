@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { andereInstanzenLeeren, imSpeicher } from './instanz.js';
 import type { ConversationDto, MessageDto } from '@initiative/shared';
+import { geheimDbLoeschen } from './geheimIndex/schalter.js';
 
 /**
  * Offline layer.
@@ -443,6 +444,8 @@ export async function clearOfflineData(): Promise<void> {
   fluechtig.clear();
   // Die Schlüssel der Ende-zu-Ende-Verschlüsselung liegen ebenfalls für sich.
   void import('./e2e/konto.js').then((m) => m.schluesselVergessen());
+  // Die Stücke der Inhaltssuche in verschlüsselten Dateien.
+  geheimDbLoeschen();
   // Gemeinsame Dokumente liegen in einer eigenen kleinen Datenbank.
   void import('../modules/dokumente/ablage.js').then((m) => m.alleLokalVergessen());
   // Mit Instanzen: deren Ablagen auf diesem Gerät auch (eine Anmeldung für alle).

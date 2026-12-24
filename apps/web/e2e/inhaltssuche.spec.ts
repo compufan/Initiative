@@ -4,7 +4,7 @@ import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
 /**
  * „Nach Inhalt suchen“ in der Dateisuche: Ohne Schalter findet ein Wort, das
  * nur IM PDF steht, nichts; mit Schalter findet es das PDF, und der Hinweis
- * sagt, dass verschlüsselte Dateien vorerst nur über den Namen gehen.
+ * sagt, dass in verschlüsselten Dateien das Gerät selbst sucht.
  *
  * Braucht eine API mit `INHALT_URL` auf `e2e/hilfen/inhaltAttrappe.mjs`
  * (sonst wird der Inhaltsteil übersprungen).
@@ -115,7 +115,7 @@ test('Nach Inhalt suchen: Schalter, Hinweis und ein Treffer im PDF-Text', async 
 
   await schalter.check();
   await expect(bereich.getByTestId('datei-suche-inhalt-hinweis')).toContainText(
-    'Verschlüsselte Dateien werden vorerst nur über ihren Namen gefunden',
+    'In verschlüsselten Dateien sucht dieses Gerät selbst',
   );
   test.skip(!dienst, 'API ohne INHALT_URL');
   await expect(bereich.getByTestId('datei-suche-treffer')).toHaveCount(1);

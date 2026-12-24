@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { datumAusSuche, formatDuration, type AttachmentDto } from '@initiative/shared';
 import { Spinner } from '../../components/Feedback.js';
 import { useNamen } from '../../state/leute.js';
@@ -11,6 +11,8 @@ import {
   type DateiTreffer,
   type InhaltErkannt,
 } from './dateiSuche.js';
+
+const GeheimHinweis = lazy(() => import('./GeheimHinweis.js'));
 
 const ARTEN: { id: DateiArt; label: string }[] = [
   { id: 'image', label: 'Bilder' },
@@ -106,6 +108,7 @@ export function DateiSuche({
   const [offen, setOffen] = useState<number>(-1);
   const [nachInhalt, setNachInhalt] = useState(inhaltGemerkt);
   const [erkannt, setErkannt] = useState<InhaltErkannt | null>(null);
+  const [geheim, setGeheim] = useState<{ dateien: number; serverFrage: boolean } | null>(null);
   const lauf = useRef(0);
 
   // Erst suchen, wenn die Eingabe kurz ruht.
@@ -148,6 +151,7 @@ export function DateiSuche({
       if (seite.personen) setPersonen(seite.personen);
       if (seite.verschluesselt !== undefined) setVerschluesselt(seite.verschluesselt);
       if (neu) setErkannt(seite.inhalt ?? null);
+      if (neu) setGeheim(seite.geheim ?? null);
     } catch (e) {
       if (nummer !== lauf.current) return;
       setFehler(e instanceof Error ? e.message : 'Die Suche hat nicht geklappt.');
@@ -214,14 +218,23 @@ export function DateiSuche({
             Sucht auch im Text von PDFs, Dokumenten und Fotos, nach dem, was auf Fotos und in Videos
             zu sehen ist („grüner Hut“) und was in Videos, Sprachnachrichten und Audiodateien gesagt
             wird, nach Bedeutung, nach dem Aufnahmeort und nach Personen, die markiert oder erkannt
-            sind („Anna und Mark in Riga“). Verschlüsselte Dateien werden vorerst nur über ihren
-            Namen gefunden.
+            sind („Anna und Mark in Riga“). In verschlüsselten Dateien sucht dieses Gerät selbst –
+            in denen, die schon ein Gerät erfasst hat (Einstellungen, „Verschlüsselte Dateien
+            erfassen“); Orte und Gesichter gibt es dort nicht.
             {erkannt && !erkannt.dienst
               ? ' Auf diesem Server werden Inhalte noch nicht erfasst – gesucht wird in Namen und schon erfassten Texten.'
               : erkannt && erkannt.volltext && !erkannt.bedeutung
                 ? ' Die Suche nach Bedeutung ist gerade nicht erreichbar – gesucht wird im Wortlaut.'
                 : ''}
           </p>
+        )}
+        {nachInhalt && geheim && geheim.dateien > 0 && (
+          <Suspense fallback={null}>
+            <GeheimHinweis
+              serverFrage={geheim.serverFrage}
+              onModell={() => aktiv && void laden(true)}
+            />
+          </Suspense>
         )}
         <div className="lf-zeile">
           <span className="lf-label">Dateiart</span>

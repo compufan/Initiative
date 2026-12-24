@@ -296,9 +296,9 @@ function ladeFehler(meldung = 'Das Sprachmodell ließ sich nicht laden.'): Error
  * je Datei) ein Funkloch in der S-Bahn nicht auf Kosten von allem bisher
  * Geladenen.
  */
-async function dateiHolen(
+export async function dateiHolen(
   ablage: Cache,
-  datei: ModellDatei,
+  datei: Pick<ModellDatei, 'sha256' | 'groesse'>,
   signal: AbortSignal,
   geladen: (bytes: number) => void,
 ): Promise<void> {
@@ -411,7 +411,7 @@ async function dateiHolen(
 }
 
 /** Freier Platz im Browser – `null`, wenn er es nicht sagt. */
-async function freierPlatz(): Promise<number | null> {
+export async function freierPlatz(): Promise<number | null> {
   try {
     const e = await navigator.storage?.estimate?.();
     return e?.quota !== undefined && e.usage !== undefined ? e.quota - e.usage : null;

@@ -43,6 +43,8 @@ export interface DateiSuchSeite {
   verschluesselt?: number;
   /** Nur mit „Nach Inhalt suchen“: was der Server erkannt und mitgesucht hat. */
   inhalt?: InhaltErkannt;
+  /** Ebenso: was dieses Gerät in verschlüsselten Dateien gesucht hat. */
+  geheim?: { dateien: number; serverFrage: boolean };
 }
 
 export interface InhaltErkannt {
@@ -217,7 +219,14 @@ export async function dateienSuchen(
   gesehen?: ReadonlySet<string>,
 ): Promise<DateiSuchSeite & { blindAktiv: boolean }> {
   const mitBegriff = q.trim().length > 0;
-  const blind = mitBegriff && e2eHaken.suche ? await e2eHaken.suche(q).catch(() => null) : null;
+  // Mit Inhalt zählt die blinde Anfrage auch Wörter AUS verschlüsselten Dateien.
+  const blind =
+    mitBegriff && e2eHaken.suche
+      ? await e2eHaken.suche(q, undefined, filter.inhalt).catch(() => null)
+      : null;
+  // Und was Geräte aus ihnen gelesen haben, durchsucht dieses Gerät selbst.
+  const geheim =
+    filter.inhalt && blind && !cursor ? await geheimeTreffer(q, filter).catch(() => null) : null;
   const klarErlaubt = !mitBegriff || (e2eHaken.klarSucheErlaubt?.() ?? true);
   const anfrage = filterAnfrage(filter);
   const seite = await gemischtSuchen({
@@ -240,9 +249,41 @@ export async function dateienSuchen(
   });
   return {
     ...seite,
-    items: seite.items.filter((t) => artPasst(t, filter.arten)),
+    items: geheimMischen(seite.items, geheim?.treffer ?? []).filter((t) =>
+      artPasst(t, filter.arten),
+    ),
+    ...(geheim ? { geheim: { dateien: geheim.dateien, serverFrage: geheim.serverFrage } } : {}),
     blindAktiv: blind != null,
   };
+}
+
+async function geheimeTreffer(q: string, filter: DateiSuchFilter) {
+  const { geheimSuchen } = await import('../../lib/geheimIndex/suche.js');
+  const ergebnis = await geheimSuchen(q, filter);
+  // Öffnen: Name, Vorschau und Adresse – nur für das, was gezeigt wird.
+  if (e2eHaken.antwort) await e2eHaken.antwort({ items: ergebnis.treffer });
+  return ergebnis;
+}
+
+/**
+ * Treffer dieses Geräts in die Seite des Servers. Kennen beide eine Datei,
+ * bleibt sie einmal – mit den höheren Punkten und der gefundenen Stelle.
+ */
+export function geheimMischen(seite: DateiTreffer[], geheim: DateiTreffer[]): DateiTreffer[] {
+  if (geheim.length === 0) return seite;
+  const eigene = new Map(geheim.map((t) => [t.wurzelId, t]));
+  const raus = seite.map((t) => {
+    const g = eigene.get(t.wurzelId);
+    if (!g) return t;
+    eigene.delete(t.wurzelId);
+    return {
+      ...t,
+      punkte: Math.max(t.punkte, g.punkte),
+      ...(g.zitat ? { zitat: g.zitat } : {}),
+      ...(g.stelleMs !== undefined ? { stelleMs: g.stelleMs } : {}),
+    };
+  });
+  return [...raus, ...eigene.values()].sort(vergleichen);
 }
 
 /* ---------- Von der Suche ausnehmen ---------- */

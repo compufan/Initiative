@@ -235,7 +235,8 @@ export interface Umgewandelt {
 }
 
 export function umwandeln(
-  daten: ArrayBuffer,
+  /** Die Datei – oder schon entpackter Ton (mono, 16 kHz). */
+  daten: ArrayBuffer | Float32Array<ArrayBuffer>,
   paket: WhisperPaket,
   optionen: UmwandelnOptionen,
 ): Promise<Umgewandelt> {
@@ -249,13 +250,13 @@ function abbruchFehler(): Error {
 }
 
 async function einzeln(
-  daten: ArrayBuffer,
+  daten: ArrayBuffer | Float32Array<ArrayBuffer>,
   paket: WhisperPaket,
   optionen: UmwandelnOptionen,
 ): Promise<Umgewandelt> {
   if (optionen.signal?.aborted) throw abbruchFehler();
   optionen.fortschritt?.({ anteil: 0, text: '', sprache: null, phase: 'entpacken' });
-  const ton = await tonEntpacken(daten);
+  const ton = daten instanceof Float32Array ? daten : await tonEntpacken(daten);
   if (optionen.signal?.aborted) throw abbruchFehler();
   const weg = (await grafikPruefen()) ? 'webgpu' : 'wasm';
   // Für einen zweiten Versuch auf dem Prozessor: der Ton geht beim

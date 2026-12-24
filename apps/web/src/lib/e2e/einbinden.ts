@@ -15,6 +15,7 @@
  */
 import type { AttachmentDto } from '@initiative/shared';
 import { ApiError, request } from '../api.js';
+import { schalterLesen } from '../geheimIndex/schalter.js';
 import { E2eAusFehler, e2eHaken, type SendeOptionen } from '../e2eHaken.js';
 import { useSession } from '../../state/session.js';
 import {
@@ -569,6 +570,13 @@ export function speicherVergessen(): void {
   blobAdressenFreigeben();
 }
 
+/** Verschlüsselte Dateien erfassen – nur, wo es jemand eingeschaltet hat. */
+function erfassenStarten(): void {
+  const ich = useSession.getState().user?.id;
+  if (!ich || import.meta.env.MODE === 'test' || !schalterLesen(ich).an) return;
+  void import('../geheimIndex/lauf.js').then((m) => m.starten()).catch(() => undefined);
+}
+
 let eingebunden = false;
 
 export function einbinden(): void {
@@ -580,17 +588,23 @@ export function einbinden(): void {
   e2eHaken.senden = senden;
   e2eHaken.bearbeiten = bearbeiten;
   e2eHaken.standort = standortNachfuehren;
-  e2eHaken.suche = (q, conversationId) =>
-    blindeAnfrageFuer(q, useSession.getState().user?.id ?? null, conversationId).catch(() => null);
+  e2eHaken.suche = (q, conversationId, inhalt) =>
+    blindeAnfrageFuer(q, useSession.getState().user?.id ?? null, conversationId, inhalt).catch(
+      () => null,
+    );
   e2eHaken.klarSucheErlaubt = klarSucheErlaubt;
   e2eHaken.teilen = teilen;
   useSession.subscribe((jetzt, vorher) => {
-    if ((jetzt.user?.id ?? null) !== (vorher.user?.id ?? null)) speicherVergessen();
+    if ((jetzt.user?.id ?? null) === (vorher.user?.id ?? null)) return;
+    speicherVergessen();
+    erfassenStarten();
   });
   kennungQuelle(() => useSession.getState().user?.id ?? null);
   kennungSetzen(() => useSession.getState().user?.id ?? null);
   if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test') {
     setTimeout(hintergrund, 3000);
+    // Erst, wenn die App steht: Das Erfassen hat Zeit.
+    setTimeout(erfassenStarten, 8000);
     setInterval(hintergrund, 60_000);
     window.addEventListener('online', hintergrund);
     document.addEventListener('visibilitychange', hintergrund);

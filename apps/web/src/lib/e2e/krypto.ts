@@ -623,6 +623,15 @@ export async function dateischluessel(roh: Uint8Array): Promise<CryptoKey> {
 }
 
 /**
+ * Der Schlüssel für das, was Geräte aus dem INHALT einer Datei lesen (Text,
+ * Stellen, Vektoren; `lib/geheimIndex`): aus dem Dateischlüssel abgeleitet –
+ * wer die Datei öffnen kann, kann auch das öffnen, und sonst niemand.
+ */
+export async function inhaltsschluessel(dateiRoh: Uint8Array): Promise<CryptoKey> {
+  return aesSchluessel(await hkdfBits(dateiRoh, new Uint8Array(0), 'initiative-e2e/inhalt'));
+}
+
+/**
  * Eine Datei stückweise: Jedes Stück (1 MiB) für sich mit AES-GCM, Stücknummer
  * und „letztes“ als Zusatzdaten – kein Stück lässt sich vertauschen,
  * weglassen oder anhängen. Passt zum fortsetzbaren Upload: das Ergebnis ist

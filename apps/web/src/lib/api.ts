@@ -484,6 +484,8 @@ export interface RequestOptions {
   kopfzeilen?: Record<string, string>;
   /** Skip the Authorization header (login, register, public key …). */
   anonymous?: boolean;
+  /** Antwort nicht durch `e2eHaken` schicken (lange Listen: erst öffnen, was gezeigt wird). */
+  ungeoeffnet?: boolean;
   raw?: boolean;
   /** Pfad liegt auf der Wurzel, nicht unter `/api/v1` (etwa `/healthz`). */
   root?: boolean;
@@ -633,6 +635,7 @@ async function anfragen<T>(
     daten = (await response.json()) as T;
   }
   // Verschlüsselte Nachrichten darin entschlüsseln (lib/e2e/einbinden.ts).
+  if (options.ungeoeffnet) return daten;
   return (e2eHaken.antwort ? ((await e2eHaken.antwort(daten)) as T) : daten) as T;
 }
 

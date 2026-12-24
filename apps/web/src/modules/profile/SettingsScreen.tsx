@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Screen } from '../../components/Screen.js';
 import { AboutCard } from './AboutCard.js';
@@ -27,6 +27,9 @@ import { NotificationsCard } from './NotificationsCard.js';
 import { HilfeCard } from '../hilfe/HilfeCard.js';
 import { NeuigkeitenKarte } from '../hilfe/NeuigkeitenHinweise.js';
 import { InstanzenCard } from '../instanzen/InstanzenCard.js';
+
+// Braucht kaum jemand: gehört nicht ins Start-Stück der App.
+const GeheimIndexCard = lazy(() => import('./GeheimIndexCard.js'));
 
 /** `/profil/einstellungen` – one card per topic, in the order people need them. */
 export function SettingsScreen() {
@@ -58,6 +61,9 @@ export function SettingsScreen() {
       <KartenAppCard />
       <UebersetzenCard />
       <SpracheZuTextCard />
+      <Suspense fallback={null}>
+        <GeheimIndexCard />
+      </Suspense>
       <CutoutCard />
       <SpieleCard />
       <TiefeCard />

@@ -52,6 +52,16 @@ export const MODELLE = [
     sha256: '191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b',
   },
   {
+    // Schrift auf Scans und Fotos in verschlüsselten Dateien (lib/geheimIndex):
+    // Tesseract, „fast“, Deutsch – liest auch englische Wörter ordentlich.
+    name: 'deu.traineddata',
+    lizenz: 'Apache-2.0',
+    urheber: 'Tesseract OCR, tessdata_fast 4.1.0',
+    url: 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185/deu.traineddata',
+    mindestGroesse: 1_000_000,
+    sha256: '19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d',
+  },
+  {
     name: 'blaze-face-short-range.tflite',
     lizenz: 'Apache-2.0',
     urheber: 'Google, MediaPipe BlazeFace',

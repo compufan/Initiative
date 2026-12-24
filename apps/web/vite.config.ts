@@ -189,6 +189,17 @@ export default defineConfig(({ mode }) => {
         '/ws': { target: apiTarget, ws: true, changeOrigin: true },
       },
     },
+    /*
+     * Beide lädt erst der Worker für verschlüsselte Dateien. Fände Vite sie
+     * dabei zum ersten Mal, lüde es die Seite mitten im Erfassen neu.
+     */
+    optimizeDeps: {
+      include: [
+        'pdfjs-dist/legacy/build/pdf.min.mjs',
+        'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
+        'tesseract.js-core/tesseract-core-simd-lstm.js',
+      ],
+    },
     build: {
       target: 'es2022',
       sourcemap: true,
@@ -322,6 +333,11 @@ export default defineConfig(({ mode }) => {
             // Der Klebe-Code der Modelle – zusammen ueber 200 KB, die nur
             // braucht, wer wirklich einen Sticker freistellt.
             'assets/cutout/**/*',
+            // Lesen verschlüsselter PDFs und Scans (lib/geheimIndex) – 1,8 MB,
+            // nur für Geräte, die es eingeschaltet haben.
+            'assets/pdf.*',
+            'assets/tesseract-core*',
+            'assets/geheim.worker*',
             /*
              * Das Logo liegt nicht mehr im Vorrat der installierten App.
              *

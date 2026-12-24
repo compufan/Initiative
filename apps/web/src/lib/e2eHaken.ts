@@ -31,6 +31,8 @@ export interface E2eHaken {
   suche?: (
     q: string,
     conversationId?: string,
+    /** Auch im Inhalt verschlüsselter Dateien („Nach Inhalt suchen“). */
+    inhalt?: boolean,
   ) => Promise<{ begriffe: number; laengster: number; blind: unknown[] } | null>;
   /** „Suche in unverschlüsselten Inhalten auf dem Server“ (Vorgabe: an). */
   klarSucheErlaubt?: () => boolean;

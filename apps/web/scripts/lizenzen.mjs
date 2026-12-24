@@ -125,7 +125,7 @@ const DATEN = [
     quelle: 'https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2',
     teil: 'daten',
     hinweis:
-      'Sprachmodell für die Suche nach Bedeutung im optionalen Inhaltsdienst auf dem Server; ausgeführt mit onnxruntime (MIT, Microsoft) und tokenizers (Apache-2.0, Hugging Face). Text aus PDFs mit pypdfium2/PDFium (Apache-2.0/BSD-3), gescannte Seiten mit Tesseract und tessdata (Apache-2.0).',
+      'Sprachmodell für die Suche nach Bedeutung im optionalen Inhaltsdienst auf dem Server und – nur nach Zustimmung geladen – auf Geräten, die verschlüsselte Dateien erfassen; ausgeführt mit onnxruntime (MIT, Microsoft) und tokenizers (Apache-2.0, Hugging Face). Text aus PDFs mit pypdfium2/PDFium (Apache-2.0/BSD-3), gescannte Seiten mit Tesseract und tessdata (Apache-2.0).',
   },
   {
     name: 'SigLIP 2 base patch16-224 (4 Bit, ONNX)',
@@ -134,7 +134,7 @@ const DATEN = [
     quelle: 'https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX',
     teil: 'daten',
     hinweis:
-      'Findet Fotos und Videostellen nach dem, was zu sehen ist – im optionalen Inhaltsdienst auf dem Server; ausgeführt mit onnxruntime (MIT) und SentencePiece (Apache-2.0). Lizenz laut Modellkarte beider Repositorien (google/siglip2-base-patch16-224 und ONNX-Fassung), eine eigene Lizenzdatei liegt dort nicht.',
+      'Findet Fotos und Videostellen nach dem, was zu sehen ist – im optionalen Inhaltsdienst auf dem Server und (nur der Bildteil, nur nach Zustimmung geladen) auf Geräten, die verschlüsselte Dateien erfassen; ausgeführt mit onnxruntime (MIT) und SentencePiece (Apache-2.0). Lizenz laut Modellkarte beider Repositorien (google/siglip2-base-patch16-224 und ONNX-Fassung), eine eigene Lizenzdatei liegt dort nicht.',
   },
   {
     name: 'Cohere Transcribe 2.0 Nano (4 Bit, ONNX)',
@@ -236,6 +236,71 @@ const EINGEBAUT = [
     teil: 'wasm',
     beleg:
       'Zerlegt Text in Wortteile – in bergamot-translator.wasm und im Übersetzer-Dienst auf dem Server.',
+  },
+  {
+    name: 'Leptonica',
+    lizenz: 'BSD-2-Clause',
+    urheber: 'Dan Bloomberg',
+    quelle: 'https://github.com/DanBloomberg/leptonica',
+    teil: 'wasm',
+    beleg: 'Meldungen wie „no pix returned“ in tesseract-core-simd-lstm.wasm (tesseract.js-core).',
+  },
+  {
+    name: 'libpng',
+    lizenz: 'libpng-2.0',
+    urheber: 'Glenn Randers-Pehrson, Cosmin Truta u. a.',
+    quelle: 'https://github.com/pnggroup/libpng',
+    teil: 'wasm',
+    beleg: '„libpng error“ in tesseract-core-simd-lstm.wasm.',
+  },
+  {
+    name: 'libjpeg',
+    lizenz: 'IJG',
+    urheber: 'Independent JPEG Group (Thomas G. Lane, Guido Vollbeding u. a.)',
+    quelle: 'https://ijg.org/',
+    teil: 'wasm',
+    beleg: '„Not a JPEG file: starts with“ in tesseract-core-simd-lstm.wasm.',
+  },
+  {
+    name: 'LibTIFF',
+    lizenz: 'libtiff',
+    urheber: 'Sam Leffler, Silicon Graphics',
+    quelle: 'https://gitlab.com/libtiff/libtiff',
+    teil: 'wasm',
+    beleg:
+      'Symbole TIFFReadDirEntryArray, TIFFWriteDirectoryTag… in tesseract-core-simd-lstm.wasm.',
+  },
+  {
+    name: 'libwebp',
+    lizenz: 'BSD-3-Clause',
+    urheber: 'Google',
+    quelle: 'https://chromium.googlesource.com/webm/libwebp',
+    teil: 'wasm',
+    beleg: '„Invalid WebP file“ in tesseract-core-simd-lstm.wasm.',
+  },
+  {
+    name: 'OpenJPEG',
+    lizenz: 'BSD-2-Clause',
+    urheber: 'Université catholique de Louvain (UCL) u. a.',
+    quelle: 'https://github.com/uclouvain/openjpeg',
+    teil: 'wasm',
+    beleg: 'openjpeg.wasm aus pdfjs-dist (Lizenzdatei LICENSE_OPENJPEG daneben).',
+  },
+  {
+    name: 'PDFium (JBIG2)',
+    lizenz: 'BSD-3-Clause',
+    urheber: 'The PDFium Authors',
+    quelle: 'https://pdfium.googlesource.com/pdfium/',
+    teil: 'wasm',
+    beleg: 'jbig2.wasm aus pdfjs-dist (Lizenzdatei LICENSE_JBIG2 daneben).',
+  },
+  {
+    name: 'qcms',
+    lizenz: 'MIT',
+    urheber: 'Mozilla, Marti Maria',
+    quelle: 'https://github.com/FirefoxGraphics/qcms',
+    teil: 'wasm',
+    beleg: 'qcms_bg.wasm aus pdfjs-dist (Lizenzdatei LICENSE_QCMS daneben).',
   },
   {
     name: 'Eigen',
@@ -581,6 +646,10 @@ const ERLAUBT = new Set([
   'OFL-1.1',
   'NCSA',
   'PSF-2.0',
+  // Freizügig wie BSD (Nennung genügt); in Tesseract einkompiliert.
+  'libpng-2.0',
+  'IJG',
+  'libtiff',
 ]);
 
 /**

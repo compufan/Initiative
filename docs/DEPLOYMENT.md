@@ -1471,8 +1471,8 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   (`INHALT_NACHT`). Dateien auf der Storage Box werden dafür einmal gestreamt
   gelesen (gedrosselt, nicht zurückgeholt); neue Dateien wandern erst auf die
   Box, wenn ihr Inhalt erfasst ist (höchstens 7 Tage, bei voller Platte sofort).
-- **Was nie erfasst wird:** verschlüsselte Dateien (nur über den Namen
-  auffindbar), Tresordateien, alles „von der Kontextsuche ausgenommene“ –
+- **Was der Server nie erfasst:** verschlüsselte Dateien (das tun Geräte, siehe
+  [unten](#verschlüsselte-dateien-geräte-erfassen-selbst)), Tresordateien, alles „von der Kontextsuche ausgenommene“ –
   schon Erfasstes wird dann gelöscht.
 - **Wo es liegt:** im Schema der Instanz (`inhalt_auftraege`, `inhalt_stuecke`,
   `inhalt_orte`, Migrationen 0117, 0119 und 0121; Gesichter siehe unten).
@@ -1591,6 +1591,35 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   (Apache-2.0), pypdfium2/PDFium (Apache-2.0/BSD-3), Tesseract und tessdata
   (Apache-2.0), GeoNames cities15000 (CC BY 4.0, genannt in der
   Datenschutzerklärung und unter „Verwendete Software“).
+
+### Verschlüsselte Dateien: Geräte erfassen selbst
+
+Nichts einzurichten; geht auch ohne `INHALT_URL` (dann nur ohne Bedeutung, solange
+das Gerät kein Modell hat). Mitglieder schalten es je Gerät ein: Einstellungen →
+„Verschlüsselte Dateien erfassen“ (Vorgabe aus, pausierbar).
+
+- **Ablauf:** Der Server vergibt Aufträge (10 Minuten Anspruch, je Stück
+  bestätigt). Geht das Gerät aus, macht es beim nächsten fehlenden Stück
+  weiter; nach 7 Tagen oder wenn das Gerät entfernt wird, darf ein anderes ran.
+- **Was der Server speichert:** blinde Token (`e2e_inhalt_token`, HMAC mit den
+  Suchschlüsseln der Epoche) und mit dem Dateischlüssel verschlossene Stücke
+  (`inhalt_stuecke`). **Er sieht:** welches Gerät welche Datei wann erfasst hat,
+  Stufen, Zahl der Stücke und Token, Grösse auf 1 KiB gerundet, und ob gleiche
+  Token im selben Chat/in derselben Sammlung wiederkehren. Er sieht keine
+  Wörter, Texte, Mitschriften oder Vektoren.
+- **Modelle:** `pnpm build` legt die Tesseract-Daten (deu) dazu. Die Suchmodelle
+  (Text 127 MB, Bilder 63 MB; dieselben wie im Inhaltsdienst) holt der Server
+  beim ersten Gerät selbst und gibt sie von sich aus weiter – rund 190 MB in
+  derselben Ablage wie die Sprachmodelle, `SPRACHE_ZU_TEXT_QUELLE` gilt auch hier.
+- **Gemessen** (Chromium ohne Oberfläche, WASM, ein Thread; ein Handy ist
+  langsamer): Text-PDF 100 Seiten 3 s, mit Bedeutung ~80 s; Scan 300 dpi 2,3 s je
+  Seite, mit Bedeutung 3 s; Foto 12 MP ~2 s; Video 60 s lang 28 s; 2 Minuten Ton
+  65 s mit Whisper Base. Speicher des Tabs höchstens ~1,2 GB, ohne Modelle
+  ~0,9 GB. Bei höchstens 2 GB Gerätespeicher bietet die App keine Modelle an.
+- **Grenzen:** Text 80 MB, Bild/Video 200 MB, Ton 60 MB und 30 Minuten je Datei;
+  braucht OffscreenCanvas (Safari ab 16.4) und läuft nur bei offener App.
+  Suchtext für Bilder rechnet immer der Server (Modell 443 MB, zu gross fürs
+  Handy). Keine Personensuche und keine Orte in verschlüsselten Dateien.
 
 Einschalten:
 
