@@ -27,13 +27,14 @@
 //! Beispielwert aus `.env.example`, sagen die Seiten das deutlich, statt eine
 //! Lücke zu verstecken.
 
-use axum::extract::State;
-use axum::http::header;
+use axum::extract::{Query, State};
+use axum::http::{header, HeaderMap};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 
 use crate::config::{KaltTreiber, RegistrationMode, StorageDriver};
+use crate::sprache::Sprache;
 use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
@@ -123,11 +124,73 @@ async fn instanz_name(state: &AppState) -> String {
 }
 
 /// Das Gerüst beider Seiten – ein Stil, eine Kopfzeile, ein Fusszeilenhinweis.
-fn rahmen(state: &AppState, name: &str, titel: &str, inhalt: &str) -> Response {
-    // Der andere Verweis soll in derselben Instanz bleiben.
-    let weg_datenschutz = sicher(&state.config.mit_instanz("/datenschutz".into()));
-    let weg_impressum = sicher(&state.config.mit_instanz("/impressum".into()));
-    let html = format!(
+fn rahmen(state: &AppState, sprache: Sprache, name: &str, titel: &str, inhalt: &str) -> Response {
+    // Der andere Verweis soll in derselben Instanz und Sprache bleiben.
+    let weg = |pfad: &str, sprache: &str| {
+        let mut adresse = state.config.mit_instanz(pfad.to_string());
+        if !sprache.is_empty() {
+            adresse.push(if adresse.contains('?') { '&' } else { '?' });
+            adresse.push_str("sprache=");
+            adresse.push_str(sprache);
+        }
+        sicher(&adresse)
+    };
+    let marke = if sprache == Sprache::En { "en" } else { "" };
+    let mut html = seite(
+        &weg("/datenschutz", marke),
+        &weg("/impressum", marke),
+        name,
+        titel,
+        inhalt,
+    );
+    if sprache == Sprache::En {
+        let deutsch = weg(
+            if titel == "Impressum" {
+                "/impressum"
+            } else {
+                "/datenschutz"
+            },
+            "de",
+        );
+        // Übersetzt wird die fertige Seite, damit es nur EINEN Text zu pflegen
+        // gibt; was keine Übersetzung hat, bleibt deutsch stehen.
+        html = crate::sprache::seite_englisch(&html).0.replacen(
+            "</nav>",
+            &format!(
+                "</nav>\n<p class=\"merk\">This is a convenience translation. Only the \
+                 <a href=\"{deutsch}\">German version</a> is legally binding.</p>"
+            ),
+            1,
+        );
+    }
+    (
+        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+        Html(html),
+    )
+        .into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct Wahl {
+    sprache: Option<String>,
+}
+
+/// `?sprache=` aus der App, sonst die Sprache des Browsers.
+fn gewaehlt(wahl: &Wahl, kopf: &HeaderMap) -> Sprache {
+    match wahl.sprache.as_deref() {
+        Some(code) => Sprache::aus_code(code),
+        None => Sprache::aus_kopf(kopf),
+    }
+}
+
+fn seite(
+    weg_datenschutz: &str,
+    weg_impressum: &str,
+    name: &str,
+    titel: &str,
+    inhalt: &str,
+) -> String {
+    format!(
         r##"<!doctype html>
 <html lang="de">
 <head>
@@ -160,19 +223,22 @@ fn rahmen(state: &AppState, name: &str, titel: &str, inhalt: &str) -> Response {
 ist keine Rechtsberatung.</p>
 </body>
 </html>"##
-    );
-    (
-        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-        Html(html),
     )
-        .into_response()
 }
 
-async fn impressum(State(state): State<AppState>) -> Response {
-    let a = angaben(&state);
+async fn impressum(
+    State(state): State<AppState>,
+    Query(wahl): Query<Wahl>,
+    kopf: HeaderMap,
+) -> Response {
     let app = instanz_name(&state).await;
-    let hinweis = warnung(&a, "sie § 5 DDG nicht");
-    let inhalt = format!(
+    let inhalt = impressum_seite(&angaben(&state), &app);
+    rahmen(&state, gewaehlt(&wahl, &kopf), &app, "Impressum", &inhalt)
+}
+
+fn impressum_seite(a: &Angaben, app: &str) -> String {
+    let hinweis = warnung(a, "sie § 5 DDG nicht");
+    format!(
         r##"<h1>Impressum</h1>
 {hinweis}
 
@@ -197,8 +263,7 @@ vor einer Verbraucherschlichtungsstelle teilzunehmen.</p>"##,
         name = a.name,
         anschrift = a.anschrift,
         email = a.email,
-    );
-    rahmen(&state, &app, "Impressum", &inhalt)
+    )
 }
 
 /// Was die Installation über sich weiss – alles, was der Text nicht fest
@@ -281,7 +346,11 @@ fn rechner(adresse: &str) -> String {
     sicher(name)
 }
 
-async fn datenschutz(State(state): State<AppState>) -> Response {
+async fn datenschutz(
+    State(state): State<AppState>,
+    Query(wahl): Query<Wahl>,
+    kopf: HeaderMap,
+) -> Response {
     let config = &state.config;
     let dateien = match config.storage_driver {
         StorageDriver::Local => "auf demselben Server, im Dateisystem".to_string(),
@@ -329,7 +398,13 @@ async fn datenschutz(State(state): State<AppState>) -> Response {
                 .unwrap_or_else(|| "Brevo (Sendinblue SAS, Paris, Frankreich)".into())
         }),
     };
-    rahmen(&state, &lage.app, "Datenschutz", &datenschutz_seite(&lage))
+    rahmen(
+        &state,
+        gewaehlt(&wahl, &kopf),
+        &lage.app,
+        "Datenschutz",
+        &datenschutz_seite(&lage),
+    )
 }
 
 fn datenschutz_seite(lage: &Lage) -> String {
@@ -1182,6 +1257,74 @@ mod tests {
             gifs: false,
             mail_dienst: None,
         }
+    }
+
+    /// Jeder Absatz beider Seiten hat eine englische Fassung – in jeder Lage
+    /// der Installation. Angaben des Betreibers bleiben, wie er sie schrieb.
+    #[test]
+    fn die_englische_fassung_ist_vollstaendig() {
+        let mut fehlend = std::collections::BTreeSet::new();
+        let mut benutzt = String::new();
+        for n in 0..64u32 {
+            let an = |bit: u32| n >> bit & 1 == 1;
+            let mut l = lage();
+            l.verschluesselt = an(0);
+            l.push_bereit = an(1);
+            l.r2 = an(2);
+            l.uebersetzen = an(3);
+            l.uebersetzen_geraet = an(4);
+            l.inhaltssuche = an(5);
+            l.gifs = an(0);
+            l.turn = an(1);
+            l.private_gesichter = an(2);
+            l.kalt = match (an(3), an(4)) {
+                (true, _) => Some(Some("Speicherhaus".into())),
+                (_, true) => Some(None),
+                _ => None,
+            };
+            l.mail_dienst = an(5).then(|| "Postamt".to_string());
+            l.angaben.hosting = an(4).then(|| "1234".to_string());
+            if an(3) {
+                let leer = || "— noch nicht eingetragen —".to_string();
+                l.angaben.fehlt = true;
+                l.angaben.name = leer();
+                l.angaben.anschrift = leer();
+                l.angaben.email = leer();
+            } else {
+                // Nur Ziffern: Eigene Angaben zählen nicht als deutscher Text.
+                l.angaben.name = "1".into();
+                l.angaben.anschrift = "2".into();
+                l.angaben.email = "3".into();
+            }
+            if an(2) {
+                l.angaben.platzhalter = vec!["OPERATOR_NAME", "OPERATOR_EMAIL"];
+            }
+            l.stun = if an(1) {
+                vec!["stun.example.org".into()]
+            } else {
+                vec![]
+            };
+            l.registrierung = match (an(0), an(3)) {
+                (true, _) => RegistrationMode::Open,
+                (_, true) => RegistrationMode::Invite,
+                _ => RegistrationMode::Closed,
+            };
+            for (titel, inhalt) in [
+                ("Datenschutz", datenschutz_seite(&l)),
+                ("Impressum", impressum_seite(&l.angaben, &l.app)),
+            ] {
+                let html = seite("/datenschutz", "/impressum", &l.app, titel, &inhalt);
+                let (neu, offen) = crate::sprache::seite_englisch(&html);
+                assert!(neu.contains("<html lang=\"en\">"));
+                benutzt.push_str(&neu);
+                fehlend.extend(offen);
+            }
+        }
+        assert_eq!(
+            fehlend.into_iter().collect::<Vec<_>>(),
+            Vec::<String>::new()
+        );
+        assert!(benutzt.contains("on the same server, in the file system"));
     }
 
     #[test]

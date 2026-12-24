@@ -1231,6 +1231,25 @@ cargo test --manifest-path apps/api/Cargo.toml
       Namensnennung verletzt, die MIT und Apache verlangen.
 - [ ] Migration ist neu nummeriert und additiv.
 
+## Texte und Sprachen
+
+Deutsch ist die Quelle: Der deutsche Text im Code ist zugleich der Schlüssel, Englisch steht in Sprachdateien. Fehlt eine Übersetzung, erscheint der deutsche Text.
+
+**App.** `tr('Noch {n} Plätze frei', { n })` für Texte, `trx('Mit <b>{name}</b> teilen', { … })` für Texte mit Elementen (`lib/sprache.ts`, `lib/trx.tsx`).
+
+- Der Text muss als Literal im Aufruf stehen, nicht in einer Variablen – sonst findet ihn die Prüfung nicht.
+- Einzahl und Mehrzahl sind zwei ganze Sätze: `n === 1 ? tr('1 Datei') : tr('{n} Dateien', { n })`.
+- Heisst ein deutsches Wort zweierlei, unterscheidet ein Zusatz, den niemand sieht: `tr('Absagen##rsvp')`.
+- Datum und Zahl mit `LOCALE` aus `lib/sprache.ts`, nie mit `'de-DE'`.
+- Nicht übersetzen, was verglichen, gespeichert oder an andere geschickt wird.
+- Die Sprache steht fest, bevor die App geladen wird; ein Wechsel lädt neu. Konstanten auf Modulebene sind deshalb erlaubt.
+
+Danach `pnpm --filter @initiative/web texte --schreiben` (zieht neue Texte in `src/sprache/de.json`) und die Übersetzung in `src/sprache/en.json` eintragen.
+
+**API.** Meldungen bleiben im Code deutsch; `src/sprache.rs` übersetzt an der Grenze – Antworten nach `Accept-Language`, Mitteilungen und Mails nach der Sprache der Empfängerin. Neue Texte gehören nach `apps/api/sprache/en.json`, Platzhalter wie im `format!` (`{name}`; unbenannte heissen `{1}`, `{2}`). `{name!}` im Englischen heisst: Der Wert ist selbst ein Text des Servers und wird mitübersetzt – nie bei etwas, das Menschen geschrieben haben. Datenschutz und Impressum stehen absatzweise in `sprache/recht_en.json`; ein Rust-Test verlangt, dass kein Absatz fehlt.
+
+**Prüfung.** `scripts/texte.mjs` läuft mit den Web-Tests und bricht ab bei fehlenden, unbenutzten oder in den Platzhaltern verschiedenen Einträgen und bei neuem deutschem Text ohne `tr`. Was deutsch bleiben soll, steht in `ausnahmen.json` (`node scripts/texte.mjs --ausnahmen` nimmt den jetzigen Bestand an – vorher ansehen, was dazukäme).
+
 ## Weiterlesen
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) – Datenfluss und Erweiterungspunkte

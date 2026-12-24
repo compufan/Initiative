@@ -1,5 +1,6 @@
 /** Small formatting helpers shared by client and server (notifications, ICS). */
 
+import { serverText } from '../serverTexte.js';
 import { ohneFormatierung } from './formatierung.js';
 import { tr } from '../sprache.js';
 
@@ -62,7 +63,14 @@ export function messagePreview(message: {
       // Sternchen und Unterstriche – und ein Spoiler verriete, was er
       // verbergen soll.
       return message.body?.trim()
-        ? ohneFormatierung(message.body.trim()).trim() || tr('Nachricht')
+        ? ohneFormatierung(
+            // Karten (Aufgabe, Sitzung, Dienst): der Text kommt vom Server.
+            message.metadata &&
+              Object.keys(message.metadata).length > 0 &&
+              /^[☑📋🔁]/u.test(message.body)
+              ? serverText(message.body.trim())
+              : message.body.trim(),
+          ).trim() || tr('Nachricht')
         : tr('Nachricht');
   }
 }

@@ -1,4 +1,5 @@
 import type { ConversationDto } from '@initiative/shared';
+import { serverText } from '@initiative/shared';
 import type { MessageRendererProps } from '../types.js';
 import { useMyId } from '../../state/session.js';
 import { memberName } from './helpers.js';
@@ -78,7 +79,7 @@ export function describe(
       return text && text !== 'aus'
         ? tr(
             '{actor} {hat} selbstlöschende Nachrichten eingeschaltet – neue Nachrichten verschwinden nach {text}',
-            { actor, hat, text },
+            { actor, hat, text: serverText(text) },
           )
         : tr('{actor} {hat} selbstlöschende Nachrichten ausgeschaltet', { actor, hat });
     // Gruppenverwaltung: `text` ist der Rumpf der Systemzeile (neuer Name,
@@ -101,7 +102,11 @@ export function describe(
       return tr('{actor} {hat} den Hintergrund auf Standard zurückgesetzt', { actor, hat });
     case 'conversation.settings':
       return text
-        ? tr('{actor} {hat} die Gruppeneinstellungen geändert: {text}', { actor, hat, text })
+        ? tr('{actor} {hat} die Gruppeneinstellungen geändert: {text}', {
+            actor,
+            hat,
+            text: serverText(text),
+          })
         : tr('{actor} {hat} die Gruppeneinstellungen geändert', { actor, hat });
     case 'member.promoted':
       return tr('{actor} {hat} {joinNames} zum Admin gemacht', {
@@ -165,10 +170,10 @@ export function describe(
           ? tr('Videoanruf nicht angenommen')
           : tr('Anruf nicht angenommen');
       }
-      return text ?? tr('Anruf');
+      return text ? serverText(text) : tr('Anruf');
     // Gruppenanruf: Der Server schreibt Dauer und Teilnehmer in den Text.
     case 'gruppenanruf':
-      return text ?? tr('Gruppenanruf');
+      return text ? serverText(text) : tr('Gruppenanruf');
     // Ämter: `text` ist „Emoji Name“ des Amts, so wie es damals hiess.
     case 'amt.vergeben':
       return tr('{actor} {hat} {joinNames} das Amt „{text}“ gegeben', {

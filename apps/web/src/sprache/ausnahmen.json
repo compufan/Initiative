@@ -18,12 +18,8 @@
     "{}d{1,4}(?:bis|ter)?,?s+{}s+(?:(?:de la|de l'|de l’|du|des|de)s+)?p{L}{}*(?:s+p{L}{}*){0,2}",
     "|(?:Am|An der|An den|Im|Auf der|Auf dem|Zum|Zur|Unter den|Hinter dem|Vor dem|Bei der|Alte[rn]?|Neue[rn]?|Obere[rn]?|Untere[rn]?|Grosse[rn]?|Große[rn]?|Kleine[rn]?)s+p{Lu}[p{L}'’.-]*(?:s+p{Lu}[p{L}'’.-]*)?"
   ],
-  "lib/e2e/pushOeffnen.ts": [
-    "⚠️ Absender nicht bestätigt: "
-  ],
-  "lib/geheimIndex/dokument.ts": [
-    "kein ZIP"
-  ],
+  "lib/e2e/pushOeffnen.ts": ["⚠️ Absender nicht bestätigt: "],
+  "lib/geheimIndex/dokument.ts": ["kein ZIP"],
   "lib/instanz.ts": [
     "html:not([data-marke='aus']) { --marke-bild: none; }",
     "html:not([data-marke='aus']) { {} }"
@@ -36,9 +32,7 @@
     "vielen dank für ihre aufmerksamkeit",
     "vielen dank fürs zuschauen"
   ],
-  "lib/ton/wav.ts": [
-    "Ohne Kanäle gibt es nichts zu schreiben."
-  ],
+  "lib/ton/wav.ts": ["Ohne Kanäle gibt es nichts zu schreiben."],
   "lib/uebersetzen/spracherkennung.ts": [
     "a je není to se na že jak ale dobrý den děkuji ahoj velmi",
     "en is die nie ek jy ons het van met hallo dankie baie goed",
@@ -69,33 +63,30 @@
   "modules/bots/anleitung.ts": [
     "<!-- Erzeugt aus apps/web/src/modules/bots/anleitung.ts – dort ändern, nicht hier. -->"
   ],
-  "modules/games/GameScreen.tsx": [
-    "Spielstand hat sich geändert"
-  ],
-  "modules/profile/SpracheCard.tsx": [
-    "Sprache / Language"
-  ],
+  "modules/games/GameScreen.tsx": ["Spielstand hat sich geändert"],
+  "modules/profile/SpracheCard.tsx": ["Sprache / Language"],
   "modules/video/rle.ts": [
     "Maske endet nach {} von {} Werten",
     "Maske hat {} statt {} Werte",
     "Ziel hat {} statt {} Werte"
   ],
-  "modules/video/schreiben.ts": [
-    "Ein Video ohne Bilder gibt es nicht"
-  ],
+  "modules/video/schreiben.ts": ["Ein Video ohne Bilder gibt es nicht"],
   "modules/video/webm.ts": [
     "Das erste Bild muss ein Schlüsselbild sein",
     "Diese Länge passt in keinen WebM-Behälter",
     "Ein Video ohne Bilder gibt es nicht",
     "Eine Länge kann nicht negativ sein"
   ],
-  "screens/AuthScreen.tsx": [
-    "Sprache / Language"
-  ],
-  "sw.ts": [
-    "Schlüssel fehlt"
-  ],
-  "../../../packages/shared/src/bots.ts": [
-    " ist"
+  "screens/AuthScreen.tsx": ["Sprache / Language"],
+  "sw.ts": ["Schlüssel fehlt"],
+  "../../../packages/shared/src/bots.ts": [" ist"],
+  "../../../packages/shared/src/serverTexte.ts": [
+    "Gruppen-Videoanruf – niemand ist beigetreten",
+    "Gruppenanruf – niemand ist beigetreten",
+    "alle dürfen die Gruppeninfo ändern",
+    "alle dürfen schreiben",
+    "langsamer Modus aus",
+    "nur Admins dürfen die Gruppeninfo ändern",
+    "nur Admins dürfen schreiben"
   ]
 }

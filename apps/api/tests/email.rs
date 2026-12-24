@@ -639,3 +639,92 @@ async fn notfall_code_nur_mit_pruefung_und_begruendung() {
     assert!(!hinweis.text.contains(code), "ohne den Code");
     assert!(!hinweis.text.contains(&code.replace('-', "")));
 }
+
+/// Die Sprache einer Person: Fehlermeldungen nach der Anfrage, Mails und die
+/// gespeicherte Wahl nach dem Konto; ohne Angabe bleibt alles deutsch.
+#[tokio::test]
+async fn englisch_fuer_wer_es_will() {
+    let Some(probe) = aufbauen(true).await else {
+        return;
+    };
+    let mit = |methode: &str, uri: &str, sprache: &str, token: Option<&str>, rumpf: Value| {
+        let mut b = Request::builder()
+            .method(methode)
+            .uri(uri)
+            .header("accept-language", sprache)
+            .header("content-type", "application/json");
+        if let Some(token) = token {
+            b = b.header("authorization", format!("Bearer {token}"));
+        }
+        let anfrage = b
+            .body(Body::from(serde_json::to_vec(&rumpf).unwrap()))
+            .unwrap();
+        let router = probe.router.clone();
+        async move {
+            let antwort = router.oneshot(anfrage).await.unwrap();
+            let status = antwort.status();
+            let bytes = antwort.into_body().collect().await.unwrap().to_bytes();
+            (
+                status,
+                serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+                    Value::String(String::from_utf8_lossy(&bytes).into_owned())
+                }),
+            )
+        }
+    };
+
+    // Registrieren auf einem englischen Gerät: schon die erste Mail ist englisch.
+    let an = adresse();
+    let name = format!("en{}", &Uuid::now_v7().simple().to_string()[20..]);
+    let rumpf = json!({
+        "username": name, "displayName": "Ada", "password": "richtigespasswort",
+        "inviteCode": probe.code(1).await, "email": an,
+    });
+    let (status, sitzung) = mit("POST", "/api/v1/auth/register", "en", None, rumpf).await;
+    assert_eq!(status, StatusCode::CREATED, "{sitzung}");
+    assert_eq!(sitzung["user"]["spracheGeraet"], "en");
+    assert_eq!(sitzung["user"]["sprache"], Value::Null);
+    let token = sitzung["accessToken"].as_str().unwrap().to_string();
+    let mails = probe.mails(&an).await;
+    assert!(mails[0].html.contains("<html lang=\"en\">"));
+    assert!(mails[0].text.starts_with("Hello Ada,"), "{}", mails[0].text);
+    assert!(mails[0].text.contains("#t="));
+
+    // Fehler: Text englisch, das Original für Vergleiche dabei.
+    let falsch = json!({ "login": name, "username": name, "password": "falschespasswort" });
+    let (status, auf_englisch) = mit(
+        "POST",
+        "/api/v1/auth/login",
+        "en-GB,en;q=0.9",
+        None,
+        falsch.clone(),
+    )
+    .await;
+    let (_, auf_deutsch) = mit("POST", "/api/v1/auth/login", "de", None, falsch.clone()).await;
+    let (_, ohne) = probe
+        .call("POST", "/api/v1/auth/login", None, Some(falsch))
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(auf_deutsch, ohne);
+    assert_ne!(auf_englisch["error"]["message"], ohne["error"]["message"]);
+    assert_eq!(auf_englisch["error"]["original"], ohne["error"]["message"]);
+    assert_eq!(auf_englisch["error"]["code"], ohne["error"]["code"]);
+
+    // Die Wahl im Konto geht dem Gerät vor.
+    let me = "/api/v1/users/me";
+    let (status, _) = mit("PATCH", me, "en", Some(&token), json!({ "sprache": "fr" })).await;
+    assert!(status.is_client_error());
+    let (status, ich) = mit("PATCH", me, "en", Some(&token), json!({ "sprache": "de" })).await;
+    assert_eq!((status, &ich["sprache"]), (StatusCode::OK, &json!("de")));
+
+    // Rechtliche Seiten: Übersetzung mit Vorbehalt, sonst unverändert deutsch.
+    let seite =
+        |uri: &'static str, sprache: &'static str| mit("GET", uri, sprache, None, json!({}));
+    let (_, deutsch) = seite("/datenschutz", "de-DE").await;
+    assert!(!deutsch.as_str().unwrap().contains("convenience"));
+    let (_, englisch) = seite("/datenschutz?sprache=en", "de-DE").await;
+    let englisch = englisch.as_str().unwrap();
+    assert!(englisch.contains("<html lang=\"en\">") && englisch.contains("?sprache=de"));
+    let (_, zurueck) = seite("/datenschutz?sprache=de", "en").await;
+    assert_eq!(zurueck, deutsch);
+}

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { beanstandungen, pruefen } from './texte.mjs';
+import { apiPruefen, beanstandungen, pruefen } from './texte.mjs';
 
 /**
  * Jeder deutsche Text hat seine englische Fassung, keine liegt herum, die
@@ -8,4 +8,8 @@ import { beanstandungen, pruefen } from './texte.mjs';
  */
 it('Sprachdateien und Code passen zusammen', () => {
   expect(beanstandungen(pruefen())).toEqual([]);
+}, 60_000);
+
+it('Die Texte der API haben ihre englische Fassung', () => {
+  expect(apiPruefen().aus).toEqual([]);
 }, 60_000);

@@ -132,6 +132,87 @@ export function beanstandungen({ de, alteDe, en, fest, ausnahmen }) {
   return aus;
 }
 
+/* ---------- API ------------------------------------------------------------- */
+
+const API = fileURLToPath(new URL('../../api/', import.meta.url));
+/** Nur für Betreiber oder auf eigenem Weg übersetzt – bleibt deutsch. */
+const API_OHNE =
+  /^(bin\/|config\.rs|migrate\.rs|main\.rs|storage\/|sprache\.rs|modules\/(storage_check|datenschutz)\.rs)/;
+const RUST_TEXT =
+  /\/\/[^\n]*|\/\*[\s\S]*?\*\/|b?r(#*)"[\s\S]*?"\1|b?"(?:\\[\s\S]|[^"\\])*"|'(?:\\.|[^'\\])'/g;
+const DEUTSCH =
+  /[äöüßÄÖÜ„]|(?<![\p{L}_])(der|die|das|den|dem|ein|eine|einen|ist|sind|wird|werden|wurde|hat|haben|nicht|kein|keine|und|oder|mit|ohne|von|vom|zum|zur|auf|aus|bei|bis|nach|noch|nur|auch|du|dein|deine|kann|bitte|alle|hier|sich|wenn|dass|zu|im|am|schon|fehlt|gefunden)(?![\p{L}_])/u;
+const SQL =
+  /\b(select|from|where|insert into|update|on conflict|coalesce)\b[\s\S]*(\n|=|\$\d| as )/;
+
+/** `{}` → `{1}`, `{zahl:.1}` → `{zahl}` – so steht es in `sprache/en.json`. */
+function rustSchluessel(text) {
+  let n = 0;
+  return text.replace(/\{\{\w+\}\}|\{([^{}]*)\}/g, (ganz, innen) =>
+    innen === undefined ? ganz : `{${innen.split(':')[0] || ++n}}`,
+  );
+}
+
+/** Alle Texte der API: `texte` gehören übersetzt, `alle` ist jede Zeichenkette. */
+export function apiLesen() {
+  const alle = new Set();
+  const texte = {};
+  for (const name of readdirSync(join(API, 'src'), { recursive: true })) {
+    const datei = String(name).replaceAll('\\', '/');
+    if (!datei.endsWith('.rs')) continue;
+    const roh = readFileSync(join(API, 'src', datei), 'utf8');
+    const ende = roh.search(/#\[cfg\(test\)\]\s*mod /);
+    const quelle = ende < 0 ? roh : roh.slice(0, ende);
+    for (const treffer of quelle.matchAll(RUST_TEXT)) {
+      const t = treffer[0];
+      if (/^(\/|'|b)/.test(t)) continue;
+      const wert = t.startsWith('r')
+        ? t.slice(t.indexOf('"') + 1, t.lastIndexOf('"'))
+        : t
+            .slice(1, -1)
+            .replace(/\\\n\s*/g, '')
+            .replace(/\\u\{([0-9a-f]+)\}/gi, (_, c) => String.fromCodePoint(parseInt(c, 16)))
+            .replace(/\\n/g, '\n')
+            .replace(/\\r/g, '\r')
+            .replace(/\\(["\\])/g, '$1');
+      const schluessel = rustSchluessel(wert);
+      alle.add(schluessel);
+      if (API_OHNE.test(datei) || !wert.includes(' ')) continue;
+      if (!DEUTSCH.test(wert) || SQL.test(wert)) continue;
+      // Protokoll und Abbruch liest nur, wer den Server betreibt.
+      const davor = quelle.slice(Math.max(0, treffer.index - 600), treffer.index);
+      const anweisung = davor.split(/;\s|\}\s*\n/).at(-1);
+      if (
+        /tracing::|println!|panic!|expect\(|unreachable!|\bwarn!|AppError::Config/.test(anweisung)
+      )
+        continue;
+      (texte[datei] ??= new Set()).add(schluessel);
+    }
+  }
+  return { alle, texte };
+}
+
+export function apiPruefen() {
+  const { alle, texte } = apiLesen();
+  const json = (name) => JSON.parse(readFileSync(join(API, 'sprache', name), 'utf8'));
+  const en = json('en.json');
+  const ausnahmen = json('ausnahmen.json');
+  const stellen = (t) => (t.replaceAll('!}', '}').match(/\{+\w+\}+/g) ?? []).sort().join();
+  const aus = [];
+  for (const [k, v] of Object.entries(en)) {
+    if (!alle.has(k)) aus.push(`API en.json unbenutzt: ${k}`);
+    if (stellen(k) !== stellen(v)) aus.push(`API Platzhalter verschieden: ${k} → ${v}`);
+  }
+  const offen = {};
+  for (const [datei, liste] of Object.entries(texte))
+    for (const t of [...liste].sort()) {
+      if (t in en) continue;
+      (offen[datei] ??= []).push(t);
+      if (!ausnahmen[datei]?.includes(t)) aus.push(`API en.json fehlt (${datei}): ${t}`);
+    }
+  return { aus, offen };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const schreiben = (datei, wert) =>
     writeFileSync(join(SPRACHE, datei), `${JSON.stringify(wert, null, 2)}\n`);
@@ -146,7 +227,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     schreiben('ausnahmen.json', stand.fest);
     stand = pruefen();
   }
-  const zeilen = beanstandungen(stand);
+  if (process.argv.includes('--ausnahmen'))
+    writeFileSync(
+      join(API, 'sprache', 'ausnahmen.json'),
+      `${JSON.stringify(apiPruefen().offen, null, 2)}\n`,
+    );
+  const zeilen = [...beanstandungen(stand), ...apiPruefen().aus];
   zeilen.forEach((z) => console.error(z));
   console.log(`${Object.keys(stand.de).length} Texte, ${zeilen.length} Beanstandungen`);
   if (zeilen.length) process.exitCode = 1;

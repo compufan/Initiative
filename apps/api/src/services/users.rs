@@ -104,6 +104,8 @@ pub fn to_self_user_dto(row: &UserRow, config: &Config) -> SelfUserDto {
         user: to_user_dto(row, config),
         calendar_token: row.calendar_token.clone(),
         settings: merge_settings(&row.settings),
+        sprache: row.sprache.clone(),
+        sprache_geraet: row.sprache_geraet.clone(),
         email: row.email.clone(),
         email_bestaetigt: row.email.is_some() && row.email_bestaetigt_at.is_some(),
         email_neu: row.email_neu.clone(),

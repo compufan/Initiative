@@ -572,6 +572,10 @@ struct UpdateProfileInput {
     /// Spitzname im Profil (höchstens 32 Zeichen); leer oder `null` löscht ihn.
     #[serde(default, deserialize_with = "crate::modules::double_option")]
     spitzname: Option<Option<String>>,
+    /// Sprache der Oberfläche: `auto`, `de` oder `en`.
+    sprache: Option<String>,
+    /// Was das Gerät spricht: `de` oder `en`.
+    sprache_geraet: Option<String>,
 }
 
 async fn update_me(
@@ -623,6 +627,15 @@ async fn update_me(
             .length("spitzname", name, 0, crate::constants::KURZNAME_MAX)
             .finish()?;
     }
+
+    let mut pruefer = Validator::new();
+    if let Some(wahl) = &input.sprache {
+        pruefer.one_of("sprache", wahl, &["auto", "de", "en"]);
+    }
+    if let Some(geraet) = &input.sprache_geraet {
+        pruefer.one_of("spracheGeraet", geraet, &["de", "en"]);
+    }
+    pruefer.finish()?;
 
     // Lesen, Mischen und Schreiben der Einstellungen in EINER Transaktion,
     // die Zeile gesperrt: Zwei gleichzeitige Änderungen (zweites Gerät, offline
@@ -694,6 +707,8 @@ async fn update_me(
            settings = coalesce($7, settings),
            geburtstag = case when $8 then $9 else geburtstag end,
            spitzname = case when $10 then $11 else spitzname end,
+           sprache = coalesce($12, sprache),
+           sprache_geraet = coalesce($13, sprache_geraet),
            updated_at = now()
          where id = $1
          returning *",
@@ -709,6 +724,8 @@ async fn update_me(
     .bind(geburtstag.flatten())
     .bind(spitzname.is_some())
     .bind(spitzname.flatten())
+    .bind(&input.sprache)
+    .bind(&input.sprache_geraet)
     .fetch_one(&mut *tx)
     .await
     .map_err(|error| match error {

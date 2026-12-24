@@ -421,22 +421,32 @@ pub async fn beitreten(
         display_name: benutzername.clone(),
         ..Profilvorschlag::default()
     });
-    // Ob die Adresse bestätigt ist, weiss die Heimat (dort liegt sie).
-    let bestaetigt: Option<chrono::DateTime<chrono::Utc>> = match ziel.heimat(konto).await {
+    // Ob die Adresse bestätigt ist, weiss die Heimat (dort liegt sie); die
+    // Sprache nimmt die Person von dort mit.
+    type AusDerHeimat = (
+        Option<chrono::DateTime<chrono::Utc>>,
+        Option<String>,
+        String,
+    );
+    let aus_der_heimat: Option<AusDerHeimat> = match ziel.heimat(konto).await {
         Ok(heimat) if heimat.instanz.id != ziel.instanz.id => {
-            sqlx::query_scalar("select email_bestaetigt_at from users where id = $1")
-                .bind(konto)
-                .fetch_optional(&heimat.pool)
-                .await?
-                .flatten()
+            sqlx::query_as(
+                "select email_bestaetigt_at, sprache, sprache_geraet from users where id = $1",
+            )
+            .bind(konto)
+            .fetch_optional(&heimat.pool)
+            .await?
         }
         _ => None,
     };
+    let (bestaetigt, sprache, sprache_geraet) =
+        aus_der_heimat.unwrap_or_else(|| (None, None, "de".into()));
     let mut tx = ziel.pool.begin().await?;
     sqlx::query(
         "insert into users (id, username, display_name, bio, spitzname, password_hash,
-                            calendar_token, email, email_bestaetigt_at, is_admin)
-         values ($1, $2, $3, $4, $5, '!konto', $6, $7, $9, $8)
+                            calendar_token, email, email_bestaetigt_at, is_admin, sprache,
+                            sprache_geraet)
+         values ($1, $2, $3, $4, $5, '!konto', $6, $7, $9, $8, $10, $11)
          on conflict (id) do update set is_admin = users.is_admin or excluded.is_admin",
     )
     .bind(konto)
@@ -448,6 +458,8 @@ pub async fn beitreten(
     .bind(&email)
     .bind(admin)
     .bind(bestaetigt)
+    .bind(sprache)
+    .bind(sprache_geraet)
     .execute(&mut *tx)
     .await?;
     sqlx::query(

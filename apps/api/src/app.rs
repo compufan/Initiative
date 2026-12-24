@@ -17,13 +17,18 @@ pub fn build(state: AppState) -> Router {
     // Mit `INSTANZEN=an` steht der Verteiler davor: Er wählt je Anfrage den
     // Router der richtigen Instanz (`instanzen::verteiler`). Ohne Schalter
     // ist es genau der Router von bisher.
-    if state.instanzen.an {
+    let router = if state.instanzen.an {
         let instanzen = state.instanzen.clone();
-        return Router::new().fallback(move |anfrage: axum::extract::Request| {
+        Router::new().fallback(move |anfrage: axum::extract::Request| {
             crate::instanzen::verteiler::weiterleiten(instanzen.clone(), anfrage)
-        });
-    }
-    build_einzeln(state)
+        })
+    } else {
+        build_einzeln(state)
+    };
+    // Ganz aussen: auch die Ablehnungen des Verteilers in der Sprache des Gegenübers.
+    router.layer(axum::middleware::from_fn(
+        crate::sprache::antwort_uebersetzen,
+    ))
 }
 
 /// Der Router EINER Instanz – mit ihrem Zustand, also ihrem Vorrat.

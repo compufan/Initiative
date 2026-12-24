@@ -451,8 +451,9 @@ async fn register(
     // Konto, ist die Nutzung gezählt und die Mail eingereiht.
     let mut tx = state.pool.begin().await?;
     let user = sqlx::query_as::<_, UserRow>(
-        "insert into users (id, username, display_name, password_hash, calendar_token, email)
-         values ($1, $2, $3, $4, $5, $6)
+        "insert into users (id, username, display_name, password_hash, calendar_token, email,
+                            sprache_geraet)
+         values ($1, $2, $3, $4, $5, $6, $7)
          returning *",
     )
     .bind(Uuid::now_v7())
@@ -461,6 +462,8 @@ async fn register(
     .bind(password_hash)
     .bind(random_token(24))
     .bind(&email)
+    // Für die Bestätigungs-Mail: die Sprache, in der sich jemand anmeldet.
+    .bind(crate::sprache::Sprache::aus_kopf(&kopf).code())
     .fetch_one(&mut *tx)
     .await
     .map_err(|fehler| {

@@ -1,0 +1,133 @@
+{
+  "auth/password.rs": ["Passwort konnte nicht gehasht werden: {error}"],
+  "instanzen/konten.rs": ["Schema {schema}: Tabellen fehlen ({1}) – die Instanz bleibt aus"],
+  "instanzen/mod.rs": ["Erste Instanz fehlt", "Schema einer Instanz passt nicht"],
+  "modules/calendar.rs": ["Termine aus deinen Chats und persönliche Termine"],
+  "modules/conversations.rs": [
+    "alle dürfen die Gruppeninfo ändern",
+    "alle dürfen schreiben",
+    "langsamer Modus aus",
+    "nur Admins dürfen die Gruppeninfo ändern",
+    "nur Admins dürfen schreiben"
+  ],
+  "modules/instanzen.rs": ["{1} – Messenger, Kalender, Umfragen und Mini-Spiele."],
+  "modules/kasse.rs": [
+    "Mitglied;Beitrag;Art;Betrag je Zeitraum;Währung;Soll fällig;Bezahlt;Offen;Guthaben;Bezahlt bis;Offen seit\r\n"
+  ],
+  "modules/meetings.rs": [
+    "Abstimmung in der Sitzung „{1}“{2}",
+    "Zusammengeführt: {zusatz}",
+    "{1}\n\n… gekürzt – vollständig im PDF.",
+    "{b}\n\nZusammengeführt: {zusatz}",
+    "📄 Protokoll „{1}“ vom {datum} (PDF)",
+    "📎 Unterlage zu TOP „{titel}“ ({1})"
+  ],
+  "modules/orte.rs": ["GEO_URL ist keine Adresse"],
+  "modules/passkeys.rs": [
+    "PUBLIC_APP_URL hat keinen Hostnamen",
+    "PUBLIC_APP_URL ist keine gültige URL: {error}",
+    "WEBAUTHN_RP_ID=\"{gewuenscht}\" ist nur eine Endung. Bitte den Domainnamen eintragen, z. B. \"{host}\".",
+    "WEBAUTHN_RP_ID=\"{gewuenscht}\" passt nicht zu PUBLIC_APP_URL (\"{host}\"). Erlaubt ist der Hostname selbst oder eine seiner übergeordneten Ebenen."
+  ],
+  "modules/uebersetzen.rs": ["Initiative/{1} (Übersetzen)"],
+  "modules/zweiter_faktor.rs": [
+    "Geheimnis beschädigt",
+    "Geheimnis nicht lesbar (Server-Schlüssel gewechselt?)",
+    "Schlüsselableitung fehlgeschlagen",
+    "Unbekannte Schlüsselherkunft",
+    "Ungültiger abgeleiteter Schlüssel",
+    "Verschlüsseln fehlgeschlagen",
+    "Zweiter Faktor mit MEDIA_KEY verschlüsselt, der fehlt"
+  ],
+  "push/ece.rs": [
+    "AES-Schlüssel ungültig",
+    "HKDF für Push fehlgeschlagen",
+    "Verschlüsselung der Push-Nachricht fehlgeschlagen"
+  ],
+  "push/mod.rs": ["{dienst} antwortete mit {status}: {grund}"],
+  "push/vapid.rs": [
+    "Push-Endpunkt ohne Host",
+    "VAPID_PRIVATE_KEY ist kein gültiger P-256-Schlüssel",
+    "VAPID_PRIVATE_KEY ist kein gültiges base64url",
+    "VAPID_PRIVATE_KEY ist ungültig",
+    "VAPID_PUBLIC_KEY gehört nicht zu VAPID_PRIVATE_KEY",
+    "VAPID_PUBLIC_KEY ist kein base64url"
+  ],
+  "services/anhaenge.rs": [
+    " <Diese Nachricht wurde bearbeitet.>",
+    "<Datei nicht im Export – Weitergabe gesperrt>",
+    "<Medien nicht im Export – zu gross>",
+    "Chat mit {sauber}.zip",
+    "Der Chat wurde aktualisiert",
+    "{datei} (Datei angehängt)",
+    "{wer} hat den Chat erstellt",
+    "{wer} hat den Chat verlassen",
+    "{wer} hat die Gruppe umbenannt",
+    "{wer} hat {ziele} entfernt",
+    "{wer} hat {ziele} hinzugefügt",
+    "{wer} ist beigetreten"
+  ],
+  "services/ausleihe.rs": [
+    "a.id, a.gegenstand_id, a.entleiher_id, a.menge, a.status,\n    a.von, a.bis, a.notiz, a.rueckgabe_notiz, a.event_id, a.angelegt_von, a.bestaetigt_von,\n    a.bestaetigt_at, a.ausgegeben_at, a.rueckgabe_gemeldet_at, a.zurueck_at, a.zurueck_von,\n    a.zurueckgefordert_at, a.created_at, a.updated_at",
+    "{menge}× „{name}“"
+  ],
+  "services/games.rs": ["eine angelegte Partie muss nach dem Commit gemeldet werden"],
+  "services/kalender_abos.rs": ["am %d.%m.", "am %d.%m. um %H:%M Uhr"],
+  "services/konsistenz.rs": [
+    " (verschlüsselt {1})",
+    "{schluessel}: SHA-256 {ist}, erwartet {soll}",
+    "{schluessel}: drüben {drueben} Bytes, erwartet {klar}{1}",
+    "{schluessel}: nicht gefunden"
+  ],
+  "services/messages.rs": [
+    "Nachricht mit diesem Schlüssel verschwand beim Senden",
+    "eine angelegte Nachricht muss nach dem Commit ausgeliefert werden"
+  ],
+  "services/notify.rs": ["delete from chat_offen where bis < now() - interval '1 minute'"],
+  "services/rueckholen.rs": [
+    " oder {1}",
+    "Lesen drüben: {f}",
+    "Prüfsumme stimmt nicht ({ist} statt {soll})",
+    "Schreiben auf die Platte: {f}",
+    "drüben liegen {drueben} Bytes, erwartet {klar}{1}",
+    "drüben nicht gefunden (siehe Konsistenzcheck)",
+    "gelesen {gelesen}, auf der Platte {auf_platte}, drüben {drueben} Bytes",
+    "warm liegen {warm_laenge} statt {drueben} Bytes – zurückgenommen"
+  ],
+  "services/zip_strom.rs": [
+    "Abschluss fehlt",
+    "Name fehlt",
+    "Name nicht UTF-8",
+    "ZIP ohne ZIP64: höchstens 4 GiB und 65 535 Einträge",
+    "kein Abschluss",
+    "lokaler Kopf von {name} fehlt",
+    "zu kurz",
+    "{name}: CRC stimmt nicht"
+  ],
+  "modules/messages/rundmail.rs": ["Vorlage „rundmail“ fehlt"],
+  "modules/uebersetzen/sprache_zu_text.rs": [
+    "Modelldatei nicht vollständig geholt",
+    "Prüfsumme oder Grösse falsch ({da} Bytes)",
+    "abgerissen bei {da} Bytes: {e}",
+    "bytes {von}-{1}/{2}",
+    "länger als angekündigt",
+    "nicht ablegbar: {e}",
+    "nicht abrufbar: {e}"
+  ],
+  "services/bots/dienst.rs": ["delete from bot_warten where bis < now()"],
+  "services/bots/mod.rs": [
+    "Angelegt vom Bot „{1}“",
+    "{1} und {letzter}",
+    "„{name}“ = {neu}",
+    "• {name} hat {1} bezahlt",
+    "💶 Ausgaben im {monat}: {summe} in {anzahl} Posten.\n{ausgaben}"
+  ],
+  "services/bots/regeln.rs": ["Der Auslöser ist", "Der Start ist"],
+  "services/inhalt/mod.rs": ["Datei fehlt in der Ablage"],
+  "services/inhalt/ton.rs": ["Ton kommt nicht voran"],
+  "services/messages/geplant.rs": ["nicht mehr beansprucht"],
+  "services/verschluesselung/bots.rs": [
+    "Bot-Schlüssel: Ablage nicht festgelegt",
+    "Schlüssel unlesbar"
+  ]
+}

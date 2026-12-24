@@ -52,3 +52,4 @@ export * from './util/erwaehnungen.js';
 export * from './util/zeitfenster.js';
 export * from './suche/token.js';
 export * from './suche/datum.js';
+export * from './serverTexte.js';

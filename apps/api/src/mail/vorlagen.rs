@@ -8,6 +8,8 @@
 
 use serde_json::{Map, Value};
 
+use crate::sprache::Sprache;
+
 pub struct Gerendert {
     pub betreff: String,
     pub text: String,
@@ -509,6 +511,47 @@ fn fuellen(vorlage: &str, werte: &Map<String, Value>, html: bool) -> String {
 }
 
 /// Eine Mail fertig machen. `None` für eine unbekannte Vorlage.
+/// Werte, die der Server selbst schreibt (Datum, Dauer, Betrag). Alles andere
+/// – Titel, Namen, Gründe – stammt von Menschen und bleibt.
+const BAUSTEINE: &[&str] = &[
+    "zeit", "wie", "aktion", "vorlauf", "geraet", "monat", "summe", "zuletzt", "seit", "art",
+    "chats",
+];
+
+fn werte_englisch(werte: &mut Map<String, Value>) {
+    for (name, wert) in werte.iter_mut() {
+        match wert {
+            Value::String(text) if BAUSTEINE.contains(&name.as_str()) => {
+                *text = crate::sprache::baustein_englisch(text);
+            }
+            // Feste Zusätze („ – er wurde gelöscht“), sonst unverändert.
+            Value::String(text) if name == "grund" || name == "hinweis" => {
+                *text = crate::sprache::fuer(Sprache::En, text);
+            }
+            Value::Array(zeilen) if name == "zeilen" => {
+                for zeile in zeilen {
+                    if let Value::String(text) = zeile {
+                        *text = zeile_englisch(text);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// „Wann: Mo, 24.08.2026“ – oder „Verein: 3 neue Nachrichten“, wo nur der
+/// hintere Teil vom Server stammt.
+fn zeile_englisch(zeile: &str) -> String {
+    if let Some(ganz) = crate::sprache::englisch(zeile) {
+        return ganz;
+    }
+    match zeile.rsplit_once(": ") {
+        Some((name, rest)) => format!("{name}: {}", crate::sprache::fuer(Sprache::En, rest)),
+        None => zeile.to_string(),
+    }
+}
+
 pub fn rendern(name: &str, werte: &Value, link: Option<&str>) -> Option<Gerendert> {
     let vorlage = vorlage(name)?;
     // Der Name der Gemeinschaft (`{{app_name}}`, Gruss am Ende): den setzt der
@@ -521,11 +564,17 @@ pub fn rendern(name: &str, werte: &Value, link: Option<&str>) -> Option<Gerender
         .unwrap_or(crate::push::APP_TITEL)
         .to_string();
     werte.insert("app_name".into(), Value::String(app.clone()));
+    let sprache = Sprache::aus_code(werte.get("sprache").and_then(Value::as_str).unwrap_or("de"));
+    if sprache == Sprache::En {
+        werte_englisch(&mut werte);
+    }
     let werte = &werte;
+    let in_sprache = |satz: &str| crate::sprache::fuer(sprache, satz);
 
     let mut text = String::new();
     let mut html = String::new();
     for absatz in vorlage.absaetze {
+        let absatz = &in_sprache(absatz);
         text.push_str(&fuellen(absatz, werte, false));
         text.push_str("\n\n");
         html.push_str("<p style=\"margin:0 0 16px\">");
@@ -549,18 +598,19 @@ pub fn rendern(name: &str, werte: &Value, link: Option<&str>) -> Option<Gerender
         }
     }
     if let (Some(knopf), Some(link)) = (vorlage.knopf, link) {
-        let knopf = fuellen(knopf, werte, false);
+        let knopf = fuellen(&in_sprache(knopf), werte, false);
         text.push_str(&format!("{knopf}:\n{link}\n\n"));
         let knopf = maskieren(&knopf);
         let link = maskieren(link);
+        let falls = in_sprache("Falls der Knopf nicht geht, kopiere diese Adresse in den Browser:");
         html.push_str(&format!(
             "<p style=\"margin:24px 0\"><a href=\"{link}\" style=\"background:#5b5bd6;color:#fff;\
              padding:12px 20px;border-radius:10px;text-decoration:none;display:inline-block\">{knopf}</a></p>\
-             <p style=\"margin:0 0 16px;font-size:13px;color:#555\">Falls der Knopf nicht geht, kopiere diese Adresse in den Browser:<br>\
+             <p style=\"margin:0 0 16px;font-size:13px;color:#555\">{falls}<br>\
              <span style=\"word-break:break-all\">{link}</span></p>"
         ));
     }
-    let schluss = fuellen(vorlage.schluss, werte, false);
+    let schluss = fuellen(&in_sprache(vorlage.schluss), werte, false);
     text.push_str(&schluss);
     text.push_str(&format!("\n\n– {app}\n"));
     html.push_str(&format!(
@@ -588,7 +638,7 @@ pub fn rendern(name: &str, werte: &Value, link: Option<&str>) -> Option<Gerender
         )),
         Fuss::Wunsch => Some("Diese Mail geht auf deinen eigenen Wunsch hin raus.".to_string()),
     };
-    if let Some(fuss) = fuss {
+    if let Some(fuss) = fuss.map(|satz| in_sprache(&satz)) {
         text.push_str(&format!("\n--\n{fuss}\n"));
         html.push_str(&format!(
             "<hr style=\"border:none;border-top:1px solid #eee;margin:20px 0 12px\"><p style=\"margin:0;color:#888;font-size:12px\">{}</p>",
@@ -596,12 +646,13 @@ pub fn rendern(name: &str, werte: &Value, link: Option<&str>) -> Option<Gerender
         ));
     }
 
-    let betreff = fuellen(vorlage.betreff, werte, false);
+    let betreff = fuellen(&in_sprache(vorlage.betreff), werte, false);
     let html = format!(
-        "<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><title>{}</title></head>\
+        "<!doctype html><html lang=\"{}\"><head><meta charset=\"utf-8\"><title>{}</title></head>\
          <body style=\"margin:0;padding:24px;background:#f4f4f7;font-family:system-ui,-apple-system,Segoe UI,sans-serif;\
          color:#1c1c1e;line-height:1.5\"><div style=\"max-width:520px;margin:0 auto;background:#fff;border-radius:14px;\
          padding:28px\">{html}</div></body></html>",
+        sprache.code(),
         maskieren(&betreff)
     );
     Some(Gerendert {

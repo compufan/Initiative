@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::config::{Config, VapidConfig};
 use crate::db::PushSubscriptionRow;
 use crate::dto::PushPayload;
+use crate::sprache::Sprache;
 
 /**
  * Der Titel einer Mitteilung, die von der App selbst kommt (Erinnerung,
@@ -38,6 +39,26 @@ pub struct PushMarke {
 
 /// Wie viele Push-Anfragen gleichzeitig unterwegs sein dürfen.
 const PUSH_PARALLEL: usize = 8;
+
+type Fassung = (inhalt::Stufe, Sprache);
+const VORGABE: Fassung = (inhalt::Stufe::Voll, Sprache::De);
+
+/// Dieselbe Mitteilung, je Person gekürzt und übersetzt.
+pub struct Fassungen {
+    personen: std::collections::HashMap<Uuid, Fassung>,
+    koerper: std::collections::HashMap<Fassung, Vec<u8>>,
+}
+
+impl Fassungen {
+    pub fn fuer(&self, person: Uuid) -> &[u8] {
+        let welche = self.personen.get(&person).unwrap_or(&VORGABE);
+        self.koerper
+            .get(welche)
+            .or_else(|| self.koerper.get(&VORGABE))
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    }
+}
 
 /// Was ein Mitschnitt festhält: an wen welche Mitteilung gegangen wäre.
 /// Wie lange eine Mitteilung zu einer neuen Nachricht wartet.
@@ -344,44 +365,13 @@ impl PushService {
             return 0;
         }
 
-        // „Inhalt in Mitteilungen“ je Konto (`inhalt.rs`): bis zu drei
-        // Fassungen derselben Mitteilung, jede Person bekommt ihre.
-        let stufen: std::collections::HashMap<Uuid, inhalt::Stufe> =
-            sqlx::query_as::<_, (Uuid, serde_json::Value)>(
-                "select id, settings from users where id = any($1)",
-            )
-            .bind(user_ids)
-            .fetch_all(pool)
-            .await
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(id, settings)| (id, inhalt::stufe(&settings)))
-            .collect();
-        let mut fassungen: std::collections::HashMap<inhalt::Stufe, Vec<u8>> =
-            std::collections::HashMap::new();
-        for stufe in [
-            inhalt::Stufe::Voll,
-            inhalt::Stufe::Name,
-            inhalt::Stufe::Nichts,
-        ] {
-            if stufe != inhalt::Stufe::Voll && !stufen.values().any(|s| *s == stufe) {
-                continue;
+        let fassungen = match self.fassungen(pool, payload, user_ids).await {
+            Ok(fassungen) => fassungen,
+            Err(error) => {
+                tracing::warn!(%error, "push payload not serialisable");
+                return 0;
             }
-            let fassung = inhalt::fuer_stufe(payload, stufe);
-            let body = match self.instanz.get() {
-                None => serde_json::to_vec(&fassung),
-                Some(_) => serde_json::to_vec(&self.nutzlast(&fassung)),
-            };
-            match body {
-                Ok(body) => {
-                    fassungen.insert(stufe, body);
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "push payload not serialisable");
-                    return 0;
-                }
-            }
-        }
+        };
 
         let mut delivered = 0usize;
         let mut dead: Vec<Uuid> = Vec::new();
@@ -394,18 +384,9 @@ impl PushService {
         // die Push-Dienste.
         use futures_util::stream::{self, StreamExt};
         let fassungen = &fassungen;
-        let stufen = &stufen;
         let mut ergebnisse = stream::iter(subscriptions)
             .map(|subscription| async move {
-                let stufe = stufen
-                    .get(&subscription.user_id)
-                    .copied()
-                    .unwrap_or(inhalt::Stufe::Voll);
-                let body = fassungen
-                    .get(&stufe)
-                    .or_else(|| fassungen.get(&inhalt::Stufe::Voll))
-                    .map(Vec::as_slice)
-                    .unwrap_or_default();
+                let body = fassungen.fuer(subscription.user_id);
                 let ausgang = self.send_one(vapid, &subscription, body).await;
                 (subscription.id, ausgang)
             })
@@ -429,6 +410,69 @@ impl PushService {
                 .await;
         }
         delivered
+    }
+
+    /// „Inhalt in Mitteilungen“ je Konto (`inhalt.rs`): bis zu drei
+    /// Fassungen derselben Mitteilung, jede Person bekommt ihre.
+    /// Dazu in ihrer Sprache (`sprache::push_englisch`).
+    pub async fn fassungen(
+        &self,
+        pool: &PgPool,
+        payload: &PushPayload,
+        user_ids: &[Uuid],
+    ) -> serde_json::Result<Fassungen> {
+        let stufen: std::collections::HashMap<Uuid, Fassung> =
+            sqlx::query_as::<_, (Uuid, serde_json::Value, String)>(&format!(
+                "select id, settings, {} from users where id = any($1)",
+                crate::sprache::SPALTE
+            ))
+            .bind(user_ids)
+            .fetch_all(pool)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(id, settings, sprache)| {
+                (id, (inhalt::stufe(&settings), Sprache::aus_code(&sprache)))
+            })
+            .collect();
+        let mut fassungen: std::collections::HashMap<Fassung, Vec<u8>> =
+            std::collections::HashMap::new();
+        let noetig: std::collections::HashSet<Fassung> = stufen
+            .values()
+            .copied()
+            .chain(std::iter::once(VORGABE))
+            .collect();
+        for (stufe, sprache) in noetig {
+            let body = self.fassung(payload, stufe, sprache)?;
+            fassungen.insert((stufe, sprache), body);
+        }
+        Ok(Fassungen {
+            personen: stufen,
+            koerper: fassungen,
+        })
+    }
+
+    /// Was eine Person bekommt: nach „Inhalt in Mitteilungen“ gekürzt, in ihrer
+    /// Sprache, mit der Instanz.
+    fn fassung(
+        &self,
+        payload: &PushPayload,
+        stufe: inhalt::Stufe,
+        sprache: Sprache,
+    ) -> serde_json::Result<Vec<u8>> {
+        let mut fassung = inhalt::fuer_stufe(payload, stufe);
+        if sprache == Sprache::En {
+            fassung = crate::sprache::push_englisch(&fassung);
+        }
+        let mut nutzlast = match self.instanz.get() {
+            None => serde_json::to_value(&fassung)?,
+            Some(_) => serde_json::to_value(self.nutzlast(&fassung))?,
+        };
+        // Für die Sätze, die der Service Worker selbst schreibt.
+        if sprache == Sprache::En {
+            nutzlast["sprache"] = "en".into();
+        }
+        serde_json::to_vec(&nutzlast)
     }
 
     /// `Ok(false)` means the subscription is gone and should be deleted.

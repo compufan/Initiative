@@ -44,6 +44,11 @@ pub struct UserRow {
     pub abwesend_bis: Option<DateTime<Utc>>,
     #[sqlx(default)]
     pub abwesend_text: Option<String>,
+    /// Sprache der Oberfläche (0124): `auto`, `de`, `en` oder nie gewählt.
+    #[sqlx(default)]
+    pub sprache: Option<String>,
+    #[sqlx(default)]
+    pub sprache_geraet: String,
 }
 
 #[derive(Debug, Clone, FromRow)]

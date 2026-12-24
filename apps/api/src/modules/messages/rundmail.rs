@@ -28,7 +28,7 @@
 //! Klartext-Nachricht in den Chat.
 
 use axum::extract::{Path, Query, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -43,6 +43,7 @@ use crate::error::{AppError, AppResult};
 use crate::mail::arten;
 use crate::services::conversations::{assert_membership, require_conversation};
 use crate::services::messages::{ausliefern, nachricht_anlegen, NewMessage};
+use crate::sprache::Sprache;
 use crate::state::AppState;
 
 /// Höchstens so viele Rundmails je Chat in 24 Stunden.
@@ -554,8 +555,26 @@ struct TokenAnfrage {
     t: Option<String>,
 }
 
-fn seite(titel: &str, inhalt: &str, status: StatusCode) -> Response {
-    let html = format!(
+fn seite(sprache: Sprache, titel: &str, inhalt: &str, status: StatusCode) -> Response {
+    let html = seite_html(titel, inhalt);
+    let html = match sprache {
+        Sprache::De => html,
+        Sprache::En => crate::sprache::seite_englisch(&html).0,
+    };
+    (
+        status,
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+            (header::REFERRER_POLICY, "no-referrer"),
+        ],
+        Html(html),
+    )
+        .into_response()
+}
+
+fn seite_html(titel: &str, inhalt: &str) -> String {
+    format!(
         r##"<!doctype html>
 <html lang="de">
 <head>
@@ -578,17 +597,7 @@ fn seite(titel: &str, inhalt: &str, status: StatusCode) -> Response {
 </body>
 </html>"##,
         titel = crate::mail::vorlagen::maskieren(titel)
-    );
-    (
-        status,
-        [
-            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
-            (header::CACHE_CONTROL, "no-store"),
-            (header::REFERRER_POLICY, "no-referrer"),
-        ],
-        Html(html),
     )
-        .into_response()
 }
 
 async fn gruppenname(state: &AppState, chat: Uuid) -> String {
@@ -602,8 +611,9 @@ async fn gruppenname(state: &AppState, chat: Uuid) -> String {
         .unwrap_or_else(|| "der Gruppe".into())
 }
 
-fn ungueltig() -> Response {
+fn ungueltig(sprache: Sprache) -> Response {
     seite(
+        sprache,
         "Link ungültig",
         "<p>Dieser Abmelde-Link ist ungültig oder abgelaufen. Rundmails bestellst du auch in der App ab: im Chat unter Gruppe → Mitteilungen, oder für alle Gruppen unter Einstellungen → E-Mails.</p>",
         StatusCode::BAD_REQUEST,
@@ -615,12 +625,14 @@ fn ungueltig() -> Response {
 async fn abbestellen_seite(
     State(state): State<AppState>,
     Query(anfrage): Query<TokenAnfrage>,
+    kopf: HeaderMap,
 ) -> Response {
+    let sprache = Sprache::aus_kopf(&kopf);
     let Some(token) = anfrage.t.as_deref() else {
-        return ungueltig();
+        return ungueltig(sprache);
     };
     let Some((_, chat)) = abmelde_token_lesen(&state.config.jwt_secret, token) else {
-        return ungueltig();
+        return ungueltig(sprache);
     };
     let gruppe = crate::mail::vorlagen::maskieren(&gruppenname(&state, chat).await);
     let ziel = crate::mail::vorlagen::maskieren(&state.config.mit_instanz(format!(
@@ -628,6 +640,7 @@ async fn abbestellen_seite(
         state.config.public_api_url
     )));
     seite(
+        sprache,
         "Rundmails abbestellen",
         &format!(
             "<p>Keine Rundmails mehr aus „{gruppe}“ bekommen?</p>\
@@ -642,12 +655,14 @@ async fn abbestellen_seite(
 async fn abbestellen(
     State(state): State<AppState>,
     Query(anfrage): Query<TokenAnfrage>,
+    kopf: HeaderMap,
 ) -> Response {
+    let sprache = Sprache::aus_kopf(&kopf);
     let Some(token) = anfrage.t.as_deref() else {
-        return ungueltig();
+        return ungueltig(sprache);
     };
     let Some((person, chat)) = abmelde_token_lesen(&state.config.jwt_secret, token) else {
-        return ungueltig();
+        return ungueltig(sprache);
     };
     // Wer nicht mehr Mitglied ist, bekommt ohnehin nichts – die Zeile schadet
     // nicht und gilt, falls er zurückkommt.
@@ -661,11 +676,12 @@ async fn abbestellen(
     .await
     .unwrap_or(false);
     if !bekannt {
-        return ungueltig();
+        return ungueltig(sprache);
     }
     if let Err(fehler) = abo_schreiben(&state.pool, chat, person, false).await {
         tracing::warn!(%fehler, "Rundmail: Abbestellen gescheitert");
         return seite(
+            sprache,
             "Das hat nicht geklappt",
             "<p>Bitte versuch es gleich noch einmal.</p>",
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -673,6 +689,7 @@ async fn abbestellen(
     }
     let gruppe = crate::mail::vorlagen::maskieren(&gruppenname(&state, chat).await);
     seite(
+        sprache,
         "Abbestellt",
         &format!("<p>Du bekommst keine Rundmails mehr aus „{gruppe}“.</p><p class=\"muted\">Wieder einschalten: in der App unter Gruppe → Mitteilungen.</p>"),
         StatusCode::OK,

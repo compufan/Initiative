@@ -293,3 +293,67 @@ async fn noch_ungelesen_kennt_lesestand_und_mitgliedschaft() {
         .await
         .is_empty());
 }
+
+/// Dieselbe Mitteilung, zwei Sprachen: Feste Sätze werden übersetzt, was
+/// jemand geschrieben hat, nie.
+#[tokio::test(flavor = "multi_thread")]
+async fn jede_person_bekommt_die_mitteilung_in_ihrer_sprache() {
+    let Some(p) = aufbauen().await else { return };
+    let (a, b) = (
+        p.konto(&format!("sa{}", kurz())).await,
+        p.konto(&format!("sb{}", kurz())).await,
+    );
+    sqlx::query("update users set sprache = 'auto', sprache_geraet = 'en' where id = $1")
+        .bind(b.id)
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    let mitteilung = |titel: &str, text: &str, kind: &str| initiative_api::dto::PushPayload {
+        title: titel.into(),
+        body: text.into(),
+        tag: None,
+        url: "/chats".into(),
+        conversation_id: None,
+        message_id: None,
+        kind: kind.into(),
+    };
+    for (titel, text, kind, erwartet) in [
+        (
+            "Montag",
+            "Neue Nachricht",
+            "message",
+            ("Montag", "New message"),
+        ),
+        (
+            "Verein",
+            "Anna: Heute um acht?",
+            "message",
+            ("Verein", "Anna: Heute um acht?"),
+        ),
+        (
+            "Neuer zweiter Faktor",
+            "Neues zu einer Ausleihe",
+            "ausleihe",
+            ("", "News about a loan"),
+        ),
+    ] {
+        let fassungen = p
+            .state
+            .push
+            .fassungen(&p.state.pool, &mitteilung(titel, text, kind), &[a.id, b.id])
+            .await
+            .unwrap();
+        let lesen = |person| -> serde_json::Value {
+            serde_json::from_slice(fassungen.fuer(person)).unwrap()
+        };
+        let (deutsch, englisch) = (lesen(a.id), lesen(b.id));
+        assert_eq!(deutsch["title"], titel);
+        assert_eq!(deutsch["body"], text);
+        assert_eq!(deutsch["sprache"], serde_json::Value::Null);
+        assert_eq!(englisch["sprache"], "en");
+        assert_eq!(englisch["body"], erwartet.1);
+        if !erwartet.0.is_empty() {
+            assert_eq!(englisch["title"], erwartet.0);
+        }
+    }
+}

@@ -18,6 +18,7 @@ pub mod push;
 pub mod realtime;
 pub mod recurrence;
 pub mod services;
+pub mod sprache;
 pub mod state;
 pub mod storage;
 pub mod suche_token;

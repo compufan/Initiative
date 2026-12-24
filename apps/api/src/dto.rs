@@ -72,6 +72,8 @@ pub struct SelfUserDto {
     pub user: UserDto,
     pub calendar_token: String,
     pub settings: Value,
+    pub sprache: Option<String>,
+    pub sprache_geraet: String,
     /// Nur für das eigene Konto – nie in `UserDto`.
     pub email: Option<String>,
     pub email_bestaetigt: bool,

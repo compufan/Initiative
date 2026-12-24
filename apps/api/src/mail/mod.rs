@@ -241,6 +241,22 @@ pub async fn einreihen(
         );
         return Ok(false);
     }
+    // Die Sprache zum Zeitpunkt des Einreihens: Beim Versand kann das Konto
+    // schon fort sein (Löschbestätigung).
+    let mut werte = mail.werte;
+    if let Some(werte) = werte.as_object_mut() {
+        let sprache: Option<String> = sqlx::query_scalar(&format!(
+            "select {} from users where id = $1 or ($1 is null and email = $2) limit 1",
+            crate::sprache::SPALTE
+        ))
+        .bind(mail.user_id)
+        .bind(mail.an)
+        .fetch_optional(&mut *conn)
+        .await?;
+        if let Some(sprache) = sprache.filter(|s| s != "de") {
+            werte.insert("sprache".into(), Value::String(sprache));
+        }
+    }
     sqlx::query(
         "insert into mail_ausgang (id, user_id, empfaenger, vorlage, werte, token_id, anhaenge)
          values ($1, $2, $3, $4, $5, $6, $7)",
@@ -249,7 +265,7 @@ pub async fn einreihen(
     .bind(mail.user_id)
     .bind(mail.an)
     .bind(mail.vorlage)
-    .bind(mail.werte)
+    .bind(werte)
     .bind(mail.token_id)
     .bind(anhaenge_json(&mail.anhaenge))
     .execute(&mut *conn)
