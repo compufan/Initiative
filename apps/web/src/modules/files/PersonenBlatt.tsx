@@ -6,7 +6,7 @@ import { PersonenWahl } from '../../components/PersonenWahl.js';
 import { errorMessage } from '../profile/helpers.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
-import { GesichterWahl } from './GesichterWahl.js';
+import { GesichterImBild } from './GesichterImBild.js';
 import { personenApi, type GesichtWahl, type PersonenHier } from './personen.js';
 import { tr } from '../../lib/sprache.js';
 
@@ -14,7 +14,8 @@ import { tr } from '../../lib/sprache.js';
  * „Personen“ im Betrachter: wer auf diesem Foto oder in diesem Video ist.
  *
  * Markieren von Hand geht immer. Vermutet und bestätigt wird nur, wer für
- * sich zugestimmt hat; „Das bin ich“ sagt jede Person selbst.
+ * sich zugestimmt hat; „Das bin ich“ sagt jede Person selbst. Wer es gesondert
+ * erlaubt hat, den dürfen andere zuordnen – als Vorschlag, den er bestätigt.
  */
 export function PersonenBlatt({
   datei,
@@ -76,15 +77,18 @@ export function PersonenBlatt({
     }
   }
 
-  async function benennen(wer?: string) {
+  // Die Rahmen gleich beim Öffnen: Wer hier ist, will auf ein Gesicht tippen.
+  const zeigbar = Boolean(stand?.gesichter) && datei.kind === 'image';
+  useEffect(() => {
+    if (open && zeigbar) void gesichterHolen();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, zeigbar, datei.id]);
+
+  async function benennen(fertig: string, wer?: { name: string } | { userId: string }) {
     if (!gesicht) return;
-    const gut = await tun(
-      () => personenApi.benennen(datei.id, gesicht.kasten, wer),
-      wer ? tr('Gemerkt – nur du siehst das.') : tr('Gemerkt.'),
-    );
+    const gut = await tun(() => personenApi.benennen(datei.id, gesicht.kasten, wer), fertig);
     if (gut) {
       setGesicht(null);
-      setGesichter(null);
       setPrivatName('');
     }
   }
@@ -102,6 +106,110 @@ export function PersonenBlatt({
         {!stand && !fehler && <Spinner label={tr('Wird geladen …')} />}
         {stand && (
           <>
+            {zeigbar && (
+              <>
+                {gesichter === null ? (
+                  busy ? (
+                    <Spinner label={tr('Gesichter werden gesucht …')} />
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn"
+                      data-testid="gesichter-zeigen"
+                      onClick={() => void gesichterHolen()}
+                    >
+                      {tr('Gesichter in diesem Foto zeigen')}
+                    </button>
+                  )
+                ) : (
+                  <GesichterImBild
+                    datei={datei}
+                    gesichter={gesichter}
+                    funde={stand.funde}
+                    ich={ich}
+                    gewaehlt={gesicht}
+                    busy={busy}
+                    onWahl={setGesicht}
+                  />
+                )}
+                {!gesicht && gesichter !== null && gesichter.length > 0 && (
+                  <p className="fil-hint" style={{ margin: 0 }}>
+                    {tr('Tippe auf ein Gesicht, um es zuzuordnen.')}
+                  </p>
+                )}
+                {gesicht && (
+                  <div className="stack" role="group" aria-label={tr('Wer ist das?')}>
+                    <h3 className="fil-abschnitt">{tr('Wer ist das?')}</h3>
+                    {stand.zugestimmt && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={busy}
+                        onClick={() => void benennen(tr('Gemerkt.'))}
+                      >
+                        {tr('Das bin ich')}
+                      </button>
+                    )}
+                    {stand.zuordenbar.length > 0 && (
+                      <>
+                        <select
+                          className="input"
+                          value=""
+                          disabled={busy}
+                          aria-label={tr('Mitglied zuordnen')}
+                          onChange={(e) => {
+                            const wer = stand.zuordenbar.find((z) => z.id === e.target.value);
+                            if (wer) {
+                              void benennen(
+                                tr('{name} bekommt den Vorschlag und bestätigt ihn selbst.', {
+                                  name: wer.name,
+                                }),
+                                { userId: wer.id },
+                              );
+                            }
+                          }}
+                        >
+                          <option value="">{tr('Das ist …')}</option>
+                          {stand.zuordenbar.map((z) => (
+                            <option key={z.id} value={z.id}>
+                              {z.name}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="fil-hint" style={{ margin: 0 }}>
+                          {tr(
+                            'Hier stehen nur Mitglieder, die das erlaubt haben. Alle anderen kannst du unten ohne Gesichtsdaten markieren.',
+                          )}
+                        </p>
+                      </>
+                    )}
+                    {stand.privatErlaubt && (
+                      <form
+                        className="per-zeile"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (privatName.trim()) {
+                            void benennen(tr('Gemerkt – nur du siehst das.'), { name: privatName });
+                          }
+                        }}
+                      >
+                        <input
+                          className="input"
+                          value={privatName}
+                          maxLength={80}
+                          placeholder={tr('Name, nur für dich')}
+                          aria-label={tr('Name, nur für dich')}
+                          onChange={(e) => setPrivatName(e.target.value)}
+                        />
+                        <button type="submit" className="btn" disabled={busy || !privatName.trim()}>
+                          {tr('Privat merken')}
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
             {stand.funde.length === 0 && stand.markierungen.length === 0 && (
               <p className="fil-hint" style={{ margin: 0 }}>
                 {tr('Noch niemand eingetragen.')}
@@ -113,7 +221,11 @@ export function PersonenBlatt({
                   <span className="per-name">
                     {f.userId === ich ? tr('Du') : f.name}
                     <span className="fil-meta">
-                      {f.zustand === 'bestaetigt' ? tr('bestätigt') : tr('vermutet')}
+                      {f.zustand === 'bestaetigt'
+                        ? tr('bestätigt')
+                        : f.von
+                          ? tr('zugeordnet von {von}, noch nicht bestätigt', { von: f.von })
+                          : tr('vermutet')}
                       {f.stelleMs != null &&
                         tr(' · ab {formatDuration}', {
                           formatDuration: formatDuration(f.stelleMs),
@@ -139,6 +251,17 @@ export function PersonenBlatt({
                       onClick={() => void tun(() => personenApi.entscheiden(f.id, false))}
                     >
                       {f.privat ? tr('Stimmt nicht') : tr('Das bin ich nicht')}
+                    </button>
+                  )}
+                  {f.vonMir && !f.meins && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={busy}
+                      aria-label={tr('Zuordnung {name} zurücknehmen', { name: f.name })}
+                      onClick={() => void tun(() => personenApi.zuordnungLoeschen(f.id))}
+                    >
+                      {tr('Zurücknehmen')}
                     </button>
                   )}
                 </li>
@@ -204,60 +327,6 @@ export function PersonenBlatt({
                 'Markierungen sehen alle, die diese Datei öffnen dürfen. Wer markiert ist, kann sich selbst wieder entfernen.',
               )}
             </p>
-            {stand.gesichter && datei.kind === 'image' && (
-              <>
-                <h3 className="fil-abschnitt">{tr('Gesicht auswählen')}</h3>
-                {gesichter === null ? (
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={busy}
-                    data-testid="gesichter-zeigen"
-                    onClick={() => void gesichterHolen()}
-                  >
-                    {busy ? tr('Einen Moment …') : tr('Gesichter in diesem Foto zeigen')}
-                  </button>
-                ) : (
-                  <GesichterWahl
-                    gesichter={gesichter}
-                    gewaehlt={gesicht}
-                    busy={busy}
-                    onWahl={setGesicht}
-                  />
-                )}
-                {gesicht && stand.zugestimmt && (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={busy}
-                    onClick={() => void benennen()}
-                  >
-                    {tr('Das bin ich')}
-                  </button>
-                )}
-                {gesicht && stand.privatErlaubt && (
-                  <form
-                    className="per-zeile"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (privatName.trim()) void benennen(privatName);
-                    }}
-                  >
-                    <input
-                      className="input"
-                      value={privatName}
-                      maxLength={80}
-                      placeholder={tr('Name, nur für dich')}
-                      aria-label={tr('Name, nur für dich')}
-                      onChange={(e) => setPrivatName(e.target.value)}
-                    />
-                    <button type="submit" className="btn" disabled={busy || !privatName.trim()}>
-                      {tr('Privat merken')}
-                    </button>
-                  </form>
-                )}
-              </>
-            )}
           </>
         )}
       </div>

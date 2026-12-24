@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { formatDuration } from '@initiative/shared';
+import { formatDuration, type AttachmentDto } from '@initiative/shared';
 import { mediaSrc } from '../media/helpers.js';
+import { AusSammlungSheet } from '../files/AusSammlungSheet.js';
 import { GesichterWahl } from '../files/GesichterWahl.js';
 import {
   personenApi,
   type GesichtWahl,
   type IchAufFotos,
+  type Kasten,
   type MeineMarkierung,
   type MeinFund,
 } from '../files/personen.js';
 import { toast } from '../../state/ui.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
-import { GesichtEinwilligung } from './GesichtEinwilligung.js';
+import { AndereEinwilligung, GesichtEinwilligung } from './GesichtEinwilligung.js';
 import { Toggle } from './Toggle.js';
 import { errorMessage } from './helpers.js';
 import { tr } from '../../lib/sprache.js';
@@ -28,8 +30,10 @@ export function GesichterCard() {
   const [funde, setFunde] = useState<MeinFund[]>([]);
   const [markierungen, setMarkierungen] = useState<MeineMarkierung[]>([]);
   const [busy, setBusy] = useState(false);
-  const [frage, setFrage] = useState<'an' | 'aus' | null>(null);
-  const [foto, setFoto] = useState<File | null>(null);
+  const [frage, setFrage] = useState<'an' | 'aus' | 'andere' | null>(null);
+  /** Woraus gerade ein Gesicht gewählt wird: ein neues Foto oder eines aus einer Sammlung. */
+  const [foto, setFoto] = useState<File | AttachmentDto | null>(null);
+  const [sammlungOffen, setSammlungOffen] = useState(false);
   const [gesichter, setGesichter] = useState<GesichtWahl[] | null>(null);
   const wahl = useRef<HTMLInputElement>(null);
 
@@ -70,12 +74,16 @@ export function GesichterCard() {
     }
   }
 
-  async function fotoGewaehlt(datei: File) {
+  async function fotoGewaehlt(datei: File | AttachmentDto) {
     setBusy(true);
     setGesichter(null);
     setFoto(datei);
     try {
-      setGesichter((await personenApi.fotoZeigen(datei)).gesichter ?? []);
+      const antwort =
+        datei instanceof File
+          ? await personenApi.fotoZeigen(datei)
+          : await personenApi.gesichter(datei.id);
+      setGesichter(antwort.gesichter ?? []);
     } catch (e) {
       setFoto(null);
       toast(errorMessage(e, tr('Das Foto liess sich nicht lesen')), 'error');
@@ -131,17 +139,27 @@ export function GesichterCard() {
               if (datei) void fotoGewaehlt(datei);
             }}
           />
-          <button
-            type="button"
-            className={ich.vorlagen === 0 ? 'btn btn-primary' : 'btn'}
-            disabled={busy || !ich.dienst}
-            onClick={() => wahl.current?.click()}
-          >
-            {ich.vorlagen === 0 ? tr('Foto von mir zeigen') : tr('Weiteres Foto zeigen')}
-          </button>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={ich.vorlagen === 0 ? 'btn btn-primary' : 'btn'}
+              disabled={busy || !ich.dienst}
+              onClick={() => wahl.current?.click()}
+            >
+              {ich.vorlagen === 0 ? tr('Foto von mir zeigen') : tr('Weiteres Foto zeigen')}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy || !ich.dienst}
+              onClick={() => setSammlungOffen(true)}
+            >
+              {tr('Aus einer Sammlung')}
+            </button>
+          </div>
           <p className="prf-hint">
             {tr(
-              'Das Foto wird nicht gespeichert, nur die Beschreibung deines Gesichts. Mit zwei, drei Fotos (mit und ohne Brille, von der Seite) klappt es besser. Oder tippe im Betrachter bei einem Foto auf 👤.',
+              'Ein neues Foto wird nicht gespeichert, nur die Beschreibung deines Gesichts. Mit zwei, drei Fotos (mit und ohne Brille, von der Seite) klappt es besser. Oder tippe bei einem Foto in einer Sammlung auf 👤 und dann auf dein Gesicht.',
             )}
           </p>
           {foto && gesichter && (
@@ -152,7 +170,8 @@ export function GesichterCard() {
                 busy={busy}
                 onWahl={(g) =>
                   void tun(async () => {
-                    await personenApi.fotoZeigen(foto, g.kasten);
+                    if (foto instanceof File) await personenApi.fotoZeigen(foto, g.kasten);
+                    else await personenApi.benennen(foto.id, g.kasten);
                     setFoto(null);
                     setGesichter(null);
                   }, tr('Gemerkt. Ältere Fotos durchsucht der Server in der Nacht.'))
@@ -160,35 +179,56 @@ export function GesichterCard() {
               />
             </>
           )}
+          <Toggle
+            label={tr('Andere dürfen mich auf Fotos zuordnen')}
+            description={tr(
+              'Aus: Nur du sagst, welches Gesicht deins ist. An: Andere Mitglieder können dich vorschlagen, und du bestätigst oder lehnst ab.',
+            )}
+            checked={ich.durchAndere}
+            busy={busy}
+            onChange={(neu) =>
+              neu
+                ? setFrage('andere')
+                : void tun(
+                    () => personenApi.durchAndere(false),
+                    tr('Aus. Unbestätigte Zuordnungen sind gelöscht.'),
+                  )
+            }
+          />
           {vermutet.length > 0 && (
             <>
               <h3 className="msg-info-label">{tr('Bist du das?')}</h3>
               <ul className="per-funde">
                 {vermutet.map((f) => (
                   <li key={f.id} data-testid="mein-fund">
-                    {f.attachment.kind === 'image' ? (
-                      <Ausschnitt fund={f} />
+                    {f.attachment?.kind === 'image' ? (
+                      <Ausschnitt bild={f.attachment} kasten={f.kasten} />
                     ) : (
                       <span className="per-ausschnitt per-video" aria-hidden="true">
-                        🎬
+                        {f.attachment ? '🎬' : '🔒'}
                       </span>
                     )}
                     <span className="fil-meta truncate">
-                      {f.attachment.fileName ?? tr('Datei')}
+                      {f.attachment
+                        ? (f.attachment.fileName ?? tr('Datei'))
+                        : tr('Eine Datei, die du nicht öffnen darfst')}
+                      {f.von && tr(' · zugeordnet von {von}', { von: f.von })}
                       {f.stelleMs != null &&
                         tr(' · ab {formatDuration}', {
                           formatDuration: formatDuration(f.stelleMs),
                         })}
                     </span>
                     <span className="per-knoepfe">
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-primary"
-                        disabled={busy}
-                        onClick={() => void tun(() => personenApi.entscheiden(f.id, true))}
-                      >
-                        {tr('Das bin ich')}
-                      </button>
+                      {f.attachment && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          disabled={busy}
+                          onClick={() => void tun(() => personenApi.entscheiden(f.id, true))}
+                        >
+                          {tr('Das bin ich')}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn btn-sm"
@@ -288,6 +328,27 @@ export function GesichterCard() {
           void tun(() => personenApi.einwilligen(true));
         }}
       />
+      <AndereEinwilligung
+        open={frage === 'andere'}
+        busy={busy}
+        onNein={() => setFrage(null)}
+        onJa={() => {
+          setFrage(null);
+          void tun(() => personenApi.durchAndere(true));
+        }}
+      />
+      {sammlungOffen && (
+        <AusSammlungSheet
+          onClose={() => setSammlungOffen(false)}
+          hinweis={tr(
+            'Wähle ein Foto, auf dem du gut zu erkennen bist. Danach tippst du dein Gesicht an.',
+          )}
+          onWaehlen={(anhang) => {
+            setSammlungOffen(false);
+            void fotoGewaehlt(anhang);
+          }}
+        />
+      )}
       <ConfirmDialog
         open={frage === 'aus'}
         title={tr('Einwilligung widerrufen?')}
@@ -309,13 +370,10 @@ export function GesichterCard() {
 }
 
 /** Das Gesicht aus dem Foto, mit etwas Rand – ohne eigenes Bild vom Server. */
-function Ausschnitt({ fund }: { fund: MeinFund }) {
-  const [x, y, b, h] = fund.kasten;
+function Ausschnitt({ bild, kasten }: { bild: AttachmentDto; kasten: Kasten }) {
+  const [x, y, b, h] = kasten;
   // Quadratisch in Bildpunkten, damit nichts verzerrt.
-  const [[w, v], setMasse] = useState([fund.attachment.width || 1, fund.attachment.height || 1] as [
-    number,
-    number,
-  ]);
+  const [[w, v], setMasse] = useState([bild.width || 1, bild.height || 1] as [number, number]);
   const seite = Math.min(w, v, 1.8 * Math.max(b * w, h * v));
   const breite = seite / w;
   const hoehe = seite / v;
@@ -324,7 +382,7 @@ function Ausschnitt({ fund }: { fund: MeinFund }) {
   return (
     <span className="per-ausschnitt">
       <img
-        src={mediaSrc(fund.attachment)}
+        src={mediaSrc(bild)}
         alt={tr('Gesicht aus diesem Foto')}
         loading="lazy"
         onLoad={(e) => setMasse([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])}

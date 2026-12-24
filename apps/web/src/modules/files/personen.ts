@@ -20,6 +20,8 @@ export interface GesichtWahl {
 export interface IchAufFotos {
   dienst: boolean;
   zugestimmtAt: string | null;
+  /** Dürfen andere mich auf Fotos zuordnen? Eigene Einwilligung. */
+  durchAndere: boolean;
   vorlagen: number;
   bestaetigt: number;
   privatErlaubt: boolean;
@@ -28,7 +30,10 @@ export interface IchAufFotos {
 
 export interface MeinFund {
   id: string;
-  attachment: AttachmentDto;
+  /** Leer: Jemand hat mich in einer Datei zugeordnet, die ich nicht öffnen darf. */
+  attachment: AttachmentDto | null;
+  /** Wer mich zugeordnet hat; leer: der Server vermutet es. */
+  von: string | null;
   zustand: 'vorschlag' | 'bestaetigt';
   stelleMs: number | null;
   kasten: Kasten;
@@ -51,6 +56,10 @@ export interface FundHier {
   kasten: Kasten;
   privat: boolean;
   meins: boolean;
+  /** Wer das zugeordnet hat; leer: der Server vermutet es. */
+  von: string | null;
+  /** Von mir zugeordnet und noch nicht bestätigt: zurücknehmbar. */
+  vonMir: boolean;
 }
 
 export interface PersonenHier {
@@ -59,11 +68,16 @@ export interface PersonenHier {
   gesichter: boolean;
   zugestimmt: boolean;
   privatErlaubt: boolean;
+  /** Mitglieder, die erlaubt haben, dass andere sie zuordnen. */
+  zuordenbar: { id: string; name: string }[];
 }
 
 export const personenApi = {
   ich: () => request<IchAufFotos>('GET', '/gesichter/ich'),
   einwilligen: (an: boolean) => request<IchAufFotos>('PUT', '/gesichter/ich', { body: { an } }),
+  /** „Andere dürfen mich zuordnen“ – nur mit der ersten Einwilligung. */
+  durchAndere: (an: boolean) =>
+    request<IchAufFotos>('PUT', '/gesichter/ich', { body: { durchAndere: an } }),
   /** Ein Foto zeigen, ohne es abzulegen. Mit `kasten`: dieses Gesicht bin ich. */
   fotoZeigen: (foto: Blob, kasten?: Kasten) =>
     request<{ gesichter?: GesichtWahl[] }>('POST', '/gesichter/ich/foto', {
@@ -74,6 +88,7 @@ export const personenApi = {
   meineFunde: () => request<{ items: MeinFund[] }>('GET', '/gesichter/ich/funde'),
   entscheiden: (fund: string, ja: boolean) =>
     request<void>('PUT', `/gesichter/funde/${fund}`, { body: { ja } }),
+  zuordnungLoeschen: (fund: string) => request<void>('DELETE', `/gesichter/funde/${fund}`),
   meineMarkierungen: () => request<{ items: MeineMarkierung[] }>('GET', '/gesichter/markierungen'),
   privatLoeschen: (id: string) => request<void>('DELETE', `/gesichter/privat/${id}`),
   hier: (datei: string) => request<PersonenHier>('GET', `/dateien/${datei}/personen`),
@@ -84,9 +99,9 @@ export const personenApi = {
     request<{ gesichter: GesichtWahl[] }>('GET', `/dateien/${datei}/gesichter`, {
       timeoutMs: 120_000,
     }),
-  /** Ohne `name`: Das bin ich. Mit: eine private Gruppe, nur für mich. */
-  benennen: (datei: string, kasten: Kasten, name?: string) =>
-    request<void>('POST', `/dateien/${datei}/gesichter`, { body: { kasten, name } }),
+  /** Ohne `wer`: Das bin ich. `name`: private Gruppe; `userId`: Vorschlag an ein Mitglied. */
+  benennen: (datei: string, kasten: Kasten, wer?: { name: string } | { userId: string }) =>
+    request<void>('POST', `/dateien/${datei}/gesichter`, { body: { kasten, ...wer } }),
   admin: {
     privateGruppen: (an: boolean) =>
       request<void>('PUT', '/admin/gesichter', { body: { privateGruppen: an } }),

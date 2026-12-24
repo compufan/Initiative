@@ -64,7 +64,7 @@ async function einrichten(page: Page) {
 async function hinein(page: Page, sammlung: string, name: string, mime: string, buffer: Buffer) {
   await page.goto('/dateien');
   await page.getByRole('list', { name: 'Sammlungen' }).getByText(sammlung).click();
-  await page.getByRole('button', { name: 'Dateien hinzufügen' }).click();
+  await page.getByRole('button', { name: 'Dateien hinzufügen' }).first().click();
   await page.locator('input[type="file"]').setInputFiles({ name, mimeType: mime, buffer });
   await expect(page.locator('.fil-tile').filter({ hasText: name }).first()).toBeVisible({
     timeout: 30_000,

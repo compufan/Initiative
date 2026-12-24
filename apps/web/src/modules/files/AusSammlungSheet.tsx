@@ -22,13 +22,18 @@ export function AusSammlungSheet({
   conversationId,
   onClose,
   onWaehlen,
-}: ComposerActionProps & {
+  hinweis,
+}: Omit<ComposerActionProps, 'conversationId'> & {
+  /** Wohin gesendet wird; mit `onWaehlen` nicht nötig. */
+  conversationId?: string;
   /**
    * Ein einzelnes Foto auswählen, statt zu senden – für den Hintergrund
    * eines Chats. Dann zählen nur Fotos, die dieses Gerät lesen kann
    * (verschlüsselte bleiben verschlüsselt und damit draussen).
    */
   onWaehlen?: (anhang: AttachmentDto) => void;
+  /** Was mit dem gewählten Foto geschieht (Vorgabe: Hintergrund). */
+  hinweis?: string;
 }) {
   const collections = useFiles((state) => state.collections);
   const load = useFiles((state) => state.load);
@@ -86,7 +91,7 @@ export function AusSammlungSheet({
   }
 
   async function senden() {
-    if (gewaehlt.length === 0 || busy) return;
+    if (gewaehlt.length === 0 || busy || !conversationId) return;
     setBusy(true);
     try {
       await api.media.teilen(gewaehlt, conversationId);
@@ -152,9 +157,10 @@ export function AusSammlungSheet({
             </button>
             <p className="fil-hint">
               {onWaehlen
-                ? tr(
+                ? (hinweis ??
+                  tr(
                     'Das Foto wird für den Hintergrund zugeschnitten und neu abgelegt – das Original bleibt, wie es ist.',
-                  )
+                  ))
                 : tr(
                     'Wird nur verlinkt, nicht kopiert. Wer im Chat keinen Zugriff auf das Bild hat, sieht statt der Vorschau nur „Freigabe fehlt“.',
                   )}
@@ -175,7 +181,7 @@ export function AusSammlungSheet({
                     <button
                       key={item.id}
                       type="button"
-                      className="fil-tile"
+                      className="fil-tile fil-tile-wahl"
                       aria-pressed={an}
                       aria-label={tr('{title} auswählen', {
                         title: item.title ?? item.attachment.fileName ?? tr('Foto'),

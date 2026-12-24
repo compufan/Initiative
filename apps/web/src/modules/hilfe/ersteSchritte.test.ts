@@ -67,15 +67,23 @@ describe('Erste Schritte', () => {
 
   it('„Ich auf Fotos“ ist freiwillig und fehlt ohne Dienst', () => {
     expect(erledigt(LEER)).not.toHaveProperty('gesicht');
-    const nein = { ...LEER, gesicht: { zugestimmt: false, vorlagen: 0 } };
-    const schritt = schritteBewerten(nein).at(-1);
-    expect(schritt).toMatchObject({ key: 'gesicht', freiwillig: true, erledigt: false });
+    const stand = (zugestimmt: boolean, vorlagen: number, durchAndere = false) => ({
+      ...LEER,
+      gesicht: { zugestimmt, vorlagen, durchAndere },
+    });
+    const nein = stand(false, 0);
+    expect(schritteBewerten(nein).slice(-2)).toMatchObject([
+      { key: 'gesicht', freiwillig: true, erledigt: false },
+      { key: 'gesichtAndere', freiwillig: true, erledigt: false },
+    ]);
     // Wer nicht einwilligt, hat trotzdem nichts Wichtiges offen.
     expect(fortschritt(schritteBewerten(nein)).gesamt).toBe(
       fortschritt(schritteBewerten(LEER)).gesamt,
     );
-    expect(erledigt({ ...LEER, gesicht: { zugestimmt: true, vorlagen: 0 } }).gesicht).toBe(false);
-    expect(erledigt({ ...LEER, gesicht: { zugestimmt: true, vorlagen: 1 } }).gesicht).toBe(true);
+    expect(erledigt(stand(true, 0)).gesicht).toBe(false);
+    expect(erledigt(stand(true, 1)).gesicht).toBe(true);
+    expect(erledigt(stand(true, 1)).gesichtAndere).toBe(false);
+    expect(erledigt(stand(true, 1, true)).gesichtAndere).toBe(true);
   });
 
   it('Erlaubnis ohne Abo ist nicht genug, unbestätigte Adresse auch nicht', () => {

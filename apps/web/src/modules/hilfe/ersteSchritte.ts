@@ -11,7 +11,14 @@ import { imSpeicher } from '../../lib/instanz.js';
 import { tr } from '../../lib/sprache.js';
 
 export type SchrittKey =
-  'installieren' | 'mitteilungen' | 'profilbild' | 'spitzname' | 'email' | 'sicherheit' | 'gesicht';
+  | 'installieren'
+  | 'mitteilungen'
+  | 'profilbild'
+  | 'spitzname'
+  | 'email'
+  | 'sicherheit'
+  | 'gesicht'
+  | 'gesichtAndere';
 
 export type Geraet = 'iphone' | 'android' | 'desktop';
 
@@ -28,7 +35,7 @@ export interface FaktenEingabe {
   passkeys: number | null;
   zweiterFaktor: boolean | null;
   /** „Ich auf Fotos“; `null`: unbekannt oder hier nicht eingerichtet. */
-  gesicht: { zugestimmt: boolean; vorlagen: number } | null;
+  gesicht: { zugestimmt: boolean; vorlagen: number; durchAndere: boolean } | null;
 }
 
 export interface Schritt {
@@ -138,6 +145,17 @@ export function schritteBewerten(f: FaktenEingabe): Schritt[] {
         : f.gesicht.vorlagen > 0
           ? tr('Eingeschaltet. Widerrufen kannst du jederzeit in den Einstellungen.')
           : tr('Eingewilligt – jetzt fehlt noch ein Foto, auf dem du gut zu erkennen bist.'),
+    });
+    schritte.push({
+      key: 'gesichtAndere',
+      titel: tr('Andere dürfen mich auf Fotos zuordnen'),
+      erledigt: f.gesicht.zugestimmt && f.gesicht.durchAndere,
+      freiwillig: true,
+      hinweis: !f.gesicht.zugestimmt
+        ? tr('Eine eigene Einwilligung – möglich, sobald du „Ich auf Fotos“ eingeschaltet hast.')
+        : f.gesicht.durchAndere
+          ? tr('Eingeschaltet. Widerrufen kannst du jederzeit in den Einstellungen.')
+          : tr('Wenn du möchtest, können andere dich vorschlagen. Du bestätigst oder lehnst ab.'),
     });
   }
   return schritte;

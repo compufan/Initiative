@@ -28,7 +28,11 @@ ausgefüllt, _kursive Stellen_ und Bewertungen ergänzt die verantwortliche Stel
    verworfen; an der Datei steht nur, wie viele Gesichter zu sehen sind.
 3. **Vermutung:** Passt eine Vorlage, steht der Name als Vermutung an der
    Datei, bis das Mitglied bestätigt oder ablehnt. Eine Ablehnung bleibt.
-4. **Suche:** Gefunden wird eine Datei nur von Leuten, die sie öffnen dürfen.
+4. **Zuordnen durch andere** (eigene Einwilligung, Vorgabe: aus): Wer es
+   erlaubt, den dürfen andere Mitglieder auf Fotos, die sie öffnen dürfen, von
+   Hand zuordnen. Das bleibt ein Vorschlag mit dem Namen des Zuordnenden; eine
+   Vorlage entsteht erst, wenn die Person selbst bestätigt.
+5. **Suche:** Gefunden wird eine Datei nur von Leuten, die sie öffnen dürfen.
 
 Ohne eine einzige Einwilligung läuft keine Gesichtserkennung. Markierungen von
 Hand („Anna ist auf diesem Bild“) sind keine biometrischen Daten; das markierte
@@ -72,6 +76,7 @@ zur Auftragsverarbeitung vorhanden: ja/nein_).
 | Verwechslung                                                | Strenge Schwelle; nur Vermutung bis zur Bestätigung; nur die Person selbst bestätigt. Gemessen: 0,7 von 1000 fremden Gesichtern falsch zugeordnet, bei nahen Verwandten (Zwillingen) aber meistens | _…_                                |
 | Unterschiedliche Genauigkeit je Alter, Herkunft, Geschlecht | Nicht nach Gruppen gemessen                                                                                                                                                                        | _…_                                |
 | Jemand zeigt ein fremdes Gesicht als sein eigenes           | Hinweis im Einwilligungstext; schon bestätigte Gesichter sind geschützt; technisch nicht ganz auszuschliessen                                                                                      | _…_                                |
+| Andere ordnen jemandem ein falsches Gesicht zu              | Nur mit dessen gesonderter Einwilligung; nur Vorschlag, keine Vorlage ohne eigene Bestätigung; Ablehnen jederzeit, auch ohne Zugriff auf die Datei                                                 | _…_                                |
 | Datenabfluss                                                | Daten nur im Schema der eigenen Instanz, nie an andere Mitglieder ausgeliefert; Zugriff auf den Server: _wer?_                                                                                     | _…_                                |
 | Nutzung zu anderem Zweck (Anwesenheit, Überwachung)         | Keine solche Auswertung in der App; _organisatorisch ausschliessen_                                                                                                                                | _…_                                |
 | Widerruf wirkt nicht überall                                | Löschung sofort; Sicherungen laufen ab                                                                                                                                                             | _…_                                |

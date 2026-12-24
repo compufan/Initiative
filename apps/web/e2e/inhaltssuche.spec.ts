@@ -316,12 +316,43 @@ test('Ich auf Fotos: einwilligen, bestätigen, finden, markieren, widerrufen', a
   await blatt.getByLabel('Name', { exact: true }).fill('Tante Erna');
   await blatt.getByRole('button', { name: 'Markieren', exact: true }).click();
   await expect(blatt.getByTestId('person-markierung')).toContainText('Tante Erna');
-  await blatt.getByTestId('gesichter-zeigen').click();
+  // Die Rahmen liegen auf dem Foto, und meiner trägt schon meinen Namen.
   await expect(blatt.getByTestId('gesicht')).toHaveCount(2);
+  await expect(blatt.getByRole('button', { name: 'Gesicht 1 von 2: Du' })).toBeVisible();
   await blatt.getByRole('button', { name: 'Markierung Tante Erna entfernen' }).click();
   await expect(blatt.getByTestId('person-markierung')).toHaveCount(0);
 
+  // Jemand anderes erlaubt, zugeordnet zu werden: ein Vorschlag, mehr nicht.
+  const zweiter = await (
+    await http.post(`${API}/auth/register`, {
+      data: { username: `ga${k}`, displayName: `Greta ${k}`, password: 'richtigespasswort' },
+    })
+  ).json();
+  const zweiterKopf = { authorization: `Bearer ${zweiter.accessToken}` };
+  for (const data of [{ an: true }, { durchAndere: true }]) {
+    const r = await http.put(`${API}/gesichter/ich`, { headers: zweiterKopf, data });
+    expect(r.ok()).toBeTruthy();
+  }
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Personen', exact: true }).click();
+  await blatt.getByRole('button', { name: 'Gesicht 2 von 2', exact: true }).click();
+  await expect(blatt.getByRole('button', { name: 'Das bin ich', exact: true })).toBeVisible();
+  await blatt.getByLabel('Mitglied zuordnen').selectOption({ label: `Greta ${k}` });
+  await expect(blatt.getByText('zugeordnet von', { exact: false })).toBeVisible();
+  await expect(blatt.getByRole('button', { name: `Gesicht 2 von 2: Greta ${k}` })).toBeVisible();
+  await blatt.getByRole('button', { name: `Zuordnung Greta ${k} zurücknehmen` }).click();
+  await expect(blatt.getByText('zugeordnet von', { exact: false })).toHaveCount(0);
+
+  // „Foto von mir“ aus einer Sammlung statt neu hochgeladen.
   await page.goto('/profil/einstellungen');
+  await karte.getByRole('button', { name: 'Aus einer Sammlung' }).click();
+  const auswahl = page.getByRole('dialog', { name: 'Foto aus Sammlung' });
+  await auswahl.getByText(`Fest ${k}`).click();
+  await page.getByRole('button', { name: 'fest.png auswählen' }).click();
+  await expect(karte.getByTestId('gesicht')).toHaveCount(2);
+  await karte.getByRole('button', { name: 'Gesicht 1 von 2' }).click();
+  await expect(karte.getByTestId('gesicht')).toHaveCount(0);
+
   await schalter.click();
   await page.getByRole('button', { name: 'Widerrufen und löschen' }).click();
   await expect(schalter).not.toBeChecked();

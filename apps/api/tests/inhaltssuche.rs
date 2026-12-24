@@ -1443,6 +1443,166 @@ async fn personen_nur_mit_einwilligung() {
     );
 }
 
+/// „Andere dürfen mich zuordnen“: eigene Einwilligung, nur ein Vorschlag, und
+/// eine Vorlage erst mit dem Ja der Person selbst.
+#[tokio::test(flavor = "multi_thread")]
+async fn andere_ordnen_nur_mit_erlaubnis_und_nur_als_vorschlag_zu() {
+    let _allein = NACHEINANDER.lock().await;
+    let Some(p) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let k = Uuid::now_v7().simple().to_string()[24..].to_string();
+    let n_anna = format!("anna{k}");
+    let anna = p.konto(&n_anna).await;
+    let bert = p.konto(&format!("bert{k}")).await;
+    // Berts eigene Sammlung: Anna darf das Foto nicht öffnen.
+    let foto = p
+        .hochladen(&bert, "image", "image/png", "fest.png", FOTO_ZWEI)
+        .await;
+    let ordner = p.sammlung(&bert, &format!("Fest {k}")).await;
+    p.ablegen(&bert, &ordner, &foto).await;
+    let pfad = format!("/dateien/{foto}/gesichter");
+    let links = json!({ "kasten": [0.05, 0.1, 0.1, 0.2], "userId": anna.id });
+    let rechts = json!({ "kasten": [0.25, 0.1, 0.1, 0.2], "userId": anna.id });
+    let vorlagen = "select count(*) from gesicht_vorlagen where $1::uuid is null";
+
+    // Die zweite Einwilligung gibt es nur mit der ersten …
+    let erlauben = json!({ "durchAndere": true });
+    assert_eq!(
+        p.status("PUT", "/gesichter/ich", &anna, Some(erlauben.clone()))
+            .await,
+        StatusCode::FORBIDDEN
+    );
+    let ich = p
+        .ruf("PUT", "/gesichter/ich", &anna, Some(json!({ "an": true })))
+        .await;
+    assert_eq!(ich["durchAndere"], false);
+    // … und die erste allein erlaubt anderen nichts.
+    assert_eq!(p.personen(&bert, &foto).await["zuordenbar"], json!([]));
+    for (methode, rumpf) in [("GET", None), ("POST", Some(links.clone()))] {
+        assert_eq!(
+            p.status(methode, &pfad, &bert, rumpf).await,
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    let ich = p
+        .ruf("PUT", "/gesichter/ich", &anna, Some(erlauben.clone()))
+        .await;
+    assert_eq!(ich["durchAndere"], true);
+    let hier = p.personen(&bert, &foto).await;
+    assert_eq!(hier["zuordenbar"][0]["name"], n_anna.as_str());
+    assert_eq!(hier["gesichter"], true);
+    assert_eq!(p.personen(&bert, &foto).await["zugestimmt"], false);
+    p.ruf("GET", &pfad, &bert, None).await;
+    p.ruf("POST", &pfad, &bert, Some(links.clone())).await;
+    p.nachholen().await;
+
+    // Ein Vorschlag: gefunden wird sie, eine Vorlage gibt es nicht.
+    let fund = p.personen(&bert, &foto).await["funde"][0].clone();
+    assert_eq!(fund["zustand"], "vorschlag");
+    assert_eq!(
+        (&fund["vonMir"], &fund["meins"]),
+        (&json!(true), &json!(false))
+    );
+    assert_eq!(p.zahl(vorlagen, None).await, 0);
+    assert_eq!(p.namen(&bert, &n_anna, true).await, vec!["fest.png"]);
+
+    // Anna sieht, wer es war – aber nichts über die fremde Datei, und
+    // bestätigen kann sie nur, was sie sieht.
+    let meine = p.ruf("GET", "/gesichter/ich/funde", &anna, None).await;
+    let mein = &meine["items"][0];
+    assert!(mein["attachment"].is_null(), "{mein}");
+    assert_eq!(mein["von"], format!("bert{k}").as_str());
+    let entscheiden = format!("/gesichter/funde/{}", mein["id"].as_str().unwrap());
+    assert_eq!(
+        p.status("PUT", &entscheiden, &anna, Some(json!({ "ja": true })))
+            .await,
+        StatusCode::NOT_FOUND
+    );
+    // Ein Nein geht, und dabei bleibt es für dieses Gesicht.
+    p.ruf("PUT", &entscheiden, &anna, Some(json!({ "ja": false })))
+        .await;
+    assert_eq!(
+        p.status("POST", &pfad, &bert, Some(links)).await,
+        StatusCode::FORBIDDEN
+    );
+
+    // Das andere Gesicht; das Vergleichen des Servers räumt es nicht weg.
+    p.ruf("POST", &pfad, &bert, Some(rechts.clone())).await;
+    let (s, r) = p
+        .foto_zeigen(&bert, FOTO_ZWEI, "?kasten=0.05,0.1,0.1,0.2")
+        .await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "{r}");
+    p.ruf("PUT", "/gesichter/ich", &bert, Some(json!({ "an": true })))
+        .await;
+    let (s, r) = p
+        .foto_zeigen(&bert, FOTO_ZWEI, "?kasten=0.05,0.1,0.1,0.2")
+        .await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    p.erfassen().await;
+    let von_anna = |hier: &Value| {
+        hier["funde"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["userId"] == anna.id.as_str())
+            .cloned()
+    };
+    let fund = von_anna(&p.personen(&bert, &foto).await).expect("bleibt stehen");
+
+    // Bert nimmt es zurück, ordnet neu zu; Anna darf das Foto jetzt sehen und
+    // bestätigt – erst jetzt entsteht ihre Vorlage.
+    let fpfad = format!("/gesichter/funde/{}", fund["id"].as_str().unwrap());
+    assert_eq!(
+        p.status("DELETE", &fpfad, &anna, None).await,
+        StatusCode::NOT_FOUND
+    );
+    p.ruf("DELETE", &fpfad, &bert, None).await;
+    assert!(von_anna(&p.personen(&bert, &foto).await).is_none());
+    p.ruf("POST", &pfad, &bert, Some(rechts.clone())).await;
+    p.ruf(
+        "POST",
+        &format!("/collections/{ordner}/grants"),
+        &bert,
+        Some(json!({ "userId": anna.id, "level": "view" })),
+    )
+    .await;
+    let vorher = p.zahl(vorlagen, None).await;
+    let fund = von_anna(&p.personen(&anna, &foto).await).unwrap();
+    let entscheiden = format!("/gesichter/funde/{}", fund["id"].as_str().unwrap());
+    p.ruf("PUT", &entscheiden, &anna, Some(json!({ "ja": true })))
+        .await;
+    p.nachholen().await;
+    assert_eq!(p.zahl(vorlagen, None).await, vorher + 1);
+    assert_eq!(
+        p.status("POST", &pfad, &bert, Some(rechts)).await,
+        StatusCode::CONFLICT
+    );
+
+    // Ausschalten nimmt Unbestätigtes mit, Bestätigtes bleibt.
+    let zweites = p
+        .hochladen(&bert, "image", "image/png", "zwei.png", FOTO_ZWEI)
+        .await;
+    p.ruf(
+        "POST",
+        &format!("/dateien/{zweites}/gesichter"),
+        &bert,
+        Some(json!({ "kasten": [0.25, 0.1, 0.1, 0.2], "userId": anna.id })),
+    )
+    .await;
+    p.ruf(
+        "PUT",
+        "/gesichter/ich",
+        &anna,
+        Some(json!({ "durchAndere": false })),
+    )
+    .await;
+    assert!(von_anna(&p.personen(&bert, &zweites).await).is_none());
+    assert!(von_anna(&p.personen(&bert, &foto).await).is_some());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn markierungen_private_gruppen_und_modellwechsel() {
     let _allein = NACHEINANDER.lock().await;

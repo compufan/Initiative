@@ -155,8 +155,15 @@ test('Erste Schritte: „Ich auf Fotos“ fragt erst nach der Einwilligung', asy
 
   await schritt.getByRole('button', { name: 'Einwilligung lesen' }).click();
   await frage.getByRole('button', { name: 'Ich willige ein' }).click();
+  // Danach, gesondert: dürfen andere mich zuordnen?
+  const andere = page.locator('[data-schritt="gesichtAndere"]');
+  await expect(andere).toContainText('freiwillig');
+  await andere.getByRole('button', { name: 'Einwilligung lesen' }).click();
+  const zweite = page.getByRole('dialog', { name: /Dürfen andere dich auf Fotos zuordnen/ });
+  await zweite.getByRole('button', { name: 'Ich willige ein' }).click();
+  await expect(andere).toHaveAttribute('data-erledigt', 'ja');
   await schritt.getByRole('button', { name: 'Foto von mir zeigen' }).click();
-  expect(gesendet).toBe(1);
+  expect(gesendet).toBe(2);
   await expect(page.getByTestId('ich-auf-fotos')).toBeInViewport({ timeout: 15_000 });
 });
 

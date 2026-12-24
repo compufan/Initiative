@@ -5,7 +5,9 @@
 //!
 //!   * Ohne eigene Einwilligung (`PUT /gesichter/ich`) wird zu einem Konto
 //!     nichts Biometrisches gespeichert; Widerruf löscht alles sofort.
-//!   * „Das bin ich“ sagt nur jede Person über sich selbst.
+//!   * „Das bin ich“ sagt nur jede Person über sich selbst. Wer es gesondert
+//!     erlaubt hat (`durch_andere_at`), den dürfen andere zuordnen – als
+//!     Vorschlag; eine Vorlage wird es erst mit dem eigenen Ja.
 //!   * Private Gruppen gibt es nur, wenn der Admin sie erlaubt; sehen kann sie
 //!     nur, wer sie angelegt hat.
 //!   * Markierungen von Hand sind keine Biometrie und immer möglich; das
@@ -45,7 +47,10 @@ pub fn router() -> Router<AppState> {
             post(foto_zeigen).layer(DefaultBodyLimit::max(FOTO_MAX)),
         )
         .route("/gesichter/ich/funde", get(meine_funde))
-        .route("/gesichter/funde/{id}", put(entscheiden))
+        .route(
+            "/gesichter/funde/{id}",
+            put(entscheiden).delete(zuordnung_zuruecknehmen),
+        )
         .route("/gesichter/markierungen", get(meine_markierungen))
         .route("/gesichter/privat/{id}", delete(privat_loeschen))
         .route("/dateien/{id}/personen", get(personen).post(markieren))
@@ -147,6 +152,8 @@ struct Ich {
     dienst: bool,
     /// Seit wann eingewilligt ist (sonst leer).
     zugestimmt_at: Option<DateTime<Utc>>,
+    /// Dürfen andere Mitglieder mich auf Fotos zuordnen?
+    durch_andere: bool,
     /// Wie viele Vorlagen meines Gesichts es gibt (auch noch rechnende).
     vorlagen: i64,
     bestaetigt: i64,
@@ -155,8 +162,15 @@ struct Ich {
 }
 
 async fn ich(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<Ich>> {
-    let (zugestimmt_at, vorlagen, bestaetigt): (Option<DateTime<Utc>>, i64, i64) = sqlx::query_as(
+    let (zugestimmt_at, durch_andere, vorlagen, bestaetigt): (
+        Option<DateTime<Utc>>,
+        bool,
+        i64,
+        i64,
+    ) = sqlx::query_as(
         "select (select erstellt_at from gesicht_personen where user_id = $1 and art = 'konto'),
+                exists (select 1 from gesicht_personen where user_id = $1 and art = 'konto'
+                           and durch_andere_at is not null),
                 (select count(*) from gesicht_vorlagen v join gesicht_personen p on p.id = v.person_id
                   where p.user_id = $1 and p.art = 'konto'),
                 (select count(*) from gesicht_funde f join gesicht_personen p on p.id = f.person_id
@@ -178,6 +192,7 @@ async fn ich(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<Ic
     Ok(Json(Ich {
         dienst: !state.config.inhalt_url.is_empty(),
         zugestimmt_at,
+        durch_andere,
         vorlagen,
         bestaetigt,
         privat_erlaubt: privat_erlaubt(&state).await?,
@@ -186,8 +201,12 @@ async fn ich(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<Ic
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Einwilligung {
-    an: bool,
+    /// Gesichtserkennung für mein Konto. Leer: bleibt, wie sie ist.
+    an: Option<bool>,
+    /// Andere dürfen mich zuordnen – nur mit der ersten Einwilligung.
+    durch_andere: Option<bool>,
 }
 
 /// PUT /gesichter/ich – einwilligen oder widerrufen. Der Widerruf löscht
@@ -198,7 +217,7 @@ async fn ich_setzen(
     Json(e): Json<Einwilligung>,
 ) -> AppResult<Json<Ich>> {
     let mut tx = state.pool.begin().await?;
-    if e.an {
+    if e.an == Some(true) {
         sqlx::query(
             "insert into gesicht_personen (id, art, user_id, fassung) values ($1, 'konto', $2, $3)
              on conflict (user_id) where art = 'konto' do nothing",
@@ -208,12 +227,37 @@ async fn ich_setzen(
         .bind(gesicht::FASSUNG)
         .execute(&mut *tx)
         .await?;
-    } else {
+    } else if e.an == Some(false) {
         sqlx::query("delete from gesicht_personen where user_id = $1 and art = 'konto'")
             .bind(user.id())
             .execute(&mut *tx)
             .await?;
         gesicht::leere_auftraege(&mut tx).await?;
+    }
+    if let (Some(durch_andere), true) = (e.durch_andere, e.an != Some(false)) {
+        let person = konto_person(&mut tx, user.id()).await?;
+        sqlx::query(
+            "update gesicht_personen
+                set durch_andere_at = case when $2 then coalesce(durch_andere_at, now()) end,
+                    durch_andere_fassung = case when $2 then coalesce(durch_andere_fassung, $3) end
+              where id = $1",
+        )
+        .bind(person)
+        .bind(durch_andere)
+        .bind(gesicht::FASSUNG_DURCH_ANDERE)
+        .execute(&mut *tx)
+        .await?;
+        if !durch_andere {
+            // Mit der Erlaubnis geht, was andere zugeordnet haben und noch
+            // niemand bestätigt hat.
+            sqlx::query(
+                "delete from gesicht_funde
+                  where person_id = $1 and zustand = 'vorschlag' and von_id is not null",
+            )
+            .bind(person)
+            .execute(&mut *tx)
+            .await?;
+        }
     }
     tx.commit().await?;
     ich(State(state), user).await
@@ -291,7 +335,8 @@ async fn foto_zeigen(
 #[derive(sqlx::FromRow)]
 struct FundZeile {
     id: Uuid,
-    anhang_id: Uuid,
+    anhang_id: Option<Uuid>,
+    von: Option<String>,
     zustand: String,
     stelle_ms: Option<i32>,
     kasten: Vec<f32>,
@@ -301,31 +346,37 @@ struct FundZeile {
 #[serde(rename_all = "camelCase")]
 struct MeinFund {
     id: Uuid,
-    attachment: AttachmentDto,
+    /// Leer: Jemand hat mich in einer Datei zugeordnet, die ich nicht öffnen
+    /// darf – ablehnen geht trotzdem.
+    attachment: Option<AttachmentDto>,
+    /// Wer mich zugeordnet hat (leer: der Server vermutet es).
+    von: Option<String>,
     zustand: String,
     stelle_ms: Option<i32>,
     kasten: Vec<f32>,
 }
 
 /// GET /gesichter/ich/funde – wo ich vermutlich zu sehen bin (Vermutungen
-/// zuerst), nur Dateien, die ich öffnen darf.
+/// zuerst). Dateien, die ich nicht öffnen darf, nur wenn mich dort jemand von
+/// Hand zugeordnet hat, und ohne Angaben zur Datei.
 async fn meine_funde(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<Value>> {
     let zeilen: Vec<FundZeile> = sqlx::query_as(
-        "select f.id, d.id as anhang_id, f.zustand, f.stelle_ms, f.kasten
+        "select f.id, d.id as anhang_id, v.display_name as von, f.zustand, f.stelle_ms, f.kasten
            from gesicht_funde f
            join gesicht_personen p on p.id = f.person_id and p.art = 'konto' and p.user_id = $1
-           join lateral (select a.id from attachments a
+           left join users v on v.id = f.von_id
+           left join lateral (select a.id from attachments a
                           where a.wurzel_id = f.wurzel_id and a.status = 'ready'
                             and (a.besitzer_id = $1 or darf_anhang_sehen(a.id, $1))
                           order by a.created_at limit 1) d on true
-          where f.zustand <> 'abgelehnt'
+          where f.zustand <> 'abgelehnt' and (d.id is not null or f.von_id is not null)
           order by (f.zustand = 'vorschlag') desc, f.erstellt_at desc
           limit 60",
     )
     .bind(user.id())
     .fetch_all(&state.pool)
     .await?;
-    let ids: Vec<Uuid> = zeilen.iter().map(|z| z.anhang_id).collect();
+    let ids: Vec<Uuid> = zeilen.iter().filter_map(|z| z.anhang_id).collect();
     let anhaenge: Vec<AttachmentRow> =
         sqlx::query_as("select * from attachments where id = any($1)")
             .bind(&ids)
@@ -333,15 +384,16 @@ async fn meine_funde(State(state): State<AppState>, user: AuthUser) -> AppResult
             .await?;
     let items: Vec<MeinFund> = zeilen
         .into_iter()
-        .filter_map(|z| {
-            let a = anhaenge.iter().find(|a| a.id == z.anhang_id)?;
-            Some(MeinFund {
-                id: z.id,
-                attachment: to_attachment_dto(a, &state.config),
-                zustand: z.zustand,
-                stelle_ms: z.stelle_ms,
-                kasten: z.kasten,
-            })
+        .map(|z| MeinFund {
+            id: z.id,
+            attachment: anhaenge
+                .iter()
+                .find(|a| Some(a.id) == z.anhang_id)
+                .map(|a| to_attachment_dto(a, &state.config)),
+            von: z.von,
+            zustand: z.zustand,
+            stelle_ms: z.stelle_ms,
+            kasten: z.kasten,
         })
         .collect();
     Ok(Json(json!({ "items": items })))
@@ -366,13 +418,16 @@ async fn entscheiden(
         "select f.person_id, f.wurzel_id, f.stelle_ms, f.kasten
            from gesicht_funde f join gesicht_personen p on p.id = f.person_id
           where f.id = $1 and p.user_id = $2
-            and exists (select 1 from attachments a
-                         where a.wurzel_id = f.wurzel_id and a.status = 'ready'
-                           and (a.besitzer_id = $2 or darf_anhang_sehen(a.id, $2)))
+            -- Ablehnen, was andere zugeordnet haben, geht auch ohne Zugriff.
+            and ((f.von_id is not null and not $3)
+                 or exists (select 1 from attachments a
+                             where a.wurzel_id = f.wurzel_id and a.status = 'ready'
+                               and (a.besitzer_id = $2 or darf_anhang_sehen(a.id, $2))))
             for update of f",
     )
     .bind(id)
     .bind(user.id())
+    .bind(e.ja)
     .fetch_optional(&mut *tx)
     .await?;
     let (person, wurzel, stelle, kasten) =
@@ -410,6 +465,27 @@ async fn entscheiden(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// DELETE /gesichter/funde/{id} – eine eigene Zuordnung zurücknehmen, solange
+/// die Person sie nicht bestätigt hat.
+async fn zuordnung_zuruecknehmen(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    let weg = sqlx::query(
+        "delete from gesicht_funde where id = $1 and von_id = $2 and zustand = 'vorschlag'",
+    )
+    .bind(id)
+    .bind(user.id())
+    .execute(&state.pool)
+    .await?
+    .rows_affected();
+    if weg == 0 {
+        return Err(AppError::not_found("Nicht gefunden"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /* ---------- Eine Datei ---------- */
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -435,6 +511,29 @@ struct FundHier {
     privat: bool,
     /// Darf ich Ja oder Nein dazu sagen?
     meins: bool,
+    /// Wer das zugeordnet hat (leer: der Server vermutet es).
+    von: Option<String>,
+    /// Habe ich es zugeordnet und darf es zurücknehmen?
+    von_mir: bool,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct Zuordenbar {
+    id: Uuid,
+    name: String,
+}
+
+/// Mitglieder, die erlaubt haben, dass andere sie zuordnen – ohne mich.
+async fn zuordenbare(state: &AppState, ich: Uuid) -> AppResult<Vec<Zuordenbar>> {
+    Ok(sqlx::query_as(
+        "select u.id, u.display_name as name
+           from gesicht_personen p join users u on u.id = p.user_id
+          where p.art = 'konto' and p.durch_andere_at is not null and u.id <> $1
+          order by lower(u.display_name)",
+    )
+    .bind(ich)
+    .fetch_all(&state.pool)
+    .await?)
 }
 
 /// GET /dateien/{id}/personen – wer hier zu sehen ist.
@@ -461,10 +560,12 @@ async fn personen(
         "select f.id, coalesce(p.name, u.display_name) as name,
                 case when p.art = 'konto' then p.user_id end as user_id,
                 f.zustand, f.stelle_ms, f.kasten, p.art = 'privat' as privat,
-                p.user_id = $2 as meins
+                p.user_id = $2 as meins, v.display_name as von,
+                f.von_id is not distinct from $2 and f.zustand = 'vorschlag' as von_mir
            from gesicht_funde f
            join gesicht_personen p on p.id = f.person_id
            join users u on u.id = p.user_id
+           left join users v on v.id = f.von_id
           where f.wurzel_id = $1 and f.zustand <> 'abgelehnt'
             and (p.art = 'konto' or p.user_id = $2)
           order by f.zustand, f.erstellt_at",
@@ -480,15 +581,18 @@ async fn personen(
     .bind(user.id())
     .fetch_one(&state.pool)
     .await?;
+    let zuordenbar = zuordenbare(&state, user.id()).await?;
     let mut conn = state.pool.acquire().await?;
     let lesbar = gesicht::datei_erlaubt(&mut conn, wurzel).await?;
     Ok(Json(json!({
         "markierungen": markierungen,
         "funde": funde,
         // Kann der Server hier Gesichter zeigen – und wofür?
-        "gesichter": lesbar && !state.config.inhalt_url.is_empty() && (zugestimmt || privat),
+        "gesichter": lesbar && !state.config.inhalt_url.is_empty()
+            && (zugestimmt || privat || !zuordenbar.is_empty()),
         "zugestimmt": zugestimmt,
         "privatErlaubt": privat,
+        "zuordenbar": zuordenbar,
     })))
 }
 
@@ -624,7 +728,7 @@ async fn auswahl(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<Value>> {
     let wurzel = familie(&state, id, user.id()).await?;
-    if !privat_erlaubt(&state).await? {
+    if !privat_erlaubt(&state).await? && zuordenbare(&state, user.id()).await?.is_empty() {
         let mut conn = state.pool.acquire().await?;
         konto_person(&mut conn, user.id()).await?;
     }
@@ -634,10 +738,105 @@ async fn auswahl(
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Benennen {
     kasten: Kasten,
-    /// Leer: „Das bin ich“. Sonst eine private Gruppe mit diesem Namen.
+    /// Eine private Gruppe mit diesem Namen.
     name: Option<String>,
+    /// Ein anderes Mitglied, das es erlaubt hat. Beides leer: „Das bin ich“.
+    user_id: Option<Uuid>,
+}
+
+/// Niemand nimmt ein Gesicht, das ein anderes Mitglied schon als seines
+/// bestätigt hat.
+async fn gesicht_frei(
+    conn: &mut PgConnection,
+    wurzel: Uuid,
+    person: Uuid,
+    kasten: &Kasten,
+) -> AppResult<()> {
+    let fremde: Vec<Vec<f32>> = sqlx::query_scalar(
+        "select f.kasten from gesicht_funde f join gesicht_personen p on p.id = f.person_id
+          where f.wurzel_id = $1 and f.zustand = 'bestaetigt' and p.art = 'konto'
+            and p.id <> $2 and f.stelle_ms is null",
+    )
+    .bind(wurzel)
+    .bind(person)
+    .fetch_all(conn)
+    .await?;
+    if fremde.iter().any(|k| deckt_sich(k, kasten)) {
+        return Err(AppError::conflict(
+            "Dieses Gesicht hat schon jemand anderes als sich selbst bestätigt.",
+        ));
+    }
+    Ok(())
+}
+
+fn deckt_sich(a: &[f32], b: &Kasten) -> bool {
+    gesicht::ueberdeckung(&gesicht::als_kasten(a), b) > 0.3
+}
+
+/// Ein anderes Mitglied zuordnen: nur mit dessen Erlaubnis, nur als Vorschlag
+/// und ohne Vorlage. Ein Nein der Person gilt.
+async fn andere_zuordnen(
+    conn: &mut PgConnection,
+    ich: Uuid,
+    wer: Uuid,
+    wurzel: Uuid,
+    kasten: &Kasten,
+) -> AppResult<()> {
+    // Gesperrt bis zum Ende: Ein Widerruf gleichzeitig räumt danach alles ab.
+    let person: Uuid = sqlx::query_scalar(
+        "select id from gesicht_personen
+          where user_id = $1 and art = 'konto' and durch_andere_at is not null for share",
+    )
+    .bind(wer)
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or_else(|| {
+        AppError::forbidden("Diese Person hat nicht erlaubt, dass andere sie zuordnen.")
+    })?;
+    gesicht_frei(conn, wurzel, person, kasten).await?;
+    let schon: Vec<(String, Vec<f32>)> = sqlx::query_as(
+        "select zustand, kasten from gesicht_funde where person_id = $1 and wurzel_id = $2",
+    )
+    .bind(person)
+    .bind(wurzel)
+    .fetch_all(&mut *conn)
+    .await?;
+    if schon.iter().any(|(z, _)| z == "bestaetigt") {
+        return Err(AppError::conflict(
+            "Diese Person hat sich auf diesem Bild schon selbst bestätigt.",
+        ));
+    }
+    if schon
+        .iter()
+        .any(|(z, k)| z == "abgelehnt" && deckt_sich(k, kasten))
+    {
+        return Err(AppError::forbidden(
+            "Diese Person hat gesagt, dass sie das nicht ist.",
+        ));
+    }
+    sqlx::query(
+        "delete from gesicht_funde
+          where person_id = $1 and wurzel_id = $2 and zustand = 'vorschlag'",
+    )
+    .bind(person)
+    .bind(wurzel)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "insert into gesicht_funde (id, person_id, wurzel_id, zustand, kasten, modell, von_id)
+         select $1, $2, $3, 'vorschlag', $4, modell, $5 from gesicht_einstellungen",
+    )
+    .bind(Uuid::now_v7())
+    .bind(person)
+    .bind(wurzel)
+    .bind(&kasten[..])
+    .bind(ich)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// POST /dateien/{id}/gesichter – dieses Gesicht bin ich bzw. ist (nur für
@@ -657,28 +856,18 @@ async fn benennen(
             "Diese Datei ist verschlüsselt oder von der Suche nach Inhalt ausgenommen.",
         ));
     }
+    if let Some(wer) = e.user_id.filter(|wer| *wer != user.id()) {
+        if e.name.is_some() {
+            return Err(AppError::bad_request("Wer ist zu sehen?"));
+        }
+        andere_zuordnen(&mut tx, user.id(), wer, wurzel, &e.kasten).await?;
+        tx.commit().await?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
     let person = match e.name {
         None => {
             let person = konto_person(&mut tx, user.id()).await?;
-            // Niemand nimmt ein Gesicht, das ein anderes Mitglied schon als
-            // seines bestätigt hat.
-            let fremde: Vec<Vec<f32>> = sqlx::query_scalar(
-                "select f.kasten from gesicht_funde f join gesicht_personen p on p.id = f.person_id
-                  where f.wurzel_id = $1 and f.zustand = 'bestaetigt' and p.art = 'konto'
-                    and p.id <> $2 and f.stelle_ms is null",
-            )
-            .bind(wurzel)
-            .bind(person)
-            .fetch_all(&mut *tx)
-            .await?;
-            if fremde
-                .iter()
-                .any(|k| gesicht::ueberdeckung(&gesicht::als_kasten(k), &e.kasten) > 0.3)
-            {
-                return Err(AppError::conflict(
-                    "Dieses Gesicht hat schon jemand anderes als sich selbst bestätigt.",
-                ));
-            }
+            gesicht_frei(&mut tx, wurzel, person, &e.kasten).await?;
             person
         }
         Some(name) => {

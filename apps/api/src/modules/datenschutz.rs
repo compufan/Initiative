@@ -293,6 +293,7 @@ fn gesichter_abschnitt(private_gruppen: bool) -> String {
          löschen wir alles davon sofort. Ebenso verschwinden die Gesichtsdaten zu einer Datei, sobald sie \
          gelöscht, verschlüsselt, in den Tresor gelegt oder von der Kontextsuche ausgenommen \
          wird, und alle deine Gesichtsdaten mit deinem Konto. In deinem Datenexport stehen sie mit drin.</p>\n\
+         <p>Zusätzlich kannst du dort erlauben, dass <strong>andere Mitglieder</strong> dein Gesicht auf Fotos, die sie öffnen dürfen, deinem Konto zuordnen. Auch das ist aus, bis du gesondert einwilligst. Eine solche Zuordnung ist nur ein Vorschlag mit dem Namen dessen, der sie gemacht hat: Eine Beschreibung des Gesichts speichern wir erst, wenn du sie selbst bestätigst. Ablehnen kannst du sie immer, auch wenn du die Datei nicht öffnen darfst, und mit dem Ausschalten verschwinden alle unbestätigten.</p>\n\
          <p>Wer nicht eingewilligt hat, wird nicht erkannt: Gibt es hier eingewilligte Mitglieder, \
          sucht das Programm zwar alle Gesichter im Bild und vergleicht sie, verwirft das Ergebnis aber sofort. Übrig \
          bleibt nur, wie viele Gesichter zu sehen sind.</p>\n{privat}\

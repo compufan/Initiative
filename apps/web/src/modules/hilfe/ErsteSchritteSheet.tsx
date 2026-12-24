@@ -12,8 +12,8 @@ import {
 } from '../../lib/push.js';
 import { useSession } from '../../state/session.js';
 import { toast, useUi } from '../../state/ui.js';
-import { personenApi } from '../files/personen.js';
-import { GesichtEinwilligung } from '../profile/GesichtEinwilligung.js';
+import { personenApi, type IchAufFotos } from '../files/personen.js';
+import { AndereEinwilligung, GesichtEinwilligung } from '../profile/GesichtEinwilligung.js';
 import { errorMessage, notificationSettings, patchMe } from '../profile/helpers.js';
 import {
   fortschritt,
@@ -29,6 +29,12 @@ import { trx } from '../../lib/trx.js';
 function erlaubnisJetzt(): FaktenEingabe['erlaubnis'] {
   return pushSupported() ? Notification.permission : 'unsupported';
 }
+
+const gesichtStand = (ich: IchAufFotos): FaktenEingabe['gesicht'] => ({
+  zugestimmt: ich.zugestimmtAt != null,
+  vorlagen: ich.vorlagen,
+  durchAndere: ich.durchAndere,
+});
 
 /**
  * „Erste Schritte“: eine Liste zum Abhaken, die sich selbst abhakt.
@@ -52,7 +58,7 @@ export function ErsteSchritteSheet({ open, onClose }: { open: boolean; onClose: 
   const [passkeys, setPasskeys] = useState<number | null>(null);
   const [zweiterFaktor, setZweiterFaktor] = useState<boolean | null>(null);
   const [gesicht, setGesicht] = useState<FaktenEingabe['gesicht']>(null);
-  const [einwilligung, setEinwilligung] = useState(false);
+  const [einwilligung, setEinwilligung] = useState<'ich' | 'andere' | null>(null);
   const [busy, setBusy] = useState<'push' | 'test' | 'install' | 'gesicht' | null>(null);
 
   const auffrischen = useCallback(() => {
@@ -69,11 +75,7 @@ export function ErsteSchritteSheet({ open, onClose }: { open: boolean; onClose: 
       .catch(() => setZweiterFaktor(null));
     void personenApi
       .ich()
-      .then((ich) =>
-        setGesicht(
-          ich.dienst ? { zugestimmt: ich.zugestimmtAt != null, vorlagen: ich.vorlagen } : null,
-        ),
-      )
+      .then((ich) => setGesicht(ich.dienst ? gesichtStand(ich) : null))
       .catch(() => setGesicht(null));
   }, []);
 
@@ -159,12 +161,14 @@ export function ErsteSchritteSheet({ open, onClose }: { open: boolean; onClose: 
     }
   }
 
-  async function einwilligen() {
+  async function einwilligen(was: 'ich' | 'andere') {
     setBusy('gesicht');
     try {
-      const ich = await personenApi.einwilligen(true);
-      setGesicht({ zugestimmt: ich.zugestimmtAt != null, vorlagen: ich.vorlagen });
-      setEinwilligung(false);
+      const ich = await (was === 'ich'
+        ? personenApi.einwilligen(true)
+        : personenApi.durchAndere(true));
+      setGesicht(gesichtStand(ich));
+      setEinwilligung(null);
     } catch (error) {
       toast(errorMessage(error, tr('Das hat nicht geklappt')), 'error');
     } finally {
@@ -248,7 +252,13 @@ export function ErsteSchritteSheet({ open, onClose }: { open: boolean; onClose: 
             {tr('Foto von mir zeigen')}
           </button>
         ) : (
-          <button type="button" className="btn btn-sm" onClick={() => setEinwilligung(true)}>
+          <button type="button" className="btn btn-sm" onClick={() => setEinwilligung('ich')}>
+            {tr('Einwilligung lesen')}
+          </button>
+        );
+      case 'gesichtAndere':
+        return schritt.erledigt || !gesicht?.zugestimmt ? null : (
+          <button type="button" className="btn btn-sm" onClick={() => setEinwilligung('andere')}>
             {tr('Einwilligung lesen')}
           </button>
         );
@@ -305,10 +315,16 @@ export function ErsteSchritteSheet({ open, onClose }: { open: boolean; onClose: 
         </button>
       </div>
       <GesichtEinwilligung
-        open={einwilligung}
+        open={einwilligung === 'ich'}
         busy={busy === 'gesicht'}
-        onNein={() => setEinwilligung(false)}
-        onJa={() => void einwilligen()}
+        onNein={() => setEinwilligung(null)}
+        onJa={() => void einwilligen('ich')}
+      />
+      <AndereEinwilligung
+        open={einwilligung === 'andere'}
+        busy={busy === 'gesicht'}
+        onNein={() => setEinwilligung(null)}
+        onJa={() => void einwilligen('andere')}
       />
     </Sheet>
   );

@@ -261,7 +261,9 @@ pub async fn export_daten(pool: &sqlx::PgPool, id: Uuid) -> AppResult<Value> {
                  where a.besitzer_id = $1 or darf_anhang_sehen(a.id, $1)
                  group by x.wurzel_id)
          select json_build_object(
-           'einwilligung', (select json_build_object('seit', erstellt_at, 'fassung', fassung)
+           'einwilligung', (select json_build_object('seit', erstellt_at, 'fassung', fassung,
+                'andereDuerfenZuordnenSeit', durch_andere_at,
+                'andereDuerfenZuordnenFassung', durch_andere_fassung)
                               from ich where art = 'konto'),
            'vorlagen', (select coalesce(json_agg(json_build_object(
                 'gruppe', ich.name, 'modell', v.modell, 'angelegt', v.erstellt_at,
@@ -270,7 +272,8 @@ pub async fn export_daten(pool: &sqlx::PgPool, id: Uuid) -> AppResult<Value> {
            'funde', (select coalesce(json_agg(json_build_object(
                 'gruppe', ich.name, 'datei', d.datei, 'zustand', f.zustand,
                 'aehnlichkeit', f.aehnlichkeit, 'stelleMs', f.stelle_ms,
-                'ausschnitt', f.kasten, 'am', f.erstellt_at)), '[]'::json)
+                'ausschnitt', f.kasten, 'vonAnderenZugeordnet', f.von_id is not null,
+                'am', f.erstellt_at)), '[]'::json)
               from gesicht_funde f join ich on ich.id = f.person_id
               left join darf d on d.wurzel_id = f.wurzel_id),
            'markierungen', (select coalesce(json_agg(json_build_object(

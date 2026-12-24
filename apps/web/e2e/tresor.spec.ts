@@ -58,7 +58,7 @@ test('Tresor: Passwort, Hochladen, Sperren, falsches Passwort, Entsperren', asyn
   await expect(page.getByText('🔐 Offen')).toBeVisible({ timeout: 30_000 });
 
   // Hochladen: ohne Häkchen – im Tresor gibt es nichts zu wählen.
-  await page.getByRole('button', { name: 'Dateien hinzufügen' }).click();
+  await page.getByRole('button', { name: 'Dateien hinzufügen' }).first().click();
   await expect(page.getByText(/Im Tresor: immer verschlüsselt/)).toBeVisible();
   await expect(page.getByTestId('upload-sucheAus')).toHaveCount(0);
   await page

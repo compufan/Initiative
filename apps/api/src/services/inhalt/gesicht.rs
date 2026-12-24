@@ -39,6 +39,8 @@ use crate::state::AppState;
 /// Die Fassung des Einwilligungstextes (`GesichterCard.tsx`) – ändert sich
 /// dort der Sinn, hier hochzählen.
 pub const FASSUNG: &str = "2026-12";
+/// Dasselbe für „Andere dürfen mich zuordnen“ (`GesichtEinwilligung.tsx`).
+pub const FASSUNG_DURCH_ANDERE: &str = "2026-12";
 /// So viele Vorlagen je Person; mehr macht es langsamer, kaum besser.
 pub const MAX_VORLAGEN: i64 = 10;
 /// Stellen je Anfrage (wie `JE_ABSCHNITT` im Dienst).
@@ -666,11 +668,15 @@ pub(super) async fn erfassen(
     .fetch_all(&mut *tx)
     .await
     .map_err(anders)?;
-    sqlx::query("delete from gesicht_funde where wurzel_id = $1 and zustand = 'vorschlag'")
-        .bind(wurzel)
-        .execute(&mut *tx)
-        .await
-        .map_err(anders)?;
+    // Was jemand von Hand zugeordnet hat, wartet weiter auf die Person selbst.
+    sqlx::query(
+        "delete from gesicht_funde
+          where wurzel_id = $1 and zustand = 'vorschlag' and von_id is null",
+    )
+    .bind(wurzel)
+    .execute(&mut *tx)
+    .await
+    .map_err(anders)?;
     for f in funde.iter().filter(|f| personen.contains(&f.person)) {
         // Bestätigtes bleibt, wie es ist.
         sqlx::query(
@@ -766,7 +772,7 @@ pub async fn modell_wechseln(conn: &mut PgConnection, neu: &str) -> AppResult<()
     .bind(neu)
     .execute(&mut *conn)
     .await?;
-    sqlx::query("delete from gesicht_funde where zustand = 'vorschlag'")
+    sqlx::query("delete from gesicht_funde where zustand = 'vorschlag' and von_id is null")
         .execute(&mut *conn)
         .await?;
     sqlx::query("delete from inhalt_auftraege where stufe = 'gesicht'")

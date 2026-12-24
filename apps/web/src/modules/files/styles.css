@@ -55,6 +55,7 @@
   min-width: 0;
 }
 
+.per-name .fil-meta,
 .per-umbruch {
   white-space: normal;
 }
@@ -63,6 +64,58 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.per-bild {
+  position: relative;
+  align-self: center;
+  line-height: 0;
+}
+
+.per-bild > img {
+  max-width: 100%;
+  max-height: 50vh;
+  border-radius: var(--radius);
+}
+
+.per-rahmen {
+  position: absolute;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 60%);
+  cursor: pointer;
+}
+
+/* Kleine Gesichter bleiben mit dem Finger zu treffen. */
+.per-rahmen::before {
+  position: absolute;
+  inset: -8px;
+  content: '';
+}
+
+.per-rahmen.is-an {
+  border-color: var(--accent);
+  border-width: 4px;
+}
+
+.per-schild {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  max-width: 7rem;
+  margin-top: 3px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 75%);
+  color: #fff;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 .per-gesichter {
@@ -311,6 +364,28 @@
   border-radius: var(--radius);
   background: var(--surface-2);
   overflow: hidden;
+}
+
+/* Zum Auswählen: antippbar, auch bevor das Bild da ist. */
+.fil-tile-wahl {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  cursor: pointer;
+}
+
+.fil-tile-wahl > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fil-tile-wahl > span:last-child {
+  position: relative;
 }
 
 .fil-tile-open {
