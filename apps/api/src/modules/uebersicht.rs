@@ -451,12 +451,16 @@ async fn uebersicht(
     .into_response())
 }
 
-/// Die Inhaltssuche in der Übersicht: Stand der Stufe 1 in einer Zeile.
+/// Die Inhaltssuche in der Übersicht: alle aktiven Stufen in einer Zeile.
 fn inhalt_dienst(s: &crate::services::inhalt::Stand) -> Dienst {
-    let t = &s.stufen[0];
+    let summe = |feld: fn(&crate::services::inhalt::StufenStand) -> i64| -> i64 {
+        s.stufen.iter().map(feld).sum()
+    };
     let zahlen = format!(
         "{} erfasst, {} offen, {} fehlgeschlagen",
-        t.erfasst, t.offen, t.fehler
+        summe(|t| t.erfasst),
+        summe(|t| t.offen),
+        summe(|t| t.fehler)
     );
     Dienst {
         name: "inhaltssuche",

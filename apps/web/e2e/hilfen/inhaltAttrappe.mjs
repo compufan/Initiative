@@ -22,6 +22,15 @@ function vektor(text) {
   return v.map((x) => x / laenge);
 }
 
+/** „Zu sehen“ ist, was als Wort in der Datei steht: ein Hut, ein Hund. */
+function sicht(text, frage) {
+  const v = new Array(768).fill(0);
+  if (/\bhut\b/i.test(text)) v[0] = frage ? 1 : 0.1;
+  if (/\bhund\b/i.test(text)) v[1] = frage ? 1 : 0.1;
+  if (!frage) v[767] = 0.99;
+  return v;
+}
+
 createServer((anfrage, antwort) => {
   const json = (status, daten) => {
     antwort.writeHead(status, { 'content-type': 'application/json' });
@@ -40,8 +49,25 @@ createServer((anfrage, antwort) => {
       const text = rumpf.toString('latin1');
       return json(200, { stuecke: [{ von: 1, bis: 1, text }], seiten: 1, ocr: false });
     }
+    if (pfad === '/bild') {
+      const vektor = sicht(rumpf.toString('latin1'), false);
+      return json(200, { modell: 'Bildattrappe', dim: 768, vektor, text: '' });
+    }
+    // Jedes Video: 12 s lang, ab Sekunde 7 ein Hund.
+    if (pfad === '/video/info') return json(200, { dauerMs: 12000, lat: null, lon: null });
+    if (pfad === '/video/bilder') {
+      const bilder = [
+        { ms: 0, vektor: sicht('', false) },
+        { ms: 7000, vektor: sicht('hund', false) },
+      ];
+      return json(200, { modell: 'Bildattrappe', dim: 768, bilder });
+    }
     if (pfad === '/einbetten') {
-      const { texte } = JSON.parse(rumpf.toString('utf8') || '{}');
+      const { texte, stufe } = JSON.parse(rumpf.toString('utf8') || '{}');
+      if (stufe === 'bild') {
+        const vektoren = (texte ?? []).map((t) => sicht(t, true));
+        return json(200, { modell: 'Bildattrappe', dim: 768, vektoren });
+      }
       return json(200, { modell: 'Attrappe', dim: 384, vektoren: (texte ?? []).map(vektor) });
     }
     json(404, { fehler: 'unbekannt' });

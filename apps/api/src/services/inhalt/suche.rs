@@ -3,7 +3,7 @@
 //! (`modules::dateisuche`, Quelle `Inhalt`): Was die Person nicht öffnen
 //! darf, fällt dort heraus, egal wie gut es hier passt.
 //!
-//! Punkte je Familie (zusammengezählt): Volltext 3–6, Bedeutung 1–5, Ort 4.
+//! Punkte je Familie (zusammengezählt): Volltext 3–6, Bedeutung 1–5, Bild 1–5, Ort 4.
 //! Die Namenssuche zählt wie gewohnt (je Wort 1–3); je Datei gilt der höhere
 //! Wert aus Name und Inhalt.
 
@@ -13,13 +13,15 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::anfrage::zerlegen;
-use super::vektoren;
+use super::{vektoren, STUFE_BILD, STUFE_TEXT};
 use crate::error::AppResult;
 use crate::state::AppState;
 use crate::suche_token;
 
 /// So viele Kandidaten je Weg.
 const HOECHSTENS: i64 = 300;
+/// Bilder mehr: Der Zugriff siebt erst danach, und Fotos sind viele.
+const HOECHSTENS_BILD: usize = 1000;
 
 pub struct Kandidaten {
     pub woerter: Vec<String>,
@@ -29,6 +31,22 @@ pub struct Kandidaten {
     pub arten: Vec<&'static str>,
     pub mimes: Vec<String>,
     pub info: serde_json::Value,
+    /// Videos: die beste Stelle (ms) je Familie.
+    pub stellen: HashMap<Uuid, i32>,
+}
+
+/// Der Teil der Anfrage, der ein Bild beschreiben könnte: ohne Dateinamen und
+/// Nummern („IMG_2034“, „2024“), die sonst zu irgendetwas passten.
+fn bildworte(text: &str) -> String {
+    let worte: Vec<&str> = text
+        .split_whitespace()
+        .filter(|w| !w.chars().any(|z| z.is_ascii_digit() || z == '_'))
+        .collect();
+    if worte.iter().any(|w| w.chars().count() >= 3) {
+        worte.join(" ")
+    } else {
+        String::new()
+    }
 }
 
 pub async fn kandidaten(state: &AppState, q: &str) -> AppResult<Kandidaten> {
@@ -61,6 +79,8 @@ pub async fn kandidaten(state: &AppState, q: &str) -> AppResult<Kandidaten> {
     let mut punkte: HashMap<Uuid, i32> = HashMap::new();
     let mut volltext = false;
     let mut bedeutung = false;
+    let mut bilder = false;
+    let mut stellen: HashMap<Uuid, i32> = HashMap::new();
     if !inhalt_text.trim().is_empty() {
         let treffer: Vec<(Uuid, f32)> = sqlx::query_as(
             "select s.wurzel_id, max(ts_rank_cd(s.tsv, q))::float4
@@ -80,16 +100,44 @@ pub async fn kandidaten(state: &AppState, q: &str) -> AppResult<Kandidaten> {
         }
         let url = state.config.inhalt_url.as_str();
         if !url.is_empty() {
-            if let Some(v) = super::anfrage_einbetten(url, &inhalt_text).await {
-                let satz = vektoren::aktuell(pool, &state.instanz.schema).await?;
-                let liste =
-                    tokio::task::spawn_blocking(move || satz.suchen(&v, HOECHSTENS as usize))
-                        .await
-                        .unwrap_or_default();
+            let sicht = bildworte(&inhalt_text);
+            let (text_vektor, bild_vektor) = tokio::join!(
+                super::anfrage_einbetten(url, STUFE_TEXT, &inhalt_text),
+                async {
+                    if sicht.is_empty() {
+                        None
+                    } else {
+                        super::anfrage_einbetten(url, STUFE_BILD, &sicht).await
+                    }
+                }
+            );
+            if let Some(v) = text_vektor {
+                let satz = vektoren::aktuell(pool, &state.instanz.schema, STUFE_TEXT).await?;
+                let liste = tokio::task::spawn_blocking(move || {
+                    satz.suchen(&v, vektoren::SCHWELLE, HOECHSTENS as usize)
+                })
+                .await
+                .unwrap_or_default();
                 bedeutung = true;
-                for (w, kosinus) in liste {
-                    *punkte.entry(w).or_default() +=
-                        (((kosinus - 0.35) * 10.0).round() as i32).clamp(1, 5);
+                for t in liste {
+                    *punkte.entry(t.wurzel).or_default() +=
+                        (((t.kosinus - 0.35) * 10.0).round() as i32).clamp(1, 5);
+                }
+            }
+            if let Some(v) = bild_vektor {
+                let satz = vektoren::aktuell(pool, &state.instanz.schema, STUFE_BILD).await?;
+                let liste = tokio::task::spawn_blocking(move || {
+                    satz.suchen(&v, vektoren::SCHWELLE_BILD, HOECHSTENS_BILD)
+                })
+                .await
+                .unwrap_or_default();
+                bilder = true;
+                for t in liste {
+                    *punkte.entry(t.wurzel).or_default() +=
+                        (((t.kosinus - vektoren::SCHWELLE_BILD) * 100.0).ceil() as i32).clamp(1, 5);
+                    if let Some(ms) = t.stelle {
+                        stellen.insert(t.wurzel, ms);
+                    }
                 }
             }
         }
@@ -125,9 +173,24 @@ pub async fn kandidaten(state: &AppState, q: &str) -> AppResult<Kandidaten> {
             "orte": ort_namen,
             "volltext": volltext,
             "bedeutung": bedeutung,
+            "bilder": bilder,
             "dienst": !state.config.inhalt_url.is_empty(),
         }),
+        stellen,
         arten: z.arten,
         mimes: z.mimes.iter().map(|m| m.to_string()).collect(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bildworte;
+
+    #[test]
+    fn dateinamen_und_nummern_beschreiben_kein_bild() {
+        assert_eq!(bildworte("grüner Hut"), "grüner Hut");
+        assert_eq!(bildworte("Urlaub 2024"), "Urlaub");
+        assert_eq!(bildworte("IMG_2034.jpg"), "");
+        assert_eq!(bildworte("a1 zu"), "");
+    }
 }

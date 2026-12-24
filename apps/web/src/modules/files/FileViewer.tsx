@@ -15,6 +15,8 @@ interface FileViewerProps {
   items: AttachmentDto[];
   index: number;
   onClose: () => void;
+  /** Videos: ab hier zeigen (ms) – die Stelle, die zur Suche passt. */
+  startMs?: (datei: AttachmentDto) => number | undefined;
   /**
    * Wohin eine bearbeitete Fassung gehört – bei einer Sammlung: in dieselbe.
    * Ohne das erscheinen Bearbeiten und Sticker gar nicht erst.
@@ -51,6 +53,7 @@ export function FileViewer({
   ablegen,
   zielName,
   aktionen,
+  startMs,
 }: FileViewerProps) {
   const [aktuell, setAktuell] = useState(index);
   /** Solange Editor oder Studio offen sind, deutet der Betrachter keine Tasten. */
@@ -189,7 +192,7 @@ export function FileViewer({
       <BearbeitungsZeile datei={datei} onOffen={setWerkstattOffen} />
 
       <div className="fv-body">
-        <Inhalt datei={datei} />
+        <Inhalt datei={datei} startMs={startMs?.(datei)} />
       </div>
 
       {items.length > 1 && (
@@ -258,7 +261,15 @@ export function FileViewer({
  * Datei. Der Untergrund bleibt hier schwarz und nicht unscharf: In einem
  * Vollbildbetrachter ist Schwarz der richtige Rahmen.
  */
-function Video({ datei, quelle }: { datei: AttachmentDto; quelle: string }) {
+function Video({
+  datei,
+  quelle,
+  startMs,
+}: {
+  datei: AttachmentDto;
+  quelle: string;
+  startMs?: number;
+}) {
   const [element, setElement] = useState<HTMLVideoElement | null>(null);
   return (
     <div className="fv-videorahmen">
@@ -270,14 +281,19 @@ function Video({ datei, quelle }: { datei: AttachmentDto; quelle: string }) {
         controls
         playsInline
         preload="metadata"
-        onLoadedMetadata={(ereignis) => standbildHolen(ereignis.currentTarget)}
+        onLoadedMetadata={(ereignis) => {
+          const video = ereignis.currentTarget;
+          // Ein Suchtreffer: gleich an die Stelle – sonst nur ein Standbild.
+          if (startMs) video.currentTime = startMs / 1000;
+          else standbildHolen(video);
+        }}
       />
       <FernsehKnopf video={element} anhang={datei} />
     </div>
   );
 }
 
-function Inhalt({ datei }: { datei: AttachmentDto }) {
+function Inhalt({ datei, startMs }: { datei: AttachmentDto; startMs?: number }) {
   const quelle = mediaSrc(datei);
   const mime = datei.mime.split(';')[0].trim().toLowerCase();
 
@@ -293,7 +309,7 @@ function Inhalt({ datei }: { datei: AttachmentDto }) {
      * 📺), gehörte dann noch zur vorigen Datei. Nur beim Video: Ein Bild, das
      * sein Element behält, zeigt beim Blättern das alte, bis das neue da ist.
      */
-    return <Video key={datei.id} datei={datei} quelle={quelle} />;
+    return <Video key={datei.id} datei={datei} quelle={quelle} startMs={startMs} />;
   }
 
   if (datei.kind === 'audio' || mime.startsWith('audio/')) {

@@ -1,4 +1,4 @@
-//! Inhaltssuche („Nach Inhalt suchen“) – Inhalte erschliessen, Stufe 1.
+//! Inhaltssuche („Nach Inhalt suchen“) – Inhalte erschliessen, Stufen 1 und 2.
 //!
 //! # Was erfasst wird
 //!
@@ -6,8 +6,10 @@
 //!     Dokumenten (docx/xlsx/pptx, odt/ods/odp) und Textdateien – als
 //!     deutscher Volltext (`inhalt_stuecke.tsv`) und als Bedeutung (ein
 //!     Vektor je Stück, `vektor`).
-//!   * **Orte** aus den GPS-Daten von Fotos (EXIF), offline zum nächsten Ort
-//!     aufgelöst (GeoNames, CC BY 4.0) – „Fotos München“.
+//!   * **Orte** aus den GPS-Daten von Fotos (EXIF) und Videos, offline zum
+//!     nächsten Ort aufgelöst (GeoNames, CC BY 4.0) – „Fotos München“.
+//!   * **Bilder** (Stufe 2, [`bild`]): was auf Fotos und in Videos zu sehen
+//!     ist („grüner Hut“), und Text in Fotos.
 //!
 //! Die Arbeit macht der Inhaltsdienst (`deploy/inhalt`, `INHALT_URL`). Fehlt
 //! er, legt dieser Dienst trotzdem die Aufträge an (die Verwaltung zeigt, was
@@ -36,6 +38,7 @@
 //! Instanz (`instanzen::dienste`).
 
 pub mod anfrage;
+mod bild;
 pub mod gps;
 pub mod suche;
 pub mod vektoren;
@@ -56,8 +59,10 @@ use crate::error::AppResult;
 use crate::state::AppState;
 use crate::storage::{ByteRange, Storage};
 
-/// Die Stufe dieses Moduls; `bild`, `ton`, `gesicht` folgen.
+/// Texte, Dokumente, Orte aus Fotos.
 pub const STUFE_TEXT: &str = "text";
+/// Fotos und Videobilder; `ton`, `gesicht` folgen.
+pub const STUFE_BILD: &str = "bild";
 /// Takt des Dienstes.
 const TAKT: Duration = Duration::from_secs(20);
 /// Grösser wird nichts erfasst (wie `INHALT_MAX_MB` im Dienst).
@@ -100,6 +105,8 @@ static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
 pub enum DienstFehler {
     /// Nicht erreichbar: Der Auftrag bleibt offen, kein Fehlversuch.
     Weg,
+    /// Diese Art kann der Dienst nicht lesen (HEIC, keine Bildspur …).
+    NichtLesbar,
     /// Die Datei taugt nicht (kaputt, verschlüsselt, zu gross).
     Datei(String),
     /// Sonst etwas – zählt als Fehlversuch.
@@ -154,48 +161,57 @@ async fn antwort<T: serde::de::DeserializeOwned>(
     let text = antwort.text().await.unwrap_or_default();
     let text: String = text.chars().take(300).collect();
     Err(match status.as_u16() {
-        413 | 415 | 422 => DienstFehler::Datei(text),
+        415 => DienstFehler::NichtLesbar,
+        413 | 422 => DienstFehler::Datei(text),
         502..=504 => DienstFehler::Weg,
+        // Der Dienst ist noch die Fassung ohne diese Stufe (mitten im
+        // Ausrollen): warten statt scheitern.
+        404 if text.contains("unbekannt") => DienstFehler::Weg,
         _ => DienstFehler::Anders(format!("{status}: {text}")),
     })
 }
 
 /// Texte einbetten (Anfrage oder Stücke). `None`-Fehler: Dienst fehlt.
-pub async fn einbetten(url: &str, texte: &[String]) -> Result<Einbettung, DienstFehler> {
+/// `stufe` `bild`: als Suchtext für Bilder (anderes Modell, andere Länge).
+pub async fn einbetten(
+    url: &str,
+    stufe: &str,
+    texte: &[String],
+) -> Result<Einbettung, DienstFehler> {
     if url.is_empty() {
         return Err(DienstFehler::Weg);
     }
     antwort(
         HTTP.post(format!("{url}/einbetten"))
-            .json(&serde_json::json!({ "texte": texte })),
+            .json(&serde_json::json!({ "texte": texte, "stufe": stufe })),
     )
     .await
 }
 
 /// Eine zuletzt eingebettete Anfrage.
-type Gemerkt = (String, Vec<f32>);
+type Gemerkt = (String, String, Vec<f32>);
 
 /// Für eine Suchanfrage: kurz warten, sonst ohne Bedeutung weitersuchen.
-pub async fn anfrage_einbetten(url: &str, text: &str) -> Option<Vec<f32>> {
+pub async fn anfrage_einbetten(url: &str, stufe: &str, text: &str) -> Option<Vec<f32>> {
     static ZULETZT: LazyLock<std::sync::Mutex<Vec<Gemerkt>>> = LazyLock::new(Default::default);
-    if let Some(v) = ZULETZT
-        .lock()
-        .ok()
-        .and_then(|z| z.iter().find(|(t, _)| t == text).map(|(_, v)| v.clone()))
-    {
+    if let Some(v) = ZULETZT.lock().ok().and_then(|z| {
+        z.iter()
+            .find(|(s, t, _)| s == stufe && t == text)
+            .map(|(_, _, v)| v.clone())
+    }) {
         return Some(v);
     }
     let texte = [text.to_string()];
-    let e = tokio::time::timeout(Duration::from_secs(4), einbetten(url, &texte))
+    let e = tokio::time::timeout(Duration::from_secs(4), einbetten(url, stufe, &texte))
         .await
         .ok()?
         .ok()?;
     let v = e.vektoren.into_iter().next()?;
     if let Ok(mut z) = ZULETZT.lock() {
-        if z.len() >= 64 {
+        if z.len() >= 128 {
             z.remove(0);
         }
-        z.push((text.to_string(), v.clone()));
+        z.push((stufe.to_string(), text.to_string(), v.clone()));
     }
     Some(v)
 }
@@ -205,39 +221,73 @@ pub async fn anfrage_einbetten(url: &str, text: &str) -> Option<Vec<f32>> {
 /// Aufträge für Familien ohne Auftrag anlegen. `alle`: über alle Dateien,
 /// sonst nur die der letzten Stunde (billig, jede Runde).
 pub async fn anlegen(pool: &PgPool, alle: bool) -> AppResult<u64> {
-    let n = sqlx::query(
-        "insert into inhalt_auftraege (wurzel_id, stufe, besitzer_id, angelegt_at)
-         select distinct on (w) w, 'text', a.besitzer_id, a.created_at
-           from attachments a
-           cross join lateral (select coalesce(a.wurzel_id, a.id) as w) f
-          where a.status = 'ready' and a.kind in ('image', 'file')
-            and ($1 or a.created_at > now() - interval '1 hour')
-            and not exists (select 1 from inhalt_auftraege j
-                             where j.wurzel_id = f.w and j.stufe = 'text')
-          order by w, a.created_at
-          limit 5000
-         on conflict do nothing",
-    )
-    .bind(alle)
-    .execute(pool)
-    .await?
-    .rows_affected();
+    let mut n = 0;
+    for (stufe, welche) in [
+        (STUFE_TEXT, "a.kind in ('image', 'file')"),
+        (STUFE_BILD, BILD_ODER_VIDEO),
+    ] {
+        n += sqlx::query(&format!(
+            "insert into inhalt_auftraege (wurzel_id, stufe, besitzer_id, angelegt_at)
+             select distinct on (w) w, $2, a.besitzer_id, a.created_at
+               from attachments a
+               cross join lateral (select coalesce(a.wurzel_id, a.id) as w) f
+              where a.status = 'ready' and {welche}
+                and ($1 or a.created_at > now() - interval '1 hour')
+                and not exists (select 1 from inhalt_auftraege j
+                                 where j.wurzel_id = f.w and j.stufe = $2)
+              order by w, a.created_at
+              limit {ANLEGEN_JE_RUNDE}
+             on conflict do nothing"
+        ))
+        .bind(alle)
+        .bind(stufe)
+        .execute(pool)
+        .await?
+        .rows_affected();
+    }
     Ok(n)
+}
+
+/// So viele Aufträge je Stufe und Runde.
+const ANLEGEN_JE_RUNDE: u64 = 5000;
+
+/// Was Stufe 2 ansieht: Fotos und Videos, auch als Datei hochgeladene.
+const BILD_ODER_VIDEO: &str =
+    "(a.kind in ('image', 'video') or (a.kind = 'file' and a.mime ~ '^(image|video)/'))";
+
+/// Die Inhaltsdaten dieser Familien löschen (Texte, Vektoren, Orte).
+async fn daten_loeschen(conn: &mut sqlx::PgConnection, wurzeln: &[Uuid]) -> AppResult<()> {
+    for tabelle in ["inhalt_stuecke", "inhalt_orte"] {
+        sqlx::query(&format!("delete from {tabelle} where wurzel_id = any($1)"))
+            .bind(wurzeln)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
+/// Nachträglich verschlüsselt: Was der Server vorher aus dem Klartext gelesen
+/// hat, verschwindet; der Auftrag wartet auf ein Gerät.
+pub async fn verschluesselt(conn: &mut sqlx::PgConnection, wurzeln: &[Uuid]) -> AppResult<()> {
+    daten_loeschen(conn, wurzeln).await?;
+    sqlx::query(
+        "update inhalt_auftraege
+            set zustand = 'geraet', modell = null, fehler = null, stand_ms = 0, lease_bis = null
+          where wurzel_id = any($1)",
+    )
+    .bind(wurzeln)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 /// Inhaltsdaten dieser Familien löschen und den Auftrag ruhen lassen –
 /// beim Setzen von „Von der Kontextsuche ausnehmen“.
 pub async fn ausnehmen(conn: &mut sqlx::PgConnection, wurzeln: &[Uuid]) -> AppResult<()> {
-    sqlx::query("delete from inhalt_stuecke where wurzel_id = any($1)")
-        .bind(wurzeln)
-        .execute(&mut *conn)
-        .await?;
-    sqlx::query("delete from inhalt_orte where wurzel_id = any($1)")
-        .bind(wurzeln)
-        .execute(&mut *conn)
-        .await?;
+    daten_loeschen(conn, wurzeln).await?;
     sqlx::query(
-        "update inhalt_auftraege set zustand = 'ausgenommen', erledigt_at = now(), fehler = null
+        "update inhalt_auftraege set zustand = 'ausgenommen', erledigt_at = now(), fehler = null,
+                stand_ms = 0
           where wurzel_id = any($1) and zustand <> 'geraet'",
     )
     .bind(wurzeln)
@@ -259,6 +309,19 @@ pub async fn abgleichen(pool: &PgPool) -> AppResult<()> {
     if !aus.is_empty() {
         let mut conn = pool.acquire().await?;
         ausnehmen(&mut conn, &aus).await?;
+    }
+    // Verschlüsselt, seit sie erfasst wurden (Netz unter `verschluesselt`).
+    let geheim: Vec<Uuid> = sqlx::query_scalar(
+        "select distinct j.wurzel_id from inhalt_auftraege j
+           join e2e_dateien e on e.wurzel_id = j.wurzel_id
+          where j.zustand <> 'geraet' and e.zustand = 'verschluesselt'",
+    )
+    .fetch_all(pool)
+    .await?;
+    if !geheim.is_empty() {
+        let mut tx = pool.begin().await?;
+        verschluesselt(&mut tx, &geheim).await?;
+        tx.commit().await?;
     }
     // Zurückgenommen: neu erfassen.
     sqlx::query(
@@ -291,12 +354,13 @@ pub fn ist_nacht(nacht: (u32, u32), jetzt: chrono::DateTime<chrono::Utc>) -> boo
 }
 
 #[derive(sqlx::FromRow)]
-struct Datei {
+pub(super) struct Datei {
     kind: String,
     mime: String,
     storage_key: String,
     size: i64,
     ablage: String,
+    duration_ms: Option<i32>,
     geheim: bool,
     darf: bool,
 }
@@ -332,14 +396,21 @@ enum Ergebnis {
     Zustand(&'static str),
     /// Jetzt nicht (Storage Box am Tag) – Auftrag bleibt offen.
     Spaeter,
+    /// Inzwischen ausgenommen, verschlüsselt oder gelöscht: nichts ändern.
+    Ueberholt,
 }
 
 /// Eine Familie erfassen. `nacht`: auch Dateien von der Storage Box.
-async fn erfassen(state: &AppState, wurzel: Uuid, nacht: bool) -> Result<Ergebnis, DienstFehler> {
+async fn erfassen(
+    state: &AppState,
+    wurzel: Uuid,
+    stufe: &str,
+    nacht: bool,
+) -> Result<Ergebnis, DienstFehler> {
     let anders = |f: crate::error::AppError| DienstFehler::Anders(f.to_string());
     let pool = &state.pool;
     let datei: Option<Datei> = sqlx::query_as(
-        "select a.kind, a.mime, a.storage_key, a.size, a.ablage,
+        "select a.kind, a.mime, a.storage_key, a.size, a.ablage, a.duration_ms,
                 (exists (select 1 from e2e_dateien e where e.wurzel_id = $1)
                  or (a.mime = 'application/octet-stream' and a.file_name = 'verschluesselt.bin')) as geheim,
                 (not a.im_tresor and inhalt_durchsuchbar(a.id)) as darf
@@ -364,6 +435,16 @@ async fn erfassen(state: &AppState, wurzel: Uuid, nacht: bool) -> Result<Ergebni
     }
     let kalt = datei.ablage != "lokal";
     let url = state.config.inhalt_url.as_str();
+    if stufe == STUFE_BILD {
+        if kalt && !nacht {
+            return Ok(Ergebnis::Spaeter);
+        }
+        if kalt {
+            kalt_merken(pool, wurzel, stufe).await.map_err(anders)?;
+        }
+        return bild::erfassen(state, wurzel, &datei, kalt).await;
+    }
+    let _platz = ampel(state.config.inhalt_parallel).acquire().await;
     let bild = datei.kind == "image" && crate::services::aufnahme::lesbar(&datei.mime);
     let text = datei.kind == "file" && text_lesbar(&datei.mime);
     if !(bild || text) || datei.size > MAX_BYTES {
@@ -373,13 +454,7 @@ async fn erfassen(state: &AppState, wurzel: Uuid, nacht: bool) -> Result<Ergebni
         return Ok(Ergebnis::Spaeter);
     }
     if kalt {
-        sqlx::query(
-            "update inhalt_auftraege set kalt = true where wurzel_id = $1 and stufe = 'text'",
-        )
-        .bind(wurzel)
-        .execute(pool)
-        .await
-        .map_err(|f| anders(f.into()))?;
+        kalt_merken(pool, wurzel, stufe).await.map_err(anders)?;
     }
 
     if bild {
@@ -389,47 +464,13 @@ async fn erfassen(state: &AppState, wurzel: Uuid, nacht: bool) -> Result<Ergebni
         let Some((lat, lon)) = kopf.as_deref().and_then(gps::aus_bild) else {
             return Ok(Ergebnis::Fertig { modell: None });
         };
-        let ort: Ort = antwort(HTTP.get(format!("{url}/ort?lat={lat}&lon={lon}"))).await?;
-        if let Some(name) = ort.name.filter(|n| !n.is_empty()) {
-            sqlx::query(
-                "insert into inhalt_orte (wurzel_id, lat, lon, name, land, woerter)
-                 values ($1, $2, $3, $4, $5, $6)
-                 on conflict (wurzel_id) do update
-                   set lat = $2, lon = $3, name = $4, land = $5, woerter = $6",
-            )
-            .bind(wurzel)
-            .bind(lat)
-            .bind(lon)
-            .bind(name)
-            .bind(ort.land.unwrap_or_default())
-            .bind(ort.woerter)
-            .execute(pool)
-            .await
-            .map_err(|f| anders(f.into()))?;
-        }
+        ort_merken(state, wurzel, stufe, lat, lon).await?;
         return Ok(Ergebnis::Fertig {
             modell: Some("GeoNames".into()),
         });
     }
 
-    let strom = state
-        .storage
-        .read(&datei.storage_key, None)
-        .await
-        .map_err(anders)?
-        .ok_or_else(|| DienstFehler::Datei("Datei fehlt in der Ablage".into()))?;
-    let rumpf = if kalt {
-        // Gedrosselt: Die Box teilen sich Sicherung, Auslagern und Abruf.
-        reqwest::Body::wrap_stream(strom.stream.then(|teil| async move {
-            if let Ok(t) = &teil {
-                let ms = (t.len() as u64).saturating_mul(1000) / KALT_RATE;
-                tokio::time::sleep(Duration::from_millis(ms)).await;
-            }
-            teil
-        }))
-    } else {
-        reqwest::Body::wrap_stream(strom.stream)
-    };
+    let rumpf = rumpf(state, &datei, kalt).await?;
     let mut anfrage = HTTP
         .post(format!(
             "{url}/extrahieren?mime={}",
@@ -453,10 +494,13 @@ async fn erfassen(state: &AppState, wurzel: Uuid, nacht: bool) -> Result<Ergebni
     let einbettung = if texte.is_empty() {
         None
     } else {
-        Some(einbetten(url, &texte).await?)
+        Some(einbetten(url, STUFE_TEXT, &texte).await?)
     };
     let modell = einbettung.as_ref().map(|e| e.modell.clone());
     let mut tx = pool.begin().await.map_err(|f| anders(f.into()))?;
+    if !noch_erlaubt(&mut tx, wurzel, stufe).await.map_err(anders)? {
+        return Ok(Ergebnis::Ueberholt);
+    }
     sqlx::query("delete from inhalt_stuecke where wurzel_id = $1 and stufe = 'text'")
         .bind(wurzel)
         .execute(&mut *tx)
@@ -488,6 +532,93 @@ async fn erfassen(state: &AppState, wurzel: Uuid, nacht: bool) -> Result<Ergebni
     Ok(Ergebnis::Fertig { modell })
 }
 
+async fn kalt_merken(pool: &PgPool, wurzel: Uuid, stufe: &str) -> AppResult<()> {
+    sqlx::query("update inhalt_auftraege set kalt = true where wurzel_id = $1 and stufe = $2")
+        .bind(wurzel)
+        .bind(stufe)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Vor dem Schreiben: Ist der Auftrag noch offen? Wer die Datei während des
+/// Erfassens ausnimmt oder verschlüsselt, soll danach nichts davon im Index
+/// finden. Die Zeile bleibt bis zum Ende der Transaktion gesperrt.
+async fn noch_erlaubt(conn: &mut sqlx::PgConnection, wurzel: Uuid, stufe: &str) -> AppResult<bool> {
+    let zustand: Option<String> = sqlx::query_scalar(
+        "select zustand from inhalt_auftraege where wurzel_id = $1 and stufe = $2 for update",
+    )
+    .bind(wurzel)
+    .bind(stufe)
+    .fetch_optional(conn)
+    .await?;
+    Ok(zustand.as_deref() == Some("offen"))
+}
+
+/// GPS → nächster Ort (offline im Dienst) → `inhalt_orte`.
+async fn ort_merken(
+    state: &AppState,
+    wurzel: Uuid,
+    stufe: &str,
+    lat: f64,
+    lon: f64,
+) -> Result<(), DienstFehler> {
+    let anders = |f: crate::error::AppError| DienstFehler::Anders(f.to_string());
+    let url = state.config.inhalt_url.as_str();
+    let ort: Ort = antwort(HTTP.get(format!("{url}/ort?lat={lat}&lon={lon}"))).await?;
+    let Some(name) = ort.name.filter(|n| !n.is_empty()) else {
+        return Ok(());
+    };
+    let mut tx = state.pool.begin().await.map_err(|f| anders(f.into()))?;
+    if !noch_erlaubt(&mut tx, wurzel, stufe).await.map_err(anders)? {
+        return Ok(());
+    }
+    sqlx::query(
+        "insert into inhalt_orte (wurzel_id, stufe, lat, lon, name, land, woerter)
+         values ($1, $2, $3, $4, $5, $6, $7)
+         on conflict (wurzel_id) do update
+           set stufe = $2, lat = $3, lon = $4, name = $5, land = $6, woerter = $7",
+    )
+    .bind(wurzel)
+    .bind(stufe)
+    .bind(lat)
+    .bind(lon)
+    .bind(name)
+    .bind(ort.land.unwrap_or_default())
+    .bind(ort.woerter)
+    .execute(&mut *tx)
+    .await
+    .map_err(|f| anders(f.into()))?;
+    tx.commit().await.map_err(|f| anders(f.into()))
+}
+
+/// Gedrosselt: Die Box teilen sich Sicherung, Auslagern und Abruf.
+pub(super) fn gedrosselt(strom: crate::storage::ByteStream) -> crate::storage::ByteStream {
+    Box::pin(strom.then(|teil| async move {
+        if let Ok(t) = &teil {
+            let ms = (t.len() as u64).saturating_mul(1000) / KALT_RATE;
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+        }
+        teil
+    }))
+}
+
+/// Die ganze Datei als Rumpf für den Dienst – gestreamt.
+async fn rumpf(state: &AppState, datei: &Datei, kalt: bool) -> Result<reqwest::Body, DienstFehler> {
+    let strom = state
+        .storage
+        .read(&datei.storage_key, None)
+        .await
+        .map_err(|f| DienstFehler::Anders(f.to_string()))?
+        .ok_or_else(|| DienstFehler::Datei("Datei fehlt in der Ablage".into()))?
+        .stream;
+    Ok(reqwest::Body::wrap_stream(if kalt {
+        gedrosselt(strom)
+    } else {
+        strom
+    }))
+}
+
 async fn kopf_lesen(storage: &dyn Storage, key: &str, laenge: u64) -> Option<Vec<u8>> {
     let strom = storage
         .read(
@@ -512,89 +643,86 @@ async fn kopf_lesen(storage: &dyn Storage, key: &str, laenge: u64) -> Option<Vec
     Some(aus)
 }
 
-/// Einen Auftrag bearbeiten und sein Ergebnis eintragen. `false`: Der
-/// Dienst ist nicht erreichbar (die Runde hört auf).
-async fn bearbeiten(state: &AppState, wurzel: Uuid, nacht: bool) -> bool {
-    let _platz = ampel(state.config.inhalt_parallel).acquire().await;
+/// Einen Auftrag bearbeiten und sein Ergebnis eintragen. `false`: Der Dienst
+/// ist nicht erreichbar oder die Datei ist jetzt nicht dran.
+async fn bearbeiten(state: &AppState, wurzel: Uuid, stufe: &str, nacht: bool) -> bool {
+    lease(&state.pool, wurzel, stufe).await;
     let start = Instant::now();
-    let ergebnis = erfassen(state, wurzel, nacht).await;
-    let weg = matches!(ergebnis, Err(DienstFehler::Weg));
+    let ergebnis = erfassen(state, wurzel, stufe, nacht).await;
     let ms = start.elapsed().as_millis().min(i32::MAX as u128) as i32;
     let pool = &state.pool;
-    let gesetzt = match ergebnis {
-        Ok(Ergebnis::Fertig { modell }) => sqlx::query(
-            "update inhalt_auftraege
-                set zustand = 'fertig', modell = $2, fehler = null, erledigt_at = now(),
-                    fortschritt_at = now(), lease_bis = null, dauer_ms = $3
-              where wurzel_id = $1 and stufe = 'text'",
-        )
-        .bind(wurzel)
-        .bind(modell)
-        .bind(ms)
-        .execute(pool)
-        .await
-        .map(|_| ()),
-        Ok(Ergebnis::Zustand(zustand)) => sqlx::query(
-            "update inhalt_auftraege
-                set zustand = $2, erledigt_at = now(), lease_bis = null
-              where wurzel_id = $1 and stufe = 'text'",
-        )
-        .bind(wurzel)
-        .bind(zustand)
-        .execute(pool)
-        .await
-        .map(|_| ()),
+    let mut weiter = true;
+    // (Zustand, Modell, Fehler); `None`: bleibt offen, kein Fehlversuch.
+    let (zustand, modell, fehler) = match ergebnis {
+        Ok(Ergebnis::Fertig { modell }) => ("fertig", modell, None),
+        Ok(Ergebnis::Zustand(zustand)) => (zustand, None, None),
+        Err(DienstFehler::NichtLesbar) => ("nicht_lesbar", None, None),
+        Err(DienstFehler::Datei(text)) => ("fehler", None, Some(text)),
+        Ok(Ergebnis::Ueberholt) => return true,
         Ok(Ergebnis::Spaeter) | Err(DienstFehler::Weg) => {
-            let _ = sqlx::query(
-                "update inhalt_auftraege set lease_bis = null where wurzel_id = $1 and stufe = 'text'",
-            )
-            .bind(wurzel)
-            .execute(pool)
-            .await;
-            return !weg;
+            // Kurz zurückstellen, sonst griffe die nächste Runde sofort
+            // wieder dieselben und käme an den übrigen nie vorbei.
+            weiter = false;
+            ("offen", None, None)
         }
-        Err(DienstFehler::Datei(text)) => sqlx::query(
-            "update inhalt_auftraege
-                set zustand = 'fehler', fehler = $2, versuche = versuche + 1,
-                    erledigt_at = now(), lease_bis = null
-              where wurzel_id = $1 and stufe = 'text'",
-        )
-        .bind(wurzel)
-        .bind(text)
-        .execute(pool)
-        .await
-        .map(|_| ()),
         Err(DienstFehler::Anders(text)) => {
-            tracing::warn!(%wurzel, fehler = %text, "Inhaltssuche: Erfassen gescheitert");
-            sqlx::query(
-                "update inhalt_auftraege
-                    set versuche = versuche + 1, fehler = $2, lease_bis = null,
-                        zustand = case when versuche + 1 >= $3 then 'fehler' else 'offen' end,
-                        naechster_at = now() + make_interval(hours => power(2, versuche)::int)
-                  where wurzel_id = $1 and stufe = 'text'",
-            )
-            .bind(wurzel)
-            .bind(text)
-            .bind(MAX_VERSUCHE)
-            .execute(pool)
-            .await
-            .map(|_| ())
+            tracing::warn!(%wurzel, stufe, fehler = %text, "Inhaltssuche: Erfassen gescheitert");
+            ("versuch", None, Some(text))
         }
     };
+    // Nur, solange der Auftrag offen ist: Ausnehmen und Verschlüsseln gelten.
+    let gesetzt = sqlx::query(
+        "update inhalt_auftraege
+            set zustand = case when $3 = 'versuch'
+                               then case when versuche + 1 >= $7 then 'fehler' else 'offen' end
+                               else $3 end,
+                modell = coalesce($4, modell),
+                fehler = $5,
+                versuche = versuche + case when $5::text is null then 0 else 1 end,
+                naechster_at = case $3 when 'versuch' then now() + make_interval(hours => power(2, versuche)::int)
+                                       when 'offen' then now() + interval '2 minutes' end,
+                erledigt_at = case when $3 in ('versuch', 'offen') then null else now() end,
+                fortschritt_at = case when $3 = 'fertig' then now() else fortschritt_at end,
+                dauer_ms = case when $3 = 'fertig' then $6 else dauer_ms end,
+                lease_bis = null
+          where wurzel_id = $1 and stufe = $2 and zustand = 'offen'",
+    )
+    .bind(wurzel)
+    .bind(stufe)
+    .bind(zustand)
+    .bind(modell)
+    .bind(fehler)
+    .bind(ms)
+    .bind(MAX_VERSUCHE)
+    .execute(pool)
+    .await;
     if let Err(fehler) = gesetzt {
         tracing::warn!(%fehler, "Inhaltssuche: Ergebnis nicht gespeichert");
     }
-    if ergebnis_war_kalt(pool, wurzel).await {
+    if weiter && war_kalt(pool, wurzel, stufe).await {
         tokio::time::sleep(Duration::from_secs(state.config.inhalt_kalt_pause_s)).await;
     }
-    true
+    weiter
 }
 
-async fn ergebnis_war_kalt(pool: &PgPool, wurzel: Uuid) -> bool {
-    sqlx::query_scalar::<_, bool>(
-        "select kalt from inhalt_auftraege where wurzel_id = $1 and stufe = 'text'",
+/// Den Anspruch auf einen Auftrag verlängern (ein Video dauert länger).
+async fn lease(pool: &PgPool, wurzel: Uuid, stufe: &str) {
+    let _ = sqlx::query(
+        "update inhalt_auftraege set lease_bis = now() + interval '10 minutes'
+          where wurzel_id = $1 and stufe = $2",
     )
     .bind(wurzel)
+    .bind(stufe)
+    .execute(pool)
+    .await;
+}
+
+async fn war_kalt(pool: &PgPool, wurzel: Uuid, stufe: &str) -> bool {
+    sqlx::query_scalar::<_, bool>(
+        "select kalt from inhalt_auftraege where wurzel_id = $1 and stufe = $2",
+    )
+    .bind(wurzel)
+    .bind(stufe)
     .fetch_optional(pool)
     .await
     .ok()
@@ -603,73 +731,67 @@ async fn ergebnis_war_kalt(pool: &PgPool, wurzel: Uuid) -> bool {
 }
 
 /// Eine Runde: offene Aufträge beanspruchen (Lease 10 Minuten) und
-/// bearbeiten, höchstens `INHALT_PARALLEL` gleichzeitig. Gibt zurück, wie
-/// viele bearbeitet wurden.
+/// bearbeiten, höchstens `INHALT_PARALLEL` gleichzeitig. Frische Uploads
+/// zuerst, dann Texte vor Bildern. Gibt zurück, wie viele vorankamen.
 pub async fn runde(state: &AppState, nacht: bool, anzahl: i64) -> AppResult<usize> {
     if state.config.inhalt_url.is_empty() {
         return Ok(0);
     }
-    let wurzeln: Vec<Uuid> = sqlx::query_scalar(
+    let auftraege: Vec<(Uuid, String)> = sqlx::query_as(
         "with w as (
-           select j.wurzel_id from inhalt_auftraege j
-            where j.stufe = 'text' and j.zustand = 'offen'
+           select j.wurzel_id, j.stufe from inhalt_auftraege j
+            where j.stufe in ('text', 'bild') and j.zustand = 'offen'
               and (j.naechster_at is null or j.naechster_at <= now())
               and (j.lease_bis is null or j.lease_bis < now())
               and ($2 or j.angelegt_at > now() - interval '2 days')
-            order by j.angelegt_at desc
+            order by j.angelegt_at > now() - interval '2 days' desc, j.stufe = 'text' desc,
+                     j.angelegt_at desc
             limit $1
             for update skip locked)
          update inhalt_auftraege j set lease_bis = now() + interval '10 minutes'
-           from w where j.wurzel_id = w.wurzel_id and j.stufe = 'text'
-         returning j.wurzel_id",
+           from w where j.wurzel_id = w.wurzel_id and j.stufe = w.stufe
+         returning j.wurzel_id, j.stufe",
     )
     .bind(anzahl)
     .bind(nacht)
     .fetch_all(&state.pool)
     .await?;
-    let n = wurzeln.len();
-    let parallel = state.config.inhalt_parallel;
-    let ergebnisse: Vec<bool> = futures_util::stream::iter(wurzeln)
-        .map(|w| bearbeiten(state, w, nacht))
-        .buffer_unordered(parallel)
+    let ergebnisse: Vec<bool> = futures_util::stream::iter(auftraege)
+        .map(|(w, stufe)| async move { bearbeiten(state, w, &stufe, nacht).await })
+        .buffer_unordered(state.config.inhalt_parallel)
         .collect()
         .await;
-    if ergebnisse.iter().any(|ok| !ok) {
-        tracing::debug!("Inhaltssuche: Dienst nicht erreichbar");
-    }
-    Ok(n)
+    Ok(ergebnisse.into_iter().filter(|ok| *ok).count())
 }
 
-/// Gleich nach dem Hochladen: Auftrag anlegen und (mit Dienst) erfassen.
+/// Gleich nach dem Hochladen: Aufträge anlegen und (mit Dienst) erfassen.
 pub fn gleich(state: &AppState, id: Uuid) {
     let state = state.clone();
     tokio::spawn(async move {
-        let wurzel: Option<Uuid> = sqlx::query_scalar(
-            "insert into inhalt_auftraege (wurzel_id, stufe, besitzer_id)
-             select coalesce(a.wurzel_id, a.id), 'text', a.besitzer_id from attachments a
-              where a.id = $1 and a.status = 'ready' and a.kind in ('image', 'file')
-             on conflict do nothing
-             returning wurzel_id",
-        )
-        .bind(id)
-        .fetch_optional(&state.pool)
-        .await
-        .ok()
-        .flatten();
-        if let (Some(wurzel), false) = (wurzel, state.config.inhalt_url.is_empty()) {
-            let beansprucht: Option<Uuid> = sqlx::query_scalar(
-                "update inhalt_auftraege set lease_bis = now() + interval '10 minutes'
-                  where wurzel_id = $1 and stufe = 'text' and zustand = 'offen'
-                    and (lease_bis is null or lease_bis < now())
-                 returning wurzel_id",
-            )
-            .bind(wurzel)
+        for (stufe, welche) in [
+            (STUFE_TEXT, "a.kind in ('image', 'file')"),
+            (STUFE_BILD, BILD_ODER_VIDEO),
+        ] {
+            let mit_dienst = !state.config.inhalt_url.is_empty();
+            // Neu und gleich beansprucht – die Runde nimmt ihn dann nicht auch.
+            let wurzel: Option<Uuid> = sqlx::query_scalar(&format!(
+                "insert into inhalt_auftraege (wurzel_id, stufe, besitzer_id, lease_bis)
+                 select coalesce(a.wurzel_id, a.id), $2, a.besitzer_id,
+                        case when $3 then now() + interval '10 minutes' end
+                   from attachments a
+                  where a.id = $1 and a.status = 'ready' and {welche}
+                 on conflict do nothing
+                 returning wurzel_id"
+            ))
+            .bind(id)
+            .bind(stufe)
+            .bind(mit_dienst)
             .fetch_optional(&state.pool)
             .await
             .ok()
             .flatten();
-            if beansprucht.is_some() {
-                bearbeiten(&state, wurzel, false).await;
+            if let (Some(wurzel), true) = (wurzel, mit_dienst) {
+                bearbeiten(&state, wurzel, stufe, false).await;
             }
         }
     });
@@ -694,8 +816,13 @@ pub fn starten(state: AppState) -> tokio::task::JoinHandle<()> {
                     tracing::warn!(%fehler, "Inhaltssuche: Abgleich gescheitert");
                 }
             }
-            if let Err(fehler) = anlegen(&state.pool, alle).await {
-                tracing::warn!(%fehler, "Inhaltssuche: Aufträge anlegen gescheitert");
+            match anlegen(&state.pool, alle).await {
+                // Viel Altes: gleich in der nächsten Runde weiter anlegen.
+                Ok(n) if alle && n >= ANLEGEN_JE_RUNDE => zuletzt_alle = None,
+                Ok(_) => {}
+                Err(fehler) => {
+                    tracing::warn!(%fehler, "Inhaltssuche: Aufträge anlegen gescheitert");
+                }
             }
             let nacht = ist_nacht(state.config.inhalt_nacht, chrono::Utc::now());
             let menge = 4 * state.config.inhalt_parallel as i64;
@@ -745,11 +872,20 @@ pub struct Stand {
     pub stufen: Vec<StufenStand>,
 }
 
-pub async fn stand(state: &AppState) -> AppResult<Stand> {
+/// Eine Stufe aus den Aufträgen; `vorgabe_ms`: Dauer je Datei, solange noch
+/// keine gemessen ist.
+async fn stufen_stand(
+    pool: &PgPool,
+    parallel: usize,
+    stufe: &'static str,
+    name: &'static str,
+    vorgabe_ms: f64,
+) -> AppResult<StufenStand> {
     let zeilen: Vec<(String, i64)> = sqlx::query_as(
-        "select zustand, count(*) from inhalt_auftraege where stufe = 'text' group by zustand",
+        "select zustand, count(*) from inhalt_auftraege where stufe = $1 group by zustand",
     )
-    .fetch_all(&state.pool)
+    .bind(stufe)
+    .fetch_all(pool)
     .await?;
     let zahl = |z: &str| {
         zeilen
@@ -763,15 +899,15 @@ pub async fn stand(state: &AppState) -> AppResult<Stand> {
                 (array_agg(modell order by erledigt_at desc) filter (where modell is not null
                                                                        and modell <> 'GeoNames'))[1]
            from inhalt_auftraege
-          where stufe = 'text' and zustand = 'fertig' and erledigt_at > now() - interval '7 days'",
+          where stufe = $1 and zustand = 'fertig' and erledigt_at > now() - interval '7 days'",
     )
-    .fetch_one(&state.pool)
+    .bind(stufe)
+    .fetch_one(pool)
     .await?;
     let offen = zahl("offen");
-    let parallel = state.config.inhalt_parallel;
-    let text = StufenStand {
-        stufe: STUFE_TEXT,
-        name: "Texte, Dokumente, Orte",
+    Ok(StufenStand {
+        stufe,
+        name,
         aktiv: true,
         erfasst: zahl("fertig"),
         offen,
@@ -780,11 +916,31 @@ pub async fn stand(state: &AppState) -> AppResult<Stand> {
         nicht_lesbar: zahl("nicht_lesbar"),
         verschluesselt: zahl("geraet"),
         eta_sekunden: (offen > 0).then(|| {
-            let ms = mittel_ms.unwrap_or(3000.0).max(200.0);
+            let ms = mittel_ms.unwrap_or(vorgabe_ms).max(200.0);
             (offen as f64 * ms / 1000.0 / parallel as f64).ceil() as i64
         }),
         modell,
-    };
+    })
+}
+
+pub async fn stand(state: &AppState) -> AppResult<Stand> {
+    let parallel = state.config.inhalt_parallel;
+    let text = stufen_stand(
+        &state.pool,
+        parallel,
+        STUFE_TEXT,
+        "Texte, Dokumente, Orte",
+        3000.0,
+    )
+    .await?;
+    let bilder = stufen_stand(
+        &state.pool,
+        parallel,
+        STUFE_BILD,
+        "Bilder und Videobilder",
+        5000.0,
+    )
+    .await?;
     let geplant = |stufe, name| StufenStand {
         stufe,
         name,
@@ -803,7 +959,7 @@ pub async fn stand(state: &AppState) -> AppResult<Stand> {
         ),
         stufen: vec![
             text,
-            geplant("bild", "Bilder und Videobilder"),
+            bilder,
             geplant("ton", "Sprache in Videos"),
             geplant("gesicht", "Gesichter"),
         ],
@@ -827,8 +983,10 @@ pub async fn stand(state: &AppState) -> AppResult<Stand> {
                         .collect()
                 })
                 .unwrap_or_default();
-            if aus.stufen[0].modell.is_none() {
-                aus.stufen[0].modell = s["textModell"].as_str().map(str::to_string);
+            for (stelle, feld) in [(0, "textModell"), (1, "bildModell")] {
+                if aus.stufen[stelle].modell.is_none() {
+                    aus.stufen[stelle].modell = s[feld].as_str().map(str::to_string);
+                }
             }
         }
     }

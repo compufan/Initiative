@@ -28,6 +28,8 @@ export interface DateiTreffer {
   hochgeladenAt: string;
   verschluesselt: boolean;
   punkte: number;
+  /** „Nach Inhalt suchen“, Videos: die passendste Stelle in Millisekunden. */
+  stelleMs?: number;
 }
 
 export interface DateiSuchSeite {

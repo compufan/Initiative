@@ -1,4 +1,4 @@
-"""Inhalte erschliessen für die Dateisuche (Kontextsuche) – Stufe 1.
+"""Inhalte erschliessen für die Dateisuche (Kontextsuche) – Stufen 1 und 2.
 
 Ein eigener, kleiner Dienst neben der API (Compose-Profil `inhaltssuche`),
 gebaut wie der Übersetzer: Modelle erst bei der ersten Anfrage laden, nach
@@ -16,7 +16,19 @@ Schnittstelle (nur im Compose-Netz, nie aus dem Internet):
   POST /ocr                   Rumpf: ein Bild (PNG/JPEG/…, höchstens
                               INHALT_MAX_MB) -> {"text", "sicherheit",
                               "werkzeug"} – derselbe Einstieg wie für Scans
-  POST /einbetten             {"texte": [...]} -> {"modell", "dim", "vektoren"}
+  POST /einbetten             {"texte": [...]} -> {"modell", "dim", "vektoren"};
+                              mit "stufe": "bild" Suchtexte für Bilder
+  POST /bild                  Rumpf: ein Foto -> {"modell", "dim", "vektor",
+                              "text"} – Bedeutung und Text im Bild
+  POST /video/info?port=…&pfad=…&mime=…   -> {"dauerMs", "lat", "lon"}
+  POST /video/bilder?port=…&pfad=…&mime=…&von=…&bis=…&schritt=…  (ms,
+                              dazu sparsam=1: springen statt durchlesen)
+                              -> {"modell", "dim", "bilder": [{"ms",
+                              "vektor"}]} – ein Abschnitt eines Videos. Die
+                              Datei kommt NICHT im Rumpf: ffmpeg liest sie
+                              per Range von der Adresse des Anfragenden
+                              (http://<Absender>:<port><pfad>), also nur die
+                              nötigen Stellen, nie ganz auf Platte oder RAM
   GET  /ort?lat=…&lon=…       -> {"name", "land", "woerter"} (offline,
                               GeoNames-Städte, CC BY 4.0)
 
@@ -31,15 +43,24 @@ Werkzeuge und Lizenzen (alle geprüft, siehe docs/DEPLOYMENT.md):
   * Bedeutung: paraphrase-multilingual-MiniLM-L12-v2 (Apache-2.0, 384
     Dimensionen, 50+ Sprachen, deutsche Anfragen) als int8-ONNX über
     onnxruntime (MIT) und tokenizers (Apache-2.0) – rund 120 MB Datei,
-    rund 250 MB im Speicher, solange geladen.
+    rund 250 MB im Speicher, solange geladen,
+  * Bilder: SigLIP 2 base patch16-224 (Google, Apache-2.0) als ONNX mit
+    4-Bit-Gewichten, Bild- und Textteil getrennt (63 bzw. 443 MB Datei, rund
+    110 bzw. 140 MB im Speicher), Zerleger SentencePiece (Apache-2.0),
+  * Videos: ffmpeg/ffprobe aus Debian (GPL-2.0-or-later) als eigener Prozess.
+
+Speicher: Vor dem Laden wird entladen, was gerade niemand braucht, bis das
+Neue unter die Grenze des Containers passt (`platz_schaffen`).
 """
 
 from __future__ import annotations
 
+import contextlib
 import gc
 import hashlib
 import json
 import math
+import mmap
 import os
 import re
 import shutil
@@ -138,7 +159,39 @@ OCR_MODELL = {
 # Unter dieser mittleren Sicherheit (0..1) oder mit kaum Text versucht es
 # zusätzlich Tesseract und nimmt das längere Ergebnis.
 OCR_SICHER = 0.6
+# Fotos: Zeilen unter dieser Sicherheit sind eher Muster als Schrift.
+FOTO_SICHER = 0.75
 REC_STAPEL = 1
+
+# Bilder und Videobilder: SigLIP 2 base (Google, Apache-2.0), ONNX-Fassung
+# der onnx-community. Verglichen an 400 freien Fotos mit deutschen Wörtern
+# (mAP): 4 Bit 0,74–0,76 – so gut wie ungekürzt (0,75); die int8-Fassungen
+# fallen ab (Bildteil 0,54, Textteil 0,67).
+SIGLIP = (
+    "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/"
+    "dedd1e35000301332db9d8d769b3c0f9d5af72ad/"
+)
+BILD_MODELL = {
+    "name": "SigLIP 2 base patch16-224 (4 Bit)",
+    "kurz": "siglip2-base-p16-224-q4",
+    "dim": 768,
+    "bild": {
+        "bild.onnx": (
+            SIGLIP + "onnx/vision_model_q4.onnx",
+            "03e61be280fb24114facd87a1e1e6b2b654aad49845686da2f930c72740914aa",
+        ),
+    },
+    "text": {
+        "text.onnx": (
+            SIGLIP + "onnx/text_model_q4f16.onnx",
+            "596e67924c3d4b15d30f7532d892da13cfe26fbc229b4442a911bfce16498154",
+        ),
+        "tokenizer.model": (
+            SIGLIP + "tokenizer.model",
+            "61a7b147390c64585d6c3543dd6fc636906c9af3865a5548f27f31aee1d4c8e2",
+        ),
+    },
+}
 
 STAEDTE = Path(umgebung("INHALT_STAEDTE", str(HIER / "cities15000.txt")))
 
@@ -156,37 +209,139 @@ def rss_mb() -> int:
 # ---------------------------------------------------------------- Laden
 
 
-class Verzoegert:
-    """Ein Ding, das erst bei Bedarf geladen und im Leerlauf entladen wird."""
+def speicher_grenze_mb() -> int:
+    """Was der Container darf (cgroup), sonst `INHALT_SPEICHER_MB` oder 900."""
+    fest = zahl("INHALT_SPEICHER_MB", 0)
+    if fest:
+        return fest
+    for pfad in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            wert = int(Path(pfad).read_text().strip())
+        except (OSError, ValueError):
+            continue
+        if wert < 1 << 40:
+            return wert // (1024 * 1024)
+    return 900
 
-    def __init__(self, name: str, laden: Callable[[], object]):
+
+# Python, numpy, onnxruntime ohne Modell – und ein Zehntel Luft.
+GRUNDLAST_MB = 60
+
+
+class KeinPlatz(RuntimeError):
+    """Gerade ist kein Speicher frei – später noch einmal (503)."""
+
+
+class Verzoegert:
+    """Ein Ding, das erst bei Bedarf geladen und im Leerlauf entladen wird.
+
+    `mb`: gemessener Spitzenbedarf im Betrieb. `benutzen()` hält es fest,
+    solange damit gerechnet wird; alles andere darf `platz_schaffen` entladen."""
+
+    alle: list["Verzoegert"] = []
+    # Ein Schloss für alle: Laden und Entladen geschehen nacheinander.
+    _sperre = threading.Condition(threading.RLock())
+
+    def __init__(self, name: str, laden: Callable[[], object], mb: int = 0):
         self.name = name
+        self.mb = mb
         self._laden = laden
         self._ding: Optional[object] = None
         self._zuletzt = 0.0
-        self._sperre = threading.Lock()
+        self._benutzt = 0
+        Verzoegert.alle.append(self)
 
     def holen(self):
         with self._sperre:
             if self._ding is None:
+                platz_schaffen(self.mb, self)
                 self._ding = self._laden()
             self._zuletzt = time.monotonic()
             return self._ding
 
+    @contextlib.contextmanager
+    def benutzen(self):
+        with self._sperre:
+            ding = self.holen()
+            self._benutzt += 1
+        try:
+            yield ding
+        finally:
+            del ding
+            with self._sperre:
+                self._benutzt -= 1
+                self._zuletzt = time.monotonic()
+                self._sperre.notify_all()
+
     def geladen(self) -> bool:
         return self._ding is not None
 
+    def entladen(self) -> bool:
+        with self._sperre:
+            if self._ding is None or self._benutzt:
+                return False
+            self._ding = None
+            return True
+
     def aufraeumen(self, jetzt: float) -> bool:
         with self._sperre:
-            if self._ding is not None and jetzt - self._zuletzt > LEERLAUF_S:
-                self._ding = None
-                return True
-        return False
+            return jetzt - self._zuletzt > LEERLAUF_S and self.entladen()
+
+
+def platz_schaffen(mb: int, wofuer: Optional[Verzoegert] = None, warten: float = 60.0) -> None:
+    """Entlädt Unbenutztes (am längsten Ungenutztes zuerst), bis `mb` passen."""
+    grenze = speicher_grenze_mb() * 0.9 - GRUNDLAST_MB
+    ende = time.monotonic() + warten
+    with Verzoegert._sperre:
+        while True:
+            geladen = [v for v in Verzoegert.alle if v.geladen() and v is not wofuer]
+            if sum(v.mb for v in geladen) + mb <= grenze:
+                return
+            frei = sorted((v for v in geladen if not v._benutzt), key=lambda v: v._zuletzt)
+            if frei:
+                frei[0].entladen()
+                gc.collect()
+                speicher_zurueckgeben()
+                continue
+            if not geladen:
+                return  # Mehr geht nicht – dann eben knapp.
+            rest = ende - time.monotonic()
+            if rest <= 0:
+                raise KeinPlatz("Arbeitsspeicher gerade belegt")
+            Verzoegert._sperre.wait(rest)
 
 
 def herunterladen(url: str, ziel: Path, sha256: str) -> None:
-    if ziel.exists() and pruefsumme(ziel) == sha256:
+    if geprueft(ziel, sha256):
         return
+    with LADEN:
+        if not geprueft(ziel, sha256):
+            _herunterladen(url, ziel, sha256)
+
+
+LADEN = threading.Lock()
+
+
+def geprueft(ziel: Path, sha256: str) -> bool:
+    """Liegt die Datei da und stimmt? Das Ergebnis merkt sich eine Datei
+    daneben (Grösse, Zeit), sonst läse jedes Laden Hunderte MB von vorn."""
+    try:
+        st = ziel.stat()
+    except OSError:
+        return False
+    merker = ziel.with_name(ziel.name + ".ok")
+    soll = f"{sha256} {st.st_size} {st.st_mtime_ns}"
+    with contextlib.suppress(OSError):
+        if merker.read_text() == soll:
+            return True
+    if pruefsumme(ziel) != sha256:
+        return False
+    with contextlib.suppress(OSError):
+        merker.write_text(soll)
+    return True
+
+
+def _herunterladen(url: str, ziel: Path, sha256: str) -> None:
     if not HERUNTERLADEN:
         raise RuntimeError(f"{ziel.name} fehlt und Herunterladen ist aus")
     ziel.parent.mkdir(parents=True, exist_ok=True)
@@ -216,10 +371,112 @@ def pruefsumme(pfad: Path) -> str:
     return h.hexdigest()
 
 
+# ---- ONNX ohne die grossen Tabellen im Speicher
+#
+# onnxruntime kopiert alle Gewichte einer .onnx-Datei in den Speicher. Liegen
+# sie „ausserhalb“ (external data), blendet es sie nur ein – vom Wörterbuch
+# (256 000 Zeilen) sind dann bloss die benutzten Seiten belegt. `verschlanken`
+# schreibt neben das Original eine kleine .onnx, deren grosse Gewichte auf ihre
+# Stelle IM ORIGINAL zeigen: nichts wird umgerechnet, nichts verdoppelt.
+# Gemessen: SigLIP-Textteil 340 -> 60 MB, MiniLM rund 90 MB weniger.
+
+
+def _varint(b, i: int) -> tuple[int, int]:
+    wert = schub = 0
+    while True:
+        x = b[i]
+        i += 1
+        wert |= (x & 127) << schub
+        schub += 7
+        if x < 128:
+            return wert, i
+
+
+def _als_varint(n: int) -> bytes:
+    aus = bytearray()
+    while n > 127:
+        aus.append(n & 127 | 128)
+        n >>= 7
+    aus.append(n)
+    return bytes(aus)
+
+
+def _felder(b, i: int, ende: int):
+    """Protobuf-Felder: (Nummer, Anfang, Inhaltsanfang, Ende)."""
+    while i < ende:
+        anfang = i
+        schluessel, i = _varint(b, i)
+        art = schluessel & 7
+        if art == 2:
+            laenge, i = _varint(b, i)
+            bis = i + laenge
+        elif art == 0:
+            bis = _varint(b, i)[1]
+        elif art in (1, 5):
+            bis = i + (8 if art == 1 else 4)
+        else:
+            raise ValueError("unbekanntes Protobuf-Feld")
+        yield schluessel >> 3, anfang, i, bis
+        i = bis
+
+
+def _feld(nr: int, daten: bytes) -> bytes:
+    return _als_varint(nr << 3 | 2) + _als_varint(len(daten)) + daten
+
+
+def verschlanken(quelle: Path, ab: int = 1 << 20) -> Path:
+    """ModelProto.graph(7).initializer(5): raw_data(9) -> external_data(13)."""
+    ziel = quelle.with_name(quelle.stem + ".schlank.onnx")
+    if ziel.exists() and ziel.stat().st_mtime_ns >= quelle.stat().st_mtime_ns:
+        return ziel
+    with open(quelle, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as b:
+        kopf, graph = bytearray(), bytearray()
+        for nr, s, i, e in _felder(b, 0, len(b)):
+            if nr != 7:
+                kopf += b[s:e]
+                continue
+            for gnr, gs, gi, ge in _felder(b, i, e):
+                if gnr != 5 or ge - gi < ab:
+                    graph += b[gs:ge]
+                    continue
+                tensor = bytearray()
+                for tnr, ts, ti, te in _felder(b, gi, ge):
+                    if tnr != 9:
+                        tensor += b[ts:te]
+                        continue
+                    for k, v in (("location", quelle.name), ("offset", ti), ("length", te - ti)):
+                        tensor += _feld(13, _feld(1, k.encode()) + _feld(2, str(v).encode()))
+                    tensor += _als_varint(14 << 3) + b"\x01"  # data_location = EXTERNAL
+                graph += _feld(5, bytes(tensor))
+    fd, tmp = tempfile.mkstemp(dir=ziel.parent, prefix=".schlank-")
+    with os.fdopen(fd, "wb") as aus:
+        aus.write(kopf + _feld(7, bytes(graph)))
+    os.replace(tmp, ziel)
+    return ziel
+
+
+def sitzung(modell: Path):
+    """onnxruntime-Sitzung auf einem Kern, sparsam (ohne Arena, schlank)."""
+    import onnxruntime as ort
+
+    optionen = ort.SessionOptions()
+    optionen.intra_op_num_threads = THREADS
+    optionen.inter_op_num_threads = 1
+    # Ohne Arena gibt onnxruntime Speicher zwischen Aufrufen zurück
+    # (gemessen: rund 150 MB weniger, kaum langsamer bei kurzen Texten).
+    optionen.enable_cpu_mem_arena = False
+    try:
+        return ort.InferenceSession(
+            str(verschlanken(modell)), optionen, providers=["CPUExecutionProvider"]
+        )
+    except Exception as fehler:  # noqa: BLE001 – dann mit mehr Speicher
+        print("Schlankes Modell geht nicht:", modell.name, str(fehler)[:200], flush=True)
+        return ort.InferenceSession(str(modell), optionen, providers=["CPUExecutionProvider"])
+
+
 class TextModell:
     def __init__(self) -> None:
         import numpy as np
-        import onnxruntime as ort
         from tokenizers import Tokenizer
 
         ordner = MODELLE / TEXT_MODELL["kurz"]
@@ -228,16 +485,8 @@ class TextModell:
             dateien["model.onnx"] = TEXT_MODELL["arm64"]
         for name, (pfad, sha) in dateien.items():
             herunterladen(TEXT_MODELL["basis"] + pfad, ordner / name, sha)
-        optionen = ort.SessionOptions()
-        optionen.intra_op_num_threads = THREADS
-        optionen.inter_op_num_threads = 1
-        # Ohne Arena gibt onnxruntime Speicher zwischen Aufrufen zurück
-        # (gemessen: rund 150 MB weniger, kaum langsamer bei kurzen Texten).
-        optionen.enable_cpu_mem_arena = False
         self.np = np
-        self.sitzung = ort.InferenceSession(
-            str(ordner / "model.onnx"), optionen, providers=["CPUExecutionProvider"]
-        )
+        self.sitzung = sitzung(ordner / "model.onnx")
         self.eingaben = {e.name for e in self.sitzung.get_inputs()}
         self.tok = Tokenizer.from_file(str(ordner / "tokenizer.json"))
         self.tok.enable_truncation(max_length=256)
@@ -262,7 +511,79 @@ class TextModell:
         return aus
 
 
-text_modell = Verzoegert(TEXT_MODELL["name"], TextModell)
+# Geladen rund 300 MB, bei vollen Stapeln (8 lange Stücke) kurz mehr.
+text_modell = Verzoegert(TEXT_MODELL["name"], TextModell, mb=380)
+
+
+# ---- Bilder: SigLIP 2, Bild- und Textteil unabhängig
+
+
+def bild_dateien(teil: str) -> Path:
+    ordner = MODELLE / BILD_MODELL["kurz"]
+    for name, (url, sha) in BILD_MODELL[teil].items():
+        herunterladen(url, ordner / name, sha)
+    return ordner
+
+
+def bild_text_da() -> bool:
+    ordner = MODELLE / BILD_MODELL["kurz"]
+    return all((ordner / name).exists() for name in BILD_MODELL["text"])
+
+
+class BildModell:
+    KANTE = 224
+
+    def __init__(self) -> None:
+        import cv2
+        import numpy as np
+
+        self.cv2, self.np = cv2, np
+        self.sitzung = sitzung(bild_dateien("bild") / "bild.onnx")
+
+    def einbetten(self, bild) -> list[float]:
+        """BGR-Pixel -> Vektor (Länge 1). Gestaucht statt beschnitten, wie
+        das Modell es gelernt hat."""
+        cv2, np = self.cv2, self.np
+        if bild.shape[:2] != (self.KANTE, self.KANTE):
+            bild = cv2.resize(bild, (self.KANTE, self.KANTE), interpolation=cv2.INTER_AREA)
+        x = bild[..., ::-1].astype(np.float32) / 127.5 - 1.0
+        v = self.sitzung.run(["pooler_output"], {"pixel_values": x.transpose(2, 0, 1)[None]})[0][0]
+        return (v / max(float(np.linalg.norm(v)), 1e-9)).astype(np.float32).tolist()
+
+
+class BildTextModell:
+    """Suchtext -> Vektor für den Vergleich mit Bildern.
+
+    Abgezogen wird die Hälfte des Vektors von „ein foto“: So zählt, was ein
+    Bild MEHR zum Suchwort passt als zu irgendeinem Foto (gemessen mAP 0,74
+    -> 0,76, und eine feste Schwelle taugt für alle Wörter). Der Vektor hat
+    deshalb nicht die Länge 1. Die Schwelle steht in der API
+    (`vektoren::SCHWELLE_BILD`)."""
+
+    def __init__(self) -> None:
+        import numpy as np
+        from sentencepiece import SentencePieceProcessor
+
+        self.np = np
+        ordner = bild_dateien("text")
+        self.tok = SentencePieceProcessor(model_file=str(ordner / "tokenizer.model"))
+        self.sitzung = sitzung(ordner / "text.onnx")
+        self.allgemein = self._roh("ein foto") * 0.5
+
+    def _roh(self, text: str):
+        np = self.np
+        # Kleingeschrieben, Endezeichen (1), auf 64 aufgefüllt – so gelernt.
+        ids = self.tok.encode(text.lower())[:63] + [1]
+        feed = {"input_ids": np.array([ids + [0] * (64 - len(ids))], dtype=np.int64)}
+        v = self.sitzung.run(["pooler_output"], feed)[0][0].astype(np.float32)
+        return v / max(float(np.linalg.norm(v)), 1e-9)
+
+    def einbetten(self, texte: list[str]) -> list[list[float]]:
+        return [(self._roh(t) - self.allgemein).tolist() for t in texte]
+
+
+bild_modell = Verzoegert(BILD_MODELL["name"], BildModell, mb=130)
+bild_text_modell = Verzoegert(BILD_MODELL["name"] + ", Suchtexte", BildTextModell, mb=160)
 
 
 class Staedte:
@@ -305,7 +626,7 @@ class Staedte:
         return {"name": s[2], "land": s[3], "woerter": s[4], "km": round(beste[0], 1)}
 
 
-staedte = Verzoegert("GeoNames-Städte", Staedte)
+staedte = Verzoegert("GeoNames-Städte", Staedte, mb=30)
 
 
 def woerterbuch(yml: Path) -> list[str]:
@@ -361,10 +682,10 @@ class OcrModell:
         # 0 = „leer“ (CTC), am Ende das Leerzeichen – wie bei Paddle.
         self.zeichen = ["", *woerterbuch(ordner / "rec.yml"), " "]
 
-    def zeilen_finden(self, bild) -> list:
+    def zeilen_finden(self, bild, kante: int = KANTE) -> list:
         cv2, np = self.cv2, self.np
         h, w = bild.shape[:2]
-        f = min(1.0, self.KANTE / max(h, w))
+        f = min(1.0, kante / max(h, w))
         nh, nw = max(32, round(h * f / 32) * 32), max(32, round(w * f / 32) * 32)
         x = cv2.resize(bild, (nw, nh)).astype(np.float32) / 255.0
         x = (x - (0.485, 0.456, 0.406)) / (0.229, 0.224, 0.225)
@@ -471,7 +792,7 @@ class OcrModell:
         return text, sicher
 
 
-ocr_modell = Verzoegert(OCR_MODELL["name"], OcrModell)
+ocr_modell = Verzoegert(OCR_MODELL["name"], OcrModell, mb=330)
 
 
 def ocr(bild) -> dict:
@@ -486,10 +807,10 @@ def ocr(bild) -> dict:
     grau = bild if bild.ndim == 2 or bild.shape[2] == 1 else None
     text, sicher, werkzeug = "", 0.0, ""
     try:
-        modell = ocr_modell.holen()
-        cv2 = modell.cv2
-        farbig = bild if grau is None else cv2.cvtColor(grau.reshape(grau.shape[:2]), cv2.COLOR_GRAY2BGR)
-        text, sicher = modell.erkennen(farbig)
+        with ocr_modell.benutzen() as modell:
+            cv2 = modell.cv2
+            farbig = bild if grau is None else cv2.cvtColor(grau.reshape(grau.shape[:2]), cv2.COLOR_GRAY2BGR)
+            text, sicher = modell.erkennen(farbig)
         werkzeug = "pp-ocr"
     except Exception as fehler:  # noqa: BLE001 – dann eben Tesseract
         print("OCR (PP-OCR) fehlgeschlagen:", str(fehler)[:200], flush=True)
@@ -503,6 +824,221 @@ def ocr(bild) -> dict:
     return {"text": text, "sicherheit": round(sicher, 3), "werkzeug": werkzeug}
 
 
+def foto_text(bild) -> str:
+    """Text in einem Foto. Die meisten haben keinen: Eine Vorprüfung im
+    Kleinen (~0,2 s) entscheidet, ob überhaupt gelesen wird; Tesseract springt
+    hier nicht ein (es sähe in Laub und Fliesen Buchstaben)."""
+    with ocr_modell.benutzen() as modell:
+        if not modell.zeilen_finden(bild, 736):
+            return ""
+        text, sicher = modell.erkennen(bild)
+    if sicher < FOTO_SICHER or sum(z.isalnum() for z in text) < 3:
+        return ""
+    return text[:20_000]
+
+
+def foto(pfad: str) -> dict:
+    bild = bild_lesen(pfad)
+    with bild_modell.benutzen() as modell:
+        vektor = modell.einbetten(bild)
+    text = ""
+    try:
+        text = foto_text(bild)
+    except KeinPlatz:
+        raise
+    except Exception as fehler:  # noqa: BLE001 – dann ohne Text
+        print("Text im Foto nicht lesbar:", str(fehler)[:200], flush=True)
+    speicher_zurueckgeben()
+    return {"modell": BILD_MODELL["name"], "dim": BILD_MODELL["dim"], "vektor": vektor, "text": text}
+
+
+# ---------------------------------------------------------------- Videos
+#
+# ffmpeg läuft als eigener Prozess und liest per HTTP-Range nur, was es
+# braucht: die Inhaltsliste und die Schlüsselbilder (`-discard nokey`, bei
+# langen Videos nur die Stellen im Raster). Heraus kommen fertige kleine
+# Bilder über eine Leitung – nichts landet auf der Platte.
+
+# Nur diese Behälter, fest vorgegeben: Mit freier Erkennung könnte eine als
+# Video verkleidete Abspielliste ffmpeg zu fremden Adressen schicken.
+VIDEO_FORMAT = {
+    "video/mp4": "mov",
+    "video/quicktime": "mov",
+    "video/x-m4v": "mov",
+    "video/3gpp": "mov",
+    "video/3gpp2": "mov",
+    "video/webm": "matroska",
+    "video/x-matroska": "matroska",
+    "video/x-msvideo": "avi",
+    "video/avi": "avi",
+    "video/mpeg": "mpeg",
+    "video/mp2t": "mpegts",
+}
+# ffmpeg bei 4K-Material auf einem Kern (gemessen, siehe DEPLOYMENT.md).
+# Kein Modell, nur ein Platzhalter: So lange ffmpeg läuft, ist das vergeben.
+ffmpeg_platz = Verzoegert("ffmpeg", object, mb=330)
+# So viele Bilder höchstens je Abschnitt.
+JE_ABSCHNITT = 20
+# Mittlerer Unterschied (0..255), ab dem ein Bild als neue Szene zählt.
+SZENE = 7.0
+
+
+class NichtLesbar(ValueError):
+    """Diese Art kann der Dienst nicht – kein Fehler (415)."""
+
+
+def _ffmpeg(befehl: list[str], frist: float) -> tuple[bytes, str]:
+    # Ohne Umgebung: kein Proxy, keine Überraschungen.
+    try:
+        fertig = subprocess.run(
+            ["nice", "-n", "5", *befehl],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=frist,
+            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")},
+        )
+    except subprocess.TimeoutExpired as fehler:
+        raise RuntimeError("ffmpeg brauchte zu lange") from fehler
+    text = fertig.stderr.decode("utf-8", errors="replace")
+    if fertig.returncode != 0 and not fertig.stdout:
+        raise ValueError("Video nicht lesbar: " + text.strip()[-200:])
+    return fertig.stdout, text
+
+
+def _quelle(adresse: str, mime: str) -> list[str]:
+    return [
+        "-protocol_whitelist", "http,tcp",
+        "-rw_timeout", "60000000",
+        "-f", VIDEO_FORMAT[mime],
+        "-i", adresse,
+    ]  # fmt: skip
+
+
+def video_info(adresse: str, mime: str) -> dict:
+    roh, _ = _ffmpeg(
+        ["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams",
+         *_quelle(adresse, mime)],
+        120,
+    )  # fmt: skip
+    daten = json.loads(roh or b"{}")
+    bilder = [s for s in daten.get("streams", []) if s.get("codec_type") == "video"]
+    if not bilder:
+        raise NichtLesbar("keine Bildspur")
+    form = daten.get("format", {})
+    try:
+        dauer = max(0, int(float(form.get("duration") or 0) * 1000))
+    except ValueError:
+        dauer = 0
+    ort = ort_aus_tags({k.lower(): str(v) for k, v in form.get("tags", {}).items()})
+    return {"dauerMs": dauer, "lat": ort and ort[0], "lon": ort and ort[1]}
+
+
+def ort_aus_tags(tags: dict[str, str]) -> Optional[tuple[float, float]]:
+    """GPS aus MP4/MOV: ISO 6709, etwa „+48.1370+011.5750+520/“."""
+    for name in ("com.apple.quicktime.location.iso6709", "location", "location-eng"):
+        m = re.match(r"([+-]\d{1,2}(?:\.\d+)?)([+-]\d{1,3}(?:\.\d+)?)", tags.get(name, ""))
+        if m:
+            lat, lon = float(m[1]), float(m[2])
+            if abs(lat) <= 90 and abs(lon) <= 180 and (lat, lon) != (0.0, 0.0):
+                return lat, lon
+    return None
+
+
+def _bilder(
+    vorweg: list[str], quelle: list[str], wahl: str, frist: float, eins: bool = False
+) -> list[tuple[float, object]]:
+    """ffmpeg laufen lassen -> [(Zeitstempel in s, 224×224-BGR)]."""
+    import numpy as np
+
+    k = BildModell.KANTE
+    roh, meldungen = _ffmpeg(
+        ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-threads", "1", *vorweg, *quelle,
+         "-map", "0:v:0", "-an", "-sn", "-dn",
+         "-vf", f"{wahl}scale={k}:{k}:flags=area,format=bgr24,showinfo",
+         # Nach dem ersten Bild aufhören, sonst liest ffmpeg bis ans Ende.
+         *(["-frames:v", "1"] if eins else []),
+         "-fps_mode", "passthrough", "-threads", "1", "-f", "rawvideo", "pipe:1"],
+        frist,
+    )  # fmt: skip
+    zeiten = [float(t) for t in re.findall(r"pts_time:\s*(-?[\d.]+)", meldungen)]
+    bilder = np.frombuffer(roh[: len(roh) // (k * k * 3) * (k * k * 3)], np.uint8).reshape(-1, k, k, 3)
+    return list(zip(zeiten, bilder))
+
+
+def video_auswahl(bilder: list[tuple[int, object]], hoechstens: int) -> list[tuple[int, object]]:
+    """Fast gleiche Bilder hintereinander weglassen; sind es noch zu viele,
+    die mit dem grössten Wechsel davor behalten (Szenenanfänge)."""
+    import cv2
+    import numpy as np
+
+    behalten: list[tuple[float, int, object]] = []
+    letztes = None
+    for ms, bild in bilder:
+        klein = cv2.resize(bild, (32, 32), interpolation=cv2.INTER_AREA).astype(np.int16)
+        wechsel = 255.0 if letztes is None else float(np.abs(klein - letztes).mean())
+        if wechsel >= SZENE:
+            behalten.append((wechsel, ms, bild))
+            letztes = klein
+    behalten = sorted(behalten, key=lambda b: -b[0])[:hoechstens]
+    return sorted(((ms, bild) for _, ms, bild in behalten), key=lambda b: b[0])
+
+
+def video_bilder(
+    adresse: str, mime: str, von: int, bis: int, schritt: int, sparsam: bool = False
+) -> list[tuple[int, object]]:
+    """`sparsam` (Datei auf der Storage Box): springen statt durchlesen."""
+    quelle = _quelle(adresse, mime)
+    s = schritt / 1000
+    nur_schluessel = ["-discard", "nokey", "-skip_frame", "nokey"]
+    roh: dict[int, object] = {}
+    if sparsam or schritt > 10_000:
+        # Lang: nur die Stellen im Raster, je ein Schlüsselbild davor.
+        for t in range(von, bis, schritt):
+            try:
+                teil = _bilder(
+                    ["-ss", f"{t / 1000:.3f}", "-noaccurate_seek", "-copyts", *nur_schluessel],
+                    quelle,
+                    "",
+                    90,
+                    eins=True,
+                )
+            except (ValueError, RuntimeError) as fehler:
+                print("Videostelle übersprungen:", str(fehler)[:200], flush=True)
+                continue
+            for sek, bild in teil[:1]:
+                roh[max(0, round(sek * 1000))] = bild
+    else:
+        ausschnitt = ["-ss", f"{von / 1000:.3f}", "-t", f"{(bis - von) / 1000:.3f}"]
+
+        def wahl(abstand: float) -> str:
+            return f"select='isnan(prev_selected_t)+gte(t-prev_selected_t,{abstand:.3f})',"
+
+        teil = _bilder([*ausschnitt, *nur_schluessel], quelle, wahl(s / 3), 240)
+        # Kaum Schlüsselbilder (Bildschirmaufnahme, Messenger-Video): Die
+        # Stelle ganz dekodieren – kostet Zeit, aber kurze Videos sind kurz.
+        if len(teil) * 4 * schritt < bis - von and schritt <= 5_000:
+            teil = _bilder(ausschnitt, quelle, wahl(1), 300) or teil
+        for sek, bild in teil:
+            roh[von + max(0, round(sek * 1000))] = bild
+    return video_auswahl(sorted(roh.items(), key=lambda b: b[0]), JE_ABSCHNITT)
+
+
+def video_abschnitt(
+    adresse: str, mime: str, von: int, bis: int, schritt: int, sparsam: bool = False
+) -> dict:
+    try:
+        with ffmpeg_platz.benutzen():
+            bilder = video_bilder(adresse, mime, von, bis, schritt, sparsam)
+    finally:
+        ffmpeg_platz.entladen()
+    aus = []
+    if bilder:
+        with bild_modell.benutzen() as modell:
+            aus = [{"ms": ms, "vektor": modell.einbetten(bild)} for ms, bild in bilder]
+    speicher_zurueckgeben()
+    return {"modell": BILD_MODELL["name"], "dim": BILD_MODELL["dim"], "bilder": aus}
+
+
 def ocr_bereit() -> bool:
     import importlib.util
 
@@ -513,9 +1049,27 @@ def bild_lesen(pfad: str):
     """Bilddatei -> BGR-Pixel, längste Kante höchstens 4000 (Fotos sind gross)."""
     import cv2
 
-    bild = cv2.imread(pfad, cv2.IMREAD_COLOR)
+    with open(pfad, "rb") as ein:
+        kopf = ein.read(6)
+    if kopf in (b"GIF87a", b"GIF89a"):
+        # OpenCV liest kein GIF – das erste Bild holt ffmpeg.
+        import numpy as np
+
+        roh, _ = _ffmpeg(
+            ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
+             "-f", "gif", "-i", f"file:{pfad}", "-frames:v", "1", "-f", "image2pipe",
+             "-c:v", "bmp", "pipe:1"],
+            30,
+        )  # fmt: skip
+        bild = cv2.imdecode(np.frombuffer(roh, np.uint8), cv2.IMREAD_COLOR)
+    else:
+        try:
+            bild = cv2.imread(pfad, cv2.IMREAD_COLOR)
+        except cv2.error as fehler:  # über 50 Megapixel
+            raise NichtLesbar("Bild zu gross") from fehler
     if bild is None:
-        raise ValueError("Bild nicht lesbar")
+        # HEIC, AVIF, beschädigt – kein Grund für neue Versuche.
+        raise NichtLesbar("Bild nicht lesbar")
     f = 4000 / max(bild.shape[:2])
     if f < 1:
         bild = cv2.resize(bild, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
@@ -729,13 +1283,28 @@ def extrahieren(pfad: str, mime: str) -> dict:
 # ---------------------------------------------------------------- Dienst
 
 ampel = threading.BoundedSemaphore(PARALLEL)
+# Eine Suchanfrage (ein kurzer Text) wartet nicht hinter einem Video.
+such_ampel = threading.BoundedSemaphore(1)
+
+
+def vorab() -> None:
+    """Die Bildmodelle im Hintergrund auf die Platte holen (nicht in den
+    Speicher): Sonst liefe die erste Suche in einen Abruf von 440 MB."""
+    while HERUNTERLADEN:
+        try:
+            bild_dateien("bild")
+            bild_dateien("text")
+            return
+        except Exception as fehler:  # noqa: BLE001 – später noch einmal
+            print("Bildmodelle noch nicht geladen:", str(fehler)[:200], flush=True)
+            time.sleep(600)
 
 
 def aufraeumer() -> None:
     while True:
         time.sleep(30)
         jetzt = time.monotonic()
-        if any([d.aufraeumen(jetzt) for d in (text_modell, ocr_modell, staedte)]):
+        if any([d.aufraeumen(jetzt) for d in Verzoegert.alle]):
             gc.collect()
             speicher_zurueckgeben()
 
@@ -766,10 +1335,14 @@ class Anfrage(BaseHTTPRequestHandler):
                     "modelle": [
                         {"name": text_modell.name, "stufe": "text", "geladen": text_modell.geladen()},
                         {"name": ocr_modell.name, "stufe": "ocr", "geladen": ocr_modell.geladen()},
+                        {"name": bild_modell.name, "stufe": "bild", "geladen": bild_modell.geladen()},
+                        {"name": bild_text_modell.name, "stufe": "bild", "geladen": bild_text_modell.geladen()},
                         {"name": staedte.name, "stufe": "ort", "geladen": staedte.geladen()},
                     ],
                     "textModell": TEXT_MODELL["name"],
+                    "bildModell": BILD_MODELL["name"],
                     "dim": TEXT_MODELL["dim"],
+                    "grenzeMb": speicher_grenze_mb(),
                     "ramMb": rss_mb(),
                     "parallel": PARALLEL,
                     "ocr": ocr_bereit(),
@@ -783,7 +1356,8 @@ class Anfrage(BaseHTTPRequestHandler):
                 return self.antworten(400, {"fehler": "lat/lon fehlen"})
             if not STAEDTE.exists():
                 return self.antworten(503, {"fehler": "keine Ortsliste"})
-            ort = staedte.holen().naechste(lat, lon)
+            with staedte.benutzen() as orte:
+                ort = orte.naechste(lat, lon)
             return self.antworten(200, ort or {})
         self.antworten(404, {"fehler": "unbekannt"})
 
@@ -794,17 +1368,32 @@ class Anfrage(BaseHTTPRequestHandler):
             if laenge > 2 * 1024 * 1024:
                 return self.antworten(413, {"fehler": "zu gross"})
             try:
-                texte = [str(t)[:4000] for t in json.loads(self.rfile.read(laenge))["texte"]][:64]
-            except (ValueError, KeyError, TypeError):
+                rumpf = json.loads(self.rfile.read(laenge))
+                texte = [str(t)[:4000] for t in rumpf["texte"]][:64]
+                fuer_bilder = rumpf.get("stufe") == "bild"
+            except (ValueError, KeyError, TypeError, AttributeError):
                 return self.antworten(400, {"fehler": "texte fehlt"})
-            with ampel:
+            welches, daten = (
+                (bild_text_modell, BILD_MODELL) if fuer_bilder else (text_modell, TEXT_MODELL)
+            )
+            if fuer_bilder and not bild_text_da():
+                return self.antworten(503, {"fehler": "Modell wird noch geladen"})
+            with such_ampel if len(texte) == 1 else ampel:
                 try:
-                    vektoren = text_modell.holen().einbetten(texte)
+                    with welches.benutzen() as modell:
+                        vektoren = modell.einbetten(texte)
                 except Exception as fehler:  # noqa: BLE001 – Antwort statt Absturz
                     return self.antworten(503, {"fehler": str(fehler)})
             return self.antworten(
-                200, {"modell": TEXT_MODELL["name"], "dim": TEXT_MODELL["dim"], "vektoren": vektoren}
+                200, {"modell": daten["name"], "dim": daten["dim"], "vektoren": vektoren}
             )
+        if url.path == "/bild":
+            with tempfile.NamedTemporaryFile(prefix="bild-") as datei:
+                if not self.rumpf_speichern(datei, laenge):
+                    return self.antworten(413, {"fehler": "zu gross"})
+                return self.rechnen(lambda: foto(datei.name))
+        if url.path in ("/video/info", "/video/bilder"):
+            return self.video(url)
         if url.path == "/ocr":
             with tempfile.NamedTemporaryFile(prefix="ocr-") as datei:
                 if not self.rumpf_speichern(datei, laenge):
@@ -827,6 +1416,41 @@ class Anfrage(BaseHTTPRequestHandler):
                     except Exception as fehler:  # noqa: BLE001 – kaputte Datei
                         return self.antworten(422, {"fehler": str(fehler)[:300]})
         self.antworten(404, {"fehler": "unbekannt"})
+
+    def rechnen(self, arbeit: Callable[[], dict]) -> None:
+        with ampel:
+            try:
+                return self.antworten(200, arbeit())
+            except NichtLesbar as fehler:
+                return self.antworten(415, {"fehler": str(fehler)[:300]})
+            except KeinPlatz as fehler:
+                return self.antworten(503, {"fehler": str(fehler)})
+            except ValueError as fehler:
+                return self.antworten(422, {"fehler": str(fehler)[:300]})
+            except Exception as fehler:  # noqa: BLE001 – Antwort statt Absturz
+                return self.antworten(500, {"fehler": str(fehler)[:300]})
+
+    def video(self, url) -> None:
+        frage = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+        mime = frage.get("mime", "").split(";")[0].strip().lower()
+        if mime not in VIDEO_FORMAT:
+            return self.antworten(415, {"fehler": "Art nicht lesbar"})
+        try:
+            port, pfad = int(frage["port"]), frage["pfad"]
+            if not (0 < port < 65536 and re.fullmatch(r"/[0-9A-Za-z/_-]{1,200}", pfad)):
+                raise ValueError(pfad)
+            if url.path == "/video/bilder":
+                von, bis, schritt = (int(frage[k]) for k in ("von", "bis", "schritt"))
+                if not (0 <= von < bis and schritt >= 1000 and bis - von <= schritt * JE_ABSCHNITT):
+                    raise ValueError("Bereich")
+            sparsam = frage.get("sparsam") == "1"
+        except (KeyError, ValueError):
+            return self.antworten(400, {"fehler": "port, pfad oder Bereich fehlt"})
+        # Immer nur zurück zum Anfragenden – nie zu einer Adresse aus der Anfrage.
+        adresse = f"http://{self.client_address[0]}:{port}{pfad}"
+        if url.path == "/video/info":
+            return self.rechnen(lambda: video_info(adresse, mime))
+        return self.rechnen(lambda: video_abschnitt(adresse, mime, von, bis, schritt, sparsam))
 
     def rumpf_speichern(self, datei, laenge: int) -> bool:
         """Den Rumpf (fest oder `chunked`) in die Datei – höchstens MAX_BYTES."""
@@ -864,16 +1488,19 @@ def main(argv: list[str]) -> int:
         # Vorab laden (etwa ohne Netz im Betrieb): `python dienst.py laden`.
         text_modell.holen()
         ocr_modell.holen()
-        print("Modelle geladen:", TEXT_MODELL["name"], "/", OCR_MODELL["name"])
+        bild_modell.holen()
+        bild_text_modell.holen()
+        print("Modelle geladen:", " / ".join(v.name for v in Verzoegert.alle if v.geladen()))
         return 0
     if befehl == "pruefen":
-        print(json.dumps({"ocr": ocr_bereit(), "staedte": STAEDTE.exists()}))
+        print(json.dumps({"ocr": ocr_bereit(), "staedte": STAEDTE.exists(), "ffmpeg": bool(shutil.which("ffmpeg"))}))
         return 0
     try:
         os.nice(10)
     except OSError:
         pass
     threading.Thread(target=aufraeumer, daemon=True).start()
+    threading.Thread(target=vorab, daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", zahl("INHALT_PORT", 5001)), Anfrage)
     server.daemon_threads = True
     print(f"Inhaltsdienst auf :{server.server_port}, parallel {PARALLEL}", flush=True)

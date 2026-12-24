@@ -8,15 +8,21 @@ FROM python:3.12.8-slim-bookworm
 # (MIT) und opencv-python-headless (Apache-2.0); Tesseract 5 (Apache-2.0)
 # mit tessdata Deutsch/Englisch (Apache-2.0) bleibt als Ersatz. pypdfium2
 # (Apache-2.0/BSD-3) bringt PDFium als fertiges Rad mit, tokenizers
-# (Apache-2.0) ebenso – kein Compiler im Abbild.
+# (Apache-2.0) ebenso – kein Compiler im Abbild. sentencepiece (Apache-2.0)
+# zerlegt Suchtexte für das Bildmodell.
+#
+# ffmpeg/ffprobe für Videobilder: das Debian-Paket, gebaut mit --enable-gpl,
+# also GPL-2.0-or-later. Es läuft nur als eigener Prozess und unverändert; die
+# Quellen gibt es bei Debian (`apt-get source ffmpeg`, snapshot.debian.org).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng unzip curl ca-certificates \
+ && apt-get install -y --no-install-recommends ffmpeg tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng unzip curl ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir \
       numpy==2.2.1 \
       onnxruntime==1.20.1 \
       tokenizers==0.21.0 \
       pypdfium2==4.30.1 \
+      sentencepiece==0.2.1 \
       opencv-python-headless==4.10.0.84 \
  && useradd --system --uid 10002 --home-dir /modelle erschliesser \
  && mkdir -p /modelle && chown erschliesser /modelle

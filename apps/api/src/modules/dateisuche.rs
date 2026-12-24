@@ -179,6 +179,9 @@ pub struct DateiTreffer {
     /// Ende-zu-Ende verschlüsselt: Name und Art kennt nur das Gerät.
     pub verschluesselt: bool,
     pub punkte: i32,
+    /// Nur „Nach Inhalt suchen“ bei Videos: die passendste Stelle (ms).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stelle_ms: Option<i32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -605,6 +608,9 @@ async fn suchen(
         };
         let mut seite = dateien_suchen(&state, user.id(), quelle, filter).await?;
         seite.inhalt = Some(k.info);
+        for t in &mut seite.items {
+            t.stelle_ms = k.stellen.get(&t.wurzel_id).copied();
+        }
         return Ok(Json(seite));
     }
     let woerter: Vec<String> = suche_token::anfrage(&frage.q)
@@ -863,6 +869,7 @@ async fn dateien_suchen(
             hochgeladen_at: z.hochgeladen,
             verschluesselt: z.geheim,
             punkte: z.punkte,
+            stelle_ms: None,
         });
     }
     Ok(SuchSeite {

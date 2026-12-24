@@ -455,5 +455,7 @@ pub async fn tauschen(
     .bind(wurzel)
     .execute(&mut **tx)
     .await?;
+    // Was die Inhaltssuche aus dem Klartext gelesen hat, geht mit ihm.
+    crate::services::inhalt::verschluesselt(&mut *tx, &[wurzel]).await?;
     Ok(alte.into_iter().map(|(k, _)| k).collect())
 }

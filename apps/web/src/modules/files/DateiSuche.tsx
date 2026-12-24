@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { datumAusSuche, type AttachmentDto } from '@initiative/shared';
+import { datumAusSuche, formatDuration, type AttachmentDto } from '@initiative/shared';
 import { Spinner } from '../../components/Feedback.js';
 import { useNamen } from '../../state/leute.js';
 import { useMyId } from '../../state/session.js';
@@ -210,8 +210,9 @@ export function DateiSuche({
         </div>
         {nachInhalt && (
           <p className="fil-hint" data-testid="datei-suche-inhalt-hinweis">
-            Sucht auch im Text von PDFs und Dokumenten, nach Bedeutung und nach dem Aufnahmeort von
-            Fotos. Verschlüsselte Dateien werden vorerst nur über ihren Namen gefunden.
+            Sucht auch im Text von PDFs, Dokumenten und Fotos, nach dem, was auf Fotos und in Videos
+            zu sehen ist („grüner Hut“), nach Bedeutung und nach dem Aufnahmeort. Verschlüsselte
+            Dateien werden vorerst nur über ihren Namen gefunden.
             {erkannt && !erkannt.dienst
               ? ' Auf diesem Server werden Inhalte noch nicht erfasst – gesucht wird in Namen und schon erfassten Texten.'
               : erkannt && erkannt.volltext && !erkannt.bedeutung
@@ -351,6 +352,11 @@ export function DateiSuche({
                 >
                   {t.datumArt === 'aufgenommen' ? '📷' : '⬆️'} {tagText(t.datum)}
                 </span>
+                {t.stelleMs != null && (
+                  <span className="fil-meta" data-testid="datei-suche-stelle">
+                    ▶ passt ab {formatDuration(t.stelleMs)}
+                  </span>
+                )}
                 {t.sammlungen.length > 0 && (
                   <span className="fil-meta truncate">
                     {t.sammlungen.map((s) => s.name).join(' · ')}
@@ -382,6 +388,7 @@ export function DateiSuche({
         <FileViewer
           items={treffer.map((t) => t.attachment)}
           index={offen}
+          startMs={(datei) => treffer.find((t) => t.attachment.id === datei.id)?.stelleMs}
           onClose={() => setOffen(-1)}
           aktionen={{ onGeaendert: () => void laden(true) }}
         />

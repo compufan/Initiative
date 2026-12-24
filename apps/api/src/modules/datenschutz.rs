@@ -398,10 +398,13 @@ fn datenschutz_seite(lage: &Lage) -> String {
     let inhaltssuche = if lage.inhaltssuche {
         "<h2>Nach Inhalt suchen</h2>\n<p>Damit die Dateisuche auch den Inhalt findet, liest \
          ein Programm <strong>auf unserem eigenen Server</strong> den Text von PDFs und \
-         Dokumenten (gescannte Seiten per Texterkennung), berechnet daraus eine \
-         Bedeutungsbeschreibung und ordnet die GPS-Daten von Fotos dem nächsten Ort zu. Nichts \
+         Dokumenten (gescannte Seiten per Texterkennung) und in Fotos, berechnet aus Texten, Fotos \
+         und einzelnen Bildern aus Videos eine Bedeutungsbeschreibung – eine Zahlenreihe, mit \
+         der sich „grüner Hut“ mit dem vergleichen lässt, was zu sehen ist – und ordnet die \
+         GPS-Daten von Fotos und Videos dem nächsten Ort zu. Gesichter werden dabei nicht \
+         erkannt und niemand wird zugeordnet. Nichts \
          davon geht an einen fremden Dienst. Gespeichert werden der erkannte Text, diese \
-         Beschreibung und der Ortsname in der Datenbank deiner Instanz; gefunden wird eine \
+         Beschreibung (bei Videos mit der Stelle, nicht das Bild selbst) und der Ortsname in der Datenbank deiner Instanz; gefunden wird eine \
          Datei nur von Personen, die sie ohnehin öffnen dürfen. Dateien, die du „von der \
          Kontextsuche ausnimmst“, werden nicht erfasst, schon Erfasstes wird gelöscht. \
          Verschlüsselte Dateien und Dateien im Tresor liest der Server nie. Wird eine Datei \

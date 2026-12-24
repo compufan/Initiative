@@ -23,16 +23,18 @@ async function hochladen(
   kopf: Record<string, string>,
   name: string,
   bytes: Buffer,
+  kind = 'file',
+  mime = 'application/pdf',
 ): Promise<string> {
   const upload = await (
     await http.post(`${API}/media/uploads`, {
       headers: kopf,
-      data: { kind: 'file', mime: 'application/pdf', size: bytes.length, fileName: name },
+      data: { kind, mime, size: bytes.length, fileName: name },
     })
   ).json();
   const hoch = await http.post(`${API}/media/uploads/${upload.attachmentId}/data`, {
     headers: kopf,
-    multipart: { file: { name, mimeType: 'application/pdf', buffer: bytes } },
+    multipart: { file: { name, mimeType: mime, buffer: bytes } },
   });
   expect(hoch.ok(), `Hochladen: ${hoch.status()}`).toBeTruthy();
   const fertig = await http.post(`${API}/media/uploads/${upload.attachmentId}/complete`, {
@@ -118,4 +120,94 @@ test('Nach Inhalt suchen: Schalter, Hinweis und ein Treffer im PDF-Text', async 
   test.skip(!dienst, 'API ohne INHALT_URL');
   await expect(bereich.getByTestId('datei-suche-treffer')).toHaveCount(1);
   await expect(bereich.getByTestId('datei-suche-treffer')).toContainText('scan-0042.pdf');
+});
+
+test('Zu sehen: ein Foto und ein Video, das an der passenden Stelle aufgeht', async ({ page }) => {
+  const http = await request.newContext();
+  const k = kennung();
+  const sitzung = await (
+    await http.post(`${API}/auth/register`, {
+      data: {
+        username: `bld${k}`,
+        displayName: `Bilder ${k}`,
+        password: 'richtigespasswort',
+        email: `bld${k}@example.org`,
+      },
+    })
+  ).json();
+  const kopf = { authorization: `Bearer ${sitzung.accessToken}` };
+
+  // Das Video ist nur ein Rumpf: Geprüft wird, wohin der Betrachter springt.
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const foto = await hochladen(
+    http,
+    kopf,
+    'a.png',
+    Buffer.concat([png, Buffer.from(' hut ')]),
+    'image',
+    'image/png',
+  );
+  const film = await hochladen(http, kopf, 'b.mp4', Buffer.from('film'), 'video', 'video/mp4');
+  const c = await (
+    await http.post(`${API}/collections`, { headers: kopf, data: { name: `Album ${k}` } })
+  ).json();
+  for (const id of [foto, film]) {
+    await http.post(`${API}/collections/${c.id}/items`, {
+      headers: kopf,
+      data: { attachmentId: id },
+    });
+  }
+  let dienst = true;
+  for (const wort of ['Hut', 'Hund']) {
+    await expect
+      .poll(
+        async () => {
+          const seite = await (
+            await http.get(`${API}/dateien/suche`, {
+              headers: kopf,
+              params: { q: wort, inhalt: 'true' },
+            })
+          ).json();
+          dienst = seite.inhalt?.dienst ?? false;
+          return dienst ? seite.items.length : 1;
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(1);
+  }
+  test.skip(!dienst, 'API ohne INHALT_URL');
+
+  // Die Stelle, an die der Betrachter springt, statt eines echten Videos.
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {
+      get(this: HTMLMediaElement) {
+        return Number(this.dataset.stelle ?? 0);
+      },
+      set(this: HTMLMediaElement, sekunden: number) {
+        this.dataset.stelle = String(sekunden);
+      },
+    });
+  });
+  await angemeldet(page, sitzung);
+  await page.goto('/dateien');
+  const suche = page.getByRole('searchbox', { name: 'Sammlungen und Dateien suchen …' });
+  await suche.fill('Hut');
+  const bereich = page.getByTestId('datei-suche');
+  await bereich.getByTestId('datei-suche-inhalt').check();
+  const treffer = bereich.getByTestId('datei-suche-treffer');
+  await expect(treffer).toHaveCount(1);
+  await expect(treffer).toContainText('a.png');
+  await expect(treffer.getByTestId('datei-suche-stelle')).toHaveCount(0);
+
+  await suche.fill('Hund');
+  await expect(treffer).toContainText('b.mp4');
+  await expect(treffer.getByTestId('datei-suche-stelle')).toHaveText('▶ passt ab 0:07');
+  await treffer.getByRole('button').first().click();
+  const video = page.locator('video.fv-video');
+  await expect(video).toBeAttached();
+  await video.dispatchEvent('loadedmetadata');
+  await expect(video).toHaveAttribute('data-stelle', '7');
 });

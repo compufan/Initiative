@@ -1457,7 +1457,9 @@ Die Dateisuche hat einen Schalter **„Nach Inhalt suchen“**. Stufe 1 findet
 dann auch Text in PDFs und Dokumenten (gescannte Seiten per OCR), sucht nach
 Bedeutung („Auto“ findet „Fahrzeugschein“), versteht Art-Wörter („pdf“,
 „Fotos“, „Tabelle“), Datumsangaben (wie bisher) und Orte aus den GPS-Daten
-von Fotos („Fotos München“). Die Arbeit macht der optionale Dienst
+von Fotos („Fotos München“). Stufe 2 findet Fotos und Videos nach dem, was zu
+sehen ist („grüner Hut“), Text in Fotos und Orte aus Videos; ein Treffer im
+Video öffnet es an der passenden Stelle. Die Arbeit macht der optionale Dienst
 `erschliesser` (`deploy/inhalt/`, Abbild `ghcr.io/<owner>/initiative-inhalt`).
 Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
 
@@ -1469,25 +1471,45 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   auffindbar), Tresordateien, alles „von der Kontextsuche ausgenommene“ –
   schon Erfasstes wird dann gelöscht.
 - **Wo es liegt:** im Schema der Instanz (`inhalt_auftraege`, `inhalt_stuecke`,
-  `inhalt_orte`, Migration 0117). Vektoren sucht die API im eigenen Speicher
-  (bis ~100 000 Stücke rund 40 MB); Postgres bleibt das Alpine-Abbild.
+  `inhalt_orte`, Migrationen 0117 und 0119). Vektoren sucht die API im eigenen
+  Speicher (100 000 Textstücke rund 40 MB, 100 000 Fotos/Videobilder rund
+  80 MB und ~40 ms je Suche); Postgres bleibt das Alpine-Abbild.
 - **Texterkennung (OCR):** PP-OCRv6 small aus PaddleOCR (Zeilen finden +
   lesen, 50 Sprachen, Umlaute und ß) als ONNX; bringt es auf einer Seite
   kaum Text oder ist es unsicher, liest zusätzlich Tesseract (deu+eng), das
   längere Ergebnis zählt. Gemessen auf einem Kern (`INHALT_THREADS=1`): rund
-  5 s je A4-Seite (200 dpi, ~50 Zeilen), dichte Seiten bis ~9 s. Derselbe
-  Einstieg (`POST /ocr`) ist für Text in Fotos (Stufe 2) gedacht.
-- **Arbeitsspeicher (gemessen):** Dienst im Leerlauf ~25 MB, Textmodell
-  geladen ~450 MB, OCR geladen ~+170 MB (Spitze je Seite ~330 MB allein,
-  mit beiden Modellen ~700 MB – Zeilen werden einzeln gelesen, die Seite in
+  5 s je A4-Seite (200 dpi, ~50 Zeilen), dichte Seiten bis ~9 s. Fotos
+  prüft er erst im Kleinen (~0,2 s) und liest nur, wo Schrift ist.
+- **Bilder:** SigLIP 2 base patch16-224 mit 4-Bit-Gewichten, Bild- und Textteil
+  getrennt (die Suche braucht nur den Textteil). Verglichen an 400 freien
+  Fotos mit 45 deutschen Wörtern: mittlere Genauigkeit 0,76, so gut wie das
+  ungekürzte Modell; die int8-Fassungen fielen deutlich ab. Gemessen auf einem
+  Kern: rund 0,7 s je Foto im Mittel, 2 s bei 12 Megapixeln mit Schrift.
+- **Videos:** ffmpeg (eigener Prozess) holt Schlüsselbilder, eine Stelle alle
+  3 s, höchstens 120 je Video (längere: weitere Abstände); fast gleiche Bilder
+  zählen einmal. Rund 3–5 s je Videominute bei Full HD; hat ein kurzes Video
+  kaum Schlüsselbilder, wird es ganz dekodiert (4K: etwas langsamer als
+  Echtzeit). Das Video wird nie kopiert: Der Dienst liest per HTTP-Range nur
+  die nötigen Stellen über einen kurzlebigen Zugang der API im Compose-Netz
+  (zufälliger Port und Pfad, nicht veröffentlicht), von der Storage Box mit
+  höchstens 4 MB/s. Nach einem Neustart geht es am nächsten Abschnitt weiter.
+- **Arbeitsspeicher (gemessen):** Der Dienst liest seine Grenze aus dem
+  Container und entlädt vor dem Laden, was gerade niemand braucht – mit allen
+  Aufgaben nacheinander höchstens ~620 MB, `INHALT_MEM_LIMIT` bleibt bei 900m.
+  Einzeln: Leerlauf ~25 MB, Textmodell ~300 MB (volle Stapel ~430), Bildteil
+  ~110 MB, Suchtextteil für Bilder ~140 MB, ffmpeg ~80 MB (4K ~270), OCR geladen ~+170 MB (Spitze je Seite ~330 MB – Zeilen werden einzeln gelesen, die Seite in
   Streifen erkannt), Ortsliste ~25 MB. Auf dem VPS 1000 G12 (8 GB) passt das
   neben dem Stapel; `INHALT_MEM_LIMIT` (900m) fängt Ausreisser ab. Modelle
-  einmalig ~160 MB im Volume `inhalt-modelle` (Text ~130 MB, OCR ~31 MB,
-  beim ersten Gebrauch geladen, Prüfsumme fest).
+  einmalig ~700 MB im Volume `inhalt-modelle` (Text ~130 MB, OCR ~31 MB,
+  Bilder ~510 MB; die Bildmodelle holt der Dienst nach dem Start selbst,
+  Prüfsumme fest). Bis dahin sucht die App ohne Bilder.
 - **Lizenzen (geprüft):** Modell paraphrase-multilingual-MiniLM-L12-v2
   (Apache-2.0, Modellkarte von sentence-transformers), PP-OCRv6_small_det/rec
   (Apache-2.0, Modellkarten von PaddlePaddle; PaddleOCR Apache-2.0),
-  onnxruntime (MIT), opencv-python-headless (Apache-2.0), tokenizers
+  SigLIP 2 (Apache-2.0, Modellkarten von google/siglip2-base-patch16-224 und
+  der ONNX-Fassung der onnx-community; eine Lizenzdatei liegt dort nicht),
+  sentencepiece (Apache-2.0), ffmpeg aus Debian 12 (GPL-2.0-or-later,
+  unverändert, nur als eigener Prozess), onnxruntime (MIT), opencv-python-headless (Apache-2.0), tokenizers
   (Apache-2.0), pypdfium2/PDFium (Apache-2.0/BSD-3), Tesseract und tessdata
   (Apache-2.0), GeoNames cities15000 (CC BY 4.0, genannt in der
   Datenschutzerklärung und unter „Verwendete Software“).

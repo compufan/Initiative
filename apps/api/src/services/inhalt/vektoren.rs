@@ -12,10 +12,17 @@
 //! nur das Neue (`nr`); wird etwas gelöscht, lädt der nächste Zugriff neu.
 //! Wird es einmal deutlich mehr, ist pgvector (HNSW) der nächste Schritt –
 //! die Tabelle bleibt dieselbe.
+//!
+//! Bilder (Stufe 2) haben 768 Werte und einen eigenen Satz: 100 000 Fotos und
+//! Videobilder sind rund 80 MB im Speicher (768 Bytes, Massstab, Kennung,
+//! Stelle). In der Datenbank liegen sie schon als i8 – gerundet auf den
+//! grössten Wert des Vektors, weil die Schwelle hier in Hundertsteln misst.
+//! Neues kommt blockweise dazu, ohne den Bestand zu kopieren.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
+use futures_util::TryStreamExt;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -34,110 +41,196 @@ pub fn aus_bytes(b: &[u8]) -> Vec<f32> {
         .collect()
 }
 
-fn runden(v: &[f32]) -> Vec<i8> {
-    v.iter()
-        .map(|x| (x * 127.0).round().clamp(-127.0, 127.0) as i8)
-        .collect()
+/// Ab hier zählt ein Bild als Treffer. Der Suchvektor hat schon „irgendein
+/// Foto“ abgezogen (`BildTextModell` im Dienst), die Werte liegen deshalb
+/// niedrig: passende Bilder bei 0,06–0,12, fremde fast immer unter 0,05.
+/// Gemessen an 400 freien Fotos mit 45 deutschen Wörtern: 2 von 3 Treffern
+/// passen (viele der übrigen auch, nur ohne Beschriftung), je Wort rund ein
+/// falscher auf 200 Bilder, und 98 % der Wörter finden etwas Richtiges.
+pub const SCHWELLE_BILD: f32 = 0.055;
+
+/// Auf i8 gerundet: Werte und Massstab (Wert = i8 × Massstab).
+fn runden(v: &[f32]) -> (Vec<i8>, f32) {
+    let groesster = v.iter().fold(0f32, |m, x| m.max(x.abs()));
+    let massstab = if groesster > 0.0 {
+        groesster / 127.0
+    } else {
+        1.0
+    };
+    let werte = v
+        .iter()
+        .map(|x| (x / massstab).round().clamp(-127.0, 127.0) as i8)
+        .collect();
+    (werte, massstab)
 }
 
-#[derive(Default)]
+/// Bildvektoren in der Datenbank: Massstab (float32) und ein i8 je Wert.
+pub fn als_i8_bytes(v: &[f32]) -> Vec<u8> {
+    let (werte, massstab) = runden(v);
+    let mut aus = Vec::with_capacity(4 + werte.len());
+    aus.extend_from_slice(&massstab.to_le_bytes());
+    aus.extend(werte.iter().map(|x| *x as u8));
+    aus
+}
+
+fn aus_i8_bytes(b: &[u8]) -> (Vec<i8>, f32) {
+    let Some((kopf, rest)) = b.split_first_chunk::<4>() else {
+        return (Vec::new(), 1.0);
+    };
+    (
+        rest.iter().map(|x| *x as i8).collect(),
+        f32::from_le_bytes(*kopf),
+    )
+}
+
+/// So viele Vektoren je Block; nur der letzte, angebrochene wird kopiert.
+const BLOCK: usize = 4096;
+
+#[derive(Default, Clone)]
+struct Block {
+    wurzeln: Vec<Uuid>,
+    massstab: Vec<f32>,
+    /// Stelle im Video (ms), −1: keine.
+    stellen: Vec<i32>,
+    werte: Vec<i8>,
+}
+
+#[derive(Default, Clone)]
 pub struct Satz {
     dim: usize,
-    wurzeln: Vec<Uuid>,
-    werte: Vec<i8>,
+    bloecke: Vec<Arc<Block>>,
     bis_nr: i64,
     anzahl: i64,
 }
 
+/// Eine Familie, die passt – bei Videos mit der besten Stelle (ms).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Treffer {
+    pub wurzel: Uuid,
+    pub kosinus: f32,
+    pub stelle: Option<i32>,
+}
+
 impl Satz {
-    fn hinzu(&mut self, wurzel: Uuid, v: &[f32]) {
+    fn hinzu(&mut self, wurzel: Uuid, stelle: Option<i32>, werte: &[i8], massstab: f32) {
         if self.dim == 0 {
-            self.dim = v.len();
+            self.dim = werte.len();
         }
-        if v.len() != self.dim {
+        if werte.len() != self.dim || werte.is_empty() {
             return;
         }
-        self.wurzeln.push(wurzel);
-        self.werte.extend(runden(v));
+        if self.bloecke.last().is_none_or(|b| b.wurzeln.len() >= BLOCK) {
+            self.bloecke.push(Arc::default());
+        }
+        let Some(letzter) = self.bloecke.last_mut() else {
+            return;
+        };
+        let block = Arc::make_mut(letzter);
+        block.wurzeln.push(wurzel);
+        block.massstab.push(massstab);
+        block.stellen.push(stelle.unwrap_or(-1));
+        block.werte.extend_from_slice(werte);
     }
 
     /// Die besten Familien zur Anfrage (höchste Ähnlichkeit je Familie).
-    pub fn suchen(&self, anfrage: &[f32], hoechstens: usize) -> Vec<(Uuid, f32)> {
+    pub fn suchen(&self, anfrage: &[f32], schwelle: f32, hoechstens: usize) -> Vec<Treffer> {
         if self.dim == 0 || anfrage.len() != self.dim {
             return Vec::new();
         }
-        let a = runden(anfrage);
-        let mut beste: HashMap<Uuid, f32> = HashMap::new();
-        for (i, zeile) in self.werte.chunks_exact(self.dim).enumerate() {
-            let punkt: i32 = zeile
-                .iter()
-                .zip(&a)
-                .map(|(x, y)| i32::from(*x) * i32::from(*y))
-                .sum();
-            let kosinus = punkt as f32 / (127.0 * 127.0);
-            if kosinus >= SCHWELLE {
-                let e = beste.entry(self.wurzeln[i]).or_insert(kosinus);
-                if kosinus > *e {
-                    *e = kosinus;
+        // Die Anfrage mit 16 Bit: genau genug, und die Summe passt in i32.
+        let groesster = anfrage.iter().fold(1e-9f32, |m, x| m.max(x.abs()));
+        let stufe = groesster / 8191.0;
+        let a: Vec<i16> = anfrage.iter().map(|x| (x / stufe).round() as i16).collect();
+        let mut beste: HashMap<Uuid, Treffer> = HashMap::new();
+        for block in &self.bloecke {
+            for (i, zeile) in block.werte.chunks_exact(self.dim).enumerate() {
+                let punkt: i32 = zeile
+                    .iter()
+                    .zip(&a)
+                    .map(|(x, y)| i32::from(*x) * i32::from(*y))
+                    .sum();
+                let kosinus = punkt as f32 * stufe * block.massstab[i];
+                if kosinus < schwelle {
+                    continue;
+                }
+                let t = Treffer {
+                    wurzel: block.wurzeln[i],
+                    kosinus,
+                    stelle: (block.stellen[i] >= 0).then_some(block.stellen[i]),
+                };
+                let e = beste.entry(t.wurzel).or_insert(t);
+                if t.kosinus > e.kosinus {
+                    *e = t;
                 }
             }
         }
-        let mut liste: Vec<(Uuid, f32)> = beste.into_iter().collect();
-        liste.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        let mut liste: Vec<Treffer> = beste.into_values().collect();
+        liste.sort_by(|a, b| {
+            b.kosinus
+                .total_cmp(&a.kosinus)
+                .then(a.wurzel.cmp(&b.wurzel))
+        });
         liste.truncate(hoechstens);
         liste
     }
 }
 
-static SAETZE: LazyLock<Mutex<HashMap<String, Arc<Satz>>>> = LazyLock::new(Default::default);
+type Schluessel = (String, &'static str);
+static SAETZE: LazyLock<Mutex<HashMap<Schluessel, Arc<Satz>>>> = LazyLock::new(Default::default);
 
-/// Der aktuelle Satz der Instanz (`schema`), wenn nötig nachgeladen.
-pub async fn aktuell(pool: &PgPool, schema: &str) -> AppResult<Arc<Satz>> {
+/// Der aktuelle Satz einer Stufe in der Instanz (`schema`), wenn nötig
+/// nachgeladen.
+pub async fn aktuell(pool: &PgPool, schema: &str, stufe: &'static str) -> AppResult<Arc<Satz>> {
     let (anzahl, bis_nr): (i64, i64) = sqlx::query_as(
-        "select count(*), coalesce(max(nr), 0) from inhalt_stuecke where vektor is not null",
+        "select count(*), coalesce(max(nr), 0) from inhalt_stuecke
+          where stufe = $1 and vektor is not null",
     )
+    .bind(stufe)
     .fetch_one(pool)
     .await?;
-    let alt = SAETZE.lock().ok().and_then(|s| s.get(schema).cloned());
+    let schluessel = (schema.to_string(), stufe);
+    let alt = SAETZE.lock().ok().and_then(|s| s.get(&schluessel).cloned());
     if let Some(alt) = &alt {
         if alt.anzahl == anzahl && alt.bis_nr == bis_nr {
             return Ok(alt.clone());
         }
     }
-    let neu_ab = match &alt {
+    let mut satz = match alt {
         // Nur Neues dazugekommen: nur das laden.
-        Some(alt) if bis_nr > alt.bis_nr && anzahl > alt.anzahl => alt.bis_nr,
-        _ => 0,
-    };
-    let zeilen: Vec<(Uuid, Vec<u8>, i64)> = sqlx::query_as(
-        "select wurzel_id, vektor, nr from inhalt_stuecke
-          where vektor is not null and nr > $1 order by nr",
-    )
-    .bind(neu_ab)
-    .fetch_all(pool)
-    .await?;
-    let mut satz = match (&alt, neu_ab) {
-        (Some(alt), n) if n > 0 => Satz {
-            dim: alt.dim,
-            wurzeln: alt.wurzeln.clone(),
-            werte: alt.werte.clone(),
-            bis_nr: alt.bis_nr,
-            anzahl: alt.anzahl,
-        },
+        Some(alt) if bis_nr > alt.bis_nr && alt.bis_nr > 0 && anzahl > alt.anzahl => {
+            Satz::clone(&alt)
+        }
         _ => Satz::default(),
     };
-    for (wurzel, roh, _) in &zeilen {
-        satz.hinzu(*wurzel, &aus_bytes(roh));
+    // Zeile für Zeile, damit beim ersten Laden nicht alles doppelt liegt.
+    let mut zeilen = sqlx::query_as::<_, (Uuid, Option<i32>, Vec<u8>, i64)>(
+        "select wurzel_id, von, vektor, nr from inhalt_stuecke
+          where stufe = $1 and vektor is not null and nr > $2 order by nr",
+    )
+    .bind(stufe)
+    .bind(satz.bis_nr)
+    .fetch(pool);
+    let mut geladen = satz.anzahl;
+    while let Some((wurzel, von, roh, nr)) = zeilen.try_next().await? {
+        if stufe == super::STUFE_BILD {
+            let (werte, massstab) = aus_i8_bytes(&roh);
+            satz.hinzu(wurzel, von, &werte, massstab);
+        } else {
+            let (werte, massstab) = runden(&aus_bytes(&roh));
+            satz.hinzu(wurzel, None, &werte, massstab);
+        }
+        satz.bis_nr = nr;
+        geladen += 1;
     }
-    satz.anzahl = satz.wurzeln.len() as i64;
-    satz.bis_nr = zeilen.last().map(|z| z.2).unwrap_or(satz.bis_nr);
+    drop(zeilen);
+    satz.anzahl = geladen;
     // Passt die Zählung nicht (gleichzeitig gelöscht), beim nächsten Mal neu.
-    if satz.anzahl != anzahl {
+    if geladen != anzahl {
         satz.bis_nr = -1;
     }
     let satz = Arc::new(satz);
     if let Ok(mut s) = SAETZE.lock() {
-        s.insert(schema.to_string(), satz.clone());
+        s.insert(schluessel, satz.clone());
     }
     Ok(satz)
 }
@@ -155,13 +248,26 @@ mod tests {
     fn findet_das_aehnlichste_je_familie() {
         let mut s = Satz::default();
         let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
-        s.hinzu(a, &norm(vec![1.0, 0.0, 0.0]));
-        s.hinzu(a, &norm(vec![0.9, 0.1, 0.0]));
-        s.hinzu(b, &norm(vec![0.0, 1.0, 0.0]));
-        let t = s.suchen(&norm(vec![1.0, 0.05, 0.0]), 10);
+        for (w, ms, v) in [
+            (a, Some(7000), vec![1.0, 0.0, 0.0]),
+            (a, Some(0), vec![0.9, 0.3, 0.0]),
+            (b, None, vec![0.0, 1.0, 0.0]),
+        ] {
+            let (werte, massstab) = aus_i8_bytes(&als_i8_bytes(&norm(v)));
+            s.hinzu(w, ms, &werte, massstab);
+        }
+        let t = s.suchen(&norm(vec![1.0, 0.05, 0.0]), SCHWELLE, 10);
         assert_eq!(t.len(), 1);
-        assert_eq!(t[0].0, a);
-        assert!(t[0].1 > 0.95);
+        assert_eq!((t[0].wurzel, t[0].stelle), (a, Some(7000)));
+        assert!(t[0].kosinus > 0.95);
+        // Kleine Unterschiede überstehen das Runden (Schwelle bei Bildern).
+        let v = norm((0..768).map(|i| ((i * 37) % 101) as f32 - 50.0).collect());
+        let mut fein = Satz::default();
+        let (werte, massstab) = aus_i8_bytes(&als_i8_bytes(&v));
+        fein.hinzu(a, None, &werte, massstab);
+        let klein: Vec<f32> = v.iter().map(|x| x * 0.06).collect();
+        let k = fein.suchen(&klein, SCHWELLE_BILD, 1)[0].kosinus;
+        assert!((k - 0.06).abs() < 0.0005, "{k}");
         assert_eq!(aus_bytes(&als_bytes(&[0.5, -1.0])), vec![0.5, -1.0]);
     }
 }

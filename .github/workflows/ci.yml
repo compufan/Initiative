@@ -189,13 +189,17 @@ jobs:
         with:
           python-version: "3.12"
       # Dieselben Fassungen wie im Abbild; Pillow nur für das Testbild. Die
-      # OCR-Modelle (~31 MB, Prüfsumme fest) lädt der Test selbst.
+      # Modelle (OCR ~31 MB, Bilder ~510 MB, Prüfsumme fest) lädt der Test
+      # selbst – nach INHALT_MODELLE, der Container unten nimmt dieselben.
       - name: Abhängigkeiten
         run: |
-          pip install numpy==2.2.1 onnxruntime==1.20.1 pypdfium2==4.30.1 opencv-python-headless==4.10.0.84 pillow==11.0.0
+          pip install numpy==2.2.1 onnxruntime==1.20.1 pypdfium2==4.30.1 opencv-python-headless==4.10.0.84 sentencepiece==0.2.1 pillow==11.0.0
+          command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg; }
           test -f /usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf || { sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu-core; }
       - name: Unit- und Rauchtests
         working-directory: deploy/inhalt
+        env:
+          INHALT_MODELLE: /tmp/modelle
         run: python3 -m unittest -v test_dienst.py
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
@@ -207,7 +211,7 @@ jobs:
       # Der Rauchtest oben läuft auf dem Runner. Ob dem schlanken Abbild eine
       # Systembibliothek fehlt, zeigt nur der Container selbst – mit derselben
       # Speichergrenze wie auf dem Server.
-      - name: Container startet und liest ein Bild
+      - name: Container startet, liest ein Bild und versteht es
         run: |
           python3 - <<'PY'
           from PIL import Image, ImageDraw, ImageFont
@@ -216,9 +220,37 @@ jobs:
           ImageDraw.Draw(bild).text((30, 45), "Übergabe der Wohnung", fill="black", font=schrift)
           bild.save("/tmp/probe.png")
           PY
-          docker run -d --name inhalt --memory 900m -p 5001:5001 initiative-inhalt:ci
+          chmod -R a+rwX /tmp/modelle
+          docker run -d --name inhalt --memory 900m --memory-swap 900m -p 5001:5001 \
+            -v /tmp/modelle:/modelle initiative-inhalt:ci
           curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:5001/health
           curl -sS --max-time 300 --data-binary @/tmp/probe.png -H 'Content-Type: image/png' \
             http://127.0.0.1:5001/ocr | tee /tmp/ocr.json
           docker logs inhalt
           grep -q "Wohnung" /tmp/ocr.json
+          # Alles nacheinander unter der alten Grenze von 900 MB: Bild und
+          # Text im Bild, Suchtext dafür, Text-Bedeutung, ffmpeg im Abbild.
+          python3 - <<'PY'
+          import json, urllib.request
+          from PIL import Image, ImageDraw
+          def frage(pfad, daten):
+              a = urllib.request.urlopen("http://127.0.0.1:5001" + pfad, data=daten, timeout=300)
+              return json.load(a)
+          text = frage("/bild", open("/tmp/probe.png", "rb").read())["text"]
+          assert "Wohnung" in text, text
+          bild = Image.new("RGB", (640, 480), "white")
+          ImageDraw.Draw(bild).ellipse((180, 100, 460, 380), fill=(220, 20, 20))
+          bild.save("/tmp/kreis.png")
+          kreis = frage("/bild", open("/tmp/kreis.png", "rb").read())["vektor"]
+          texte = {"stufe": "bild", "texte": ["roter Kreis", "Hund am Strand"]}
+          gut, fremd = (
+              sum(a * b for a, b in zip(kreis, v))
+              for v in frage("/einbetten", json.dumps(texte).encode())["vektoren"]
+          )
+          print("roter Kreis", gut, "Hund am Strand", fremd)
+          assert gut > 0.055 > fremd
+          frage("/einbetten", json.dumps({"texte": ["Rechnung"]}).encode())
+          print(json.load(urllib.request.urlopen("http://127.0.0.1:5001/status")))
+          PY
+          docker exec inhalt python dienst.py pruefen | tee /dev/stderr | grep -q '"ffmpeg": true'
+          test "$(docker inspect -f '{{.State.OOMKilled}} {{.RestartCount}}' inhalt)" = "false 0"

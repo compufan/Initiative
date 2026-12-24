@@ -1,4 +1,4 @@
-//! Inhaltssuche, Stufe 1 (`services::inhalt`, Migration 0117) – gegen einen
+//! Inhaltssuche, Stufen 1 und 2 (`services::inhalt`, Migrationen 0117, 0119) – gegen einen
 //! nachgeahmten Inhaltsdienst auf einem freien lokalen Port.
 //!
 //! Geprüft: Text aus PDF/Text wird erfasst und über Volltext (Wortstamm) und
@@ -7,6 +7,9 @@
 //! verschwinden aus dem Index (und kommen zurück), verschlüsselte Dateien
 //! sieht der Dienst nie, ohne Schalter bleibt alles wie bisher, die Box
 //! wartet auf die Erfassung, und der Stand für die Verwaltung stimmt.
+//! Stufe 2: Fotos und Videos nach dem, was zu sehen ist, mit der Stelle im
+//! Video; ein abgebrochenes Video macht am nächsten Abschnitt weiter; der
+//! Zugang für ffmpeg liefert Bereiche und verschwindet danach.
 
 use std::sync::{Arc, Mutex};
 
@@ -27,7 +30,17 @@ use initiative_api::{app, MIGRATOR};
 
 const PASSWORT: &str = "richtigespasswort";
 
+/// Was der nachgeahmte Dienst zu Videos gesehen hat.
+#[derive(Default)]
+struct Videos {
+    abschnitte: Vec<i64>,
+    /// Ab diesem Abschnitt (ms) einmal scheitern.
+    scheitern_bei: Option<i64>,
+    zugang: String,
+}
+
 struct Probe {
+    videos: Arc<Mutex<Videos>>,
     router: Router,
     state: AppState,
     gesehen: Arc<Mutex<Vec<String>>>,
@@ -60,8 +73,87 @@ fn vektor(text: &str) -> Vec<f32> {
     v.into_iter().map(|x| x / laenge).collect()
 }
 
-async fn attrappe(gesehen: Arc<Mutex<Vec<String>>>) -> String {
+/// „Bilder“ zum Nachahmen: Jedes Wort der Datei bzw. Anfrage ist eine Achse.
+fn sicht(text: &str) -> Vec<f32> {
+    let mut v = vec![0f32; 768];
+    for wort in text.to_lowercase().split(|z: char| !z.is_alphanumeric()) {
+        for (i, w) in ["hut", "hund", "torte"].iter().enumerate() {
+            if *w == wort {
+                v[i] = 0.1;
+            }
+        }
+    }
+    v[767] = 0.99;
+    v
+}
+
+type Frage = std::collections::HashMap<String, String>;
+
+async fn attrappe(gesehen: Arc<Mutex<Vec<String>>>, videos: Arc<Mutex<Videos>>) -> String {
+    let (info_videos, gesehen_bild) = (videos.clone(), gesehen.clone());
     let dienst = Router::new()
+        .route(
+            "/bild",
+            post(move |body: Bytes| {
+                let gesehen = gesehen_bild.clone();
+                async move {
+                    let text = String::from_utf8_lossy(&body).to_string();
+                    gesehen.lock().unwrap().push(text.clone());
+                    // „SCHILD …“ steht als Text im Bild.
+                    let schild = text.split("SCHILD ").nth(1).unwrap_or("").to_string();
+                    Json(json!({ "modell": "Bildattrappe", "dim": 768,
+                                 "vektor": sicht(&text), "text": schild }))
+                }
+            }),
+        )
+        .route(
+            "/video/info",
+            post(move |Query(q): Query<Frage>| {
+                let videos = info_videos.clone();
+                async move {
+                    let zugang = format!("http://127.0.0.1:{}{}", q["port"], q["pfad"]);
+                    videos.lock().unwrap().zugang = zugang.clone();
+                    // Wie ffmpeg: ein Stück aus der Mitte.
+                    let a = reqwest::Client::builder()
+                        .no_proxy()
+                        .build()
+                        .unwrap()
+                        .get(&zugang)
+                        .header("range", "bytes=4-7")
+                        .send()
+                        .await
+                        .unwrap();
+                    assert_eq!(a.status().as_u16(), 206);
+                    assert_eq!(a.bytes().await.unwrap().as_ref(), b"FILM");
+                    Json(json!({ "dauerMs": 130_000, "lat": 48.137, "lon": 11.575 }))
+                }
+            }),
+        )
+        .route(
+            "/video/bilder",
+            post(move |Query(q): Query<Frage>| {
+                let videos = videos.clone();
+                async move {
+                    let von: i64 = q["von"].parse().unwrap();
+                    let bis: i64 = q["bis"].parse().unwrap();
+                    let mut v = videos.lock().unwrap();
+                    v.abschnitte.push(von);
+                    if v.scheitern_bei == Some(von) {
+                        v.scheitern_bei = None;
+                        return Err(StatusCode::INTERNAL_SERVER_ERROR);
+                    }
+                    // Ab 65 s ist ein Hund zu sehen, ab 125 s eine Torte.
+                    let bilder: Vec<Value> = [(0, ""), (65_000, "hund"), (125_000, "torte")]
+                        .into_iter()
+                        .filter(|(ms, _)| (von..bis).contains(ms))
+                        .map(|(ms, was)| json!({ "ms": ms, "vektor": sicht(was) }))
+                        .collect();
+                    Ok(Json(
+                        json!({ "modell": "Bildattrappe", "dim": 768, "bilder": bilder }),
+                    ))
+                }
+            }),
+        )
         .route(
             "/extrahieren",
             post(move |body: Bytes| {
@@ -77,11 +169,21 @@ async fn attrappe(gesehen: Arc<Mutex<Vec<String>>>) -> String {
         .route(
             "/einbetten",
             post(|Json(rumpf): Json<Value>| async move {
+                let bild = rumpf["stufe"] == "bild";
                 let vektoren: Vec<Vec<f32>> = rumpf["texte"]
                     .as_array()
                     .unwrap()
                     .iter()
-                    .map(|t| vektor(t.as_str().unwrap()))
+                    .map(|t| {
+                        let t = t.as_str().unwrap();
+                        if !bild {
+                            return vektor(t);
+                        }
+                        // Ohne „irgendein Foto“ (die letzte Achse).
+                        let mut v = sicht(t);
+                        v[767] = 0.0;
+                        v.iter().map(|x| x * 9.0).collect()
+                    })
                     .collect();
                 Json(json!({ "modell": "Attrappe", "dim": 384, "vektoren": vektoren }))
             }),
@@ -266,6 +368,9 @@ impl Probe {
     }
 }
 
+/// Eine Datenbank, eine Auftragsliste: Die Tests laufen nacheinander.
+static NACHEINANDER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn aufbauen() -> Option<Probe> {
     let url = std::env::var("TEST_DATABASE_URL")
         .or_else(|_| std::env::var("DATABASE_URL"))
@@ -283,7 +388,8 @@ async fn aufbauen() -> Option<Probe> {
     std::env::remove_var("MEDIA_AUTH");
     let gesehen = Arc::new(Mutex::new(Vec::new()));
     let mut config = Config::from_env().expect("config");
-    config.inhalt_url = attrappe(gesehen.clone()).await;
+    let videos = Arc::new(Mutex::new(Videos::default()));
+    config.inhalt_url = attrappe(gesehen.clone(), videos.clone()).await;
     config.inhalt_kalt_pause_s = 0;
     config.local_storage_dir = format!("./.data/inhaltssuche-{}", Uuid::now_v7().simple());
     let state = AppState::new(config).await.expect("state");
@@ -292,11 +398,13 @@ async fn aufbauen() -> Option<Probe> {
         router: app::build(state.clone()),
         state,
         gesehen,
+        videos,
     })
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn inhalte_erfassen_finden_und_nur_was_man_oeffnen_darf() {
+    let _allein = NACHEINANDER.lock().await;
     let Some(p) = aufbauen().await else {
         eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
         return;
@@ -473,5 +581,129 @@ async fn inhalte_erfassen_finden_und_nur_was_man_oeffnen_darf() {
     assert!(stand.stufen[0].erfasst >= 4, "{:?}", stand.stufen[0]);
     assert!(stand.stufen[0].verschluesselt >= 1);
     assert_eq!(stand.stufen[0].modell.as_deref(), Some("Attrappe"));
-    assert!(!stand.stufen[1].aktiv);
+    assert!(stand.stufen[1].aktiv && stand.stufen[1].erfasst >= 1);
+    assert_eq!(stand.stufen[1].modell.as_deref(), Some("Bildattrappe"));
+    assert!(!stand.stufen[2].aktiv);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn fotos_und_videos_nach_dem_was_zu_sehen_ist() {
+    let _allein = NACHEINANDER.lock().await;
+    let Some(p) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let k = Uuid::now_v7().simple().to_string()[24..].to_string();
+    let anna = p.konto(&format!("clara{k}")).await;
+    let bert = p.konto(&format!("dirk{k}")).await;
+    let ordner = p.sammlung(&anna, &format!("Album {k}")).await;
+    let hut = p
+        .hochladen(&anna, "image", "image/png", "a.png", b"ein hut")
+        .await;
+    let schild = p
+        .hochladen(
+            &anna,
+            "image",
+            "image/png",
+            "b.png",
+            b"nichts SCHILD Zufahrt verboten",
+        )
+        .await;
+    let film = p
+        .hochladen(&anna, "video", "video/mp4", "c.mp4", b"\0\0\0\0FILM....")
+        .await;
+    for a in [&hut, &schild, &film] {
+        p.ablegen(&anna, &ordner, a).await;
+    }
+    // Der zweite Abschnitt scheitert einmal: Der erste bleibt gespeichert.
+    p.videos.lock().unwrap().scheitern_bei = Some(60_000);
+    p.erfassen().await;
+    let film_id = Uuid::parse_str(&film).unwrap();
+    let (zustand, stand): (String, i32) = sqlx::query_as(
+        "select zustand, stand_ms from inhalt_auftraege where wurzel_id = $1 and stufe = 'bild'",
+    )
+    .bind(film_id)
+    .fetch_one(&p.state.pool)
+    .await
+    .unwrap();
+    assert_eq!((zustand.as_str(), stand), ("offen", 60_000));
+    sqlx::query("update inhalt_auftraege set naechster_at = null where wurzel_id = $1")
+        .bind(film_id)
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    p.erfassen().await;
+    assert_eq!(
+        p.videos.lock().unwrap().abschnitte,
+        vec![0, 60_000, 60_000, 120_000]
+    );
+    // Der Zugang für ffmpeg ist wieder zu.
+    let zugang = p.videos.lock().unwrap().zugang.clone();
+    let zu = reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .unwrap()
+        .get(zugang)
+        .send()
+        .await;
+    assert!(zu.is_err());
+
+    // Zu sehen – nur mit Schalter, nur was passt, Art-Wörter wirken.
+    assert_eq!(p.namen(&anna, "Hut", true).await, vec!["a.png"]);
+    assert!(p.namen(&anna, "Hut", false).await.is_empty());
+    assert_eq!(p.namen(&anna, "Foto Hut", true).await, vec!["a.png"]);
+    assert!(p.namen(&anna, "Video Hut", true).await.is_empty());
+    // Text im Foto, über den Wortstamm.
+    assert_eq!(p.namen(&anna, "Zufahrten", true).await, vec!["b.png"]);
+    // Videos mit der Stelle.
+    for (wort, ms) in [("Hund", 65_000), ("Video mit Torte", 125_000)] {
+        let seite = p.suche(&anna, wort, true).await;
+        assert_eq!(seite["inhalt"]["bilder"], true);
+        assert_eq!(seite["items"].as_array().unwrap().len(), 1, "{wort}");
+        assert_eq!(seite["items"][0]["attachment"]["fileName"], "c.mp4");
+        assert_eq!(seite["items"][0]["stelleMs"], ms, "{wort}");
+    }
+    assert_eq!(
+        p.namen(&anna, "Videos aus München", true).await,
+        vec!["c.mp4"]
+    );
+    // Wer die Sammlung nicht sieht, findet nichts davon.
+    assert!(p.namen(&bert, "Hut", true).await.is_empty());
+    assert!(p.namen(&bert, "Hund", true).await.is_empty());
+
+    let reste = |id: &str| {
+        sqlx::query_scalar::<_, i64>(
+            "select (select count(*) from inhalt_stuecke where wurzel_id = $1)
+                  + (select count(*) from inhalt_orte where wurzel_id = $1)",
+        )
+        .bind(Uuid::parse_str(id).unwrap())
+        .fetch_one(&p.state.pool)
+    };
+    assert_eq!(reste(&film).await.unwrap(), 4);
+    // Ausgenommen: alles weg, und zurückgenommen wieder von vorn erfasst.
+    let aus = |an: bool| {
+        p.senden(
+            "PUT",
+            "/api/v1/dateien/suche/aus",
+            Some(&anna.token),
+            Some(json!({ "ids": [film], "kontext": an })),
+        )
+    };
+    assert_eq!(aus(true).await.0, StatusCode::OK);
+    assert_eq!(reste(&film).await.unwrap(), 0);
+    assert!(p.namen(&anna, "Hund", true).await.is_empty());
+    assert_eq!(aus(false).await.0, StatusCode::OK);
+    inhalt::abgleichen(&p.state.pool).await.unwrap();
+    p.erfassen().await;
+    assert_eq!(p.namen(&anna, "Hund", true).await, vec!["c.mp4"]);
+
+    // Nachträglich verschlüsselt: Der Klartext-Index verschwindet.
+    sqlx::query("insert into e2e_dateien (wurzel_id, zustand) values ($1, 'verschluesselt')")
+        .bind(Uuid::parse_str(&hut).unwrap())
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    inhalt::abgleichen(&p.state.pool).await.unwrap();
+    assert_eq!(reste(&hut).await.unwrap(), 0);
+    assert!(p.namen(&anna, "Hut", true).await.is_empty());
 }
