@@ -215,8 +215,19 @@ function hinweis(text: string): void {
  * wackligen Verbindung; der Aufrufer fängt und versucht es beim nächsten Takt
  * wieder, statt mit einer Fehlerseite stehenzubleiben.
  */
+/**
+ * In welcher Instanz das Programm liegt – leer: in der ersten, wo der
+ * Fernseher sich anmeldet. Der Stand dort sagt es (`instanz`).
+ */
+let instanz = '';
+
+function mitOrt(pfad: string): string {
+  if (!instanz) return pfad;
+  return `${pfad}${pfad.includes('?') ? '&' : '?'}instanz=${encodeURIComponent(instanz)}`;
+}
+
 async function holen(pfad: string, art = 'GET'): Promise<Record<string, unknown>> {
-  const antwort = await fetch(pfad, { method: art });
+  const antwort = await fetch(mitOrt(pfad), { method: art });
   if (!antwort.ok) throw new Error(String(antwort.status));
   return (await antwort.json()) as Record<string, unknown>;
 }
@@ -295,7 +306,12 @@ async function nachsehenJetzt(): Promise<void> {
      * 404 heisst: Die Sitzung ist abgelaufen oder weggeräumt. Dann eine neue
      * holen, statt bis in alle Ewigkeit gegen eine Wand zu fragen.
      */
-    if (ausfall instanceof Error && ausfall.message === '404') {
+    if (ausfall instanceof Error && ausfall.message === '404' && instanz) {
+      // Dort gibt es ihn nicht mehr: zurück zur ersten, der Code gilt weiter.
+      instanz = '';
+      zeigeAnmeldung();
+      marke = '';
+    } else if (ausfall instanceof Error && ausfall.message === '404') {
       try {
         sessionStorage.removeItem('tv-sitzung');
       } catch {
@@ -305,6 +321,12 @@ async function nachsehenJetzt(): Promise<void> {
     } else {
       fehler('Keine Verbindung zum Server. Es wird weiter versucht …');
     }
+    return;
+  }
+
+  if (typeof stand.instanz === 'string' && stand.instanz && stand.instanz !== instanz) {
+    instanz = stand.instanz;
+    await nachsehenJetzt();
     return;
   }
 
@@ -532,7 +554,7 @@ function melden(mitPause: boolean): void {
   meldungLaeuft = true;
   const koerper: { stelle: number; fassung: number; pausiert?: boolean } = { stelle, fassung };
   if (mitPause) koerper.pausiert = pausiert;
-  fetch(`${WURZEL}/${code}/stelle?geheim=${encodeURIComponent(geheim)}`, {
+  fetch(mitOrt(`${WURZEL}/${code}/stelle?geheim=${encodeURIComponent(geheim)}`), {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(koerper),

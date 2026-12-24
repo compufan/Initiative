@@ -22,7 +22,7 @@
 //! wird bewegt.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use sqlx::PgPool;
@@ -69,15 +69,26 @@ impl LeseZaehler {
     }
 }
 
-static ZAEHLER: Mutex<Option<LeseZaehler>> = Mutex::new(None);
+/// Je Instanz ein Zähler: Ein gemeinsamer landete beim ersten Schreiber, und
+/// der kennt die Dateien der anderen nicht – deren Zugriffe gingen verloren.
+static ZAEHLER: LazyLock<Mutex<HashMap<String, LeseZaehler>>> = LazyLock::new(Mutex::default);
+
+/// Woran man die Instanz am Vorrat erkennt: ihr `search_path`.
+fn instanz(pool: &PgPool) -> String {
+    pool.connect_options()
+        .get_options()
+        .unwrap_or_default()
+        .to_string()
+}
 
 /// Meldet eine Anfrage auf eine Datei. Tut nichts, wenn sie nicht `fern` liegt.
-pub fn melden(id: Uuid, ablage: &str) {
+pub fn melden(pool: &PgPool, id: Uuid, ablage: &str) {
     if ablage != "fern" {
         return;
     }
     if let Ok(mut z) = ZAEHLER.lock() {
-        z.get_or_insert_with(LeseZaehler::default)
+        z.entry(instanz(pool))
+            .or_default()
             .melden(id, Instant::now());
     }
 }
@@ -85,9 +96,7 @@ pub fn melden(id: Uuid, ablage: &str) {
 /// Schreibt das Angesammelte in die Datenbank. Gibt die Zahl der Dateien zurück.
 pub async fn schreiben(pool: &PgPool) -> usize {
     let stapel = match ZAEHLER.lock() {
-        Ok(mut z) => z
-            .get_or_insert_with(LeseZaehler::default)
-            .leeren(Instant::now()),
+        Ok(mut z) => z.entry(instanz(pool)).or_default().leeren(Instant::now()),
         Err(_) => return 0,
     };
     schreiben_stapel(pool, stapel).await
@@ -238,13 +247,25 @@ mod tests {
         let mut aus = z.leeren(t0);
         aus.sort();
         assert_eq!(aus, vec![(a, 1), (b, 1)]);
-        // `melden` ausserhalb der Struktur ignoriert warme Dateien.
-        melden(Uuid::from_u128(6), "lokal");
-        melden(Uuid::from_u128(6), "wandert");
-        assert!(ZAEHLER
-            .lock()
-            .unwrap()
-            .as_ref()
-            .is_none_or(|z| !z.zuletzt.contains_key(&Uuid::from_u128(6))));
+    }
+
+    #[tokio::test]
+    async fn jede_instanz_zaehlt_fuer_sich() {
+        // `connect_lazy`: Es wird nie verbunden, nur unterschieden.
+        let vorrat = |schema: &str| {
+            let optionen: sqlx::postgres::PgConnectOptions =
+                "postgres://niemand@127.0.0.1:1/nichts".parse().unwrap();
+            PgPool::connect_lazy_with(optionen.options([("search_path", schema)]))
+        };
+        let (a, b) = (vorrat("lesen_a"), vorrat("lesen_b"));
+        let id = Uuid::from_u128(6);
+        // Warme Dateien zählen nicht.
+        melden(&a, id, "lokal");
+        melden(&a, id, "wandert");
+        assert!(!ZAEHLER.lock().unwrap().contains_key(&instanz(&a)));
+        melden(&b, id, "fern");
+        let zaehler = ZAEHLER.lock().unwrap();
+        assert!(!zaehler.contains_key(&instanz(&a)));
+        assert_eq!(zaehler[&instanz(&b)].neu.get(&id), Some(&1));
     }
 }

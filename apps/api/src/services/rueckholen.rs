@@ -202,6 +202,7 @@ pub async fn durchgang(
     jetzt: Instant,
 ) -> Bilanz {
     let mut bilanz = Bilanz::default();
+    let ruf = crate::services::auslagern::weckruf();
     if config.kalt_rueckholen_zugriffe <= 0 {
         return bilanz;
     }
@@ -238,7 +239,7 @@ pub async fn durchgang(
             bilanz.zu_wenig_platz += 1;
             continue;
         }
-        match holen(pool, warm, kalt, config, &k).await {
+        match holen(pool, warm, kalt, config, &k, ruf).await {
             Ok(0) => {}
             Ok(bytes) => {
                 bilanz.zurueckgeholt += 1;
@@ -272,22 +273,9 @@ pub async fn durchgang(
 }
 
 /// Wird abgebrochen, weil jemand es will oder der Platz knapp wird?
-fn soll_abbrechen() -> bool {
-    use futures_util::FutureExt;
-    if ABBRUCH.load(Ordering::SeqCst) {
-        return true;
-    }
-    // Ein Weckruf heisst „Platte knapp" – das Auslagern hat Vorrang. Den
-    // verbrauchten Ruf geben wir weiter, damit der Hauptdienst ihn noch sieht.
-    if crate::services::auslagern::WECKEN
-        .notified()
-        .now_or_never()
-        .is_some()
-    {
-        crate::services::auslagern::WECKEN.notify_one();
-        return true;
-    }
-    false
+/// Ein Weckruf seit `ruf` heisst „Platte knapp" – das Auslagern hat Vorrang.
+fn soll_abbrechen(ruf: u64) -> bool {
+    ABBRUCH.load(Ordering::SeqCst) || crate::services::auslagern::weckruf() != ruf
 }
 
 /// Eine Datei zurückholen. `Ok(0)`: gab es nicht mehr / schon erledigt.
@@ -297,6 +285,7 @@ async fn holen(
     kalt: &Arc<dyn Storage>,
     config: &Config,
     k: &Kandidat,
+    ruf: u64,
 ) -> Result<i64, Grund> {
     let datei = |t: String| Grund::Datei(format!("{}: {t}", k.storage_key));
     let kalt_fehler = |t: String| Grund::Kalt(format!("{}: {t}", k.storage_key));
@@ -371,7 +360,7 @@ async fn holen(
         }
         brocken += 1;
         // Etwa alle 8 MiB nachsehen, ob es abgebrochen werden soll.
-        if brocken & 31 == 0 && soll_abbrechen() {
+        if brocken & 31 == 0 && soll_abbrechen(ruf) {
             weg(teil).await;
             return Err(Grund::Abbruch);
         }
@@ -405,7 +394,7 @@ async fn holen(
             }
         }
     }
-    if soll_abbrechen() {
+    if soll_abbrechen(ruf) {
         weg(teil).await;
         return Err(Grund::Abbruch);
     }

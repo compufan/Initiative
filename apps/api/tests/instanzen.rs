@@ -910,6 +910,107 @@ async fn ein_token_aus_a_erreicht_in_b_nichts() {
     assert_eq!(in_a, 0);
 }
 
+/// `/tv` kennt keine Instanzen: Der Code entsteht in der ersten und gilt
+/// trotzdem in jeder. Vorher hiess es aus einer weiteren „Sitzung nicht gefunden“.
+#[tokio::test(flavor = "multi_thread")]
+async fn der_fernseher_folgt_in_jede_instanz() {
+    let p = probe!(true);
+    let k = kurz();
+    let alice = p.registrieren(&format!("tvalice{k}"), None, None).await;
+    let bob = p.registrieren(&format!("tvbob{k}"), None, None).await;
+    let (s, _) = p
+        .rufen(
+            "POST",
+            "/api/v1/admin/unlock",
+            &alice,
+            Some(json!({ "password": "admin-passwort-fuer-tests" })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    let slug = format!("tv{k}");
+    let (s, neu) = p
+        .rufen(
+            "POST",
+            "/api/v1/admin/instanzen",
+            &alice,
+            Some(json!({ "slug": slug, "name": "Fernsehverein" })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{neu}");
+    let alice_v = p.anmelden(&alice.name, Some(&slug)).await;
+    let (_, einladung) = p
+        .rufen(
+            "POST",
+            "/api/v1/admin/invites",
+            &alice_v,
+            Some(json!({ "maxUses": 1 })),
+        )
+        .await;
+    let (s, r) = p
+        .rufen(
+            "POST",
+            "/api/v1/instanzen/beitreten",
+            &bob,
+            Some(json!({ "code": einladung["code"] })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{r}");
+    let bob_v = p.anmelden(&bob.name, Some(&slug)).await;
+
+    let tv = p
+        .senden("POST", "/api/v1/tv/sitzungen", None, None, None)
+        .await
+        .rumpf;
+    let code = tv["code"].as_str().unwrap().to_string();
+    let geheim = tv["geheim"].as_str().unwrap().to_string();
+    let hier = format!("/api/v1/tv/sitzungen/{code}/stand?geheim={geheim}");
+    let dort = format!("{hier}&instanz={slug}");
+    let programm = format!("/api/v1/tv/sitzungen/{code}/programm");
+    // Ein eigener Chat je Person und Instanz.
+    let mut chats = Vec::new();
+    for (wer, mit) in [(&alice, &bob), (&alice_v, &bob_v), (&bob, &alice)] {
+        let (s, c) = p
+            .rufen(
+                "POST",
+                "/api/v1/conversations",
+                wer,
+                Some(json!({ "type": "group", "title": "TV", "memberIds": [mit.id] })),
+            )
+            .await;
+        assert!(s.is_success(), "{c}");
+        chats.push(json!({ "conversationId": c["id"] }));
+    }
+
+    // Aus der weiteren Instanz verbinden: Die erste schickt das Blatt dorthin.
+    let (s, r) = p
+        .rufen("POST", &programm, &alice_v, Some(chats[1].clone()))
+        .await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let a = p.senden("GET", &hier, None, None, None).await;
+    assert_eq!(a.rumpf["instanz"], slug.as_str(), "{}", a.rumpf);
+    let a = p.senden("GET", &dort, None, None, None).await;
+    assert_eq!(a.rumpf["verbunden"], true, "{}", a.rumpf);
+
+    // Ein Fremder bekommt den laufenden Fernseher nicht.
+    let (s, r) = p
+        .rufen("POST", &programm, &bob, Some(chats[2].clone()))
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND, "{r}");
+    let a = p.senden("GET", &dort, None, None, None).await;
+    assert_eq!(a.rumpf["verbunden"], true, "{}", a.rumpf);
+
+    // Dieselbe Person holt ihn zurück: drüben weg, hier verbunden.
+    let (s, r) = p
+        .rufen("POST", &programm, &alice, Some(chats[0].clone()))
+        .await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let a = p.senden("GET", &dort, None, None, None).await;
+    assert_eq!(a.status, StatusCode::NOT_FOUND);
+    let a = p.senden("GET", &hier, None, None, None).await;
+    assert_eq!(a.rumpf["verbunden"], true, "{}", a.rumpf);
+    assert!(a.rumpf["instanz"].is_null());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn beitritt_rollen_und_anmeldung_ueber_instanzen() {
     let p = probe!(true);
@@ -1178,6 +1279,15 @@ async fn beitritt_rollen_und_anmeldung_ueber_instanzen() {
         .unwrap()
         .ends_with(&format!("/?instanz={slug}")));
     assert_eq!(mv["name"], "Verein");
+    // Geteiltes und Verknüpfungen landen in der Instanz, nicht in der ersten.
+    assert_eq!(
+        mv["share_target"]["action"],
+        format!("http://localhost:5173/teilen?instanz={slug}")
+    );
+    assert_eq!(
+        mv["shortcuts"][0]["url"],
+        format!("http://localhost:5173/chats?new=1&instanz={slug}")
+    );
     // Ihr eigenes Symbol (aus dem Logo gerechnet), nie das der ersten.
     assert!(mv["icons"][0]["src"]
         .as_str()

@@ -184,6 +184,8 @@ struct SitzungRow {
     gespraech_id: Option<Uuid>,
     /// Bis wann ein Chat-Programm stehen darf. Kürzer als die Sitzung.
     chat_bis: Option<chrono::DateTime<Utc>>,
+    /// Nur in der ersten Instanz: wo das Programm liegt (Migration 0118).
+    instanz_id: Option<i32>,
 }
 
 /**
@@ -299,6 +301,127 @@ async fn sitzung(state: &AppState, code: &str) -> AppResult<SitzungRow> {
     .ok_or_else(|| AppError::not_found("Sitzung nicht gefunden"))
 }
 
+/// Geheimnis, Ablauf, Besitzer und Instanz einer Sitzung der ersten.
+type Anfangszeile = (String, chrono::DateTime<Utc>, Option<Uuid>, Option<i32>);
+
+/**
+ * Den Fernseher in DIESE Instanz holen.
+ *
+ * Er steht in der ersten (`/tv` kennt keine Instanzen). Verbindet ihn jemand
+ * aus einer weiteren, entsteht hier eine Sitzung mit demselben Code und
+ * demselben Geheimnis, und die erste merkt sich, wo sie liegt. `stand` schickt
+ * den Fernseher dann hierher. Umgekehrt holt derselbe Weg ihn zurück.
+ *
+ * Alles in einer Transaktion: Beide Schemata liegen in derselben Datenbank,
+ * und ein Vermerk ohne Sitzung (oder umgekehrt) wäre ein toter Fernseher.
+ *
+ * `false`: Es gibt ihn nicht, oder er gehört gerade jemand anderem.
+ */
+async fn hierher_holen(state: &AppState, code: &str, user: Uuid) -> AppResult<bool> {
+    let code = code_normal(code);
+    let hier = state.instanz.id;
+    let mut tx = state.pool.begin().await?;
+    let zeile: Option<Anfangszeile> = sqlx::query_as(
+        "select geheim_hash, gueltig_bis, besitzer_id, instanz_id
+           from public.fernsehsitzungen
+          where code = $1 and gueltig_bis > now() for update",
+    )
+    .bind(&code)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((geheim_hash, gueltig_bis, besitzer, bisher)) = zeile else {
+        return Ok(false);
+    };
+    if besitzer.is_some_and(|b| b != user) {
+        return Ok(false);
+    }
+    // Liegt er in einer anderen: dort lösen – nur, wenn er frei oder der eigene ist.
+    if let Some(andere) = bisher.filter(|id| *id != hier) {
+        if instanz_slug(&mut tx, andere).await?.is_some() {
+            let tabelle = format!("{}.fernsehsitzungen", crate::instanzen::schema_fuer(andere));
+            let fremd: Option<bool> = sqlx::query_scalar(&format!(
+                "select besitzer_id is not null and besitzer_id <> $2
+                   from {tabelle} where code = $1 for update"
+            ))
+            .bind(&code)
+            .bind(user)
+            .fetch_optional(&mut *tx)
+            .await?;
+            if fremd == Some(true) {
+                return Ok(false);
+            }
+            sqlx::query(&format!("delete from {tabelle} where code = $1"))
+                .bind(&code)
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
+    let ziel = (hier != crate::instanzen::ERSTE).then_some(hier);
+    sqlx::query(
+        "update public.fernsehsitzungen
+            set instanz_id = $2,
+                besitzer_id = case when $2::int is null then besitzer_id end,
+                art = case when $2::int is null then art else 'diashow' end,
+                gespraech_id = case when $2::int is null then gespraech_id end,
+                chat_bis = case when $2::int is null then chat_bis end,
+                stuecke = case when $2::int is null then stuecke else '[]'::jsonb end,
+                fassung = fassung + 1
+          where code = $1",
+    )
+    .bind(&code)
+    .bind(ziel)
+    .execute(&mut *tx)
+    .await?;
+    if ziel.is_some() {
+        sqlx::query(
+            "insert into fernsehsitzungen (code, geheim_hash, gueltig_bis)
+             values ($1, $2, $3)
+             on conflict (code) do nothing",
+        )
+        .bind(&code)
+        .bind(geheim_hash)
+        .bind(gueltig_bis)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// Der Name einer laufenden Instanz; `None`: gelöscht oder abgeschaltet.
+async fn instanz_slug(conn: &mut sqlx::PgConnection, id: i32) -> AppResult<Option<String>> {
+    Ok(
+        sqlx::query_scalar("select slug from konten.instanzen where id = $1 and aktiv")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?,
+    )
+}
+
+/// Wo der Fernseher weiterfragen soll – `None`, wenn das Programm hier liegt
+/// (oder die andere Instanz bzw. ihre Sitzung nicht mehr da ist).
+async fn anderswo(state: &AppState, row: &SitzungRow) -> AppResult<Option<String>> {
+    let Some(id) = row
+        .instanz_id
+        .filter(|id| state.instanzen.an && *id != state.instanz.id)
+    else {
+        return Ok(None);
+    };
+    let mut conn = state.pool.acquire().await?;
+    let Some(slug) = instanz_slug(&mut conn, id).await? else {
+        return Ok(None);
+    };
+    let da: bool = sqlx::query_scalar(&format!(
+        "select exists (select 1 from {}.fernsehsitzungen
+                         where code = $1 and gueltig_bis > now())",
+        crate::instanzen::schema_fuer(id)
+    ))
+    .bind(&row.code)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(da.then_some(slug))
+}
+
 /**
  * Der Fernseher meldet sich an.
  *
@@ -383,6 +506,11 @@ async fn stand(
     Query(frage): Query<GeheimFrage>,
 ) -> AppResult<Json<Value>> {
     let row = sitzung_mit_geheimnis(&state, &code, &frage.geheim).await?;
+
+    // Verbunden aus einer weiteren Instanz: Das Blatt fragt ab jetzt dort.
+    if let Some(slug) = anderswo(&state, &row).await? {
+        return Ok(Json(json!({ "instanz": slug, "verbunden": false })));
+    }
 
     // „Der Fernseher ist noch da" – das Telefon zeigt es an.
     sqlx::query("update fernsehsitzungen set gesehen_at = now() where code = $1")
@@ -922,7 +1050,14 @@ async fn einstellen(
         ));
     }
 
-    let row = gefunden?;
+    let row = match gefunden {
+        Ok(zeile) if zeile.instanz_id.is_none() || !state.instanzen.an => zeile,
+        // Der Fernseher liegt noch in einer anderen Instanz.
+        _ if state.instanzen.an && hierher_holen(&state, &code, user.id()).await? => {
+            sitzung(&state, &code).await?
+        }
+        _ => return Err(AppError::not_found("Sitzung nicht gefunden")),
+    };
     if let Some(besitzer) = row.besitzer_id {
         if besitzer != user.id() {
             // Nicht verraten, dass es diese Sitzung gibt.

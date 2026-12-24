@@ -1,6 +1,7 @@
 import { uuidv7 } from '@initiative/shared';
 import { ApiError, request } from './api.js';
 import { metaAendern, readMeta } from './db.js';
+import { imSpeicher } from './instanz.js';
 import { aktuellesKonto } from './lesevorrat.js';
 import { useVerbindung } from './verbindung.js';
 
@@ -217,7 +218,7 @@ export function abarbeiten(): Promise<void> {
     // Mehrere Tabs: nacheinander, nicht gleichzeitig (Web Locks, wo es sie gibt).
     const sperre = typeof navigator !== 'undefined' ? navigator.locks : undefined;
     const gesperrt: Promise<unknown> = sperre
-      ? sperre.request('initiative-warteschlange', lauf)
+      ? sperre.request(imSpeicher('initiative-warteschlange'), lauf)
       : lauf();
     laeuft = gesperrt
       .then(() => undefined)

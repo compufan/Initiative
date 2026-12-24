@@ -677,6 +677,7 @@ async fn manifest(
             })
             .collect()
     };
+    let ziel = |pfad: &str| marke_anhaengen(&format!("{app}{pfad}"), &zeile.slug);
     let manifest = json!({
         "id": id,
         "name": zeile.name,
@@ -693,6 +694,24 @@ async fn manifest(
         "theme_color": akzent,
         "categories": ["social", "productivity"],
         "icons": symbole,
+        // Wie im eingebauten Manifest (`vite.config.ts`), nur mit der Marke:
+        // Geteiltes und Verknüpfungen landen in DIESER Instanz.
+        "shortcuts": [
+            { "name": "Neuer Chat", "url": ziel("/chats?new=1") },
+            { "name": "Kalender", "url": ziel("/kalender") },
+            { "name": "Spiele", "url": ziel("/spiele") },
+        ],
+        "share_target": {
+            "action": ziel("/teilen"),
+            "method": "POST",
+            "enctype": "multipart/form-data",
+            "params": {
+                "title": "title",
+                "text": "text",
+                "url": "url",
+                "files": [{ "name": "files", "accept": ["image/*", "video/*", "audio/*"] }],
+            },
+        },
     });
     Ok((
         [

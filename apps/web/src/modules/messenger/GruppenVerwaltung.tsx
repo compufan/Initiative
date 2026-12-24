@@ -23,6 +23,7 @@ import {
 import { Avatar } from '../../components/Avatar.js';
 import { Sheet } from '../../components/Sheet.js';
 import { api } from '../../lib/api.js';
+import { mitInstanz } from '../../lib/instanz.js';
 import { prepareImage, uploadBlob } from '../../lib/upload.js';
 import { verwaltung } from '../../lib/verwaltungApi.js';
 import { useChat } from '../../state/chat.js';
@@ -433,7 +434,8 @@ const GUELTIGKEITEN: { stunden: number | null; label: string }[] = [
 ];
 
 export function linkAdresse(token: string): string {
-  return `${window.location.origin}/join/${token}`;
+  // Mit Instanz: Den Code kennt nur die, in der er entstand.
+  return mitInstanz(`${window.location.origin}/join/${token}`);
 }
 
 async function teilen(adresse: string, titel: string) {

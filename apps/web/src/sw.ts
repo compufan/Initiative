@@ -9,7 +9,7 @@ import {
   verdraengen,
   type VorratEintrag,
 } from './lib/medienVorrat.js';
-import { anhangAusPfad, medienPruefer } from './lib/medienPruefung.js';
+import { anhangAusPfad, medienPruefer, type Pruefer } from './lib/medienPruefung.js';
 import { e2eKopfzeilen, e2eMedienOeffnen, pushText } from './lib/e2e/pushOeffnen.js';
 import { bundFuer } from './lib/e2e/schluesselbund.js';
 import { mitInstanz, slugAusAdresse, SOFTWARE_NAME } from './lib/instanz.js';
@@ -244,7 +244,23 @@ async function teilAntwort(gespeichert: Response, kopf: string | null): Promise<
 const MEDIEN_PRUEFUNG = new URL('/__medienpruefung.json', self.location.origin).href;
 const ENTZUG_ADRESSE = new URL('/api/v1/media/entzogen', self.location.origin).href;
 
-const pruefer = (async () => {
+/*
+ * Je Instanz ein eigener Prüfer: Jede hat ihre eigenen Dateien und ihren
+ * eigenen Medien-Keks. Ohne Angabe antwortete die erste – sie kennt die Bilder
+ * der anderen nicht, meldete sie alle als entzogen, und sie verschwanden aus
+ * dem Speicher, kaum dass sie fünf Minuten alt waren.
+ */
+const prueferJeInstanz = new Map<string, Promise<Pruefer>>();
+
+function prueferFuer(slug: string | null): Promise<Pruefer> {
+  const schon = prueferJeInstanz.get(slug ?? '');
+  if (schon) return schon;
+  const neu = prueferAnlegen(slug);
+  prueferJeInstanz.set(slug ?? '', neu);
+  return neu;
+}
+
+async function prueferAnlegen(slug: string | null): Promise<Pruefer> {
   let geprueft: Record<string, number> = {};
   try {
     const gelesen = await (await caches.open(MEDIA_CACHE)).match(MEDIEN_PRUEFUNG);
@@ -255,7 +271,7 @@ const pruefer = (async () => {
   return medienPruefer({
     geprueft,
     abfrage: async (ids) => {
-      const antwort = await fetch(ENTZUG_ADRESSE, {
+      const antwort = await fetch(mitInstanz(ENTZUG_ADRESSE, slug), {
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',
@@ -267,10 +283,14 @@ const pruefer = (async () => {
       return Array.isArray(daten.ids) ? daten.ids.filter((id) => typeof id === 'string') : null;
     },
   });
-})();
+}
 
 const pruefungAblegen = gedrosselt(async () => {
-  const stand = (await pruefer).stand();
+  // Kennungen sind über alle Instanzen eindeutig – ein Verzeichnis genügt.
+  // Was abgelegt, aber in diesem Lauf nicht gefragt wurde, bleibt stehen.
+  const alle = [prueferFuer(null), ...prueferJeInstanz.values()];
+  const stand: Record<string, number> = {};
+  for (const p of await Promise.all(alle)) Object.assign(stand, p.stand());
   await (
     await caches.open(MEDIA_CACHE)
   ).put(
@@ -340,7 +360,7 @@ async function medienAusliefern(
 ): Promise<Response> {
   const id = anhangAusPfad(url.pathname);
   if (!id) return cacheFirst(request, MEDIA_CACHE, gebraucht);
-  const p = await pruefer;
+  const p = await prueferFuer(slugAusAdresse(url.href));
   if (p.frisch(id)) return cacheFirst(request, MEDIA_CACHE, gebraucht);
 
   const cache = await caches.open(MEDIA_CACHE);
@@ -508,7 +528,9 @@ async function handleShareTarget(event: FetchEvent): Promise<Response> {
       url: String(form.get('url') ?? ''),
       files,
     });
-    return Response.redirect(`/teilen?share=${id}`, 303);
+    // Die Instanz aus dem Manifest bleibt in der Adresse stehen.
+    const slug = slugAusAdresse(event.request.url);
+    return Response.redirect(mitInstanz(`/teilen?share=${id}`, slug), 303);
   } catch {
     return Response.redirect('/', 303);
   }

@@ -306,7 +306,9 @@ test('ein Instanz-Admin verwaltet seine Instanz, aber nichts Sicherheitskritisch
   }
 });
 
-test('ein Foto aus einer Sammlung der weiteren Instanz lässt sich bearbeiten', async ({ page }) => {
+test('weitere Instanz: Foto bearbeiten, Bild bleibt, Einladungslink und Fernseher gehen', async ({
+  page,
+}) => {
   test.skip(!!grund, grund ?? '');
   const w = welt!;
   const http = await request.newContext();
@@ -375,6 +377,45 @@ test('ein Foto aus einer Sammlung der weiteren Instanz lässt sich bearbeiten', 
     await expect(page.locator('.bild-leinwand')).toBeVisible({ timeout: 30_000 });
     expect(wege.some((u) => u.includes(`/bytes?instanz=${w.slug}`))).toBe(true);
     expect(wege.some((u) => u.includes(`/miniatur?instanz=${w.slug}&kante=`))).toBe(true);
+
+    // Nach Ablauf der Prüffrist (5 Minuten) fragt der Dienst-Arbeiter, ob das
+    // Bild noch erlaubt ist – in SEINER Instanz. In der ersten gefragt, galt
+    // es als entzogen und verschwand.
+    const arbeiter = page.context().serviceWorkers()[0];
+    expect(arbeiter, 'Dienst-Arbeiter').toBeTruthy();
+    const adresse = `/api/v1/media/${id}?instanz=${w.slug}`;
+    const holen = () => page.evaluate(async (u) => (await fetch(u)).status, adresse);
+    expect(await holen()).toBe(200);
+    await arbeiter!.evaluate(() => {
+      const echt = Date.now;
+      Date.now = () => echt() + 10 * 60_000;
+    });
+    expect(await holen()).toBe(200);
+
+    // Einladungslink: trägt die Instanz, sonst kennt den Code niemand.
+    const link = await page.evaluate(async () => {
+      const weg = '/src/modules/messenger/GruppenVerwaltung.tsx';
+      const modul = (await import(/* @vite-ignore */ weg)) as { linkAdresse(t: string): string };
+      return modul.linkAdresse('abc');
+    });
+    expect(link).toContain(`/join/abc?instanz=${w.slug}`);
+
+    // Fernseher: `/tv` weiss nichts von Instanzen, der Code gilt trotzdem.
+    const tv = await page.context().browser()!.newPage();
+    try {
+      await tv.goto(new URL('/tv.html', page.url()).href);
+      const code = tv.locator('#code');
+      await expect(code).toHaveText(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+      const r = await http.post(`${API}/tv/sitzungen/${await code.textContent()}/programm`, {
+        headers: kopf,
+        data: { attachmentIds: [id] },
+      });
+      expect(r.ok(), `Fernseher: ${r.status()}`).toBeTruthy();
+      await expect(tv.locator('#buehne')).toBeVisible({ timeout: 15_000 });
+      await expect(tv.locator('#anmeldung')).toBeHidden();
+    } finally {
+      await tv.close();
+    }
   } finally {
     await http.dispose();
   }

@@ -1,4 +1,5 @@
 import { API_BASE } from '../../lib/api.js';
+import { imSpeicher } from '../../lib/instanz.js';
 import { medienWeg } from '../../lib/medienWeg.js';
 import { timestampName } from '../media/helpers.js';
 
@@ -27,7 +28,7 @@ export function clamp(value: number, min: number, max: number): number {
 
 /* ---------- recently used stickers ---------- */
 
-const RECENT_KEY = 'initiative.stickers.recent';
+const RECENT_KEY = imSpeicher('initiative.stickers.recent');
 export const RECENT_MAX = 24;
 
 export function readRecentStickers(): string[] {

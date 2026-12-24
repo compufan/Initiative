@@ -634,11 +634,21 @@ impl Fehlschlag {
 static KALT_GEHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 /// Weckruf an den Dienst: Platz wird gebraucht, nicht erst in einer Viertelstunde.
-pub(crate) static WECKEN: tokio::sync::Notify = tokio::sync::Notify::const_new();
+///
+/// Ein Zähler und kein `Notify`: Jede Instanz hat ihren eigenen Dienst, und
+/// `notify_one` weckte nur einen davon – womöglich den falschen. So hört ihn
+/// jeder, auch wer gerade beschäftigt ist.
+static WECKRUF: std::sync::LazyLock<tokio::sync::watch::Sender<u64>> =
+    std::sync::LazyLock::new(|| tokio::sync::watch::Sender::new(0));
+
+/// Der wievielte Weckruf es ist – ändert sich die Zahl, kam einer.
+pub(crate) fn weckruf() -> u64 {
+    *WECKRUF.borrow()
+}
 
 /// Der Dienst soll sofort einen Durchgang machen (er rechnet den Bedarf selbst aus).
 pub fn wecken() {
-    WECKEN.notify_one();
+    WECKRUF.send_modify(|n| *n = n.wrapping_add(1));
 }
 
 /// Den Erreichbarkeits-Vermerk von aussen setzen (Tests, Betriebshilfe).
@@ -1281,6 +1291,7 @@ pub fn starten(
         // wenn es eine kalte Ablage gibt.
         crate::services::lesen::starten(pool.clone());
         let mut rueckholen = crate::services::rueckholen::Zustand::default();
+        let mut rufe = WECKRUF.subscribe();
         let mut ruhe_s = 0u64;
         // Seit wann die Box nicht antwortet – für die Mail an die Admins.
         let mut gestoert_seit: Option<std::time::Instant> = None;
@@ -1293,6 +1304,8 @@ pub fn starten(
             if pool.is_closed() {
                 break;
             }
+            // Rufe bis hierher erledigt dieser Durchgang mit.
+            rufe.borrow_and_update();
             let bedarf = platzbedarf(&pool, &config).await;
             let bilanz = durchgang_mit_regeln(
                 &pool,
@@ -1391,7 +1404,7 @@ pub fn starten(
             } else {
                 tokio::select! {
                     _ = tokio::time::sleep(std::time::Duration::from_secs(warten)) => {}
-                    _ = WECKEN.notified() => {}
+                    _ = rufe.changed() => {}
                 }
             }
         }
