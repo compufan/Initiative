@@ -6,6 +6,7 @@ import {
   instanzKoepfe,
   INSTANZ_KOPF,
   mitInstanz,
+  ohneInstanzPfad,
   slugAusAdresse,
 } from './instanz.js';
 
@@ -24,6 +25,10 @@ describe('Instanzen im Client', () => {
 
   it('liest die Instanz aus einer Adresse', () => {
     expect(slugAusAdresse('/?instanz=verein')).toBe('verein');
+    expect(slugAusAdresse('https://app.example/i/verein/chats/1')).toBe('verein');
+    expect(ohneInstanzPfad('/i/verein/chats/1?m=2')).toBe('/chats/1?m=2');
+    expect(ohneInstanzPfad('/i/verein')).toBe('/');
+    expect(ohneInstanzPfad('/chats')).toBe('/chats');
     expect(slugAusAdresse('https://app.example/chats/1?instanz=verein#x')).toBe('verein');
     expect(slugAusAdresse('/chats')).toBeNull();
     expect(slugAusAdresse('/?instanz=../boese')).toBeNull();
@@ -42,9 +47,15 @@ describe('Instanzen im Client', () => {
     expect(imSpeicher('initiative-e2e')).toBe('initiative-e2e@verein');
     expect(instanzKoepfe()).toEqual({ [INSTANZ_KOPF]: 'verein' });
     expect(mitInstanz('/api/v1/media/1')).toBe('/api/v1/media/1?instanz=verein');
-    expect(mitInstanz('/x?k=1#t=2')).toBe('/x?k=1&instanz=verein#t=2');
+    expect(mitInstanz('/api/x?k=1#t=2')).toBe('/api/x?k=1&instanz=verein#t=2');
+    // Ziele in der App: eigener Pfad je Instanz (Android ordnet Apps danach zu).
+    expect(mitInstanz('/x?k=1#t=2')).toBe('/i/verein/x?k=1#t=2');
+    expect(mitInstanz('/')).toBe('/i/verein/');
+    expect(mitInstanz('https://app.example/')).toBe('https://app.example/i/verein/');
+    expect(mitInstanz('/i/haupt/chats/1?instanz=haupt&m=2')).toBe('/i/verein/chats/1?m=2');
+    expect(mitInstanz('/datenschutz')).toBe('/datenschutz?instanz=verein');
     // Schon markiert: nicht doppelt.
-    expect(mitInstanz('/x?instanz=verein')).toBe('/x?instanz=verein');
+    expect(mitInstanz('/api/x?instanz=verein')).toBe('/api/x?instanz=verein');
   });
 });
 

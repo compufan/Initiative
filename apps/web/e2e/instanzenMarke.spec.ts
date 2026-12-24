@@ -303,7 +303,7 @@ test('nach dem Wechsel tragen Manifest, Symbol und Titel schon beim Laden die ne
   await kopfBeimLaden(page);
   await page.goto('/profil/einstellungen?instanz=haupt');
   await page.locator('#instanzen').getByTestId(`instanz-wechseln-${w.slug}`).click();
-  await expect(page).toHaveURL(new RegExp(`instanz=${w.slug}`));
+  await expect(page).toHaveURL(new RegExp(`/i/${w.slug}/`));
   await expect
     .poll(() => gelesen(page).then((k) => k?.manifest ?? ''))
     .toContain(`instanz=${w.slug}`);
@@ -324,9 +324,7 @@ test('nach dem Wechsel tragen Manifest, Symbol und Titel schon beim Laden die ne
 
   // „App installieren“: die Adresse dieser Instanz und der Weg je Browser.
   await page.goto(`/profil/einstellungen?instanz=${w.slug}`);
-  await expect(page.getByTestId('install-adresse')).toHaveText(
-    new RegExp(`/\\?instanz=${w.slug}$`),
-  );
+  await expect(page.getByTestId('install-adresse')).toHaveText(new RegExp(`/i/${w.slug}/$`));
 
   // Frisch, ohne gemerkten Kopf (wie ein geteilter Link in Samsung Internet).
   const frisch = await browser.newContext();
@@ -389,7 +387,7 @@ test('Kennung nach dem Anlegen, Löschen nur leer oder nach 30 Tagen, doppelt be
     const neu = page.getByTestId('instanz-neu-kennung');
     // Anlegen baut Schema und Tabellen – das dauert einen Moment.
     await expect(neu).toContainText(`chor${k}`, { timeout: 45_000 });
-    await expect(neu).toContainText(`/?instanz=chor${k}`);
+    await expect(neu).toContainText(`/i/chor${k}/`);
     await expect(neu.getByRole('button', { name: /Adresse .*kopieren/ })).toBeVisible();
     await expect(liste.getByRole('listitem').filter({ hasText: `Chor ${k}` })).toContainText(
       `Kennung chor${k}`,

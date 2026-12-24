@@ -4,6 +4,7 @@ import {
   aktiveInstanz,
   appName,
   basisSymboleLesen,
+  ersteWahl,
   markeAnwenden,
   vergessen,
   wechseln,
@@ -113,6 +114,8 @@ export async function instanzLaden(): Promise<void> {
     }
     return;
   }
+  // Vor dem Stand: Der Router beginnt damit neu (`App.tsx`).
+  ersteWahl(stand);
   useInstanz.setState({ stand });
   if (!stand.an) {
     if (aktiveInstanz()) vergessen();
@@ -217,7 +220,7 @@ export interface InstanzVerwaltungDto {
   createdAt: string;
   abgeschaltetAt?: string | null;
   loeschenAb?: string | null;
-  /** `https://<app>/?instanz=<slug>` – öffnet und installiert genau sie. */
+  /** `https://<app>/i/<slug>/` – öffnet und installiert genau sie. */
   adresse?: string;
   /** Ob und wann sie sich löschen lässt (nicht für die erste). */
   loeschen?: LoeschPruefung | null;

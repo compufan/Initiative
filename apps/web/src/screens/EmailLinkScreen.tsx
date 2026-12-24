@@ -1,3 +1,4 @@
+import { ohneInstanzPfad } from '../lib/instanz.js';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../lib/api.js';
 import { useSession } from '../state/session.js';
@@ -19,8 +20,9 @@ export interface EmailLink {
 export function emailLinkErkennen(ort: Location = window.location): EmailLink | null {
   const token = new URLSearchParams(ort.hash.replace(/^#/, '')).get('t');
   if (!token) return null;
-  if (ort.pathname === '/email-bestaetigen') return { art: 'bestaetigen', token };
-  if (ort.pathname === '/passwort-neu') return { art: 'passwort', token };
+  const pfad = ohneInstanzPfad(ort.pathname);
+  if (pfad === '/email-bestaetigen') return { art: 'bestaetigen', token };
+  if (pfad === '/passwort-neu') return { art: 'passwort', token };
   return null;
 }
 

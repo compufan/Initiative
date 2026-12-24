@@ -780,7 +780,7 @@ async fn ein_token_aus_a_erreicht_in_b_nichts() {
     let text = String::from_utf8_lossy(&mit.roh).to_string();
     assert!(text.contains("Geheimtreffen"), "{text}");
     assert!(
-        text.contains(&format!("instanz={slug}")),
+        text.contains(&format!("/i/{slug}/")),
         "Termin-Link mit Marke: {text}"
     );
 
@@ -1277,7 +1277,10 @@ async fn beitritt_rollen_und_anmeldung_ueber_instanzen() {
     assert!(mv["start_url"]
         .as_str()
         .unwrap()
-        .ends_with(&format!("/?instanz={slug}")));
+        .ends_with(&format!("/i/{slug}/")));
+    // Eigener Bereich, sonst hält Chrome die nächste Instanz für installiert.
+    assert_eq!(mv["scope"], mv["start_url"]);
+    assert_eq!(mv["id"], format!("http://localhost:5173/?instanz={slug}"));
     assert_eq!(mv["name"], "Verein");
     // Rechtstexte nennen die Gemeinschaft, in der man ist, und bleiben dort.
     for seite in ["datenschutz", "impressum"] {
@@ -1299,11 +1302,11 @@ async fn beitritt_rollen_und_anmeldung_ueber_instanzen() {
     // Geteiltes und Verknüpfungen landen in der Instanz, nicht in der ersten.
     assert_eq!(
         mv["share_target"]["action"],
-        format!("http://localhost:5173/teilen?instanz={slug}")
+        format!("http://localhost:5173/i/{slug}/teilen")
     );
     assert_eq!(
         mv["shortcuts"][0]["url"],
-        format!("http://localhost:5173/chats?new=1&instanz={slug}")
+        format!("http://localhost:5173/i/{slug}/chats?new=1")
     );
     // Ihr eigenes Symbol (aus dem Logo gerechnet), nie das der ersten.
     assert!(mv["icons"][0]["src"]

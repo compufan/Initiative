@@ -54,6 +54,8 @@ use crate::storage::Storage;
 
 /// Die erste Instanz – das bestehende Schema `public`.
 pub const ERSTE: i32 = 1;
+/// … und ihr Name in Adressen.
+pub const ERSTE_SLUG: &str = "haupt";
 
 /// Kopfzeile, mit der die App sagt, in welcher Instanz sie gerade ist.
 pub const KOPF: &str = "x-initiative-instanz";
@@ -76,7 +78,7 @@ impl InstanzInfo {
     pub fn erste() -> Self {
         Self {
             id: ERSTE,
-            slug: "haupt".into(),
+            slug: ERSTE_SLUG.into(),
             name: "Initiative".into(),
             schema: "public".into(),
         }
@@ -165,8 +167,61 @@ pub fn push_marke(
     }
 }
 
-/// `?instanz=<slug>` an eine Adresse hängen – vor einem `#…`.
+/// Unter diesem Pfad läuft die App einer Instanz: `/i/<slug>/…`.
+pub const APP_PFAD: &str = "/i/";
+
+/// Was der Server (oder eine eigene Seite) beantwortet und nicht die App.
+const KEINE_APP: [&str; 8] = [
+    "api",
+    "ws",
+    "livekit",
+    "tv",
+    "datenschutz",
+    "impressum",
+    "healthz",
+    "readyz",
+];
+
+/// Wo in einer Adresse der Pfad beginnt (`https://host` oder nur ein Pfad).
+fn pfad_beginn(adresse: &str) -> usize {
+    match adresse.find("://") {
+        Some(schema) => {
+            let ab = schema + 3;
+            adresse[ab..]
+                .find(['/', '?', '#'])
+                .map_or(adresse.len(), |i| ab + i)
+        }
+        None => 0,
+    }
+}
+
+/// Führt die Adresse in die App (statt zur API oder einer Seite des Servers)?
+pub fn ist_app_adresse(adresse: &str) -> bool {
+    let pfad = &adresse[pfad_beginn(adresse)..];
+    let erstes = pfad
+        .trim_start_matches('/')
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    !KEINE_APP.contains(&erstes)
+}
+
+/**
+ * Die Instanz in eine Adresse schreiben.
+ *
+ * **App:** als Pfad, `/i/<slug>/chats/1`. Android ordnet installierte Apps
+ * nach ihrem Bereich (`scope`) zu; mit einem gemeinsamen Bereich `/` und nur
+ * `?instanz=` hielt Chrome jede weitere Instanz für „bereits installiert“ und
+ * öffnete Mitteilungen in irgendeiner der Apps.
+ *
+ * **API und Seiten des Servers:** `?instanz=<slug>`, vor einem `#…`.
+ */
 pub fn marke_anhaengen(adresse: &str, slug: &str) -> String {
+    if ist_app_adresse(adresse) {
+        let (herkunft, pfad) = adresse.split_at(pfad_beginn(adresse));
+        let rest = pfad.strip_prefix('/').unwrap_or(pfad);
+        return format!("{herkunft}{APP_PFAD}{}/{rest}", urlencoding::encode(slug));
+    }
     let (vorne, anker) = match adresse.split_once('#') {
         Some((vorne, anker)) => (vorne, Some(anker)),
         None => (adresse, None),
@@ -785,12 +840,25 @@ mod tests {
     fn die_marke_steht_vor_dem_anker() {
         assert_eq!(
             marke_anhaengen("https://a.example/chats/1", "verein"),
-            "https://a.example/chats/1?instanz=verein"
+            "https://a.example/i/verein/chats/1"
         );
         assert_eq!(
             marke_anhaengen("https://a.example/x?y=1#t=abc", "verein"),
-            "https://a.example/x?y=1&instanz=verein#t=abc"
+            "https://a.example/i/verein/x?y=1#t=abc"
         );
+        for (adresse, wie) in [
+            ("https://a.example/", "https://a.example/i/verein/"),
+            ("https://a.example", "https://a.example/i/verein/"),
+            ("/chats", "/i/verein/chats"),
+            (
+                "https://a.example/api/v1/x?y=1#z",
+                "https://a.example/api/v1/x?y=1&instanz=verein#z",
+            ),
+            ("/datenschutz", "/datenschutz?instanz=verein"),
+            ("/apikurs", "/i/verein/apikurs"),
+        ] {
+            assert_eq!(marke_anhaengen(adresse, "verein"), wie);
+        }
     }
 
     #[test]

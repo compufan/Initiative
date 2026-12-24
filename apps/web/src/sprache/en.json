@@ -3216,7 +3216,7 @@
   "Klar": "Clear",
   "Klein und einfarbig in der Statusleiste – aus dem Bild wird eine weisse Silhouette.": "Small and single-coloured in the status bar – the picture becomes a white silhouette.",
   "Klein und schnell. Reicht für den Chat.": "Small and fast. Good enough for the chat.",
-  "Kleine Buchstaben, Ziffern und Bindestriche. Sie steht später in Links (…?instanz={slug}) und lässt sich nicht mehr ändern.": "Lower-case letters, digits and hyphens. It later appears in links (…?instanz={slug}) and cannot be changed.",
+  "Kleine Buchstaben, Ziffern und Bindestriche. Sie steht später in Links (…/i/{slug}/) und lässt sich nicht mehr ändern.": "Lower-case letters, digits and hyphens. It later appears in links (…/i/{slug}/) and cannot be changed.",
   "Klingelt …": "Ringing …",
   "Knopf gedrückt": "Button pressed",
   "Knopf nicht angekommen": "The button press did not arrive",

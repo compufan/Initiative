@@ -216,7 +216,7 @@ export function InstanzenVerwaltung() {
           />
           <p id="instanz-neu-slug-hinweis" className="prf-hint" style={{ margin: '4px 0 0' }}>
             {tr(
-              'Kleine Buchstaben, Ziffern und Bindestriche. Sie steht später in Links (…?instanz={slug}) und lässt sich nicht mehr ändern.',
+              'Kleine Buchstaben, Ziffern und Bindestriche. Sie steht später in Links (…/i/{slug}/) und lässt sich nicht mehr ändern.',
               { slug: slug || 'verein' },
             )}
           </p>

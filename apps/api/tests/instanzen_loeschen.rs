@@ -389,7 +389,7 @@ async fn eine_leere_instanz_geht_sofort_die_erste_nie() {
         .expect("in der Liste");
     assert_eq!(
         eintrag["adresse"],
-        format!("http://localhost:5173/?instanz={slug}"),
+        format!("http://localhost:5173/i/{slug}/"),
         "{eintrag}"
     );
     assert_eq!(eintrag["loeschen"]["darf"], true, "{eintrag}");

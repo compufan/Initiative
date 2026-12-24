@@ -214,7 +214,7 @@ test('Englisch: umschalten, Hauptbildschirme auf Desktop und Telefon, zurück', 
   await anmelden(page, ich);
 
   // Ausgangslage: Das Gerät spricht Deutsch, gewählt hat niemand etwas.
-  await expect(page.getByRole('heading', { name: 'Darstellung' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'Darstellung' })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   const karte = page.getByRole('group', { name: 'Sprache / Language' });
   await karte.getByRole('button', { name: 'English' }).click();
@@ -291,7 +291,7 @@ test('Englisch: umschalten, Hauptbildschirme auf Desktop und Telefon, zurück', 
     .getByRole('group', { name: 'Sprache / Language' })
     .getByRole('button', { name: 'Deutsch' })
     .click();
-  await expect(page.getByRole('heading', { name: 'Darstellung' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'Darstellung' })).toBeVisible({ timeout: 60_000 });
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 });

@@ -8,7 +8,8 @@ import { tr } from './sprache.js';
  * eigene Chats, Sammlungen, Mitglieder, Marke. Die App läuft unter derselben
  * Adresse; welche Instanz gemeint ist, sagt
  *
- * 1. `?instanz=<slug>` in der Adresse (App-Symbol, Link aus Mail oder Push),
+ * 1. die Adresse: `/i/<slug>/…` (App-Symbol, Link aus Mail oder Push) oder,
+ *    in älteren Links, `?instanz=<slug>`,
  * 2. sonst die dieses Fensters (`sessionStorage`) – sie übersteht das
  *    Neuladen, etwa nach einem Update, und gehört nur diesem Fenster. Zwei
  *    installierte Apps derselben Adresse teilen sich sonst `localStorage`:
@@ -43,10 +44,36 @@ export function gueltigerSlug(roh: string | null | undefined): string | null {
   return slug;
 }
 
-/** Die Instanz aus einer Adresse (`?instanz=`), falls angegeben. */
+/*
+ * Die App einer Instanz läuft unter ihrem eigenen Pfad, `/i/<slug>/…`.
+ *
+ * Android ordnet installierte Apps nach ihrem Bereich (`scope` im Manifest)
+ * zu. Lagen alle Instanzen unter `/`, bot Chrome für die nächste nur „App
+ * öffnen“ an (und meinte die vorige), und Mitteilungen gingen in irgendeiner
+ * der Apps auf. API und Seiten des Servers behalten `?instanz=`.
+ *
+ * Gegenstück im Server: `instanzen::marke_anhaengen`.
+ */
+const PFAD = /^\/i\/([a-z0-9-]+)(?=\/|$)/;
+const KEINE_APP = /^\/(?:api|ws|livekit|tv|datenschutz|impressum|healthz|readyz)(?=\/|$)/;
+
+/** `/i/<slug>` vorn am Pfad, sonst `null`. */
+function slugAusPfad(pfad: string): string | null {
+  return gueltigerSlug(PFAD.exec(pfad)?.[1]);
+}
+
+/** Ein Pfad der App ohne ihr `/i/<slug>` – so, wie der Router ihn kennt. */
+export function ohneInstanzPfad(pfad: string): string {
+  if (!slugAusPfad(pfad.split(/[?#]/)[0] ?? '')) return pfad;
+  const rest = pfad.replace(PFAD, '');
+  return rest.startsWith('/') ? rest : `/${rest}`;
+}
+
+/** Die Instanz aus einer Adresse (`/i/<slug>/…` oder `?instanz=`), falls angegeben. */
 export function slugAusAdresse(adresse: string): string | null {
   try {
-    return gueltigerSlug(new URL(adresse, 'http://x').searchParams.get(PARAMETER));
+    const url = new URL(adresse, 'http://x');
+    return slugAusPfad(url.pathname) ?? gueltigerSlug(url.searchParams.get(PARAMETER));
   } catch {
     return null;
   }
@@ -111,8 +138,34 @@ let aktiv: string | null = (() => {
     merken(ausAdresse);
     return ausAdresse;
   }
-  return lesen();
+  return lesen() ?? (servertMehrere() ? ERSTE_INSTANZ : null);
 })();
+
+/** Hat dieser Server Instanzen, und ohne Wahl gilt die erste? (vom letzten Mal) */
+function servertMehrere(): boolean {
+  try {
+    return globalThis.localStorage?.getItem('initiative.instanzenAn') === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Die Adresszeile auf den Pfad der gewählten Instanz stellen – ohne Neuladen. */
+function adresseRichten(): void {
+  if (!aktiv || typeof window === 'undefined' || !window.location?.pathname) return;
+  const { pathname, search, hash } = window.location;
+  if (KEINE_APP.test(pathname)) return;
+  const jetzt = `${pathname}${search ?? ''}${hash ?? ''}`;
+  const soll = mitInstanz(jetzt);
+  if (soll !== jetzt) globalThis.history?.replaceState(globalThis.history.state, '', soll);
+}
+// Vor allem anderen: Der Router liest die Adresse beim ersten Zeichnen.
+adresseRichten();
+
+/** Der Vorsatz für den Router (`/i/<slug>`), leer ohne Instanzen. */
+export function appBasis(): string {
+  return aktiv ? `/i/${aktiv}` : '';
+}
 
 /*
  * Die EIGENE Instanz dieser installierten App.
@@ -165,7 +218,7 @@ const geraeteSpeicher = () => globalThis.localStorage as Storage | undefined;
   // Mitteilungen und Links führen an eine bestimmte Stelle.
   // Ohne Marke in der Adresse und in der ersten: deren App (jede andere trägt sie).
   const vomSymbol =
-    (window.location?.pathname ?? '/') === '/' ||
+    ohneInstanzPfad(window.location?.pathname ?? '/') === '/' ||
     (hier === ERSTE_INSTANZ && !slugAusAdresse(window.location?.href ?? ''));
   const neu = vomSymbol ? hier : wert(geraeteSpeicher, FAENGT);
   if (neu) setzen(fensterSpeicher, EIGENE, neu);
@@ -198,9 +251,25 @@ export function imSpeicher(name: string, slug: string | null = aktiv): string {
   return eigeneSpeicher(slug) ? `${name}@${slug}` : name;
 }
 
-/** `?instanz=<slug>` an eine Adresse hängen (vor einem `#…`), wenn eine gewählt ist. */
+/** Die Instanz in eine Adresse schreiben, wenn eine gewählt ist: App als Pfad, API als `?instanz=`. */
 export function mitInstanz(adresse: string, slug: string | null = aktiv): string {
   if (!slug) return adresse;
+  const herkunft = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i.exec(adresse)?.[0] ?? '';
+  const pfad = adresse.slice(herkunft.length);
+  if (!KEINE_APP.test(pfad.split(/[?#]/)[0] ?? '')) {
+    // Ein Ziel in der App: als Pfad – ein älteres `?instanz=` fällt dabei weg.
+    const [weg = '', ...anker] = ohneInstanzPfad(pfad).split('#');
+    const [stelle = '', frage = ''] = weg.split(/\?(.*)/s);
+    const rest = frage
+      .split('&')
+      .filter((teil) => teil && !teil.startsWith(`${PARAMETER}=`))
+      .join('&');
+    return (
+      `${herkunft}/i/${slug}/${stelle.replace(/^\//, '')}` +
+      (rest ? `?${rest}` : '') +
+      (anker.length ? `#${anker.join('#')}` : '')
+    );
+  }
   const [vorne, ...anker] = adresse.split('#');
   if (slugAusAdresse(vorne ?? '') === slug) return adresse;
   const trenner = (vorne ?? '').includes('?') ? '&' : '?';
@@ -287,6 +356,13 @@ export function vergessen(): void {
   if (!aktiv) return;
   merken(null);
   aktiv = null;
+  try {
+    globalThis.localStorage?.removeItem('initiative.instanzenAn');
+  } catch {
+    /* privater Modus */
+  }
+  const { pathname, search, hash } = window.location;
+  globalThis.history?.replaceState(null, '', `${ohneInstanzPfad(pathname)}${search}${hash}`);
   window.location.reload();
 }
 
@@ -525,8 +601,8 @@ export function markeAnwenden(stand: InstanzStand, basisSymbole: string[] = []):
     metaSetzen('apple-mobile-web-app-title', stand.name);
     metaSetzen('application-name', stand.name);
   }
-  // Auch die erste nimmt ihr Manifest vom Server: Dessen `start_url` trägt
-  // `?instanz=haupt` – ihr App-Symbol öffnet dann immer sie, auch wenn auf
+  // Auch die erste nimmt ihr Manifest vom Server: Dessen `start_url` ist
+  // `/i/haupt/` – ihr App-Symbol öffnet dann immer sie, auch wenn auf
   // dem Gerät zuletzt eine andere gewählt war. `id` und Symbole bleiben die
   // eingebauten (`basis`), es entsteht keine zweite App.
   const basis = basisSymbole.length ? `&basis=${encodeURIComponent(basisSymbole.join(','))}` : '';
@@ -535,13 +611,32 @@ export function markeAnwenden(stand: InstanzStand, basisSymbole: string[] = []):
   if (stand.slug) {
     kopfMerken(stand.slug, { name: stand.name, manifest, symbol: stand.symbol ?? null });
   }
-  // iPhone: „Zum Home-Bildschirm“ nimmt die Adresse der Seite. Mit der
-  // Marke darin öffnet das Symbol später diese Instanz.
-  if (stand.slug && !stand.erste && typeof history !== 'undefined') {
-    const jetzt = window.location.pathname + window.location.search + window.location.hash;
-    const mit = mitInstanz(jetzt, stand.slug);
-    if (mit !== jetzt) history.replaceState(history.state, '', mit);
+}
+
+/**
+ * Der Server hat Instanzen, und noch war keine gewählt (erster Besuch): die
+ * genannte wählen und die Adresse auf ihren Pfad stellen. Gerade der braucht
+ * es – installieren lässt sich die App nur von einer Seite in ihrem Bereich.
+ * `true`: Der Router muss mit {@link appBasis} neu beginnen.
+ */
+export function ersteWahl(stand: InstanzStand): boolean {
+  if (!stand.an || !stand.slug) return false;
+  if (stand.slug === ERSTE_INSTANZ) {
+    try {
+      globalThis.localStorage?.setItem('initiative.instanzenAn', '1');
+    } catch {
+      /* privater Modus – dann stellt sie sich bei jedem Start neu */
+    }
   }
+  if (aktiv) return false;
+  aktiv = stand.slug;
+  try {
+    globalThis.sessionStorage?.setItem(AKTIV_SCHLUESSEL, stand.slug);
+  } catch {
+    /* privater Modus */
+  }
+  adresseRichten();
+  return true;
 }
 
 /** Die Symbole aus dem eigenen Manifest der App (für Instanzen ohne Logo). */

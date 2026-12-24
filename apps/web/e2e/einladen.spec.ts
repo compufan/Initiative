@@ -265,7 +265,7 @@ test.describe('Termine einladen', () => {
     ];
     await seiteA.goto(`${welt.wurzel}/chats`);
     for (const [name, chat] of ziele) {
-      await seiteA.locator(`a.chat-row[href="/chats/${chat}"]`).click();
+      await seiteA.locator(`a.chat-row[href$="/chats/${chat}"]`).click();
       await expect(
         seiteA.locator('.cal-bubble').filter({ hasText: t1.titel }),
         `Karte im Chat ${name}, vorher`,
@@ -294,7 +294,7 @@ test.describe('Termine einladen', () => {
     // A geht zurück in die vier Chats, ohne Neuladen der Seite: Jede Karte zeigt den
     // neuen Stand – auch die in Chats, die A in der Zwischenzeit nicht offen hatte.
     for (const [name, chat] of ziele) {
-      await seiteA.locator(`a.chat-row[href="/chats/${chat}"]`).click();
+      await seiteA.locator(`a.chat-row[href$="/chats/${chat}"]`).click();
       await expect(
         seiteA.locator('.cal-bubble').filter({ hasText: t1.titel }),
         `Karte im Chat ${name}, nachher`,
@@ -304,7 +304,7 @@ test.describe('Termine einladen', () => {
 
     // Nach dem Neuladen von A: unverändert.
     await seiteA.reload();
-    await seiteA.locator(`a.chat-row[href="/chats/${gruppe.id}"]`).click();
+    await seiteA.locator(`a.chat-row[href$="/chats/${gruppe.id}"]`).click();
     await expect(seiteA.locator('.cal-bubble').filter({ hasText: t1.titel })).toContainText(
       '2 zugesagt',
       { timeout: 15_000 },
@@ -495,7 +495,7 @@ test.describe('Termine einladen', () => {
     const [seiteA, seiteC] = [await welt.seite(a), await welt.seite(c)];
 
     await seiteC.goto(`${welt.wurzel}/chats`);
-    const reihe = (chat: string) => seiteC.locator(`a.chat-row[href="/chats/${chat}"]`);
+    const reihe = (chat: string) => seiteC.locator(`a.chat-row[href$="/chats/${chat}"]`);
     await reihe(gruppe.id).click();
     await expect(seiteC.getByText('Termin nicht verfügbar.')).toBeVisible({ timeout: 15_000 });
     await seiteC.goBack();

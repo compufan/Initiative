@@ -169,7 +169,7 @@ test('mit Code aus einem bestehenden Konto beitreten, Marke sehen und wechseln',
   });
 
   await test.step('Danach in der neuen Instanz – mit ihrer Marke', async () => {
-    await expect(page).toHaveURL(new RegExp(`instanz=${w.slug}`), { timeout: 20_000 });
+    await expect(page).toHaveURL(new RegExp(`/i/${w.slug}/`), { timeout: 20_000 });
     await expect(page).toHaveTitle(w.name);
     await expect.poll(() => akzent(page)).toBe(AKZENT);
     await expect
@@ -182,12 +182,12 @@ test('mit Code aus einem bestehenden Konto beitreten, Marke sehen und wechseln',
     const karte = page.locator('#instanzen');
     await expect(karte.getByText(`Du bist gerade in`)).toContainText(w.name);
     await karte.getByTestId('instanz-wechseln-haupt').click();
-    await expect(page).toHaveURL(/instanz=haupt/);
+    await expect(page).toHaveURL(/\/i\/haupt\//);
     await expect.poll(() => akzent(page)).not.toBe(AKZENT);
     await page.goto('/profil/einstellungen');
     await expect(page.locator('#instanzen')).toContainText('Du bist gerade in Initiative');
     await page.locator('#instanzen').getByTestId(`instanz-wechseln-${w.slug}`).click();
-    await expect(page).toHaveURL(new RegExp(`instanz=${w.slug}`));
+    await expect(page).toHaveURL(new RegExp(`/i/${w.slug}/`));
     await expect.poll(() => akzent(page)).toBe(AKZENT);
   });
 });
@@ -235,7 +235,7 @@ test('installierte App der ersten Instanz: Mitteilung aus einer anderen ist nur 
   await expect(page.locator('.app-inhalt')).toBeVisible();
   await expect(leiste).toBeVisible();
   await leiste.getByRole('button', { name: /^Zurück zu/ }).click();
-  await expect(page).toHaveURL(/instanz=haupt/);
+  await expect(page).toHaveURL(/\/i\/haupt\//);
   await expect(page.locator('.app-inhalt')).toBeVisible();
   await expect(leiste).toHaveCount(0);
 
@@ -252,7 +252,7 @@ test('installierte App der ersten Instanz: Mitteilung aus einer anderen ist nur 
     Date.now = () => jetzt + 60_000;
     sicht('visible');
   });
-  await expect(page).toHaveURL(/instanz=haupt/, { timeout: 10_000 });
+  await expect(page).toHaveURL(/\/i\/haupt\//, { timeout: 10_000 });
 });
 
 test('jede Instanz hat ihr eigenes Manifest, und dessen start_url öffnet sie', async ({
@@ -278,7 +278,11 @@ test('jede Instanz hat ihr eigenes Manifest, und dessen start_url öffnet sie', 
       .toContain('/instanz/manifest.webmanifest');
     const manifest = await cdp.send('Page.getAppManifest');
     expect(manifest.errors, JSON.stringify(manifest.errors)).toEqual([]);
-    const daten = JSON.parse(manifest.data ?? '{}') as { id: string; start_url: string };
+    const daten = JSON.parse(manifest.data ?? '{}') as {
+      id: string;
+      start_url: string;
+      scope: string;
+    };
     const { appId: id } = await cdp.send('Page.getAppId');
     return { id: id ?? daten.id, roh: daten };
   };
@@ -290,7 +294,8 @@ test('jede Instanz hat ihr eigenes Manifest, und dessen start_url öffnet sie', 
   expect(verein.id).toBeTruthy();
   expect(verein.id).not.toBe(haupt.id);
   expect(verein.id).toContain(`instanz=${w.slug}`);
-  expect(verein.roh.start_url).toContain(`instanz=${w.slug}`);
+  expect(verein.roh.start_url).toContain(`/i/${w.slug}/`);
+  expect(verein.roh.scope).toBe(verein.roh.start_url);
 
   // Das App-Symbol öffnet start_url – frisch, ohne gemerkte Wahl.
   const frisch = await browser.newContext();
@@ -461,7 +466,7 @@ test('weitere Instanz: Foto bearbeiten, Bild bleibt, Einladungslink und Fernsehe
       const modul = (await import(/* @vite-ignore */ weg)) as { linkAdresse(t: string): string };
       return modul.linkAdresse('abc');
     });
-    expect(link).toContain(`/join/abc?instanz=${w.slug}`);
+    expect(link).toContain(`/i/${w.slug}/join/abc`);
 
     // Fernseher: `/tv` weiss nichts von Instanzen, der Code gilt trotzdem.
     const tv = await page.context().browser()!.newPage();

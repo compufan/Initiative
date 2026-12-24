@@ -9,7 +9,7 @@
  * keine eingebetteten), läuft sofort und noch einmal bei `DOMContentLoaded` –
  * dann sind auch Verweise da, die der Bau ans Ende des Kopfs hängt.
  *
- * Welche Instanz: `?instanz=` in der Adresse, sonst die zuletzt gewählte –
+ * Welche Instanz: `/i/<slug>/` oder `?instanz=` in der Adresse, sonst die zuletzt gewählte –
  * dieselbe Regel wie `lib/instanz.ts`. Was sie braucht (Name, Manifest,
  * Symbol), hat die App unter `initiative.kopf@<slug>` abgelegt. Die erste
  * Instanz („haupt“) behält ohne Eintrag ihren eingebauten Kopf: genau die
@@ -33,7 +33,10 @@
   }
   var slug = null;
   try {
-    slug = gueltig(new URLSearchParams(window.location.search).get('instanz'));
+    var imPfad = /^\/i\/([a-z0-9-]+)(?:\/|$)/.exec(window.location.pathname || '');
+    slug =
+      gueltig(imPfad && imPfad[1]) ||
+      gueltig(new URLSearchParams(window.location.search).get('instanz'));
   } catch (e) {
     slug = null;
   }

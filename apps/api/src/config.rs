@@ -979,7 +979,7 @@ impl Config {
 
     /**
      * Ein Link in die App (`PUBLIC_APP_URL` + Pfad), bei einer weiteren
-     * Instanz mit `?instanz=<slug>`. `pfad` beginnt mit `/` oder ist leer.
+     * Instanz unter `/i/<slug>`. `pfad` beginnt mit `/` oder ist leer.
      */
     pub fn app_link(&self, pfad: &str) -> String {
         self.mit_instanz(format!("{}{pfad}", self.public_app_url))
@@ -993,10 +993,15 @@ impl Config {
     /**
      * Hängt die Instanz an eine fertige Adresse – vor einem `#…`, mit `?`
      * oder `&`, je nachdem, ob schon eine Abfrage dasteht. Ohne Instanz
-     * (erste Instanz, Schalter aus) kommt die Adresse unverändert zurück.
+     * (Schalter aus) kommt die Adresse unverändert zurück.
      */
     pub fn mit_instanz(&self, adresse: String) -> String {
         match &self.instanz_marke {
+            // Auch die erste App hat ihren eigenen Pfad – nur so öffnet Android
+            // einen Link aus einer Mail in ihr.
+            None if self.instanzen && crate::instanzen::ist_app_adresse(&adresse) => {
+                crate::instanzen::marke_anhaengen(&adresse, crate::instanzen::ERSTE_SLUG)
+            }
             None => adresse,
             Some(slug) => crate::instanzen::marke_anhaengen(&adresse, slug),
         }

@@ -32,7 +32,7 @@ use crate::error::{AppError, AppResult};
 use crate::instanzen::konten::{self, Profilvorschlag};
 use crate::instanzen::loeschen::{self as instanz_loeschen, RUHE_SLUG};
 use crate::instanzen::symbol::{self, Form};
-use crate::instanzen::{marke_anhaengen, symbol_adresse, ERSTE};
+use crate::instanzen::{marke_anhaengen, symbol_adresse, ERSTE, PARAMETER};
 use crate::state::AppState;
 
 /// Grösste Bilddatei für Logo und Hintergrund.
@@ -612,11 +612,14 @@ async fn manifest(
     nur_mit_schalter(&state)?;
     let zeile = meine_zeile(&state).await?;
     let app = state.config.public_app_url.trim_end_matches('/');
+    // Eigener Pfad je Instanz: `scope` darf sich nicht überschneiden, sonst
+    // hält Chrome auf Android die nächste Instanz für schon installiert.
+    // `id` bleibt, wie sie war – installierte Apps erkennen sich daran wieder.
     let start = marke_anhaengen(&format!("{app}/"), &zeile.slug);
     let id = if zeile.id == ERSTE {
         format!("{app}/")
     } else {
-        start.clone()
+        format!("{app}/?{PARAMETER}={}", zeile.slug)
     };
     let akzent = zeile
         .branding
@@ -686,7 +689,7 @@ async fn manifest(
         "lang": "de",
         "dir": "ltr",
         "start_url": start,
-        "scope": format!("{app}/"),
+        "scope": start,
         "display": "standalone",
         "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
         "orientation": "portrait",
@@ -847,7 +850,7 @@ struct InstanzDto {
     loeschen: Option<instanz_loeschen::Pruefung>,
 }
 
-/// `https://<app>/?instanz=<slug>` – öffnet und installiert genau diese Instanz.
+/// `https://<app>/i/<slug>/` – öffnet und installiert genau diese Instanz.
 pub fn install_adresse(state: &AppState, slug: &str) -> String {
     marke_anhaengen(
         &format!("{}/", state.config.public_app_url.trim_end_matches('/')),

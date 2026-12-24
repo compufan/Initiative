@@ -1834,6 +1834,14 @@ schliessen und je einmal öffnen – jedes muss seinen Namen und seine Farbe
 zeigen. Die Symbole teilen sich auf dem iPhone die Anmeldung nicht immer mit
 Safari; einmal je Symbol anmelden ist normal.
 
+**Ein Pfad je Instanz.** Jede Instanz läuft unter `https://<DOMAIN>/i/<kennung>/`
+(die erste unter `/i/haupt/`), und genau dieser Pfad ist der Bereich (`scope`)
+ihrer App. Ältere Links mit `?instanz=` gelten weiter. Apps, die vorher
+installiert wurden, beanspruchen noch die ganze Adresse `/`: Solange so eine aus
+Chrome installiert ist, bietet Chrome für weitere Instanzen nur „App öffnen“ an.
+Abhilfe: diese eine App deinstallieren und von ihrem neuen Pfad neu installieren
+(Chrome stellt sie sonst irgendwann selbst um).
+
 **Ausweg Subdomain** (nur falls das iPhone die Instanzen nicht trennt, oder
 wer eine eigene Adresse je Instanz möchte). Beim Domain-Anbieter einen A-/AAAA-
 Eintrag `verein.<DOMAIN>` auf diesen Server legen, dann:

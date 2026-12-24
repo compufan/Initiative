@@ -19,7 +19,7 @@ import {
   type OffeneNachricht,
 } from './lib/gelesenMarken.js';
 import { bundFuer } from './lib/e2e/schluesselbund.js';
-import { mitInstanz, slugAusAdresse, SOFTWARE_NAME } from './lib/instanz.js';
+import { mitInstanz, ohneInstanzPfad, slugAusAdresse, SOFTWARE_NAME } from './lib/instanz.js';
 import { fensterFuer, irgendeinFenster } from './lib/pushFenster.js';
 
 declare const self: ServiceWorkerGlobalScope & {
@@ -137,7 +137,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
 
   // Web Share Target: files shared from the OS land here as a POST.
-  if (request.method === 'POST' && url.pathname === '/teilen') {
+  if (request.method === 'POST' && ohneInstanzPfad(url.pathname) === '/teilen') {
     event.respondWith(handleShareTarget(event));
     return;
   }
@@ -792,7 +792,7 @@ function zielMitInstanz(url: string, instanz: string | null): string {
 /**
  * In welcher Instanz ein Fenster gerade ist: Es antwortet selbst
  * (`lib/instanz.ts`); schweigt es (eingefroren im Hintergrund), gilt die
- * Adresse – weitere Instanzen tragen `?instanz=` darin, die erste nicht.
+ * Adresse (`/i/<slug>/…`).
  */
 function instanzDesFensters(client: WindowClient): Promise<string> {
   const ausAdresse = slugAusAdresse(client.url) ?? 'haupt';

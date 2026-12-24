@@ -19,8 +19,16 @@ import { useSession } from './state/session.js';
 import { sitzungsZustandLeeren } from './state/abmelden.js';
 import { useNavVisibility } from './state/ui.js';
 import { anhaengeEntzogen } from './state/medienEntzug.js';
-import { aktiveInstanz, ERSTE_INSTANZ, slugAusAdresse, wechseln } from './lib/instanz.js';
-import { instanzLaden } from './modules/instanzen/stand.js';
+import {
+  aktiveInstanz,
+  appBasis,
+  ERSTE_INSTANZ,
+  mitInstanz,
+  ohneInstanzPfad,
+  slugAusAdresse,
+  wechseln,
+} from './lib/instanz.js';
+import { useInstanz, instanzLaden } from './modules/instanzen/stand.js';
 import { OfflineBanner } from './components/OfflineBanner.js';
 import { vorratKonto } from './lib/lesevorrat.js';
 import { hinweisSetzen, warteschlangeVerdrahten } from './lib/warteschlange.js';
@@ -103,7 +111,7 @@ function ServiceWorkerBridge() {
         const ziel = slugAusAdresse(data.url);
         if (ziel && ziel !== (aktiveInstanz() ?? ERSTE_INSTANZ))
           wechseln(ziel, data.url, undefined, true);
-        else navigate(data.url);
+        else navigate(ohneInstanzPfad(data.url));
       }
       // Rechte entzogen: Der Arbeiter hat das Bild schon aus dem Speicher.
       if (data?.type === 'medien-entzogen' && Array.isArray(data.ids)) anhaengeEntzogen(data.ids);
@@ -164,6 +172,9 @@ function AuthedApp() {
 
 export function App() {
   const status = useSession((state) => state.status);
+  // Beim allerersten Besuch erst mit dem Stand vom Server bekannt.
+  useInstanz((zustand) => zustand.stand);
+  const basis = appBasis();
   // Die Seiten hinter den Links aus Mails – vor allem anderen, ob angemeldet
   // oder nicht: Ein Bestätigungslink wird oft auf einem anderen Gerät geöffnet.
   const [emailLink, setEmailLink] = useState<EmailLink | null>(() => emailLinkErkennen());
@@ -198,7 +209,7 @@ export function App() {
           link={emailLink}
           onFertig={() => {
             // Token aus der Adresszeile und dem Verlauf entfernen.
-            window.history.replaceState(null, '', '/');
+            window.history.replaceState(null, '', mitInstanz('/'));
             setEmailLink(null);
           }}
         />
@@ -208,7 +219,7 @@ export function App() {
   }
 
   return (
-    <BrowserRouter>
+    <BrowserRouter key={basis} basename={basis}>
       {status === 'loading' ? (
         <SplashScreen />
       ) : status === 'anonymous' ? (

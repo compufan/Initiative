@@ -4,7 +4,7 @@
  * Mit Instanzen kommt eine Mitteilung aus einer bestimmten Instanz. Sie soll
  * genau dort aufgehen: ein Fenster, das schon in dieser Instanz ist (das
  * sichtbare zuerst). Gibt es keins, öffnet der Service Worker ein neues mit
- * `?instanz=` – erst wenn das nicht geht, nimmt er irgendein Fenster und
+ * `/i/<slug>/…` – erst wenn das nicht geht, nimmt er irgendein Fenster und
  * lässt es wechseln (`ServiceWorkerBridge` in `App.tsx`).
  *
  * Ohne Instanz in der Mitteilung (Server ohne Instanzen) wie bisher: das
