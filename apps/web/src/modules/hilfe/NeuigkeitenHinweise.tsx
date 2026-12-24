@@ -29,8 +29,7 @@ export function NeuigkeitenBand() {
       >
         <span aria-hidden="true">✨</span>
         <span className="hlf-band-text">
-          <strong>{tr('Neu:')}</strong>
-          {eintrag.titel}
+          <strong>{tr('Neu:')}</strong> {eintrag.titel}
         </span>
         <span className="hlf-band-mehr">{tr('Ansehen ›')}</span>
       </button>

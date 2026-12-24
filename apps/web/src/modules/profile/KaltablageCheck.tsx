@@ -103,8 +103,7 @@ export function KaltablageCheck() {
             {ergebnis.daten.steps.map((step) => (
               <li key={step.name} className="stack" style={{ gap: 2 }}>
                 <strong>
-                  {step.ok ? '✓' : '✗'}
-                  {step.name}
+                  {step.ok ? '✓' : '✗'} {step.name}
                 </strong>
                 <span className="prf-hint">{step.detail}</span>
                 {step.hint && (

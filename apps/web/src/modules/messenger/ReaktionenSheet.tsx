@@ -94,8 +94,7 @@ function Liste({
             className={`chip ${filter === r.emoji ? 'is-aktiv' : ''}`}
             onClick={() => setFilter(r.emoji)}
           >
-            {r.emoji}
-            {r.userIds.length}
+            {r.emoji} {r.userIds.length}
           </button>
         ))}
       </div>

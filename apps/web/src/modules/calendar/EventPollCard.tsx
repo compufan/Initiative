@@ -167,8 +167,7 @@ export function EventPollCard({ event, canManage, onConfirmed }: EventPollCardPr
                         aria-pressed={meine === antwort.wert}
                         onClick={() => void stimmen(option.id, antwort.wert)}
                       >
-                        {antwort.symbol}
-                        {antwort.label}
+                        {antwort.symbol} {antwort.label}
                       </button>
                     ))}
                   </div>

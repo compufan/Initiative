@@ -32,8 +32,7 @@ function Zahl({ wert, label }: { wert: string | number; label: string }) {
 function Zustand({ zustand }: { zustand: string }) {
   return (
     <span className={`ueb-zustand is-${zustand}`}>
-      <span aria-hidden="true">{ZEICHEN[zustand] ?? '•'}</span>
-      {ZUSTAND_TEXT[zustand] ?? zustand}
+      <span aria-hidden="true">{ZEICHEN[zustand] ?? '•'}</span> {ZUSTAND_TEXT[zustand] ?? zustand}
     </span>
   );
 }

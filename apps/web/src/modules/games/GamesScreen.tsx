@@ -84,8 +84,7 @@ export function GamesScreen() {
         </span>
         <span className="game-row-facts">
           <span className="game-row-title truncate">
-            <span aria-hidden="true">{info.emoji}</span>
-            {info.name}
+            <span aria-hidden="true">{info.emoji}</span> {info.name}
           </span>
           <span className="game-row-players truncate">{playersLabel(session, myId, nameOf)}</span>
         </span>

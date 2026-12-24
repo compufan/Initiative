@@ -221,8 +221,7 @@ export function AnrufOberflaeche() {
         )}
         {anruf.phase === 'verbunden' && anruf.qualitaet && (
           <p className={`anruf-qualitaet anruf-qualitaet-${anruf.qualitaet}`}>
-            <span aria-hidden="true">●</span>
-            {QUALITAET_TEXT[anruf.qualitaet]}
+            <span aria-hidden="true">●</span> {QUALITAET_TEXT[anruf.qualitaet]}
           </p>
         )}
       </div>

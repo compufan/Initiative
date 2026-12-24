@@ -210,8 +210,7 @@ function AnleitungsBlock({
         ))}
       </ol>
       <p className="tv-hinweis">
-        <strong>{tr('Geht auf:')}</strong>
-        {anleitung.ziele}
+        <strong>{tr('Geht auf:')}</strong> {anleitung.ziele}
       </p>
       {anleitung.hinweis && <p className="tv-hinweis">{anleitung.hinweis}</p>}
     </section>

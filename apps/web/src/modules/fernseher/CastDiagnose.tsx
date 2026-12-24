@@ -181,8 +181,7 @@ function Zeile({ name, wert, gut }: { name: string; wert: string; gut: boolean }
     <>
       <dt>{name}</dt>
       <dd className={gut ? 'ist-gut' : 'ist-schlecht'}>
-        <span aria-hidden="true">{gut ? '✓' : '✗'}</span>
-        {wert}
+        <span aria-hidden="true">{gut ? '✓' : '✗'}</span> {wert}
       </dd>
     </>
   );

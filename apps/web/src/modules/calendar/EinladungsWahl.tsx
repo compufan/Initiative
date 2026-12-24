@@ -145,8 +145,7 @@ const PersonenZeile = memo(function PersonenZeile({
       {/* Die Antwort steht als Text und Zeichen da – Farbe allein sagt es nicht. */}
       {meta && (
         <span className="cal-einl-antwort" style={{ color: meta.color }}>
-          <span aria-hidden="true">{meta.symbol}</span>
-          {meta.label}
+          <span aria-hidden="true">{meta.symbol}</span> {meta.label}
         </span>
       )}
     </label>

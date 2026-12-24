@@ -263,8 +263,7 @@ function NamenZeile({
       {imp.darfZuordnen ? (
         <div className="field">
           <label htmlFor={id}>
-            {eintrag.name}
-            <span className="muted">· {zahlen}</span>
+            {eintrag.name} <span className="muted">· {zahlen}</span>
           </label>
           <select
             id={id}
@@ -289,8 +288,7 @@ function NamenZeile({
         </div>
       ) : (
         <div>
-          <strong>{eintrag.name}</strong>
-          <span className="muted">· {zahlen}</span>
+          <strong>{eintrag.name}</strong> <span className="muted">· {zahlen}</span>
         </div>
       )}
       <span className="muted" style={{ fontSize: '0.85rem' }} data-testid="whatsapp-name-status">

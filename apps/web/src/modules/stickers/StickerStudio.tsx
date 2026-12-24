@@ -2544,8 +2544,7 @@ export function StickerStudio({ onClose, onSaved, startBild }: StickerStudioProp
                   className={`btn btn-sm ${doc.shape === shape.key ? 'stk-chip-active' : ''}`}
                   onClick={() => chooseShape(shape.key)}
                 >
-                  <span aria-hidden="true">{shape.icon}</span>
-                  {shape.label}
+                  <span aria-hidden="true">{shape.icon}</span> {shape.label}
                 </button>
               ))}
             </div>

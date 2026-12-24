@@ -92,8 +92,7 @@ export function SpieleFreigabeCard() {
               />
               <span>
                 <strong>
-                  <span aria-hidden="true">{spiel.emoji}</span>
-                  {spiel.name}
+                  <span aria-hidden="true">{spiel.emoji}</span> {spiel.name}
                 </strong>
                 <br />
                 <span className="muted">{spiel.description}</span>

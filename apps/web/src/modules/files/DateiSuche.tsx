@@ -368,8 +368,7 @@ export function DateiSuche({
                     t.datumArt === 'aufgenommen' ? tr('Aufgenommen am') : tr('Hochgeladen am')
                   }
                 >
-                  {t.datumArt === 'aufgenommen' ? '📷' : '⬆️'}
-                  {tagText(t.datum)}
+                  {t.datumArt === 'aufgenommen' ? '📷' : '⬆️'} {tagText(t.datum)}
                 </span>
                 {t.stelleMs != null && (
                   <span className="fil-meta" data-testid="datei-suche-stelle">

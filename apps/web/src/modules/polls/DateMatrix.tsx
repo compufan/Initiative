@@ -49,8 +49,7 @@ export function DateMatrix({ poll, bestId, disabled, onVote }: DateMatrixProps) 
               </span>
               <span className="poll-slot-time">{formatSlotTime(option)}</span>
               <span className="poll-slot-counts">
-                {tally.yes}
-                {VOTE_META.yes.symbol}
+                {tally.yes} {VOTE_META.yes.symbol}
                 {tally.maybe > 0 && ` · ${tally.maybe} ${VOTE_META.maybe.symbol}`}
                 {tally.no > 0 && ` · ${tally.no} ${VOTE_META.no.symbol}`}
               </span>

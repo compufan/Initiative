@@ -46,8 +46,7 @@ export function EventSitzungen({ event }: { event: CalendarEventDto }) {
         <Link key={s.id} className="list-row" to={`/sitzung/${s.id}`}>
           <span aria-hidden="true">📋</span>
           <span>
-            {s.titel}
-            <span className="faint">· {STATUS_TEXT[s.status]}</span>
+            {s.titel} <span className="faint">· {STATUS_TEXT[s.status]}</span>
           </span>
         </Link>
       ))}

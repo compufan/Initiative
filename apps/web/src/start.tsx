@@ -1,6 +1,5 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { registerSW } from 'virtual:pwa-register';
 import { App } from './App.js';
 import {
   anmeldungMerken,
@@ -33,20 +32,16 @@ steuererwechselBeachten(
   () => useUi.getState().swUpdateReady !== null,
 );
 
-registerSW({
-  immediate: true,
-  onNeedRefresh() {
-    void neueFassungMelden(useUi.getState().setSwUpdate);
-  },
-  onOfflineReady() {
-    useUi
-      .getState()
-      .toast(tr('{appName} ist offline verfügbar', { appName: appName() }), 'success');
-  },
-  onRegisteredSW(_url, registration) {
-    if (registration) {
-      anmeldungMerken(registration);
-      nachNeuerFassungSehen(registration);
-    }
-  },
-});
+/** Was der Service Worker meldet – angemeldet wird er schon in `main.tsx`. */
+export function neueFassungLiegtBereit(): void {
+  void neueFassungMelden(useUi.getState().setSwUpdate);
+}
+
+export function offlineBereit(): void {
+  useUi.getState().toast(tr('{appName} ist offline verfügbar', { appName: appName() }), 'success');
+}
+
+export function arbeiterAngemeldet(registration: ServiceWorkerRegistration): void {
+  anmeldungMerken(registration);
+  nachNeuerFassungSehen(registration);
+}

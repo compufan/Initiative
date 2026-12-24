@@ -430,8 +430,7 @@ export function EventDetailScreen() {
                   />
                   <span className="cal-attendee-name truncate">{name}</span>
                   <span className="cal-attendee-status" style={{ color: status.color }}>
-                    <span aria-hidden="true">{status.symbol}</span>
-                    {status.label}
+                    <span aria-hidden="true">{status.symbol}</span> {status.label}
                   </span>
                   {/* Ausladen. Eine Einladung, die sich nicht zuruecknehmen
                       laesst, ist keine Einladung, sondern eine Falle. */}

@@ -275,8 +275,7 @@ export function MeineFehlerSheet({ open, onClose }: { open: boolean; onClose: ()
                 <p className="hlf-text">{meldung.beschreibung}</p>
                 {meldung.antwort && (
                   <p className="hlf-antwort">
-                    <strong>{tr('Antwort:')}</strong>
-                    {meldung.antwort}
+                    <strong>{tr('Antwort:')}</strong> {meldung.antwort}
                   </p>
                 )}
               </li>

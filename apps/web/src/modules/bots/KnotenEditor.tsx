@@ -835,8 +835,7 @@ export function KnotenEditor({ regel, pfad, onChange, teilablauf }: Props) {
             <li key={k.id} className="kn-liste-eintrag" data-liste-knoten={k.id}>
               <div className="row row-between">
                 <span>
-                  {SYMBOL[k.typ]}
-                  {knotenTitel(k)}
+                  {SYMBOL[k.typ]} {knotenTitel(k)}
                 </span>
                 <span className="row">
                   <button

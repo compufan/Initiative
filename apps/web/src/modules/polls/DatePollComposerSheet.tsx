@@ -302,8 +302,7 @@ export function DatePollComposerSheet({ conversationId, onClose }: ComposerActio
                             })}
                             onClick={() => removeTime(key, minutes)}
                           >
-                            {formatMinutes(minutes)}
-                            <span aria-hidden="true">✕</span>
+                            {formatMinutes(minutes)} <span aria-hidden="true">✕</span>
                           </button>
                         ))}
                         {TIME_PRESETS.filter((preset) => !times.includes(preset.minutes)).map(

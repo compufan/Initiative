@@ -132,8 +132,7 @@ export function KontaktBubble({ message, isMine }: MessageRendererProps) {
   if (!profil) {
     return (
       <div className={`msg-bubble ${tone} msg-kontakt`}>
-        <span aria-hidden="true">👤</span>
-        <em>{tr('Kontakt nicht verfügbar')}</em>
+        <span aria-hidden="true">👤</span> <em>{tr('Kontakt nicht verfügbar')}</em>
       </div>
     );
   }

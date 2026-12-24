@@ -8,6 +8,7 @@
  * zweiter Umweg). Kein `await` auf oberster Ebene: Safari verschluckt sich
  * daran, wenn mehrere Module darauf warten.
  */
+import { registerSW } from 'virtual:pwa-register';
 import { spracheLaden } from './lib/sprache.js';
 import { fehlerProtokollStarten } from './modules/hilfe/fehlerProtokoll.js';
 import './styles/schriften.css';
@@ -17,4 +18,20 @@ import './styles/global.css';
 // fehlten genau die, die beim Starten auftreten.
 fehlerProtokollStarten();
 
-void spracheLaden().then(() => import('./start.js'));
+const app = spracheLaden().then(() => import('./start.js'));
+
+// Den Service Worker gleich anmelden, nicht erst mit der App: So kommt eine
+// neue Fassung auch dann noch an, wenn die alte beim Starten stolpert. Seine
+// Meldungen warten auf die App, denn sie brauchen Oberfläche und Sprache.
+registerSW({
+  immediate: true,
+  onNeedRefresh() {
+    void app.then((start) => start.neueFassungLiegtBereit());
+  },
+  onOfflineReady() {
+    void app.then((start) => start.offlineBereit());
+  },
+  onRegisteredSW(_url, registration) {
+    if (registration) void app.then((start) => start.arbeiterAngemeldet(registration));
+  },
+});
