@@ -125,6 +125,31 @@ async function anmelden(page: Page, sitzung: Sitzung): Promise<void> {
   await page.goto('/profil/einstellungen');
 }
 
+/**
+ * Namen anderer Leute: Die Verwaltung zeigt alle Konten der Testdatenbank, und
+ * andere Tests nennen ihre deutsch („Übersicht x1y2z3“).
+ */
+const fremdeNamen = new Set<string>();
+
+function namenMerken(page: Page, eigene: string): void {
+  const sammeln = (wert: unknown): void => {
+    if (Array.isArray(wert)) wert.forEach(sammeln);
+    else if (wert && typeof wert === 'object')
+      for (const [feld, inhalt] of Object.entries(wert)) {
+        if (typeof inhalt !== 'string') sammeln(inhalt);
+        else if (/^(displayName|username)$/.test(feld) && inhalt !== eigene)
+          fremdeNamen.add(inhalt.replace(/\s+/g, ' ').trim());
+      }
+  };
+  page.on('response', (antwort) => {
+    if (!antwort.url().includes('/api/v1/admin/')) return;
+    void antwort
+      .json()
+      .then(sammeln)
+      .catch(() => {});
+  });
+}
+
 /** Alles, was jemand liest oder vorgelesen bekommt. */
 async function pruefen(page: Page, wo: string, funde: string[]): Promise<void> {
   await page.waitForTimeout(700);
@@ -168,7 +193,7 @@ async function pruefen(page: Page, wo: string, funde: string[]): Promise<void> {
     };
   });
   for (const text of texte) {
-    if (ERLAUBT.test(text)) continue;
+    if (ERLAUBT.test(text) || fremdeNamen.has(text)) continue;
     // Namen von Paketen und Lizenzen („der-parser“, „MIT“) sind keine Wörter.
     const satz = wo.startsWith('Lizenzen') ? '' : text.replace(/\bMIT\b/g, '');
     if (DEUTSCH.has(text) || DEUTSCHE_WOERTER.test(satz)) funde.push(`${wo}: deutsch: ${text}`);
@@ -185,6 +210,7 @@ test('Englisch: umschalten, Hauptbildschirme auf Desktop und Telefon, zurück', 
   test.setTimeout(300_000);
   const http = await request.newContext();
   const { ich, gruppe, admin } = await weltAufbauen(http);
+  namenMerken(page, ich.user.displayName);
   await anmelden(page, ich);
 
   // Ausgangslage: Das Gerät spricht Deutsch, gewählt hat niemand etwas.
