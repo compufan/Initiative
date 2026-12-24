@@ -396,6 +396,11 @@ pub async fn noch_ungelesen(
           where cm.conversation_id = $1
             and cm.user_id = any($2)
             and (cm.last_read_message_id is null or cm.last_read_message_id < $3)
+            -- Eine Antwort im Strang hat ihre eigene Lesemarke.
+            and not exists (
+              select 1 from messages m
+                join strang_teilnahmen t on t.strang_id = m.strang_id
+               where m.id = $3 and t.user_id = cm.user_id and t.gelesen_bis >= m.id)
             and not exists (
               select 1 from chat_offen o
                where o.user_id = cm.user_id

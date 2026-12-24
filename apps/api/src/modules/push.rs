@@ -18,6 +18,7 @@ pub fn router() -> Router<AppState> {
         .route("/push/public-key", get(public_key))
         .route("/push/subscriptions", post(subscribe).delete(unsubscribe))
         .route("/push/test", post(test))
+        .route("/push/ungelesen", post(ungelesen))
 }
 
 async fn public_key(State(state): State<AppState>) -> Json<serde_json::Value> {
@@ -28,6 +29,38 @@ async fn public_key(State(state): State<AppState>) -> Json<serde_json::Value> {
         "publicKey": state.push.public_key(),
         "enabled": enabled,
     }))
+}
+
+#[derive(Debug, Deserialize)]
+struct UngelesenInput {
+    person: Uuid,
+    chat: Uuid,
+    nachricht: Uuid,
+    nachweis: String,
+}
+
+/// Fragt der Service Worker, bevor er eine Mitteilung zeigt: Ist sie noch
+/// nötig? Push-Dienste stellen verspätet zu, und gelesen wurde vielleicht auf
+/// einem anderen Gerät. Ohne Anmeldung, nur mit dem Nachweis aus der
+/// Mitteilung – der gilt für genau diese Person und Nachricht.
+async fn ungelesen(
+    State(state): State<AppState>,
+    Json(frage): Json<UngelesenInput>,
+) -> AppResult<Json<serde_json::Value>> {
+    if !state
+        .push
+        .nachweis_gilt(frage.person, frage.chat, frage.nachricht, &frage.nachweis)
+    {
+        return Err(AppError::forbidden("Ungültiger Nachweis"));
+    }
+    let noch = crate::services::notify::noch_ungelesen(
+        &state.pool,
+        frage.chat,
+        frage.nachricht,
+        &[frage.person],
+    )
+    .await;
+    Ok(Json(json!({ "ungelesen": !noch.is_empty() })))
 }
 
 #[derive(Debug, Deserialize)]

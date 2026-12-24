@@ -682,9 +682,21 @@ async function pushZeigen(payload: PushPayload): Promise<void> {
    * Schon gelesen: Die Mitteilung war noch unterwegs, als der Chat gelesen
    * wurde (`lib/gelesenMarken.ts`). Gezeigt werden muss sie wegen Safari
    * trotzdem – leise, unter eigenem `tag`, damit sie keine gültige ersetzt,
-   * und sofort wieder weg.
+   * und sofort wieder weg. Überall sonst erscheint gar nichts.
    */
-  if (nachricht && (await nochUngelesen([nachricht])).length === 0) {
+  if (
+    nachricht &&
+    ((await nochUngelesen([nachricht])).length === 0 ||
+      (await serverSagtGelesen(payload, nachricht)))
+  ) {
+    // Was zu diesem Chat noch steht und nicht neuer ist, ist auch erledigt.
+    for (const m of await self.registration.getNotifications({
+      tag: `conversation:${nachricht[0]}`,
+    })) {
+      const steht = (m.data as MitteilungDaten | null)?.nachricht;
+      if (typeof steht === 'string' && steht <= nachricht[1]) m.close();
+    }
+    if (!mussZeigen()) return;
     const kurz = 'gelesen';
     await self.registration.showNotification(payload.title, {
       body: payload.body.startsWith('e2e1:') ? '' : payload.body,
@@ -771,6 +783,50 @@ async function pushZeigen(payload: PushPayload): Promise<void> {
   }
   // Während des Zeigens gelesen? Dann gleich wieder weg.
   if (nachricht) await gelesenesSchliessenWennGelesen(nachricht);
+}
+
+/**
+ * Nur Safari (und damit jeder Browser auf iPhone und iPad) entzieht das Abo,
+ * wenn ein push nichts zeigt. Chrome und Firefox lassen einzelne stille zu.
+ */
+function mussZeigen(): boolean {
+  const ua = self.navigator.userAgent;
+  return /iPhone|iPad|iPod/.test(ua) || (/Safari\//.test(ua) && !/Chrom(e|ium)\//.test(ua));
+}
+
+/** Wie lange die Rückfrage dauern darf, bevor die Mitteilung einfach kommt. */
+const NACHFRAGE_MS = 3_000;
+
+/**
+ * Fragt den Server, ob die Nachricht inzwischen gelesen ist – auch in einer
+ * anderen App oder auf einem anderen Gerät, wovon `gelesenMarken` nichts weiss.
+ * Keine Antwort heisst „ungelesen“: lieber eine zu viel als eine verlorene.
+ */
+async function serverSagtGelesen(
+  payload: PushPayload,
+  [chat, nachricht]: OffeneNachricht,
+): Promise<boolean> {
+  const { pruefen } = payload as PushPayload & {
+    pruefen?: { person?: string; nachweis?: string };
+  };
+  if (!pruefen?.person || !pruefen.nachweis) return false;
+  const instanz = instanzDerNachricht(payload);
+  try {
+    const antwort = await fetch('/api/v1/push/ungelesen', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(instanz ? { 'x-initiative-instanz': instanz } : {}),
+      },
+      body: JSON.stringify({ chat, nachricht, ...pruefen }),
+      credentials: 'omit',
+      signal: AbortSignal.timeout(NACHFRAGE_MS),
+    });
+    if (!antwort.ok) return false;
+    return ((await antwort.json()) as { ungelesen?: unknown }).ungelesen === false;
+  } catch {
+    return false;
+  }
 }
 
 async function gelesenesSchliessenWennGelesen(nachricht: OffeneNachricht): Promise<void> {

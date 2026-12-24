@@ -444,3 +444,76 @@ async fn ausgaben_melden_sich_bei_den_beteiligten() {
         "Anna: “Pizza” for 30.00 €, your share 15.00 €"
     );
 }
+
+/// Gemeldet wurde: „Weiterhin Push-Mitteilungen zu längst gelesenen
+/// Nachrichten.“ Das Gerät fragt vor dem Zeigen nach – ohne Anmeldung, nur mit
+/// dem Nachweis aus der Mitteilung.
+#[tokio::test(flavor = "multi_thread")]
+async fn das_geraet_kann_vor_dem_zeigen_nachfragen() {
+    let Some(p) = aufbauen().await else { return };
+    let a = p.konto(&format!("na{}", kurz())).await;
+    let b = p.konto(&format!("nb{}", kurz())).await;
+    let chat = p.gruppe(&a, &[&b]).await;
+    p.leeren();
+    let nachricht = p.senden(&a, &chat, "Hallo").await;
+
+    let payload = p.push.lock().unwrap()[0].1.clone();
+    let fassungen = p
+        .state
+        .push
+        .fassungen(&p.state.pool, &payload, &[b.id])
+        .await
+        .unwrap();
+    let koerper: Value =
+        serde_json::from_slice(&p.state.push.koerper_fuer(&fassungen, &payload, b.id)).unwrap();
+    assert_eq!(koerper["pruefen"]["person"], b.id.to_string());
+    let nachweis = koerper["pruefen"]["nachweis"].as_str().unwrap().to_string();
+    let frage = |person: Uuid, nachricht: &str| json!({ "person": person, "chat": chat, "nachricht": nachricht, "nachweis": nachweis });
+
+    let uri = "/api/v1/push/ungelesen";
+    let (status, antwort) = p.call("POST", uri, "", Some(frage(b.id, &nachricht))).await;
+    assert_eq!(status, StatusCode::OK, "{antwort}");
+    assert_eq!(antwort["ungelesen"], true);
+
+    // Auf einem anderen Gerät gelesen.
+    let (status, _) = p
+        .call(
+            "POST",
+            &format!("/api/v1/conversations/{chat}/read"),
+            &b.token,
+            Some(json!({ "messageId": nachricht })),
+        )
+        .await;
+    assert!(status.is_success());
+    let (_, antwort) = p.call("POST", uri, "", Some(frage(b.id, &nachricht))).await;
+    assert_eq!(antwort["ungelesen"], false);
+
+    // Der Nachweis gilt für niemand anderen und keine andere Nachricht.
+    let zweite = p.senden(&a, &chat, "Noch eine").await;
+    for falsch in [frage(a.id, &nachricht), frage(b.id, &zweite)] {
+        let (status, _) = p.call("POST", uri, "", Some(falsch)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    // Im Strang gelesen zählt ebenso – der Chat selbst bleibt dabei ungelesen.
+    let wurzel: Uuid = nachricht.parse().unwrap();
+    let antwort: Uuid = zweite.parse().unwrap();
+    sqlx::query("update messages set strang_id = $1 where id = $2")
+        .bind(wurzel)
+        .bind(antwort)
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    let chat_id: Uuid = chat.parse().unwrap();
+    let pool = &p.state.pool;
+    assert_eq!(
+        noch_ungelesen(pool, chat_id, antwort, &[b.id]).await,
+        vec![b.id]
+    );
+    initiative_api::services::messages::strang::gelesen(pool, wurzel, b.id, antwort)
+        .await
+        .unwrap();
+    assert!(noch_ungelesen(pool, chat_id, antwort, &[b.id])
+        .await
+        .is_empty());
+}

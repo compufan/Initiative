@@ -383,5 +383,14 @@ test('Mitteilungen nur für Ungelesenes, auch wenn sie verspätet eintreffen', a
   ids.push(await senden('neu'));
   await zustellen(26);
   await expect.poll(gezeigt).toEqual(['Text 26']);
+
+  // Auf einem anderen Gerät gelesen: Der Service Worker fragt den Server. Die
+  // Mitteilung kommt nicht, und die schon gezeigte verschwindet.
+  await context.route('**/api/v1/push/ungelesen', (route) =>
+    route.fulfill({ json: { ungelesen: false } }),
+  );
+  ids.push(await senden('anderswo gelesen'));
+  await zustellen(27, { pruefen: { person: b.user.id, nachweis: 'x' } });
+  await expect.poll(gezeigt).toEqual([]);
   await context.close();
 });

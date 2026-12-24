@@ -49,7 +49,24 @@ pub struct Fassungen {
     koerper: std::collections::HashMap<Fassung, Vec<u8>>,
 }
 
+/// `Topic` (RFC 8030): Liegt beim Push-Dienst noch eine ältere Mitteilung zu
+/// diesem Chat, ersetzt die neue sie, statt dass das Gerät später beide
+/// bekommt. Höchstens 32 Zeichen base64url – die Kennung ohne Striche passt.
+/// Leise Nachrichten nicht: Sie sollen keine laute verdrängen.
+fn thema(payload: &PushPayload) -> Option<String> {
+    (payload.kind == "message")
+        .then_some(payload.conversation_id)?
+        .map(|chat| chat.simple().to_string())
+}
+
 impl Fassungen {
+    /// „Inhalt: Nichts“ zählt auf dem Gerät mit – dort muss jede ankommen.
+    fn sammelt(&self, person: Uuid) -> bool {
+        self.personen
+            .get(&person)
+            .is_some_and(|(stufe, _)| *stufe == inhalt::Stufe::Nichts)
+    }
+
     pub fn fuer(&self, person: Uuid) -> &[u8] {
         let welche = self.personen.get(&person).unwrap_or(&VORGABE);
         self.koerper
@@ -204,6 +221,69 @@ impl PushService {
             }
         }
         wert
+    }
+
+    /// Der Nachweis, mit dem ein Gerät vor dem Zeigen fragen darf, ob diese
+    /// Nachricht für diese Person noch ungelesen ist (`POST /push/ungelesen`).
+    /// Der Service Worker hat kein Zugriffstoken; der Nachweis gilt nur für
+    /// genau diese Frage und reist verschlüsselt in der Mitteilung.
+    pub fn nachweis(&self, person: Uuid, chat: Uuid, nachricht: Uuid) -> String {
+        use base64::Engine as _;
+        use hmac::Mac as _;
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
+            self.nachweis_mac(person, chat, nachricht)
+                .finalize()
+                .into_bytes(),
+        )
+    }
+
+    pub fn nachweis_gilt(&self, person: Uuid, chat: Uuid, nachricht: Uuid, wert: &str) -> bool {
+        use base64::Engine as _;
+        use hmac::Mac as _;
+        base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(wert)
+            .is_ok_and(|roh| {
+                // `verify_slice` vergleicht in gleichbleibender Zeit.
+                self.nachweis_mac(person, chat, nachricht)
+                    .verify_slice(&roh)
+                    .is_ok()
+            })
+    }
+
+    fn nachweis_mac(&self, person: Uuid, chat: Uuid, nachricht: Uuid) -> hmac::Hmac<sha2::Sha256> {
+        use hmac::Mac;
+        let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(self.config.jwt_secret.as_bytes())
+            .expect("HMAC nimmt jede Länge");
+        mac.update(b"push-ungelesen:");
+        for teil in [person, chat, nachricht] {
+            mac.update(teil.as_bytes());
+        }
+        mac
+    }
+
+    /// Der fertige Körper für eine Person: ihre Fassung, bei Nachrichten mit
+    /// dem Nachweis zum Nachfragen.
+    pub fn koerper_fuer(
+        &self,
+        fassungen: &Fassungen,
+        payload: &PushPayload,
+        person: Uuid,
+    ) -> Vec<u8> {
+        let roh = fassungen.fuer(person);
+        let (Some(chat), Some(nachricht)) = (payload.conversation_id, payload.message_id) else {
+            return roh.to_vec();
+        };
+        if !payload.kind.starts_with("message") {
+            return roh.to_vec();
+        }
+        let Ok(mut wert) = serde_json::from_slice::<serde_json::Value>(roh) else {
+            return roh.to_vec();
+        };
+        wert["pruefen"] = serde_json::json!({
+            "person": person,
+            "nachweis": self.nachweis(person, chat, nachricht),
+        });
+        serde_json::to_vec(&wert).unwrap_or_else(|_| roh.to_vec())
     }
 
     pub fn enabled(&self) -> bool {
@@ -386,8 +466,10 @@ impl PushService {
         let fassungen = &fassungen;
         let mut ergebnisse = stream::iter(subscriptions)
             .map(|subscription| async move {
-                let body = fassungen.fuer(subscription.user_id);
-                let ausgang = self.send_one(vapid, &subscription, body).await;
+                let person = subscription.user_id;
+                let body = self.koerper_fuer(fassungen, payload, person);
+                let thema = thema(payload).filter(|_| !fassungen.sammelt(person));
+                let ausgang = self.send_one(vapid, &subscription, &body, thema).await;
                 (subscription.id, ausgang)
             })
             .buffer_unordered(PUSH_PARALLEL);
@@ -484,6 +566,7 @@ impl PushService {
         vapid: &crate::config::VapidConfig,
         subscription: &PushSubscriptionRow,
         payload: &[u8],
+        thema: Option<String>,
     ) -> Result<bool, String> {
         if endpunkt_pruefen(&subscription.endpoint).is_err() {
             return Ok(false);
@@ -498,9 +581,11 @@ impl PushService {
         )
         .map_err(|error| error.to_string())?;
 
-        let response = self
-            .http
-            .post(&subscription.endpoint)
+        let mut anfrage = self.http.post(&subscription.endpoint);
+        if let Some(thema) = thema {
+            anfrage = anfrage.header("topic", thema);
+        }
+        let response = anfrage
             .header("authorization", authorization)
             .header("content-encoding", "aes128gcm")
             .header("content-type", "application/octet-stream")

@@ -677,11 +677,16 @@ export const useChat = create<ChatState>((set, get) => ({
     const ungelesen = conversation?.unreadCount ?? 0;
     // Der Zähler allein sagt nicht, ob der Server das Lesen kennt: Kam die
     // Nachricht in den offenen Chat, wurde nie hochgezählt (siehe
-    // `ungelesenMitzaehlen`) – gemeldet werden muss sie trotzdem. Eigene
-    // Nachrichten als letzte brauchen keine Meldung, der Server zählt sie nie.
+    // `ungelesenMitzaehlen`) – gemeldet werden muss sie trotzdem. Stehen
+    // seither nur eigene da, braucht es keine Meldung.
     const bekannt = gemeldet.get(conversationId);
     const neuerAlsGemeldet = !bekannt || bekannt < last.id;
-    const fremd = last.senderId !== eigeneKennung();
+    // Zählt jede fremde seit der letzten Meldung, nicht nur die letzte: Wer
+    // gleich antwortet, hat das davor auch gelesen.
+    const ich = eigeneKennung();
+    const fremd = list.some(
+      (item) => item.senderId !== ich && item.id <= last.id && (!bekannt || item.id > bekannt),
+    );
     if (ungelesen === 0 && !(neuerAlsGemeldet && fremd)) return;
     if (ungelesen > 0) {
       set((state) => ({

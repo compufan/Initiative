@@ -1687,5 +1687,6 @@
   "🔒 Neue Nachricht": "🔒 New message",
   "🔔 Erinnerung an einen Termin": "🔔 Reminder about an event",
   "🔔 {titel} – {wann}": "🔔 {titel} – {wann!}",
-  "🚫 Vom Bot-Filter „{1}“ ausgeblendet.": "🚫 Hidden by the bot filter “{1}”."
+  "🚫 Vom Bot-Filter „{1}“ ausgeblendet.": "🚫 Hidden by the bot filter “{1}”.",
+  "Ungültiger Nachweis": "Invalid proof"
 }
