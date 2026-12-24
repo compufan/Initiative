@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { clearOfflineData } from '../../lib/db.js';
-import { nachUpdateSuchen, neueFassungAnwenden } from '../../lib/aktualisieren.js';
+import { nachUpdateSuchen, neueFassungAnwenden, seiteIstAktuell } from '../../lib/aktualisieren.js';
 import { toast, useUi } from '../../state/ui.js';
+import { useAppName } from '../instanzen/stand.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { hilfeOeffnen } from '../hilfe/hilfeStore.js';
 import { api } from '../../lib/api.js';
-import { ladeAppStand, APP_NAME, APP_VERSION, REPO_URL, errorMessage } from './helpers.js';
+import { ladeAppStand, APP_VERSION, REPO_URL, errorMessage } from './helpers.js';
 
 /** Version, source code and the emergency button for the offline cache. */
 export function AboutCard() {
@@ -14,6 +15,8 @@ export function AboutCard() {
   const [busy, setBusy] = useState(false);
   const [apiCommit, setApiCommit] = useState<string | null>(null);
   const [appCommit, setAppCommit] = useState<string | null>(null);
+  const [veraltet, setVeraltet] = useState(false);
+  const appName = useAppName();
   const [sucht, setSucht] = useState(false);
   // Liegt schon etwas bereit, ist der Knopf ein Aktualisieren-Knopf.
   const bereit = useUi((state) => state.swUpdateReady);
@@ -25,6 +28,12 @@ export function AboutCard() {
     void ladeAppStand().then((stand) => {
       if (!cancelled) setAppCommit(stand);
     });
+    // `stand.txt` nennt, was auf dem Server liegt – nicht, was hier läuft.
+    void ladeAppStand()
+      .then((stand) => (stand === 'dev' ? true : seiteIstAktuell()))
+      .then((aktuell) => {
+        if (!cancelled) setVeraltet(!aktuell);
+      });
     void api
       .health()
       .then((value) => {
@@ -110,7 +119,7 @@ export function AboutCard() {
       </h2>
       <div className="row row-between">
         <span>
-          <strong>{APP_NAME}</strong>
+          <strong>{appName}</strong>
           <span className="prf-hint"> · Messenger, Kalender, Umfragen und Mini-Spiele</span>
         </span>
         <span className="badge">Version {APP_VERSION}</span>
@@ -119,6 +128,7 @@ export function AboutCard() {
       <div className="stack" style={{ gap: 2 }}>
         <span className="prf-hint">
           App-Stand: <code>{appCommit ?? '…'}</code>
+          {veraltet && ' – hier läuft noch eine ältere Fassung'}
         </span>
         <span className="prf-hint">
           API-Stand: <code>{apiCommit ?? '…'}</code>

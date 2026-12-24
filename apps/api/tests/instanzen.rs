@@ -1279,6 +1279,23 @@ async fn beitritt_rollen_und_anmeldung_ueber_instanzen() {
         .unwrap()
         .ends_with(&format!("/?instanz={slug}")));
     assert_eq!(mv["name"], "Verein");
+    // Rechtstexte nennen die Gemeinschaft, in der man ist, und bleiben dort.
+    for seite in ["datenschutz", "impressum"] {
+        let a = p
+            .senden("GET", &format!("/{seite}?instanz={slug}"), None, None, None)
+            .await;
+        assert_eq!(a.status, StatusCode::OK);
+        let text = String::from_utf8(a.roh).unwrap();
+        assert!(text.contains("– Verein</title>"), "{seite}: Titel");
+        assert!(text.contains("<p>Verein ist eine selbst betriebene App"));
+        assert!(!text.contains("Initiative ist eine"), "{seite}");
+        assert!(text.contains(&format!("/impressum?instanz={slug}")));
+        let a = p
+            .senden("GET", &format!("/{seite}"), None, None, None)
+            .await;
+        let text = String::from_utf8(a.roh).unwrap();
+        assert!(!text.contains("Verein ist eine"), "{seite} der ersten");
+    }
     // Geteiltes und Verknüpfungen landen in der Instanz, nicht in der ersten.
     assert_eq!(
         mv["share_target"]["action"],

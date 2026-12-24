@@ -122,6 +122,63 @@ export async function nachUpdateSuchen(): Promise<UpdateStand> {
 }
 
 /**
+ * Läuft diese Seite schon mit dem Bau, der auf dem Server liegt?
+ *
+ * Jede Seite ausser `/` kommt frisch vom Server, auch wenn der alte Arbeiter
+ * noch steuert. Dann ist nur er veraltet, und ein Neuladen brächte nichts.
+ * Verglichen werden die Namen der Startdateien – sie tragen ihre Prüfsumme.
+ * Im Zweifel `false`: lieber einmal zu viel fragen.
+ */
+export async function seiteIstAktuell(): Promise<boolean> {
+  try {
+    // Mit Abfrage, sonst antwortete der Precache mit der alten Schale.
+    const antwort = await fetch(`/index.html?fassung=${Date.now()}`, { cache: 'no-store' });
+    if (!antwort.ok) return false;
+    const schale = await antwort.text();
+    const eigene = [...document.querySelectorAll('script[type="module"][src]')].map(
+      (skript) => skript.getAttribute('src') ?? '',
+    );
+    return eigene.length > 0 && eigene.every((src) => src !== '' && schale.includes(`"${src}"`));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Eine neue Fassung liegt bereit: fragen – oder, wenn die Seite selbst schon
+ * neu ist, nur den Arbeiter still übernehmen lassen (er tut es, sobald der
+ * alte fertig ist).
+ */
+export async function neueFassungMelden(
+  fragen: (anwenden: (() => void) | null) => void,
+): Promise<void> {
+  if (await seiteIstAktuell()) {
+    anmeldung?.waiting?.postMessage({ type: 'SKIP_WAITING' });
+    fragen(null);
+    return;
+  }
+  fragen(() => neueFassungAnwenden());
+}
+
+/**
+ * Hat eine ANDERE App im selben Browser (zweite Instanz) aktualisiert, steuert
+ * der neue Arbeiter auch hier. War diese Seite schon neu, ist das Band erledigt;
+ * sonst bleibt es – dann genügt ein Neuladen.
+ */
+export function steuererwechselBeachten(
+  fragen: (anwenden: (() => void) | null) => void,
+  offen: () => boolean,
+): void {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!offen()) return;
+    void seiteIstAktuell().then((aktuell) => {
+      if (aktuell) fragen(null);
+    });
+  });
+}
+
+/**
  * Die bereitliegende Fassung anwenden: Wartenden Arbeiter übernehmen lassen,
  * dann neu laden.
  *
@@ -136,7 +193,8 @@ export async function nachUpdateSuchen(): Promise<UpdateStand> {
  * Wartet er nach der Frist immer noch, ist der alte beschäftigt (eine zweite
  * installierte App im selben Browser, ein laufender Download). Ein Neuladen
  * brächte jetzt nur die alte Fassung samt Band zurück – der Knopf wirkte tot.
- * Dann bis `hoechstens` weiter nachfassen und erst danach laden.
+ * Dann den alten bitten loszulassen, bis `hoechstens` weiter nachfassen und
+ * erst danach laden.
  */
 export function neueFassungAnwenden(
   frist = 2500,
@@ -168,6 +226,7 @@ export function neueFassungAnwenden(
       einmal();
       return;
     }
+    anmeldung?.active?.postMessage({ type: 'LOSLASSEN' });
     wartend.postMessage({ type: 'SKIP_WAITING' });
     window.setTimeout(nachfassen, 500);
   };

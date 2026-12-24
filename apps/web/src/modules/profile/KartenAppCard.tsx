@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { API_BASE } from '../../lib/api.js';
+import { mitInstanz } from '../../lib/instanz.js';
 import { appsFuer, type KartenAppKey, type Ziel } from '../../lib/karten.js';
 import {
   gemerkteApp,
@@ -89,7 +90,7 @@ export function KartenAppCard() {
       <p className="prf-hint">
         Beim Öffnen geht die Adresse an die gewählte Karten-App und deren Anbieter. Die App selbst
         lädt keine Karte und schickt nichts, bevor du tippst.{' '}
-        <a href={`${API_BASE}/datenschutz`} target="_blank" rel="noreferrer">
+        <a href={mitInstanz(`${API_BASE}/datenschutz`)} target="_blank" rel="noreferrer">
           Datenschutzerklärung
         </a>
       </p>

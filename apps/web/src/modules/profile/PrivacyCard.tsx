@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { herunterladen } from '../../lib/herunterladen.js';
 import { Sheet } from '../../components/Sheet.js';
 import { api, API_BASE } from '../../lib/api.js';
+import { mitInstanz } from '../../lib/instanz.js';
 import { mailApi } from '../../lib/mailApi.js';
 import {
   castErlaubnisBeobachten,
@@ -76,14 +77,19 @@ export function PrivacyCard() {
 
       <a
         className="btn btn-block"
-        href={`${API_BASE}/datenschutz`}
+        href={mitInstanz(`${API_BASE}/datenschutz`)}
         target="_blank"
         rel="noreferrer"
       >
         Datenschutzerklärung lesen
       </a>
 
-      <a className="btn btn-block" href={`${API_BASE}/impressum`} target="_blank" rel="noreferrer">
+      <a
+        className="btn btn-block"
+        href={mitInstanz(`${API_BASE}/impressum`)}
+        target="_blank"
+        rel="noreferrer"
+      >
         Impressum
       </a>
 

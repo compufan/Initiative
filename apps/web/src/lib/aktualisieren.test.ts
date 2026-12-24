@@ -26,7 +26,8 @@ describe('neueFassungAnwenden', () => {
     });
     vi.stubGlobal('window', { setTimeout: (f: () => void, ms: number) => setTimeout(f, ms) });
     const modul = await import('./aktualisieren.js');
-    const anmeldung = { waiting: wartend as unknown };
+    const active = { postMessage: vi.fn() };
+    const anmeldung = { waiting: wartend as unknown, active };
     modul.anmeldungMerken(anmeldung as unknown as ServiceWorkerRegistration);
     const neuLaden = vi.fn();
     return { modul, wartend, horcher, neuLaden, anmeldung };
@@ -48,6 +49,8 @@ describe('neueFassungAnwenden', () => {
     vi.advanceTimersByTime(4000);
     expect(neuLaden).not.toHaveBeenCalled();
     expect(wartend.postMessage.mock.calls.length).toBeGreaterThan(1);
+    // Der alte soll laufende Abrufe abbrechen.
+    expect(anmeldung.active.postMessage).toHaveBeenCalledWith({ type: 'LOSLASSEN' });
     anmeldung.waiting = null;
     vi.advanceTimersByTime(500);
     expect(neuLaden).toHaveBeenCalledTimes(1);
@@ -71,5 +74,33 @@ describe('neueFassungAnwenden', () => {
     modul.anmeldungMerken({ waiting: null } as unknown as ServiceWorkerRegistration);
     modul.neueFassungAnwenden(2500, neuLaden);
     expect(neuLaden).toHaveBeenCalledTimes(1);
+  });
+
+  /** Schale auf dem Server und Startdatei dieser Seite. */
+  function schale(server: string, hier: string) {
+    vi.stubGlobal('fetch', async () => new Response(`<script src="${server}"></script>`));
+    vi.stubGlobal('document', { querySelectorAll: () => [{ getAttribute: () => hier }] });
+  }
+
+  it('fragt nicht, wenn die Seite schon neu ist – nur der Arbeiter wechselt', async () => {
+    const { modul, wartend } = await aufbau();
+    schale('/assets/index-neu.js', '/assets/index-neu.js');
+    const fragen = vi.fn();
+    await modul.neueFassungMelden(fragen);
+    expect(fragen).toHaveBeenCalledWith(null);
+    expect(wartend.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+  });
+
+  it('fragt, wenn die Seite älter ist oder der Server nicht antwortet', async () => {
+    const { modul, wartend } = await aufbau();
+    schale('/assets/index-neu.js', '/assets/index-alt.js');
+    const fragen = vi.fn();
+    await modul.neueFassungMelden(fragen);
+    expect(fragen).toHaveBeenCalledWith(expect.any(Function));
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('offline');
+    });
+    expect(await modul.seiteIstAktuell()).toBe(false);
+    expect(wartend.postMessage).not.toHaveBeenCalled();
   });
 });

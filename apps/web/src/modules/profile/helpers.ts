@@ -13,7 +13,6 @@ import { useUi, type ThemePreference } from '../../state/ui.js';
  * the little clipboard/URL utilities of the calendar subscription.
  */
 
-export const APP_NAME = 'Initiative';
 export const APP_VERSION: string = import.meta.env.VITE_APP_VERSION ?? '0.1.0';
 /**
  * Kurzer Commit-Hash des Frontend-Builds, aus `/stand.txt`.

@@ -18,6 +18,9 @@ export function AktualisierenKnopf({ className }: { className: string }) {
       disabled={laeuft}
       onClick={() => {
         setLaeuft(true);
+        // Steht die Seite dann immer noch, war das Neuladen stecken geblieben:
+        // Der Knopf lässt sich wieder drücken, statt für immer zu warten.
+        window.setTimeout(() => setLaeuft(false), 20_000);
         anwenden();
       }}
     >

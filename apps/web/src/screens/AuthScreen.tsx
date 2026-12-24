@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, API_BASE, api } from '../lib/api.js';
+import { mitInstanz } from '../lib/instanz.js';
 import { loginWithPasskey, passkeysUsable } from '../lib/passkeys.js';
 import { useSession } from '../state/session.js';
 import {
@@ -509,11 +510,11 @@ export function AuthScreen() {
           Benutzername und Passwort erhoben werden.
         */}
         <p className="muted" style={{ textAlign: 'center', fontSize: '0.82rem', margin: 0 }}>
-          <a href={`${API_BASE}/impressum`} target="_blank" rel="noreferrer noopener">
+          <a href={mitInstanz(`${API_BASE}/impressum`)} target="_blank" rel="noreferrer noopener">
             Impressum
           </a>
           {' · '}
-          <a href={`${API_BASE}/datenschutz`} target="_blank" rel="noreferrer noopener">
+          <a href={mitInstanz(`${API_BASE}/datenschutz`)} target="_blank" rel="noreferrer noopener">
             Datenschutz
           </a>
         </p>

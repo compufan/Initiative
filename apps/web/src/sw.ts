@@ -80,7 +80,20 @@ self.addEventListener('message', (event) => {
   if ((event.data as { type?: string } | undefined)?.type === 'SKIP_WAITING') {
     void self.skipWaiting();
   }
+  // Kommt an den ALTEN Arbeiter: Eine neue Fassung wartet, und der Browser
+  // lässt sie erst ran, wenn hier nichts mehr läuft. Ein Video in der zweiten
+  // installierten App hielt das minutenlang auf.
+  if ((event.data as { type?: string } | undefined)?.type === 'LOSLASSEN') loslassen.abort();
 });
+
+/** Bricht laufende Medienabrufe ab, wenn eine neue Fassung übernimmt. */
+const loslassen = new AbortController();
+
+/** Mit dem Abbruch von oben – neben dem der Seite, nicht statt seiner. */
+function abbrechbar(request: Request): RequestInit | undefined {
+  if (request.mode === 'navigate' || !('any' in AbortSignal)) return undefined;
+  return { signal: AbortSignal.any([request.signal, loslassen.signal]) };
+}
 
 function isMediaRequest(url: URL): boolean {
   // Auch `/bytes` und `/download`: Ohne die liesse sich eine Datei, die man
@@ -429,7 +442,7 @@ async function cacheFirst(
     return teil ?? cached;
   }
   try {
-    const response = await fetch(netzAnfrage(request, netzCache));
+    const response = await fetch(netzAnfrage(request, netzCache), abbrechbar(request));
     // Nur der Medienspeicher kennt die Einzelgrenze; Modelle (bis 94 MB)
     // sollen weiter abgelegt werden.
     const zuGross = gebraucht !== undefined && !ablegbar(response.headers.get('content-length'));

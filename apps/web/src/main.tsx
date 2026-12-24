@@ -5,7 +5,8 @@ import { App } from './App.js';
 import {
   anmeldungMerken,
   nachNeuerFassungSehen,
-  neueFassungAnwenden,
+  neueFassungMelden,
+  steuererwechselBeachten,
 } from './lib/aktualisieren.js';
 import { useUi } from './state/ui.js';
 import { appName } from './lib/instanz.js';
@@ -29,10 +30,15 @@ createRoot(container).render(
 
 // The service worker never reloads the app behind the user's back – the update
 // banner asks first (a chat you are typing in should not vanish).
+steuererwechselBeachten(
+  (anwenden) => useUi.getState().setSwUpdate(anwenden),
+  () => useUi.getState().swUpdateReady !== null,
+);
+
 registerSW({
   immediate: true,
   onNeedRefresh() {
-    useUi.getState().setSwUpdate(() => neueFassungAnwenden());
+    void neueFassungMelden(useUi.getState().setSwUpdate);
   },
   onOfflineReady() {
     useUi.getState().toast(`${appName()} ist offline verfügbar`, 'success');

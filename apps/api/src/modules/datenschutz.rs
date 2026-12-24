@@ -110,8 +110,23 @@ fn warnung(a: &Angaben, seite: &str) -> String {
     text
 }
 
+/// Wie die Gemeinschaft heisst, deren Seite das ist. Der Betreiber ist für alle
+/// Instanzen derselbe, der Name nicht. Scheitert die Abfrage, bleibt es beim
+/// Namen der Software – die Seite muss immer erscheinen.
+async fn instanz_name(state: &AppState) -> String {
+    if state.instanzen.an {
+        if let Ok(Some(zeile)) = state.instanzen.zeile(state.instanz.id).await {
+            return sicher(&zeile.name);
+        }
+    }
+    "Initiative".into()
+}
+
 /// Das Gerüst beider Seiten – ein Stil, eine Kopfzeile, ein Fusszeilenhinweis.
-fn rahmen(titel: &str, inhalt: &str) -> Response {
+fn rahmen(state: &AppState, name: &str, titel: &str, inhalt: &str) -> Response {
+    // Der andere Verweis soll in derselben Instanz bleiben.
+    let weg_datenschutz = sicher(&state.config.mit_instanz("/datenschutz".into()));
+    let weg_impressum = sicher(&state.config.mit_instanz("/impressum".into()));
     let html = format!(
         r##"<!doctype html>
 <html lang="de">
@@ -119,7 +134,7 @@ fn rahmen(titel: &str, inhalt: &str) -> Response {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>{titel} – Initiative</title>
+<title>{titel} – {name}</title>
 <style>
   :root {{ color-scheme: light dark; }}
   body {{ font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -139,7 +154,7 @@ fn rahmen(titel: &str, inhalt: &str) -> Response {
 </style>
 </head>
 <body>
-<nav class="muted"><a href="/datenschutz">Datenschutz</a><a href="/impressum">Impressum</a></nav>
+<nav class="muted"><a href="{weg_datenschutz}">Datenschutz</a><a href="{weg_impressum}">Impressum</a></nav>
 {inhalt}
 <p class="muted">Diese Seite beschreibt den tatsächlichen Stand der Software. Sie
 ist keine Rechtsberatung.</p>
@@ -155,6 +170,7 @@ ist keine Rechtsberatung.</p>
 
 async fn impressum(State(state): State<AppState>) -> Response {
     let a = angaben(&state);
+    let app = instanz_name(&state).await;
     let hinweis = warnung(&a, "sie § 5 DDG nicht");
     let inhalt = format!(
         r##"<h1>Impressum</h1>
@@ -168,7 +184,7 @@ async fn impressum(State(state): State<AppState>) -> Response {
 <p>{name}, Anschrift wie oben.</p>
 
 <h2>Was das hier ist</h2>
-<p>Initiative ist eine selbst betriebene App für einen kleinen Kreis –
+<p>{app} ist eine selbst betriebene App für einen kleinen Kreis –
 Nachrichten, Kalender, gemeinsame Ausgaben, Umfragen und ein paar Spiele. Der
 Quelltext ist offen und steht unter der MIT-Lizenz. Die verwendete fremde
 Software ist in der App unter <em>Profil → Einstellungen → Über → Verwendete
@@ -177,17 +193,20 @@ Software</em> vollständig aufgeführt.</p>
 <h2>Streitbeilegung</h2>
 <p>Wir sind nicht bereit und nicht verpflichtet, an Streitbeilegungsverfahren
 vor einer Verbraucherschlichtungsstelle teilzunehmen.</p>"##,
+        app = app,
         name = a.name,
         anschrift = a.anschrift,
         email = a.email,
     );
-    rahmen("Impressum", &inhalt)
+    rahmen(&state, &app, "Impressum", &inhalt)
 }
 
 /// Was die Installation über sich weiss – alles, was der Text nicht fest
 /// behaupten darf. Getrennt vom Zustand, damit sich die Seite ohne Datenbank
 /// prüfen lässt.
 struct Lage {
+    /// Name der Instanz, schon für HTML gesichert.
+    app: String,
     angaben: Angaben,
     dateien: String,
     verschluesselt: bool,
@@ -244,6 +263,7 @@ async fn datenschutz(State(state): State<AppState>) -> Response {
     let mut stun: Vec<String> = config.stun_urls.iter().map(|a| rechner(a)).collect();
     stun.dedup();
     let lage = Lage {
+        app: instanz_name(&state).await,
         angaben: angaben(&state),
         dateien,
         verschluesselt: config.media_key.is_some(),
@@ -268,7 +288,7 @@ async fn datenschutz(State(state): State<AppState>) -> Response {
                 .unwrap_or_else(|| "Brevo (Sendinblue SAS, Paris, Frankreich)".into())
         }),
     };
-    rahmen("Datenschutz", &datenschutz_seite(&lage))
+    rahmen(&state, &lage.app, "Datenschutz", &datenschutz_seite(&lage))
 }
 
 fn datenschutz_seite(lage: &Lage) -> String {
@@ -530,7 +550,7 @@ fn datenschutz_seite(lage: &Lage) -> String {
 dich bitte direkt an diese Adresse.</p>
 
 <h2>Worum es hier geht</h2>
-<p>Initiative ist eine selbst betriebene App für einen kleinen Kreis. Es gibt
+<p>{app} ist eine selbst betriebene App für einen kleinen Kreis. Es gibt
 <strong>keine Werbung, keine Analyse-Werkzeuge, kein Tracking</strong> und keine
 Weitergabe an Dritte zu Werbezwecken. Die Seite lädt von sich aus nichts von
 fremden Servern – keine Schriftart, kein Symbol, kein Zählpixel. Es wird nichts
@@ -1058,6 +1078,7 @@ vorher im Chat. In Sicherungen bleibt das Gelöschte, bis sie ablaufen (siehe
 <p>Diese App benutzt Bibliotheken, Rechenwerke und Modelle von anderen. Welche das
 sind, mit Rechteinhaber und Lizenz, steht in der App unter
 <em>Profil → Einstellungen → Über → Verwendete Software</em>.</p>"##,
+        app = lage.app,
         name = a.name,
         anschrift = a.anschrift,
         email = a.email,
@@ -1070,6 +1091,7 @@ mod tests {
 
     fn lage() -> Lage {
         Lage {
+            app: "Initiative".into(),
             angaben: Angaben {
                 name: "Tim Kasper".into(),
                 anschrift: "Alicenstraße 3, 64293 Darmstadt".into(),
