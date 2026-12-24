@@ -194,8 +194,8 @@ async function pruefen(page: Page, wo: string, funde: string[]): Promise<void> {
   });
   for (const text of texte) {
     if (ERLAUBT.test(text) || fremdeNamen.has(text)) continue;
-    // Namen von Paketen und Lizenzen („der-parser“, „MIT“) sind keine Wörter.
-    const satz = wo.startsWith('Lizenzen') ? '' : text.replace(/\bMIT\b/g, '');
+    // Namen von Paketen und Lizenzen („der-parser“, „MIT“) und Benutzernamen sind keine Wörter.
+    const satz = wo.startsWith('Lizenzen') ? '' : text.replace(/\bMIT\b|@[\w.]+/g, '');
     if (DEUTSCH.has(text) || DEUTSCHE_WOERTER.test(satz)) funde.push(`${wo}: deutsch: ${text}`);
   }
   for (const text of abgeschnitten) funde.push(`${wo}: abgeschnitten: ${text}`);

@@ -11,7 +11,7 @@
  * nächsten Öffnen: Niemand soll mitten im Tippen aus dem Chat fliegen.
  */
 import type { SelfUserDto } from '@initiative/shared';
-import { useSession } from '../state/session.js';
+import { profilSichern, useSession } from '../state/session.js';
 import { api } from './api.js';
 import {
   geraeteSprache,
@@ -78,7 +78,7 @@ export function sprachwahlAbgleichen(): void {
             () => undefined,
           )
         : Promise.resolve();
-    if (neuLaden) void gemeldet.then(() => window.location.reload());
+    if (neuLaden) void gemeldet.then(profilSichern).then(() => window.location.reload());
   };
   pruefen(useSession.getState().user);
   useSession.subscribe((state, vorher) => {

@@ -1,4 +1,4 @@
-import { useSession } from '../../state/session.js';
+import { profilSichern, useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { sprachWahl, tr, wahlMerken, type SprachWahl } from '../../lib/sprache.js';
 import { useAnruf } from '../anruf/anruf.js';
@@ -26,7 +26,10 @@ export function SpracheCard() {
     const imGespraech =
       useAnruf.getState().phase !== 'ruhe' || useGruppenanruf.getState().phase !== 'ruhe';
     if (imGespraech) toast(tr('Die neue Sprache gilt nach dem Gespräch, sobald du neu lädst.'));
-    else window.location.reload();
+    else {
+      await profilSichern();
+      window.location.reload();
+    }
   }
 
   return (

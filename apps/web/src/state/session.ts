@@ -37,6 +37,21 @@ interface SessionState {
 /** Schluessel des lokal hinterlegten Profils. */
 const USER_CACHE_KEY = 'session.user';
 
+/**
+ * Das gezeigte Profil sicher ablegen, bevor die Seite neu lädt. Riss das Laden
+ * das Schreiben ab, startete die App mit dem alten Profil – und die eben
+ * gewählte Sprache sprang zurück. Höchstens eine Sekunde: Eine klemmende
+ * Ablage darf das Neuladen nicht aufhalten.
+ */
+export async function profilSichern(): Promise<void> {
+  const { user } = useSession.getState();
+  if (!user) return;
+  await Promise.race([
+    writeMeta(USER_CACHE_KEY, user).catch(() => undefined),
+    new Promise((weiter) => setTimeout(weiter, 1_000)),
+  ]);
+}
+
 export const useSession = create<SessionState>((set, get) => ({
   status: 'loading',
   user: null,

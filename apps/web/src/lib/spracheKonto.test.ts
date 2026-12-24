@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../state/session.js', () => ({ useSession: {} }));
+vi.mock('../state/session.js', () => ({ useSession: {}, profilSichern: () => Promise.resolve() }));
 vi.mock('./api.js', () => ({ api: {} }));
 const { abgleichen } = await import('./spracheKonto.js');
 
