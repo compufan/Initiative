@@ -43,6 +43,11 @@
 //! Die Anfrage kommt wie dort getrennt vom Klartext und aufgefüllt; das Gerät
 //! mischt beide Listen (`apps/web/src/modules/files/dateiSuche.ts`).
 //!
+//! Mit „Nach Inhalt suchen“ zählen dazu die Token, die ein Gerät aus dem
+//! INHALT verschlüsselter Dateien abgelegt hat (`e2e_inhalt_token`, ganze
+//! Wörter und Wortstämme, `services::inhalt::geraet`); die Suche nach
+//! Bedeutung rechnet das suchende Gerät selbst (`modules::inhalt_geraet`).
+//!
 //! Beide Quellen enden in derselben Menge `treffer (wurzel, punkte)`. Weitere
 //! Quellen – Inhaltssuche, Volltext, Gesichter – kommen dort als weiterer
 //! Zweig dazu; Zugriff, Zeitraum, Art, Sortierung und Blättern gelten dann
@@ -238,7 +243,13 @@ enum Quelle {
         saetze: serde_json::Value,
         vorfilter: Vec<String>,
         begriffe: i64,
+        /// Alle Token der Sätze – aus langen Texten zählt nur, was gefragt ist.
+        token: Vec<String>,
     },
+    /// Alle verschlüsselten Dateien mit auf einem Gerät erfasstem Inhalt –
+    /// für den Abgleich der suchenden Geräte, OHNE dass der Server erfährt,
+    /// was gesucht wird. `nur`: nur diese Familien.
+    Geheim { nur: Option<Vec<Uuid>> },
     /// Inhaltssuche: die Namenssuche (Wörter; `alle`: ohne Wörter alles,
     /// etwa nur „pdf“) plus die bewerteten Kandidaten aus dem Index und ein
     /// MIME-Filter aus Art-Wörtern. Inhaltstreffer nur, wo die Kontextsuche
@@ -257,7 +268,8 @@ impl Quelle {
     fn parameter(&self) -> usize {
         match self {
             Quelle::Klar { .. } => 1,
-            Quelle::Blind { .. } => 3,
+            Quelle::Blind { .. } => 4,
+            Quelle::Geheim { .. } => 1,
             Quelle::Inhalt { .. } => 5,
         }
     }
@@ -286,7 +298,18 @@ impl Quelle {
                      or (z.nachricht_id is not null
                          and exists (select 1 from e2e_suchindex i
                                       where i.message_id = z.nachricht_id
-                                        and i.token = any($8::text[])))"
+                                        and i.token = any($8::text[])))
+                     -- Inhalte, auf Geräten erfasst (Migration 0123).
+                     or (z.geheim
+                         and exists (select 1 from e2e_inhalt_token t
+                                      where t.wurzel_id = z.wurzel and t.token && $8::text[]
+                                        and (t.ort_id = z.sammlung_id
+                                             or t.ort_id = (select m.conversation_id from messages m
+                                                             where m.id = z.nachricht_id))))"
+                .to_string(),
+            Quelle::Geheim { .. } => "select distinct s.wurzel_id as wurzel from inhalt_stuecke s
+                  where s.e2e_blob is not null
+                    and ($7::uuid[] is null or s.wurzel_id = any($7))"
                 .to_string(),
             Quelle::Inhalt { .. } => format!(
                 "select v.wurzel from ({}) v where cardinality($7::text[]) > 0 or $8::boolean
@@ -326,7 +349,15 @@ impl Quelle {
                         where d.collection_id = o.sammlung_id and d.wurzel_id = o.wurzel
                        union all
                        select i.token from e2e_suchindex i where i.message_id = o.nachricht_id
+                       union all
+                       select u.token
+                         from e2e_inhalt_token x cross join lateral unnest(x.token) as u(token)
+                        where o.geheim and x.wurzel_id = o.wurzel
+                          and (x.ort_id = o.sammlung_id
+                               or x.ort_id = (select m.conversation_id from messages m
+                                               where m.id = o.nachricht_id))
                      ) t
+                    where t.token = any($10::text[])
                     group by o.wurzel
                  ),
                  blind as (
@@ -340,6 +371,9 @@ impl Quelle {
                           group by t.wurzel, s.b) x
                   group by x.wurzel
                  having count(*) = $9"
+                .to_string(),
+            Quelle::Geheim { .. } => "select f.wurzel, 0 as punkte from fam f
+                  where f.geheim and datei_inhalt_durchsuchbar(f.wurzel, f.besitzer)"
                 .to_string(),
             Quelle::Inhalt { .. } => format!(
                 "select x.wurzel, x.punkte
@@ -553,10 +587,13 @@ fn binden<'q, O>(
             saetze,
             vorfilter,
             begriffe,
+            token,
         } => abfrage
             .bind(saetze.clone())
             .bind(vorfilter.clone())
-            .bind(*begriffe),
+            .bind(*begriffe)
+            .bind(token.clone()),
+        Quelle::Geheim { nur } => abfrage.bind(nur.clone()),
         Quelle::Inhalt {
             woerter,
             alle,
@@ -652,6 +689,11 @@ async fn suchen_blind(
             .map_err(|fehler| AppError::internal(fehler.to_string()))?,
         vorfilter,
         begriffe: i64::from(blind.begriffe),
+        token: blind
+            .saetze
+            .iter()
+            .flat_map(|s| s.f.iter().chain([&s.w, &s.p]).cloned())
+            .collect(),
     };
     let filter = Filter {
         arten: frage.arten,
@@ -664,6 +706,22 @@ async fn suchen_blind(
     Ok(Json(
         dateien_suchen(&state, user.id(), quelle, filter).await?,
     ))
+}
+
+/// Verschlüsselte Dateien mit auf Geräten erfasstem Inhalt, die `ich` öffnen
+/// darf – derselbe Zugriffsweg wie jede andere Suche (`modules::inhalt_geraet`).
+pub(crate) async fn geheime_dateien(
+    state: &AppState,
+    ich: Uuid,
+    nur: Option<Vec<Uuid>>,
+    cursor: Option<String>,
+) -> AppResult<SuchSeite> {
+    let filter = Filter {
+        cursor,
+        limit: Some(SEITE_MAX),
+        ..Filter::default()
+    };
+    dateien_suchen(state, ich, Quelle::Geheim { nur }, filter).await
 }
 
 fn arten_lesen(arten: Option<&str>) -> AppResult<Option<Vec<String>>> {
@@ -756,7 +814,7 @@ async fn dateien_suchen(
         .iter()
         .map(|id| format!(" {} ", suche_token::suchform(&kurz[id].name)))
         .collect();
-    let klar = !matches!(quelle, Quelle::Blind { .. });
+    let klar = !matches!(quelle, Quelle::Blind { .. } | Quelle::Geheim { .. });
     let suche = Suche {
         ich,
         sicht_ids,
@@ -1211,10 +1269,15 @@ mod tests {
             saetze: serde_json::json!([]),
             vorfilter: vec![],
             begriffe: 1,
+            token: vec![],
         };
         let sql = abfrage(&blind, "select 1");
-        assert!(sql.contains("$9") && !sql.contains("$10"));
+        assert!(sql.contains("$10") && !sql.contains("$11"));
         assert_eq!(klar.parameter(), 1);
-        assert_eq!(blind.parameter(), 3);
+        assert_eq!(blind.parameter(), 4);
+        let geheim = Quelle::Geheim { nur: None };
+        let sql = abfrage(&geheim, "select 1");
+        assert!(sql.contains("$7") && !sql.contains("$8"));
+        assert_eq!(geheim.parameter(), 1);
     }
 }

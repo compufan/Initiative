@@ -810,6 +810,7 @@ fn sha256_datei(pfad: &DateiPfad) -> std::io::Result<String> {
 async fn abschliessen(
     State(state): State<AppState>,
     user: AuthUser,
+    geraet: crate::auth::AktuelleSitzung,
     Path(id): Path<Uuid>,
     Json(input): Json<CompleteUploadInput>,
 ) -> AppResult<Json<Value>> {
@@ -856,7 +857,7 @@ async fn abschliessen(
         ));
     }
 
-    match abschluss_durchfuehren(&state, &sitzung, input).await {
+    match abschluss_durchfuehren(&state, &sitzung, input, geraet).await {
         Ok(dto) => Ok(Json(dto)),
         Err((fehler, verwerfen)) => {
             if verwerfen {
@@ -881,6 +882,7 @@ async fn abschluss_durchfuehren(
     state: &AppState,
     sitzung: &Sitzung,
     input: CompleteUploadInput,
+    geraet: crate::auth::AktuelleSitzung,
 ) -> Result<Value, (AppError, bool)> {
     let behalten = |fehler: AppError| (fehler, false);
 
@@ -1004,6 +1006,14 @@ async fn abschluss_durchfuehren(
     let dto = async {
         let mut tx = state.pool.begin().await?;
         let dto = fertig_melden(&mut tx, &state.config, sitzung.attachment_id, input).await?;
+        // Verschlüsselt hochgeladen: Den Inhalt erfasst dieses Gerät.
+        crate::services::inhalt::geraet::vormerken(
+            &mut tx,
+            sitzung.attachment_id,
+            geraet.user,
+            geraet.sitzung,
+        )
+        .await?;
         sqlx::query("update attachments set sha256 = $2 where id = $1")
             .bind(sitzung.attachment_id)
             .bind(&ist)

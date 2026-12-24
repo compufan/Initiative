@@ -394,6 +394,7 @@ pub(crate) struct CompleteUploadInput {
 async fn complete_upload(
     State(state): State<AppState>,
     user: AuthUser,
+    geraet: crate::auth::AktuelleSitzung,
     Path(id): Path<Uuid>,
     Json(input): Json<CompleteUploadInput>,
 ) -> AppResult<Json<AttachmentDto>> {
@@ -401,6 +402,9 @@ async fn complete_upload(
     metadaten_pruefen(&input)?;
     let mut conn = state.pool.acquire().await?;
     let dto = fertig_melden(&mut conn, &state.config, id, input).await?;
+    // Verschlüsselt hochgeladen: Den Inhalt erfasst dieses Gerät.
+    crate::services::inhalt::geraet::vormerken(&mut conn, id, user.id(), geraet.sitzung).await?;
+    drop(conn);
     // Das Aufnahmedatum aus den Bytes – gleich, statt erst in der nächsten Runde.
     crate::services::aufnahme::gleich(&state, id);
     // Ebenso den Inhalt für die Kontextsuche (solange die Datei warm liegt).

@@ -31,8 +31,9 @@
 //!
 //! # Was nie erfasst wird
 //!
-//! Ende-zu-Ende verschlüsselte Dateien (der Server sieht keinen Klartext –
-//! ihr Auftrag wartet auf `geraet`, eine spätere Stufe), Tresordateien und
+//! Ende-zu-Ende verschlüsselte Dateien erfasst nie der Server, sondern ein
+//! Gerät ihrer Besitzerin (Zustand `geraet`, siehe [`geraet`]). Niemand
+//! erfasst Tresordateien und
 //! alles, was die Besitzerin von der Kontextsuche ausgenommen hat
 //! (`inhalt_durchsuchbar`, Migration 0114). Wird eine Datei später
 //! ausgenommen, verschwinden ihre Inhaltsdaten (`ausnehmen`, `abgleichen`);
@@ -43,6 +44,7 @@
 
 pub mod anfrage;
 mod bild;
+pub mod geraet;
 pub mod gesicht;
 pub mod gps;
 pub mod personen;
@@ -232,20 +234,21 @@ pub async fn anfrage_einbetten(url: &str, stufe: &str, text: &str) -> Option<Vec
 /// Aufträge für Familien ohne Auftrag anlegen. `alle`: über alle Dateien,
 /// sonst nur die der letzten Stunde (billig, jede Runde).
 pub async fn anlegen(pool: &PgPool, alle: bool) -> AppResult<u64> {
-    let mut n = 0;
+    let mut n = geraet::anlegen(pool, alle, ANLEGEN_JE_RUNDE).await?;
     for (stufe, welche) in stufen(pool).await? {
         n += sqlx::query(&format!(
             "insert into inhalt_auftraege (wurzel_id, stufe, besitzer_id, angelegt_at)
              select distinct on (w) w, $2, a.besitzer_id, a.created_at
                from attachments a
                cross join lateral (select coalesce(a.wurzel_id, a.id) as w) f
-              where a.status = 'ready' and {welche}
+              where a.status = 'ready' and {welche} and not {}
                 and ($1 or a.created_at > now() - interval '1 hour')
                 and not exists (select 1 from inhalt_auftraege j
                                  where j.wurzel_id = f.w and j.stufe = $2)
               order by w, a.created_at
               limit {ANLEGEN_JE_RUNDE}
-             on conflict do nothing"
+             on conflict do nothing",
+            geraet::OPAK
         ))
         .bind(alle)
         .bind(stufe)
@@ -298,7 +301,8 @@ pub async fn verschluesselt(conn: &mut sqlx::PgConnection, wurzeln: &[Uuid]) -> 
     daten_loeschen(conn, wurzeln).await?;
     sqlx::query(
         "update inhalt_auftraege
-            set zustand = 'geraet', modell = null, fehler = null, stand_ms = 0, lease_bis = null
+            set zustand = 'geraet', modell = null, fehler = null, stand_ms = 0, lease_bis = null,
+                erledigt_at = null, stuecke_gesamt = null
           where wurzel_id = any($1)",
     )
     .bind(wurzeln)
@@ -352,6 +356,7 @@ pub async fn abgleichen(pool: &PgPool) -> AppResult<()> {
         verschluesselt(&mut tx, &geheim).await?;
         tx.commit().await?;
     }
+    geraet::abgleichen(pool).await?;
     // Zurückgenommen: neu erfassen.
     sqlx::query(
         "update inhalt_auftraege j
@@ -959,8 +964,10 @@ pub struct StufenStand {
     pub fehler: i64,
     pub ausgenommen: i64,
     pub nicht_lesbar: i64,
-    /// Verschlüsselt – wartet auf ein Gerät (spätere Stufe).
+    /// Verschlüsselt – Sache der Geräte …
     pub verschluesselt: i64,
+    /// … und davon schon dort erfasst.
+    pub auf_geraeten: i64,
     /// Geschätzte Rechenzeit für das Offene (Sekunden).
     pub eta_sekunden: Option<i64>,
     pub modell: Option<String>,
@@ -1037,6 +1044,13 @@ async fn stufen_stand(
     .bind(stufe)
     .fetch_one(pool)
     .await?;
+    let auf_geraeten: i64 = sqlx::query_scalar(
+        "select count(*) from inhalt_auftraege
+          where stufe = $1 and zustand = 'geraet' and erledigt_at is not null",
+    )
+    .bind(stufe)
+    .fetch_one(pool)
+    .await?;
     let offen = zahl("offen");
     Ok(StufenStand {
         stufe,
@@ -1048,6 +1062,7 @@ async fn stufen_stand(
         ausgenommen: zahl("ausgenommen"),
         nicht_lesbar: zahl("nicht_lesbar"),
         verschluesselt: zahl("geraet"),
+        auf_geraeten,
         eta_sekunden: (offen > 0).then(|| {
             let ms = mittel_ms.unwrap_or(vorgabe_ms).max(200.0);
             (offen as f64 * ms / 1000.0 / parallel as f64).ceil() as i64

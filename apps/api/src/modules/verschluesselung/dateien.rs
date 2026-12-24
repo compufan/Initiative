@@ -269,6 +269,7 @@ async fn paeckchen_ablegen(
 async fn tauschen(
     State(state): State<AppState>,
     user: AuthUser,
+    geraet: crate::auth::AktuelleSitzung,
     Path(id): Path<Uuid>,
     Json(eingabe): Json<Tauschen>,
 ) -> AppResult<StatusCode> {
@@ -302,6 +303,8 @@ async fn tauschen(
         &eingabe.sammlungen,
     )
     .await?;
+    // Den Inhalt für die Suche erfasst das Gerät, das verschlüsselt hat.
+    crate::services::inhalt::geraet::vormerken(&mut tx, id, user.id(), geraet.sitzung).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -319,6 +322,7 @@ struct Anmelden {
 async fn anmelden(
     State(state): State<AppState>,
     user: AuthUser,
+    geraet: crate::auth::AktuelleSitzung,
     Path(id): Path<Uuid>,
     Json(eingabe): Json<Anmelden>,
 ) -> AppResult<StatusCode> {
@@ -362,6 +366,8 @@ async fn anmelden(
         &eingabe.sammlungen,
     )
     .await?;
+    // Den Inhalt für die Suche erfasst das Gerät, das verschlüsselt hat.
+    crate::services::inhalt::geraet::vormerken(&mut tx, id, user.id(), geraet.sitzung).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

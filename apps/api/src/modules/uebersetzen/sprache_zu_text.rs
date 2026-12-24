@@ -131,11 +131,29 @@ fn quelle() -> String {
         .unwrap_or_else(|| katalog().basis.clone())
 }
 
+/// Modelle, mit denen Geräte den Inhalt verschlüsselter Dateien erfassen
+/// (`modules::inhalt_geraet`): dieselbe Ablage, dieselbe Auslieferung.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct SuchPaket {
+    pub id: String,
+    pub name: String,
+    pub lizenz: String,
+    pub dateien: Vec<Datei>,
+}
+
+pub fn suchmodelle() -> &'static [SuchPaket] {
+    static MODELLE: OnceLock<Vec<SuchPaket>> = OnceLock::new();
+    MODELLE.get_or_init(|| {
+        serde_json::from_str(include_str!("suchmodelle.json")).expect("suchmodelle.json")
+    })
+}
+
 fn datei_suchen(sha256: &str) -> Option<&'static Datei> {
     katalog()
         .pakete
         .iter()
         .flat_map(|p| p.dateien.iter())
+        .chain(suchmodelle().iter().flat_map(|p| p.dateien.iter()))
         .find(|d| d.sha256 == sha256)
 }
 

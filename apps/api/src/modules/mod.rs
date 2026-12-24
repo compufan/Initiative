@@ -33,6 +33,7 @@ pub mod games;
 pub mod gesichter;
 pub mod gifs;
 pub mod gruppenanrufe;
+pub mod inhalt_geraet;
 pub mod inhaltssuche;
 pub mod instanzen;
 pub mod kalender_abos;
@@ -101,6 +102,7 @@ pub fn router() -> Router<AppState> {
         .merge(collections::router())
         .merge(dateisuche::router())
         .merge(inhaltssuche::router())
+        .merge(inhalt_geraet::router())
         .merge(gesichter::router())
         .merge(dokumente::router())
         .merge(fernsehen::router())
