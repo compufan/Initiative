@@ -586,6 +586,43 @@ pub async fn freigeben(
     Ok(())
 }
 
+/// Eigene, schon erfasste Dateien noch einmal: Stücke weg, Auftrag offen.
+pub async fn neu(pool: &PgPool, ich: Uuid, stufen: &[String]) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+    // Erst die Aufträge sperren (feste Reihenfolge), dann die Stücke löschen.
+    let wurzeln: Vec<(Uuid, String)> = sqlx::query_as(
+        "select wurzel_id, stufe from inhalt_auftraege
+          where zustand = 'geraet' and besitzer_id = $1 and stufe = any($2)
+            and erledigt_at is not null
+          order by wurzel_id, stufe for update",
+    )
+    .bind(ich)
+    .bind(stufen)
+    .fetch_all(&mut *tx)
+    .await?;
+    let (w, s): (Vec<Uuid>, Vec<String>) = wurzeln.into_iter().unzip();
+    sqlx::query(
+        "delete from inhalt_stuecke x using unnest($1::uuid[], $2::text[]) as j(w, s)
+          where x.wurzel_id = j.w and x.stufe = j.s and x.e2e_blob is not null",
+    )
+    .bind(&w)
+    .bind(&s)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "update inhalt_auftraege x
+            set erledigt_at = null, stuecke_gesamt = null, fehler = null, lease_bis = null
+           from unnest($1::uuid[], $2::text[]) as j(w, s)
+          where x.wurzel_id = j.w and x.stufe = j.s",
+    )
+    .bind(&w)
+    .bind(&s)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 /* ---------- Stand ---------- */
 
 #[derive(Debug, Serialize, sqlx::FromRow)]

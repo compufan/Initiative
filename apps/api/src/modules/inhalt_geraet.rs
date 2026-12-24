@@ -5,6 +5,7 @@
 //! GET  /inhalt/geraet/modelle             was es zu laden gibt (mit Grösse)
 //! GET  /inhalt/geraet/stand?stufen=…      „12 von 40“
 //! POST /inhalt/geraet/anspruch            der nächste Auftrag (oder `null`)
+//! POST /inhalt/geraet/neu                eigene Dateien noch einmal erfassen
 //! POST /inhalt/geraet/{w}/{stufe}/verlaengern
 //! PUT  /inhalt/geraet/{w}/{stufe}/{n}     ein Stück: Blob und blinde Token
 //! POST /inhalt/geraet/{w}/{stufe}/fertig  -> { fehlend: [n, …] }
@@ -41,6 +42,7 @@ pub fn router() -> Router<AppState> {
         .route("/inhalt/geraet/modelle", get(modelle))
         .route("/inhalt/geraet/stand", get(stand))
         .route("/inhalt/geraet/anspruch", post(anspruch))
+        .route("/inhalt/geraet/neu", post(neu))
         .route(
             "/inhalt/geraet/nachtrag",
             get(nachtrag_holen).post(nachtrag_ablegen),
@@ -133,6 +135,23 @@ async fn anspruch(
         )
         .await?,
     ))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Neu {
+    stufen: Vec<String>,
+}
+
+/// Alles Eigene noch einmal erfassen – etwa nachdem ein Suchmodell dazukam.
+async fn neu(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(eingabe): Json<Neu>,
+) -> AppResult<StatusCode> {
+    stufen_lesen(&eingabe.stufen)?;
+    dienst::neu(&state.pool, user.id(), &eingabe.stufen).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn verlaengern(

@@ -852,6 +852,28 @@ deinen Tresor sperren (kein Hoch- und Herunterladen) oder löschen – hineinseh
 dabei nicht. Jede solche Maßnahme braucht einen Grund, wird protokolliert und dir per
 E-Mail und Mitteilung bekannt gegeben.</p>
 
+<h2>In verschlüsselten Dateien suchen</h2>
+<p>Verschlüsselte Dateien kann der Server nicht lesen und damit auch nicht durchsuchen.
+Schaltest du in den Einstellungen „Verschlüsselte Dateien auf diesem Gerät erfassen“ ein
+(voreingestellt ist das aus), liest <strong>dein Gerät</strong> die Dateien, zu denen du
+Zugang hast: Text aus Dokumenten und Scans, mit den Modellen, die du dafür selbst lädst,
+auch die Bedeutung von Texten, was auf Bildern zu sehen ist und was gesprochen wird.
+Text, Mitschrift und Beschreibungen verlassen das Gerät nur verschlüsselt, mit dem
+Schlüssel der Datei. Für Wörter bekommt der Server unkenntliche Kennungen, die er ohne den
+Schlüssel des Chats oder der Sammlung nicht zurückrechnen kann. <strong>Sehen kann er</strong>:
+welches Konto welche Datei wann erfasst hat, ob nach Text, Bild oder Ton, wie viele Stücke
+und Kennungen es sind und wie gross die Stücke ungefähr sind, und ob dieselbe Kennung im selben
+Chat oder in derselben Sammlung mehrmals vorkommt oder gesucht wird – nicht, welches Wort
+dahintersteht.</p>
+<p>Damit das Gerät suchen kann, hält es diese Stücke verschlüsselt vor, getrennt je
+Konto; beim Abmelden werden sie gelöscht. Suchst du mit „Nach Inhalt suchen“, geht dein
+<strong>Suchtext</strong> wie bei jeder Suche an unseren Server – ausser du hast „Suche in
+unverschlüsselten Inhalten auf dem Server“ ausgeschaltet. Fehlt deinem Gerät ein
+Modell, rechnet der Server auch die Beschreibung des Suchtextes aus; die App sagt es
+dann dazu. Verglichen wird trotzdem auf deinem Gerät. Tresordateien und Dateien, die du von
+der Kontextsuche ausnimmst, werden nie erfasst. Gesichter werden in verschlüsselten
+Dateien nicht gesucht.</p>
+
 <h2>Bilder und Dateien: nur für die, die sie sehen dürfen</h2>
 <p>Ein Anhang ist nur für angemeldete Konten abrufbar, und zwar nur für die, die ihn
 sehen dürfen: die Mitglieder des Chats, in dem er liegt, bzw. wer Zugriff auf die

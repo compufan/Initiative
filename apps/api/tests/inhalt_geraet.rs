@@ -544,6 +544,17 @@ async fn erfassen_fortsetzen_finden_und_zugriff() {
         .await;
     assert_eq!(stand, json!({"gesamt": 1, "fertig": 1, "hier": 0}));
 
+    // Noch einmal erfassen: nur die Besitzerin, und dann von vorn.
+    let noch = || Some(json!({"stufen": ["text"]}));
+    p.call("POST", "/inhalt/geraet/neu", &b.token, noch()).await;
+    assert_eq!(p.reste(&w).await, (3, 2, 2));
+    p.call("POST", "/inhalt/geraet/neu", &a.token, noch()).await;
+    assert_eq!(p.reste(&w).await, (3, 0, 0));
+    p.anspruch(&a, "text").await;
+    p.stueck(&a, &w, 0, &s, &wort).await;
+    p.stueck(&a, &w, 1, &s, &anderes).await;
+    assert_eq!(p.fertig(&a, &w, 2).await.1["fehlend"], json!([]));
+
     // Finden und Abgleichen: wer die Datei öffnen darf, sonst niemand.
     for k in [&a, &a2, &b] {
         assert_eq!(p.gefunden(k, &wort).await, vec![w.clone()]);
