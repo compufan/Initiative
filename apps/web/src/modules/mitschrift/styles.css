@@ -33,6 +33,12 @@
   overflow-wrap: anywhere;
 }
 
+/* Noch nicht fertig gesprochen. */
+.mts-zeilen .mts-teil {
+  opacity: 0.8;
+  font-style: italic;
+}
+
 .mts-protokoll,
 .mts-hinweis {
   margin: 0;

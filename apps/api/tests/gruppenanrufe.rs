@@ -1928,3 +1928,112 @@ async fn in_ein_leeres_gespraech_klingelt_es_nicht_weiter() {
     assert!(!p.laeuft(&konferenz).await);
     assert_eq!(p.anruf_status(anruf).await, "verbunden");
 }
+
+/// Protokoll über den Server: nur wer JETZT im Anruf ist, nur unverschlüsselt.
+/// Der Ton geht an den Inhaltsdienst und sonst nirgendwohin.
+#[tokio::test(flavor = "multi_thread")]
+async fn saetze_fuers_protokoll_nur_aus_dem_eigenen_offenen_anruf() {
+    let gehoert: Arc<Mutex<Vec<usize>>> = Arc::default();
+    let dienst = {
+        let gehoert = gehoert.clone();
+        Router::new().route(
+            "/mitschreiben",
+            post(move |ton: axum::body::Bytes| {
+                let gehoert = gehoert.clone();
+                async move {
+                    gehoert.lock().unwrap().push(ton.len());
+                    axum::Json(json!({ "text": "Hallo zusammen." }))
+                }
+            }),
+        )
+    };
+    let ohr = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", ohr.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(ohr, dienst).await.unwrap() });
+
+    let api = nachgeahmtes_livekit(Arc::default()).await;
+    let Some(mut p) = aufbauen("mitschrift", Some(eingerichtet(&api))).await else {
+        eprintln!("übersprungen: keine Datenbank");
+        return;
+    };
+    let schicken = |p: &Probe, anruf: String, token: String, ton: Vec<u8>| {
+        let router = p.router.clone();
+        async move {
+            let anfrage = axum::http::Request::post(format!("/api/v1/anrufe/{anruf}/mitschrift"))
+                .header("authorization", format!("Bearer {token}"))
+                .header("content-type", "application/octet-stream")
+                .body(axum::body::Body::from(ton))
+                .unwrap();
+            let antwort = tower::ServiceExt::oneshot(router, anfrage).await.unwrap();
+            let status = antwort.status();
+            let body = axum::body::to_bytes(antwort.into_body(), 1 << 20)
+                .await
+                .unwrap();
+            (
+                status,
+                serde_json::from_slice::<Value>(&body).unwrap_or_default(),
+            )
+        }
+    };
+    let anna = p.konto("Anna").await;
+    let bodo = p.konto("Bodo").await;
+    let cleo = p.konto("Cleo").await;
+    let fremd = p.konto("Fremd").await;
+
+    // Ohne Inhaltsdienst: Der Server sagt gleich, dass er nicht helfen kann.
+    let chat = p.direkt(&anna, &bodo).await;
+    let anruf = p.telefonat(&anna, &bodo, &chat).await.to_string();
+    let pfad = format!("/anrufe/{anruf}/mitschrift");
+    assert_eq!(p.ok("GET", &pfad, &anna, None).await["moeglich"], false);
+    let (status, _) = schicken(&p, anruf.clone(), anna.token.clone(), vec![0; 3200]).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+
+    let mut config = (*p.state.config).clone();
+    config.inhalt_url = url;
+    p.state = AppState::new(config).await.unwrap();
+    p.router = app::build(p.state.clone());
+    let antwort = p.ok("GET", &pfad, &anna, None).await;
+    assert_eq!(antwort["moeglich"], true);
+    assert!(antwort["sprachen"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("de")));
+    let (status, body) = schicken(&p, anruf.clone(), bodo.token.clone(), vec![0; 3200]).await;
+    assert_eq!(
+        (status, &body["text"]),
+        (StatusCode::OK, &json!("Hallo zusammen."))
+    );
+    // Wer nicht im Anruf ist, erfährt nicht einmal, dass es ihn gibt.
+    let (status, _) = schicken(&p, anruf.clone(), fremd.token.clone(), vec![0; 3200]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // Länger als ein Satz: nein.
+    let (status, _) = schicken(&p, anruf.clone(), anna.token.clone(), vec![0; 1_500_000]).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(*gehoert.lock().unwrap(), [3200]);
+
+    // Der Chat wird verschlüsselt: Ab sofort hört der Server nichts mehr.
+    let e2e = |chat: Uuid| {
+        sqlx::query("insert into e2e_chats (conversation_id, an, epoche) values ($1, true, 1)")
+            .bind(chat)
+            .execute(&p.state.pool)
+    };
+    e2e(Uuid::parse_str(&chat).unwrap()).await.unwrap();
+    assert_eq!(p.ok("GET", &pfad, &anna, None).await["moeglich"], false);
+    let (status, _) = schicken(&p, anruf, anna.token.clone(), vec![0; 3200]).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Gruppenanruf: nur, solange man dabei ist, und nie mit eigenem Schlüssel.
+    let (_, konferenz, _) = p.konferenz(&bodo, &cleo, &[&fremd]).await;
+    let (status, _) = schicken(&p, konferenz.clone(), cleo.token.clone(), vec![0; 640]).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = schicken(&p, konferenz.clone(), fremd.token.clone(), vec![0; 640]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "eingeladen ist nicht dabei");
+    sqlx::query("update gruppenanrufe set eigener_schluessel = true where id = $1")
+        .bind(Uuid::parse_str(&konferenz).unwrap())
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    let (status, _) = schicken(&p, konferenz, cleo.token.clone(), vec![0; 640]).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(*gehoert.lock().unwrap(), [3200, 640]);
+}

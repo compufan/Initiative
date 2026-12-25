@@ -130,6 +130,8 @@ Ausführlichere Beschreibungen stehen in [FEATURES.md](FEATURES.md), die Bots in
 
 - ✅ **1:1-Sprach- und Videoanrufe** – mit eigenem TURN-Server für schwierige Netze.
 - ✅ **Bildschirm teilen** im 1:1-Anruf.
+- ✅ **Live-Untertitel** – erscheinen schon beim Sprechen, gerechnet auf dem Gerät (TinyASR), auf Wunsch übersetzt.
+- ✅ **Protokoll des Anrufs** – nur mit Zustimmung aller; auf Wunsch genauer mit Hilfe des eigenen Servers, der den Ton sofort verwirft (eigene Zustimmung).
 - ✅ **Gruppen-Video- und Sprachanruf (LiveKit)** – hohe Auflösung, bei schlechtem Netz sinkt die Auflösung statt zu ruckeln; Sprecheransicht, Bildschirm teilen, Admins können stummschalten/entfernen; in verschlüsselten Chats Ende-zu-Ende verschlüsselt; läuft auf dem eigenen Server (Profil `gruppenanrufe`).
 
 ## 10. Fernseher

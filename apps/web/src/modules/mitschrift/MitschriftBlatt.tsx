@@ -7,17 +7,20 @@ import { wlanHinweis, type Verbindung } from '../../lib/spracheZuText/wahl.js';
 import { sprachenLaden, useUebersetzen } from '../../lib/uebersetzen.js';
 import { tr } from '../../lib/sprache.js';
 import { useUeberAnruf } from '../gruppenanruf/ueberAnruf.js';
-import { SttSprachWahl } from '../media/SttSprachWahl.js';
+import { SttSprachWahl, sttSprachName } from '../media/SttSprachWahl.js';
 import {
   bittbare,
   blattZeigen,
   kleineresModell,
   kleineresMoeglich,
+  meineSprache,
+  mitServer,
   modellBereitstellen,
   modellHolen,
   protokollBeenden,
   protokollStarten,
   protokollZurueckziehen,
+  serverPruefen,
   spracheWaehlen,
   trotzdemWeiter,
   umUntertitelBitten,
@@ -27,23 +30,36 @@ import {
   fensterBeiseite,
   useMitschrift,
 } from './mitschrift.js';
+import { istLive, type AnrufPaket } from './modell.js';
 import { leseSprachen, useUntertitelSprache, zielWaehlen } from './uebersetzung.js';
 
 const namen = (liste: { name: string }[]) => liste.map((p) => p.name).join(', ');
 
 /** Der rechtliche Hintergrund, eingeklappt – das Nötige steht darüber offen. */
-export function RechtText() {
+export function RechtText({ server = false }: { server?: boolean }) {
   return (
     <LangText className="prf-hint" testId="protokoll-recht">
       {tr(
-        'Warum alle gefragt werden: Ein vertrauliches Gespräch heimlich aufzunehmen ist in Deutschland strafbar (§ 201 StGB), und was jemand sagt, gehört zu den personenbezogenen Daten (DSGVO). Hier wird kein Ton aufgenommen, nur Text mitgeschrieben – trotzdem geschieht das nur mit der Einwilligung aller (Art. 6 Abs. 1 lit. a DSGVO). Sie ist freiwillig, wer Nein sagt, bleibt ganz normal im Anruf. Jede Person kann sie im laufenden Anruf jederzeit zurückziehen und die eigenen Zeilen aus dem Entwurf löschen lassen. Der Entwurf liegt nur im Arbeitsspeicher des Geräts, das das Protokoll begonnen hat; wird er nicht in den Chat gestellt, ist er weg.',
+        'Warum alle gefragt werden: Ein vertrauliches Gespräch heimlich aufzunehmen ist in Deutschland strafbar (§ 201 StGB), und was jemand sagt, gehört zu den personenbezogenen Daten (DSGVO). Hier wird kein Ton gespeichert, nur Text mitgeschrieben – trotzdem geschieht das nur mit der Einwilligung aller (Art. 6 Abs. 1 lit. a DSGVO). Sie ist freiwillig, wer Nein sagt, bleibt ganz normal im Anruf. Jede Person kann sie im laufenden Anruf jederzeit zurückziehen und die eigenen Zeilen aus dem Entwurf löschen lassen. Der Entwurf liegt nur im Arbeitsspeicher des Geräts, das das Protokoll begonnen hat; wird er nicht in den Chat gestellt, ist er weg.',
       )}
+      {server &&
+        ` ${tr(
+          'Mit dem Server: Jedes Gerät schickt nur die eigene Stimme, nur während das Protokoll läuft und nur, solange alle, die im Anruf sind, auch dem zugestimmt haben. Unser Server wandelt den Satz um, schickt den Text an dasselbe Gerät zurück und speichert weder Ton noch Text. In verschlüsselten Anrufen gibt es das nicht. „Nur auf den Geräten“ hat keinen Nachteil für dich, das Protokoll wird nur etwas ungenauer.',
+        )}`}
     </LangText>
   );
 }
 
+/** Wie die Erkennung heisst: Whisper mit Namen, TinyASR nach der Sprache. */
+function modellName(paket: AnrufPaket, sprache: string): string {
+  return istLive(paket)
+    ? tr('Live-Erkennung {sprache}', { sprache: sttSprachName(sprache) })
+    : paket.name;
+}
+
 function ModellTeil() {
   const modell = useMitschrift((s) => s.modell);
+  const sprache = useMitschrift((s) => s.sprache);
   const laden = useSpracheZuText((s) =>
     modell.art === 'laedt' ? s.laden[modell.paket.id] : undefined,
   );
@@ -62,7 +78,10 @@ function ModellTeil() {
         <p className="prf-hint">
           {tr(
             'Dafür braucht dieses Gerät einmal die Spracherkennung „{name}“ ({groesse}). Sie bleibt danach auf dem Gerät.',
-            { name: modell.paket.name, groesse: formatBytes(modell.paket.groesse) },
+            {
+              name: modellName(modell.paket, meineSprache(sprache)),
+              groesse: formatBytes(modell.paket.groesse),
+            },
           )}
           {wlan ? ` ${wlan}` : ''}
         </p>
@@ -130,7 +149,9 @@ function EigeneStimme() {
       {(s.an || s.protokoll?.meineAntwort === 'ja') && <ModellTeil />}
       {s.an && s.modell.art === 'bereit' && (
         <p className="prf-hint" role="status" data-testid="untertitel-laeuft">
-          {tr('Läuft. Ein Satz erscheint, sobald du eine kleine Pause machst.')}
+          {istLive(s.modell.paket)
+            ? tr('Läuft. Die Wörter erscheinen schon, während du sprichst.')
+            : tr('Läuft. Ein Satz erscheint, sobald du eine kleine Pause machst.')}
         </p>
       )}
       {s.fehler && (
@@ -176,6 +197,13 @@ function EigeneStimme() {
         wert={s.sprache}
         onWahl={spracheWaehlen}
       />
+      {s.sprache === 'auto' && s.modell.art === 'bereit' && istLive(s.modell.paket) && (
+        <p className="prf-hint">
+          {tr('Live geht es nur in einer festen Sprache, gerade: {sprache}.', {
+            sprache: sttSprachName(meineSprache(s.sprache)),
+          })}
+        </p>
+      )}
     </section>
   );
 }
@@ -250,6 +278,8 @@ function ProtokollTeil() {
   const s = useMitschrift();
   const { lage, protokoll: p, fuehrung } = s;
   if (!lage) return null;
+  const gesperrt = !lage.conversationId || lage.gast || lage.personen.length === 0;
+  const kannServer = s.serverSprachen.length > 0;
   const fuehreIch = fuehrung !== null;
   const fehlen = p ? lage.personen.filter((x) => !p.einverstanden.includes(x.userId)) : [];
   return (
@@ -262,14 +292,35 @@ function ProtokollTeil() {
               'Schreibt mit, wer was sagt – erst wenn alle im Anruf zugestimmt haben. Du bekommst am Ende einen Entwurf, den du ändern, in den Chat stellen oder verwerfen kannst.',
             )}
           </p>
-          <button
-            type="button"
-            className="btn"
-            onClick={protokollStarten}
-            disabled={!lage.conversationId || lage.gast || lage.personen.length === 0}
-          >
-            {tr('Alle um Zustimmung bitten')}
-          </button>
+          {kannServer && (
+            <p className="prf-hint" data-testid="protokoll-server-wahl">
+              {tr(
+                'Genauer wird es mit unserem Server: Die Geräte schicken dann auch den Ton der eigenen Sätze dorthin; er wird sofort umgewandelt und verworfen. Das geht nur, wenn alle – auch du – genau dem zustimmen.',
+              )}
+            </p>
+          )}
+          <div className="row mts-reihe">
+            {kannServer && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => protokollStarten(true)}
+                disabled={gesperrt}
+              >
+                {tr('Mit dem Server: alle fragen')}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn"
+              onClick={() => protokollStarten()}
+              disabled={gesperrt}
+            >
+              {kannServer
+                ? tr('Nur auf den Geräten: alle fragen')
+                : tr('Alle um Zustimmung bitten')}
+            </button>
+          </div>
           {(lage.gast || !lage.conversationId) && (
             <p className="prf-hint">
               {tr(
@@ -288,6 +339,15 @@ function ProtokollTeil() {
                   namen: namen(fehlen) || tr('dir'),
                 })}
           </p>
+          {p.status === 'laeuft' && p.server && (
+            <p className="prf-hint" data-testid="protokoll-server-stand">
+              {mitServer(s)
+                ? tr(
+                    'Unser Server schreibt mit: Er bekommt den Ton jedes Satzes und verwirft ihn sofort.',
+                  )
+                : tr('Nur auf den Geräten: Nicht alle möchten, dass der Server mithört.')}
+            </p>
+          )}
           {fuehreIch ? (
             <button type="button" className="btn btn-primary" onClick={protokollBeenden}>
               {p.lief ? tr('Protokoll beenden') : tr('Doch kein Protokoll')}
@@ -343,7 +403,7 @@ function ProtokollTeil() {
           {tr('Entwurf öffnen')}
         </button>
       )}
-      <RechtText />
+      <RechtText server={kannServer || p?.server != null} />
     </section>
   );
 }
@@ -355,6 +415,7 @@ export function MitschriftBlatt() {
   useEffect(() => {
     if (!offen) return;
     void sprachenLaden();
+    if (!useMitschrift.getState().protokoll) void serverPruefen();
     const { an, protokoll, modell } = useMitschrift.getState();
     if ((an || protokoll?.meineAntwort === 'ja') && modell.art !== 'bereit')
       void modellBereitstellen();

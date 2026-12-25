@@ -148,12 +148,39 @@ pub fn suchmodelle() -> &'static [SuchPaket] {
     })
 }
 
+/// Die Pakete für Live-Untertitel (TinyASR, GPL-3.0): je Paket ein Modell für
+/// einige Sprachen. Das Programm dazu liegt in der Web-App
+/// (`apps/web/src/lib/tinyasr`), die Modelle kommen auf demselben Weg wie die
+/// übrigen. Eine eigene Liste, weil ältere Fassungen der App in `pakete` nur
+/// Whisper erwarten.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct LivePaket {
+    pub id: String,
+    pub sprachen: Vec<String>,
+    pub dateien: Vec<Datei>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LiveKatalog {
+    pub lizenz: String,
+    pub quelle: String,
+    pub pakete: Vec<LivePaket>,
+}
+
+pub fn live_katalog() -> &'static LiveKatalog {
+    static KATALOG: OnceLock<LiveKatalog> = OnceLock::new();
+    KATALOG.get_or_init(|| {
+        serde_json::from_str(include_str!("tinyasr_katalog.json")).expect("tinyasr_katalog.json")
+    })
+}
+
 fn datei_suchen(sha256: &str) -> Option<&'static Datei> {
     katalog()
         .pakete
         .iter()
         .flat_map(|p| p.dateien.iter())
         .chain(suchmodelle().iter().flat_map(|p| p.dateien.iter()))
+        .chain(live_katalog().pakete.iter().flat_map(|p| p.dateien.iter()))
         .find(|d| d.sha256 == sha256)
 }
 
@@ -165,11 +192,24 @@ pub struct PaketAntwort {
 }
 
 #[derive(Debug, Serialize)]
+pub struct LiveAntwort {
+    #[serde(flatten)]
+    paket: LivePaket,
+    groesse: u64,
+}
+
+#[derive(Debug, Serialize)]
 pub struct KatalogAntwort {
     an: bool,
     stand: String,
     lizenz: String,
     pakete: Vec<PaketAntwort>,
+    /// Für Live-Untertitel, mit eigener Lizenz und Quelle.
+    live: Vec<LiveAntwort>,
+    #[serde(rename = "liveLizenz")]
+    live_lizenz: String,
+    #[serde(rename = "liveQuelle")]
+    live_quelle: String,
 }
 
 pub async fn katalog_abrufen(_user: AuthUser) -> Json<KatalogAntwort> {
@@ -179,6 +219,9 @@ pub async fn katalog_abrufen(_user: AuthUser) -> Json<KatalogAntwort> {
             stand: String::new(),
             lizenz: String::new(),
             pakete: Vec::new(),
+            live: Vec::new(),
+            live_lizenz: String::new(),
+            live_quelle: String::new(),
         });
     }
     let k = katalog();
@@ -194,6 +237,16 @@ pub async fn katalog_abrufen(_user: AuthUser) -> Json<KatalogAntwort> {
                 paket: p.clone(),
             })
             .collect(),
+        live: live_katalog()
+            .pakete
+            .iter()
+            .map(|p| LiveAntwort {
+                groesse: p.dateien.iter().map(|d| d.groesse).sum(),
+                paket: p.clone(),
+            })
+            .collect(),
+        live_lizenz: live_katalog().lizenz.clone(),
+        live_quelle: live_katalog().quelle.clone(),
     })
 }
 
@@ -613,6 +666,32 @@ pub async fn datei_abrufen(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_katalog_ist_lesbar() {
+        let k = live_katalog();
+        assert!(k.lizenz.starts_with("GPL-3.0"));
+        for p in &k.pakete {
+            assert!(!p.sprachen.is_empty(), "{}", p.id);
+            for typ in ["modell", "vad"] {
+                assert_eq!(p.dateien.iter().filter(|d| d.typ == typ).count(), 1);
+            }
+            for d in &p.dateien {
+                assert_eq!(d.sha256.len(), 64);
+                assert!(!d.pfad.contains("/main/") && !d.pfad.contains(".."));
+                assert!(datei_suchen(&d.sha256).is_some());
+            }
+        }
+        // Jede Sprache genau einmal, sonst wäre nicht klar, welches Paket gilt.
+        let mut alle: Vec<_> = k.pakete.iter().flat_map(|p| &p.sprachen).collect();
+        let zahl = alle.len();
+        alle.sort();
+        alle.dedup();
+        assert_eq!(alle.len(), zahl);
+        for noetig in ["de", "en", "fr", "tr", "uk"] {
+            assert!(alle.iter().any(|s| *s == noetig), "{noetig}");
+        }
+    }
 
     #[test]
     fn katalog_ist_lesbar() {

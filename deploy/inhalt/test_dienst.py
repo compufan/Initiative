@@ -491,6 +491,26 @@ class Gesprochenes(unittest.TestCase):
         self.assertEqual(s[-1], {"von": 60000, "bis": 60500, "text": "Später."})
         self.assertTrue(all(x["bis"] - x["von"] <= 30000 for x in s))
 
+    def test_satz_aus_einem_anruf(self):
+        np = self.np
+        gehoert = []
+
+        def mitschreiben(ton):
+            gehoert.append(len(ton))
+            return [(0.0, 0.5, "Hallo"), (0.5, 1.0, "Welt.")], -0.05 if len(gehoert) == 1 else -0.9
+
+        with mock.patch.object(dienst, "modell_dateien"), mock.patch.object(
+            dienst, "_mitschreiben", mitschreiben
+        ):
+            sekunde = np.zeros(self.RATE, "<i2").tobytes()
+            self.assertEqual(dienst.satz_mitschreiben(sekunde), {"text": "Hallo Welt."})
+            self.assertEqual(gehoert, [self.RATE])
+            # Zu unsicher: lieber nichts als Unsinn.
+            self.assertEqual(dienst.satz_mitschreiben(sekunde), {"text": ""})
+            self.assertEqual(dienst.satz_mitschreiben(b"\0" * 100), {"text": ""})
+            with self.assertRaises(ValueError):
+                dienst.satz_mitschreiben(b"\0" * 9999)
+
     def test_schleifen_fallen_auf(self):
         self.assertTrue(self.ton.schleife([5, 6, 7] * 12))
         self.assertFalse(self.ton.schleife(list(range(40))))

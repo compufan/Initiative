@@ -36,11 +36,30 @@ export interface WhisperPaket {
   dateien: ModellDatei[];
 }
 
+/** Eine Datei der Live-Untertitel (gepackt, `.gz`). */
+export interface LiveDatei {
+  typ: 'modell' | 'vad';
+  name: string;
+  groesse: number;
+  sha256: string;
+}
+
+/** TinyASR für Live-Untertitel: ein Modell für einige Sprachen. */
+export interface LivePaket {
+  id: string;
+  sprachen: string[];
+  groesse: number;
+  dateien: LiveDatei[];
+}
+
 export interface SttKatalog {
   an: boolean;
   stand: string;
   lizenz: string;
   pakete: WhisperPaket[];
+  /** Fehlt bei älteren Servern – dann schreibt Whisper live mit. */
+  live?: LivePaket[];
+  liveLizenz?: string;
 }
 
 export const ablageAdresse = (sha256: string) => `https://sprachmodelle.invalid/${sha256}`;

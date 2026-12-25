@@ -40,7 +40,7 @@ import { tr } from './sprache.js';
 
 const BESCHAEDIGT = tr('Das Sprachmodell kam beschädigt an. Bitte noch einmal versuchen.');
 
-export type { WhisperPaket } from './spracheZuText/ablage.js';
+export type { LivePaket, WhisperPaket } from './spracheZuText/ablage.js';
 export { modellVorwahl } from './spracheZuText/wahl.js';
 
 export interface Transkript {
@@ -231,6 +231,13 @@ export function katalogLaden(): Promise<void> {
   return katalogLaeuft;
 }
 
+/** Alles, was sich laden lässt: für Sprachnachrichten und für Untertitel. */
+function allePakete(
+  katalog: SttKatalog | null,
+): { id: string; dateien: Pick<ModellDatei, 'sha256' | 'groesse'>[] }[] {
+  return [...(katalog?.pakete ?? []), ...(katalog?.live ?? [])];
+}
+
 export async function installiertPruefen(): Promise<void> {
   const katalog = useSpracheZuText.getState().katalog;
   const ablage = await speicher();
@@ -239,10 +246,10 @@ export async function installiertPruefen(): Promise<void> {
   if (katalog && ablage) {
     const vorhanden = new Set((await ablage.keys()).map((a) => a.url));
     const geteilt = new Map<string, number>();
-    for (const d of katalog.pakete.flatMap((p) => p.dateien)) {
+    for (const d of allePakete(katalog).flatMap((p) => p.dateien)) {
       geteilt.set(d.sha256, (geteilt.get(d.sha256) ?? 0) + 1);
     }
-    for (const paket of katalog.pakete) {
+    for (const paket of allePakete(katalog)) {
       if (paket.dateien.every((d) => vorhanden.has(ablageAdresse(d.sha256)))) fertig.add(paket.id);
       else if (
         // Halb heisst: eine Datei ist angefangen, oder eine nur diesem Modell
@@ -443,7 +450,7 @@ export function paketLaden(id: string): Promise<void> {
 }
 
 async function paketHolen(id: string): Promise<void> {
-  const paket = useSpracheZuText.getState().katalog?.pakete.find((p) => p.id === id);
+  const paket = allePakete(useSpracheZuText.getState().katalog).find((p) => p.id === id);
   if (!paket) throw new Error(tr('Dieses Sprachmodell gibt es nicht.'));
   const ablage = await speicher();
   if (!ablage) throw new Error(tr('Dieser Browser kann keine Sprachmodelle speichern.'));
@@ -492,11 +499,11 @@ export function paketLadenAbbrechen(id: string): void {
 /** Entfernt ein Modell – aber keine Datei, die ein anderes vorhandenes noch braucht. */
 export async function paketEntfernen(id: string): Promise<void> {
   const { katalog, installiert } = useSpracheZuText.getState();
-  const paket = katalog?.pakete.find((p) => p.id === id);
+  const paket = allePakete(katalog).find((p) => p.id === id);
   const ablage = await speicher();
   if (!paket || !ablage) return;
   const gebraucht = new Set(
-    (katalog?.pakete ?? [])
+    allePakete(katalog)
       .filter((p) => p.id !== id && installiert.has(p.id))
       .flatMap((p) => p.dateien.map((d) => d.sha256)),
   );

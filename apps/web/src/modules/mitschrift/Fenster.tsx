@@ -59,6 +59,7 @@ function ZustimmungsFrage() {
   const beiseite = useMitschrift((s) => s.beiseite);
   const gast = useMitschrift((s) => s.lage?.gast ?? false);
   const verschluesselt = useGruppenanruf((s) => s.verschluesselt);
+  const kannServer = p?.server != null && !verschluesselt;
   const offen = p !== null && p.meineAntwort === 'offen' && p.status !== 'beendet' && !beiseite;
   useUeberAnruf(offen);
   return (
@@ -76,6 +77,15 @@ function ZustimmungsFrage() {
               { name: p.starterName },
             )}
           </p>
+          {kannServer && (
+            <p data-testid="protokoll-server-frage">
+              <strong>{tr('Genauer mit unserem Server:')}</strong>{' '}
+              {tr(
+                '{name} möchte außerdem, dass unser Server mithilft. Dann schickt dein Gerät auch den Ton deiner Sätze dorthin. Er wird nur im Arbeitsspeicher in Text umgewandelt und sofort verworfen. Das geschieht nur, wenn alle genau dem zustimmen – sonst bleibt der Ton auf den Geräten.',
+                { name: p.starterName },
+              )}
+            </p>
+          )}
           <p>
             {gast
               ? tr(
@@ -98,18 +108,23 @@ function ZustimmungsFrage() {
             </p>
           )}
           <div className="row mts-reihe">
+            {kannServer && (
+              <button type="button" className="btn" onClick={() => protokollAntworten(true, true)}>
+                {tr('Ja, auch mit dem Server')}
+              </button>
+            )}
             <button
               type="button"
-              className="btn btn-primary"
+              className={kannServer ? 'btn' : 'btn btn-primary'}
               onClick={() => protokollAntworten(true)}
             >
-              {tr('Ich stimme zu')}
+              {kannServer ? tr('Ja, aber nur auf den Geräten') : tr('Ich stimme zu')}
             </button>
             <button type="button" className="btn" onClick={() => protokollAntworten(false)}>
               {tr('Nein, kein Protokoll')}
             </button>
           </div>
-          <RechtText />
+          <RechtText server={kannServer} />
         </div>
       )}
     </Sheet>

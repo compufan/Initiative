@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WhisperPaket } from '../../lib/spracheZuText/ablage.js';
-import { modellWaehlen, Tempo } from './modell.js';
+import { livePaketFuer, modellWaehlen, Tempo } from './modell.js';
 
 const paket = (id: string, fuer: string, groesse: number) =>
   ({ id, fuer, groesse }) as unknown as WhisperPaket;
@@ -50,5 +50,16 @@ describe('Tempo', () => {
     for (let i = 0; i < 9; i++) t.messen(1000, 4);
     expect(t.zuLangsam(0)).toBe(false);
     expect(t.zuLangsam(9000)).toBe(true);
+  });
+});
+
+describe('Live-Paket je Sprache', () => {
+  const paket = (id: string, sprachen: string[]) => ({ id, sprachen, groesse: 1, dateien: [] });
+  const pakete = [paket('nord', ['nl', 'no-Bokmål', 'no-Nynorsk']), paket('fr-de', ['fr', 'de'])];
+  it('findet das Paket und wie die Sprache dort heisst', () => {
+    expect(livePaketFuer(pakete, 'de')).toMatchObject({ paket: { id: 'fr-de' }, code: 'de' });
+    expect(livePaketFuer(pakete, 'no')).toMatchObject({ paket: { id: 'nord' }, code: 'no-Bokmål' });
+    expect(livePaketFuer(pakete, 'n')).toBeNull();
+    expect(livePaketFuer([], 'de')).toBeNull();
   });
 });

@@ -47,6 +47,7 @@ mod bild;
 pub mod geraet;
 pub mod gesicht;
 pub mod gps;
+pub mod mitschrift;
 pub mod personen;
 pub mod stelle;
 pub mod suche;

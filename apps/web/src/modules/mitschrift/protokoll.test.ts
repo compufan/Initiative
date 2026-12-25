@@ -5,6 +5,7 @@ import {
   aufnehmen,
   beenden,
   beginnen,
+  verbessern,
   zeilenLoeschen,
   zeitAngleichen,
   zustimmen,
@@ -29,6 +30,35 @@ const laufend = () => {
 const texte = (p: Protokoll) => p.zeilen.map((z) => z.id);
 
 describe('Protokoll', () => {
+  it('der Server zählt nur mit dem ausdrücklichen Ja jedes Einzelnen', () => {
+    const alle = [bodo, cleo];
+    let p = anwesend(beginnen('p', anna, false, 'chat', 0, true), alle, 1);
+    p = zustimmen(p, bodo, false, alle, 2, true);
+    p = zustimmen(p, cleo, false, alle, 3);
+    expect([p.status, Object.keys(p.mitServer ?? {})]).toEqual(['laeuft', ['a', 'b']]);
+    p = zustimmen(p, cleo, false, alle, 4, true);
+    expect(Object.keys(p.mitServer ?? {})).toEqual(['a', 'b', 'c']);
+    // Überlegt es sich jemand anders oder geht, gilt das alte Ja nicht weiter.
+    p = zustimmen(p, bodo, false, alle, 5, false);
+    expect(Object.keys(p.mitServer ?? {})).toEqual(['a', 'c']);
+    expect(Object.keys(anwesend(p, [bodo], 6).mitServer ?? {})).toEqual(['a']);
+    // Ohne Frage danach bringt auch ein Ja nichts.
+    expect(zustimmen(neu(), bodo, false, alle, 2, true).mitServer).toBeNull();
+  });
+
+  it('der Server verbessert nur die eigene, unveränderte Zeile', () => {
+    let p = anwesend(beginnen('p', anna, false, 'chat', 0, true), [bodo], 1);
+    p = zustimmen(p, bodo, false, [bodo], 2, true);
+    p = aufnehmen(p, zeile('1', bodo), 'p');
+    expect(verbessern(p, 'a', '1', 'fremd')).toBe(p);
+    expect(verbessern(p, 'b', 'weg', 'x')).toBe(p);
+    const besser = verbessern(beenden(p, null, 9), 'b', '1', 'Genauer.');
+    expect([besser.zeilen[0].text, besser.serverHalf]).toEqual(['Genauer.', true]);
+    expect(alsNachrichten(besser, 4000)[0]).toContain('Hilfe unseres Servers');
+    const hand = { ...p, zeilen: [{ ...p.zeilen[0], text: 'Von Hand', geaendert: true }] };
+    expect(verbessern(hand, 'b', '1', 'Genauer.')).toBe(hand);
+  });
+
   it('nimmt nichts auf, bevor alle zugestimmt haben', () => {
     let p = aufnehmen(neu(), zeile('1', anna), 'p');
     p = zustimmen(p, bodo, false, [bodo, cleo], 2);

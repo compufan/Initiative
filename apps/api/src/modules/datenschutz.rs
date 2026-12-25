@@ -1038,12 +1038,23 @@ vorschlagen. Mitgeschrieben wird erst, wenn <strong>alle Anwesenden</strong> –
 Dazugeholte, die nicht im Chat sind – ausdrücklich zugestimmt haben; kommt jemand dazu,
 ruht es bis zu dessen Zustimmung. Das Gerät jeder Person wandelt nur die eigene Stimme in
 Text um und schickt ihn an das Gerät, das das Protokoll führt. Dort liegt der Entwurf nur
-im Arbeitsspeicher. Ton wird nicht aufgenommen. Du kannst deine Zustimmung während des
+im Arbeitsspeicher. Ton wird nicht aufgezeichnet. Du kannst deine Zustimmung während des
 Anrufs jederzeit zurückziehen: Dann endet das Protokoll für alle, und auf Wunsch werden
 deine Zeilen aus dem Entwurf gelöscht. Stellt die Person den Entwurf in den Chat, ist er
 eine Nachricht wie jede andere – mit denselben Regeln für Speichern und Löschen und für
 alle im Chat lesbar; sonst wird er verworfen. Grundlage ist die Einwilligung aller
 (Art. 6 Abs. 1 lit. a DSGVO, siehe auch § 201 StGB).</p>
+<p><strong>Genaueres Protokoll mit unserem Server.</strong> Wer das Protokoll vorschlägt,
+kann zusätzlich darum bitten, dass unser eigener Server beim Umwandeln hilft. Das ist eine
+<strong>eigene Zustimmung</strong>: Nur wenn alle Anwesenden auch ihr zustimmen, schickt
+jedes Gerät den Ton der eigenen Sätze – nie die Stimmen der anderen – während des laufenden
+Protokolls an unseren Server. Dort wandelt ihn ein Programm im Arbeitsspeicher in Text um,
+schickt den Text an dasselbe Gerät zurück und verwirft beides sofort. Der Ton und der Text
+werden dabei nicht gespeichert, nicht protokolliert, nicht zum Erkennen von Personen benutzt
+und an niemanden weitergegeben. Wer nur dem Protokoll auf den Geräten zustimmt, hat keinen
+Nachteil; der Server bleibt dann für alle aussen vor. In Ende-zu-Ende-verschlüsselten
+Anrufen und Chats gibt es diese Hilfe nicht. Zurücknehmen kannst du die Zustimmung wie die
+zum Protokoll. Grundlage ist die Einwilligung aller (Art. 6 Abs. 1 lit. a DSGVO).</p>
 
 <h2>Kalender-Abo</h2>
 <p>Wenn du die Kalender-Adresse in Google Kalender, iCloud oder Outlook einträgst,

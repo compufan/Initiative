@@ -20,6 +20,8 @@ export interface Zeile {
   name: string;
   text: string;
   zeit: number;
+  /** Von Hand geändert – dann überschreibt es niemand mehr. */
+  geaendert?: boolean;
 }
 
 export interface Protokoll {
@@ -36,6 +38,14 @@ export interface Protokoll {
   zustimmungen: Record<string, true>;
   /** Alle, die mit ihrer Zustimmung dabei waren – für die Kopfzeile. */
   beteiligte: Record<string, { name: string; ohneText: boolean }>;
+  /**
+   * Hört der eigene Server mit, um genauer zu schreiben? `null`: Danach wurde
+   * nicht gefragt. Sonst, wer AUCH DEM zugestimmt hat – es gilt nur, wenn das
+   * alle sind.
+   */
+  mitServer: Record<string, true> | null;
+  /** Hat der Server wirklich etwas mitgeschrieben? Steht dann im Kopf. */
+  serverHalf: boolean;
   zeilen: Zeile[];
   /** Warum es vorbei ist, als Satz für den, der es führt. */
   grund: string | null;
@@ -50,6 +60,7 @@ export function beginnen(
   ohneText: boolean,
   conversationId: string,
   jetzt: number,
+  server = false,
 ): Protokoll {
   return {
     id,
@@ -61,6 +72,8 @@ export function beginnen(
     lief: false,
     zustimmungen: { [ich.userId]: true },
     beteiligte: { [ich.userId]: { name: ich.name, ohneText } },
+    mitServer: server ? { [ich.userId]: true } : null,
+    serverHalf: false,
     zeilen: [],
     grund: null,
   };
@@ -70,13 +83,14 @@ export function beginnen(
 function pruefen(p: Protokoll, andere: readonly Person[], jetzt: number): Protokoll {
   if (p.status === 'beendet') return p;
   const da = new Set([p.starter, ...andere.map((a) => a.userId)]);
-  const zustimmungen = Object.fromEntries(
-    Object.entries(p.zustimmungen).filter(([wer]) => da.has(wer)),
-  ) as Record<string, true>;
+  const nurWerDaIst = (r: Record<string, true>) =>
+    Object.fromEntries(Object.entries(r).filter(([wer]) => da.has(wer))) as Record<string, true>;
+  const zustimmungen = nurWerDaIst(p.zustimmungen);
   const alle = andere.length > 0 && [...da].every((wer) => zustimmungen[wer]);
   return {
     ...p,
     zustimmungen,
+    mitServer: p.mitServer && nurWerDaIst(p.mitServer),
     status: alle ? 'laeuft' : 'wartet',
     // Der Beginn ist, wenn wirklich etwas mitgeschrieben wird.
     beginn: alle && !p.lief ? jetzt : p.beginn,
@@ -95,13 +109,17 @@ export function zustimmen(
   ohneText: boolean,
   andere: readonly Person[],
   jetzt: number,
+  server = false,
 ): Protokoll {
+  const { [wer.userId]: _alt, ...mitServer } = p.mitServer ?? {};
+  if (server) mitServer[wer.userId] = true;
   if (p.status === 'beendet' || !andere.some((a) => a.userId === wer.userId)) return p;
   return pruefen(
     {
       ...p,
       zustimmungen: { ...p.zustimmungen, [wer.userId]: true },
       beteiligte: { ...p.beteiligte, [wer.userId]: { name: wer.name, ohneText } },
+      mitServer: p.mitServer && mitServer,
     },
     andere,
     jetzt,
@@ -134,6 +152,21 @@ export function aufnehmen(p: Protokoll, zeile: Zeile, fuer: string | null): Prot
 }
 
 /**
+ * Der Server hat einen Satz genauer verstanden: nur die eigene Zeile, nur wenn
+ * es sie noch gibt und niemand sie von Hand geändert hat. Geht auch noch, wenn
+ * das Protokoll schon beendet ist – gesprochen wurde vorher.
+ */
+export function verbessern(p: Protokoll, von: string, id: string, text: string): Protokoll {
+  const zeile = p.zeilen.find((z) => z.id === id && z.von === von);
+  if (!zeile || zeile.geaendert || !p.mitServer) return p;
+  return {
+    ...p,
+    serverHalf: true,
+    zeilen: p.zeilen.map((z) => (z === zeile ? { ...z, text } : z)),
+  };
+}
+
+/**
  * Wann etwas gesagt wurde, nach MEINER Uhr. Die Uhr drüben kann falsch gehen:
  * Dann gilt, wann es ankam.
  */
@@ -160,6 +193,9 @@ export function alsNachrichten(p: Protokoll, hoechstens: number): string[] {
     tr('Dabei: {namen}', { namen: namen.map((n) => n.name).join(', ') }),
     tr('Alle Genannten haben dem Mitschreiben zugestimmt.'),
     tr('Automatisch erkannt – einzelne Wörter können falsch sein.'),
+    ...(p.serverHalf
+      ? [tr('Mitgeschrieben mit Hilfe unseres Servers; der Ton wurde nicht gespeichert.')]
+      : []),
     ...(ohne.length > 0
       ? [tr('Ohne Wortlaut, weil das Gerät nicht mitschreibt: {namen}', { namen: ohne.join(', ') })]
       : []),

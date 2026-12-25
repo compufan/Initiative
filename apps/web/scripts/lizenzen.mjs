@@ -92,6 +92,16 @@ const SCHRIFTEN_LIZENZ = [
  */
 const DATEN = [
   {
+    name: 'TinyASR-Sprachmodelle',
+    lizenz: 'GPL-3.0-or-later',
+    urheber: 'Telegram Messenger, Daniil Karaush; Silero VAD: Silero Team (MIT)',
+    quelle:
+      'https://huggingface.co/TelegramMessenger/TinyASR/tree/7a22af6ecb5b28aab96afb92be6b528b079a4d7d',
+    teil: 'daten',
+    hinweis:
+      'Sprachpakete für Live-Untertitel; erst auf Wunsch heruntergeladen, über den eigenen Server, geprüft per sha256 (apps/api/src/modules/uebersetzen/tinyasr_katalog.json).',
+  },
+  {
     name: 'Firefox-Translations-Sprachmodelle',
     lizenz: 'MPL-2.0',
     urheber: 'Mozilla',
@@ -211,6 +221,16 @@ const DATEN = [
 ];
 
 const EINGEBAUT = [
+  {
+    name: 'TinyASR',
+    lizenz: 'GPL-3.0-or-later',
+    urheber: 'Daniil Karaush (dkaraush) u. a.',
+    quelle: 'https://github.com/dkaraush/tinyasr/tree/39021c5372df3d311c9968583c60331e03ab097b',
+    teil: 'wasm',
+    beleg: 'tinyasr.wasm und tinyasr-relaxed.wasm, unverändert (src/lib/tinyasr/QUELLE.md).',
+    hinweis:
+      'Schreibt Live-Untertitel in Anrufen, auf dem Gerät. Wegen dieses Teils wird die App als Ganzes unter der GPL-3.0 weitergegeben; ihr Quelltext ist öffentlich.',
+  },
   {
     name: 'Marian NMT',
     lizenz: 'MIT',
@@ -516,6 +536,7 @@ const TEXTDATEIEN = {
   'MPL-2.0': 'mpl-2.0.txt',
   ISC: 'isc.txt',
   'OFL-1.1': 'ofl-1.1.txt',
+  'GPL-3.0-or-later': '../src/lib/tinyasr/GPL-3.0.txt',
 };
 
 async function textFuerLizenz(lizenz) {
@@ -619,6 +640,8 @@ console.log(`Lizenzliste geschrieben: ${anzahl} Eintraege in ${ZIEL}`);
 /**
  * Lizenzen, unter denen diese App ausgeliefert werden darf.
  *
+ * Mehr dazu, und was die eine GPL-Ausnahme bedeutet: docs/LIZENZEN.md.
+ *
  * Die App ist kommerziell gedacht. Das schliesst nicht bloss „teuer" aus,
  * sondern alles mit einer Ansteckungswirkung: Eine GPL-Kiste im Server
  * verlangt, den ganzen Server unter GPL zu stellen; eine
@@ -665,6 +688,9 @@ const ERLAUBT = new Set([
  * MPL: Käme morgen eine sechste dazu, soll jemand hinsehen müssen.
  */
 const GEDULDET = {
+  TinyASR:
+    'GPL-3.0-or-later – vom Betreiber am 25.12.2026 ausdrücklich so entschieden. Verlangt, dass die ausgelieferte Web-App als Ganzes unter der GPL-3.0 weitergegeben wird und ihr Quelltext öffentlich bleibt: docs/LIZENZEN.md.',
+  'TinyASR-Sprachmodelle': 'GPL-3.0-or-later – gehört zu TinyASR, unverändert übernommen.',
   'webauthn-rs': 'MPL-2.0 – Passkeys. Unverändert benutzt, also keine Pflicht.',
   'webauthn-rs-core': 'MPL-2.0 – gehört zu webauthn-rs.',
   'webauthn-rs-proto': 'MPL-2.0 – gehört zu webauthn-rs.',
@@ -763,6 +789,63 @@ if (beanstandet.length > 0) {
   console.error('in scripts/lizenzen.mjs – nicht stillschweigend in ERLAUBT.');
   process.exit(1);
 }
+/* ==========================================================================
+ * Und die zweite Frage: Halten wir die GPL ein?
+ *
+ * In der Web-App steckt TinyASR (GPL-3.0). Solange das so ist, muss ALLES, was
+ * als Programm mit ausgeliefert wird, mit der GPL-3.0 vereinbar sein, und der
+ * Quelltext muss offen und auffindbar bleiben. Bricht jemand das versehentlich,
+ * soll es hier auffallen und nicht erst bei einer Abmahnung.
+ * ========================================================================== */
+
+/** Freizügig, aber mit der GPL-3.0 NICHT vereinbar – oder nur mit Zusatz. */
+const NICHT_MIT_GPL3 =
+  /BSD-4-Clause|EPL-1|CDDL|CPL-1|IPL-1|GPL-2\.0-only|LGPL-2\.0-only|OpenSSL(?!-)|SSPL|BUSL|Elastic|Commons-Clause|-NC|-ND|UNLICENSED|unbekannt|siehe/i;
+
+async function gplPruefen() {
+  const gplTeile = liste.gruppen
+    .filter((g) => g.teil === 'web' || g.teil === 'wasm')
+    .flatMap((g) => g.eintraege)
+    .filter((e) => /^A?GPL/.test(e.lizenz));
+  if (gplTeile.length === 0) return [];
+  const maengel = [];
+  for (const g of liste.gruppen) {
+    if (g.teil !== 'web' && g.teil !== 'wasm') continue;
+    for (const e of g.eintraege) {
+      // Bei „A OR B“ genügt ein vereinbarer Zweig.
+      const wahl = teilen(String(e.lizenz ?? 'unbekannt').replace(/^\((.*)\)$/s, '$1'), 'OR');
+      if (wahl.every((l) => NICHT_MIT_GPL3.test(l)))
+        maengel.push(`${e.name} (${e.lizenz}) verträgt sich nicht mit der GPL-3.0.`);
+    }
+  }
+  const lesen = (pfad) => readFile(join(wurzel, pfad), 'utf8').catch(() => '');
+  // Im Bau-Container liegt nur, was er braucht; geprüft wird, was da ist.
+  if (existsSync(join(wurzel, 'README.md'))) {
+    if (!/MIT License|GNU GENERAL PUBLIC LICENSE/.test(await lesen('LICENSE')))
+      maengel.push('LICENSE ist keine freie Lizenz mehr (erwartet: MIT oder GPL-3.0).');
+    if (!(await lesen('docs/LIZENZEN.md')).includes('GPL-3.0'))
+      maengel.push('docs/LIZENZEN.md fehlt oder nennt die GPL-3.0 nicht mehr.');
+  }
+  if (!(await lesen('apps/web/src/lib/tinyasr/GPL-3.0.txt')).includes('GNU GENERAL PUBLIC LICENSE'))
+    maengel.push('Der Text der GPL-3.0 wird nicht mehr mitgeliefert.');
+  if (!/[0-9a-f]{40}/.test(await lesen('apps/web/src/lib/tinyasr/QUELLE.md')))
+    maengel.push('Herkunft und Stand von TinyASR sind nicht mehr angegeben.');
+  if (!(await lesen('apps/web/src/modules/profile/LizenzenScreen.tsx')).includes('REPO_URL'))
+    maengel.push('„Verwendete Software“ verweist nicht mehr auf den Quelltext der App.');
+  return maengel;
+}
+
+const gplMaengel = await gplPruefen();
+if (gplMaengel.length > 0) {
+  console.error('');
+  console.error('WARNUNG: So würde die App die GPL-3.0 verletzen (TinyASR steckt darin):');
+  for (const zeile of gplMaengel) console.error(`  * ${zeile}`);
+  console.error('');
+  console.error('Was zu tun ist, steht in docs/LIZENZEN.md. Notausgang: TinyASR entfernen,');
+  console.error('die Untertitel laufen dann wieder mit Whisper.');
+  process.exit(1);
+}
+
 console.log(`Lizenzpruefung: alle ${anzahl} Eintraege zulaessig.`);
 for (const gruppe of liste.gruppen) {
   console.log(

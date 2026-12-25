@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Screen } from '../../components/Screen.js';
 import { tr } from '../../lib/sprache.js';
+import { REPO_URL } from './helpers.js';
 
 /**
  * „Verwendete Software“ – die Nennung fremder Arbeit.
@@ -126,7 +127,13 @@ export function LizenzenScreen() {
           )}
         </p>
         <p className="prf-hint" style={{ margin: 0 }}>
-          {tr('Initiative selbst steht unter der MIT-Lizenz.')}
+          {tr(
+            'Der eigene Quelltext von Initiative steht unter der MIT-Lizenz. Weil die Live-Untertitel TinyASR enthalten, wird die App als Ganzes unter der GNU General Public License 3.0 weitergegeben – ohne jede Gewährleistung. Du darfst sie benutzen, ansehen, ändern und unter denselben Bedingungen weitergeben.',
+          )}{' '}
+          {/* Muss bleiben: Die GPL verlangt den Weg zum Quelltext (docs/LIZENZEN.md). */}
+          <a href={REPO_URL} target="_blank" rel="noreferrer noopener">
+            {tr('Quelltext der App')}
+          </a>
         </p>
         {liste && (
           <input

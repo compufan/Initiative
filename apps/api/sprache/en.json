@@ -1714,5 +1714,9 @@
   "Diese Person telefoniert gerade.": "This person is on a call.",
   "Diese Personen telefonieren gerade.": "These people are on a call.",
   "Video-Konferenz": "Video conference",
-  "Konferenz": "Conference"
+  "Konferenz": "Conference",
+  "Zu viele Sätze in kurzer Zeit": "Too many sentences in a short time",
+  "Der Server schreibt gerade nicht mit": "The server is not transcribing right now",
+  "Dieser Anruf ist verschlüsselt – der Server schreibt hier nicht mit": "This call is encrypted – the server does not transcribe here",
+  "Dieser Ton ist nicht lesbar": "This audio cannot be read"
 }

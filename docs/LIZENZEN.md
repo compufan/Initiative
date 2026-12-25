@@ -1,0 +1,60 @@
+# Lizenzen – was gilt, und was die GPL verlangt
+
+Keine Rechtsberatung, sondern die Regeln, nach denen dieses Projekt arbeitet.
+
+| Was                                                        | Lizenz                              |
+| ---------------------------------------------------------- | ----------------------------------- |
+| Eigener Quelltext in diesem Repository                     | MIT ([LICENSE](../LICENSE))         |
+| TinyASR (`apps/web/src/lib/tinyasr`) samt Sprachmodellen   | GPL-3.0-or-later                    |
+| **Die gebaute Web-App als Ganzes**, wie Geräte sie laden   | **GPL-3.0**, weil TinyASR darin ist |
+| API, Inhaltsdienst, Übersetzer (laufen nur auf dem Server) | eigener Teil MIT, sonst wie genannt |
+
+Alle fremden Teile mit Lizenztext: in der App unter Einstellungen → „Verwendete Software“,
+erzeugt von `apps/web/scripts/lizenzen.mjs`.
+
+## Was die GPL-3.0 erlaubt
+
+Kommerziell nutzen, Geld verlangen, ändern, betreiben. Es gibt keine Gebühr.
+
+## Was sie verlangt
+
+Eine Web-App wird an jedes Gerät ausgeliefert, das sie öffnet. Wer sie öffnet, muss deshalb
+
+1. den **vollständigen Quelltext** genau dieser Fassung bekommen können, kostenlos und
+   öffentlich. Dafür ist das Repository öffentlich, und die App verweist darauf.
+2. den **Lizenztext** und die Urhebervermerke mitbekommen (Seite „Verwendete Software“).
+3. die App unter **denselben Bedingungen** ändern und weitergeben dürfen.
+
+## Womit man sie brechen würde
+
+- Das Repository **privat stellen**, umziehen oder löschen, solange die App online ist.
+- Eine **andere Fassung ausliefern**, als veröffentlicht ist (von Hand gebaute Änderungen).
+- Die App als **geschlossenes Produkt** verkaufen oder jemandem die Weitergabe verbieten.
+- Einen Bestandteil in die Web-App nehmen, der **nicht zur GPL passt**: „nicht kommerziell“,
+  proprietär, GPL-2.0-only, CDDL, EPL-1.0, Apple- oder Firmen-SDKs mit eigenen Bedingungen.
+- Den **Verweis auf den Quelltext** oder den Lizenztext aus der App nehmen.
+- Die App in **Apples App Store** stellen, ohne das vorher zu klären: Dessen Bedingungen
+  gelten als schwer vereinbar mit der GPL. Installieren aus dem Browser ist davon nicht betroffen.
+
+## Was warnt
+
+- `lizenzen.mjs` läuft bei jedem Bau und **bricht ihn ab**, wenn ein Bestandteil nicht passt oder
+  Lizenztext, Herkunft oder der Verweis auf den Quelltext fehlen.
+- Der Testlauf auf GitHub (`Lizenz`) wird **rot**, wenn das Repository nicht mehr öffentlich ist.
+- `CLAUDE.md` weist Claude an, vor jedem solchen Schritt zu warnen.
+
+Was niemand automatisch merkt: Verträge, Verkauf, Weitergabe ausserhalb dieses Repositorys.
+
+## Notausgang
+
+TinyASR lässt sich wieder herausnehmen: `apps/web/src/lib/tinyasr` und den Katalog
+`tinyasr_katalog.json` entfernen; Untertitel laufen dann mit Whisper (MIT/Apache-2.0). Ab der
+nächsten Auslieferung gilt für die App wieder nur, was die übrigen Teile verlangen. Bereits
+ausgelieferte Fassungen bleiben unter der GPL-3.0.
+
+## Neue Bestandteile
+
+Frei sind MIT, Apache-2.0, BSD, ISC, MPL-2.0 (unverändert), OFL (Schriften), CC-BY (Daten).
+Weitere GPL-, LGPL- oder AGPL-Teile **nur nach ausdrücklicher Entscheidung des Betreibers**, mit
+Eintrag und Begründung in `GEDULDET` (`lizenzen.mjs`). AGPL verlangt den Quelltext auch dann, wenn
+ein Programm nur auf dem Server läuft und dort verändert wurde.

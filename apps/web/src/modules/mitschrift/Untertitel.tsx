@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react';
 import { formatBytes } from '@initiative/shared';
 import { tr } from '../../lib/sprache.js';
 import { sprachName, useUebersetzen } from '../../lib/uebersetzen.js';
-import { blattZeigen, fensterBeiseite, useMitschrift, type MitschriftStand } from './mitschrift.js';
+import {
+  blattZeigen,
+  fensterBeiseite,
+  mitServer,
+  useMitschrift,
+  type MitschriftStand,
+} from './mitschrift.js';
 import { LADE_NAME, paketHolen, useUntertitelSprache } from './uebersetzung.js';
 
 /** So lange steht ein Satz da. */
@@ -10,10 +16,12 @@ const SICHTBAR_MS = 14_000;
 const ZEILEN = 3;
 
 /** Der Text der Protokoll-Anzeige – `null`, wenn keins läuft. */
-export function protokollStatus(s: Pick<MitschriftStand, 'protokoll'>): string | null {
+export function protokollStatus(s: Pick<MitschriftStand, 'protokoll' | 'lage'>): string | null {
   const p = s.protokoll;
   if (!p || p.status === 'beendet') return null;
-  if (p.status === 'laeuft') return tr('📝 Protokoll läuft');
+  if (p.status === 'laeuft') {
+    return mitServer(s) ? tr('📝 Protokoll läuft, mit Server') : tr('📝 Protokoll läuft');
+  }
   return p.lief ? tr('📝 Protokoll ruht') : tr('📝 Protokoll wartet auf Zustimmung');
 }
 
@@ -60,7 +68,10 @@ export function UntertitelBand() {
   const status = protokollStatus(s);
   const offen = s.protokoll?.meineAntwort === 'offen';
   const sichtbar = s.zeigen
-    ? s.zeilen.filter((z) => jetzt - z.da < SICHTBAR_MS).slice(-ZEILEN)
+    ? s.zeilen
+        // Wer übersetzt liest, bekommt nur ganze Sätze: Halbe gibt es nicht übersetzt.
+        .filter((z) => jetzt - z.da < SICHTBAR_MS && !(z.vorlaeufig && ziel && !z.eigen))
+        .slice(-ZEILEN)
     : [];
   return (
     <div className="mts-band">
@@ -113,7 +124,10 @@ export function UntertitelBand() {
           return (
             <p
               key={z.id}
-              data-testid="untertitel"
+              data-testid={z.vorlaeufig ? 'untertitel-teil' : 'untertitel'}
+              className={z.vorlaeufig ? 'mts-teil' : undefined}
+              // Vorgelesen wird erst der fertige Satz, nicht jedes Wort dreimal.
+              aria-hidden={z.vorlaeufig || undefined}
               lang={uebersetzt ? (ziel ?? undefined) : z.sprache}
             >
               <strong>{z.eigen ? tr('Du') : z.name}:</strong> {uebersetzt ?? z.text}

@@ -1578,6 +1578,30 @@ def ton_abschnitt(adresse: str, mime: str, von: int, bis: int, sprache: str = ""
     return aus
 
 
+# Ein Satz aus einem Anruf: höchstens so lang (PCM, 16 Bit, 16 kHz, mono).
+SATZ_HOECHSTENS_S = 45
+
+
+def satz_mitschreiben(daten: bytes) -> dict:
+    """Ein Satz fürs Protokoll eines Anrufs. Der Ton kommt im Rumpf und bleibt
+    im Arbeitsspeicher: keine Datei, kein Protokolleintrag, nichts in der
+    Fehlermeldung."""
+    import numpy as np
+
+    modell_dateien(TON_MODELL)
+    if len(daten) % 2:
+        raise ValueError("PCM mit 16 Bit erwartet")
+    ton = np.frombuffer(daten, "<i2").astype(np.float32) / 32768
+    if len(ton) < tonteil.RATE // 5:
+        return {"text": ""}
+    worte: list[str] = []
+    for a, b in tonteil.portionen(ton, [(0, len(ton))], TON_PORTION_S):
+        neu, sicherheit = _mitschreiben(ton[a:b])
+        if sicherheit >= TON_UNSINN:
+            worte += [w for _, _, w in neu]
+    return {"text": " ".join(worte)}
+
+
 def ton_sprache(ton, teile: list[tuple[int, int]]) -> str:
     """`auto`: Cohere kann es (es erkennt die Sprache selbst). Sonst das
     Kürzel für Whisper, `""`: noch nichts gesagt. Whisper wird dafür nur
@@ -1925,6 +1949,8 @@ ampel = threading.BoundedSemaphore(PARALLEL)
 such_ampel = threading.BoundedSemaphore(1)
 # Jemand schaut gerade auf ein Foto und wartet auf die Gesichter darin.
 warte_ampel = threading.BoundedSemaphore(1)
+# Und für Sätze aus Anrufen: Sie warten nicht hinter einer langen Aufnahme.
+anruf_ampel = threading.BoundedSemaphore(1)
 
 
 def vorab() -> None:
@@ -2003,6 +2029,8 @@ class Anfrage(BaseHTTPRequestHandler):
                     "heif": heif_bereit(),
                     # … und dass Fotos ohne Ausschnitte noch einmal drankommen.
                     "ausschnitte": True,
+                    # … und dass Sätze aus Anrufen mitgeschrieben werden können.
+                    "satz": True,
                 },
             )
         if url.path == "/ort":
@@ -2044,6 +2072,11 @@ class Anfrage(BaseHTTPRequestHandler):
             return self.antworten(
                 200, {"modell": daten["name"], "dim": daten["dim"], "vektoren": vektoren}
             )
+        if url.path == "/mitschreiben":
+            if laenge > SATZ_HOECHSTENS_S * tonteil.RATE * 2:
+                return self.antworten(413, {"fehler": "zu lang"})
+            daten = self.rfile.read(laenge)
+            return self.rechnen(lambda: satz_mitschreiben(daten), anruf_ampel)
         if url.path == "/bild":
             with tempfile.NamedTemporaryFile(prefix="bild-") as datei:
                 if not self.rumpf_speichern(datei, laenge):

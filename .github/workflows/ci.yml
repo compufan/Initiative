@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    branches: ['**']
   pull_request:
 
 concurrency:
@@ -10,6 +10,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Die Web-App enthält TinyASR (GPL-3.0): Ihr Quelltext muss öffentlich
+  # bleiben, solange sie online ist. Siehe docs/LIZENZEN.md.
+  lizenz:
+    name: Lizenz
+    runs-on: ubuntu-latest
+    steps:
+      - name: Quelltext noch öffentlich?
+        if: github.event.repository.private
+        run: |
+          echo "::error::Das Repository ist privat. Die App enthält GPL-3.0-Teile (TinyASR); ihr Quelltext muss öffentlich sein. Wieder öffentlich stellen oder TinyASR entfernen – siehe docs/LIZENZEN.md."
+          exit 1
+
   api:
     name: API (Rust)
     runs-on: ubuntu-latest
@@ -20,7 +32,7 @@ jobs:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: initiative_test
-        ports: ["5432:5432"]
+        ports: ['5432:5432']
         options: >-
           --health-cmd pg_isready --health-interval 10s
           --health-timeout 5s --health-retries 5
@@ -86,7 +98,7 @@ jobs:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: initiative
-        ports: ["5432:5432"]
+        ports: ['5432:5432']
         options: >-
           --health-cmd pg_isready --health-interval 10s
           --health-timeout 5s --health-retries 5
@@ -196,7 +208,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: '3.12'
       # Dieselben Fassungen wie im Abbild; Pillow nur für das Testbild. Die
       # Modelle (OCR ~31 MB, Bilder ~510 MB, Prüfsumme fest) lädt der Test
       # selbst – nach INHALT_MODELLE, der Container unten nimmt dieselben.

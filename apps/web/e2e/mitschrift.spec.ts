@@ -37,6 +37,13 @@ const PAKET = {
   groesse: MODELL.reduce((n, d) => n + d.groesse, 0),
   dateien: MODELL,
 };
+const LIVE_DATEIEN = ['modell', 'vad'].map((typ) => ({
+  typ,
+  name: `${typ}.gz`,
+  groesse: typ.length,
+  sha256: sha(typ),
+}));
+const LIVE = { id: 'tinyasr-fr-de', sprachen: ['fr', 'de'], groesse: 9, dateien: LIVE_DATEIEN };
 const WORTE = 'worte';
 const SPRACHPAKETE = [
   {
@@ -60,7 +67,7 @@ async function geraetMitAttrappe(
   browser: Browser,
   s: Sitzung,
   pfad: string,
-  { modell = true, handy = false } = {},
+  { modell = true, handy = false, live = false } = {},
 ): Promise<Page> {
   const vorname = s.user.displayName.split(' ')[0];
   const liste: string[] = [];
@@ -71,10 +78,18 @@ async function geraetMitAttrappe(
     handy ? { width: 360, height: 640 } : undefined,
     async (context) => {
       await context.route('**/sprache-zu-text/katalog', (r) =>
-        r.fulfill({ json: { an: true, stand: 'test', lizenz: 'MIT', pakete: [PAKET] } }),
+        r.fulfill({
+          json: {
+            an: true,
+            stand: 'test',
+            lizenz: 'MIT',
+            pakete: [PAKET],
+            ...(live ? { live: [LIVE], liveLizenz: 'GPL-3.0-or-later' } : {}),
+          },
+        }),
       );
       await context.route('**/sprache-zu-text/datei/*', (r) => {
-        const d = MODELL.find((m) => r.request().url().endsWith(m.sha256));
+        const d = [...MODELL, ...LIVE_DATEIEN].find((m) => r.request().url().endsWith(m.sha256));
         return r.fulfill({ body: d?.typ ?? '' });
       });
       await context.route('**/uebersetzen/sprachen', (r) =>
@@ -98,6 +113,42 @@ async function geraetMitAttrappe(
             };`),
         ),
       );
+      // Schreibt beim Sprechen mit; nach einer Pause steht der Satz.
+      await context.route(/tinyasr\.worker/, (r) =>
+        r.fulfill(
+          js(`let n = 0, laut = 0, still = 0, zeit = 0, von = 0;
+            const wort = (text) => ({ text, start: von, end: zeit });
+            self.onmessage = ({ data }) => {
+              if (data.art === 'laden') return self.postMessage({ art: 'bereit' });
+              if (data.art === 'neu') { laut = still = zeit = 0; return; }
+              const ereignisse = [];
+              const fertig = () => {
+                if (laut) ereignisse.push({ type: 'commit',
+                  words: [wort('Live ' + ++n), wort('von ${vorname}.')] });
+                laut = still = 0;
+              };
+              if (data.art === 'ende') fertig();
+              else {
+                const da = data.ton.some((x) => Math.abs(x) > 0.05);
+                if (da && !laut) von = zeit;
+                zeit += data.ton.length / 16000;
+                if (da) { laut++; still = 0;
+                  ereignisse.push({ type: 'partial', open: [wort('Liv')], tail: [] }); }
+                else if (laut && ++still > 2) fertig();
+              }
+              self.postMessage({ art: 'stand', sitzung: data.sitzung, ms: 1,
+                samples: data.ton?.length ?? 0, ereignisse, ende: data.art === 'ende' });
+            };`),
+        ),
+      );
+      if (live) {
+        await context.route('**/anrufe/*/mitschrift', (r) => {
+          if (r.request().method() === 'GET')
+            return r.fulfill({ json: { moeglich: true, sprachen: ['de'] } });
+          liste.push(`TON ${r.request().postDataBuffer()?.length ?? 0}`);
+          return r.fulfill({ json: { text: `Genauer von ${vorname}.` } });
+        });
+      }
       await context.route(/bergamot\.worker/, (r) =>
         r.fulfill(
           js(`self.onmessage = ({ data }) => self.postMessage(
@@ -204,12 +255,16 @@ async function protokollVorschlagen(seite: Page): Promise<void> {
   await blattZu(seite);
 }
 
-async function zuZweit(browser: Browser, optionen: { modellB?: boolean } = {}) {
+async function zuZweit(browser: Browser, optionen: { modellB?: boolean; live?: boolean } = {}) {
+  const { live } = optionen;
   const http = await request.newContext();
   const [anna, bodo] = await Promise.all([konto(http, 'Anna'), konto(http, 'Bodo')]);
   const chat = await chatAnlegen(http, anna, [bodo]);
-  const a = await geraetMitAttrappe(browser, anna, `/chats/${chat}`, { handy: true });
-  const b = await geraetMitAttrappe(browser, bodo, '/chats', { modell: optionen.modellB });
+  const a = await geraetMitAttrappe(browser, anna, `/chats/${chat}`, { handy: true, live });
+  const b = await geraetMitAttrappe(browser, bodo, '/chats', {
+    modell: optionen.modellB,
+    live,
+  });
   await expect(b.getByRole('heading', { name: 'Chats' })).toBeVisible();
   return { http, anna, bodo, chat, a, b };
 }
@@ -417,6 +472,78 @@ test('Protokoll: aufgelegt – der Entwurf bleibt bei dem, der es führt', async
     'Satz 1 von Anna.',
   );
   await expect(b.getByTestId('protokoll-entwurf')).toHaveCount(0);
+  for (const seite of [a, b]) await seite.context().close();
+});
+
+test('live: Wörter schon beim Sprechen; Ton an den Server nur, wenn alle das wollen', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const { http, anna, chat, a, b } = await zuZweit(browser, { live: true });
+  await anrufen(a, b);
+  const toene = (seite: Page) => (anServer.get(seite) ?? []).filter((t) => /^TON /.test(t)).length;
+
+  // Das neue Modell wird angeboten, auch wenn Whisper schon da ist.
+  for (const seite of [a, b]) {
+    await blattAuf(seite);
+    await blatt(seite).getByLabel('Untertitel für meine Stimme').check();
+    const fehlt = seite.getByTestId('mitschrift-modell-fehlt');
+    await expect(fehlt).toContainText('Live-Erkennung Deutsch');
+    await fehlt.getByRole('button', { name: /Herunterladen/ }).click();
+    await expect(seite.getByTestId('untertitel-laeuft')).toContainText('während du sprichst');
+    if (process.env.BILDER)
+      await seite.screenshot({ path: `${process.env.BILDER}/live-blatt.png` });
+    await blattZu(seite);
+  }
+  const spricht = sprechen(a, 2500);
+  await expect(b.getByTestId('untertitel-teil')).toContainText('Liv');
+  if (process.env.BILDER) await a.screenshot({ path: `${process.env.BILDER}/live-teil.png` });
+  await spricht;
+  await expect(untertitel(b, 'Live 1 von Anna.')).toHaveCount(1);
+  await expect(b.getByTestId('untertitel-teil')).toHaveCount(0);
+
+  // Anna möchte den Server, Bodo nur die Geräte: Es läuft, aber ohne Server.
+  await blattAuf(a);
+  if (process.env.BILDER) await a.screenshot({ path: `${process.env.BILDER}/server-wahl.png` });
+  await blatt(a).getByRole('button', { name: 'Mit dem Server: alle fragen' }).click();
+  await blattZu(a);
+  await expect(b.getByTestId('protokoll-server-frage')).toBeVisible();
+  if (process.env.BILDER) await b.screenshot({ path: `${process.env.BILDER}/server-frage.png` });
+  await b.getByRole('button', { name: 'Ja, aber nur auf den Geräten' }).click();
+  for (const seite of [a, b]) await laeuft(seite);
+  await expect(anzeige(a)).not.toContainText('mit Server');
+  await Promise.all([sprechen(a), sprechen(b)]);
+  expect(toene(a) + toene(b)).toBe(0);
+  await blattAuf(a);
+  await blatt(a).getByRole('button', { name: 'Protokoll beenden' }).click();
+  const entwurf = a.getByTestId('protokoll-entwurf');
+  await expect(entwurf.getByRole('textbox')).toHaveCount(2);
+  await a.getByRole('button', { name: 'Verwerfen' }).click();
+  await a.getByRole('button', { name: 'Wirklich verwerfen?' }).click();
+
+  // Beide wollen es: Jedes Gerät schickt nur die eigene Stimme.
+  await blattAuf(a);
+  await blatt(a).getByRole('button', { name: 'Mit dem Server: alle fragen' }).click();
+  await blattZu(a);
+  await sprechen(a);
+  expect(toene(a)).toBe(0);
+  await b.getByRole('button', { name: 'Ja, auch mit dem Server' }).click();
+  for (const seite of [a, b]) await laeuft(seite);
+  await expect(anzeige(b)).toContainText('mit Server');
+  await sprechen(b);
+  expect([toene(a), toene(b)]).toEqual([0, 1]);
+  await sprechen(a);
+  expect([toene(a), toene(b)]).toEqual([1, 1]);
+  await blattAuf(a);
+  await blatt(a).getByRole('button', { name: 'Protokoll beenden' }).click();
+  const zeilen = entwurf.getByRole('textbox');
+  await expect(zeilen).toHaveCount(2);
+  await expect(zeilen.nth(0)).toHaveValue('Genauer von Bodo.');
+  await expect(zeilen.nth(1)).toHaveValue('Genauer von Anna.');
+  await a.getByRole('button', { name: 'In den Chat stellen' }).click();
+  await expect
+    .poll(() => nachrichten(http, anna, chat))
+    .toContain('mit Hilfe unseres Servers; der Ton wurde nicht gespeichert');
   for (const seite of [a, b]) await seite.context().close();
 });
 

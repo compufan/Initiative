@@ -17,17 +17,29 @@ describe('Nachrichten im Anruf', () => {
       text,
       { t: 'hallo', antwort: true },
       { t: 'bitte' },
-      { t: 'protokoll', id: 'p', status: 'wartet', einverstanden: ['a'] },
-      { t: 'protokoll-ja', id: 'p', ohneText: false },
+      { t: 'protokoll', id: 'p', status: 'wartet', einverstanden: ['a'], server: null },
+      { t: 'protokoll', id: 'p', status: 'laeuft', einverstanden: ['a'], server: ['a'] },
+      { t: 'teil', id: 'x1', text: '', sprache: 'de' },
+      { t: 'besser', id: 'x1', text: 'Hallo du', protokoll: 'p' },
+      { t: 'protokoll-ja', id: 'p', ohneText: false, server: true },
       { t: 'protokoll-zurueck', id: 'p', loeschen: true },
     ];
     for (const n of alle) expect(lesen(schreiben(n, 'anna'), 'anna')).toEqual(n);
   });
 
   it('gilt nur von dem, der darin steht', () => {
-    expect(lesen(schreiben({ t: 'protokoll-ja', id: 'p', ohneText: false }, 'anna'), 'bodo')).toBe(
-      null,
-    );
+    expect(lesen(schreiben({ t: 'protokoll-nein', id: 'p' }, 'anna'), 'bodo')).toBe(null);
+  });
+
+  it('das Ja einer älteren Fassung gilt nie für den Server', () => {
+    const alt = (teil: object) => lesen(JSON.stringify({ v: 1, von: 'a', id: 'p', ...teil }), 'a');
+    expect(alt({ t: 'protokoll-ja', ohneText: false })).toMatchObject({ server: false });
+    expect(alt({ t: 'protokoll-ja', ohneText: false, server: 'ja' })).toMatchObject({
+      server: false,
+    });
+    expect(alt({ t: 'protokoll', status: 'laeuft', einverstanden: ['a'] })).toMatchObject({
+      server: null,
+    });
   });
 
   it('nimmt nichts an, was nicht genau passt', () => {

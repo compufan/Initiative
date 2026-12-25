@@ -713,6 +713,8 @@ Karte: 401.
 | ------- | ---- | ----- |
 | `GET` | `/anrufe/ice` | `{ iceServers, gueltigBis, klingelnS }` für `RTCPeerConnection`; TURN mit Benutzer `Ablauf:Kennung` und Passwort `base64(HMAC-SHA1(TURN_SECRET, Benutzer))` (coturn `use-auth-secret`, 4 h). |
 | `GET` | `/anrufe/{id}` | Zustand und SDPs eines Anrufs – nur für die beiden Beteiligten (sonst 404). |
+| `GET` | `/anrufe/{id}/mitschrift` | `{ moeglich, sprachen }`: Kann der Server in diesem Anruf (auch Gruppenanruf) Sätze fürs Protokoll mitschreiben? Verschlüsselt oder ohne Inhaltsdienst: `false`. |
+| `POST` | `/anrufe/{id}/mitschrift` | Rohes PCM (16 kHz, mono, Int16 LE, höchstens 45 s) → `{ text }`. Nur für Anwesende, höchstens 40 je Minute; weder Ton noch Text werden gespeichert oder protokolliert. |
 
 Die Signalisierung läuft über die Echtzeit-Leitung (siehe unten). Der Server
 leitet nur zwischen den beiden Mitgliedern eines **Direktchats** weiter, die

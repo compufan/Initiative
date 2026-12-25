@@ -33,6 +33,19 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 15,
+    datum: '2026-12-25',
+    titel: tr('Bessere Untertitel und Protokolle'),
+    punkte: [
+      tr(
+        'Untertitel im Anruf erscheinen jetzt schon beim Sprechen, Wort für Wort, und machen viel weniger Fehler. Dafür bietet die App dir im nächsten Anruf eine kleine neue Spracherkennung zum Herunterladen an. Der Ton bleibt auf deinem Gerät.',
+      ),
+      tr(
+        'Protokolle können noch genauer werden: mit Hilfe eures eigenen Servers. Dafür muss jeder im Anruf ausdrücklich zustimmen. Der Server verwirft den Ton sofort. Wer das nicht möchte, wählt „nur auf den Geräten“.',
+      ),
+    ],
+  },
+  {
     nr: 14,
     datum: '2026-12-25',
     titel: tr('Untertitel und Protokoll im Anruf'),

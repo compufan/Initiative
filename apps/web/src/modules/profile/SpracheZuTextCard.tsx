@@ -18,7 +18,7 @@ import {
   sttFaehigkeit,
 } from '../../lib/spracheZuText/geraet.js';
 import { sttTempo } from '../../lib/spracheZuText/wahl.js';
-import { SttSprachWahl } from '../media/SttSprachWahl.js';
+import { SttSprachWahl, sttSprachName } from '../media/SttSprachWahl.js';
 import { toast } from '../../state/ui.js';
 import { Toggle } from './Toggle.js';
 import { tr } from '../../lib/sprache.js';
@@ -59,6 +59,7 @@ export function SpracheZuTextCard() {
   }, [s.installiert]);
 
   if (!s.katalog?.an || s.katalog.pakete.length === 0) return null;
+  const live = (s.katalog.live ?? []).filter((p) => s.installiert.has(p.id));
   const faehig = sttFaehigkeit();
   const aktiv = aktivesPaket(s);
   const empfohlen = empfohlenesPaket(s, geraeteKlasse(grafik));
@@ -213,6 +214,40 @@ export function SpracheZuTextCard() {
                 tr(' Frei im Browser: {formatBytes}.', { formatBytes: formatBytes(stand) })}{' '}
               {tr('Lizenz: {lizenz}.', { lizenz: s.katalog.lizenz })}
             </p>
+            {live.length > 0 && (
+              <>
+                <h3 className="prf-block-title">{tr('Live-Untertitel in Anrufen')}</h3>
+                <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                  {live.map((paket) => (
+                    <li
+                      key={paket.id}
+                      className="list-row"
+                      style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+                    >
+                      <span style={{ flex: 1 }}>
+                        {paket.sprachen.map((c) => sttSprachName(c)).join(', ')}
+                        <span className="prf-hint" style={{ display: 'block' }}>
+                          {formatBytes(paket.groesse)}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        aria-label={tr('{name} entfernen', {
+                          name: paket.sprachen.map((c) => sttSprachName(c)).join(', '),
+                        })}
+                        onClick={() => void paketEntfernen(paket.id)}
+                      >
+                        {tr('Entfernen')}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <p className="prf-hint">
+                  {tr('Lizenz: {lizenz}.', { lizenz: s.katalog.liveLizenz ?? 'GPL-3.0-or-later' })}
+                </p>
+              </>
+            )}
           </div>
           <SttSprachWahl
             id="stt-sprache-vorgabe"

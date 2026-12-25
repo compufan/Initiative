@@ -6,7 +6,9 @@
  *      Person es eingeschaltet oder dem Protokoll zugestimmt hat. Was von den
  *      anderen kommt, wird nie mitgeschrieben – es gibt keinen Weg dahin.
  *   2. Der Text geht über die Leitung des Anrufs selbst (`nachricht.ts`), nie
- *      an unseren Server. Ins Protokoll geht nur, was das Gerät der
+ *      über unseren Server. Ton verlässt das Gerät nur fürs Protokoll, nur an
+ *      unseren Server und nur, wenn ALLE genau dem zugestimmt haben
+ *      (`serverErlaubt`); er schreibt den Satz genauer und behält nichts. Ins Protokoll geht nur, was das Gerät der
  *      sprechenden Person ausdrücklich dafür freigibt – und nur, solange alle
  *      zugestimmt haben (`protokoll.ts`). Beide Seiten prüfen das.
  *   3. Der Entwurf liegt nur im Arbeitsspeicher dessen, der das Protokoll
@@ -23,18 +25,26 @@ import {
   spracheZuTextMoeglich,
   sprachePlanen,
   useSpracheZuText,
-  type WhisperPaket,
 } from '../../lib/spracheZuText.js';
 import { geraeteKlasse, sttFaehigkeit, umwandeln } from '../../lib/spracheZuText/geraet.js';
-import { tr } from '../../lib/sprache.js';
+import { sprachWahl, tr } from '../../lib/sprache.js';
 import { useChat } from '../../state/chat.js';
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { memberName } from '../messenger/helpers.js';
 import * as zuZweit from '../anruf/anruf.js';
 import * as gruppe from '../gruppenanruf/gruppenanruf.js';
+import { LiveSchreiber } from './live.js';
 import { auf16k, lauschen, type Lauscher } from './mikrofon.js';
-import { modellWaehlen, SCHLANGE_HOECHSTENS, Tempo } from './modell.js';
+import {
+  istLive,
+  livePaketFuer,
+  modellWaehlen,
+  SCHLANGE_HOECHSTENS,
+  Tempo,
+  type AnrufPaket,
+} from './modell.js';
+import type { LivePaket } from '../../lib/spracheZuText/ablage.js';
 import { kuerzen, lesen, schreiben, type Nachricht } from './nachricht.js';
 import {
   alsNachrichten,
@@ -42,6 +52,7 @@ import {
   aufnehmen,
   beenden,
   beginnen,
+  verbessern,
   zeilenLoeschen,
   zeitAngleichen,
   zustimmen,
@@ -49,6 +60,7 @@ import {
   type Protokoll,
 } from './protokoll.js';
 import { Segmentierer, type Abschnitt } from './segmente.js';
+import { serverSatz, serverSprachen } from './server.js';
 import { uebersetzen, uebersetzungenVergessen } from './uebersetzung.js';
 
 /** Der Anruf, soweit er hier zählt. */
@@ -74,15 +86,17 @@ export interface Untertitel {
   sprache: string;
   /** Wann er hier ankam – danach verschwindet er wieder. */
   da: number;
+  /** Wird noch gesprochen; der fertige Satz ersetzt es. */
+  vorlaeufig?: boolean;
 }
 
 export type Modell =
   | { art: 'offen' }
   | { art: 'geht-nicht'; grund: string }
-  | { art: 'fehlt'; paket: WhisperPaket; fehler: string | null }
-  | { art: 'laedt'; paket: WhisperPaket }
-  | { art: 'startet'; paket: WhisperPaket }
-  | { art: 'bereit'; paket: WhisperPaket };
+  | { art: 'fehlt'; paket: AnrufPaket; fehler: string | null }
+  | { art: 'laedt'; paket: AnrufPaket }
+  | { art: 'startet'; paket: AnrufPaket }
+  | { art: 'bereit'; paket: AnrufPaket };
 
 /** Das Protokoll, wie es alle sehen (geführt wird es nur bei einem). */
 export interface ProtokollSicht {
@@ -92,6 +106,8 @@ export interface ProtokollSicht {
   status: 'wartet' | 'laeuft' | 'beendet';
   lief: boolean;
   einverstanden: string[];
+  /** Darf der Server mithören – wer hat zugestimmt? `null`: nicht gefragt. */
+  server: string[] | null;
   meineAntwort: 'offen' | 'ja' | 'nein';
 }
 
@@ -117,6 +133,8 @@ export interface MitschriftStand {
   lehneAb: boolean;
   gebeten: Record<string, 'offen' | 'nein'>;
   protokoll: ProtokollSicht | null;
+  /** Diese Sprachen schreibt der Server in diesem Anruf mit (leer: gar nicht). */
+  serverSprachen: string[];
   /** Nur bei dem, der es führt: der Entwurf selbst. */
   fuehrung: Protokoll | null;
   blattOffen: boolean;
@@ -143,6 +161,7 @@ const ANRUF_RUHE = {
   lehneAb: false,
   gebeten: {} as MitschriftStand['gebeten'],
   protokoll: null,
+  serverSprachen: [] as string[],
   blattOffen: false,
 };
 
@@ -250,6 +269,11 @@ function lageAbgleichen(): void {
       : Object.fromEntries(Object.entries(get().kennt).filter(([wer]) => da.has(wer)));
     set({ lage: neu, kennt });
     for (const wer of [...gruesse.keys()]) if (umgezogen || !da.has(wer)) gruesse.delete(wer);
+    if (umgezogen && get().serverSprachen.length > 0) {
+      // Der neue Anruf kann verschlüsselt sein: erst fragen, dann schicken.
+      set({ serverSprachen: [] });
+      void serverPruefen();
+    }
   }
   if (takt === null) {
     takt = window.setInterval(() => {
@@ -271,10 +295,13 @@ function anrufVorbei(): void {
   absagen.clear();
   schlange = [];
   luecke = false;
+  serverSchlange = [];
+  serverRuht = 0;
   const { fuehrung } = get();
   set({ ...ANRUF_RUHE, lage: null });
   uebersetzungenVergessen();
   mithoerenAbgleichen();
+  liveSchliessen();
   if (fuehrung && fuehrung.status !== 'beendet') fuehrungBeenden(null);
 }
 
@@ -307,6 +334,12 @@ function empfangen(von: string, roh: unknown): void {
       if (n.anzeigen) zeigeZeile(person, n, false);
       insProtokoll(person, n);
       return;
+    case 'teil':
+      zeigeTeil(person, n, false);
+      return;
+    case 'besser':
+      besserEintragen(person.userId, n);
+      return;
     case 'bitte':
       if (get().an) standSchicken(von);
       else if (get().lehneAb) senden({ t: 'bitte-nein' }, von);
@@ -327,7 +360,7 @@ function empfangen(von: string, roh: unknown): void {
 type TextNachricht = Extract<Nachricht, { t: 'text' }>;
 
 function zeigeZeile(person: Person, n: TextNachricht, eigen: boolean): void {
-  if (get().zeilen.some((z) => z.id === n.id)) return;
+  if (get().zeilen.some((z) => z.id === n.id && !z.vorlaeufig)) return;
   const zeile: Untertitel = {
     id: n.id,
     von: person.userId,
@@ -337,8 +370,28 @@ function zeigeZeile(person: Person, n: TextNachricht, eigen: boolean): void {
     sprache: n.sprache,
     da: Date.now(),
   };
-  set((s) => ({ zeilen: [...s.zeilen, zeile].slice(-ZEILEN) }));
+  set((s) => ({ zeilen: [...s.zeilen.filter((z) => z.id !== n.id), zeile].slice(-ZEILEN) }));
   if (!eigen) uebersetzen(zeile);
+}
+
+/** Was jemand gerade sagt: höchstens eine solche Zeile je Person. */
+function zeigeTeil(person: Person, n: Extract<Nachricht, { t: 'teil' }>, eigen: boolean): void {
+  const { zeilen } = get();
+  if (zeilen.some((z) => z.id === n.id && !z.vorlaeufig)) return;
+  const rest = zeilen.filter((z) => !(z.vorlaeufig && z.von === person.userId));
+  const text = n.text.trim();
+  if (!text && rest.length === zeilen.length) return;
+  const zeile: Untertitel = {
+    id: n.id,
+    von: person.userId,
+    name: person.name,
+    eigen,
+    text,
+    sprache: n.sprache,
+    da: Date.now(),
+    vorlaeufig: true,
+  };
+  set({ zeilen: text ? [...rest, zeile].slice(-ZEILEN) : rest });
 }
 
 export function untertitelEinschalten(): void {
@@ -397,11 +450,24 @@ export function spracheWaehlen(sprache: string): void {
     /* gilt dann bis zum Schliessen */
   }
   set({ sprache });
+  // Andere Sprache, vielleicht ein anderes Modell.
+  const { modell } = get();
+  if (modell.art !== 'bereit' && modell.art !== 'fehlt') return;
+  set({ modell: { art: 'offen' } });
+  mithoerenAbgleichen();
+  if (get().lage && gebraucht()) void modellBereitstellen();
+}
+
+/** Die Sprache, in der ich spreche; ohne Wahl die der App bzw. des Geräts. */
+export function meineSprache(gewaehlt = get().sprache): string {
+  if (gewaehlt !== 'auto') return gewaehlt;
+  const app = sprachWahl();
+  return app !== 'auto' ? app : (navigator.language || 'de').split('-')[0].toLowerCase();
 }
 
 /* ---------- Das Sprachmodell ------------------------------------------------- */
 
-/** Was sich hier als zu langsam erwiesen hat (bis die App neu lädt). */
+/** Was sich hier als zu langsam oder unbrauchbar erwiesen hat (bis zum Neuladen). */
 const zuLangsam = new Set<string>();
 let tempo = new Tempo();
 
@@ -427,6 +493,15 @@ export async function modellBereitstellen(): Promise<void> {
     });
     return;
   }
+  const live =
+    typeof DecompressionStream === 'undefined'
+      ? null
+      : livePaketFuer(stt.katalog?.live ?? [], meineSprache());
+  if (live && !zuLangsam.has(live.paket.id)) {
+    if (stt.installiert.has(live.paket.id)) await modellStarten(live.paket);
+    else set({ modell: { art: 'fehlt', paket: live.paket, fehler: null } });
+    return;
+  }
   const wahl = modellWaehlen(
     stt.katalog?.pakete ?? [],
     stt.installiert,
@@ -441,14 +516,70 @@ export async function modellBereitstellen(): Promise<void> {
   await modellStarten(wahl.paket);
 }
 
-async function modellStarten(paket: WhisperPaket): Promise<void> {
+/** TinyASR – solange der Anruf läuft und es gebraucht wird. */
+let live: { paket: string; schreiber: LiveSchreiber<Zweck> } | null = null;
+
+function liveSchliessen(): void {
+  if (!live) return;
+  live.schreiber.schliessen();
+  live = null;
+  // Beim nächsten Anruf startet es neu; bis dahin belegt es keinen Speicher.
+  const { modell } = get();
+  if (modell.art !== 'laedt' && modell.art !== 'fehlt') set({ modell: { art: 'offen' } });
+}
+
+async function liveStarten(paket: LivePaket): Promise<void> {
+  if (live?.paket !== paket.id) {
+    live?.schreiber.schliessen();
+    const schreiber = new LiveSchreiber<Zweck>(
+      paket,
+      {
+        teil: teilMelden,
+        satz: (s) => {
+          if (s.luecke) luecke = true;
+          ausgeben(s.zweck, s.beginn, s.text, s.zweck.sprache, s.id, s.ton);
+        },
+        tempo: (faktor, rueckstand) => {
+          set({ tempo: faktor });
+          if (rueckstand) set({ zuLangsam: Math.max(1, faktor) });
+        },
+        fehler: (meldung) => {
+          if (live?.schreiber !== schreiber || get().modell.art !== 'bereit') return;
+          live = null;
+          schreiber.schliessen();
+          aufgeben(new Error(meldung));
+        },
+      },
+      uuidv7,
+    );
+    live = { paket: paket.id, schreiber };
+  }
+  await live.schreiber.bereit;
+}
+
+async function modellStarten(paket: AnrufPaket): Promise<void> {
   const { modell } = get();
   if (modell.art !== 'bereit' || modell.paket.id !== paket.id) {
     set({ modell: { art: 'startet', paket } });
     try {
-      // Stille: lädt nur das Modell, damit der erste Satz nicht darauf wartet.
-      await umwandeln(new Float32Array(1600), paket, { sprache: 'de' });
+      if (istLive(paket)) {
+        await liveStarten(paket);
+        // Inzwischen aufgelegt: `liveSchliessen` hat schon aufgeräumt.
+        if (live?.paket !== paket.id) return;
+      } else {
+        // Stille: lädt nur das Modell, damit der erste Satz nicht darauf wartet.
+        await umwandeln(new Float32Array(1600), paket, { sprache: 'de' });
+      }
     } catch (fehler) {
+      if (istLive(paket)) {
+        // Läuft hier nicht (alter Browser, zu wenig Speicher): dann Whisper.
+        live?.schreiber.schliessen();
+        live = null;
+        zuLangsam.add(paket.id);
+        set({ modell: { art: 'offen' } });
+        await modellBereitstellen();
+        return;
+      }
       set({
         modell: {
           art: 'geht-nicht',
@@ -496,7 +627,7 @@ export async function modellHolen(): Promise<void> {
 /** Gibt es ein schnelleres Modell als das jetzige? */
 export function kleineresMoeglich(): boolean {
   const { modell } = get();
-  if (modell.art !== 'bereit') return false;
+  if (modell.art !== 'bereit' || istLive(modell.paket)) return false;
   return (useSpracheZuText.getState().katalog?.pakete ?? []).some(
     (p) => p.fuer === 'schwach' && p.groesse < modell.paket.groesse && !zuLangsam.has(p.id),
   );
@@ -519,11 +650,19 @@ export function trotzdemWeiter(): void {
 
 /* ---------- Mithören und umwandeln ------------------------------------------- */
 
-interface Auftrag extends Abschnitt {
-  rate: number;
-  /** In welches Protokoll es darf – festgelegt, als gesprochen wurde. */
+/** Wofür gesprochen wird – festgelegt, WÄHREND gesprochen wird. */
+interface Zweck {
+  /** In welches Protokoll es darf. */
   protokoll: string | null;
   untertitel: boolean;
+  /** Darf der Server den Satz hören? */
+  server: boolean;
+  /** Welche Sprache (für den Text dazu). */
+  sprache: string;
+}
+
+interface Auftrag extends Abschnitt, Zweck {
+  rate: number;
 }
 
 let lauscher: Lauscher | null = null;
@@ -534,10 +673,7 @@ let schlange: Auftrag[] = [];
 let rechnet = false;
 let luecke = false;
 /** Wofür gerade gesprochen wird. Ändert es sich, beginnt ein neuer Abschnitt. */
-let zweck: { protokoll: string | null; untertitel: boolean } = {
-  protokoll: null,
-  untertitel: false,
-};
+let zweck: Zweck = { protokoll: null, untertitel: false, server: false, sprache: 'de' };
 
 /**
  * Das Protokoll, in das ich JETZT hineinsprechen darf. Verlässt sich nicht
@@ -552,15 +688,66 @@ function erlaubtesProtokoll(): string | null {
   return alle.includes(p.starter) && alle.every((wer) => ja.has(wer)) ? p.id : null;
 }
 
+/** Haben alle, die gerade da sind, auch dem Server zugestimmt? */
+export function mitServer(s: Pick<MitschriftStand, 'protokoll' | 'lage'>): boolean {
+  const { protokoll: p, lage } = s;
+  if (!p?.server || !lage) return false;
+  const ja = new Set(p.server);
+  return [ichId(), ...lage.personen.map((x) => x.userId)].every((wer) => ja.has(wer));
+}
+
+/** Darf unser Server JETZT einen Satz von mir hören? Nur, wenn alle es wollen. */
+function serverErlaubt(): boolean {
+  if (!erlaubtesProtokoll() || !mitServer(get())) return false;
+  return !(get().lage?.gruppe && gruppe.useGruppenanruf.getState().verschluesselt);
+}
+
+function abschnittBeginnen(): void {
+  const { modell, lage } = get();
+  if (!lauscher || modell.art !== 'bereit') return;
+  if (!istLive(modell.paket)) {
+    segmente = new Segmentierer(lauscher.rate);
+    return;
+  }
+  const { code } = livePaketFuer([modell.paket], zweck.sprache) ?? { code: null };
+  if (!code || !live) return;
+  const chat = useChat.getState().conversations.find((c) => c.id === lage?.conversationId);
+  live.schreiber.beginnen({
+    sprache: code,
+    // Wer im Anruf ist, wird vermutlich auch beim Namen genannt.
+    namen: [chat?.title, ich().name, ...(lage?.personen ?? []).map((p) => p.name)]
+      .filter(Boolean)
+      .join(', ')
+      .slice(0, 400),
+    sparsam: geraeteKlasse() !== 'grafik',
+    rate: lauscher.rate,
+    behalten: zweck.server,
+    zweck,
+  });
+}
+
+/** Was bis hierher gesprochen wurde, gehört noch zum alten Zweck. */
+function abschnittBeenden(): void {
+  const rest = segmente?.abschliessen(Date.now());
+  if (rest && lauscher) einreihen(rest, lauscher.rate);
+  segmente = null;
+  live?.schreiber.beenden();
+}
+
 function mithoerenAbgleichen(): void {
-  const { lage, an, modell } = get();
-  const neu = { protokoll: erlaubtesProtokoll(), untertitel: an };
+  const { lage, an, modell, serverSprachen: kann } = get();
+  const sprache = meineSprache();
+  const neu: Zweck = {
+    protokoll: erlaubtesProtokoll(),
+    untertitel: an,
+    server: kann.includes(sprache) && serverErlaubt(),
+    sprache,
+  };
   const darf =
     !!lage && !lage.stumm && modell.art === 'bereit' && (neu.untertitel || !!neu.protokoll);
-  if (!darf || neu.protokoll !== zweck.protokoll || neu.untertitel !== zweck.untertitel) {
-    // Was bis hierher gesprochen wurde, gehört noch zum alten Zweck.
-    const rest = segmente?.abschliessen(Date.now());
-    if (rest && lauscher) einreihen(rest, lauscher.rate);
+  const anders = (Object.keys(neu) as (keyof Zweck)[]).some((k) => neu[k] !== zweck[k]);
+  if (!darf || anders) {
+    abschnittBeenden();
     zweck = neu;
   }
   const spur = !darf
@@ -568,10 +755,13 @@ function mithoerenAbgleichen(): void {
     : lage.gruppe
       ? gruppe.mikrofonSpur()
       : (zuZweit.useAnruf.getState().lokal?.getAudioTracks()[0] ?? null);
-  if (spur === lauscherSpur) return;
+  if (spur === lauscherSpur) {
+    if (spur && anders) abschnittBeginnen();
+    return;
+  }
+  abschnittBeenden();
   lauscher?.beenden();
   lauscher = null;
-  segmente = null;
   lauscherSpur = spur;
   if (spur) void mikrofonOeffnen();
 }
@@ -584,15 +774,16 @@ async function mikrofonOeffnen(): Promise<void> {
       const spur = lauscherSpur;
       const neu = await lauschen(spur, (ton) => {
         // Zwischen Abschalten und dem letzten Häppchen: nichts mehr annehmen.
-        if (lauscherSpur !== spur || !lauscher || !segmente) return;
-        for (const a of segmente.einspeisen(ton, Date.now())) einreihen(a, lauscher.rate);
+        if (lauscherSpur !== spur || !lauscher) return;
+        if (!segmente) live?.schreiber.einspeisen(ton, Date.now());
+        else for (const a of segmente.einspeisen(ton, Date.now())) einreihen(a, lauscher.rate);
       });
       if (lauscherSpur !== spur) {
         neu.beenden();
         continue;
       }
       lauscher = neu;
-      segmente = new Segmentierer(neu.rate);
+      abschnittBeginnen();
     }
   } catch {
     lauscherSpur = null;
@@ -630,11 +821,12 @@ async function abarbeiten(): Promise<void> {
   try {
     for (let a = schlange.shift(); a; a = schlange.shift()) {
       const { modell, sprache } = get();
-      if (modell.art !== 'bereit') {
+      if (modell.art !== 'bereit' || istLive(modell.paket)) {
         schlange = [];
         return;
       }
       const ton = await auf16k(a.ton, a.rate);
+      const fuerServer = a.server ? ton.slice() : null;
       const beginn = performance.now();
       // Die eingestellte Sprache gilt fest: Bei kurzen Sätzen rät das Modell.
       const plan = sprachePlanen({ sprache }, sprache, null);
@@ -643,27 +835,68 @@ async function abarbeiten(): Promise<void> {
       set({ tempo: tempo.faktor });
       const wartet = schlange[0] ? Date.now() - schlange[0].beginn - schlange[0].dauerS * 1000 : 0;
       if (tempo.zuLangsam(wartet)) langsamMelden();
-      ausgeben(a, ergebnis.text, ergebnis.sprache);
+      ausgeben(a, a.beginn, ergebnis.text, ergebnis.sprache, uuidv7(), fuerServer);
     }
   } catch (fehler) {
-    // Abgestürzt oder kein Speicher: ganz aufhören, statt es ewig zu versuchen.
-    schlange = [];
-    set({
-      an: false,
-      modell: {
-        art: 'geht-nicht',
-        grund: fehler instanceof Error ? fehler.message : tr('Die Umwandlung hat nicht geklappt.'),
-      },
-    });
-    senden({ t: 'untertitel', an: false });
-    zustimmungMelden();
-    mithoerenAbgleichen();
+    aufgeben(fehler);
   } finally {
     rechnet = false;
   }
 }
 
-function ausgeben(a: Auftrag, roh: string, sprache: string): void {
+/** Abgestürzt oder kein Speicher: ganz aufhören, statt es ewig zu versuchen. */
+function aufgeben(fehler: unknown): void {
+  schlange = [];
+  set({
+    an: false,
+    modell: {
+      art: 'geht-nicht',
+      grund: fehler instanceof Error ? fehler.message : tr('Die Umwandlung hat nicht geklappt.'),
+    },
+  });
+  senden({ t: 'untertitel', an: false });
+  zustimmungMelden();
+  mithoerenAbgleichen();
+}
+
+/** So oft geht höchstens eine Vorschau hinaus. */
+const TEIL_MS = 400;
+let teilGesendet = 0;
+let teilWartet: { id: string; uhr: number } | null = null;
+
+const sprachKuerzel = (s: string) => (/^[a-z]{2,3}$/.test(s) ? s : 'de');
+
+/** Was ich gerade sage – nur für Untertitel, nie fürs Protokoll. */
+function teilMelden(id: string, text: string, a: Zweck): void {
+  if (teilWartet) window.clearTimeout(teilWartet.uhr);
+  teilWartet = null;
+  if (!a.untertitel || !get().an || !get().lage) return;
+  const n = { t: 'teil' as const, id, text: kuerzen(text), sprache: sprachKuerzel(a.sprache) };
+  zeigeTeil(ich(), n, true);
+  const hinaus = () => {
+    teilWartet = null;
+    if (!get().an) return;
+    teilGesendet = Date.now();
+    senden(n);
+  };
+  const warten = n.text ? teilGesendet + TEIL_MS - Date.now() : 0;
+  if (warten <= 0) hinaus();
+  else teilWartet = { id, uhr: window.setTimeout(hinaus, warten) };
+}
+
+function ausgeben(
+  a: Zweck,
+  beginn: number,
+  roh: string,
+  sprache: string,
+  id: string,
+  ton: Float32Array | null,
+): void {
+  // Der fertige Satz überholt seine Vorschau.
+  if (teilWartet?.id === id) {
+    window.clearTimeout(teilWartet.uhr);
+    teilWartet = null;
+  }
   let text = kuerzen(roh);
   if (!text) return;
   if (luecke) text = `[…] ${text}`;
@@ -675,10 +908,10 @@ function ausgeben(a: Auftrag, roh: string, sprache: string): void {
   luecke = false;
   const n: TextNachricht = {
     t: 'text',
-    id: uuidv7(),
+    id,
     text,
-    sprache: /^[a-z]{2,3}$/.test(sprache) ? sprache : 'de',
-    beginn: Math.round(a.beginn),
+    sprache: sprachKuerzel(sprache),
+    beginn: Math.round(beginn),
     protokoll,
     anzeigen,
   };
@@ -688,6 +921,71 @@ function ausgeben(a: Auftrag, roh: string, sprache: string): void {
   // Ohne Untertitel geht der Satz nur an den, der das Protokoll führt.
   if (anzeigen) senden(n);
   else if (starter && starter !== ichId()) senden(n, starter);
+  if (protokoll && a.server && ton) serverEinreihen({ id, protokoll, ton });
+}
+
+/* ---------- Genauer mit dem eigenen Server ------------------------------------ */
+
+interface ServerAuftrag {
+  id: string;
+  protokoll: string;
+  ton: Float32Array;
+}
+
+/** Mehr hebt das Gerät nicht auf; der eigene Text steht ja schon da. */
+const SERVER_HOECHSTENS = 6;
+const SERVER_PAUSE_MS = 60_000;
+let serverSchlange: ServerAuftrag[] = [];
+let serverLaeuft = false;
+let serverRuht = 0;
+
+/**
+ * Der Satz steht schon im Protokoll; der Server versteht ihn genauer. Kommt
+ * nichts zurück, bleibt es beim Text vom Gerät – es fehlt nie etwas.
+ */
+function serverEinreihen(a: ServerAuftrag): void {
+  if (Date.now() < serverRuht) return;
+  serverSchlange = [...serverSchlange, a].slice(-SERVER_HOECHSTENS);
+  void serverAbarbeiten();
+}
+
+async function serverAbarbeiten(): Promise<void> {
+  if (serverLaeuft) return;
+  serverLaeuft = true;
+  try {
+    for (let a = serverSchlange.shift(); a; a = serverSchlange.shift()) {
+      const { lage } = get();
+      // Unmittelbar vor dem Senden noch einmal: Wollen es immer noch alle?
+      if (!lage || !serverErlaubt() || erlaubtesProtokoll() !== a.protokoll) continue;
+      const text = kuerzen(await serverSatz(lage.schluessel.split(':')[1], a.ton));
+      if (!text) continue;
+      const n = { t: 'besser' as const, id: a.id, text, protokoll: a.protokoll };
+      const { protokoll: p, fuehrung } = get();
+      if (fuehrung) besserEintragen(ichId(), n);
+      else if (p?.id === a.protokoll && p.meineAntwort === 'ja') senden(n, p.starter);
+    }
+  } catch {
+    // Überlastet oder nicht erreichbar: eine Weile in Ruhe lassen.
+    serverSchlange = [];
+    serverRuht = Date.now() + SERVER_PAUSE_MS;
+  } finally {
+    serverLaeuft = false;
+  }
+}
+
+function besserEintragen(von: string, n: Extract<Nachricht, { t: 'besser' }>): void {
+  const { fuehrung } = get();
+  if (fuehrung?.id === n.protokoll) set({ fuehrung: verbessern(fuehrung, von, n.id, n.text) });
+}
+
+/** Kann der Server in diesem Anruf genauer mitschreiben? */
+export async function serverPruefen(): Promise<void> {
+  const { lage } = get();
+  if (!lage) return;
+  const sprachen = await serverSprachen(lage.schluessel.split(':')[1]);
+  if (get().lage?.schluessel !== lage.schluessel) return;
+  set({ serverSprachen: sprachen });
+  mithoerenAbgleichen();
 }
 
 /* ---------- Protokoll: führen ------------------------------------------------ */
@@ -703,6 +1001,7 @@ function sichtSetzen(p: Protokoll): void {
           status: p.status,
           lief: p.lief,
           einverstanden: Object.keys(p.zustimmungen),
+          server: p.mitServer && Object.keys(p.mitServer),
           meineAntwort: 'ja',
         }
       : null,
@@ -714,7 +1013,13 @@ function protokollMelden(an?: string): void {
   const { fuehrung: p } = get();
   if (!p) return;
   senden(
-    { t: 'protokoll', id: p.id, status: p.status, einverstanden: Object.keys(p.zustimmungen) },
+    {
+      t: 'protokoll',
+      id: p.id,
+      status: p.status,
+      einverstanden: Object.keys(p.zustimmungen),
+      server: p.mitServer && Object.keys(p.mitServer),
+    },
     an,
   );
 }
@@ -726,19 +1031,28 @@ function fuehren(neu: Protokoll): void {
   sichtSetzen(neu);
   if (
     alt?.status !== neu.status ||
-    Object.keys(alt?.zustimmungen ?? {}).join() !== Object.keys(neu.zustimmungen).join()
+    Object.keys(alt?.zustimmungen ?? {}).join() !== Object.keys(neu.zustimmungen).join() ||
+    Object.keys(alt?.mitServer ?? {}).join() !== Object.keys(neu.mitServer ?? {}).join()
   ) {
     protokollMelden();
   }
 }
 
-export function protokollStarten(): void {
+/** `mitServer`: Ich möchte (und stimme zu), dass unser Server genauer mitschreibt. */
+export function protokollStarten(mitServer = false): void {
   const { lage, fuehrung, protokoll } = get();
   if (!lage?.conversationId || lage.gast || fuehrung) return;
   if (protokoll && protokoll.status !== 'beendet') return;
   set({ beiseite: false });
   fuehren(
-    beginnen(uuidv7(), ich(), get().modell.art !== 'bereit', lage.conversationId, Date.now()),
+    beginnen(
+      uuidv7(),
+      ich(),
+      get().modell.art !== 'bereit',
+      lage.conversationId,
+      Date.now(),
+      mitServer,
+    ),
   );
   void modellBereitstellen();
 }
@@ -764,7 +1078,7 @@ export function protokollBeenden(): void {
 export function protokollVerwerfen(): void {
   const { fuehrung } = get();
   if (!fuehrung) return;
-  senden({ t: 'protokoll', id: fuehrung.id, status: 'erledigt', einverstanden: [] });
+  senden({ t: 'protokoll', id: fuehrung.id, status: 'erledigt', einverstanden: [], server: null });
   set({ fuehrung: null, protokoll: null });
   mithoerenAbgleichen();
 }
@@ -775,7 +1089,9 @@ export function zeileAendern(id: string, text: string): void {
       ? {
           fuehrung: {
             ...s.fuehrung,
-            zeilen: s.fuehrung.zeilen.map((z) => (z.id === id ? { ...z, text } : z)),
+            zeilen: s.fuehrung.zeilen.map((z) =>
+              z.id === id ? { ...z, text, geaendert: true } : z,
+            ),
           },
         }
       : {},
@@ -811,7 +1127,7 @@ export async function protokollInDenChat(): Promise<void> {
     );
     return;
   }
-  senden({ t: 'protokoll', id: fuehrung.id, status: 'erledigt', einverstanden: [] });
+  senden({ t: 'protokoll', id: fuehrung.id, status: 'erledigt', einverstanden: [], server: null });
   set({ protokoll: null });
   toast(tr('Das Protokoll steht im Chat.'), 'success');
 }
@@ -836,7 +1152,7 @@ function insProtokoll(person: Person, n: TextNachricht): void {
 /* ---------- Protokoll: dabei sein -------------------------------------------- */
 
 /** Wozu ich in DIESEM Anruf schon Ja gesagt habe – nach einem Netzabriss gilt es weiter. */
-const zugestimmt = new Set<string>();
+const zugestimmt = new Map<string, { server: boolean }>();
 /**
  * Mein Nein bzw. mein Rückzug je Protokoll. Meldet sich eines davon trotzdem
  * noch einmal, ging die Absage verloren – dann geht sie noch einmal hinaus.
@@ -877,14 +1193,19 @@ function zustimmungMelden(): void {
         beteiligte: { ...fuehrung.beteiligte, [userId]: { name, ohneText } },
       },
     });
-  } else senden({ t: 'protokoll-ja', id: p.id, ohneText }, p.starter);
+  } else {
+    const server = zugestimmt.get(p.id)?.server ?? false;
+    senden({ t: 'protokoll-ja', id: p.id, ohneText, server }, p.starter);
+  }
 }
 
-export function protokollAntworten(ja: boolean): void {
+/** `mitServer`: Mein Ja gilt auch dafür, dass unser Server meine Sätze hört. */
+export function protokollAntworten(ja: boolean, mitServer = false): void {
   const { protokoll: p } = get();
   if (!p || p.status === 'beendet') return;
   if (ja) {
-    zugestimmt.add(p.id);
+    zugestimmt.set(p.id, { server: mitServer });
+    if (mitServer) void serverPruefen();
     set({ protokoll: { ...p, meineAntwort: 'ja' } });
     zustimmungMelden();
     void bereitstellenOderZeigen();
@@ -924,7 +1245,7 @@ function protokollEmpfangen(person: Person, n: Nachricht): void {
   const { fuehrung, lage } = get();
   if (!fuehrung || fuehrung.id !== n.id || !lage) return;
   if (n.t === 'protokoll-ja') {
-    fuehren(zustimmen(fuehrung, person, n.ohneText, lage.personen, Date.now()));
+    fuehren(zustimmen(fuehrung, person, n.ohneText, lage.personen, Date.now(), n.server));
     return;
   }
   if (n.t === 'protokoll-zurueck' && n.loeschen) {
@@ -951,7 +1272,13 @@ function protokollStandEmpfangen(person: Person, n: Extract<Nachricht, { t: 'pro
   if (fuehrung && fuehrung.status !== 'beendet') {
     // Zwei haben gleichzeitig begonnen: Das ältere gilt.
     if (n.status !== 'wartet' || fuehrung.zeilen.length > 0 || n.id > fuehrung.id) return;
-    senden({ t: 'protokoll', id: fuehrung.id, status: 'erledigt', einverstanden: [] });
+    senden({
+      t: 'protokoll',
+      id: fuehrung.id,
+      status: 'erledigt',
+      einverstanden: [],
+      server: null,
+    });
     set({ fuehrung: null, protokoll: null });
   } else if (alt && alt.starter !== person.userId && alt.status !== 'beendet') return;
 
@@ -991,6 +1318,7 @@ function protokollStandEmpfangen(person: Person, n: Extract<Nachricht, { t: 'pro
       status: n.status,
       lief: n.status === 'laeuft' || (gleiches?.lief ?? false),
       einverstanden: n.einverstanden,
+      server: n.server,
       meineAntwort,
     },
   });

@@ -373,7 +373,11 @@ Mini-Spiel („Schere Stein Papier") – steht in
 | [docs/EXTENDING.md](docs/EXTENDING.md)       | Kochbuch für neue Module und Spiele                   |
 | [docs/UMZUG.md](docs/UMZUG.md)               | Vom leeren VPS zur laufenden App, Schritt für Schritt |
 | [docs/SICHERHEIT.md](docs/SICHERHEIT.md)     | Was geschützt ist, wogegen – und was offen bleibt     |
+| [docs/LIZENZEN.md](docs/LIZENZEN.md)         | Welche Lizenzen gelten, und was die GPL verlangt      |
 
 ## Lizenz
 
-[MIT](LICENSE) – benutze es, verändere es, betreibe es für dich und deine Leute.
+Der eigene Quelltext steht unter [MIT](LICENSE) – benutze es, verändere es, betreibe es für dich
+und deine Leute. Die gebaute Web-App enthält TinyASR (GPL-3.0-or-later) und wird deshalb als Ganzes
+unter der [GPL-3.0](apps/web/src/lib/tinyasr/GPL-3.0.txt) weitergegeben. Was das heisst:
+[docs/LIZENZEN.md](docs/LIZENZEN.md).

@@ -828,6 +828,17 @@ Bis zu 10 Anhänge pro Nachricht.
   Medienserver LiveKit auf dem Server
   ([DEPLOYMENT.md](DEPLOYMENT.md#gruppenanrufe-livekit-medienserver)); ohne
   ihn sagt die App, dass ein Admin ihn erst einrichten muss.
+- **Untertitel:** Im Anruf 💬 **Untertitel**. Das Gerät schreibt nur die eigene
+  Stimme mit, die Wörter erscheinen schon beim Sprechen (TinyASR, ein Paket von
+  gut 30 MB je Sprachgruppe; Sprachen ohne Paket und ältere Browser nehmen
+  Whisper, dort erscheint ein Satz nach der Pause). Übersetzt wird auf dem
+  Gerät der lesenden Person.
+- **Protokoll:** erst, wenn **alle** zugestimmt haben; wer dazukommt, wird
+  gefragt, solange ruht es. Wer es vorschlägt, wählt „nur auf den Geräten“ oder
+  „mit dem Server“. Beim zweiten schickt jedes Gerät zusätzlich den Ton der
+  eigenen Sätze an den Inhaltsdienst des eigenen Servers, der sie genauer
+  versteht und den Ton sofort verwirft – nur, wenn alle genau **dem** zugestimmt
+  haben, und nie in verschlüsselten Anrufen.
 - **Grenzen, ehrlich:** Bei geschlossener App klingelt das Telefon mit seinem
   **Mitteilungston** und dessen Lautstärke, und „Nicht stören“ gilt – eine
   Web-App kann dort weder den eigenen Klingelton spielen noch die

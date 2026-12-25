@@ -1,9 +1,33 @@
 /**
  * Welches Sprachmodell live mitschreibt, und ob das Gerät hinterherkommt.
  * Rein (`modell.test.ts`).
+ *
+ * Zuerst TinyASR (`lib/tinyasr`): Es schreibt schon beim Sprechen und macht auf
+ * Deutsch gut 7 von 100 Wörtern falsch, wo Whisper Base bei 27 liegt (60 freie
+ * Aufnahmen). Whisper bleibt für Sprachen, die es dort nicht gibt, und für
+ * Browser, in denen es nicht läuft.
  */
 import type { GeraeteKlasse } from '../../lib/spracheZuText/wahl.js';
-import type { WhisperPaket } from '../../lib/spracheZuText/ablage.js';
+import type { LivePaket, WhisperPaket } from '../../lib/spracheZuText/ablage.js';
+
+export type AnrufPaket = LivePaket | WhisperPaket;
+
+export const istLive = (p: AnrufPaket): p is LivePaket => 'sprachen' in p && !('schichten' in p);
+
+/** Das TinyASR-Paket für eine Sprache, und wie sie dort heisst. */
+export function livePaketFuer(
+  pakete: readonly LivePaket[],
+  sprache: string,
+): { paket: LivePaket; code: string } | null {
+  // „no“ → „no-Bokmål“, „zh“ → „zh-Hans“: sonst die erste Spielart.
+  for (const passt of [(c: string) => c === sprache, (c: string) => c.startsWith(`${sprache}-`)]) {
+    for (const paket of pakete) {
+      const code = paket.sprachen.find(passt);
+      if (code) return { paket, code };
+    }
+  }
+  return null;
+}
 
 /**
  * Live kommen nur die kleinen Modelle in Frage (`fuer: 'schwach'`): Whisper
