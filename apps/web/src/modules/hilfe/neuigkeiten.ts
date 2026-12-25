@@ -35,8 +35,11 @@ export const NEUIGKEITEN: Neuigkeit[] = [
   {
     nr: 16,
     datum: '2026-12-25',
-    titel: tr('Suche auf jeder Seite'),
+    titel: tr('Schach und Suche auf jeder Seite'),
     punkte: [
+      tr(
+        'Schach: gegen andere aus deinen Chats oder allein gegen den Computer. Wer mag, bekommt nach einem eigenen Fehler gezeigt, was besser war. Stimmt ihr beide zu, meldet sich die App auch vor heiklen Zügen. Danach gibt es eine Analyse je Spieler. Ein Admin schaltet das Spiel in der Verwaltung ein.',
+      ),
       tr(
         'Mit 🔎 oben auf jeder Seite findest du jeden Text darauf, auch in den Einstellungen. Eingeklappte Bereiche mit einem Treffer klappen auf und sind beim nächsten Besuch wieder zu.',
       ),

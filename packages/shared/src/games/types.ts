@@ -42,6 +42,12 @@ export interface GameDefinition<S = unknown, M = unknown> {
    * Versionskonflikt mit frischem Stand erneut, statt ihn zu verwerfen.
    */
   echtzeit?: boolean;
+  /**
+   * Manche Züge gehen auch, wenn der andere dran ist (Remisangebot, Hilfe
+   * umschalten). Kommen sich zwei in die Quere, sendet der Client seinen mit
+   * frischem Stand erneut – der Server prüft ihn dann neu.
+   */
+  wiederholbar?: boolean;
   createInitialState(players: GameSeat[]): S;
   /** Narrow untrusted input coming from the network; return null when invalid. */
   parseMove(raw: unknown): M | null;

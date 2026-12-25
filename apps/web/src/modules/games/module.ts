@@ -26,6 +26,10 @@ const PressenLaufScreen = nachladbar(
   () => import('./statistik/PressenLaeufeListe.js').then((m) => m.PressenLaufScreen),
   'bildschirm',
 );
+const SchachComputer = nachladbar(
+  () => import('./schach/SchachComputer.js').then((m) => m.SchachComputer),
+  'bildschirm',
+);
 import './styles.css';
 import { tr } from '../../lib/sprache.js';
 
@@ -50,6 +54,7 @@ export default defineWebModule({
     { path: '/spiele', element: createElement(GamesScreen) },
     { path: '/spiele/pressen/statistik', element: createElement(PressenStatistikScreen) },
     { path: '/spiele/pressen/statistik/:laufId', element: createElement(PressenLaufScreen) },
+    { path: '/spiele/schach/computer', element: createElement(SchachComputer) },
     { path: '/spiele/:sessionId', element: createElement(GameScreen) },
   ],
   messageRenderers: {

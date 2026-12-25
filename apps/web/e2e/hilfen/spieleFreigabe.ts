@@ -53,5 +53,5 @@ export async function spieleSetzen(spiele: string[]): Promise<void> {
 
 /** Alle Spiele an – für Tests, die das Spielen selbst prüfen. */
 export function alleSpieleAn(): Promise<void> {
-  return spieleSetzen(['tic-tac-toe', 'connect-four', 'pressen']);
+  return spieleSetzen(['tic-tac-toe', 'connect-four', 'pressen', 'schach']);
 }

@@ -8,6 +8,7 @@ pub mod connect_four;
 pub mod freigabe;
 pub mod pressen;
 pub mod pressen_figur;
+pub mod schach;
 pub mod tic_tac_toe;
 
 use std::sync::LazyLock;
@@ -62,6 +63,11 @@ pub trait GameDefinition: Send + Sync {
     /// Seat that has to move next, or `None` when nobody has to.
     fn current_seat(&self, state: &Value) -> Option<i32>;
     fn outcome(&self, state: &Value) -> Outcome;
+    /// Wen dieser Zug etwas angeht und womit – für die Push-Mitteilung.
+    /// Standard: wer jetzt am Zug ist.
+    fn mitteilung(&self, _vorher: &Value, nachher: &Value) -> Option<(i32, &'static str)> {
+        Some((self.current_seat(nachher)?, "Du bist am Zug"))
+    }
     /// One-line summary for the chat bubble and push notifications.
     fn describe(&self, state: &Value) -> String;
 }
@@ -71,6 +77,7 @@ static REGISTRY: LazyLock<Vec<Box<dyn GameDefinition>>> = LazyLock::new(|| {
         Box::new(tic_tac_toe::TicTacToe) as Box<dyn GameDefinition>,
         Box::new(connect_four::ConnectFour) as Box<dyn GameDefinition>,
         Box::new(pressen::Pressen) as Box<dyn GameDefinition>,
+        Box::new(schach::Schach) as Box<dyn GameDefinition>,
     ]
 });
 

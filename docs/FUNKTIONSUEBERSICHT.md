@@ -180,6 +180,7 @@ Ausführlichere Beschreibungen stehen in [FEATURES.md](FEATURES.md), die Bots in
 
 ## 15. Spiele
 
+- ✅ **Schach** – gegen Menschen im Chat oder allein gegen Stockfish (fünf Stärken, auch offline); Remisangebot, Hinweis vor heiklen Zügen (nur wenn beide zustimmen), Hinweis nach eigenen Fehlern (je Spieler), Analyse nach der Partie.
 - ✅ **Tic Tac Toe und Vier gewinnt** – direkt aus dem Chat, der Server prüft jeden Zug.
 - ✅ **Pressen** – Bier-Wetttrinken mit Strichmännchen: Echtzeit oder zeitversetzt, Übungsmodus „gegen den Spiegel“, Ampel und Staffette, Malus bei vielen Runden, Vollbild.
 - ✅ **Eigenes Strichmännchen** – Frisur & Co., für alle Spiele.

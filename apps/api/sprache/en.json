@@ -1725,5 +1725,9 @@
   "Dieser Chat ist verschlüsselt – der Server fasst hier nichts zusammen": "This chat is encrypted – the server does not summarise anything here",
   "Zu viele Zusammenfassungen in kurzer Zeit": "Too many summaries in a short time",
   "Gerade werden schon mehrere Protokolle zusammengefasst": "Several transcripts are already being summarised",
-  "Zusammenfassung nicht gefunden": "Summary not found"
+  "Zusammenfassung nicht gefunden": "Summary not found",
+  "Das königliche Spiel – mit Hinweisen auf Wunsch und Analyse danach.": "The royal game – with hints if you like and an analysis afterwards.",
+  "Dieser Zug ist nicht erlaubt.": "That move isn't allowed.",
+  "Dir wird Remis angeboten": "You've been offered a draw",
+  "Hinweise auf heikle Züge: Bist du einverstanden?": "Hints about critical moves: do you agree?"
 }

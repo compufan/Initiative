@@ -1152,6 +1152,12 @@ niemand mehr hinein außer über die Datenbank. `/admin/unlock` ist gedrosselt
 Auch diese Routen antworten mit nackten Arrays und `{ … : true }` statt mit
 `{ items }` und `204` – gewachsen, nicht gewollt.
 
+**Schach** (`gameKey: "schach"`): Ein Zug ist genau eines von `{"zug":"e2e4"}` (UCI, Umwandlung
+`e7e8q`, Rochade als Königszug `e1g1`), `{"remis":true|false}` (anbieten/annehmen bzw.
+ablehnen/zurückziehen), `{"wachsam":true|false}` (Hinweis vor heiklen Zügen, gilt nur, wenn beide
+`true` sind) und `{"hinweise":true|false}` (Hinweis nach eigenen Fehlern, je Sitz). Alles ausser
+`zug` geht auch, wenn der andere am Zug ist. Die Hinweise rechnet das Gerät.
+
 ## Mini-Spiele
 
 | Methode | Pfad                           | Auth   | Request                                      | Antwort                                 |

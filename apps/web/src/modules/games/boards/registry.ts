@@ -2,6 +2,8 @@ import type { ComponentType } from 'react';
 import type { GameSessionDto } from '@initiative/shared';
 import { ConnectFourBoard, ConnectFourMini } from './ConnectFourBoard.js';
 import { PressenBoard } from './PressenBoard.js';
+import { nachladbar } from '../../../components/Nachladen.js';
+import { SchachMini } from '../schach/SchachMini.js';
 import { TicTacToeBoard, TicTacToeMini } from './TicTacToeBoard.js';
 
 /**
@@ -42,6 +44,8 @@ export const gameBoards: Record<string, ComponentType<GameBoardProps>> = {
   // Echtzeit: Das Brett rechnet den eigenen Lauf selbst und meldet nur das
   // Ergebnis als Zug (siehe docs/entwurf-pressen.md).
   pressen: PressenBoard,
+  // chess.js kommt erst mit dem Brett.
+  schach: nachladbar(() => import('../schach/SchachBrett.js').then((m) => m.SchachBrett), 'blatt'),
 };
 
 /**
@@ -51,4 +55,5 @@ export const gameBoards: Record<string, ComponentType<GameBoardProps>> = {
 export const gameMiniBoards: Record<string, ComponentType<GameMiniBoardProps>> = {
   'tic-tac-toe': TicTacToeMini,
   'connect-four': ConnectFourMini,
+  schach: SchachMini,
 };

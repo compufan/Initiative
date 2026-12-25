@@ -361,6 +361,7 @@ async fn make_move(
     } else {
         Vec::new()
     };
+    let mitteilung = definition.mitteilung(&row.state, &next_state);
     let session = persist_session(
         &state,
         &row,
@@ -388,15 +389,18 @@ async fn make_move(
     )
     .await?;
 
-    // Nudge the player whose turn it is now.
-    if let Some(turn_user_id) = session.turn_user_id {
-        if turn_user_id != user.id() {
+    // Wer jetzt dran ist (oder gefragt wird), erfährt es.
+    let betroffen = mitteilung
+        .filter(|_| session.turn_user_id.is_some())
+        .and_then(|(sitz, text)| Some((user_of_seat(&seats, Some(sitz))?, text)));
+    if let Some((empfaenger, text)) = betroffen {
+        if empfaenger != user.id() {
             notify_users(
                 &state,
-                &[turn_user_id],
+                &[empfaenger],
                 &PushPayload {
                     title: definition.name().to_string(),
-                    body: "Du bist am Zug".to_string(),
+                    body: text.to_string(),
                     tag: Some(format!("game:{}", session.id)),
                     url: format!("/spiele/{}", session.id),
                     conversation_id: session.conversation_id,

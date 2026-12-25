@@ -1699,3 +1699,234 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+
+/* ---------- Schach ---------- */
+
+.sch-rahmen {
+  position: relative;
+  width: min(100%, 520px, 70dvh);
+}
+.sch-brett {
+  width: 100%;
+  aspect-ratio: 1;
+  display: grid;
+  grid-template-rows: repeat(8, 1fr);
+  border-radius: var(--radius-sm, 8px);
+  box-shadow: 0 0 0 2px #6b5846;
+}
+.sch-reihe {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  min-height: 0;
+}
+.sch-feld {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #f0dfc4;
+  color: #6b4a2e;
+  touch-action: none;
+}
+.sch-feld.ist-dunkel {
+  background: #b98d63;
+  color: #3a2412;
+}
+.sch-feld.ist-letzter {
+  box-shadow: inset 0 0 0 100px rgb(250 204 21 / 0.42);
+}
+.sch-feld.ist-wahl {
+  box-shadow: inset 0 0 0 100px rgb(34 160 90 / 0.5);
+}
+.sch-feld.ist-schach {
+  box-shadow: inset 0 0 0 100px rgb(220 38 38 / 0.55);
+}
+.sch-feld.ist-ziel::after {
+  content: '';
+  position: absolute;
+  inset: 34%;
+  border-radius: 50%;
+  background: rgb(20 90 50 / 0.55);
+}
+.sch-feld.ist-schlag::after {
+  content: '';
+  position: absolute;
+  inset: 4%;
+  border-radius: 50%;
+  border: 4px solid rgb(20 90 50 / 0.6);
+}
+.sch-feld:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+  z-index: 1;
+}
+.sch-stein {
+  position: absolute;
+  inset: 3%;
+  pointer-events: none;
+}
+.sch-stein.is-gezogen,
+.sch-stein.ist-gezogen {
+  z-index: 5;
+}
+.sch-feld:has(.ist-gezogen) {
+  z-index: 5;
+}
+.sch-figur {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sch-zahl,
+.sch-buchstabe {
+  position: absolute;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+.sch-zahl {
+  top: 2px;
+  left: 2px;
+}
+.sch-buchstabe {
+  right: 2px;
+  bottom: 2px;
+}
+.sch-pfeil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.85;
+}
+.sch-pfeil line {
+  stroke: #15803d;
+  stroke-width: 0.18;
+  stroke-linecap: round;
+}
+.sch-pfeil polygon {
+  fill: #15803d;
+}
+.sch-umwandeln {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  background: rgb(0 0 0 / 0.45);
+}
+.sch-umwandeln .btn {
+  width: 60px;
+  height: 60px;
+  padding: 4px;
+  background: #b98d63;
+}
+.sch-leiste {
+  display: flex;
+  gap: var(--space-2);
+}
+.sch-hinweise {
+  width: 100%;
+  max-width: 520px;
+}
+.sch-hinweis {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.sch-hinweis.ist-achtung {
+  box-shadow: inset 0 0 0 2px var(--warning);
+}
+.sch-hilfe,
+.sch-analyse {
+  width: 100%;
+  max-width: 520px;
+}
+.sch-zuege {
+  width: 100%;
+  max-width: 520px;
+  margin: 0;
+  padding-left: 2.4em;
+  columns: 2;
+  color: var(--text-muted);
+}
+.sch-zuege button,
+.sch-lehren button {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.sch-zuege button.ist-hier {
+  background: var(--surface-3);
+  font-weight: 700;
+}
+.sch-lehren {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sch-lehren button {
+  width: 100%;
+  min-height: 44px;
+}
+.sch-seiten {
+  display: flex;
+  gap: var(--space-2);
+}
+.sch-genau {
+  margin: 0;
+}
+.sch-genau strong {
+  font-size: 1.6rem;
+}
+.sch-fortschritt {
+  width: 100%;
+}
+.sch-kurve {
+  margin: 0;
+}
+.sch-kurve svg {
+  display: block;
+  width: 100%;
+  height: 72px;
+  border-radius: 6px;
+}
+.sch-kurve .ist-schwarz {
+  fill: #2b2933;
+}
+.sch-kurve .ist-weiss {
+  fill: #f4f2ec;
+}
+.sch-kurve line {
+  vector-effect: non-scaling-stroke;
+}
+.sch-kurve .ist-mitte {
+  stroke: #8b8794;
+}
+.sch-kurve .ist-hier {
+  stroke: #ea580c;
+  stroke-width: 2;
+}
+.sch-mini {
+  display: grid;
+  grid-template: repeat(8, 1fr) / repeat(8, 1fr);
+  width: 96px;
+  aspect-ratio: 1;
+}
+.sch-mini span {
+  min-width: 0;
+  min-height: 0;
+  background: #f0dfc4;
+}
+.sch-mini span.ist-dunkel {
+  background: #b98d63;
+}

@@ -66,7 +66,8 @@ export function GameScreen() {
   async function submitMove(move: unknown) {
     if (!session || busy) return;
     let base = session;
-    const echtzeit = getGame(session.gameKey)?.echtzeit === true;
+    const spiel = getGame(session.gameKey);
+    const nochmal = spiel?.echtzeit === true || spiel?.wiederholbar === true;
     setBusy(true);
     try {
       /*
@@ -93,7 +94,7 @@ export function GameScreen() {
           rollback(base);
           const konflikt =
             error instanceof ApiError && error.original.includes('Spielstand hat sich geändert');
-          if (echtzeit && konflikt && versuch < 4) {
+          if (nochmal && konflikt && versuch < 4) {
             base = await api.games.byId(base.id);
             apply(base);
             continue;

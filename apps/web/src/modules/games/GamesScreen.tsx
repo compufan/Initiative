@@ -154,6 +154,24 @@ export function GamesScreen() {
           </div>
         </section>
       )}
+      {games.some((game) => game.key === 'schach') && (
+        <article className="card game-card" data-testid="schach-computer-karte">
+          <span className="game-card-emoji" aria-hidden="true">
+            ♟️
+          </span>
+          <div className="game-card-facts">
+            <h2 className="game-card-title">{tr('Schach gegen den Computer')}</h2>
+            <p className="game-card-text">
+              {tr(
+                'Fünf Stärken, auf Wunsch mit Hinweisen und danach mit Analyse. Bleibt auf diesem Gerät.',
+              )}
+            </p>
+          </div>
+          <Link className="btn btn-primary" to="/spiele/schach/computer">
+            {tr('Spielen')}
+          </Link>
+        </article>
+      )}
       <section className="stack" aria-label={tr('Laufende Partien')}>
         <h2 className="game-section-title">
           {tr('Laufende Partien')}{' '}

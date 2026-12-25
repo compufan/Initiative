@@ -22,6 +22,7 @@
   "dependencies": {
     "@initiative/shared": "workspace:*",
     "@mediapipe/tasks-vision": "^1.0.1",
+    "chess.js": "^1.4.0",
     "idb": "^8.0.1",
     "lib0": "^0.2.121",
     "livekit-client": "^2.26.3",

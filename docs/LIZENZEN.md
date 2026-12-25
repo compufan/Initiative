@@ -6,6 +6,7 @@ Keine Rechtsberatung, sondern die Regeln, nach denen dieses Projekt arbeitet.
 | ---------------------------------------------------------- | ----------------------------------- |
 | Eigener Quelltext in diesem Repository                     | MIT ([LICENSE](../LICENSE))         |
 | TinyASR (`apps/web/src/lib/tinyasr`) samt Sprachmodellen   | GPL-3.0-or-later                    |
+| Stockfish (`apps/web/src/lib/stockfish`)                   | GPL-3.0                             |
 | **Die gebaute Web-App als Ganzes**, wie Geräte sie laden   | **GPL-3.0**, weil TinyASR darin ist |
 | API, Inhaltsdienst, Übersetzer (laufen nur auf dem Server) | eigener Teil MIT, sonst wie genannt |
 

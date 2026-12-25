@@ -240,6 +240,17 @@ const DATEN = [
 
 const EINGEBAUT = [
   {
+    name: 'Stockfish (Stockfish.js 19.0.2, lite)',
+    lizenz: 'GPL-3.0',
+    urheber:
+      'T. Romstad, M. Costalba, J. Kiiski, G. Linscott u. a.; WASM: Nathan Rugg, Chess.com; Netz: Chris Bao',
+    quelle: 'https://github.com/nmrugg/stockfish.js/tree/v19.0.2',
+    teil: 'wasm',
+    beleg: 'stockfish-19-lite-single.js und .wasm, unverändert (src/lib/stockfish/QUELLE.md).',
+    hinweis:
+      'Hinweise, Analyse und Computergegner beim Schach, auf dem Gerät. Der Quelltext der App ist öffentlich, wie es die GPL verlangt.',
+  },
+  {
     name: 'TinyASR',
     lizenz: 'GPL-3.0-or-later',
     urheber: 'Daniil Karaush (dkaraush) u. a.',
@@ -555,6 +566,7 @@ const TEXTDATEIEN = {
   ISC: 'isc.txt',
   'OFL-1.1': 'ofl-1.1.txt',
   'GPL-3.0-or-later': '../src/lib/tinyasr/GPL-3.0.txt',
+  'GPL-3.0': '../src/lib/tinyasr/GPL-3.0.txt',
 };
 
 async function textFuerLizenz(lizenz) {
@@ -708,6 +720,8 @@ const ERLAUBT = new Set([
 const GEDULDET = {
   TinyASR:
     'GPL-3.0-or-later – vom Betreiber am 25.12.2026 ausdrücklich so entschieden. Verlangt, dass die ausgelieferte Web-App als Ganzes unter der GPL-3.0 weitergegeben wird und ihr Quelltext öffentlich bleibt: docs/LIZENZEN.md.',
+  'Stockfish (Stockfish.js 19.0.2, lite)':
+    'GPL-3.0 – vom Betreiber am 25.12.2026 ausdrücklich gewünscht. Passt zur Web-App, die wegen TinyASR ohnehin als Ganzes unter der GPL-3.0 steht; der Quelltext bleibt öffentlich: docs/LIZENZEN.md.',
   'TinyASR-Sprachmodelle': 'GPL-3.0-or-later – gehört zu TinyASR, unverändert übernommen.',
   'webauthn-rs': 'MPL-2.0 – Passkeys. Unverändert benutzt, also keine Pflicht.',
   'webauthn-rs-core': 'MPL-2.0 – gehört zu webauthn-rs.',

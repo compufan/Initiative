@@ -187,7 +187,7 @@ async fn spiele_sind_je_instanz_ausdruecklich_freizugeben() {
             "PUT",
             "/api/v1/games/freigabe",
             &alice,
-            Some(json!({ "spiele": ["schach"] })),
+            Some(json!({ "spiele": ["schacht"] })),
         )
         .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
