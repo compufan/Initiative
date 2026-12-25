@@ -547,9 +547,7 @@ fn datenschutz_seite(lage: &Lage) -> String {
          Datei nur von Personen, die sie ohnehin öffnen dürfen. Dateien, die du „von der \
          Kontextsuche ausnimmst“, werden nicht erfasst, schon Erfasstes wird gelöscht. \
          Verschlüsselte Dateien und Dateien im Tresor liest der Server nie. Wird eine Datei \
-         gelöscht, verschwinden auch ihre Inhaltsdaten. Sagst du zu einem Treffer „Passt“ oder \
-         „Passt nicht“, merkt sich der Server das mit deinen Suchwörtern, nur für deine eigene \
-         Suche. Ortsnamen: GeoNames \
+         gelöscht, verschwinden auch ihre Inhaltsdaten. Ortsnamen: GeoNames \
          (geonames.org), Lizenz CC BY 4.0.</p>\n"
             .to_string()
             + &gesichter_abschnitt(lage.private_gesichter)

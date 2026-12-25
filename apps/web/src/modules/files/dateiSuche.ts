@@ -34,8 +34,6 @@ export interface DateiTreffer {
   zitat?: string;
   /** … Fotos: wo etwas passt (Anteile: links, oben, Breite, Höhe). */
   kaesten?: [number, number, number, number][];
-  /** Mein „Passt“/„Passt nicht“ zu genau dieser Suche. */
-  passt?: boolean;
   /** Nur in der Sammlung eines Chats: die Nachricht dazu – und ihr Strang, wenn sie nur dort steht. */
   nachrichtId?: string;
   strangId?: string;
@@ -70,8 +68,6 @@ export interface InhaltErkannt {
   bilderGefragt?: boolean;
   /** So viele Fotos und Videos sind noch nicht erfasst. */
   bilderOffen?: number;
-  /** So viele Dateien habe ich bei diesen Wörtern mit „Passt nicht“ ausgeblendet. */
-  ausgeblendet?: number;
   /** Ob der Server einen Inhaltsdienst hat. */
   dienst: boolean;
 }

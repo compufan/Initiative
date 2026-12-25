@@ -61,7 +61,7 @@ import { e2eHaken, type SendeOptionen } from './e2eHaken.js';
 import { imSpeicher, instanzKoepfe, mitInstanz, wechselnNach } from './instanz.js';
 import { getrenntSuchen, type SuchSeite } from './e2e/sucheGetrennt.js';
 import { vorratAblegen, vorratLesen, vorratsfaehig, vorratStattFehler } from './lesevorrat.js';
-import { ausVorratGemeldet, verbindungMelden } from './verbindung.js';
+import { ausVorratGemeldet, probeSetzen, verbindungMelden } from './verbindung.js';
 import {
   API_PREFIX,
   pressenLaeufeSeiteSchema,
@@ -523,6 +523,14 @@ function buildUrl(path: string, query?: RequestOptions['query'], root = false): 
   return qs ? `${url}?${qs}` : url;
 }
 
+probeSetzen(async () => {
+  const antwort = await fetch(buildUrl('/healthz', undefined, true), {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(8_000),
+  });
+  return antwort.ok;
+});
+
 /** Der letzte Stand aus dem Lesevorrat, entschlüsselt wie eine frische Antwort. */
 async function ausDemVorrat<T>(adresse: string): Promise<{ daten: T } | null> {
   const text = await vorratLesen(adresse);
@@ -618,7 +626,8 @@ async function anfragen<T>(
     }
   }
 
-  // 502/503/504 kommen vom Vorschalt-Server: Die API selbst ist nicht da.
+  // 502/503/504 kommen meist vom Vorschalt-Server: Die Gegenprobe klärt, ob die
+  // API selbst fehlt oder nur ein Zusatzdienst.
   verbindungMelden(
     !(response.status === 502 || response.status === 503 || response.status === 504),
   );

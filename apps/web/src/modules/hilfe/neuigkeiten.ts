@@ -67,12 +67,9 @@ export const NEUIGKEITEN: Neuigkeit[] = [
   {
     nr: 10,
     datum: '2026-12-25',
-    titel: tr('Suche, die von dir lernt'),
+    titel: tr('Die Suche zeigt, wo es passt'),
     punkte: [
       tr('Schon die Vorschaubilder der Dateisuche zeigen mit einem Rahmen, wo etwas passt.'),
-      tr(
-        'Öffne einen Treffer und tippe auf „Passt“ oder „Passt nicht“. Bei derselben Suche steht die Datei dann weiter oben oder verschwindet – nur für dich.',
-      ),
       tr(
         'Beim Zeitraum wählst du, welches Datum zählt: Aufnahme, Hochladen oder eines von beiden.',
       ),

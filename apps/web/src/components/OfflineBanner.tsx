@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useVerbindung } from '../lib/verbindung.js';
+import { useEffect } from 'react';
+import { useVerbindung, verbindungMelden } from '../lib/verbindung.js';
 import { useSession } from '../state/session.js';
 import { tr } from '../lib/sprache.js';
 import { trx } from '../lib/trx.js';
@@ -9,28 +9,24 @@ import { trx } from '../lib/trx.js';
  *
  * Die App bleibt dabei bedienbar: Gespeicherte Chats, Termine, Sammlungen
  * und Aufgaben stehen da, Geschriebenes und Geändertes wartet auf dem Gerät.
- * Der Websocket zählt erst nach ein paar Sekunden – ein kurzes Wiederverbinden
- * soll nicht jedes Mal einen Banner aufblitzen lassen.
+ * Fehlt nur der Websocket länger, entscheidet die Gegenprobe
+ * (`lib/verbindung.ts`): Antwortet der Server, stimmt der Hinweis nicht.
  */
 export function OfflineBanner() {
   const { netzWeg, serverWeg, wartend } = useVerbindung();
   const leitung = useSession((s) => s.connection);
-  const [leitungLangeWeg, setLeitungLangeWeg] = useState(false);
 
   useEffect(() => {
     if (leitung !== 'offline') {
-      setLeitungLangeWeg(false);
       // Die Leitung steht: Der Server ist da, auch wenn eine Anfrage vorhin scheiterte.
-      if (leitung === 'online' && useVerbindung.getState().serverWeg) {
-        useVerbindung.setState({ serverWeg: false });
-      }
+      if (leitung === 'online') verbindungMelden(true);
       return undefined;
     }
-    const t = setTimeout(() => setLeitungLangeWeg(true), 4000);
+    const t = setTimeout(() => verbindungMelden(false), 4000);
     return () => clearTimeout(t);
   }, [leitung]);
 
-  if (!netzWeg && !serverWeg && !leitungLangeWeg) return null;
+  if (!netzWeg && !serverWeg) return null;
   return (
     <div
       role="status"

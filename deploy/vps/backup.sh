@@ -162,11 +162,19 @@ if [ "${1:-}" = "--auswaerts" ] && [ -n "${RESTIC_REPOSITORY:-}" ]; then
 	# neu ladbar und per sha256 geprüft – nichts, was eine Sicherung braucht.
 	WAS=("$ZIEL" /opt/initiative/.env)
 	[ -d /opt/initiative/geheim ] && WAS+=(/opt/initiative/geheim)
+	# Fehlt der Ordner, meldete restic nur „Exit 3“ – die Bilder fehlten dann
+	# still in jeder Sicherung.
+	UPLOADS="${UPLOADS_DIR:-/var/lib/docker/volumes/initiative_uploads/_data}"
+	if [ ! -d "$UPLOADS" ]; then
+		echo "Upload-Verzeichnis $UPLOADS fehlt – UPLOADS_DIR in der .env setzen." >&2
+		betrieb_melden auswaerts "Upload-Verzeichnis fehlt"
+		exit 1
+	fi
 	STATUS=0
 	restic_rufen backup --quiet --host initiative --tag initiative \
 		--exclude '.teile' --exclude '.uebersetzen-geraet' \
 		--exclude "$RESTIC_PASSWORD_FILE" \
-		"${WAS[@]}" "${UPLOADS_DIR:-/var/lib/docker/volumes/initiative_uploads/_data}" || STATUS=$?
+		"${WAS[@]}" "$UPLOADS" || STATUS=$?
 	# 3: Einzelne Dateien verschwanden während des Lesens (gelöscht oder gerade
 	# auf die Box ausgelagert). Der Stand ist trotzdem gesichert.
 	if [ "$STATUS" -eq 3 ]; then

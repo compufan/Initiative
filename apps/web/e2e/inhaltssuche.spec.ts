@@ -256,16 +256,7 @@ test('Zu sehen und zu hören: Treffer in Video und Ton gehen an der Stelle auf',
   await expect(rahmen).toHaveAttribute('width', '0.3');
   await page.getByRole('button', { name: '🔎 Fundstelle ausblenden' }).click();
   await expect(rahmen).toHaveCount(0);
-  // „Passt nicht“: für mich weg, bis ich es zurücknehme.
-  await page.getByRole('button', { name: '👎 Passt nicht' }).click();
-  await expect(page.getByRole('button', { name: '👎 Passt nicht' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
   await page.keyboard.press('Escape');
-  await expect(treffer).toHaveCount(0);
-  await bereich.getByRole('button', { name: 'Wieder zeigen' }).click();
-  await expect(treffer).toHaveCount(1);
 
   await suche.fill('Hund');
   await expect(treffer).toContainText('b.mp4');

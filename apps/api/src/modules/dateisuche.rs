@@ -74,8 +74,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
-use axum::routing::{delete, get, put};
+use axum::routing::get;
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -103,8 +102,6 @@ pub fn router() -> Router<AppState> {
         .route("/dateien/suche", get(suchen).post(suchen_blind))
         .route("/dateien/suche/aus", get(aus_stand).put(aus_setzen))
         .route("/dateien/{id}/fundstellen", get(fundstellen))
-        .route("/dateien/{id}/urteil", put(urteilen))
-        .route("/dateien/suche/urteile", delete(urteile_loeschen))
         .route(
             "/collections/{id}/suche-aus",
             get(sammlung_aus_stand).put(sammlung_aus_setzen),
@@ -262,9 +259,6 @@ pub struct DateiTreffer {
     /// … und ihr Strang, wenn sie nur dort steht.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub strang_id: Option<Uuid>,
-    /// Mein „Passt“ (`true`) oder „Passt nicht“ zu genau dieser Suche.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub passt: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -745,7 +739,6 @@ async fn suchen(
                 t.stelle_ms = Some(stelle.ms);
                 t.zitat = stelle.zitat;
             }
-            t.passt = k.urteile.get(&t.wurzel_id).copied();
         }
         let fotos: Vec<Uuid> = seite
             .items
@@ -1156,7 +1149,6 @@ async fn dateien_suchen(
                 .nachricht
                 .and_then(|id| straenge.get(&id).copied().flatten()),
             kaesten: Vec::new(),
-            passt: None,
             zitat: None,
         });
     }
@@ -1221,95 +1213,6 @@ async fn fundstellen(
     } else {
         stelle::finden(&state, user.id(), wurzel, &frage.q).await?
     }))
-}
-
-/* ---------- „Passt“ und „Passt nicht“ ---------- */
-
-#[derive(Debug, Deserialize)]
-struct Urteil {
-    q: String,
-    /// Leer: das Urteil zurücknehmen.
-    passt: Option<bool>,
-}
-
-/// PUT /dateien/{id}/urteil – ob ein Treffer zur Suche passt. Zählt nur für
-/// meine eigene Suche (Migration 0128).
-async fn urteilen(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(id): Path<Uuid>,
-    Json(e): Json<Urteil>,
-) -> AppResult<StatusCode> {
-    let nicht_da = || AppError::not_found("Datei nicht gefunden");
-    if !crate::services::attachments::darf_anhang_sehen(&state.pool, id, user.id()).await? {
-        return Err(nicht_da());
-    }
-    let woerter = crate::services::inhalt::suche::urteilswoerter(&e.q);
-    if woerter.is_empty() || e.q.chars().count() > 300 {
-        return Err(AppError::bad_request("Wonach wurde gesucht?"));
-    }
-    let mut tx = state.pool.begin().await?;
-    // Gesperrt: Löschen und Verschlüsseln räumen danach auf.
-    let wurzel: Uuid = sqlx::query_scalar(
-        "select coalesce(wurzel_id, id) from attachments a
-          where id = $1 and status = 'ready' and not im_tresor
-            and not exists (select 1 from e2e_dateien e
-                             where e.wurzel_id = coalesce(a.wurzel_id, a.id))
-            for share of a",
-    )
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(nicht_da)?;
-    match e.passt {
-        Some(passt) => {
-            sqlx::query(
-                "insert into suche_urteile (user_id, wurzel_id, woerter, passt)
-                 values ($1, $2, $3, $4)
-                 on conflict (user_id, wurzel_id, woerter)
-                 do update set passt = excluded.passt, erstellt_at = now()",
-            )
-            .bind(user.id())
-            .bind(wurzel)
-            .bind(&woerter)
-            .bind(passt)
-            .execute(&mut *tx)
-            .await?;
-        }
-        None => {
-            sqlx::query(
-                "delete from suche_urteile
-                  where user_id = $1 and wurzel_id = $2 and woerter = $3",
-            )
-            .bind(user.id())
-            .bind(wurzel)
-            .bind(&woerter)
-            .execute(&mut *tx)
-            .await?;
-        }
-    }
-    tx.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Debug, Deserialize)]
-struct UrteileFrage {
-    q: String,
-}
-
-/// DELETE /dateien/suche/urteile?q=… – was ich zu diesen Wörtern mit „Passt
-/// nicht“ ausgeblendet habe, wieder zeigen.
-async fn urteile_loeschen(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Query(frage): Query<UrteileFrage>,
-) -> AppResult<StatusCode> {
-    sqlx::query("delete from suche_urteile where user_id = $1 and woerter = $2 and not passt")
-        .bind(user.id())
-        .bind(crate::services::inhalt::suche::urteilswoerter(&frage.q))
-        .execute(&state.pool)
-        .await?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 /* ---------- Von der Suche ausnehmen ---------- */

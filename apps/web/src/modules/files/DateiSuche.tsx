@@ -4,7 +4,7 @@ import { datumAusSuche, formatDuration, type AttachmentDto } from '@initiative/s
 import { Spinner } from '../../components/Feedback.js';
 import { useNamen } from '../../state/leute.js';
 import { useMyId } from '../../state/session.js';
-import { ausgeblendeteZeigen, type Kasten } from './fundstellen.js';
+import { type Kasten } from './fundstellen.js';
 import { toast } from '../../state/ui.js';
 import { FileViewer } from './FileViewer.js';
 import { WeiterMarke } from './WeiterLaden.js';
@@ -136,7 +136,6 @@ export function DateiSuche({
   const [erkannt, setErkannt] = useState<InhaltErkannt | null>(null);
   const [geheim, setGeheim] = useState<{ dateien: number; serverFrage: boolean } | null>(null);
   const lauf = useRef(0);
-  const geurteilt = useRef(false);
 
   useEffect(
     () => beiVergessen((ids) => setTreffer((t) => t.filter((e) => !ids.has(e.attachment.id)))),
@@ -284,24 +283,6 @@ export function DateiSuche({
         {nachInhalt && erkannt?.dienst && erkannt.volltext && !erkannt.bedeutung && (
           <p className="fil-hint" data-testid="datei-suche-inhalt-stand">
             {tr('Die Suche nach Bedeutung ist gerade nicht erreichbar – gesucht wird im Wortlaut.')}
-          </p>
-        )}
-        {nachInhalt && aktiv && gefragt && (erkannt?.ausgeblendet ?? 0) > 0 && (
-          <p className="fil-hint" data-testid="datei-suche-ausgeblendet">
-            {tr('Mit „Passt nicht“ ausgeblendet: {anzahl}', {
-              anzahl: erkannt?.ausgeblendet ?? 0,
-            })}{' '}
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost"
-              onClick={() =>
-                void ausgeblendeteZeigen(gefragt)
-                  .then(() => laden(true))
-                  .catch(() => toast(tr('Das hat nicht geklappt'), 'error'))
-              }
-            >
-              {tr('Wieder zeigen')}
-            </button>
           </p>
         )}
         {nachInhalt && !laedt && aktiv && erkannt?.dienst && erkannt.bilderGefragt && (
@@ -577,17 +558,10 @@ export function DateiSuche({
                   q: gefragt,
                   wurzelId: t.wurzelId,
                   verschluesselt: t.verschluesselt,
-                  passt: t.passt,
                 }
               : undefined;
           }}
-          onUrteil={() => (geurteilt.current = true)}
-          onClose={() => {
-            setOffen(-1);
-            // Erst jetzt neu suchen – sonst rutschte die offene Datei weg.
-            if (geurteilt.current) void laden(true);
-            geurteilt.current = false;
-          }}
+          onClose={() => setOffen(-1)}
           aktionen={{ onGeaendert: () => void laden(true) }}
         />
       )}

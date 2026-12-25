@@ -288,15 +288,6 @@ pub async fn export_daten(pool: &sqlx::PgPool, id: Uuid) -> AppResult<Value> {
     )
     .await;
 
-    // Mein „Passt“/„Passt nicht“ zu Suchtreffern, mit den Suchwörtern.
-    let suchurteile = sammeln(
-        "select coalesce(json_agg(json_build_object(
-                  'suche', array_to_string(woerter, ' '), 'passt', passt, 'am', erstellt_at)
-                  order by erstellt_at), '[]'::json)
-           from suche_urteile where user_id = $1",
-    )
-    .await;
-
     // Stufe 4 der Inhaltssuche: Einwilligung, Vorlagen (die Zahlenreihe selbst
     // als Base64), Funde, Markierungen und eigene private Gruppen. Dateinamen
     // nur, wo ich die Datei öffnen darf – der Name gehört sonst anderen.
@@ -353,7 +344,6 @@ pub async fn export_daten(pool: &sqlx::PgPool, id: Uuid) -> AppResult<Value> {
         "pushGeraete": geraete,
         "meineFehlermeldungen": fehlermeldungen,
         "personenAufFotos": gesichter,
-        "suchurteile": suchurteile,
     }))
 }
 
