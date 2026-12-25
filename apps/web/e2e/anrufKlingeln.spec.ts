@@ -56,6 +56,10 @@ async function tonZaehlen(page: Page): Promise<() => Promise<{ melodie: number; 
 /** Das Muster „Lang“ (`MUSTER` in `src/lib/klingelEinstellung.ts`). */
 const LANG = [600, 300, 600, 300, 600];
 
+// Das volle Chromium: Der abgespeckte Testbrowser („headless shell“, auf GitHub
+// die Vorgabe) verweigert Mitteilungen immer.
+test.use({ channel: 'chromium' });
+
 test('Einstellungen: Melodie, eigener Ton, Lautstärke und Vibration – bleiben auf dem Gerät', async ({
   browser,
 }) => {

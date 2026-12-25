@@ -26,6 +26,7 @@ import { tonElement } from './ton.js';
 import { ansicht, browserUmgebung, teilenMoeglich } from './bildschirm.js';
 import { DazuholenBlatt } from '../gruppenanruf/DazuholenBlatt.js';
 import { ausAnrufDazuholen } from '../gruppenanruf/einladen.js';
+import { MitschriftKnopf, UntertitelBand, useProtokollStatus } from '../mitschrift/Untertitel.js';
 import { tr } from '../../lib/sprache.js';
 
 /**
@@ -71,6 +72,7 @@ export function AnrufOberflaeche() {
   const auflegenRef = useRef<HTMLButtonElement | null>(null);
   const imGespraech = anruf.phase === 'verbunden' || anruf.phase === 'verbindet';
   const teile = anruf.bildschirm !== null;
+  const protokoll = useProtokollStatus();
   const bild = ansicht({ video: anruf.video, teile, fernTeilt: anruf.fernTeilt, imGespraech });
   // Der Ton läuft getrennt (`ton.ts`) – das Bild ist immer stumm.
   const entferntVideoSetzen = useStrom<HTMLVideoElement>(bild.gross ? anruf.entfernt : null);
@@ -162,7 +164,7 @@ export function AnrufOberflaeche() {
           testId="anruf-leiste"
           symbol={anruf.video ? '🎥' : '📞'}
           titel={name}
-          status={dauer ?? status}
+          status={[protokoll, dauer ?? status].filter(Boolean).join(' · ')}
           stumm={anruf.stumm}
           hinweis={
             anruf.tonGesperrt ? { text: tr('🔊 Ton einschalten'), onClick: tonFreigeben } : null
@@ -307,6 +309,7 @@ export function AnrufOberflaeche() {
           </button>
         </div>
       )}
+      {anruf.phase === 'verbunden' && <UntertitelBand />}
       {(anruf.phase === 'waehlt' || anruf.phase === 'klingelt_aus' || imGespraech) && (
         <div className="anruf-knoepfe">
           {imGespraech && (
@@ -383,6 +386,7 @@ export function AnrufOberflaeche() {
               <span className="anruf-beschriftung">{tr('Lautsprecher')}</span>
             </button>
           )}
+          {anruf.phase === 'verbunden' && <MitschriftKnopf />}
           {anruf.phase === 'verbunden' && anruf.konferenzMoeglich && (
             <button
               type="button"

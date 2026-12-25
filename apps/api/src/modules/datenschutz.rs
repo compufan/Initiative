@@ -1026,6 +1026,24 @@ Die Verbindungsbeschreibungen beider Geräte, die IP-Adressen enthalten können,
 nur während des Verbindungsaufbaus und des Gesprächs bei uns und werden gelöscht, sobald
 der Anruf endet – spätestens nach zwei Stunden. Die Verbindungskandidaten (ICE) leitet
 der Server nur weiter und speichert sie nicht. Ton und Bild werden nicht aufgezeichnet.</p>
+<p><strong>Untertitel im Anruf.</strong> Schaltest du sie für deine Stimme ein, wandelt
+<strong>dein Gerät</strong> dein eigenes Mikrofon in Text um – nur deines, nie die
+Stimmen der anderen, und nur solange du nicht stumm bist. Der Text geht mit dem Anruf an
+die anderen Teilnehmenden, auf demselben Weg wie Ton und Bild; unser Server speichert ihn
+nicht und wertet ihn nicht aus. Übersetzt werden Untertitel nur auf dem Gerät der
+lesenden Person. Grundlage ist deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO); du
+nimmst sie zurück, indem du die Untertitel ausschaltest.</p>
+<p><strong>Protokoll eines Anrufs.</strong> Eine Person im Anruf kann ein Protokoll
+vorschlagen. Mitgeschrieben wird erst, wenn <strong>alle Anwesenden</strong> – auch
+Dazugeholte, die nicht im Chat sind – ausdrücklich zugestimmt haben; kommt jemand dazu,
+ruht es bis zu dessen Zustimmung. Das Gerät jeder Person wandelt nur die eigene Stimme in
+Text um und schickt ihn an das Gerät, das das Protokoll führt. Dort liegt der Entwurf nur
+im Arbeitsspeicher. Ton wird nicht aufgenommen. Du kannst deine Zustimmung während des
+Anrufs jederzeit zurückziehen: Dann endet das Protokoll für alle, und auf Wunsch werden
+deine Zeilen aus dem Entwurf gelöscht. Stellt die Person den Entwurf in den Chat, ist er
+eine Nachricht wie jede andere – mit denselben Regeln für Speichern und Löschen und für
+alle im Chat lesbar; sonst wird er verworfen. Grundlage ist die Einwilligung aller
+(Art. 6 Abs. 1 lit. a DSGVO, siehe auch § 201 StGB).</p>
 
 <h2>Kalender-Abo</h2>
 <p>Wenn du die Kalender-Adresse in Google Kalender, iCloud oder Outlook einträgst,

@@ -10,6 +10,7 @@ import { useAnruf } from '../anruf/anruf.js';
 import { istBelegt } from '../anruf/klingelZustand.js';
 import { browserUmgebung, teilenMoeglich } from '../anruf/bildschirm.js';
 import { conversationTitle } from '../messenger/helpers.js';
+import { MitschriftKnopf, UntertitelBand, useProtokollStatus } from '../mitschrift/Untertitel.js';
 import {
   andereStummschalten,
   auflegen,
@@ -209,6 +210,7 @@ export function GruppenanrufOberflaeche() {
   const [mehr, setMehr] = useState(false);
   const [dazu, setDazu] = useState(false);
   const klingelt = useKlingelt((s) => s.jetzt);
+  const protokoll = useProtokollStatus();
   const einzelBelegt = useAnruf((s) => istBelegt(s));
   const fenster = useFenster();
   const [teilen] = useState(() => teilenMoeglich(browserUmgebung()));
@@ -365,7 +367,7 @@ export function GruppenanrufOberflaeche() {
           testId="gruppenanruf-leiste"
           symbol={g.video ? '🎥' : '📞'}
           titel={titel}
-          status={status}
+          status={[protokoll, status].filter(Boolean).join(' · ')}
           stumm={g.stumm}
           hinweis={
             g.tonGesperrt
@@ -493,6 +495,7 @@ export function GruppenanrufOberflaeche() {
           ))}
         </div>
       )}
+      <UntertitelBand />
       <div className="anruf-knoepfe ganruf-knoepfe">
         <button
           type="button"
@@ -540,6 +543,7 @@ export function GruppenanrufOberflaeche() {
             <span className="anruf-beschriftung">{g.teile ? tr('Beenden') : tr('Teilen')}</span>
           </button>
         )}
+        <MitschriftKnopf aus={g.phase === 'verbindet'} />
         {!g.gast && g.phase === 'verbunden' && (
           <button
             type="button"

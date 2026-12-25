@@ -223,6 +223,8 @@ export interface UmwandelnOptionen {
   erlaubt?: string[];
   /** Siehe `LaufOptionen.wechselnAb` in `lauf.ts`. */
   wechselnAb?: number;
+  /** Siehe `LaufOptionen.einVersuch` in `lauf.ts`. */
+  einVersuch?: boolean;
   fortschritt?: (stand: Stand) => void;
   signal?: AbortSignal;
 }
@@ -303,6 +305,7 @@ async function auftrag(
         sprache: optionen.sprache,
         erlaubt: optionen.erlaubt ?? [],
         wechselnAb: optionen.wechselnAb,
+        einVersuch: optionen.einVersuch,
         weg,
       },
       [ton.buffer],

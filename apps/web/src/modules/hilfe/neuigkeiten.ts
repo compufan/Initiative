@@ -33,6 +33,25 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 14,
+    datum: '2026-12-25',
+    titel: tr('Untertitel und Protokoll im Anruf'),
+    punkte: [
+      tr(
+        'Im Anruf gibt es jetzt „Untertitel“. Dein Gerät schreibt deine eigene Stimme mit, sobald du es einschaltest, und die anderen lesen mit. Du kannst sie auch darum bitten.',
+      ),
+      tr(
+        'Fremdsprachige Untertitel übersetzt dein Gerät auf Wunsch. Fehlt ein Sprachpaket, bietet die App es zum Herunterladen an.',
+      ),
+      tr(
+        'Ein Protokoll startet erst, wenn alle im Anruf zugestimmt haben. Kommt jemand dazu, ruht es bis zu dessen Zustimmung. Den Entwurf kannst du bearbeiten, bevor du ihn in den Chat stellst.',
+      ),
+      tr(
+        'Die Erkennung macht Fehler, auf Deutsch deutlich mehr als auf Englisch. Lies ein Protokoll deshalb durch, bevor du es teilst.',
+      ),
+    ],
+  },
+  {
     nr: 13,
     datum: '2026-12-25',
     titel: tr('Mehr Leute im Anruf und deutlicheres Klingeln'),

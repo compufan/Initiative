@@ -1,4 +1,10 @@
-import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import {
+  expect,
+  type APIRequestContext,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from '@playwright/test';
 
 /** Konten, Chats und Fenster für die Anruf-Tests. */
 const API = `${process.env.E2E_API_URL ?? 'http://localhost:8080'}/api/v1`;
@@ -46,6 +52,8 @@ export async function geraet(
   s: Sitzung,
   pfad: string,
   viewport?: { width: number; height: number },
+  /** Attrappen einhängen, bevor die erste Seite lädt. */
+  vorher?: (context: BrowserContext) => Promise<void>,
 ): Promise<Page> {
   const context = await browser.newContext({
     permissions: ['camera', 'microphone', 'notifications'],
@@ -66,6 +74,7 @@ export async function geraet(
       id: s.user.id,
     },
   );
+  await vorher?.(context);
   const page = await context.newPage();
   await page.goto(pfad);
   return page;

@@ -19,7 +19,7 @@
  * den Prozessor zurück, und niemand erführe es.
  *
  * Protokoll (siehe `geraet.ts`):
- *   → { art: 'start', id, paket, ton, sprache, erlaubt, wechselnAb, weg }
+ *   → { art: 'start', id, paket, ton, sprache, erlaubt, wechselnAb, einVersuch, weg }
  *   → { art: 'abbrechen', id }
  *   ← { id, art: 'fortschritt', anteil, text, sprache, phase }
  *   ← { id, art: 'fertig', text, sprache, sicher }
@@ -48,6 +48,7 @@ interface Start {
   sprache: string;
   erlaubt: string[];
   wechselnAb?: number;
+  einVersuch?: boolean;
   weg: Rechenweg;
 }
 type Anfrage = Start | { art: 'abbrechen'; id: number };
@@ -138,6 +139,7 @@ async function start(a: Start) {
         sprache: a.sprache,
         erlaubt: a.erlaubt,
         wechselnAb: a.wechselnAb,
+        einVersuch: a.einVersuch,
         abgebrochen: () => abgebrochen.has(a.id),
         fortschritt: (stand) => melde({ id: a.id, art: 'fortschritt', phase: 'text', ...stand }),
       },

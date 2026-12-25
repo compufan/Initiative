@@ -151,6 +151,11 @@ export interface LaufOptionen {
    * braucht es nur zum Fortsetzen.
    */
   zeitmarken?: boolean;
+  /**
+   * Live (Untertitel im Anruf): jedes Fenster nur einmal rechnen. Ein zweiter
+   * Versuch macht selten etwas besser, hält aber den nächsten Satz auf.
+   */
+  einVersuch?: boolean;
   abgebrochen?: () => boolean;
   fortschritt?: (stand: { anteil: number; text: string; sprache: string | null }) => void;
 }
@@ -196,6 +201,7 @@ async function fensterMitRueckfall(
   abgebrochen: (() => boolean) | undefined,
   vortext: readonly number[] | undefined,
   zeitmarken: boolean,
+  einVersuch: boolean,
 ): Promise<StueckErgebnis> {
   let bestes: StueckErgebnis | null = null;
   const zufall = zufallAus(0x5eed);
@@ -211,7 +217,7 @@ async function fensterMitRueckfall(
       vortext: temperatur > 0.5 ? undefined : vortext,
     });
     // Stille ist kein Grund für einen neuen Versuch – dort steht nichts.
-    if (istStille(e)) return e;
+    if (istStille(e) || einVersuch) return e;
     const rate = await packRate(wortschatz.lesen(e.ids));
     const gut = !e.schleife && rate <= 2.4 && e.mittlereLogProb >= -1;
     if (gut) return e;
@@ -282,6 +288,7 @@ export async function transkribieren(
               ? STIL[sprache!]
               : undefined,
         zeitmarken,
+        optionen.einVersuch === true,
       );
       const schritte = Math.ceil(laenge / (ZEIT_SCHRITT * ABTASTRATE));
       if (istStille(e)) {

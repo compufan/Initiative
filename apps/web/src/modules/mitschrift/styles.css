@@ -1,0 +1,157 @@
+/* Untertitel und Protokoll im Anruf. */
+.mts-band {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  max-width: 44rem;
+  margin: 0 auto;
+}
+
+.mts-zeilen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  max-height: 28vh;
+  overflow-y: auto;
+}
+
+.mts-zeilen p {
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font-size: 1.05rem;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.mts-protokoll,
+.mts-hinweis {
+  margin: 0;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.mts-protokoll {
+  min-height: 36px;
+  cursor: pointer;
+}
+
+/* Wird gerade mitgeschrieben, muss man es sehen, ohne zu suchen. */
+.mts-laeuft {
+  background: #b91c1c;
+}
+
+.mts-hinweis {
+  border-radius: 12px;
+  text-align: center;
+}
+
+.mts-link {
+  min-height: 36px;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.mts-blatt section + section {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.mts-blatt h3,
+.mts-blatt p {
+  margin: 0;
+}
+
+.mts-schalter {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.mts-schalter input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+}
+
+.mts-schalter small {
+  display: block;
+  color: var(--text-muted);
+}
+
+.mts-warnung {
+  margin: 0;
+  color: var(--danger);
+}
+
+.mts-warnung p {
+  margin: 0;
+}
+
+.mts-reihe {
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.mts-entwurf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mts-entwurf li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px var(--space-1);
+  align-items: start;
+}
+
+.mts-entwurf-wer {
+  grid-column: 1 / -1;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.mts-entwurf textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.mts-entwurf-knopf {
+  position: fixed;
+  z-index: 180;
+  right: var(--space-3);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 88px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+/* Absätze in den Fragen und im Entwurf: Den Abstand macht `.stack`. */
+.mts-fenster p {
+  margin: 0;
+}

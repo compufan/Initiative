@@ -54,7 +54,7 @@ import {
   type Verbindungsgute,
 } from './logik.js';
 import { eigenenSchluesselHolen } from './einladen.js';
-import { medienSchluessel } from './schluessel.js';
+import { datenSchluessel, entsiegeln, medienSchluessel, versiegeln } from './schluessel.js';
 import { tr } from '../../lib/sprache.js';
 
 export type Phase = 'ruhe' | 'verbindet' | 'verbunden' | 'sucht' | 'vorbei';
@@ -166,16 +166,27 @@ let schluesselNachreichen: (() => Promise<void>) | null = null;
  * Rahmen nennt seinen Platz – wer schon beide hat, hört ohne Lücke weiter.
  */
 class Schluesselgeber extends ExternalE2EEKeyProvider {
+  /**
+   * Dieselben Plätze für Text (`datenSenden`): LiveKit verschlüsselt mit
+   * `e2ee` nur Bild und Ton und sagt beim Empfang nicht, ob ein Datenpaket
+   * verschlüsselt war – darum versiegeln wir es selbst (`schluessel.ts`).
+   */
+  readonly daten = new Map<number, CryptoKey>();
+  datenPlatz: number | null = null;
+
   private async material(roh: ArrayBuffer): Promise<CryptoKey> {
     return crypto.subtle.importKey('raw', roh, 'HKDF', false, ['deriveBits', 'deriveKey']);
   }
 
   async setzen(roh: ArrayBuffer, platz: number): Promise<void> {
+    this.daten.set(platz, await datenSchluessel(roh));
+    this.datenPlatz = platz;
     this.onSetEncryptionKey(await this.material(roh), undefined, platz);
   }
 
   /** Zum Entschlüsseln bereitlegen, noch nicht damit senden. */
   async bereitlegen(roh: ArrayBuffer, platz: number): Promise<void> {
+    this.daten.set(platz, await datenSchluessel(roh));
     this.emit(KeyProviderEvent.SetKey, { key: await this.material(roh), keyIndex: platz }, false);
   }
 }
@@ -633,6 +644,48 @@ function pulsStarten(anrufId: string, sekunden: number): void {
   );
 }
 
+/* ---------- Text an die anderen ------------------------------------------------ */
+
+const DATEN_THEMA = 'mitschrift';
+let eingang: Promise<void> = Promise.resolve();
+let datenEmpfaenger: ((von: string, text: string) => void) | null = null;
+
+export function setzeDatenEmpfaenger(
+  empfaenger: ((von: string, text: string) => void) | null,
+): void {
+  datenEmpfaenger = empfaenger;
+}
+
+/** An alle im Raum oder nur an `an` – verschlüsselt, wenn der Anruf es ist. */
+export async function datenSenden(text: string, an?: string): Promise<boolean> {
+  const r = raum;
+  if (!r || get().hintergrund) return false;
+  try {
+    let daten: Uint8Array<ArrayBuffer> = new TextEncoder().encode(text);
+    if (get().verschluesselt) {
+      const platz = schluesselgeber?.datenPlatz;
+      const schluessel = platz == null ? undefined : schluesselgeber?.daten.get(platz);
+      if (platz == null || !schluessel) return false; // nie im Klartext
+      daten = await versiegeln(schluessel, platz, daten);
+      if (raum !== r) return false;
+    }
+    await r.localParticipant.publishData(daten, {
+      reliable: true,
+      topic: DATEN_THEMA,
+      ...(an ? { destinationIdentities: [an] } : {}),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Meine Mikrofonspur, wie sie gerade gesendet wird. */
+export function mikrofonSpur(): MediaStreamTrack | null {
+  const spur = raum?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track;
+  return spur?.mediaStreamTrack ?? null;
+}
+
 /* ---------- Raum → Zustand --------------------------------------------------- */
 
 function nameVon(p: Participant): string {
@@ -726,6 +779,25 @@ function verdrahtenRaum(r: Room): void {
         ),
       }),
     )
+    .on(RoomEvent.DataReceived, (daten, person, _art, thema) => {
+      if (thema !== DATEN_THEMA || !person || raum !== r) return;
+      const schluessel = schluesselgeber?.daten;
+      const { verschluesselt } = get();
+      // Der Reihe nach: Entsiegeln dauert, die Reihenfolge muss bleiben.
+      eingang = eingang.then(async () => {
+        // In einem verschlüsselten Anruf gilt nur, was mit seinem Schlüssel kam –
+        // sonst könnte der Medienserver Zustimmungen erfinden.
+        const klar = !verschluesselt
+          ? daten
+          : schluessel
+            ? await entsiegeln(schluessel, new Uint8Array(daten))
+            : null;
+        if (klar && raum === r) {
+          datenEmpfaenger?.(person.identity, new TextDecoder().decode(klar));
+        }
+      });
+      eingang = eingang.catch(() => {});
+    })
     .on(RoomEvent.Reconnecting, () => set({ phase: 'sucht' }))
     .on(RoomEvent.SignalReconnecting, () => set({ phase: 'sucht' }))
     .on(RoomEvent.Reconnected, () => {

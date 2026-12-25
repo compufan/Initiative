@@ -63,6 +63,8 @@ export interface AnrufStore extends AnrufZustand {
   umzug: boolean;
   /** Warum daraus nichts wurde – der Anruf läuft weiter. */
   umzugHinweis: string | null;
+  /** Der Datenkanal zum Gegenüber steht (Untertitel, Protokoll). */
+  datenBereit: boolean;
 }
 
 export const useAnruf = create<AnrufStore>(() => ({
@@ -84,6 +86,7 @@ export const useAnruf = create<AnrufStore>(() => ({
   konferenzMoeglich: false,
   umzug: false,
   umzugHinweis: null,
+  datenBereit: false,
 }));
 
 const api = {
@@ -94,6 +97,9 @@ const api = {
 let verbindung: RTCPeerConnection | null = null;
 /** ICE-Kandidaten, die vor der Verbindung (oder der Gegenbeschreibung) kamen. */
 let gepuffert: RTCIceCandidateInit[] = [];
+/** Text zwischen den beiden Geräten – ohne Umweg über den Server. */
+let datenkanal: RTCDataChannel | null = null;
+let datenEmpfaenger: ((text: unknown) => void) | null = null;
 let eigeneLeitung: string | null = null;
 let statistik: number | null = null;
 let zeitlimit: number | null = null;
@@ -141,6 +147,7 @@ function abbauen(): void {
     /* schon zu */
   }
   verbindung = null;
+  datenkanal = null;
   tonBeenden();
   zustand()
     .lokal?.getTracks()
@@ -163,6 +170,7 @@ function abbauen(): void {
     tonProblem: null,
     umzug: false,
     umzugHinweis: null,
+    datenBereit: false,
   });
 }
 
@@ -191,6 +199,48 @@ export function umzugMelden(umzug: boolean, umzugHinweis: string | null): void {
 /** Die Konferenz hat übernommen: die direkte Verbindung schliessen. */
 export function umgezogen(anrufId: string): void {
   melden({ typ: 'umgezogen', anrufId });
+}
+
+/* ---------- Datenkanal -------------------------------------------------------- */
+
+/**
+ * Ein Kanal für Text in derselben, von Gerät zu Gerät verschlüsselten
+ * Verbindung wie Bild und Ton (`mitschrift/`). Beide Seiten legen ihn mit
+ * derselben Nummer an; hat das Gegenüber eine ältere Fassung, geht er nie auf.
+ */
+function datenkanalAnlegen(pc: RTCPeerConnection): void {
+  let kanal: RTCDataChannel;
+  try {
+    kanal = pc.createDataChannel('mitschrift', { negotiated: true, id: 1 });
+  } catch {
+    return; // Der Anruf selbst braucht ihn nicht.
+  }
+  datenkanal = kanal;
+  const gilt = () => datenkanal === kanal && verbindung === pc;
+  kanal.onopen = () => {
+    if (gilt()) useAnruf.setState({ datenBereit: true });
+  };
+  kanal.onclose = () => {
+    if (gilt()) useAnruf.setState({ datenBereit: false });
+  };
+  kanal.onmessage = (ereignis) => {
+    if (gilt()) datenEmpfaenger?.(ereignis.data);
+  };
+}
+
+export function setzeDatenEmpfaenger(empfaenger: ((text: unknown) => void) | null): void {
+  datenEmpfaenger = empfaenger;
+}
+
+/** `false`: ging nicht hinaus (kein Kanal). */
+export function datenSenden(text: string): boolean {
+  if (datenkanal?.readyState !== 'open') return false;
+  try {
+    datenkanal.send(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** In der Berührung (Anrufen/Annehmen): das Ton-Element freischalten. */
@@ -285,6 +335,7 @@ async function verbindungBauen(anrufId: string): Promise<RTCPeerConnection> {
     }
   };
   verbindung = pc;
+  datenkanalAnlegen(pc);
   return pc;
 }
 

@@ -403,7 +403,11 @@ export async function paketLadenUndUebersetzen(messageId: string, body: string):
   await nachrichtUebersetzen(messageId, body, fehlt.wahl);
 }
 
-async function paareMitFortschritt(schluessel: string, paare: readonly Paar[]): Promise<void> {
+/** Paare laden, mit Fortschritt unter `laden[schluessel]`. */
+export async function paareMitFortschritt(
+  schluessel: string,
+  paare: readonly Paar[],
+): Promise<void> {
   try {
     await paareLaden(paare, (geladen, gesamt) =>
       useUebersetzen.setState((s) => ({

@@ -107,6 +107,11 @@ export interface Draft {
   /** Antwort im Strang (fehlt: der offene Strang, siehe `strangZielFuer`). */
   strangId?: string;
   auchImChat?: boolean;
+  /**
+   * Nicht aus der Eingabezeile (das Protokoll eines Anrufs): Der Entwurf des
+   * Chats bleibt stehen, und ein gerade offener Strang ist nicht gemeint.
+   */
+  eigenstaendig?: boolean;
 }
 
 interface TypingEntry {
@@ -400,13 +405,15 @@ export const useChat = create<ChatState>((set, get) => ({
 
   async sendMessage(conversationId, draft) {
     const clientId = uuidv7();
-    const text = draft.type == null || draft.type === 'text';
+    const text = !draft.eigenstaendig && (draft.type == null || draft.type === 'text');
     // Welcher Entwurf hier abgeschickt wird – `null`: keiner. Was danach
     // getippt wird, ist ein neuer und bleibt (siehe unten).
     // Im Strang: wohin die Nachricht gehört – der Entwurf des Chats bleibt.
     const strang = draft.strangId
       ? { wurzelId: draft.strangId, auchImChat: draft.auchImChat === true }
-      : strangZielFuer(conversationId);
+      : draft.eigenstaendig
+        ? null
+        : strangZielFuer(conversationId);
     const entwurfStand =
       text && !strang
         ? (useEntwuerfe.getState().entwuerfe[conversationId]?.stand ?? null)

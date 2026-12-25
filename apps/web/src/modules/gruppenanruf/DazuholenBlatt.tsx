@@ -7,6 +7,7 @@ import { ApiError } from '../../lib/api.js';
 import { tr } from '../../lib/sprache.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
+import { useUeberAnruf } from './ueberAnruf.js';
 
 /** So viele auf einmal (Server: `EINLADEN_MAX`). */
 const HOECHSTENS = 20;
@@ -40,11 +41,9 @@ export function DazuholenBlatt({
     if (!offen) return undefined;
     setGewaehlt([]);
     setFehler(null);
-    document.documentElement.dataset.ueberAnruf = '';
-    return () => {
-      delete document.documentElement.dataset.ueberAnruf;
-    };
+    return undefined;
   }, [offen]);
+  useUeberAnruf(offen);
 
   async function losHolen() {
     if (gewaehlt.length === 0 || laeuft) return;

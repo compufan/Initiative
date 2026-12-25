@@ -32,6 +32,61 @@ export async function medienSchluessel(
   );
 }
 
+/* ---------- Text im Anruf (Untertitel, Protokoll) ----------------------------- */
+
+/** Ein eigener Schlüssel für Text, abgeleitet aus dem Medienschlüssel des Anrufs. */
+export async function datenSchluessel(medien: ArrayBuffer): Promise<CryptoKey> {
+  const { subtle } = globalThis.crypto;
+  const material = await subtle.importKey('raw', medien, 'HKDF', false, ['deriveKey']);
+  return subtle.deriveKey(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: new Uint8Array(0),
+      info: new TextEncoder().encode('initiative-e2e/mitschrift'),
+    },
+    material,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
+
+/** Aufbau: 1 Byte Platz im Schlüsselring, 12 Bytes IV, AES-GCM. */
+export async function versiegeln(
+  schluessel: CryptoKey,
+  platz: number,
+  klar: Uint8Array<ArrayBuffer>,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const zu = await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, schluessel, klar);
+  const aus = new Uint8Array(13 + zu.byteLength);
+  aus[0] = platz;
+  aus.set(iv, 1);
+  aus.set(new Uint8Array(zu), 13);
+  return aus;
+}
+
+/** `null`: nicht mit einem Schlüssel dieses Anrufs versiegelt oder verändert. */
+export async function entsiegeln(
+  schluessel: ReadonlyMap<number, CryptoKey>,
+  daten: Uint8Array<ArrayBuffer>,
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  const mit = schluessel.get(daten[0]);
+  if (!mit || daten.length < 13 + 16) return null;
+  try {
+    return new Uint8Array(
+      await globalThis.crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: daten.slice(1, 13) },
+        mit,
+        daten.slice(13),
+      ),
+    );
+  } catch {
+    return null;
+  }
+}
+
 /* ---------- Eigener Schlüssel eines Anrufs mit Gästen ------------------------ */
 
 /*
