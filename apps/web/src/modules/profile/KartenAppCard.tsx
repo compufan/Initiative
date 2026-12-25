@@ -9,6 +9,7 @@ import {
 } from '../../lib/kartenWahl.js';
 import { tr } from '../../lib/sprache.js';
 import { trx } from '../../lib/trx.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * Nur für die Auswahl der Liste: Welche Apps es auf diesem Gerät gibt, hängt
@@ -54,10 +55,7 @@ export function KartenAppCard() {
   }
 
   return (
-    <section className="card stack" id="karten-app" aria-labelledby="prf-karten-title">
-      <h2 className="prf-block-title" id="prf-karten-title">
-        {tr('Karten-App')}
-      </h2>
+    <KlappKarte titelId="prf-karten-title" id="karten-app" titel={tr('Karten-App')}>
       <p className="prf-hint">
         {tr(
           'Tippst du in einem Termin auf eine Adresse, öffnet sie sich in dieser App. Dein Handy bekommt die Adresse erst beim Tippen. Gilt nur für dieses Gerät.',
@@ -99,6 +97,6 @@ export function KartenAppCard() {
           },
         )}
       </p>
-    </section>
+    </KlappKarte>
   );
 }

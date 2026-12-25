@@ -5,6 +5,7 @@ import { toast } from '../../state/ui.js';
 import { instanzApi, useInstanz } from './stand.js';
 import { tr } from '../../lib/sprache.js';
 import { trx } from '../../lib/trx.js';
+import { KlappKarte } from '../profile/KlappKarte.js';
 
 /**
  * Einstellungen → Instanzen: wechseln (wer in mehr als einer Mitglied ist)
@@ -57,10 +58,7 @@ export function InstanzenCard() {
   const hier = stand.slug ?? aktiveInstanz() ?? ERSTE_INSTANZ;
 
   return (
-    <section className="card stack" aria-labelledby="prf-instanzen-title" id="instanzen">
-      <h2 className="prf-block-title" id="prf-instanzen-title">
-        {tr('Instanzen')}
-      </h2>
+    <KlappKarte titelId="prf-instanzen-title" id="instanzen" titel={tr('Instanzen')}>
       <p className="prf-hint">
         {trx(
           'Du bist gerade in {name}. Jede Instanz ist getrennt: eigene Chats, Sammlungen, Mitglieder und ein eigenes Profil. Anmeldung, Passwort und Passkeys gelten für alle.',
@@ -166,6 +164,6 @@ export function InstanzenCard() {
           {busy ? tr('Wird geprüft …') : tr('Beitreten')}
         </button>
       </form>
-    </section>
+    </KlappKarte>
   );
 }

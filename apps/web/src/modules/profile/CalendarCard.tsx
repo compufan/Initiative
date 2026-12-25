@@ -7,6 +7,7 @@ import { useAppName } from '../instanzen/stand.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { absoluteUrl, copyText, errorMessage } from './helpers.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * The personal ICS feed.
@@ -46,10 +47,7 @@ export function CalendarCard() {
   }
 
   return (
-    <section className="card stack" id="kalender" aria-labelledby="prf-calendar-title">
-      <h2 className="prf-block-title" id="prf-calendar-title">
-        {tr('Kalender')}
-      </h2>
+    <KlappKarte titelId="prf-calendar-title" id="kalender" titel={tr('Kalender')}>
       <p className="prf-hint">
         {tr(
           'Diese Adresse trägst du einmal in deiner Kalender-App ein – danach stehen alle Termine aus {appName} automatisch dort drin.',
@@ -98,6 +96,6 @@ export function CalendarCard() {
         onCancel={() => setConfirmRotate(false)}
         onConfirm={() => void rotate()}
       />
-    </section>
+    </KlappKarte>
   );
 }

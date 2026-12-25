@@ -4,6 +4,7 @@ import { ApiError, api, getTokens, onTokenChange, setTokens } from '../lib/api.j
 import { realtime, type ConnectionState } from '../lib/realtime.js';
 import { grenzenLaden, grenzenZuruecksetzen } from '../lib/uploadGrenzen.js';
 import { clearOfflineData, readMeta, writeMeta } from '../lib/db.js';
+import { pushAbmelden } from '../lib/push.js';
 import { toast } from './ui.js';
 import { gebiet, tr } from '../lib/sprache.js';
 
@@ -201,24 +202,6 @@ export function useMyId(): string {
 /** Der eigene Anzeigename – etwa fuer einen Verwendungszweck. */
 export function useMyName(): string {
   return useSession((state) => state.user?.displayName ?? '');
-}
-
-/**
- * Das Push-Abo dieses Geräts lösen.
- *
- * Ohne das läuft es weiter: Der Browser behält die Anmeldung beim Push-Dienst,
- * der Server behält die Adresse – und das Gerät bekäme Benachrichtigungen für
- * ein Konto, von dem es sich gerade abgemeldet hat.
- */
-async function pushAbmelden(): Promise<void> {
-  if (!('serviceWorker' in navigator)) return;
-  const registration = await navigator.serviceWorker.getRegistration();
-  const abo = await registration?.pushManager.getSubscription();
-  if (!abo) return;
-  // Erst beim Server abmelden (dafür braucht es den noch gültigen Token),
-  // dann beim Browser.
-  await api.push.unsubscribe(abo.endpoint).catch(() => {});
-  await abo.unsubscribe().catch(() => {});
 }
 
 /**

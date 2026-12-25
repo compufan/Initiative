@@ -1,6 +1,7 @@
 import { MeinMaennchen } from '../games/MeinMaennchen.js';
 import { useFreigegebeneSpiele } from '../games/freigabe.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * Spiele in den Einstellungen: das eigene Strichmännchen für Pressen.
@@ -13,11 +14,8 @@ export function SpieleCard() {
   const pressen = useFreigegebeneSpiele().games.some((spiel) => spiel.key === 'pressen');
   if (!pressen) return null;
   return (
-    <section className="card stack" aria-labelledby="prf-spiele-title">
-      <h2 className="prf-block-title" id="prf-spiele-title">
-        {tr('Spiele')}
-      </h2>
+    <KlappKarte titelId="prf-spiele-title" titel={tr('Spiele')}>
       <MeinMaennchen eingebettet />
-    </section>
+    </KlappKarte>
   );
 }

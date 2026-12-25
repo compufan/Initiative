@@ -9,6 +9,7 @@ import { toast } from '../../state/ui.js';
 import { errorMessage, patchMe } from './helpers.js';
 import { Toggle } from './Toggle.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 const THEMES: { value: ThemePreference; label: string; icon: string }[] = [
   { value: 'system', label: tr('System'), icon: '🌗' },
@@ -82,10 +83,7 @@ export function AppearanceCard() {
   }
 
   return (
-    <section className="card stack" aria-labelledby="prf-appearance-title">
-      <h2 className="prf-block-title" id="prf-appearance-title">
-        {tr('Darstellung')}
-      </h2>
+    <KlappKarte titelId="prf-appearance-title" titel={tr('Darstellung')}>
       <p className="prf-hint">
         {tr('„System“ übernimmt die Einstellung deines Handys und wechselt abends automatisch.')}
       </p>
@@ -168,6 +166,6 @@ export function AppearanceCard() {
         checked={botHinweis}
         onChange={botHinweisSetzen}
       />
-    </section>
+    </KlappKarte>
   );
 }

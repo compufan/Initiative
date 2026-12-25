@@ -18,6 +18,7 @@ import { errorMessage } from './helpers.js';
 import '../../lib/e2e/e2e.css';
 import { tr } from '../../lib/sprache.js';
 import { trx } from '../../lib/trx.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * Einstellungen → Verschlüsselung (Ende-zu-Ende).
@@ -92,16 +93,9 @@ export function VerschluesselungCard() {
 
   if (!stand) return null;
 
-  const titel = (
-    <h2 className="prf-block-title" id="prf-e2e-title">
-      {tr('Verschlüsselung')}
-    </h2>
-  );
-
   if (schritt === 'zeigen') {
     return (
-      <section className="card stack" id="verschluesselung" aria-labelledby="prf-e2e-title">
-        {titel}
+      <KlappKarte id="verschluesselung" titelId="prf-e2e-title" titel={tr('Verschlüsselung')}>
         <p>
           {trx(
             'Dein <b>Wiederherstellungsschlüssel</b>. Notiere ihn oder drucke ihn aus und bewahre ihn sicher auf – er ist getrennt von den Ersatzcodes des zweiten Faktors. Ohne ihn kann niemand, auch nicht der Betreiber, deine verschlüsselten Chats auf einem neuen Gerät öffnen, wenn kein anderes Gerät mehr da ist.',
@@ -152,15 +146,14 @@ export function VerschluesselungCard() {
         >
           {tr('Fertig')}
         </button>
-      </section>
+      </KlappKarte>
     );
   }
 
   // Noch gar nicht eingerichtet.
   if (!stand.server) {
     return (
-      <section className="card stack" id="verschluesselung" aria-labelledby="prf-e2e-title">
-        {titel}
+      <KlappKarte id="verschluesselung" titelId="prf-e2e-title" titel={tr('Verschlüsselung')}>
         <p className="muted">
           {tr(
             'Mit Ende-zu-Ende-Verschlüsselung können nur die Mitglieder eines Chats dessen Nachrichten, Bilder und Dateien lesen – der Server speichert sie nur verschlüsselt. Einschalten lässt sie sich dann je Chat.',
@@ -174,15 +167,14 @@ export function VerschluesselungCard() {
         >
           {tr('Verschlüsselung einrichten')}
         </button>
-      </section>
+      </KlappKarte>
     );
   }
 
   // Eingerichtet, aber nicht auf diesem Gerät.
   if (!stand.lokal) {
     return (
-      <section className="card stack" id="verschluesselung" aria-labelledby="prf-e2e-title">
-        {titel}
+      <KlappKarte id="verschluesselung" titelId="prf-e2e-title" titel={tr('Verschlüsselung')}>
         <p>
           {tr(
             'Dein Konto nutzt Ende-zu-Ende-Verschlüsselung, auf diesem Gerät fehlen aber noch die Schlüssel. Ohne sie bleiben verschlüsselte Nachrichten hier verborgen.',
@@ -310,13 +302,12 @@ export function VerschluesselungCard() {
             </button>
           </div>
         )}
-      </section>
+      </KlappKarte>
     );
   }
 
   return (
-    <section className="card stack" id="verschluesselung" aria-labelledby="prf-e2e-title">
-      {titel}
+    <KlappKarte id="verschluesselung" titelId="prf-e2e-title" titel={tr('Verschlüsselung')}>
       <p className="muted" data-testid="e2e-bereit">
         {tr(
           'Auf diesem Gerät eingerichtet. Einschalten lässt sich die Verschlüsselung je Chat (Chat-Info) und je Sammlung.',
@@ -384,7 +375,7 @@ export function VerschluesselungCard() {
       >
         {tr('Neuen Wiederherstellungsschlüssel erzeugen')}
       </button>
-    </section>
+    </KlappKarte>
   );
 }
 

@@ -5,6 +5,7 @@ import {
   anmeldungMerken,
   nachNeuerFassungSehen,
   neueFassungMelden,
+  wurzelPflegen,
   steuererwechselBeachten,
 } from './lib/aktualisieren.js';
 import { useUi } from './state/ui.js';
@@ -44,4 +45,5 @@ export function offlineBereit(): void {
 export function arbeiterAngemeldet(registration: ServiceWorkerRegistration): void {
   anmeldungMerken(registration);
   nachNeuerFassungSehen(registration);
+  void wurzelPflegen();
 }

@@ -10,6 +10,7 @@ import { api } from '../../lib/api.js';
 import { ladeAppStand, APP_VERSION, REPO_URL, errorMessage } from './helpers.js';
 import { tr } from '../../lib/sprache.js';
 import { trx } from '../../lib/trx.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /** Version, source code and the emergency button for the offline cache. */
 export function AboutCard() {
@@ -115,10 +116,7 @@ export function AboutCard() {
   }
 
   return (
-    <section className="card stack" aria-labelledby="prf-about-title">
-      <h2 className="prf-block-title" id="prf-about-title">
-        {tr('Über')}
-      </h2>
+    <KlappKarte titelId="prf-about-title" titel={tr('Über')}>
       <div className="row row-between">
         <span>
           <strong>{appName}</strong>
@@ -198,6 +196,6 @@ export function AboutCard() {
         onCancel={() => setConfirmClear(false)}
         onConfirm={() => void clearCache()}
       />
-    </section>
+    </KlappKarte>
   );
 }

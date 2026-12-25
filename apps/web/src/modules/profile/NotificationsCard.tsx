@@ -15,6 +15,7 @@ import { useAppName } from '../instanzen/stand.js';
 import { Toggle } from './Toggle.js';
 import { errorMessage, mitteilungsInhalt, notificationSettings, patchMe } from './helpers.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 type Pending = 'push' | 'sound' | 'inhalt' | 'test' | null;
 
@@ -150,10 +151,7 @@ export function NotificationsCard() {
   }
 
   return (
-    <section className="card stack" aria-labelledby="prf-notifications-title">
-      <h2 className="prf-block-title" id="prf-notifications-title">
-        {tr('Benachrichtigungen')}
-      </h2>
+    <KlappKarte titelId="prf-notifications-title" titel={tr('Benachrichtigungen')}>
       <p className="prf-hint">
         {tr(
           'Damit erfährst du von neuen Nachrichten, auch wenn {appName} gerade nicht offen ist.',
@@ -242,6 +240,6 @@ export function NotificationsCard() {
           {tr('🔔 Testbenachrichtigung senden')}
         </button>
       )}
-    </section>
+    </KlappKarte>
   );
 }

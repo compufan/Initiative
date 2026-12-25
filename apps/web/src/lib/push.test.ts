@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const subscribe = vi.fn();
 const publicKey = vi.fn();
+const unsubscribe = vi.fn();
 
 vi.mock('./api.js', () => {
   class ApiError extends Error {
@@ -39,13 +40,24 @@ vi.mock('./api.js', () => {
       push: {
         subscribe: (body: unknown) => subscribe(body),
         publicKey: () => publicKey(),
+        unsubscribe: (endpoint: string) => unsubscribe(endpoint),
       },
     },
   };
 });
 
-const { aboMelden, enablePush, pushMeldung, pushStatus, aboAuffrischen } =
-  await import('./push.js');
+const {
+  aboMelden,
+  enablePush,
+  disablePush,
+  pushMeldung,
+  pushStatus,
+  aboAuffrischen,
+  aboVorhanden,
+  pushWunsch,
+  wunschMerken,
+} = await import('./push.js');
+const { _setzenFuerTests } = await import('./instanz.js');
 const { ApiError } = await import('./api.js');
 
 /** Ein gültiger P-256-Punkt ist für die Logik hier egal – Bytes genügen. */
@@ -99,6 +111,8 @@ function umgebung(optionen: {
   standalone?: boolean;
   pm?: ReturnType<typeof browser>;
   ohneServiceWorker?: boolean;
+  /** Das Abo am Arbeiter unter `/`, wenn die App unter `/i/<slug>/` läuft. */
+  wurzel?: ReturnType<typeof browser>;
 }) {
   const reihenfolge: string[] = [];
   const Notification = {
@@ -132,9 +146,11 @@ function umgebung(optionen: {
     maxTouchPoints: 5,
     standalone: optionen.standalone,
     serviceWorker: {
-      ready: optionen.ohneServiceWorker
-        ? new Promise(() => {})
-        : Promise.resolve({ pushManager: pm }),
+      getRegistration: async (bereich: string) => {
+        if (optionen.ohneServiceWorker) return undefined;
+        const welches = bereich === '/' && optionen.wurzel ? optionen.wurzel : pm;
+        return { active: {}, scope: `https://app.example${bereich}`, pushManager: welches };
+      },
     },
   });
   return { Notification, pm, reihenfolge };
@@ -143,9 +159,17 @@ function umgebung(optionen: {
 beforeEach(() => {
   subscribe.mockReset().mockResolvedValue({ ok: true });
   publicKey.mockReset();
+  unsubscribe.mockReset().mockResolvedValue(undefined);
+  const ablage = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => ablage.get(k) ?? null,
+    setItem: (k: string, w: string) => void ablage.set(k, w),
+    removeItem: (k: string) => void ablage.delete(k),
+  });
 });
 
 afterEach(() => {
+  _setzenFuerTests(null);
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -325,5 +349,49 @@ describe('aboAuffrischen', () => {
     await expect(aboAuffrischen()).resolves.toEqual({ ok: true });
     expect(alt.unsubscribe).toHaveBeenCalledOnce();
     expect(subscribe).toHaveBeenCalledOnce();
+  });
+
+  it('legt ein verlorenes Abo neu an, wenn Push hier eingeschaltet war', async () => {
+    const { pm } = umgebung({ erlaubnis: 'granted' });
+    wunschMerken('an');
+    await expect(aboAuffrischen()).resolves.toEqual({ ok: true });
+    expect(pm.subscribe).toHaveBeenCalledOnce();
+  });
+
+  it('lässt es aus, wenn es hier ausgeschaltet wurde', async () => {
+    umgebung({ erlaubnis: 'granted', pm: browser(abo('https://push.example/meins')) });
+    await disablePush();
+    expect(pushWunsch()).toBe('aus');
+    await expect(aboAuffrischen()).resolves.toBeNull();
+    expect(subscribe).not.toHaveBeenCalled();
+  });
+
+  describe('Umzug vom Arbeiter unter / an den der Instanz', () => {
+    const alt = () => browser(abo('https://push.example/wurzel'));
+
+    it('erst das neue Abo anmelden, dann das alte abmelden – im Browser bleibt es', async () => {
+      _setzenFuerTests('family');
+      const wurzel = alt();
+      const folge: string[] = [];
+      subscribe.mockImplementation(async (b: { endpoint: string }) => folge.push(b.endpoint));
+      unsubscribe.mockImplementation(async (e: string) => folge.push(`weg ${e}`));
+      umgebung({ erlaubnis: 'granted', wurzel });
+      await expect(aboAuffrischen()).resolves.toEqual({ ok: true });
+      expect(folge).toEqual(['https://push.example/neu-1', 'weg https://push.example/wurzel']);
+      expect(await wurzel.getSubscription()).not.toBeNull();
+    });
+
+    it('geht das neue nicht, bleibt das alte in Betrieb', async () => {
+      _setzenFuerTests('family');
+      const pm = browser(null);
+      pm.subscribe.mockRejectedValue(new Error('geht nicht'));
+      umgebung({ erlaubnis: 'granted', pm, wurzel: alt() });
+      await expect(aboAuffrischen()).resolves.toEqual({ ok: true });
+      expect(subscribe.mock.calls.map(([b]) => (b as { endpoint: string }).endpoint)).toEqual([
+        'https://push.example/wurzel',
+      ]);
+      expect(unsubscribe).not.toHaveBeenCalled();
+      await expect(aboVorhanden()).resolves.toBe(true);
+    });
   });
 });

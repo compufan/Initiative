@@ -1329,8 +1329,8 @@ const gemeldet = new Map<string, string>();
 function mitteilungenErledigen(conversationId: string, messageId: string): void {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   void gelesenMerken(conversationId, messageId)
-    .then(() => navigator.serviceWorker.ready)
-    .then((registration) => gelesenesSchliessen(registration, conversationId))
+    .then(() => navigator.serviceWorker.getRegistrations())
+    .then((alle) => Promise.all(alle.map((r) => gelesenesSchliessen(r, conversationId))))
     .catch(() => {});
 }
 

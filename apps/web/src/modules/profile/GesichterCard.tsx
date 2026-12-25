@@ -11,12 +11,14 @@ import {
   type MeineMarkierung,
   type MeinFund,
 } from '../files/personen.js';
+import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { AndereEinwilligung, GesichtEinwilligung } from './GesichtEinwilligung.js';
 import { Toggle } from './Toggle.js';
 import { errorMessage } from './helpers.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * Einstellungen → „Ich auf Fotos“: Einwilligung in die Gesichtserkennung für
@@ -31,11 +33,12 @@ export function GesichterCard() {
   const [markierungen, setMarkierungen] = useState<MeineMarkierung[]>([]);
   const [busy, setBusy] = useState(false);
   const [frage, setFrage] = useState<'an' | 'aus' | 'andere' | null>(null);
-  /** Woraus gerade ein Gesicht gewählt wird: ein neues Foto oder eines aus einer Sammlung. */
-  const [foto, setFoto] = useState<File | AttachmentDto | null>(null);
+  /** Woraus gerade ein Gesicht gewählt wird: ein neues Foto, eines aus einer Sammlung oder das Profilbild. */
+  const [foto, setFoto] = useState<File | Pick<AttachmentDto, 'id'> | null>(null);
   const [sammlungOffen, setSammlungOffen] = useState(false);
   const [gesichter, setGesichter] = useState<GesichtWahl[] | null>(null);
   const wahl = useRef<HTMLInputElement>(null);
+  const profilbild = useSession((state) => anhangAus(state.user?.avatarUrl));
 
   const laden = useCallback(async () => {
     const stand = await personenApi.ich();
@@ -74,7 +77,7 @@ export function GesichterCard() {
     }
   }
 
-  async function fotoGewaehlt(datei: File | AttachmentDto) {
+  async function fotoGewaehlt(datei: File | Pick<AttachmentDto, 'id'>) {
     setBusy(true);
     setGesichter(null);
     setFoto(datei);
@@ -98,15 +101,13 @@ export function GesichterCard() {
   const vermutet = funde.filter((f) => f.zustand === 'vorschlag');
 
   return (
-    <section
-      className="card stack"
+    <KlappKarte
+      titelId="ges-titel"
       id="ich-auf-fotos"
-      aria-labelledby="ges-titel"
+
       data-testid="ich-auf-fotos"
+      titel={tr('Ich auf Fotos')}
     >
-      <h2 id="ges-titel" className="card-title">
-        {tr('Ich auf Fotos')}
-      </h2>
       {(ich.dienst || an) && (
         <Toggle
           label={tr('Mein Konto darf mit Gesichtsdaten verknüpft werden')}
@@ -156,6 +157,16 @@ export function GesichterCard() {
             >
               {tr('Aus einer Sammlung')}
             </button>
+            {profilbild && (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy || !ich.dienst}
+                onClick={() => void fotoGewaehlt({ id: profilbild })}
+              >
+                {tr('Mein Profilbild')}
+              </button>
+            )}
           </div>
           <p className="prf-hint">
             {tr(
@@ -365,8 +376,13 @@ export function GesichterCard() {
           void tun(() => personenApi.einwilligen(false), tr('Alles gelöscht'));
         }}
       />
-    </section>
+    </KlappKarte>
   );
+}
+
+/** `/api/v1/media/<id>…` → die Kennung des Anhangs. */
+function anhangAus(url: string | null | undefined): string | null {
+  return /\/media\/([0-9a-f-]{36})/.exec(url ?? '')?.[1] ?? null;
 }
 
 /** Das Gesicht aus dem Foto, mit etwas Rand – ohne eigenes Bild vom Server. */

@@ -6,6 +6,7 @@ import { errorMessage } from './helpers.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { Sheet } from '../../components/Sheet.js';
 import { gebiet, tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * Face ID, Fingerabdruck oder Geräte-PIN statt Passwort.
@@ -94,10 +95,7 @@ export function PasskeyCard() {
   if (available === false && (keys?.length ?? 0) === 0) return null;
 
   return (
-    <section className="card stack" id="passkeys" aria-labelledby="prf-passkey-title">
-      <h2 className="prf-block-title" id="prf-passkey-title">
-        {tr('Ohne Passwort anmelden')}
-      </h2>
+    <KlappKarte titelId="prf-passkey-title" id="passkeys" titel={tr('Ohne Passwort anmelden')}>
       <p className="prf-hint">
         {tr(
           'Richte dieses Gerät einmal ein, dann genügt beim Anmelden Face ID, dein Fingerabdruck oder die Geräte-PIN. Der Schlüssel bleibt im Gerät.',
@@ -210,6 +208,6 @@ export function PasskeyCard() {
           onConfirm={() => void drop(weg)}
         />
       )}
-    </section>
+    </KlappKarte>
   );
 }

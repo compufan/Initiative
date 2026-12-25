@@ -1,5 +1,6 @@
 import { ApiError, api } from './api.js';
-import { appName, zuBesuchAus } from './instanz.js';
+import { arbeiterAnmeldung, wurzelAnmeldung } from './arbeiter.js';
+import { appName, imSpeicher, zuBesuchAus } from './instanz.js';
 import { tr } from './sprache.js';
 
 /**
@@ -176,19 +177,14 @@ async function pushFortsetzen(
   const { publicKey, enabled } = antwort as { publicKey: string | null; enabled: boolean };
   if (!enabled || !publicKey) return { ok: false, grund: 'server-ohne-schluessel' };
 
-  // `ready` wartet ewig, wenn kein Service Worker registriert ist (etwa im
-  // Entwicklungsbetrieb oder nach einem fehlgeschlagenen Update). Ohne Frist
-  // drehte sich der Schalter dann endlos.
-  let frist: ReturnType<typeof setTimeout> | undefined;
-  const registration = await Promise.race([
-    navigator.serviceWorker.ready,
-    new Promise<null>((fertig) => {
-      frist = setTimeout(() => fertig(null), SW_FRIST_MS);
-    }),
-  ]);
-  clearTimeout(frist);
+  const registration = await arbeiterAnmeldung(SW_FRIST_MS);
   if (!registration) return { ok: false, grund: 'kein-service-worker' };
-  return aboMelden(registration.pushManager, publicKey);
+  const ergebnis = await aboMelden(registration.pushManager, publicKey);
+  if (ergebnis.ok) {
+    wunschMerken('an');
+    await altesAboLoesen();
+  }
+  return ergebnis;
 }
 
 /** Ist dieses Browser-Abo an genau diesen Server-Schlüssel gebunden? */
@@ -276,58 +272,120 @@ export async function aboMelden(
   return { ok: true };
 }
 
-/**
- * Hat dieses Gerät ein Push-Abo? `false` auch, wenn es keinen Service Worker
- * gibt oder er nicht rechtzeitig bereit ist.
+/*
+ * Was für diese Instanz auf diesem Gerät gewollt ist. Das Abo selbst sagt es
+ * nicht: Wird eine App deinstalliert, nimmt der Browser die Abos mit – auch
+ * die der anderen Instanzen –, und niemand hat sie abgeschaltet.
  */
+const WUNSCH = () => imSpeicher('initiative.push');
+
+export function pushWunsch(): 'an' | 'aus' | null {
+  try {
+    const wert = localStorage.getItem(WUNSCH());
+    return wert === 'an' || wert === 'aus' ? wert : null;
+  } catch {
+    return null;
+  }
+}
+
+export function wunschMerken(wert: 'an' | 'aus'): void {
+  try {
+    localStorage.setItem(WUNSCH(), wert);
+  } catch {
+    /* privater Modus */
+  }
+}
+
+/** Das Abo am Arbeiter unter `/`, aus der Zeit vor `lib/arbeiter.ts`. */
+async function altesAbo(): Promise<PushSubscription | null> {
+  return (await (await wurzelAnmeldung())?.pushManager.getSubscription()) ?? null;
+}
+
+/**
+ * Diese Instanz hat ihr eigenes Abo: das alte beim Server abmelden, sonst
+ * käme alles doppelt. Im Browser bleibt es – andere Instanzen nutzen es
+ * womöglich noch.
+ */
+async function altesAboLoesen(): Promise<void> {
+  const alt = await altesAbo().catch(() => null);
+  if (alt) await api.push.unsubscribe(alt.endpoint).catch(() => {});
+}
+
+/** Hat diese App auf diesem Gerät ein Push-Abo? */
 export async function aboVorhanden(): Promise<boolean> {
   if (!pushSupported() || (isIos() && !isStandalone())) return false;
-  let frist: ReturnType<typeof setTimeout> | undefined;
   try {
-    const registration = await Promise.race([
-      navigator.serviceWorker.ready,
-      new Promise<null>((fertig) => {
-        frist = setTimeout(() => fertig(null), SW_FRIST_MS);
-      }),
-    ]);
-    return Boolean(registration && (await registration.pushManager.getSubscription()));
+    const registration = await arbeiterAnmeldung(SW_FRIST_MS);
+    if (await registration?.pushManager.getSubscription()) return true;
+    return pushWunsch() !== 'aus' && (await altesAbo()) !== null;
   } catch {
     return false;
-  } finally {
-    clearTimeout(frist);
   }
 }
 
 export async function disablePush(): Promise<void> {
   if (!pushSupported()) return;
-  const registration = await navigator.serviceWorker.ready;
-  const subscription = await registration.pushManager.getSubscription();
+  wunschMerken('aus');
+  await altesAboLoesen();
+  const registration = await arbeiterAnmeldung(SW_FRIST_MS);
+  const subscription = await registration?.pushManager.getSubscription();
   if (!subscription) return;
   await api.push.unsubscribe(subscription.endpoint).catch(() => {});
   await subscription.unsubscribe().catch(() => {});
 }
 
+/** Beim Abmelden: alle Abos dieses Browsers lösen – die Anmeldung gilt für alle Instanzen. */
+export async function pushAbmelden(): Promise<void> {
+  if (!('serviceWorker' in navigator)) return;
+  for (const registration of await navigator.serviceWorker.getRegistrations()) {
+    const abo = await registration.pushManager?.getSubscription();
+    if (!abo) continue;
+    // Erst beim Server (dafür braucht es den noch gültigen Token), dann beim
+    // Browser. Abos anderer Instanzen kennt dieser Server-Teil nicht; sie
+    // sterben mit dem Browser-Abo und fallen beim nächsten Senden weg.
+    await api.push.unsubscribe(abo.endpoint).catch(() => {});
+    await abo.unsubscribe().catch(() => {});
+  }
+  try {
+    localStorage.removeItem(WUNSCH());
+  } catch {
+    /* privater Modus */
+  }
+}
+
 /**
- * Meldet ein vorhandenes Abo still erneut an – beim Start der App und wenn der
- * Service Worker meldet, dass der Browser das Abo ausgetauscht hat
- * (`pushsubscriptionchange`).
+ * Bringt das Abo dieses Geräts still in Ordnung – beim Start der App und wenn
+ * der Service Worker meldet, dass der Browser es ausgetauscht hat
+ * (`pushsubscriptionchange`): an den Arbeiter dieser Instanz umziehen, nach
+ * einem Verlust neu anlegen, beim Server auffrischen.
  *
- * WARUM: Der Service Worker kann das neue Abo selbst nicht anmelden – er hat
- * kein Zugriffstoken. Und ohne Anmeldung ginge jede Mitteilung an die alte,
- * tote Adresse. Nur wenn die Erlaubnis steht; gefragt wird hier nie.
+ * Nur wenn die Erlaubnis steht; gefragt wird hier nie.
  */
 export async function aboAuffrischen(): Promise<PushErgebnis | null> {
   if (pushStatus() !== 'granted') return null;
   // Nur zu Besuch: Diese Instanz meldet ihre eigene App an. Sonst käme jede
   // ihrer Mitteilungen doppelt.
   if (zuBesuchAus()) return null;
+  const wunsch = pushWunsch();
+  if (wunsch === 'aus') return null;
   try {
-    const registration = await navigator.serviceWorker.ready;
-    // Wer Push hier ausgeschaltet hat, hat kein Abo – dann bleibt es so.
-    if (!(await registration.pushManager.getSubscription())) return null;
+    const registration = await arbeiterAnmeldung();
+    if (!registration) return null;
+    const alt = await altesAbo();
+    const eigenes = await registration.pushManager.getSubscription();
+    // Nie eingeschaltet: dann bleibt es so (`PushHinweis` fragt).
+    if (!eigenes && !alt && wunsch !== 'an') return null;
     const { publicKey, enabled } = await api.push.publicKey();
     if (!enabled || !publicKey) return null;
-    return await aboMelden(registration.pushManager, publicKey);
+    const ergebnis = await aboMelden(registration.pushManager, publicKey);
+    if (ergebnis.ok) {
+      wunschMerken('an');
+      await altesAboLoesen();
+      return ergebnis;
+    }
+    // Lieber über den alten Weg als gar nicht.
+    const wurzel = alt && (await wurzelAnmeldung());
+    return wurzel ? await aboMelden(wurzel.pushManager, publicKey) : ergebnis;
   } catch {
     return null;
   }

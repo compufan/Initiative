@@ -3,6 +3,7 @@ import { readEngineSettings, writeEngineSetting } from '../stickers/engines/sett
 import { ENGINE_INFO, downloadHint } from '../stickers/engines/types.js';
 import { Toggle } from './Toggle.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * Der Schalter für die Tiefenkarte im Foto-Editor.
@@ -23,10 +24,7 @@ export function TiefeCard() {
   if (!info) return null;
 
   return (
-    <section className="card stack" aria-labelledby="prf-tiefe-title">
-      <h2 className="prf-block-title" id="prf-tiefe-title">
-        {tr('Tiefenschärfe im Foto-Editor')}
-      </h2>
+    <KlappKarte titelId="prf-tiefe-title" titel={tr('Tiefenschärfe im Foto-Editor')}>
       <p className="prf-hint">
         {tr(
           'Gilt nur für dieses Gerät. Die Schätzung läuft im Gerät selbst – es werden keine Bilder irgendwohin geschickt, und es entstehen keine laufenden Kosten.',
@@ -43,6 +41,6 @@ export function TiefeCard() {
           'Ein Lauf dauert auf einem Telefon rund drei Sekunden und passiert einmal je Foto – die beiden Regler „Fokus“ und „Tiefenbereich“ danach laufen flüssig.',
         )}
       </p>
-    </section>
+    </KlappKarte>
   );
 }

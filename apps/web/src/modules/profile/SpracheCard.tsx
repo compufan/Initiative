@@ -5,6 +5,7 @@ import { useAnruf } from '../anruf/anruf.js';
 import { useGruppenanruf } from '../gruppenanruf/gruppenanruf.js';
 import { errorMessage, patchMe } from './helpers.js';
 import { SPRACH_NAMEN } from './sprachNamen.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /** Deutsch, Englisch oder wie das Gerät – gilt für das ganze Konto. */
 export function SpracheCard() {
@@ -33,10 +34,7 @@ export function SpracheCard() {
   }
 
   return (
-    <section className="card stack" aria-labelledby="prf-sprache-title">
-      <h2 className="prf-block-title" id="prf-sprache-title">
-        Sprache / Language
-      </h2>
+    <KlappKarte titelId="prf-sprache-title" titel="Sprache / Language">
       <p className="prf-hint">
         {tr(
           'Gilt für die App, Benachrichtigungen und E-Mails. „Automatisch“ folgt der Sprache deines Geräts.',
@@ -59,6 +57,6 @@ export function SpracheCard() {
           </button>
         ))}
       </div>
-    </section>
+    </KlappKarte>
   );
 }

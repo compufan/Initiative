@@ -5,6 +5,7 @@ import { toast } from '../../state/ui.js';
 import { geraetName, geraetZeichen } from './geraet.js';
 import { errorMessage } from './helpers.js';
 import { gebiet, tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 function wann(stempel: string | null): string {
   if (!stempel) return tr('unbekannt');
@@ -65,10 +66,7 @@ export function GeraeteCard() {
   const andere = (liste ?? []).filter((sitzung) => !sitzung.aktuell);
 
   return (
-    <section className="card stack" id="geraete" aria-labelledby="ger-titel">
-      <h2 id="ger-titel" className="card-title">
-        {tr('Geräte')}
-      </h2>
+    <KlappKarte titelId="ger-titel" id="geraete" titel={tr('Geräte')}>
       {liste === null && <span className="muted">{tr('Wird geladen …')}</span>}
       <ul className="list" style={{ margin: 0, padding: 0, listStyle: 'none' }}>
         {(liste ?? []).map((sitzung) => {
@@ -150,6 +148,6 @@ export function GeraeteCard() {
             {tr('Alle anderen Geräte abmelden')}
           </button>
         ))}
-    </section>
+    </KlappKarte>
   );
 }

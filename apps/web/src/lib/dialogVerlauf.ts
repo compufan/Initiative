@@ -83,12 +83,10 @@ if (typeof window !== 'undefined') {
     /*
      * Verbraucht – und das markieren.
      *
-     * Ansichten, die sich hier nicht anmelden (der Dateibetrachter), fragen
-     * `dialogeOffen()`, bevor sie selbst auf Esc schliessen. Das kam zu spät:
-     * Bei einem echten Tastendruck rendert React zwischen zwei Hörern, das
-     * gerade geschlossene Blatt hat sich bis dahin abgemeldet, und der
-     * Betrachter sah einen leeren Stapel und schloss sich mit. An
-     * `defaultPrevented` erkennt er jetzt, dass dieser Esc schon vergeben ist.
+     * Bei einem echten Tastendruck rendert React zwischen zwei Hörern: Das
+     * gerade geschlossene Blatt hat sich schon abgemeldet, wenn der nächste
+     * Hörer `dialogeOffen()` fragt. An `defaultPrevented` erkennt er, dass
+     * dieser Esc vergeben ist.
      */
     ereignis.preventDefault();
   });
@@ -156,10 +154,8 @@ function abgleichen(): void {
 /**
  * Wie viele Dialoge gerade offen sind.
  *
- * Für die wenigen Ansichten, die sich NICHT über `dialogAnmelden` führen –
- * ein Vollbildbetrachter etwa, der keinen eigenen Verlaufseintrag anlegen
- * soll, aber trotzdem auf Esc hört. Der fragt hier nach, ob über ihm noch
- * etwas liegt, und hält still, wenn ja.
+ * Für Ansichten mit eigenen Tasten (der Dateibetrachter blättert mit den
+ * Pfeilen): Liegt über ihnen noch etwas, halten sie still.
  */
 export function dialogeOffen(): number {
   return stapel.length;

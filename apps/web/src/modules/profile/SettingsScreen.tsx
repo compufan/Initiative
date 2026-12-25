@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Screen } from '../../components/Screen.js';
+import { AlleKlappen } from './KlappKarte.js';
 import { AboutCard } from './AboutCard.js';
 import { AccountCard } from './AccountCard.js';
 import { EmailCard } from './EmailCard.js';
@@ -55,6 +56,7 @@ export function SettingsScreen() {
   return (
     <Screen title={tr('Einstellungen')} back="/profil">
       <NeuigkeitenKarte />
+      <AlleKlappen />
       <InstanzenCard />
       <AppearanceCard />
       <SpracheCard />

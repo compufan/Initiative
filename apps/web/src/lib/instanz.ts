@@ -57,6 +57,11 @@ export function gueltigerSlug(roh: string | null | undefined): string | null {
 const PFAD = /^\/i\/([a-z0-9-]+)(?=\/|$)/;
 const KEINE_APP = /^\/(?:api|ws|livekit|tv|datenschutz|impressum|healthz|readyz)(?=\/|$)/;
 
+/** Gehört der Pfad zur App – und nicht zu API, Rechtstexten oder Fernsehblatt? */
+export function istAppPfad(pfad: string): boolean {
+  return !KEINE_APP.test(pfad);
+}
+
 /** `/i/<slug>` vorn am Pfad, sonst `null`. */
 function slugAusPfad(pfad: string): string | null {
   return gueltigerSlug(PFAD.exec(pfad)?.[1]);
@@ -183,7 +188,7 @@ export function appBasis(): string {
 const EIGENE = 'initiative.instanzEigene';
 const GEWOLLT = 'initiative.instanzGewollt';
 /** Welche App auf diesem Gerät fremde Mitteilungen abbekommt (Gerätespeicher). */
-const FAENGT = 'initiative.instanzFaengt';
+const FAENGT = 'initiative.instanzFaengt2';
 
 function wert(speicher: () => Storage | undefined, schluessel: string): string | null {
   try {

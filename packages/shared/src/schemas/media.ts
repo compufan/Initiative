@@ -212,6 +212,8 @@ export interface DateiPerson {
 
 export interface DateiUebersichtDto {
   datei: AttachmentDto;
+  /** Wo die Bytes liegen. Fehlt bei älteren Servern. */
+  speicherort?: 'server' | 'box' | 'unterwegs';
   wurzelId: string;
   gesperrt: boolean;
   weitergabe: Weitergabe;

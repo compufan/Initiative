@@ -116,6 +116,8 @@ struct Person {
 #[serde(rename_all = "camelCase")]
 struct Uebersicht {
     datei: AttachmentDto,
+    /// Wo die Bytes liegen: `server` | `box` (Storage Box) | `unterwegs`.
+    speicherort: &'static str,
     wurzel_id: Uuid,
     gesperrt: bool,
     /// `alle` | `niemand` | `liste`
@@ -150,6 +152,17 @@ async fn uebersicht(
         .bind(id)
         .fetch_one(pool)
         .await?;
+
+    // Verweise tragen den Ort ihres Originals nicht mit – die Wurzel zählt.
+    let ablage: String = sqlx::query_scalar("select ablage from attachments where id = $1")
+        .bind(wurzel)
+        .fetch_one(pool)
+        .await?;
+    let speicherort = match ablage.as_str() {
+        "fern" => "box",
+        "wandert" => "unterwegs",
+        _ => "server",
+    };
 
     let schutz: Option<(bool, String)> =
         sqlx::query_as("select gesperrt, weitergabe from datei_schutz where wurzel_id = $1")
@@ -520,6 +533,7 @@ async fn uebersicht(
 
     Ok(Json(Uebersicht {
         datei: to_attachment_dto(&datei, &state.config),
+        speicherort,
         wurzel_id: wurzel,
         gesperrt,
         weitergabe,

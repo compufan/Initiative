@@ -84,6 +84,17 @@ export default defineConfig({
     // Die Tests lesen die deutsche Oberfläche; „automatisch“ folgt dem Browser.
     locale: 'de-DE',
     baseURL: WEB_URL,
+    // Die Karten der Einstellungen sind ab Werk zugeklappt (`KlappKarte.tsx`);
+    // `einstellungenKlappen.spec.ts` prüft das ohne diese Vorgabe.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: new URL(WEB_URL).origin,
+          localStorage: [{ name: 'initiative.einstellungen.offen', value: '["*"]' }],
+        },
+      ],
+    },
     trace: 'retain-on-failure',
     video: 'retain-on-failure',
     // Kamera und Mikrofon ohne Nachfrage, damit Aufnahme-Dialoge testbar sind.

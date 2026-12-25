@@ -551,3 +551,41 @@
   display: grid;
   gap: 2px;
 }
+
+/* Einklappbare Karten der Einstellungen (KlappKarte.tsx) */
+.prf-klapp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: calc(100% + 24px);
+  min-height: 44px;
+  margin: -10px -12px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.prf-klapp-pfeil {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 1.3rem;
+  transform: rotate(90deg);
+  transition: transform 0.15s ease;
+}
+
+.prf-klapp[aria-expanded='true'] .prf-klapp-pfeil {
+  transform: rotate(-90deg);
+}
+
+.prf-klapp-alle {
+  justify-content: flex-end;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prf-klapp-pfeil {
+    transition: none;
+  }
+}

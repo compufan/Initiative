@@ -18,6 +18,7 @@ import { geraetFaehigkeit } from '../../lib/uebersetzen/geraet.js';
 import { paarSchluessel, speicherStand, sprachpakete } from '../../lib/uebersetzen/pakete.js';
 import { toast } from '../../state/ui.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * Übersetzen: Zielsprache und Sprachpakete für dieses Gerät.
@@ -74,10 +75,7 @@ export function UebersetzenCard() {
   }
 
   return (
-    <section className="card stack" id="uebersetzen" aria-labelledby="prf-uebersetzen-title">
-      <h2 className="prf-block-title" id="prf-uebersetzen-title">
-        {tr('Übersetzen')}
-      </h2>
+    <KlappKarte titelId="prf-uebersetzen-title" id="uebersetzen" titel={tr('Übersetzen')}>
       <p className="prf-hint">
         {state.an
           ? tr(
@@ -217,6 +215,6 @@ export function UebersetzenCard() {
           )}
         </p>
       )}
-    </section>
+    </KlappKarte>
   );
 }

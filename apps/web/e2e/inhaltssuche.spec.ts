@@ -340,6 +340,20 @@ test('Ich auf Fotos: einwilligen, bestätigen, finden, markieren, widerrufen', a
   await expect(karte.getByTestId('mein-fund')).toHaveCount(0);
   await expect(karte.getByText(/auf 1 Datei bestätigt/)).toBeVisible();
 
+  // Auch auf dem eigenen Profilbild.
+  const portraet = await hochladen(http, kopf, 'ich.png', bild(k), 'image', 'image/png');
+  const gesetzt = await http.patch(`${API}/users/me`, {
+    headers: kopf,
+    data: { avatarAttachmentId: portraet },
+  });
+  expect(gesetzt.ok(), `Profilbild: ${gesetzt.status()}`).toBeTruthy();
+  await page.reload();
+  await karte.getByRole('button', { name: 'Mein Profilbild' }).click();
+  await karte.getByRole('button', { name: 'Gesicht 1 von 1' }).click();
+  await expect(karte.getByText(/auf 2 Dateien bestätigt/)).toBeVisible();
+  await http.patch(`${API}/users/me`, { headers: kopf, data: { avatarAttachmentId: null } });
+  await http.delete(`${API}/media/${portraet}`, { headers: kopf });
+
   // Die Suche kennt den Namen; im Betrachter steht, wer zu sehen ist.
   await page.goto('/dateien');
   await page.getByRole('searchbox', { name: 'Sammlungen und Dateien suchen …' }).fill(name);
@@ -347,6 +361,13 @@ test('Ich auf Fotos: einwilligen, bestätigen, finden, markieren, widerrufen', a
   await bereich.getByTestId('datei-suche-inhalt').check();
   await expect(bereich.getByText(`👤 ${name}`)).toBeVisible();
   const treffer = bereich.getByTestId('datei-suche-treffer');
+  await expect(treffer).toHaveCount(1);
+  // Zurück schliesst den Betrachter; Suche und Treffer bleiben stehen.
+  await treffer.getByRole('button').first().click();
+  await expect(page.getByTestId('betrachter-inhalt')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByTestId('betrachter-inhalt')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/dateien/);
   await expect(treffer).toHaveCount(1);
   await treffer.getByRole('button').first().click();
   await page.getByRole('button', { name: 'Personen', exact: true }).click();

@@ -12,6 +12,7 @@ import { Sheet } from '../../components/Sheet.js';
 import { Spinner } from '../../components/Feedback.js';
 import { api } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
+import { dateiVergessen } from '../../state/dateiVergessen.js';
 import { ConfirmDialog } from '../profile/ConfirmDialog.js';
 import { gebiet, tr } from '../../lib/sprache.js';
 
@@ -33,6 +34,12 @@ const ORT_ICON: Record<DateiOrt['art'], string> = {
   gruppenbild: '👥',
   sticker: '🏷️',
 };
+
+const SPEICHERORT = {
+  server: { icon: '🖥️', name: tr('Auf dem Server') },
+  box: { icon: '🗄️', name: tr('In der Storage Box') },
+  unterwegs: { icon: '🚚', name: tr('Zieht gerade in die Storage Box um') },
+} as const;
 
 const WEG_TEXT: Record<string, string> = {
   gespraech: tr('Chat'),
@@ -137,6 +144,7 @@ export function DateiUebersicht({
       await api.media.ueberallLoeschen(attachmentId);
       toast(tr('Überall gelöscht.'), 'success');
       setLoeschFrage(false);
+      dateiVergessen(daten?.wurzelId ?? attachmentId, attachmentId);
       onClose();
       onGeloescht?.();
     } catch (error) {
@@ -174,18 +182,29 @@ export function DateiUebersicht({
                 )}
               </p>
             )}
+            {daten.speicherort && (
+              <section className="stack" aria-label={tr('Speicherort')}>
+                <h3 className="fil-abschnitt">{tr('Speicherort')}</h3>
+                <p className="fil-ort" data-testid="datei-speicherort">
+                  <span aria-hidden="true">{SPEICHERORT[daten.speicherort].icon}</span>
+                  <span className="fil-ort-text">
+                    <strong>{SPEICHERORT[daten.speicherort].name}</strong>
+                  </span>
+                </p>
+              </section>
+            )}
             {/* --- Wo sie liegt --- */}
-            <section className="stack" aria-label={tr('Wo sie liegt')}>
-              <h3 className="fil-abschnitt">{tr('Wo sie liegt')}</h3>
+            <section className="stack" aria-label={tr('Wo sie geteilt ist')}>
+              <h3 className="fil-abschnitt">{tr('Wo sie geteilt ist')}</h3>
               {daten.orte.length === 0 ? (
                 <p className="fil-hint">{tr('Nirgends geteilt – nur bei dir.')}</p>
               ) : (
-                <ul className="list">
+                <ul className="fil-orte">
                   {daten.orte.map((ort) => (
                     <li key={`${ort.art}:${ort.bezug ?? ''}`} className="list-row fil-ort">
                       <span aria-hidden="true">{ORT_ICON[ort.art]}</span>
                       <span className="fil-ort-text">
-                        <strong className="truncate">{ort.name}</strong>
+                        <strong>{ort.name}</strong>
                         <span className="fil-meta">{`${
                           ort.art === 'chat' && !ort.eigen && ort.vonName
                             ? tr('von {vonName} weitergegeben', { vonName: ort.vonName })
@@ -261,7 +280,7 @@ export function DateiUebersicht({
               {gesehen.length === 0 && ohne.length === 0 && (
                 <p className="fil-hint">{tr('Niemand ausser dir.')}</p>
               )}
-              <ul className="list">
+              <ul className="fil-orte">
                 {[...gesehen, ...ohne].map((person) => (
                   <PersonZeile
                     key={person.id}
@@ -305,11 +324,9 @@ export function DateiUebersicht({
                     type="button"
                     role="radio"
                     aria-checked={daten.weitergabe === option.wert}
-                    className={
-                      daten.weitergabe === option.wert
-                        ? 'btn btn-block btn-primary'
-                        : 'btn btn-block btn-ghost'
-                    }
+                    className={`btn btn-block fil-option ${
+                      daten.weitergabe === option.wert ? 'btn-primary' : 'btn-ghost'
+                    }`}
                     disabled={busy}
                     onClick={() =>
                       daten.weitergabe !== option.wert &&
@@ -320,7 +337,7 @@ export function DateiUebersicht({
                     }
                   >
                     <strong>{option.label}</strong>
-                    <span className="fil-meta"> — {option.hinweis}</span>
+                    <span className="fil-option-hinweis">{option.hinweis}</span>
                   </button>
                 ))}
               </div>
@@ -397,7 +414,7 @@ function PersonZeile({
     <li className="list-row fil-ort" data-testid="datei-person">
       <span aria-hidden="true">{person.verwehrt ? '🚫' : person.sieht ? '👁️' : '·'}</span>
       <span className="fil-ort-text">
-        <strong className="truncate">{person.name}</strong>
+        <strong>{person.name}</strong>
         <span className="fil-meta">
           {person.verwehrt
             ? wege

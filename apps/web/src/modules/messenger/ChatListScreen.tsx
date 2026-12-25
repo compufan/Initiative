@@ -53,6 +53,7 @@ import {
   senderName,
 } from './helpers.js';
 import { imSpeicher } from '../../lib/instanz.js';
+import { PushHinweis } from '../hilfe/PushHinweis.js';
 import { NeuigkeitenBand } from '../hilfe/NeuigkeitenHinweise.js';
 import { tr } from '../../lib/sprache.js';
 
@@ -319,6 +320,7 @@ export function ChatListScreen() {
           </>
         ) : (
           <>
+            {!searchOpen && <PushHinweis />}
             {!searchOpen && <NeuigkeitenBand />}
             {searchOpen && (
               <div className="chat-search">

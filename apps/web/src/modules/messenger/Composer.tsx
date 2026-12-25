@@ -29,6 +29,7 @@ import { LinkVorschauKarte, ersterLink } from './LinkVorschauKarte.js';
 import { PlanenSheet } from './GeplantSheet.js';
 import { api } from '../../lib/api.js';
 import { useChatE2e } from './VerschluesselungInfo.js';
+import { EmojiAuswahl } from './EmojiPicker.js';
 import { tr } from '../../lib/sprache.js';
 
 const TYPING_THROTTLE_MS = 2500;
@@ -77,6 +78,9 @@ export function Composer({
   imStrang = false,
 }: ComposerProps) {
   const [text, setText] = useState('');
+  /** Das Smiley-Feld unter der Eingabezeile, und wohin der nächste kommt. */
+  const [smileys, setSmileys] = useState(false);
+  const smileyStelle = useRef<number | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [activeAction, setActiveAction] = useState<ComposerAction | null>(null);
   const [auswahl, setAuswahl] = useState<{ von: number; bis: number } | null>(null);
@@ -473,6 +477,20 @@ export function Composer({
     });
   }
 
+  /** Ein Smiley an die Schreibmarke – ohne Fokus, sonst käme die Tastatur dazwischen. */
+  function smileyEinfuegen(emoji: string) {
+    const feld = textareaRef.current;
+    const von = Math.min(smileyStelle.current ?? text.length, text.length);
+    const bis = Math.max(von, Math.min(feld?.selectionEnd ?? von, text.length));
+    handleChange(text.slice(0, von) + emoji + text.slice(bis));
+    const danach = von + emoji.length;
+    smileyStelle.current = danach;
+    window.requestAnimationFrame(() => {
+      if (feld) feld.selectionStart = feld.selectionEnd = danach;
+      resize();
+    });
+  }
+
   function druckAnfang() {
     langGedrueckt.current = false;
     if (!canSend || bearbeiten) return;
@@ -611,12 +629,16 @@ export function Composer({
             anfrage && vorschlaege.length > 0 ? `${listeId}-${aktivIndex}` : undefined
           }
           value={text}
+          // Tastatur und Smileys teilen sich den Platz.
           enterKeyHint="enter"
           onChange={(event) => handleChange(event.target.value)}
           onKeyDown={onKeyDown}
           onSelect={auswahlMerken}
           onBlur={() => window.setTimeout(auswahlMerken, 0)}
-          onFocus={onScrollToBottom}
+          onFocus={() => {
+            setSmileys(false);
+            onScrollToBottom?.();
+          }}
         />
         <div className="msg-send-halter">
           <button
@@ -710,7 +732,7 @@ export function Composer({
       </div>
       {/* Fußleiste unter dem Textfeld: alles ausser Schreiben und Senden. So
           bleibt dem Textfeld die ganze Breite, auch auf schmalen Handys. */}
-      {!bearbeiten && (actions.length > 0 || pinned.length > 0) && (
+      {!nurAdminsGesperrt && (
         <div className="msg-composer-leiste">
           {/* „Anhang hinzufügen“ stand hier und war schlicht falsch: Hinter dem
               Knopf liegen auch Sticker, Termin, Umfrage und Spiel. */}
@@ -725,6 +747,21 @@ export function Composer({
               ＋
             </button>
           )}
+          <button
+            type="button"
+            className="icon-btn msg-composer-pinned"
+            aria-label={tr('Smileys')}
+            aria-expanded={smileys}
+            data-tipp={tr('Smiley in die Nachricht einfügen')}
+            onClick={() => {
+              const feld = textareaRef.current;
+              smileyStelle.current = feld?.selectionStart ?? text.length;
+              if (!smileys) feld?.blur();
+              setSmileys(!smileys);
+            }}
+          >
+            <span aria-hidden="true">😊</span>
+          </button>
           {/* Aktionen, die sich einen eigenen Platz gewünscht haben. */}
           {!bearbeiten &&
             pinned.map((action) =>
@@ -749,6 +786,11 @@ export function Composer({
                 </button>
               ),
             )}
+        </div>
+      )}
+      {smileys && !nurAdminsGesperrt && (
+        <div className="msg-smileys" role="region" aria-label={tr('Smileys')}>
+          <EmojiAuswahl onWaehlen={smileyEinfuegen} sucheFokus={false} />
         </div>
       )}
       <Sheet open={actionsOpen} onClose={() => setActionsOpen(false)} title={tr('Hinzufügen')}>

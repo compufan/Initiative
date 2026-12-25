@@ -7,6 +7,7 @@ import { copyText, errorMessage } from './helpers.js';
 import { browserErkennen, installWege } from './installWeg.js';
 import { tr } from '../../lib/sprache.js';
 import { trx } from '../../lib/trx.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * Home-screen installation.
@@ -87,10 +88,7 @@ export function InstallCard() {
   );
 
   return (
-    <section className="card stack" aria-labelledby="prf-install-title">
-      <h2 className="prf-block-title" id="prf-install-title">
-        {tr('App installieren')}
-      </h2>
+    <KlappKarte titelId="prf-install-title" titel={tr('App installieren')}>
       {standalone ? (
         <>
           <div className="prf-note is-ok">
@@ -181,6 +179,6 @@ export function InstallCard() {
           </details>
         </>
       )}
-    </section>
+    </KlappKarte>
   );
 }

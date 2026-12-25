@@ -4,6 +4,7 @@ import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
 import { gebiet, tr } from '../../lib/sprache.js';
 import { trx } from '../../lib/trx.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * Einstellungen → Zweiter Faktor (Authenticator-App).
@@ -90,10 +91,11 @@ export function ZweiterFaktorCard() {
   );
 
   return (
-    <section className="card stack" id="zweiter-faktor" aria-labelledby="prf-zf-title">
-      <h2 className="prf-block-title" id="prf-zf-title">
-        {tr('Zweiter Faktor (Authenticator-App)')}
-      </h2>
+    <KlappKarte
+      titelId="prf-zf-title"
+      id="zweiter-faktor"
+      titel={tr('Zweiter Faktor (Authenticator-App)')}
+    >
       {stand.pflicht && !stand.aktiv && (
         <p className="prf-hint" role="status" style={{ color: 'var(--danger)' }}>
           {tr(
@@ -292,6 +294,6 @@ export function ZweiterFaktorCard() {
           </div>
         </form>
       )}
-    </section>
+    </KlappKarte>
   );
 }

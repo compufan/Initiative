@@ -13,6 +13,8 @@
  * beim nächsten Umbau jemandem auf die Füsse fällt.
  */
 
+import { wurzelAnmeldung } from './arbeiter.js';
+
 let anmeldung: ServiceWorkerRegistration | null = null;
 
 export function anmeldungMerken(registration: ServiceWorkerRegistration): void {
@@ -142,6 +144,27 @@ export async function seiteIstAktuell(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Den Arbeiter unter `/` still mitziehen (`lib/arbeiter.ts`): Ihn meldet
+ * keine Seite mehr an, vor den Instanzen installierte Apps starten aber über
+ * ihn. Er übernimmt nur, wenn diese Seite schon die neue Fassung ist.
+ */
+export async function wurzelPflegen(): Promise<void> {
+  const wurzel = await wurzelAnmeldung();
+  if (!wurzel) return;
+  const uebernehmen = async () => {
+    if (wurzel.waiting && (await seiteIstAktuell())) {
+      wurzel.waiting?.postMessage({ type: 'SKIP_WAITING' });
+    }
+  };
+  await wurzel.update().catch(() => {});
+  const neuer = wurzel.installing;
+  neuer?.addEventListener('statechange', () => {
+    if (neuer.state === 'installed') void uebernehmen();
+  });
+  await uebernehmen();
 }
 
 /**

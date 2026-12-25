@@ -867,16 +867,41 @@ button.fv-fund-stelle {
 }
 
 /* „Wo ist diese Datei?“: Orte und Personen mit Knopf rechts. */
+/* Symbol und Text oben, der Knopf darunter: „Freigabe in diesem Chat
+   zurückziehen“ neben dem Text liess ihm auf dem Handy keinen Platz. */
 .fil-ort {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 10px;
+  margin: 0;
 }
 .fil-ort-text {
   display: flex;
-  flex: 1;
+  flex: 1 1 calc(100% - 60px);
   flex-direction: column;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fil-ort > .btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 40px;
+  margin-inline-start: 30px;
+  white-space: normal;
+}
+.fil-option {
+  flex-direction: column;
+  align-items: flex-start;
+  height: auto;
+  padding-block: 10px;
+  text-align: start;
+  white-space: normal;
+}
+.fil-option-hinweis {
+  font-size: 0.8rem;
+  font-weight: 400;
+  opacity: 0.85;
 }
 
 /* Bearbeitete Dateien (Migration 0113): ✎ an der Kachel, Stand im Chat, Gruppen. */
@@ -939,4 +964,18 @@ button.fv-fund-stelle {
   text-decoration: underline;
   cursor: pointer;
   font: inherit;
+}
+
+.fil-orte {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fil-orte > .fil-ort {
+  padding-inline: 0;
+}
+
+.fil-option {
+  border-radius: var(--radius);
 }

@@ -26,12 +26,20 @@ export function EmojiPicker({
 }: EmojiPickerProps) {
   return (
     <Sheet open={open} onClose={onClose} title={titel}>
-      {open && <Auswahl onWaehlen={onWaehlen} />}
+      {open && <EmojiAuswahl onWaehlen={onWaehlen} />}
     </Sheet>
   );
 }
 
-function Auswahl({ onWaehlen }: { onWaehlen: (emoji: string) => void }) {
+/** Die Auswahl selbst – im Blatt oben oder als Feld unter der Eingabezeile. */
+export function EmojiAuswahl({
+  onWaehlen,
+  sucheFokus = true,
+}: {
+  onWaehlen: (emoji: string) => void;
+  /** Sucht sofort los; unter der Eingabezeile nicht, sonst klappte die Tastatur auf. */
+  sucheFokus?: boolean;
+}) {
   const [daten, setDaten] = useState<EmojiDaten | null>(null);
   const [fehler, setFehler] = useState(false);
   const [suche, setSuche] = useState('');
@@ -87,7 +95,7 @@ function Auswahl({ onWaehlen }: { onWaehlen: (emoji: string) => void }) {
         aria-label={tr('Emoji suchen')}
         value={suche}
         onChange={(event) => setSuche(event.target.value)}
-        autoFocus
+        autoFocus={sucheFokus}
       />
       {!suche.trim() && (
         <div className="emoji-kategorien" role="tablist" aria-label={tr('Kategorien')}>

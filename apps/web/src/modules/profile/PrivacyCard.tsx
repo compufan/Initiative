@@ -14,6 +14,7 @@ import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { Toggle } from './Toggle.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * Deine Daten – ansehen, mitnehmen, löschen.
@@ -64,10 +65,7 @@ export function PrivacyCard() {
   }
 
   return (
-    <section className="card stack" id="datenschutz" aria-labelledby="privacy-title">
-      <h2 id="privacy-title" className="card-title">
-        {tr('Deine Daten')}
-      </h2>
+    <KlappKarte titelId="privacy-title" id="datenschutz" titel={tr('Deine Daten')}>
       <p className="muted" style={{ margin: 0, fontSize: '0.88rem' }}>
         {tr(
           'Diese App sammelt nichts über dich, was sie nicht zum Funktionieren braucht. Keine Werbung, keine Analyse, keine fremden Dienste im Hintergrund.',
@@ -111,7 +109,7 @@ export function PrivacyCard() {
         {tr('Konto löschen')}
       </button>
       <LoeschSheet open={loeschen} onClose={() => setLoeschen(false)} />
-    </section>
+    </KlappKarte>
   );
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createElement } from 'react';
+import { createElement, type ComponentProps } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DEFAULT_MAIL_EINSTELLUNGEN, type SelfUserDto } from '@initiative/shared';
 import { EmailEinstellungenCard } from './EmailEinstellungenCard.js';
@@ -61,10 +62,18 @@ describe('Mail-Einstellungen', () => {
   });
 });
 
+/** Aufgeklappt – über den Link auf die Karte. */
+const karte = (props: ComponentProps<typeof EmailEinstellungenCard>) =>
+  createElement(
+    MemoryRouter,
+    { initialEntries: ['/#emails'] },
+    createElement(EmailEinstellungenCard, props),
+  );
+
 describe('EmailEinstellungenCard', () => {
   it('zeigt Sicherheitshinweise fest an und die Zeitwahl nur mit Zusammenfassung', () => {
     let html = renderToStaticMarkup(
-      createElement(EmailEinstellungenCard, {
+      karte({
         istAdmin: false,
         nutzer: nutzer({ zusammenfassung: false }),
       }),
@@ -76,7 +85,7 @@ describe('EmailEinstellungenCard', () => {
     expect(html).not.toContain('Verwaltung');
 
     html = renderToStaticMarkup(
-      createElement(EmailEinstellungenCard, {
+      karte({
         istAdmin: true,
         nutzer: nutzer({ zusammenfassung: true, zusammenfassungTag: 5 }),
       }),
@@ -87,9 +96,7 @@ describe('EmailEinstellungenCard', () => {
   });
 
   it('weist auf eine fehlende Bestätigung hin', () => {
-    const html = renderToStaticMarkup(
-      createElement(EmailEinstellungenCard, { istAdmin: false, nutzer: nutzer(undefined, false) }),
-    );
+    const html = renderToStaticMarkup(karte({ istAdmin: false, nutzer: nutzer(undefined, false) }));
     expect(html).toContain('Noch keine bestätigte Adresse');
   });
 });

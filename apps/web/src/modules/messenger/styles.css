@@ -1207,3 +1207,12 @@
   color: var(--text-muted);
   font-style: italic;
 }
+
+/* Smileys unter der Eingabezeile: niedriger als im Blatt, der Chat bleibt sichtbar. */
+.msg-smileys {
+  margin-top: 6px;
+}
+
+.msg-smileys .emoji-raster {
+  max-height: min(32vh, 260px);
+}

@@ -16,6 +16,7 @@ import { aktivesPaket, katalogLaden, useSpracheZuText } from '../../lib/spracheZ
 import { toast } from '../../state/ui.js';
 import { Toggle } from './Toggle.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 const WOFUER: Record<ModellId, { name: string; wozu: string }> = {
   text: { name: tr('Texte nach Bedeutung'), wozu: tr('„Kostenvoranschlag“ findet auch „Angebot“') },
@@ -51,15 +52,13 @@ export default function GeheimIndexCard() {
   const los = () => void lauf().then((m) => (m.starten(), m.anstossen()));
 
   return (
-    <section
-      className="card stack"
+    <KlappKarte
+      titelId="prf-geheim-title"
       id="geheim-index"
-      aria-labelledby="prf-geheim-title"
+
       data-testid="geheim-index"
+      titel={tr('Verschlüsselte Dateien erfassen')}
     >
-      <h2 className="prf-block-title" id="prf-geheim-title">
-        {tr('Verschlüsselte Dateien erfassen')}
-      </h2>
       <p className="prf-hint">
         {tr(
           'Der Server kann verschlüsselte Dateien nicht lesen, also auch nicht nach ihrem Inhalt durchsuchen. Das kann dieses Gerät übernehmen: Es liest deine verschlüsselten Dateien (Dokumente, Scans, Fotos, mit Modell auch Bilder, Videos und Gesprochenes) und legt das Ergebnis verschlüsselt ab. Der Server sieht nur Zufallswerte je Wort und verschlüsselte Stücke – nie Text, Mitschrift oder Vektoren.',
@@ -220,6 +219,6 @@ export default function GeheimIndexCard() {
           )}
         </>
       )}
-    </section>
+    </KlappKarte>
   );
 }

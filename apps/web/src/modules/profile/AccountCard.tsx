@@ -6,6 +6,7 @@ import { ConfirmDialog } from './ConfirmDialog.js';
 import { errorMessage } from './helpers.js';
 import { useAbmeldeWarnung } from '../../lib/e2e/abmeldeWarnung.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 const MIN_PASSWORD = 8;
 
@@ -77,10 +78,7 @@ export function AccountCard() {
   }
 
   return (
-    <section className="card stack" aria-labelledby="prf-account-title">
-      <h2 className="prf-block-title" id="prf-account-title">
-        {tr('Konto')}
-      </h2>
+    <KlappKarte titelId="prf-account-title" titel={tr('Konto')}>
       <p className="prf-hint">{tr('Angemeldet als @{username}', { username })}</p>
       {changed && (
         <div className="prf-note is-ok">
@@ -179,6 +177,6 @@ export function AccountCard() {
         onCancel={() => setConfirmLogout(false)}
         onConfirm={() => void logout()}
       />
-    </section>
+    </KlappKarte>
   );
 }

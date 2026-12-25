@@ -16,6 +16,7 @@ import { Toggle } from './Toggle.js';
 import { errorMessage, patchMe } from './helpers.js';
 import { gifEinstellungenLaden, gifsGewuenscht, useGifs } from '../gifs/giphy.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 const SICHT_TEXT: Record<Sichtbarkeit, string> = {
   alle: tr('Alle'),
@@ -171,10 +172,7 @@ export function PrivatsphaereCard() {
   }
 
   return (
-    <section className="card stack" id="privatsphaere" aria-labelledby="prv-titel">
-      <h2 id="prv-titel" className="card-title">
-        {tr('Privatsphäre')}
-      </h2>
+    <KlappKarte titelId="prv-titel" id="privatsphaere" titel={tr('Privatsphäre')}>
       <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
         {tr('„Kontakte“ sind alle, mit denen du mindestens einen Chat teilst.')}
       </p>
@@ -268,7 +266,7 @@ export function PrivatsphaereCard() {
           ))}
         </ul>
       )}
-    </section>
+    </KlappKarte>
   );
 }
 

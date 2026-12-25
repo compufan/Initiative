@@ -70,9 +70,14 @@ function pushDienstNachbauen() {
       .replace(/\+/g, '-')
       .replace(/\//g, '_')
       .replace(/=+$/, '');
-  let aktuell: PushSubscription | null = null;
-  PushManager.prototype.getSubscription = async () => aktuell;
-  PushManager.prototype.subscribe = async (optionen?: PushSubscriptionOptionsInit) => {
+  const abos = new WeakMap<PushManager, PushSubscription>();
+  PushManager.prototype.getSubscription = async function (this: PushManager) {
+    return abos.get(this) ?? null;
+  };
+  PushManager.prototype.subscribe = async function (
+    this: PushManager,
+    optionen?: PushSubscriptionOptionsInit,
+  ) {
     const paar = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, [
       'deriveBits',
     ]);
@@ -89,13 +94,13 @@ function pushDienstNachbauen() {
       },
       toJSON: () => ({ endpoint, keys: { p256dh, auth } }),
       unsubscribe: async () => {
-        aktuell = null;
+        abos.delete(this);
         return true;
       },
       getKey: () => null,
     };
-    aktuell = abo as unknown as PushSubscription;
-    return aktuell;
+    abos.set(this, abo as unknown as PushSubscription);
+    return abo as unknown as PushSubscription;
   };
 }
 
@@ -150,8 +155,9 @@ test('Push einschalten mit erteilter Erlaubnis und selbst erzeugtem Schlüssel',
 
   // Das Abo im Browser ist an GENAU den Schlüssel des Servers gebunden.
   const gebunden = await page.evaluate(async () => {
-    const registrierung = await navigator.serviceWorker.ready;
-    const abo = await registrierung.pushManager.getSubscription();
+    const alle = await navigator.serviceWorker.getRegistrations();
+    const abos = await Promise.all(alle.map((r) => r.pushManager.getSubscription()));
+    const abo = abos.find((eines) => eines !== null);
     const roh = abo?.options.applicationServerKey;
     if (!roh) return null;
     return btoa(String.fromCharCode(...new Uint8Array(roh)))
@@ -168,6 +174,79 @@ test('Push einschalten mit erteilter Erlaubnis und selbst erzeugtem Schlüssel',
     headers: { authorization: `Bearer ${ida.accessToken}` },
   });
   expect(test.ok()).toBeTruthy();
+  await context.close();
+});
+
+/**
+ * Gemeldet: Seit dem Neuinstallieren kamen keine Mitteilungen mehr. Android
+ * ordnet sie über den Bereich des Service Workers einer App zu – der lag für
+ * alle Instanzen unter `/`, die Apps unter `/i/<slug>/`.
+ *
+ * Wer NICHT neu installiert hat, bringt den Arbeiter unter `/` samt Abo mit:
+ * Er zieht um, ohne etwas zu tun und ohne doppelte Mitteilungen.
+ */
+test('Umzug: vom Abo unter / zu dem der Instanz, genau eines bleibt', async ({
+  browser,
+  baseURL,
+}) => {
+  const http = await request.newContext();
+  const wurzel = baseURL ?? 'http://localhost:5173';
+  const context = await browser.newContext();
+  await context.grantPermissions(['notifications'], { origin: new URL(wurzel).origin });
+  await context.addInitScript(pushDienstNachbauen);
+  const page = await context.newPage();
+  await anmelden(page, await registrieren(http, 'psu'), wurzel);
+  await page.goto(`${wurzel}/i/haupt/chats`);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+
+  const wege: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() !== 'GET' && /\/push\/subs/.test(r.url())) {
+      const koerper = (r.postDataJSON() ?? {}) as { endpoint?: string };
+      wege.push(`${r.method()} ${koerper.endpoint ?? r.url()}`);
+    }
+  });
+  const stand = await page.evaluate(async () => {
+    const eigene = await navigator.serviceWorker.ready;
+    // Der Zustand einer älteren Installation: Arbeiter und Abo unter `/`.
+    const alt = await navigator.serviceWorker.register(eigene.active!.scriptURL, {
+      scope: '/',
+      type: 'module',
+    });
+    while (!alt.active) await new Promise((f) => setTimeout(f, 100));
+    const weg = '/src/lib/push.ts';
+    const push = (await import(/* @vite-ignore */ weg)) as {
+      aboMelden(pm: PushManager, schluessel: string): Promise<unknown>;
+      aboAuffrischen(): Promise<unknown>;
+      aboVorhanden(): Promise<boolean>;
+    };
+    const { publicKey } = await (await fetch('/api/v1/push/public-key')).json();
+    await push.aboMelden(alt.pushManager, publicKey);
+    const altes = (await alt.pushManager.getSubscription())!.endpoint;
+    const umzug = await push.aboAuffrischen();
+    const nochmal = await push.aboAuffrischen();
+    return {
+      bereich: new URL(eigene.scope).pathname,
+      altes,
+      neues: (await eigene.pushManager.getSubscription())?.endpoint,
+      umzug,
+      nochmal,
+      an: await push.aboVorhanden(),
+    };
+  });
+  expect(stand).toMatchObject({
+    bereich: '/i/haupt/',
+    umzug: { ok: true },
+    nochmal: { ok: true },
+    an: true,
+  });
+  expect(stand.neues).toBeTruthy();
+  expect(stand.neues).not.toBe(stand.altes);
+  // Altes angemeldet, neues angemeldet, altes abgemeldet.
+  expect(wege[0]).toBe(`POST ${stand.altes}`);
+  expect(wege[1]).toBe(`POST ${stand.neues}`);
+  expect(wege[2]).toContain(stand.altes);
+  expect(wege[2]).not.toMatch(/^POST /);
   await context.close();
 });
 

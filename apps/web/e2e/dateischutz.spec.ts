@@ -178,5 +178,32 @@ test('die Besitzerin sieht, wer die Datei hat, und nimmt sie einer Person weg', 
   expect(ablegen.status()).toBe(403);
   expect(JSON.stringify(await ablegen.json())).toContain('Weitergeben gesperrt');
 
+  // Der Speicherort steht da, und auf dem Handy ragt nichts hinaus.
+  await expect(uebersicht.getByTestId('datei-speicherort')).toContainText('Auf dem Server');
+  expect(
+    await uebersicht.evaluate((u) => {
+      const breite = document.documentElement.clientWidth;
+      return [...u.querySelectorAll('*')].filter(
+        (e) => e.getBoundingClientRect().right > breite + 1,
+      ).length;
+    }),
+  ).toBe(0);
+  if (process.env.E2E_BILD) await seite.screenshot({ path: process.env.E2E_BILD });
+
+  // Überall gelöscht: Die Kachel ist sofort weg, ohne die App neu zu laden.
+  await uebersicht.getByRole('button', { name: /Überall löschen/ }).click();
+  await seite
+    .getByRole('dialog')
+    .last()
+    .getByRole('button', { name: /löschen/i })
+    .last()
+    .click();
+  await expect(seite.locator('.fil-tile-open').filter({ hasText: 'protokoll.png' })).toHaveCount(
+    0,
+    {
+      timeout: 10_000,
+    },
+  );
+
   await http.dispose();
 });

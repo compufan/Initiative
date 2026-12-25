@@ -13,6 +13,7 @@ import {
   zusammenfassungZeit,
 } from './mailEinstellungen.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * Einstellungen → E-Mails: welche Mails ausser den Sicherheitshinweisen
@@ -67,10 +68,7 @@ export function EmailEinstellungenCard({ istAdmin, nutzer }: Props) {
   }
 
   return (
-    <section className="card stack" id="emails" aria-labelledby="prf-emails-title">
-      <h2 className="prf-block-title" id="prf-emails-title">
-        {tr('E-Mails')}
-      </h2>
+    <KlappKarte titelId="prf-emails-title" id="emails" titel={tr('E-Mails')}>
       {bestaetigt ? (
         <p className="prf-hint">
           {tr(
@@ -241,6 +239,6 @@ export function EmailEinstellungenCard({ istAdmin, nutzer }: Props) {
           />
         )}
       </div>
-    </section>
+    </KlappKarte>
   );
 }

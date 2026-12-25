@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-precaching';
+import { matchPrecache, precacheAndRoute } from 'workbox-precaching';
 import type { PushPayload } from '@initiative/shared';
 import { bereichLesen } from './lib/bereich.js';
 import {
@@ -19,7 +19,13 @@ import {
   type OffeneNachricht,
 } from './lib/gelesenMarken.js';
 import { bundFuer } from './lib/e2e/schluesselbund.js';
-import { mitInstanz, ohneInstanzPfad, slugAusAdresse, SOFTWARE_NAME } from './lib/instanz.js';
+import {
+  istAppPfad,
+  mitInstanz,
+  ohneInstanzPfad,
+  slugAusAdresse,
+  SOFTWARE_NAME,
+} from './lib/instanz.js';
 import { fensterFuer, irgendeinFenster } from './lib/pushFenster.js';
 
 declare const self: ServiceWorkerGlobalScope & {
@@ -51,9 +57,19 @@ const KEEP_CACHES = [MEDIA_CACHE, MODEL_CACHE];
  */
 const ABGELEGTE_MODELLE = ['/models/birefnet-lite-1024.onnx'];
 const SHELL_FALLBACK = 'index.html';
+/** So lange darf eine Seite aufs Netz warten, bevor der Vorrat einspringt. */
+const NETZ_GEDULD_MS = 5_000;
 
-cleanupOutdatedCaches();
-precacheAndRoute(self.__WB_MANIFEST);
+/*
+ * Kein `cleanupOutdatedCaches()`: Es löscht jeden Vorrat, dessen Name den
+ * eigenen Bereich ENTHÄLT – der Arbeiter unter `/` räumte damit die der
+ * Instanzen (`/i/<slug>/`) weg. Nötig war es nur für Workbox vor Fassung 4.
+ *
+ * `/` beantwortet der Vorrat nicht (`directoryIndex`): Eine vor den Instanzen
+ * installierte App startet dort und bekam sonst bei jedem Start erst die alte
+ * Fassung. Sie geht wie alle anderen Seiten zuerst ins Netz.
+ */
+precacheAndRoute(self.__WB_MANIFEST, { directoryIndex: '' });
 
 self.addEventListener('install', () => {
   // The app prompts before applying an update, so do not skip waiting here.
@@ -102,6 +118,34 @@ function abbrechbar(request: Request): RequestInit | undefined {
   return { signal: AbortSignal.any([request.signal, loslassen.signal]) };
 }
 
+/**
+ * Einen Ausschnitt (`Range`) vom Server holen.
+ *
+ * `<video>` und `<audio>` fragen mit `mode: 'no-cors'`. Baut man daraus eine
+ * neue Anfrage – und das tut schon `fetch(anfrage, { signal })` –, streicht
+ * der Browser den `Range`-Kopf (Fetch-Standard: „privileged no-CORS
+ * request-header“). Der Server schickte dann die ganze Datei statt des
+ * Ausschnitts: Videos blieben schwarz, Sprachnachrichten brachen ab. Hier
+ * deshalb eine eigene Anfrage an den eigenen Ursprung, die ihn behält.
+ */
+async function bereichHolen(request: Request, bereich: string): Promise<Response> {
+  const signale = abbrechbar(request) ?? { signal: request.signal };
+  try {
+    return await fetch(request.url, {
+      ...signale,
+      mode: 'same-origin',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { range: bereich },
+    });
+  } catch (fehler) {
+    if (request.signal.aborted || loslassen.signal.aborted) throw fehler;
+    // Der Server leitet in einen fremden Objektspeicher um: dorthin darf nur
+    // die unveränderte Anfrage des Players.
+    return fetch(request);
+  }
+}
+
 function isMediaRequest(url: URL): boolean {
   // Auch `/bytes` und `/download`: Ohne die liesse sich eine Datei, die man
   // gerade offline vor Augen hat, weder bearbeiten noch speichern – der
@@ -124,7 +168,7 @@ function isMediaRequest(url: URL): boolean {
  * vor. Für die beiden hier darf dieser Arbeiter nicht auch noch antworten.
  */
 function precacheAntwortet(url: URL): boolean {
-  return url.pathname === '/' || url.pathname === '/index.html';
+  return url.pathname === '/index.html';
 }
 
 /** Die Freistell-Bausteine: unter /mediapipe/ und /models/. */
@@ -200,15 +244,24 @@ self.addEventListener('fetch', (event) => {
    * `respondWith`, was im Arbeiter einen `InvalidStateError` wirft. Bei
    * jedem Aufruf der Startseite. Deshalb überlassen wir `/` jetzt dem
    * Precache und kümmern uns nur um die Pfade, die er nicht kennt.
+   * (Inzwischen kennt er auch `/` nicht mehr, siehe `precacheAndRoute`.)
+   *
+   * Bei hängendem Netz nicht ewig warten: nach `NETZ_GEDULD_MS` die Schale
+   * aus dem Vorrat.
    */
   if (request.mode === 'navigate' && !precacheAntwortet(url)) {
     event.respondWith(
       (async () => {
+        const netz = fetch(request);
+        const vorrat = () => matchPrecache(SHELL_FALLBACK);
+        const geduld = new Promise<Response | undefined>((fertig) => {
+          setTimeout(() => void vorrat().then(fertig, () => fertig(undefined)), NETZ_GEDULD_MS);
+        });
         try {
-          return await fetch(request);
+          if (!istAppPfad(url.pathname)) return await netz;
+          return (await Promise.race([netz, geduld])) ?? (await netz);
         } catch {
-          const cached = await matchPrecache(SHELL_FALLBACK);
-          return cached ?? Response.error();
+          return (await vorrat()) ?? Response.error();
         }
       })(),
     );
@@ -370,7 +423,10 @@ async function e2eMedienAusliefern(request: Request, url: URL): Promise<Response
   } catch {
     koepfe = e2eKopfzeilen('application/octet-stream', klar.size);
   }
-  return new Response(klar, { headers: koepfe });
+  const antwort = new Response(klar, { headers: koepfe });
+  // Spulen und Safari verlangen auch hier einen Ausschnitt.
+  const bereich = request.headers.get('range');
+  return (bereich && (await teilAntwort(antwort, bereich))) || antwort;
 }
 
 async function medienAusliefern(
@@ -449,7 +505,9 @@ async function cacheFirst(
     return teil ?? cached;
   }
   try {
-    const response = await fetch(netzAnfrage(request, netzCache), abbrechbar(request));
+    const response = bereichKopf
+      ? await bereichHolen(request, bereichKopf)
+      : await fetch(netzAnfrage(request, netzCache), abbrechbar(request));
     // Nur der Medienspeicher kennt die Einzelgrenze; Modelle (bis 94 MB)
     // sollen weiter abgelegt werden.
     const zuGross = gebraucht !== undefined && !ablegbar(response.headers.get('content-length'));

@@ -3,6 +3,7 @@ import { readEngineSettings, writeEngineSetting } from '../stickers/engines/sett
 import { ENGINE_INFO, downloadHint, type EngineKey } from '../stickers/engines/types.js';
 import { Toggle } from './Toggle.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * Welche Freistell-Verfahren dieses Gerät benutzen darf.
@@ -19,10 +20,7 @@ export function CutoutCard() {
   }
 
   return (
-    <section className="card stack" aria-labelledby="prf-cutout-title">
-      <h2 className="prf-block-title" id="prf-cutout-title">
-        {tr('Freistellen für Sticker')}
-      </h2>
+    <KlappKarte titelId="prf-cutout-title" titel={tr('Freistellen für Sticker')}>
       <p className="prf-hint">
         {tr(
           'Gilt nur für dieses Gerät. Die Erkennung läuft im Gerät selbst – es werden keine Bilder irgendwohin geschickt, und es entstehen keine laufenden Kosten.',
@@ -44,6 +42,6 @@ export function CutoutCard() {
           '„Antippen“ ist immer verfügbar und braucht keinen Download – es bleibt der Rückfall, wenn ein Modell abgeschaltet ist oder mit einem Motiv nicht zurechtkommt.',
         )}
       </p>
-    </section>
+    </KlappKarte>
   );
 }

@@ -7,6 +7,7 @@ import { errorMessage } from './helpers.js';
 import { BotMailSchalter } from '../bots/BotMailSchalter.js';
 import { tr } from '../../lib/sprache.js';
 import { trx } from '../../lib/trx.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * Die eigene E-Mail-Adresse: Zustand, setzen/ändern, Bestätigung erneut senden.
@@ -77,10 +78,12 @@ export function EmailCard() {
   }
 
   return (
-    <section className="card stack" id="email" aria-labelledby="email-titel">
-      <h2 className="prf-block-title" id="email-titel">
-        {tr('E-Mail-Adresse')}
-      </h2>
+    <KlappKarte
+      titelId="email-titel"
+      id="email"
+      anker={['email-aendern']}
+      titel={tr('E-Mail-Adresse')}
+    >
       {!user.email ? (
         <p className="prf-hint" role="alert" style={{ color: 'var(--danger)' }}>
           {tr(
@@ -173,6 +176,6 @@ export function EmailCard() {
         </form>
       )}
       <BotMailSchalter />
-    </section>
+    </KlappKarte>
   );
 }

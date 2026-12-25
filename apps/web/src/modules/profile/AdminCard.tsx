@@ -4,6 +4,7 @@ import { api, type AdminStatus } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * Admin-Modus ein- und ausschalten.
@@ -66,10 +67,7 @@ export function AdminCard() {
   }
 
   return (
-    <section className="card stack" aria-labelledby="prf-admin-title" id="admin">
-      <h2 className="prf-block-title" id="prf-admin-title">
-        {tr('Verwaltung')}
-      </h2>
+    <KlappKarte titelId="prf-admin-title" id="admin" titel={tr('Verwaltung')}>
       {status.isAdmin ? (
         <>
           <div className="prf-note is-ok">
@@ -132,6 +130,6 @@ export function AdminCard() {
           </button>
         </>
       )}
-    </section>
+    </KlappKarte>
   );
 }

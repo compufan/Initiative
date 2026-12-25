@@ -11,6 +11,7 @@ import {
   type DateiTreffer,
   type InhaltErkannt,
 } from './dateiSuche.js';
+import { beiVergessen } from '../../state/dateiVergessen.js';
 import { gebiet, tr } from '../../lib/sprache.js';
 
 const GeheimHinweis = lazy(() => import('./GeheimHinweis.js'));
@@ -123,6 +124,11 @@ export function DateiSuche({
   const [erkannt, setErkannt] = useState<InhaltErkannt | null>(null);
   const [geheim, setGeheim] = useState<{ dateien: number; serverFrage: boolean } | null>(null);
   const lauf = useRef(0);
+
+  useEffect(
+    () => beiVergessen((ids) => setTreffer((t) => t.filter((e) => !ids.has(e.attachment.id)))),
+    [],
+  );
 
   // Erst suchen, wenn die Eingabe kurz ruht.
   useEffect(() => {

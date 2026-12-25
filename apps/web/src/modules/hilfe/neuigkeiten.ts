@@ -33,6 +33,25 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 9,
+    datum: '2026-12-25',
+    titel: tr('Mitteilungen, Smileys und mehr Übersicht'),
+    punkte: [
+      tr(
+        'Mitteilungen kommen wieder an, auch wenn du die App neu installiert hast. Sind sie auf einem Gerät aus, sagt es dir die App oben in der Chatliste.',
+      ),
+      tr('Mit 😊 unter dem Textfeld fügst du Smileys direkt in deine Nachricht ein.'),
+      tr(
+        'Videos und Sprachnachrichten in Sammlungen laden vollständig, und du kannst darin spulen.',
+      ),
+      tr('Die Einstellungen sind jetzt einklappbar. Die App merkt sich, was du offen hattest.'),
+      tr(
+        '„Wo ist diese Datei?“ passt jetzt aufs Handy und zeigt, ob die Datei auf dem Server oder in der Storage Box liegt.',
+      ),
+      tr('Löschst du eine Datei überall, verschwindet sie sofort aus allen Ansichten.'),
+    ],
+  },
+  {
     nr: 8,
     datum: '2026-12-25',
     titel: tr('Sehen, wo der Treffer steckt'),

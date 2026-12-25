@@ -21,6 +21,7 @@ import { SttSprachWahl } from '../media/SttSprachWahl.js';
 import { toast } from '../../state/ui.js';
 import { Toggle } from './Toggle.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from './KlappKarte.js';
 
 /**
  * Sprachnachrichten als Text: das Whisper-Modell für dieses Gerät.
@@ -72,10 +73,11 @@ export function SpracheZuTextCard() {
   }
 
   return (
-    <section className="card stack" id="sprache-zu-text" aria-labelledby="prf-stt-title">
-      <h2 className="prf-block-title" id="prf-stt-title">
-        {tr('Sprachnachrichten als Text')}
-      </h2>
+    <KlappKarte
+      titelId="prf-stt-title"
+      id="sprache-zu-text"
+      titel={tr('Sprachnachrichten als Text')}
+    >
       <p className="prf-hint">
         {tr(
           '„Als Text“ unter einer Sprachnachricht schreibt auf, was gesagt wurde. Das rechnet dieses Gerät selbst mit einem freien Whisper-Modell – die Sprachnachricht und der Text verlassen es nicht. Gilt nur für dieses Gerät.',
@@ -237,6 +239,6 @@ export function SpracheZuTextCard() {
           />
         </>
       )}
-    </section>
+    </KlappKarte>
   );
 }

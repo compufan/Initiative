@@ -4,6 +4,7 @@ import { formatBytes, formatDuration, type AttachmentDto } from '@initiative/sha
 import { BearbeitungsZeile } from './BearbeitungsZeile.js';
 import { FotoWerkstatt } from '../media/FotoWerkstatt.js';
 import { VideoWerkstatt } from '../video/VideoWerkstatt.js';
+import { useDialogAnmeldung } from '../../lib/dialogAnmeldung.js';
 import { dialogeOffen } from '../../lib/dialogVerlauf.js';
 import { useDialogFokus } from '../../lib/dialogFokus.js';
 import { mediaSrc, standbildHolen } from '../media/helpers.js';
@@ -82,6 +83,9 @@ export function FileViewer({
   useEffect(() => setGewaehlt(null), [datei?.id]);
   const fokusRef = useRef<HTMLDivElement>(null);
   useDialogFokus(fokusRef, datei != null);
+  // Zurück (und Esc) schliesst den Betrachter – nicht die Seite dahinter. Ohne
+  // Anmeldung verliess die Zurück-Taste die Dateien samt Suche und Treffern.
+  useDialogAnmeldung(datei != null, onClose);
 
   // Die Seite dahinter bleibt gesperrt, solange der Betrachter offen ist –
   // auch waehrend Editor oder Studio darueber liegen.
@@ -96,30 +100,15 @@ export function FileViewer({
   useEffect(() => {
     if (werkstattOffen || aktionenOffen || personenOffen) return undefined;
     const beiTaste = (event: KeyboardEvent) => {
-      /*
-       * Esc nur, wenn über dem Betrachter WIRKLICH nichts liegt.
-       *
-       * Der Betrachter meldet sich nicht bei `dialogVerlauf` an – er ist
-       * eine Ansicht und soll keinen eigenen Verlaufseintrag anlegen. Damit
-       * kennt er den Stapel aber auch nicht, und ein Blatt darüber würde bei
-       * einem Esc mit ihm zusammen geschlossen.
-       *
-       * `dialogeOffen()` allein reichte dafür nicht. Bei einem echten
-       * Tastendruck rendert React zwischen zwei Hörern: `dialogVerlauf`
-       * schliesst das Blatt, das Blatt meldet sich ab, und wenn dieser Hörer
-       * drankommt, ist der Stapel schon leer – das Blatt „Auf den Fernseher"
-       * über einem Video nahm den ganzen Betrachter mit. Deshalb markiert
-       * `dialogVerlauf` einen Esc, den es verbraucht hat (`defaultPrevented`).
-       */
       if (event.defaultPrevented) return;
-      if (event.key === 'Escape' && dialogeOffen() === 0) onClose();
       /*
-       * Die Pfeile ebenso nur, wenn nichts darüber liegt. Ein Blatt über dem
+       * Die Pfeile nur, wenn über dem Betrachter (er selbst zählt als einer)
+       * nichts mehr liegt. Ein Blatt über dem
        * Betrachter (etwa „Auf den Fernseher") oder die Fernsehansicht hören
        * nicht auf sie – blätterte der Betrachter dahinter trotzdem, hängte er
        * mit der Datei das Blatt samt Ansicht aus, mitten im Spiegeln.
        */
-      if (dialogeOffen() > 0) return;
+      if (dialogeOffen() > 1) return;
       /*
        * Die Pfeile gehören dem Abspieler, wenn er den Fokus hat.
        *
@@ -137,7 +126,7 @@ export function FileViewer({
     };
     window.addEventListener('keydown', beiTaste);
     return () => window.removeEventListener('keydown', beiTaste);
-  }, [items.length, onClose, werkstattOffen, aktionenOffen, personenOffen]);
+  }, [items.length, werkstattOffen, aktionenOffen, personenOffen]);
 
   const blaettern = (um: 1 | -1) =>
     setAktuell((wert) => (Math.min(wert, items.length - 1) + um + items.length) % items.length);

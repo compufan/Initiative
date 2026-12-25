@@ -3,6 +3,7 @@ import { paypalMeUrl, type PaymentProfileDto } from '@initiative/shared';
 import { api } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
 import { tr } from '../../lib/sprache.js';
+import { KlappKarte } from '../profile/KlappKarte.js';
 
 /**
  * Wie mir andere Geld zurückgeben können.
@@ -66,10 +67,7 @@ export function PaymentProfileCard() {
   }
 
   return (
-    <section className="card stack" aria-labelledby="exp-pay-title">
-      <h2 id="exp-pay-title" className="prf-block-title">
-        {tr('Zahlungswege')}
-      </h2>
+    <KlappKarte titelId="exp-pay-title" titel={tr('Zahlungswege')}>
       <p className="prf-hint">
         {tr(
           'Damit andere dir zurückzahlen können. Über diese App läuft kein Geld – sie zeigt nur, wohin. Für PayPal reicht der persönliche PayPal.Me-Link, ein Geschäftskonto brauchst du nicht.',
@@ -156,6 +154,6 @@ export function PaymentProfileCard() {
           )}
         </p>
       )}
-    </section>
+    </KlappKarte>
   );
 }
