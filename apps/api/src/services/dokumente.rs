@@ -455,22 +455,26 @@ pub fn kartentext(titel: &str, auszug: Option<&str>) -> String {
 /// Neuer Textauszug (vom Client, aus dem Dokument gerechnet).
 pub async fn auszug_setzen(pool: &PgPool, id: Uuid, auszug: &str) -> AppResult<()> {
     let auszug = crate::constants::truncate(auszug.trim(), AUSZUG_MAX);
+    // Dokument und Karte im Chat ändern sich zusammen: Die Suche fände sonst
+    // das eine schon und das andere noch nicht (oder nie).
+    let mut tx = pool.begin().await?;
     let zeile: Option<(String, Option<Uuid>)> = sqlx::query_as(
         "update dokumente set text_auszug = $2 where id = $1 and deleted_at is null
           returning titel, message_id",
     )
     .bind(id)
     .bind(&auszug)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?;
     if let Some((titel, Some(karte))) = zeile {
-        karte_beschriften(pool, karte, &titel, Some(&auszug)).await?;
+        karte_beschriften(&mut tx, karte, &titel, Some(&auszug)).await?;
     }
+    tx.commit().await?;
     Ok(())
 }
 
 pub async fn karte_beschriften(
-    pool: &PgPool,
+    conn: &mut sqlx::PgConnection,
     karte: Uuid,
     titel: &str,
     auszug: Option<&str>,
@@ -478,7 +482,7 @@ pub async fn karte_beschriften(
     sqlx::query("update messages set body = $2 where id = $1 and deleted_at is null")
         .bind(karte)
         .bind(kartentext(titel, auszug))
-        .execute(pool)
+        .execute(conn)
         .await?;
     Ok(())
 }

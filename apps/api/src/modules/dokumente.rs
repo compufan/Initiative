@@ -222,7 +222,7 @@ async fn anlegen(
         crate::services::messages::ausliefern(&state, karte).await?;
         // Erst NACH dem Ausliefern beschriften: Bots und Erwähnungen sollen
         // auf einen Titel nicht reagieren wie auf eine Nachricht.
-        dok::karte_beschriften(&state.pool, karte_id, &titel, None).await?;
+        dok::karte_beschriften(&mut *state.pool.acquire().await?, karte_id, &titel, None).await?;
     } else if let Some(sammlung) = sammlung {
         sqlx::query(
             "insert into dokumente (id, collection_id, titel, created_by) values ($1, $2, $3, $4)",
@@ -406,17 +406,19 @@ async fn aendern(
             return Err(AppError::forbidden("Du darfst dieses Dokument nur lesen"));
         }
         let titel = titel_pruefen(titel)?;
+        let mut tx = state.pool.begin().await?;
         let (auszug, karte): (Option<String>, Option<Uuid>) = sqlx::query_as(
             "update dokumente set titel = $2, updated_at = now() where id = $1
               returning text_auszug, message_id",
         )
         .bind(id)
         .bind(&titel)
-        .fetch_one(&state.pool)
+        .fetch_one(&mut *tx)
         .await?;
         if let Some(karte) = karte {
-            dok::karte_beschriften(&state.pool, karte, &titel, auszug.as_deref()).await?;
+            dok::karte_beschriften(&mut tx, karte, &titel, auszug.as_deref()).await?;
         }
+        tx.commit().await?;
         raum_senden_text(id, None, json!({ "typ": "titel", "titel": titel }));
     }
     let (row, zugang) = dok::erfordern(&state.pool, id, user.id()).await?;
