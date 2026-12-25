@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">Klingel</string>
+    <string name="kanal">Anrufe</string>
+    <string name="annehmen">Annehmen</string>
+    <string name="ablehnen">Ablehnen</string>
+    <string name="abbrechen">Abbrechen</string>
+    <string name="koppeln">Koppeln</string>
+    <string name="koppeln_titel">Mit „%1$s“ koppeln?</string>
+    <string name="koppeln_text">Anrufe von %1$s klingeln dann auf diesem Telefon, auch wenn die App geschlossen ist. Bestätige nur, wenn du das gerade selbst in den Einstellungen angetippt hast.</string>
+    <string name="erklaerung">Diese App lässt dein Telefon bei Anrufen klingeln, auch wenn die Web-App geschlossen ist. Telefoniert wird in der Web-App.</string>
+    <string name="noch_nichts">Noch nicht gekoppelt. Öffne die Web-App und tippe unter Einstellungen → „Anrufe“ auf „Koppeln“.</string>
+    <string name="gekoppelt">Gekoppelt als %1$s (%2$s)</string>
+    <string name="laeuft">Wird gekoppelt …</string>
+    <string name="abgemeldet">Nicht mehr gekoppelt, weil du dich in der Web-App abgemeldet hast. Kopple dort neu.</string>
+    <string name="trennen">Trennen</string>
+    <string name="probe">Probe klingeln</string>
+    <string name="probe_kommt">Es klingelt gleich. Du kannst den Bildschirm jetzt sperren.</string>
+    <string name="probe_scheitert">Die Probe kam nicht an. Bitte neu koppeln.</string>
+    <string name="probeanruf">Probeanruf</string>
+    <string name="ton">Klingelton und Vibration</string>
+    <string name="erlauben">Erlauben</string>
+    <string name="melden_fehlt">⚠ Ohne Mitteilungen kann es nicht klingeln.</string>
+    <string name="gross_fehlt">⚠ Damit Anrufe auf dem Sperrbildschirm groß erscheinen, erlaube „Vollbildbenachrichtigungen“.</string>
+    <string name="push_fehlt">Dieses Telefon konnte sich nicht bei den Google-Diensten anmelden. Prüfe die Internetverbindung und kopple neu.</string>
+    <string name="kein_netz">Keine Verbindung zum Server.</string>
+    <string name="lizenzen">Verwendete Software</string>
+</resources>

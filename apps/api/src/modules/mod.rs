@@ -38,6 +38,7 @@ pub mod inhaltssuche;
 pub mod instanzen;
 pub mod kalender_abos;
 pub mod kasse;
+pub mod klingel;
 pub mod loeschen;
 pub mod media;
 pub mod meetings;
@@ -123,6 +124,7 @@ pub fn router() -> Router<AppState> {
         .merge(meetings::router())
         .merge(games::router())
         .merge(push::router())
+        .merge(klingel::router())
         .merge(instanzen::router())
         // Das Einmal-Ticket für die Echtzeit-Leitung; die Leitung selbst
         // hängt ausserhalb von `/api/v1` (`realtime::ws::router`).

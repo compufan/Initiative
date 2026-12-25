@@ -1746,5 +1746,11 @@
   "Verschlüsselte Dateien lassen sich nicht auf dem Server bearbeiten": "Encrypted files can't be edited on the server",
   "Zu viele neue Dateien in kurzer Zeit": "Too many new files in a short time",
   "keine Adresse für {endung}": "no address for {endung}",
-  "Darüber entscheidet ein Admin des Chats": "An admin of the chat decides on this"
+  "Darüber entscheidet ein Admin des Chats": "An admin of the chat decides on this",
+  "Zip-Ende nicht gefunden": "End of zip not found",
+  "Zip-Verzeichnis passt nicht": "Zip directory does not match",
+  "keine APK": "not an APK",
+  "Der Code ist abgelaufen – bitte neu koppeln": "The code has expired – please pair again",
+  "Die Klingel-App steht gerade nicht bereit": "The ringing app is not available right now",
+  "Dieser Server verschickt gerade keine Benachrichtigungen": "This server is currently not sending notifications"
 }

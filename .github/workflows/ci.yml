@@ -22,6 +22,24 @@ jobs:
           echo "::error::Das Repository ist privat. Die App enthält GPL-3.0-Teile (TinyASR); ihr Quelltext muss öffentlich sein. Wieder öffentlich stellen oder TinyASR entfernen – siehe docs/LIZENZEN.md."
           exit 1
 
+  klingel:
+    name: Klingel-App (Android)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Passt die ausgelieferte App zum Quelltext?
+        run: apps/klingel/bauen.sh pruefen
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+      - name: Tests, Lint und Bau
+        working-directory: apps/klingel
+        run: gradle --no-daemon -q testReleaseUnitTest lintRelease assembleRelease
+
   api:
     name: API (Rust)
     runs-on: ubuntu-latest

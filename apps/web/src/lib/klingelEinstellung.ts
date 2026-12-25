@@ -204,6 +204,25 @@ export async function annehmenMerken(anrufId: string, slug?: string | null): Pro
   );
 }
 
+/**
+ * In der Klingel-App (Android) angenommen: Sie öffnet uns mit
+ * `annehmen=<anruf>.<nachweis>`. Den Nachweis kennt nur, wem der Server das
+ * Klingeln geschickt hat; ohne ihn könnte jeder Link einen Anruf annehmen und
+ * das Mikrofon öffnen. Geprüft wird er deshalb beim Server (`klingelt`).
+ */
+export async function annehmenAusAdresse(
+  suche: string,
+  person: string,
+  fragen: (nachweis: { person: string; anruf: string; nachweis: string }) => Promise<boolean>,
+): Promise<string | null> {
+  const treffer = /^([0-9a-f-]{36})\.([\w-]+)$/i.exec(
+    new URLSearchParams(suche).get('annehmen') ?? '',
+  );
+  if (!treffer?.[1] || !treffer[2]) return null;
+  const gilt = await fragen({ person, anruf: treffer[1], nachweis: treffer[2] }).catch(() => false);
+  return gilt ? treffer[1] : null;
+}
+
 /** Einmal abholen: Welcher Anruf wurde in der Mitteilung angenommen? */
 export async function annehmenAbholen(): Promise<string | null> {
   const { wert } = await mitAblage<{ anrufId?: unknown; zeit?: unknown }>(

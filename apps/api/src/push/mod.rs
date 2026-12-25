@@ -84,6 +84,8 @@ pub const TTL_KLINGELN: u32 = 15;
 pub fn ttl(payload: &PushPayload) -> u32 {
     match anruf_kennung(payload) {
         Some((_, true)) => TTL_KLINGELN,
+        // Eine Probe, die Stunden später klingelt, erschreckt nur.
+        _ if payload.kind == "klingel-probe" => TTL_KLINGELN,
         _ => TTL,
     }
 }
@@ -414,7 +416,7 @@ impl PushService {
         if self.enabled() {
             return true;
         }
-        let pool = self.schluessel_vorrat.as_ref().unwrap_or(pool);
+        let pool = self.erste_instanz(pool);
         match schluessel_aus_datenbank(pool).await {
             Ok((public_key, private_key)) => {
                 if let Err(grund) = vapid::paar_pruefen(&public_key, &private_key) {
@@ -566,15 +568,7 @@ impl PushService {
             return Versand::default();
         }
 
-        let subscriptions = match sqlx::query_as::<_, PushSubscriptionRow>(
-            "select id, user_id, endpoint, p256dh, auth from push_subscriptions where user_id = any($1)
-                and ($2::uuid[] is null or id = any($2))",
-        )
-        .bind(user_ids)
-        .bind(nur)
-        .fetch_all(pool)
-        .await
-        {
+        let subscriptions = match ziele(pool, user_ids, payload, nur).await {
             Ok(rows) => rows,
             Err(error) => {
                 tracing::warn!(%error, "loading push subscriptions failed");
@@ -646,6 +640,11 @@ impl PushService {
             angenommen: delivered,
             gescheitert,
         }
+    }
+
+    /// Wo der Schlüssel liegt, den alle Instanzen teilen.
+    pub fn erste_instanz<'a>(&'a self, pool: &'a PgPool) -> &'a PgPool {
+        self.schluessel_vorrat.as_ref().unwrap_or(pool)
     }
 
     /// „Inhalt in Mitteilungen“ je Konto (`inhalt.rs`): bis zu drei
@@ -811,6 +810,51 @@ pub async fn schluessel_aus_datenbank(pool: &PgPool) -> Result<(String, String),
         tracing::info!("Push: neues VAPID-Paar erzeugt und in der Datenbank abgelegt");
     }
     Ok(paar)
+}
+
+/**
+ * Die Abos für eine Mitteilung.
+ *
+ * Die Klingel-App (`modules/klingel.rs`) bekommt nur, was Anrufe betrifft.
+ * Klingelt es, bleibt die Web-App auf demselben Gerät (derselben Sitzung)
+ * still, sonst klingelte es doppelt: beim ersten Mal, weil die Klingel-App
+ * dran ist, danach nur, wenn sie das Klingeln bestätigt hat (`klingel_da`).
+ * Meldet sie sich nicht, übernimmt die Web-App zehn Sekunden später.
+ */
+pub async fn ziele(
+    pool: &PgPool,
+    user_ids: &[Uuid],
+    payload: &PushPayload,
+    nur: Option<&[Uuid]>,
+) -> Result<Vec<PushSubscriptionRow>, sqlx::Error> {
+    let anruf = anruf_kennung(payload);
+    let klingelt = anruf.filter(|(_, klingelt)| *klingelt).map(|(id, _)| id);
+    let zeilen: Vec<PushSubscriptionRow> = sqlx::query_as(
+        "select s.id, s.user_id, s.endpoint, s.p256dh, s.auth from push_subscriptions s
+          where s.user_id = any($1) and ($2::uuid[] is null or s.id = any($2))
+            and (not s.klingel_app or $3 or $2 is not null)
+            and (s.klingel_app or $4::uuid is null or not exists (
+                  select 1 from push_subscriptions k
+                   where k.klingel_app and k.user_id = s.user_id and k.sitzung_id = s.sitzung_id
+                     and (k.klingel_da = $4 or k.klingel_versucht is distinct from $4)))",
+    )
+    .bind(user_ids)
+    .bind(nur)
+    .bind(anruf.is_some())
+    .bind(klingelt)
+    .fetch_all(pool)
+    .await?;
+    if klingelt.is_some() {
+        sqlx::query(
+            "update push_subscriptions set klingel_versucht = $2
+              where user_id = any($1) and klingel_app and klingel_versucht is distinct from $2",
+        )
+        .bind(user_ids)
+        .bind(klingelt)
+        .execute(pool)
+        .await?;
+    }
+    Ok(zeilen)
 }
 
 /* ---------- Wohin eine Mitteilung gehen darf ---------- */

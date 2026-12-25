@@ -14,6 +14,7 @@ import { rauschfilterMerken, useRauschfilter } from '../../lib/rauschfilter.js';
 import { tr } from '../../lib/sprache.js';
 import { toast } from '../../state/ui.js';
 import { klingeltonAn, klingeltonAus, tonLesbar } from '../anruf/klingelton.js';
+import { KlingelAppBlock } from './KlingelAppBlock.js';
 import { KlappKarte } from './KlappKarte.js';
 import { Toggle } from './Toggle.js';
 
@@ -110,9 +111,11 @@ export function AnrufeCard() {
     <KlappKarte titelId="prf-anrufe-title" titel={tr('Anrufe')} id="anrufe">
       <LangText className="prf-hint">
         {tr(
-          'Gilt für dieses Gerät. Dein Klingelton spielt nur, solange die App offen ist. Ist sie zu, nimmt das Telefon seinen Mitteilungston und dessen Lautstärke, und „Nicht stören“ gilt; die Mitteilung kommt dann bis zu 45 Sekunden lang alle 10 Sekunden wieder. Mehr erlauben Telefone einer Web-App nicht. Die Vibration lässt sich nur auf Android einstellen.',
+          'Gilt für dieses Gerät. Dein Klingelton spielt nur, solange die App offen ist. Ist sie zu, nimmt das Telefon seinen Mitteilungston und dessen Lautstärke, und „Nicht stören“ gilt; die Mitteilung kommt dann bis zu 45 Sekunden lang alle 10 Sekunden wieder. Mehr erlauben Telefone einer Web-App nicht; auf Android hilft die Klingel-App. Die Vibration lässt sich nur auf Android einstellen.',
         )}
       </LangText>
+
+      {/Android/.test(navigator.userAgent) && <KlingelAppBlock />}
 
       <label className="field">
         <span className="field-label">{tr('Klingelton')}</span>

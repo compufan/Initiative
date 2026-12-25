@@ -873,7 +873,10 @@ Bis zu 10 Anhänge pro Nachricht.
 - **Grenzen, ehrlich:** Bei geschlossener App klingelt das Telefon mit seinem
   **Mitteilungston** und dessen Lautstärke, und „Nicht stören“ gilt – eine
   Web-App kann dort weder den eigenen Klingelton spielen noch die
-  Klingelton-Lautstärke nutzen. Auf dem **iPhone** kein Klingeln wie beim Telefon (kein
+  Klingelton-Lautstärke nutzen. Auf **Android** hilft die kleine
+  **Klingel-App** (_Einstellungen → Anrufe_): Sie klingelt wie ein Telefon,
+  auch über dem Sperrbildschirm, und öffnet beim Annehmen die Web-App
+  ([apps/klingel](../apps/klingel/README.md)). Auf dem **iPhone** kein Klingeln wie beim Telefon (kein
   CallKit) – bei geschlossener App nur die Mitteilung, erst ein Tipp öffnet
   den Anruf; kein Umschalten zwischen Hörmuschel und Lautsprecher in Safari.
   Ein Klingelton braucht eine Berührung der Seite; frisch aus der Mitteilung

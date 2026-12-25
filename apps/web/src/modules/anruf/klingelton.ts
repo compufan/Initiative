@@ -9,6 +9,7 @@
  * Oberfläche blinkt. Ehrlich dokumentiert in `docs/FEATURES.md`.
  */
 
+import { klingelAppGekoppelt } from '../../lib/klingelApp.js';
 import {
   MUSTER,
   eigenenTonHolen,
@@ -116,9 +117,15 @@ let laufend: { stop: () => void } | null = null;
  */
 export function klingeltonAn(
   art: 'eingehend' | 'ausgehend',
-  einstellung: KlingelEinstellung = klingelnLesen(),
+  einstellung?: KlingelEinstellung,
 ): void {
   klingeltonAus();
+  // Auf diesem Telefon klingelt schon die Klingel-App; nur die Probe spielt.
+  if (art === 'eingehend' && einstellung === undefined && klingelAppGekoppelt()) return;
+  spielen(art, einstellung ?? klingelnLesen());
+}
+
+function spielen(art: 'eingehend' | 'ausgehend', einstellung: KlingelEinstellung): void {
   const Ctor: AudioCtor | undefined =
     typeof window === 'undefined'
       ? undefined

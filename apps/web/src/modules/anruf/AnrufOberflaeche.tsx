@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { anrufDauer } from '@initiative/shared';
 import { Avatar } from '../../components/Avatar.js';
+import { api } from '../../lib/api.js';
+import { annehmenAusAdresse, annehmenMerken } from '../../lib/klingelEinstellung.js';
 import { useChat } from '../../state/chat.js';
+import { useSession } from '../../state/session.js';
+import { klingelndeLaden } from '../gruppenanruf/klingeln.js';
 import { memberName } from '../messenger/helpers.js';
 import {
   ablehnen,
@@ -75,6 +79,7 @@ export function AnrufOberflaeche() {
   const imGespraech = anruf.phase === 'verbunden' || anruf.phase === 'verbindet';
   const teile = anruf.bildschirm !== null;
   const protokoll = useProtokollStatus();
+  const ich = useSession((s) => s.user?.id);
   const bild = ansicht({ video: anruf.video, teile, fernTeilt: anruf.fernTeilt, imGespraech });
   // Der Ton läuft getrennt (`ton.ts`) – das Bild ist immer stumm.
   const entferntVideoSetzen = useStrom<HTMLVideoElement>(bild.gross ? anruf.entfernt : null);
@@ -88,6 +93,20 @@ export function AnrufOberflaeche() {
     const id = new URLSearchParams(location.search).get('anruf');
     if (id) void nachholen(id);
   }, [location.search]);
+
+  // In der Klingel-App angenommen: `…&annehmen=<anruf>.<nachweis>`.
+  useEffect(() => {
+    if (!ich || !new URLSearchParams(location.search).has('annehmen')) return;
+    void annehmenAusAdresse(
+      location.search,
+      ich,
+      async (n) => (await api.push.klingelt(n)).klingelt,
+    ).then(async (id) => {
+      if (!id) return;
+      await annehmenMerken(id);
+      await Promise.all([nachholen(id), klingelndeLaden()]);
+    });
+  }, [location.search, ich]);
 
   useEffect(() => {
     if (anruf.phase !== 'verbunden') return undefined;

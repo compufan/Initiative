@@ -33,6 +33,16 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 19,
+    datum: '2026-12-26',
+    titel: tr('Klingeln wie ein echter Anruf (Android)'),
+    punkte: [
+      tr(
+        'Auf Android gibt es jetzt eine kleine Klingel-App. Mit ihr klingelt dein Telefon bei Anrufen auch, wenn diese App geschlossen ist. Du findest sie in den Einstellungen unter „Anrufe“: erst laden und installieren, dann koppeln.',
+      ),
+    ],
+  },
+  {
     nr: 18,
     datum: '2026-12-26',
     titel: tr('Handschrift in Fotos finden'),

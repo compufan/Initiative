@@ -177,6 +177,47 @@ test('zwei Browser telefonieren: verbunden, auflegen, verpasster Anruf', async (
   await expect(anrufStatus(annaSeite)).toContainText('Abgelehnt', { timeout: 15_000 });
 });
 
+test('In der Klingel-App angenommen: Die Web-App nimmt ab – nur mit gültigem Nachweis', async ({
+  browser,
+}) => {
+  test.skip(!(await medienGeraeteDa(browser)), OHNE_GERAETE);
+  const anna = konto('anna');
+  const bodo = konto('bodo');
+  const annaSeite = await registrieren(browser, anna);
+  const bodoSeite = await registrieren(browser, bodo);
+  await direktchat(annaSeite, bodo);
+  await senden(annaSeite, 'Gleich ruf ich an');
+  await chatOeffnen(bodoSeite, anna.displayName);
+  const chat = new URL(bodoSeite.url()).pathname;
+
+  await annaSeite.getByRole('button', { name: 'Videoanruf' }).click();
+  await expect(bodoSeite.getByRole('button', { name: 'Annehmen' })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  // Beim Laden fragt die App, was klingelt.
+  const klingelnd = bodoSeite.waitForResponse('**/gruppenanrufe/klingelt');
+  await bodoSeite.reload();
+  const { einzeln: id } = (await (await klingelnd).json()) as { einzeln: string };
+
+  expect(id).toBeTruthy();
+
+  // Erfundener Nachweis: Es klingelt weiter, abgenommen wird nicht.
+  const ziel = `${chat}?anruf=${id}&annehmen=${id}.erfunden`;
+  const antwort = bodoSeite.waitForResponse('**/push/klingelt');
+  await bodoSeite.goto(ziel);
+  expect((await antwort).ok()).toBe(false);
+  await expect(bodoSeite.getByRole('button', { name: 'Annehmen' })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  // Den echten kennt nur die Mitteilung; der Server sagt hier Ja.
+  await bodoSeite.route('**/push/klingelt', (r) => r.fulfill({ json: { klingelt: true } }));
+  await bodoSeite.goto(ziel);
+  await expect(anrufStatus(bodoSeite)).toContainText('Verbunden', { timeout: 30_000 });
+  await expect(anrufStatus(annaSeite)).toContainText('Verbunden', { timeout: 30_000 });
+});
+
 test('Medien-Reiter in der Chat-Info: Fotos, Links, Sprung zur Nachricht', async ({ browser }) => {
   const anna = konto('mona');
   const bodo = konto('mirk');

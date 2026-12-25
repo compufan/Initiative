@@ -110,9 +110,9 @@ test('der Verlauf vor dem Beitritt wird beantragt und von einem Admin freigegebe
   // Bodo ist einfaches Mitglied: Ihn fragt niemand.
   await bodoPage.getByText('Altbestand').first().click();
   await expect(bodoPage.getByText(geheim)).toBeVisible({ timeout: 20_000 });
-  await expect(
-    bodoPage.getByRole('group', { name: `Antrag von ${cleo.displayName}` }),
-  ).toHaveCount(0);
+  await expect(bodoPage.getByRole('group', { name: `Antrag von ${cleo.displayName}` })).toHaveCount(
+    0,
+  );
 
   // Ein Ja genügt – und der Verlauf steht bei Cleo im Chat, ohne Reload.
   await annaBand.getByRole('button', { name: 'Zustimmen' }).click();

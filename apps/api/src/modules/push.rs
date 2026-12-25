@@ -72,6 +72,8 @@ struct AnrufNachweis {
     person: Uuid,
     anruf: Uuid,
     nachweis: String,
+    /// Die Klingel-App nennt sich: Dann schweigt die Web-App daneben.
+    geraet: Option<Uuid>,
 }
 
 /// Fragt der Service Worker, bevor er klingelt: Klingelt es dort noch? Eine
@@ -82,6 +84,17 @@ async fn klingelt(
 ) -> AppResult<Json<serde_json::Value>> {
     anruf_nachweis_pruefen(&state, &frage)?;
     let noch = crate::services::konferenz::klingelt_noch(&state, frage.anruf, frage.person).await?;
+    if let Some(geraet) = frage.geraet {
+        sqlx::query(
+            "update push_subscriptions set klingel_da = $3
+              where id = $1 and user_id = $2 and klingel_app",
+        )
+        .bind(geraet)
+        .bind(frage.person)
+        .bind(frage.anruf)
+        .execute(&state.pool)
+        .await?;
+    }
     Ok(Json(json!({ "klingelt": noch })))
 }
 

@@ -1533,6 +1533,16 @@ export const api = {
     unsubscribe: (endpoint: string) =>
       request<void>('DELETE', '/push/subscriptions', { body: { endpoint } }),
     test: () => post<{ delivered: number }>('/push/test'),
+    /** Klingelt dieser Anruf noch – und stimmt der Nachweis dazu? */
+    klingelt: (nachweis: { person: string; anruf: string; nachweis: string }) =>
+      post<{ klingelt: boolean }>('/push/klingelt', nachweis),
+  },
+  /** Die Klingel-App für Android (`apps/klingel`). */
+  klingel: {
+    appAdresse: `${API_BASE}${API_PREFIX}/klingel/app.apk`,
+    stand: () => get<{ gekoppelt: boolean }>('/klingel'),
+    code: () => post<{ code: string; publicKey: string }>('/klingel/code'),
+    loesen: () => del<void>('/klingel'),
   },
   admin: {
     status: () => get<AdminStatus>('/admin/status'),

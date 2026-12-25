@@ -11,6 +11,7 @@ pub mod error;
 pub mod games;
 pub mod ical;
 pub mod instanzen;
+pub mod klingel_apk;
 pub mod mail;
 pub mod migrate;
 pub mod modules;

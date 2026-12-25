@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">Klingel</string>
+    <string name="kanal">Calls</string>
+    <string name="annehmen">Accept</string>
+    <string name="ablehnen">Decline</string>
+    <string name="abbrechen">Cancel</string>
+    <string name="koppeln">Pair</string>
+    <string name="koppeln_titel">Pair with “%1$s”?</string>
+    <string name="koppeln_text">Calls from %1$s will then ring on this phone, even when the app is closed. Only confirm if you just tapped this in the settings yourself.</string>
+    <string name="erklaerung">This app makes your phone ring for calls, even when the web app is closed. The call itself happens in the web app.</string>
+    <string name="noch_nichts">Not paired yet. Open the web app and tap “Pair” under Settings → “Calls”.</string>
+    <string name="gekoppelt">Paired as %1$s (%2$s)</string>
+    <string name="laeuft">Pairing …</string>
+    <string name="abgemeldet">No longer paired because you signed out of the web app. Pair again there.</string>
+    <string name="trennen">Unpair</string>
+    <string name="probe">Test ring</string>
+    <string name="probe_kommt">It will ring in a moment. You can lock the screen now.</string>
+    <string name="probe_scheitert">The test did not arrive. Please pair again.</string>
+    <string name="probeanruf">Test call</string>
+    <string name="ton">Ringtone and vibration</string>
+    <string name="erlauben">Allow</string>
+    <string name="melden_fehlt">⚠ Without notifications it cannot ring.</string>
+    <string name="gross_fehlt">⚠ To show calls full size on the lock screen, allow full-screen notifications.</string>
+    <string name="push_fehlt">This phone could not register with Google services. Check the internet connection and pair again.</string>
+    <string name="kein_netz">No connection to the server.</string>
+    <string name="lizenzen">Software used</string>
+</resources>

@@ -707,6 +707,18 @@ Kompression mit `chat.txt` (`TT.MM.JJ, HH:MM - Name: Text`) und optional
 gleichzeitig (sonst 429). Nichtmitglieder: 403; eine abgelaufene oder fremde
 Karte: 401.
 
+## Klingel-App für Android
+
+| Methode         | Pfad               | Zweck                                                                                                                       |
+| --------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `GET`           | `/klingel/app.apk` | Die App, vom Server unterschrieben. Ohne Anmeldung.                                                                         |
+| `GET`, `DELETE` | `/klingel`         | Ist sie mit dieser Sitzung gekoppelt? / Kopplung lösen.                                                                     |
+| `POST`          | `/klingel/code`    | Einmal-Code (15 Minuten) samt VAPID-Schlüssel.                                                                              |
+| `POST`          | `/klingel/koppeln` | App: `{ code, endpoint, p256dh, auth, geraet }` → `{ geraet, name }`. Das Abo bekommt nur Anrufe und endet mit der Sitzung. |
+| `POST`          | `/klingel/probe`   | App: `{ geraet, auth }` – einmal klingeln.                                                                                  |
+| `POST`          | `/klingel/adresse` | App: neue Push-Adresse melden.                                                                                              |
+| `POST`          | `/klingel/loesen`  | App: Kopplung lösen.                                                                                                        |
+
 ## Anrufe (1:1, WebRTC)
 
 | Methode          | Pfad                                     | Zweck                                                                                                                                                                                               |

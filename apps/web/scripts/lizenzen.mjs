@@ -168,6 +168,15 @@ const DATEN = [
       'Liest Handschrift in Fotos und Scans für „Nach Inhalt suchen“ – nur im optionalen Inhaltsdienst auf dem Server, der es selbst von der Quelle holt; ausgeführt mit onnxruntime (MIT) und tokenizers (Apache-2.0). Die Gewichte sind unverändert. Wird nicht an Geräte ausgeliefert.',
   },
   {
+    name: 'UnifiedPush embedded-fcm-distributor',
+    lizenz: 'Apache-2.0',
+    urheber: 'UnifiedPush, S1m',
+    quelle: 'https://codeberg.org/UnifiedPush/android-embedded_fcm_distributor',
+    teil: 'daten',
+    hinweis:
+      'Bringt Mitteilungen in die Klingel-App für Android (apps/klingel), ein eigenes Programm unter der MIT-Lizenz, das man auf Wunsch lädt. Darin auch die Kotlin-Standardbibliothek und kotlinx.coroutines (JetBrains, Apache-2.0). Nicht Teil der Web-App.',
+  },
+  {
     name: 'Cohere Transcribe 2.0 Nano (4 Bit, ONNX)',
     lizenz: 'Apache-2.0',
     urheber: 'Cohere Labs (ONNX-Fassung: onnx-community)',

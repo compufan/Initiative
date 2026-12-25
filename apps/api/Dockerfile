@@ -28,6 +28,8 @@ COPY src ./src
 COPY migrations ./migrations
 # Die Wörterbücher bindet `src/sprache.rs` beim Bauen ein.
 COPY sprache ./sprache
+# Die gebaute Klingel-App für Android (apps/klingel), siehe `klingel_apk.rs`.
+COPY klingel ./klingel
 # `touch` ist zwingend: COPY übernimmt die Zeitstempel aus dem Build-Context,
 # die älter sind als die Platzhalter-Binary von oben. Cargo vergleicht genau
 # diese Zeitstempel, hielte den echten Code sonst für unverändert und würde

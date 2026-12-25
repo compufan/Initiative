@@ -10,6 +10,7 @@ Keine Rechtsberatung, sondern die Regeln, nach denen dieses Projekt arbeitet.
 | eSpeak NG (npm `espeak-ng`), Lautschrift fürs Vorlesen     | GPL-3.0-or-later                    |
 | Piper-Stimmen (`stimmen_katalog.json`)                     | je Stimme: CC0, Apache-2.0, CC BY   |
 | TrOCR für Handschrift, nur im Inhaltsdienst auf dem Server | **AFL-3.0, darf nicht in die App**  |
+| Klingel-App für Android (`apps/klingel`), eigenes Programm | MIT, darin Apache-2.0-Teile         |
 | Collabora Online (CODE), eigener Container auf dem Server  | MPL-2.0, unverändertes Abbild       |
 | **Die gebaute Web-App als Ganzes**, wie Geräte sie laden   | **GPL-3.0**, weil TinyASR darin ist |
 | API, Inhaltsdienst, Übersetzer (laufen nur auf dem Server) | eigener Teil MIT, sonst wie genannt |

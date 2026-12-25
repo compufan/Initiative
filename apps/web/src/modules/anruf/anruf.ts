@@ -833,13 +833,15 @@ export function verdrahten(): () => void {
     }),
   ];
   // Wer die Seite schliesst, legt auf – sonst klingelt es drüben weiter.
+  // Ein Anruf, der hier nur klingelt, ist damit nicht abgelehnt: Die Seite lädt
+  // vielleicht neu (Mitteilung, Klingel-App), und andere Geräte klingeln noch.
   const weg = () => {
-    if (istBelegt(zustand())) auflegen();
+    if (istBelegt(zustand()) && zustand().phase !== 'klingelt_ein') auflegen();
   };
   window.addEventListener('pagehide', weg);
   return () => {
     aus.forEach((abmelden) => abmelden());
     window.removeEventListener('pagehide', weg);
-    weg();
+    if (istBelegt(zustand())) auflegen();
   };
 }
