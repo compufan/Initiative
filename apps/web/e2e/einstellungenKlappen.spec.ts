@@ -88,3 +88,41 @@ test('Smileys direkt an der Eingabezeile', async ({ page }) => {
   await page.getByRole('button', { name: 'Senden', exact: true }).click();
   await expect(page.getByText(`Hallo${a}${b} Welt`)).toBeVisible();
 });
+
+test('Seitensuche: findet Eingeklapptes, klappt es auf und beim Verlassen wieder zu', async ({
+  page,
+}) => {
+  await neuesKonto(page);
+  await page.goto('/profil/einstellungen');
+  const karte = page.getByRole('button', { name: 'Benachrichtigungen', exact: true });
+  const schalter = page.getByRole('switch', { name: /Push-Benachrichtigungen/ });
+  await expect(karte).toHaveAttribute('aria-expanded', 'false');
+
+  await page.getByRole('button', { name: 'Hinweis ausblenden' }).click();
+  await page.getByTestId('seitensuche-knopf').click();
+  const leiste = page.getByRole('search', { name: 'Auf dieser Seite suchen' });
+  const feld = leiste.getByRole('textbox');
+  await feld.fill('push-benachr');
+  await expect(leiste.getByRole('status')).toHaveText(/^1 von \d+$/);
+  await expect(karte).toHaveAttribute('aria-expanded', 'true');
+  await expect(schalter).toBeVisible();
+  // Andere Karten bleiben zu, obwohl auch in ihnen gesucht wurde.
+  await expect(page.getByRole('button', { name: 'Kalender', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  if (process.env.BILDER) await page.screenshot({ path: `${process.env.BILDER}/suche.png` });
+
+  await feld.fill('gibtesnichtxyz');
+  await expect(leiste.getByRole('status')).toHaveText('Nichts');
+  await page.keyboard.press('Escape');
+  await expect(leiste).toHaveCount(0);
+  await expect(schalter).toBeVisible();
+
+  // Ein anderer Reiter – und zurück: wieder zu.
+  await page.getByRole('link', { name: 'Kalender' }).first().click();
+  await expect(page).toHaveURL(/kalender/);
+  await page.goto('/profil/einstellungen');
+  await expect(karte).toHaveAttribute('aria-expanded', 'false');
+  await expect(schalter).toHaveCount(0);
+});

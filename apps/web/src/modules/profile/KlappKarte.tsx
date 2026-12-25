@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { create } from 'zustand';
+import { Klappbar } from '../../components/Klappbar.js';
 import { tr } from '../../lib/sprache.js';
 
 /**
@@ -99,7 +100,9 @@ export function KlappKarte({ titelId, titel, id, anker, children, ...rest }: Kla
           </span>
         </button>
       </h2>
-      {auf && children}
+      <Klappbar auf={auf} onTreffer={() => setUeberLink(true)}>
+        {children}
+      </Klappbar>
     </section>
   );
 }

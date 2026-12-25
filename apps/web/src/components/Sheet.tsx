@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { dialogAnmelden } from '../lib/dialogVerlauf.js';
 import { useDialogFokus } from '../lib/dialogFokus.js';
+import { BlattSuchKnopf } from './Seitensuche.js';
 import { tr } from '../lib/sprache.js';
 
 interface SheetProps {
@@ -129,6 +130,7 @@ export function Sheet({
                 Abbrechen-Schaltfläche liess sich auf dem Telefon nur über die
                 Zurück-Geste verlassen – und wer die nicht kennt, sitzt fest.
               */}
+              <BlattSuchKnopf />
               {actions ?? (
                 <button
                   type="button"
@@ -158,6 +160,7 @@ export function Sheet({
             <h2 id={titleId} className="sheet-title">
               {title}
             </h2>
+            <BlattSuchKnopf />
             {actions ?? (
               <button
                 type="button"

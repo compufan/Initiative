@@ -3,6 +3,7 @@ import { api } from '../../lib/api.js';
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
 import { absoluteUrl, copyText, webcalUrl } from './helpers.js';
+import { Klappbar } from '../../components/Klappbar.js';
 import { tr } from '../../lib/sprache.js';
 
 /**
@@ -55,7 +56,7 @@ export function SubscribeCard() {
       >
         {helpOpen ? tr('Anleitung ausblenden') : tr('So geht es Schritt für Schritt')}
       </button>
-      {helpOpen && (
+      <Klappbar auf={helpOpen} onTreffer={() => setHelpOpen(true)}>
         <div className="cal-help">
           <h3 className="cal-help-title">{tr('iPhone & iPad')}</h3>
           <p className="cal-hint">
@@ -70,7 +71,7 @@ export function SubscribeCard() {
             )}
           </p>
         </div>
-      )}
+      </Klappbar>
     </section>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Screen } from '../../components/Screen.js';
+import { Klappbar } from '../../components/Klappbar.js';
 import { tr } from '../../lib/sprache.js';
 import { REPO_URL } from './helpers.js';
 
@@ -193,7 +194,7 @@ export function LizenzenScreen() {
                     </span>
                     <span className="badge">{eintrag.lizenz}</span>
                   </button>
-                  {auf && (
+                  <Klappbar auf={auf} onTreffer={() => setOffen(schluessel)}>
                     <div className="lzn-inhalt stack">
                       {eintrag.urheber && <p className="lzn-urheber">{eintrag.urheber}</p>}
                       {eintrag.hinweis && <p className="prf-hint">{eintrag.hinweis}</p>}
@@ -223,7 +224,7 @@ export function LizenzenScreen() {
                         </p>
                       )}
                     </div>
-                  )}
+                  </Klappbar>
                 </li>
               );
             })}

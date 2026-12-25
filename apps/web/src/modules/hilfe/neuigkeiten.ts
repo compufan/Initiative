@@ -33,6 +33,19 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 16,
+    datum: '2026-12-25',
+    titel: tr('Suche auf jeder Seite'),
+    punkte: [
+      tr(
+        'Mit 🔎 oben auf jeder Seite findest du jeden Text darauf, auch in den Einstellungen. Eingeklappte Bereiche mit einem Treffer klappen auf und sind beim nächsten Besuch wieder zu.',
+      ),
+      tr(
+        'Kommen auf deinem Gerät keine Mitteilungen an, steht der Grund jetzt sofort im Hinweis, zusammen mit dem Weg zur Lösung.',
+      ),
+    ],
+  },
+  {
     nr: 15,
     datum: '2026-12-25',
     titel: tr('Bessere Untertitel und Protokolle'),

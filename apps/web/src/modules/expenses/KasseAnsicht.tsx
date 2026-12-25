@@ -24,6 +24,7 @@ import {
   type Zahlung,
 } from './kasse.js';
 import { AusnahmeSheet, BuchungSheet, RegelSheet, ZahlungSheet } from './KasseSheets.js';
+import { Klappbar } from '../../components/Klappbar.js';
 import { tr } from '../../lib/sprache.js';
 import { trx } from '../../lib/trx.js';
 
@@ -563,7 +564,7 @@ function KontoZeile({
               : tr('nichts offen')}
         </span>
       </button>
-      {offen && (
+      <Klappbar auf={offen} onTreffer={() => onToggle()}>
         <div className="stack kasse-details">
           {konto.regeln.map((k) => {
             const r = regel(k.regelId);
@@ -621,7 +622,7 @@ function KontoZeile({
             </button>
           )}
         </div>
-      )}
+      </Klappbar>
     </li>
   );
 }

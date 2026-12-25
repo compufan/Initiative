@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { SuchKnopf } from './Seitensuche.js';
 import { tr } from '../lib/sprache.js';
 
 interface ScreenProps {
@@ -10,10 +11,20 @@ interface ScreenProps {
   children: ReactNode;
   /** Disable the default padded body (chat view brings its own layout). */
   bare?: boolean;
+  /** Die Seite hat im Kopf schon ihre eigene Suche. */
+  eigeneSuche?: boolean;
 }
 
 /** Standard page frame: sticky header + scrollable body. */
-export function Screen({ title, subtitle, back, actions, children, bare }: ScreenProps) {
+export function Screen({
+  title,
+  subtitle,
+  back,
+  actions,
+  children,
+  bare,
+  eigeneSuche,
+}: ScreenProps) {
   const navigate = useNavigate();
   return (
     <div className="app-main">
@@ -33,6 +44,7 @@ export function Screen({ title, subtitle, back, actions, children, bare }: Scree
           <h1 className="truncate">{title}</h1>
           {subtitle && <div className="subtitle truncate">{subtitle}</div>}
         </div>
+        {!eigeneSuche && <SuchKnopf />}
         {actions}
       </header>
       {bare ? (

@@ -230,6 +230,7 @@ export function ChatListScreen() {
     <Screen
       title={archivOffen ? tr('Archiv') : tr('Chats')}
       bare
+      eigeneSuche
       actions={
         <>
           <button

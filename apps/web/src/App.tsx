@@ -34,6 +34,7 @@ import { vorratKonto } from './lib/lesevorrat.js';
 import { hinweisSetzen, warteschlangeVerdrahten } from './lib/warteschlange.js';
 import { realtime } from './lib/realtime.js';
 import { toast } from './state/ui.js';
+import { Seitensuche } from './components/Seitensuche.js';
 import { tr } from './lib/sprache.js';
 
 function BottomNav() {
@@ -166,6 +167,7 @@ function AuthedApp() {
       <HilfeHost />
       <ToastHost />
       <Tipp />
+      <Seitensuche />
     </div>
   );
 }

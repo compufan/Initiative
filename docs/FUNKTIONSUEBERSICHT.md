@@ -205,6 +205,7 @@ Ausführlichere Beschreibungen stehen in [FEATURES.md](FEATURES.md), die Bots in
 
 ## 18. Bedienung und Barrierefreiheit
 
+- ✅ **Suche auf jeder Seite** – 🔎 im Kopf findet jeden Text der Seite; eingeklappte Bereiche klappen beim Treffer auf und beim Verlassen wieder zu.
 - ✅ **Installierbar** – auf iPhone, Android und Desktop; arbeitet offline weiter.
 - ✅ **Teilen-Ziel** – Fotos aus anderen Apps direkt in einen Chat.
 - ✅ **Hell/Dunkel, Akzentfarbe.**
