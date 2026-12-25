@@ -309,12 +309,30 @@ async fn passkeys_anlegen_anmelden_umbenennen_entfernen() {
     let (token, id, name) = probe.konto("pk").await;
     let geraet = Geraet::neu(&probe.state.config.public_app_url);
 
+    // Ein entsperrtes Handy allein genügt nicht.
+    for (rumpf, erwartet) in [
+        (None, StatusCode::BAD_REQUEST),
+        (
+            Some(json!({ "passwort": "falschespasswort" })),
+            StatusCode::UNAUTHORIZED,
+        ),
+    ] {
+        let (status, _) = probe
+            .call(
+                "POST",
+                "/api/v1/passkeys/register/start",
+                Some(&token),
+                rumpf,
+            )
+            .await;
+        assert_eq!(status, erwartet);
+    }
     let (status, start) = probe
         .call(
             "POST",
             "/api/v1/passkeys/register/start",
             Some(&token),
-            None,
+            Some(json!({ "passwort": "richtigespasswort" })),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{start}");
@@ -340,7 +358,7 @@ async fn passkeys_anlegen_anmelden_umbenennen_entfernen() {
             "POST",
             "/api/v1/passkeys/register/start",
             Some(&token),
-            None,
+            Some(json!({ "passwort": "richtigespasswort" })),
         )
         .await;
     let ausgeschlossen = start["options"]["publicKey"]["excludeCredentials"]
@@ -423,7 +441,7 @@ async fn zweiter_faktor_ganzer_weg() {
             "POST",
             "/api/v1/passkeys/register/start",
             Some(&token),
-            None,
+            Some(json!({ "passwort": "richtigespasswort" })),
         )
         .await;
     let (status, _) = probe

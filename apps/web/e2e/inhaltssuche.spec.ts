@@ -348,7 +348,12 @@ test('Ich auf Fotos: einwilligen, bestätigen, finden, markieren, widerrufen', a
   await expect
     .poll(async () => (await lesen(`/dateien/${id}/personen`)).funde.length, { timeout: 60_000 })
     .toBe(1);
-  await page.reload();
+  // Oben im Profil steht die Frage, mit einer Zahl am Reiter.
+  await page.goto('/profil');
+  const fragen = page.getByTestId('gesicht-fragen');
+  await expect(fragen.getByTestId('mein-fund')).toHaveCount(1);
+  await expect(page.locator('a[href$="/profil"] .nav-badge')).toHaveText('1');
+  await page.goto('/profil/einstellungen');
   await expect(karte.getByTestId('mein-fund')).toHaveCount(1);
   await karte.getByTestId('mein-fund').scrollIntoViewIfNeeded();
   expect(
@@ -357,6 +362,10 @@ test('Ich auf Fotos: einwilligen, bestätigen, finden, markieren, widerrufen', a
   await karte.getByRole('button', { name: 'Das bin ich', exact: true }).click();
   await expect(karte.getByTestId('mein-fund')).toHaveCount(0);
   await expect(karte.getByText(/auf 1 Datei bestätigt/)).toBeVisible();
+  await page.goto('/profil');
+  await expect(page.getByRole('button', { name: 'Profilbild ändern' })).toBeVisible();
+  await expect(fragen).toHaveCount(0);
+  await page.goto('/profil/einstellungen');
 
   // Auch auf dem eigenen Profilbild.
   const portraet = await hochladen(http, kopf, 'ich.png', bild(k), 'image', 'image/png');

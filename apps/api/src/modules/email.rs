@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 use uuid::Uuid;
 
-use crate::auth::password::{hash_password_async, sha256_hex, verify_password_async};
+use crate::auth::password::{hash_password_async, sha256_hex};
 use crate::auth::AuthUser;
 use crate::drossel::{Absender, Regel};
 use crate::dto::SelfUserDto;
@@ -130,7 +130,8 @@ pub(crate) async fn passwort_geaendert_einreihen(
 #[serde(rename_all = "camelCase")]
 struct AdresseInput {
     email: String,
-    /// Nur nötig, wenn schon eine bestätigte Adresse besteht.
+    /// Wer die Adresse setzt, kann später das Passwort zurücksetzen – deshalb
+    /// immer nötig, auch beim ersten Mal.
     passwort: Option<String>,
 }
 
@@ -165,12 +166,8 @@ async fn adresse_setzen(
 
     // Das Passwort VOR der Transaktion prüfen: Argon2 rechnet eine halbe
     // Sekunde, so lange soll keine Verbindung offen herumstehen.
-    if bestaetigt {
-        let passwort = input.passwort.unwrap_or_default();
-        if !verify_password_async(passwort, konto.password_hash.clone()).await {
-            return Err(AppError::unauthorized("Das Passwort stimmt nicht."));
-        }
-    }
+    super::zweiter_faktor::passwort_bestaetigen(&state, user.id(), input.passwort.as_deref())
+        .await?;
     let mut tx = state.pool.begin().await?;
     if bestaetigt {
         let vergeben: bool =

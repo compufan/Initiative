@@ -103,6 +103,8 @@ struct KontoEingabe {
     ecdsa_public: String,
     /// Der private Schlüssel, verschlüsselt mit dem Wiederherstellungsschlüssel.
     sicherung: Option<String>,
+    /// Nur nötig, wenn schon andere Schlüssel bestehen.
+    passwort: Option<String>,
 }
 
 /**
@@ -122,6 +124,18 @@ async fn konto_setzen(
     if let Some(s) = eingabe.sicherung.as_deref() {
         blob_pruefen("sicherung", s)?;
     }
+    // Ersetzen macht die bisherigen Schlüssel wertlos – nur mit Passwort.
+    // Vor der Transaktion geprüft (Argon2 rechnet lange).
+    let bisher: Option<String> =
+        sqlx::query_scalar("select fingerabdruck from e2e_konten where user_id = $1")
+            .bind(user.id())
+            .fetch_optional(&state.pool)
+            .await?;
+    let bestaetigt = bisher.is_some_and(|b| b != fingerabdruck);
+    if bestaetigt {
+        super::zweiter_faktor::passwort_bestaetigen(&state, user.id(), eingabe.passwort.as_deref())
+            .await?;
+    }
     let mut tx = state.pool.begin().await?;
     let vorher: Option<(String, String)> = sqlx::query_as(
         "select fingerabdruck, ecdsa_public from e2e_konten where user_id = $1 for update",
@@ -129,6 +143,12 @@ async fn konto_setzen(
     .bind(user.id())
     .fetch_optional(&mut *tx)
     .await?;
+    if !bestaetigt && vorher.as_ref().is_some_and(|(v, _)| *v != fingerabdruck) {
+        // Zwischen Prüfung und Sperre hat ein anderes Gerät eingerichtet.
+        return Err(AppError::conflict(
+            "Ein anderes Gerät hat gerade Schlüssel eingerichtet. Bitte lade die Seite neu.",
+        ));
+    }
     let konto = sqlx::query_as::<_, KontoDto>(
         "insert into e2e_konten (user_id, ecdh_public, ecdsa_public, fingerabdruck, sicherung)
          values ($1, $2, $3, $4, $5)

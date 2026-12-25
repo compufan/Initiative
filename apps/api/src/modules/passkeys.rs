@@ -235,10 +235,20 @@ struct StartResponse {
     options: serde_json::Value,
 }
 
+#[derive(Debug, Deserialize)]
+struct RegisterStartInput {
+    passwort: Option<String>,
+}
+
 async fn register_start(
     State(state): State<AppState>,
     user: AuthUser,
+    input: Option<Json<RegisterStartInput>>,
 ) -> AppResult<Json<StartResponse>> {
+    // Ein Passkey ist ein zweiter Eingang ins Konto: Ein entsperrtes Handy
+    // allein darf dafür nicht genügen.
+    let passwort = input.and_then(|Json(i)| i.passwort);
+    super::zweiter_faktor::passwort_bestaetigen(&state, user.id(), passwort.as_deref()).await?;
     // Passkeys gelten für alle Instanzen – sie liegen in der Heimat.
     let state = state.heimat(user.id()).await?;
     let webauthn = webauthn(&state)?;

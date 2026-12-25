@@ -180,6 +180,8 @@ export const e2eApi = {
     ecdhPublic: string;
     ecdsaPublic: string;
     sicherung?: string | null;
+    /** Nötig, wenn schon andere Schlüssel bestehen. */
+    passwort?: string;
   }) => {
     const k = await kontoGeprueft(await request<KontoDto>('PUT', '/e2e/konto', { body }));
     if (!k) throw new Error(tr('Der Server hat einen unlesbaren Schlüssel zurückgegeben'));

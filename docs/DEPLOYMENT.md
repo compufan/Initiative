@@ -835,7 +835,7 @@ muss *getrennt vom Server* aufbewahrt sein (Passwortprogramm, nicht im
 Repository):
 
 - [ ] **`MEDIA_KEY`** (aus der `.env`). Ohne ihn sind alle Dateien auf Platte
-      *und* Box unlesbar – er wird bewusst nicht mitgesichert.
+      *und* Box unlesbar – er liegt nur in der verschlüsselten restic-Sicherung.
 - [ ] **`JWT_SECRET`** und der Rest der `.env` (sonst melden sich alle neu an).
 - [ ] **Die `KALT_*`-Einstellungen**: `KALT_TREIBER`, `KALT_SFTP_WIRT`,
       `_HAFEN`, `_BENUTZER`, **`KALT_SFTP_PFAD`** (genau derselbe, sonst findet
@@ -845,6 +845,16 @@ Repository):
 - [ ] **Der Datenbank-Abzug** (`db-*.dump.age` bzw. aus restic) samt dem privaten
       age-Schlüssel (`BACKUP_PUBKEY` gehört dazu), und das Upload-Verzeichnis
       (restic/Sicherung der warmen Ablage).
+
+Wer `sicherung-einrichten.sh` benutzt, braucht nur das restic-Passwort: `.env`,
+Schlüsseldatei, Abzug und Uploads liegen gemeinsam verschlüsselt auf der Box.
+
+```bash
+restic -r sftp://BENUTZER@WIRT:23/sicherung snapshots
+restic -r sftp://BENUTZER@WIRT:23/sicherung restore latest --target /wiederher
+```
+
+(Mit dem Passwort der Box; der SSH-Schlüssel liegt ja in der Sicherung.)
 
 **Reihenfolge der Wiederherstellung:**
 

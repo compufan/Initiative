@@ -4,6 +4,7 @@ import { passkeysUsable, registerPasskey } from '../../lib/passkeys.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
+import { PasswortDialog } from './PasswortDialog.js';
 import { Sheet } from '../../components/Sheet.js';
 import { gebiet, tr } from '../../lib/sprache.js';
 import { KlappKarte } from './KlappKarte.js';
@@ -26,6 +27,7 @@ export function PasskeyCard() {
   /** Umbenennen: „iPhone“ und „iPhone (alt)“ auseinanderhalten. */
   const [umbenennen, setUmbenennen] = useState<PasskeyDto | null>(null);
   const [neuerName, setNeuerName] = useState('');
+  const [passwortFrage, setPasswortFrage] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,10 +48,11 @@ export function PasskeyCard() {
     };
   }, []);
 
-  async function add() {
+  async function add(passwort: string) {
     setBusy(true);
     try {
-      const created = await registerPasskey();
+      const created = await registerPasskey(passwort);
+      setPasswortFrage(false);
       setKeys((current) => [created, ...(current ?? [])]);
       toast(tr('Gerät eingerichtet'), 'success');
     } catch (error) {
@@ -153,7 +156,12 @@ export function PasskeyCard() {
       {available === null ? (
         <p className="prf-hint">{tr('Wird geprüft …')}</p>
       ) : available ? (
-        <button type="button" className="btn" disabled={busy} onClick={() => void add()}>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={() => setPasswortFrage(true)}
+        >
           {keys && keys.length > 0
             ? tr('Weiteres Gerät einrichten')
             : tr('Dieses Gerät einrichten')}
@@ -194,6 +202,18 @@ export function PasskeyCard() {
           </button>
         </form>
       </Sheet>
+      {passwortFrage && (
+        <PasswortDialog
+          titel={tr('Dieses Gerät einrichten')}
+          text={tr(
+            'Ein Passkey öffnet dein Konto ohne Passwort. Bestätige deshalb einmal, dass du es bist.',
+          )}
+          knopf={tr('Weiter')}
+          busy={busy}
+          onAbbrechen={() => setPasswortFrage(false)}
+          onBestaetigt={(passwort) => void add(passwort)}
+        />
+      )}
       {weg && (
         <ConfirmDialog
           open

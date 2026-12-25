@@ -589,3 +589,8 @@
     transition: none;
   }
 }
+
+/* „Bist du das?“ – soll auffallen, solange etwas offen ist. */
+.prf-gesicht-fragen {
+  border: 2px solid var(--accent);
+}

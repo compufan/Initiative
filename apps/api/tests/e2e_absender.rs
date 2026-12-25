@@ -199,7 +199,7 @@ impl Probe {
                 "PUT",
                 "/e2e/konto",
                 &k.token,
-                Some(json!({ "ecdhPublic": spki(saat), "ecdsaPublic": oeffentlich(sig) })),
+                Some(json!({ "ecdhPublic": spki(saat), "ecdsaPublic": oeffentlich(sig), "passwort": "richtigespasswort" })),
             )
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");

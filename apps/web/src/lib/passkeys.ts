@@ -74,8 +74,8 @@ function deviceLabel(): string {
   return tr('Dieses Gerät');
 }
 
-export async function registerPasskey(label?: string) {
-  const start = await api.passkeys.registerStart();
+export async function registerPasskey(passwort: string, label?: string) {
+  const start = await api.passkeys.registerStart(passwort);
   const credential = (await navigator.credentials.create(
     decodeCreateOptions(start.options),
   )) as PublicKeyCredential | null;

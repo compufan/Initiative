@@ -86,6 +86,8 @@ async function passkeyEinrichten(page: Page) {
   await page.goto('/profil/einstellungen#passkeys');
   const karte = page.locator('#passkeys');
   await karte.getByRole('button', { name: 'Dieses Gerät einrichten' }).click();
+  await page.getByLabel('Dein Passwort').fill('passwort123');
+  await page.getByRole('button', { name: 'Weiter', exact: true }).click();
   await expect(page.getByText('Gerät eingerichtet')).toBeVisible();
   await expect(karte.getByText('noch nicht benutzt')).toBeVisible();
   return karte;

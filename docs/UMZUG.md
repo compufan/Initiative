@@ -621,6 +621,29 @@ Abbilder enthalten keine Geheimnisse – alle Werte kommen zur Laufzeit aus
 
 ## F1. Sicherung einrichten
 
+**Mit Storage Box (empfohlen) genügt ein Skript.** Es braucht die
+`KALT_SFTP_*`-Werte in der `.env` und erledigt den Rest: restic, Passwort,
+stündlicher Zeitplan, erste Sicherung.
+
+```bash
+cd /opt/initiative
+sudo ./sicherung-einrichten.sh
+```
+
+Danach liegen Datenbank, Uploads, `.env` und Schlüsseldatei verschlüsselt im
+Ordner `sicherung` der Box: 24 stündliche, 7 tägliche, 5 wöchentliche und 12
+monatliche Stände (`SICHERUNG_STUENDLICH`, `_TAEGLICH`, `_WOECHENTLICH`,
+`_MONATLICH` in der `.env`). Was gerade da ist, zeigt
+`sudo ./backup.sh --liste`. Das angezeigte Passwort gehört **ausserhalb** des
+Servers aufbewahrt – es ist das einzige Geheimnis, das man zur
+Wiederherstellung braucht.
+
+Wer den Server übernimmt, hat auch den Schlüssel der Box und könnte die
+Sicherungen löschen. Dagegen helfen die automatischen Snapshots der Box
+(Hetzner-Konsole → Storage Box → Snapshots).
+
+Ohne Storage Box von Hand:
+
 **[SERVER]**:
 
 ```bash

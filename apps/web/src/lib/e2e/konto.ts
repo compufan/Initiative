@@ -62,15 +62,16 @@ export async function kontoStand(): Promise<KontoStand> {
 /**
  * Schlüssel erzeugen (oder ersetzen) und den Wiederherstellungsschlüssel
  * liefern – der Mensch muss ihn sich notieren, der Server sieht ihn nie.
+ * Ersetzen geht nur mit dem Passwort.
  */
-export async function einrichten(): Promise<string> {
+export async function einrichten(passwort?: string): Promise<string> {
   const konto = await kontoErzeugen();
   const geheim = await kontoGeheimnis(konto);
   const pub = await oeffentlich(konto);
   const wiederherstellung = await wiederherstellungsschluesselErzeugen();
   const roh = (await wiederherstellungsschluesselLesen(wiederherstellung))!;
   const sicherung = await sicherungVerschluesseln(geheim, roh);
-  const dto = await e2eApi.kontoSetzen({ ...pub, sicherung });
+  const dto = await e2eApi.kontoSetzen({ ...pub, sicherung, passwort });
   await lokalAblegen(geheim, dto.fingerabdruck);
   await schreiben('notiert', false);
   return wiederherstellung;

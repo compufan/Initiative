@@ -306,7 +306,7 @@ async fn adresse_aendern_erst_nach_bestaetigung() {
             "POST",
             "/api/v1/auth/email",
             Some(&zugriff),
-            Some(json!({ "email": neu })),
+            Some(json!({ "email": neu, "passwort": "falschespasswort" })),
         )
         .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -360,7 +360,7 @@ async fn passwort_vergessen_bis_neues_passwort() {
             "POST",
             "/api/v1/auth/passwort-vergessen",
             None,
-            Some(json!({ "email": email })),
+            Some(json!({ "email": email, "passwort": "richtigespasswort" })),
         )
         .await;
     assert!(!probe
@@ -392,7 +392,7 @@ async fn passwort_vergessen_bis_neues_passwort() {
             "POST",
             "/api/v1/auth/passwort-vergessen",
             None,
-            Some(json!({ "email": email })),
+            Some(json!({ "email": email, "passwort": "richtigespasswort" })),
         )
         .await;
     assert_eq!(status_a, StatusCode::ACCEPTED);
@@ -459,7 +459,7 @@ async fn passwort_vergessen_bis_neues_passwort() {
             "POST",
             "/api/v1/auth/passwort-vergessen",
             None,
-            Some(json!({ "email": email })),
+            Some(json!({ "email": email, "passwort": "richtigespasswort" })),
         )
         .await;
     let token = probe.token_aus(&email, "zuruecksetzen").await;
@@ -501,14 +501,23 @@ async fn bestandskonto_ohne_adresse_wird_gefragt() {
     assert_eq!(status, StatusCode::OK);
     assert!(ich["emailErinnernAb"].is_string());
 
-    // Ohne bestätigte Adresse braucht es kein Passwort.
+    // Auch die erste Adresse nur mit Passwort: Sie kann es später zurücksetzen.
     let email = adresse();
+    let (status, _) = probe
+        .call(
+            "POST",
+            "/api/v1/auth/email",
+            Some(&zugriff),
+            Some(json!({ "email": email.clone() })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, ich) = probe
         .call(
             "POST",
             "/api/v1/auth/email",
             Some(&zugriff),
-            Some(json!({ "email": email })),
+            Some(json!({ "email": email, "passwort": "richtigespasswort" })),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{ich}");

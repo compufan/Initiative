@@ -33,7 +33,7 @@ export function EmailCard() {
     try {
       const neu = await api.auth.emailSetzen({
         email: adresse.trim(),
-        passwort: bestaetigt ? passwort : undefined,
+        passwort,
       });
       setUser(neu);
       setOffen(false);
@@ -146,25 +146,27 @@ export function EmailCard() {
               onChange={(event) => setAdresse(event.target.value)}
             />
           </div>
-          {bestaetigt && (
-            <div className="field">
-              <label htmlFor="email-passwort">{tr('Dein Passwort')}</label>
-              <input
-                id="email-passwort"
-                className="input"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={passwort}
-                onChange={(event) => setPasswort(event.target.value)}
-              />
-              <p className="prf-hint">
-                {tr(
-                  'Zur Sicherheit: Die bisherige Adresse bekommt einen Hinweis und bleibt gültig, bis die neue bestätigt ist.',
-                )}
-              </p>
-            </div>
-          )}
+          <div className="field">
+            <label htmlFor="email-passwort">{tr('Dein Passwort')}</label>
+            <input
+              id="email-passwort"
+              className="input"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={passwort}
+              onChange={(event) => setPasswort(event.target.value)}
+            />
+            <p className="prf-hint">
+              {bestaetigt
+                ? tr(
+                    'Zur Sicherheit: Die bisherige Adresse bekommt einen Hinweis und bleibt gültig, bis die neue bestätigt ist.',
+                  )
+                : tr(
+                    'Zur Sicherheit: Über diese Adresse lässt sich später dein Passwort zurücksetzen.',
+                  )}
+            </p>
+          </div>
           <div className="row" style={{ gap: 8 }}>
             <button type="submit" className="btn btn-primary" disabled={busy}>
               {tr('Speichern')}

@@ -8,6 +8,8 @@ import { mediaDownloadSrc, mediaSrc } from './helpers.js';
 import { useDialogAnmeldung } from '../../lib/dialogAnmeldung.js';
 import { useDialogFokus } from '../../lib/dialogFokus.js';
 import { SammlungAblegenSheet } from '../files/AddToCollectionSheet.js';
+import { PersonenBlatt } from '../files/PersonenBlatt.js';
+import '../files/styles.css';
 import { tr } from '../../lib/sprache.js';
 
 interface LightboxProps {
@@ -78,6 +80,7 @@ export function Lightbox({
   const [werkstattOffen, setWerkstattOffen] = useState(false);
   const [aktionenOffen, setAktionenOffen] = useState(false);
   const [sammlungOffen, setSammlungOffen] = useState(false);
+  const [personenOffen, setPersonenOffen] = useState(false);
   const gesture = useRef<GestureState>({
     mode: 'none',
     startDistance: 0,
@@ -146,14 +149,14 @@ export function Lightbox({
      * dort an. Ein eigener Esc-Hörer hier hätte bei einem offenen Blatt
      * darüber beide auf einmal geschlossen.
      */
-    if (werkstattOffen || aktionenOffen || sammlungOffen) return undefined;
+    if (werkstattOffen || aktionenOffen || sammlungOffen || personenOffen) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'ArrowRight') go(1);
       if (event.key === 'ArrowLeft') go(-1);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [go, werkstattOffen, aktionenOffen, sammlungOffen]);
+  }, [go, werkstattOffen, aktionenOffen, sammlungOffen, personenOffen]);
 
   const toggleZoom = useCallback(() => {
     setScale((value) => (value > 1 ? 1 : DOUBLE_TAP_SCALE));
@@ -288,6 +291,15 @@ export function Lightbox({
             (§5.1), und zwar auf jeder Seite mit castbarem Inhalt. Die
             Begründung im Ganzen steht in `fernseher/cast.ts`.
           */}
+          <button
+            type="button"
+            className="media-round-btn"
+            aria-label={tr('Personen')}
+            data-tipp={tr('Wer ist hier zu sehen?')}
+            onClick={() => setPersonenOffen(true)}
+          >
+            👤
+          </button>
           <CastKnopf stuecke={[item.id]} was={item.fileName ?? tr('Dieses Foto')} />
           {item.kind !== 'video' && (
             <FotoWerkstatt
@@ -344,6 +356,7 @@ export function Lightbox({
         onClose={() => setAktionenOffen(false)}
         anhaenge={[item]}
       />
+      <PersonenBlatt datei={item} open={personenOffen} onClose={() => setPersonenOffen(false)} />
       {sammlungOffen && (
         <SammlungAblegenSheet
           eintraege={[{ anhang: item, messageId: nachrichtFuer?.[item.id] }]}

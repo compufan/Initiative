@@ -555,6 +555,23 @@ async fn stand(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<
     }))
 }
 
+/// Vor Schritten, die ein Konto dauerhaft übernehmen könnten (Passkey, neue
+/// Schlüssel, E-Mail-Adresse): das eigene Passwort. Ältere Fassungen der App
+/// schicken keines mit und bekommen gesagt, was zu tun ist.
+pub(crate) async fn passwort_bestaetigen(
+    state: &AppState,
+    user_id: Uuid,
+    passwort: Option<&str>,
+) -> AppResult<()> {
+    let Some(passwort) = passwort.filter(|p| !p.is_empty()) else {
+        return Err(AppError::bad_request(
+            "Bitte bestätige das mit deinem Passwort. Fragt die App nicht danach, aktualisiere sie zuerst.",
+        ));
+    };
+    let heimat = state.heimat(user_id).await?;
+    passwort_pruefen(&heimat, user_id, passwort).await.map(drop)
+}
+
 /// Passwort prüfen – mit Bremse, denn eine offene Sitzung ist kein Beweis,
 /// dass der Inhaber davor sitzt.
 async fn passwort_pruefen(state: &AppState, user_id: Uuid, passwort: &str) -> AppResult<UserRow> {

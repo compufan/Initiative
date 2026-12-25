@@ -74,9 +74,9 @@ function inhalt(page: Page): Promise<string> {
   });
 }
 
-async function tippen(page: Page, text: string): Promise<void> {
+async function tippen(page: Page, text: string, ort = 'End'): Promise<void> {
   await editor(page).click();
-  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press(`ControlOrMeta+${ort}`);
   await page.keyboard.type(text, { delay: 15 });
 }
 
@@ -115,7 +115,16 @@ test('Dokument anlegen, gleichzeitig bearbeiten und offline weiterschreiben', as
   await expect(a.page.getByRole('listitem', { name: ben.user.displayName })).toBeVisible();
 
   // ---- Gleichzeitig tippen -------------------------------------------
-  await Promise.all([tippen(a.page, 'Zelt Schlafsack '), tippen(b.page, 'Isomatte Lampe ')]);
+  // Jeder in seiner Zeile: Stehen beide Schreibmarken auf demselben Zeichen,
+  // mischen sich die Buchstaben je nach Laufzeit – so arbeitet jeder solche Editor.
+  await tippen(a.page, 'Oben');
+  await a.page.keyboard.press('Enter');
+  await a.page.keyboard.type('Unten ');
+  await expect(editor(b.page)).toContainText('Unten');
+  await Promise.all([
+    tippen(a.page, 'Zelt Schlafsack ', 'Home'),
+    tippen(b.page, 'Isomatte Lampe '),
+  ]);
   for (const page of [a.page, b.page]) {
     for (const wort of ['Zelt', 'Schlafsack', 'Isomatte', 'Lampe']) {
       await expect(editor(page)).toContainText(wort);

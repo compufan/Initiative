@@ -101,6 +101,8 @@ impl Probe {
                     "ecdhPublic": spki(saat),
                     "ecdsaPublic": spki(saat.wrapping_add(100)),
                     "sicherung": "c2ljaGVydW5n",
+                    // Nur beim Ersetzen nötig.
+                    "passwort": "richtigespasswort",
                 })),
             )
             .await;
@@ -191,6 +193,18 @@ async fn kontoschluessel_sicherung_und_geraete() {
 
     let konto = p.schluessel(&a, 7).await;
     assert_eq!(konto["fingerabdruck"].as_str().unwrap().len(), 64);
+    // Dieselben noch einmal: geht. Andere: nur mit dem Passwort.
+    p.schluessel(&a, 7).await;
+    for (passwort, erwartet) in [
+        (Value::Null, StatusCode::BAD_REQUEST),
+        (json!("falschespasswort"), StatusCode::UNAUTHORIZED),
+    ] {
+        let neu = json!({
+            "ecdhPublic": spki(8), "ecdsaPublic": spki(108), "passwort": passwort,
+        });
+        let (status, _) = p.call("PUT", "/e2e/konto", &a.token, Some(neu)).await;
+        assert_eq!(status, erwartet);
+    }
     let (_, eigen) = p.call("GET", "/e2e/konto", &a.token, None).await;
     assert_eq!(eigen["hatSicherung"], json!(true));
     let (_, s) = p.call("GET", "/e2e/konto/sicherung", &a.token, None).await;

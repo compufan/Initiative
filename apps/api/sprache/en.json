@@ -1692,5 +1692,7 @@
   "Die Fundstelle lässt sich gerade nicht bestimmen.": "The match can’t be located right now.",
   "Die Inhaltssuche ist gerade nicht erreichbar.": "Content search is currently unavailable.",
   "Diese Datei lässt sich nicht lesen.": "This file can’t be read.",
-  "Wonach wurde gesucht?": "What was searched for?"
+  "Wonach wurde gesucht?": "What was searched for?",
+  "Ein anderes Gerät hat gerade Schlüssel eingerichtet. Bitte lade die Seite neu.": "Another device has just set up keys. Please reload the page.",
+  "Bitte bestätige das mit deinem Passwort. Fragt die App nicht danach, aktualisiere sie zuerst.": "Please confirm this with your password. If the app does not ask for it, update it first."
 }

@@ -729,8 +729,8 @@ export const api = {
     /** Bestätigungslink einlösen – geht auch ohne Anmeldung. */
     emailBestaetigen: (token: string) =>
       post<{ email: string }>('/auth/email/bestaetigen', { token }, { anonymous: true }),
-    /** Adresse setzen/ändern; bei bestätigter Adresse mit Passwort. */
-    emailSetzen: (body: { email: string; passwort?: string }) =>
+    /** Adresse setzen/ändern, immer mit Passwort. */
+    emailSetzen: (body: { email: string; passwort: string }) =>
       post<SelfUserDto>('/auth/email', body),
     emailErneut: () => post<void>('/auth/email/erneut'),
     emailSpaeter: () => post<SelfUserDto>('/auth/email/spaeter'),
@@ -1563,7 +1563,8 @@ export const api = {
     list: () => get<PasskeyDto[]>('/passkeys'),
     remove: (id: string) => del<{ removed: boolean }>(`/passkeys/${id}`),
     rename: (id: string, label: string) => patch<PasskeyDto>(`/passkeys/${id}`, { label }),
-    registerStart: () => post<PasskeyStart>('/passkeys/register/start'),
+    registerStart: (passwort: string) =>
+      post<PasskeyStart>('/passkeys/register/start', { passwort }),
     registerFinish: (body: unknown) => post<PasskeyDto>('/passkeys/register/finish', body),
     loginStart: (username: string) =>
       post<PasskeyStart>('/passkeys/login/start', { username }, { anonymous: true }),

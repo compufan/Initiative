@@ -12,6 +12,7 @@ import { connectionInfo, errorMessage, memberSince, patchMe } from './helpers.js
 import { ProfilFreigabeCard } from './ProfilFreigabeCard.js';
 import { hilfeOeffnen } from '../hilfe/hilfeStore.js';
 import { GeburtstagCard } from './GeburtstagCard.js';
+import { GesichtFragenCard } from './GesichtFragenCard.js';
 import { AbwesenheitCard } from './AbwesenheitCard.js';
 import { BildEditor } from '../werkstaetten.js';
 import { useAbmeldeWarnung } from '../../lib/e2e/abmeldeWarnung.js';
@@ -204,6 +205,7 @@ export function ProfileScreen() {
         </button>
       }
     >
+      <GesichtFragenCard />
       <section className="card prf-hero">
         <button
           type="button"

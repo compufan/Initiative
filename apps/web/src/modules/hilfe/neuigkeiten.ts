@@ -33,6 +33,22 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 12,
+    datum: '2026-12-25',
+    titel: tr('Fotos von dir bestätigen – direkt im Profil'),
+    punkte: [
+      tr(
+        'Hat dich jemand auf einem Foto zugeordnet oder die App dich erkannt, fragt dich jetzt eine Karte oben in deinem Profil: „Bist du das?“ Eine Zahl am Profil-Symbol weist darauf hin.',
+      ),
+      tr(
+        'Auch bei Fotos, die du im Chat öffnest, tippst du auf 👤 und siehst oder markierst, wer darauf ist.',
+      ),
+      tr(
+        'Einen Passkey hinzufügen, die Schlüssel für verschlüsselte Chats ersetzen oder eine E-Mail-Adresse eintragen geht nur noch mit deinem Passwort.',
+      ),
+    ],
+  },
+  {
     nr: 11,
     datum: '2026-12-25',
     titel: tr('Nach Inhalt suchen – jetzt auch im Chat'),

@@ -16,6 +16,7 @@ import {
 import { klarSucheErlaubt, klarSucheSetzen } from '../../lib/e2e/sucheEinstellung.js';
 import { toast } from '../../state/ui.js';
 import { errorMessage } from './helpers.js';
+import { PasswortDialog } from './PasswortDialog.js';
 import '../../lib/e2e/e2e.css';
 import { tr } from '../../lib/sprache.js';
 import { trx } from '../../lib/trx.js';
@@ -41,6 +42,7 @@ export function VerschluesselungCard() {
   const [anfrage, setAnfrage] = useState<LaufendeAnfrage | null>(null);
   const [offen, setOffen] = useState<(GeraeteAnfrageDto & { code: string })[]>([]);
   const [busy, setBusy] = useState(false);
+  const [passwortFrage, setPasswortFrage] = useState(false);
 
   function laden() {
     void kontoStand()
@@ -253,7 +255,7 @@ export function VerschluesselungCard() {
                 type="button"
                 className="btn btn-danger"
                 disabled={busy}
-                onClick={() => void arbeiten(async () => zeigen(await einrichten()))}
+                onClick={() => setPasswortFrage(true)}
               >
                 {tr('Neue Schlüssel erzeugen')}
               </button>
@@ -261,6 +263,25 @@ export function VerschluesselungCard() {
                 {tr('Abbrechen')}
               </button>
             </div>
+            {passwortFrage && (
+              <PasswortDialog
+                titel={tr('Neue Schlüssel erzeugen')}
+                text={tr(
+                  'Deine bisherigen Schlüssel gelten danach nicht mehr. Bestätige, dass du es bist.',
+                )}
+                knopf={tr('Neue Schlüssel erzeugen')}
+                gefahr
+                busy={busy}
+                onAbbrechen={() => setPasswortFrage(false)}
+                onBestaetigt={(passwort) =>
+                  void arbeiten(async () => {
+                    const neu = await einrichten(passwort);
+                    setPasswortFrage(false);
+                    zeigen(neu);
+                  })
+                }
+              />
+            )}
           </div>
         ) : (
           <div className="stack">

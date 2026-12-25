@@ -378,8 +378,11 @@ test('Schriftgröße „Sehr groß“: kein seitliches Scrollen auf schmalem Sch
     'aria-pressed',
     'true',
   );
-  const wurzel = await page.evaluate(() => getComputedStyle(document.documentElement).fontSize);
-  expect(parseFloat(wurzel)).toBeGreaterThan(20);
+  await expect
+    .poll(async () =>
+      parseFloat(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)),
+    )
+    .toBeGreaterThan(20);
 
   const ueberstand: string[] = [];
   for (const pfad of [

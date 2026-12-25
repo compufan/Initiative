@@ -23,6 +23,7 @@ export function EmailHinweis() {
   const setUser = useSession((state) => state.setUser);
   const [weg, setWeg] = useState(false);
   const [adresse, setAdresse] = useState('');
+  const [passwort, setPasswort] = useState('');
   const [busy, setBusy] = useState(false);
   if (!user || weg) return null;
 
@@ -46,7 +47,7 @@ export function EmailHinweis() {
     event.preventDefault();
     setBusy(true);
     try {
-      setUser(await api.auth.emailSetzen({ email: adresse.trim() }));
+      setUser(await api.auth.emailSetzen({ email: adresse.trim(), passwort }));
       toast(tr('Danke! Bitte bestätige die Adresse über den Link in unserer Mail.'), 'success');
     } catch (fehler) {
       toast(errorMessage(fehler, tr('Adresse konnte nicht gespeichert werden')), 'error');
@@ -75,6 +76,23 @@ export function EmailHinweis() {
               value={adresse}
               onChange={(event) => setAdresse(event.target.value)}
             />
+          </div>
+          <div className="field">
+            <label htmlFor="email-frage-passwort">{tr('Dein Passwort')}</label>
+            <input
+              id="email-frage-passwort"
+              className="input"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={passwort}
+              onChange={(event) => setPasswort(event.target.value)}
+            />
+            <p className="prf-hint">
+              {tr(
+                'Zur Sicherheit: Über diese Adresse lässt sich später dein Passwort zurücksetzen.',
+              )}
+            </p>
           </div>
           <div className="prf-dialog-actions">
             <button

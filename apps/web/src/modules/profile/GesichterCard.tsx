@@ -1,14 +1,12 @@
 import { LangText } from '../../components/LangText.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { formatDuration, type AttachmentDto } from '@initiative/shared';
-import { mediaSrc } from '../media/helpers.js';
+import type { AttachmentDto } from '@initiative/shared';
 import { AusSammlungSheet } from '../files/AusSammlungSheet.js';
 import { GesichterWahl } from '../files/GesichterWahl.js';
 import {
   personenApi,
   type GesichtWahl,
   type IchAufFotos,
-  type Kasten,
   type MeineMarkierung,
   type MeinFund,
 } from '../files/personen.js';
@@ -20,6 +18,8 @@ import { Toggle } from './Toggle.js';
 import { errorMessage } from './helpers.js';
 import { tr } from '../../lib/sprache.js';
 import { KlappKarte } from './KlappKarte.js';
+import { FundListe } from './FundListe.js';
+import { useGesichtFragen } from './gesichtFragen.js';
 
 /**
  * Einstellungen → „Ich auf Fotos“: Einwilligung in die Gesichtserkennung für
@@ -49,6 +49,7 @@ export function GesichterCard() {
     ]);
     setIch(stand);
     setFunde(f.items);
+    useGesichtFragen.getState().setzen(f.items);
     setMarkierungen(m.items);
   }, []);
 
@@ -210,49 +211,11 @@ export function GesichterCard() {
           {vermutet.length > 0 && (
             <>
               <h3 className="msg-info-label">{tr('Bist du das?')}</h3>
-              <ul className="per-funde">
-                {vermutet.map((f) => (
-                  <li key={f.id} data-testid="mein-fund">
-                    {f.attachment?.kind === 'image' ? (
-                      <Ausschnitt bild={f.attachment} kasten={f.kasten} />
-                    ) : (
-                      <span className="per-ausschnitt per-video" aria-hidden="true">
-                        {f.attachment ? '🎬' : '🔒'}
-                      </span>
-                    )}
-                    <span className="fil-meta truncate">
-                      {f.attachment
-                        ? (f.attachment.fileName ?? tr('Datei'))
-                        : tr('Eine Datei, die du nicht öffnen darfst')}
-                      {f.von && tr(' · zugeordnet von {von}', { von: f.von })}
-                      {f.stelleMs != null &&
-                        tr(' · ab {formatDuration}', {
-                          formatDuration: formatDuration(f.stelleMs),
-                        })}
-                    </span>
-                    <span className="per-knoepfe">
-                      {f.attachment && (
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-primary"
-                          disabled={busy}
-                          onClick={() => void tun(() => personenApi.entscheiden(f.id, true))}
-                        >
-                          {tr('Das bin ich')}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        disabled={busy}
-                        onClick={() => void tun(() => personenApi.entscheiden(f.id, false))}
-                      >
-                        {tr('Das bin ich nicht')}
-                      </button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <FundListe
+                funde={vermutet}
+                busy={busy}
+                onEntscheiden={(fund, ja) => void tun(() => personenApi.entscheiden(fund, ja))}
+              />
             </>
           )}
           <p className="prf-hint">
@@ -384,32 +347,4 @@ export function GesichterCard() {
 /** `/api/v1/media/<id>…` → die Kennung des Anhangs. */
 function anhangAus(url: string | null | undefined): string | null {
   return /\/media\/([0-9a-f-]{36})/.exec(url ?? '')?.[1] ?? null;
-}
-
-/** Das Gesicht aus dem Foto, mit etwas Rand – ohne eigenes Bild vom Server. */
-function Ausschnitt({ bild, kasten }: { bild: AttachmentDto; kasten: Kasten }) {
-  const [x, y, b, h] = kasten;
-  // Quadratisch in Bildpunkten, damit nichts verzerrt.
-  const [[w, v], setMasse] = useState([bild.width || 1, bild.height || 1] as [number, number]);
-  const seite = Math.min(w, v, 1.8 * Math.max(b * w, h * v));
-  const breite = seite / w;
-  const hoehe = seite / v;
-  const links = Math.min(1 - breite, Math.max(0, x + b / 2 - breite / 2));
-  const oben = Math.min(1 - hoehe, Math.max(0, y + h / 2 - hoehe / 2));
-  return (
-    <span className="per-ausschnitt">
-      <img
-        src={mediaSrc(bild)}
-        alt={tr('Gesicht aus diesem Foto')}
-        loading="lazy"
-        onLoad={(e) => setMasse([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])}
-        style={{
-          width: `${100 / breite}%`,
-          height: `${100 / hoehe}%`,
-          left: `${(-links / breite) * 100}%`,
-          top: `${(-oben / hoehe) * 100}%`,
-        }}
-      />
-    </span>
-  );
 }

@@ -193,4 +193,12 @@ test('Ein hohes Bild ist ganz zu sehen, der Hinweis verschwindet', async ({ page
   expect(mass.y).toBeGreaterThanOrEqual(rahmen.y - 1);
   expect(mass.y + mass.height).toBeLessThanOrEqual(rahmen.y + rahmen.height + 1);
   await expect(page.locator('.media-lightbox-hint')).toBeHidden({ timeout: 6_000 });
+  // Personen lassen sich auch hier markieren – und alle Knöpfe passen hin.
+  await page.getByRole('button', { name: 'Personen', exact: true }).click();
+  await expect(page.getByTestId('personen-blatt')).toBeVisible();
+  for (const knopf of await page.locator('.media-lightbox-bar .media-round-btn').all()) {
+    const ort = (await knopf.boundingBox())!;
+    expect(ort.x).toBeGreaterThanOrEqual(0);
+    expect(ort.x + ort.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  }
 });
