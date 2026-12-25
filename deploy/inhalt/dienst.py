@@ -2004,7 +2004,8 @@ def pdf_hat_bilder(seite) -> bool:
 
     breite, hoehe = seite.get_size()
     for ding in seite.get_objects(filter=[roh.FPDF_PAGEOBJ_IMAGE], max_depth=3):
-        x0, y0, x1, y1 = ding.get_bounds()
+        # pypdfium2 4 (Dockerfile) nennt es get_pos, 5 get_bounds.
+        x0, y0, x1, y1 = getattr(ding, "get_bounds", getattr(ding, "get_pos", None))()
         if (x1 - x0) * (y1 - y0) >= 0.1 * breite * hoehe:
             return True
     for i in range(min(roh.FPDFPage_GetAnnotCount(seite), 200)):
