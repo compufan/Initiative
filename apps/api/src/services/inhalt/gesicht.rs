@@ -388,11 +388,35 @@ async fn foto_fragen(
     bilder: bool,
 ) -> Result<Vec<Gesicht>, DienstFehler> {
     let _platz = ampel(state.config.inhalt_parallel).acquire().await;
+    fragen(state, rumpf, groesse, modell, bilder, false).await
+}
+
+/// Für jemanden, der gerade wartet: ohne sich hinter den Aufträgen im
+/// Hintergrund anzustellen (eine lange Aufnahme rechnet Minuten).
+async fn gleich_fragen(
+    state: &AppState,
+    rumpf: reqwest::Body,
+    groesse: i64,
+    modell: &str,
+    bilder: bool,
+) -> Result<Vec<Gesicht>, DienstFehler> {
+    fragen(state, rumpf, groesse, modell, bilder, true).await
+}
+
+async fn fragen(
+    state: &AppState,
+    rumpf: reqwest::Body,
+    groesse: i64,
+    modell: &str,
+    bilder: bool,
+    gleich: bool,
+) -> Result<Vec<Gesicht>, DienstFehler> {
     let mut anfrage = HTTP
         .post(format!(
-            "{}/gesichter?modell={modell}{}",
+            "{}/gesichter?modell={modell}{}{}",
             state.config.inhalt_url,
-            if bilder { "&bilder=1" } else { "" }
+            if bilder { "&bilder=1" } else { "" },
+            if gleich { "&gleich=1" } else { "" }
         ))
         .body(rumpf);
     if groesse > 0 {
@@ -428,10 +452,34 @@ pub async fn auswahl_datei(state: &AppState, wurzel: Uuid) -> AppResult<Vec<Gesi
         ));
     };
     let modell = modell(&state.pool).await?;
-    foto_gesichter(state, &datei, &modell, true)
-        .await
-        .map_err(fuer_menschen)
+    let (datei, modell) = (&datei, modell.as_str());
+    mit_geduld(|| async move {
+        let rumpf = rumpf(state, datei, datei.ablage != "lokal").await?;
+        gleich_fragen(state, rumpf, datei.size, modell, true).await
+    })
+    .await
+    .map_err(fuer_menschen)
 }
+
+/// Hier wartet ein Mensch: Muss der Dienst erst sein Modell laden oder
+/// Speicher frei machen (503), kurz weiter versuchen statt gleich absagen.
+async fn mit_geduld<T, F, Z>(tun: F) -> Result<T, DienstFehler>
+where
+    F: Fn() -> Z,
+    Z: std::future::Future<Output = Result<T, DienstFehler>>,
+{
+    let ende = std::time::Instant::now() + GEDULD;
+    loop {
+        match tun().await {
+            Err(DienstFehler::Weg) if std::time::Instant::now() < ende => {
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            }
+            sonst => return sonst,
+        }
+    }
+}
+
+const GEDULD: std::time::Duration = std::time::Duration::from_secs(25);
 
 /// Dasselbe für ein Foto, das nur gezeigt und nicht aufgehoben wird.
 /// `bilder`: Ausschnitte, sonst Vektoren.
@@ -442,7 +490,8 @@ pub async fn auswahl_foto(
     bilder: bool,
 ) -> AppResult<Vec<Gesicht>> {
     let groesse = foto.len() as i64;
-    foto_fragen(state, foto.into(), groesse, modell, bilder)
+    let foto = &foto;
+    mit_geduld(|| gleich_fragen(state, foto.clone().into(), groesse, modell, bilder))
         .await
         .map_err(fuer_menschen)
 }

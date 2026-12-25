@@ -204,9 +204,14 @@ pub async fn einbetten(
 /// Eine zuletzt eingebettete Anfrage.
 type Gemerkt = (String, String, Vec<f32>);
 
-/// Für eine Suchanfrage: kurz warten, sonst ohne Bedeutung weitersuchen.
+/// So lange wartet eine Suche auf die Bedeutung: Das Modell wird im Leerlauf
+/// entladen und muss dann erst wieder in den Speicher (auf einem kleinen
+/// Server mehrere Sekunden, neben anderer Arbeit länger).
+const SUCHE_WARTET: Duration = Duration::from_secs(20);
+
+/// Für eine Suchanfrage: kurz warten, sonst ohne Bedeutung weitersuchen. Das
+/// Rechnen läuft dann zu Ende – die nächste gleiche Suche hat es gleich.
 pub async fn anfrage_einbetten(url: &str, stufe: &str, text: &str) -> Option<Vec<f32>> {
-    static ZULETZT: LazyLock<std::sync::Mutex<Vec<Gemerkt>>> = LazyLock::new(Default::default);
     if let Some(v) = ZULETZT.lock().ok().and_then(|z| {
         z.iter()
             .find(|(s, t, _)| s == stufe && t == text)
@@ -214,11 +219,25 @@ pub async fn anfrage_einbetten(url: &str, stufe: &str, text: &str) -> Option<Vec
     }) {
         return Some(v);
     }
-    let texte = [text.to_string()];
-    let e = tokio::time::timeout(Duration::from_secs(4), einbetten(url, stufe, &texte))
+    let (url, stufe, text) = (url.to_string(), stufe.to_string(), text.to_string());
+    let arbeit = tokio::spawn(async move { einbetten_und_merken(&url, &stufe, &text).await });
+    tokio::time::timeout(SUCHE_WARTET, arbeit)
         .await
         .ok()?
-        .ok()?;
+        .ok()?
+}
+
+static ZULETZT: LazyLock<std::sync::Mutex<Vec<Gemerkt>>> = LazyLock::new(Default::default);
+
+async fn einbetten_und_merken(url: &str, stufe: &str, text: &str) -> Option<Vec<f32>> {
+    let texte = [text.to_string()];
+    let e = match einbetten(url, stufe, &texte).await {
+        Ok(e) => e,
+        Err(fehler) => {
+            tracing::warn!(stufe, ?fehler, "Inhaltssuche: Suchtext nicht eingebettet");
+            return None;
+        }
+    };
     let v = e.vektoren.into_iter().next()?;
     if let Ok(mut z) = ZULETZT.lock() {
         if z.len() >= 128 {

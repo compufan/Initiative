@@ -430,8 +430,11 @@ async fn entscheiden(
     .bind(e.ja)
     .fetch_optional(&mut *tx)
     .await?;
-    let (person, wurzel, stelle, kasten) =
-        fund.ok_or_else(|| AppError::not_found("Nicht gefunden"))?;
+    let Some((person, wurzel, stelle, kasten)) = fund else {
+        andere_beurteilen(&mut tx, user.id(), id, e.ja).await?;
+        tx.commit().await?;
+        return Ok(StatusCode::NO_CONTENT);
+    };
     if e.ja {
         // Nach einem Nein doch: Eine andere Vermutung im selben Bild weicht.
         sqlx::query(
@@ -450,11 +453,14 @@ async fn entscheiden(
             .execute(&mut *tx)
             .await?;
     }
-    sqlx::query("update gesicht_funde set zustand = $2, entschieden_at = now() where id = $1")
-        .bind(id)
-        .bind(if e.ja { "bestaetigt" } else { "abgelehnt" })
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "update gesicht_funde
+            set zustand = $2, entschieden_at = now(), entschieden_von = null where id = $1",
+    )
+    .bind(id)
+    .bind(if e.ja { "bestaetigt" } else { "abgelehnt" })
+    .execute(&mut *tx)
+    .await?;
     if e.ja && stelle.is_none() {
         gesicht::vorlage_vormerken(&mut tx, person, wurzel, &gesicht::als_kasten(&kasten)).await?;
     }
@@ -465,24 +471,99 @@ async fn entscheiden(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Eine Vermutung des Servers über ein ANDERES Mitglied: Wer das Bild sieht,
+/// sagt „stimmt“ (nur mit dessen Erlaubnis; es bleibt ein Vorschlag, jetzt mit
+/// Namen dessen, der es sagt) oder „stimmt nicht“ (dann vermutet der Server
+/// dieses Gesicht hier nicht mehr). Eine Vorlage entsteht nie – die gibt es
+/// nur, wenn die Person selbst bestätigt.
+async fn andere_beurteilen(
+    conn: &mut PgConnection,
+    ich: Uuid,
+    id: Uuid,
+    ja: bool,
+) -> AppResult<()> {
+    let fund: Option<(Uuid, Uuid, Vec<f32>, bool)> = sqlx::query_as(
+        "select f.person_id, f.wurzel_id, f.kasten, p.durch_andere_at is not null
+           from gesicht_funde f join gesicht_personen p on p.id = f.person_id
+          where f.id = $1 and p.art = 'konto' and p.user_id <> $2
+            and f.zustand = 'vorschlag' and f.von_id is null
+            and exists (select 1 from attachments a
+                         where a.wurzel_id = f.wurzel_id and a.status = 'ready'
+                           and (a.besitzer_id = $2 or darf_anhang_sehen(a.id, $2)))
+            for update of f for share of p",
+    )
+    .bind(id)
+    .bind(ich)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let (person, wurzel, kasten, erlaubt) =
+        fund.ok_or_else(|| AppError::not_found("Nicht gefunden"))?;
+    if !ja {
+        sqlx::query(
+            "update gesicht_funde
+                set zustand = 'abgelehnt', entschieden_at = now(), entschieden_von = $2
+              where id = $1",
+        )
+        .bind(id)
+        .bind(ich)
+        .execute(conn)
+        .await?;
+        return Ok(());
+    }
+    if !erlaubt {
+        return Err(AppError::forbidden(
+            "Diese Person hat nicht erlaubt, dass andere sie zuordnen.",
+        ));
+    }
+    gesicht_frei(conn, wurzel, person, &gesicht::als_kasten(&kasten)).await?;
+    sqlx::query("update gesicht_funde set von_id = $2 where id = $1")
+        .bind(id)
+        .bind(ich)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// DELETE /gesichter/funde/{id} – eine eigene Zuordnung zurücknehmen, solange
-/// die Person sie nicht bestätigt hat.
+/// die Person sie nicht bestätigt hat, oder ein eigenes „stimmt nicht“ zu
+/// jemand anderem.
 async fn zuordnung_zuruecknehmen(
     State(state): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
+    let mut tx = state.pool.begin().await?;
+    // Wie jede Änderung hier: nicht neben dem Erfassen her.
+    schreiben(&mut tx).await?;
     let weg = sqlx::query(
         "delete from gesicht_funde where id = $1 and von_id = $2 and zustand = 'vorschlag'",
     )
     .bind(id)
     .bind(user.id())
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?
     .rows_affected();
     if weg == 0 {
-        return Err(AppError::not_found("Nicht gefunden"));
+        // Das eigene „stimmt nicht“: wieder eine Vermutung – ausser die Person
+        // ist inzwischen an anderer Stelle im Bild eingetragen.
+        let zurueck = sqlx::query(
+            "update gesicht_funde f
+                set zustand = 'vorschlag', entschieden_at = null, entschieden_von = null
+              where f.id = $1 and f.entschieden_von = $2 and f.zustand = 'abgelehnt'
+                and not exists (select 1 from gesicht_funde g
+                                 where g.person_id = f.person_id and g.wurzel_id = f.wurzel_id
+                                   and g.zustand <> 'abgelehnt')",
+        )
+        .bind(id)
+        .bind(user.id())
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if zurueck == 0 {
+            return Err(AppError::not_found("Nicht gefunden"));
+        }
     }
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -515,6 +596,12 @@ struct FundHier {
     von: Option<String>,
     /// Habe ich es zugeordnet und darf es zurücknehmen?
     von_mir: bool,
+    /// Eine Vermutung über jemand anderen, zu der ich etwas sagen darf …
+    beurteilbar: bool,
+    /// … auch „stimmt“ (die Person hat es erlaubt).
+    zustimmbar: bool,
+    /// Ich habe „stimmt nicht“ gesagt und kann es zurücknehmen.
+    von_mir_abgelehnt: bool,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -561,12 +648,18 @@ async fn personen(
                 case when p.art = 'konto' then p.user_id end as user_id,
                 f.zustand, f.stelle_ms, f.kasten, p.art = 'privat' as privat,
                 p.user_id = $2 as meins, v.display_name as von,
-                f.von_id is not distinct from $2 and f.zustand = 'vorschlag' as von_mir
+                f.von_id is not distinct from $2 and f.zustand = 'vorschlag' as von_mir,
+                p.art = 'konto' and p.user_id <> $2 and f.zustand = 'vorschlag'
+                  and f.von_id is null as beurteilbar,
+                p.art = 'konto' and p.user_id <> $2 and f.zustand = 'vorschlag'
+                  and f.von_id is null and p.durch_andere_at is not null as zustimmbar,
+                f.zustand = 'abgelehnt' as von_mir_abgelehnt
            from gesicht_funde f
            join gesicht_personen p on p.id = f.person_id
            join users u on u.id = p.user_id
            left join users v on v.id = f.von_id
-          where f.wurzel_id = $1 and f.zustand <> 'abgelehnt'
+          where f.wurzel_id = $1
+            and (f.zustand <> 'abgelehnt' or f.entschieden_von = $2)
             and (p.art = 'konto' or p.user_id = $2)
           order by f.zustand, f.erstellt_at",
     )
@@ -798,7 +891,8 @@ async fn andere_zuordnen(
     })?;
     gesicht_frei(conn, wurzel, person, kasten).await?;
     let schon: Vec<(String, Vec<f32>)> = sqlx::query_as(
-        "select zustand, kasten from gesicht_funde where person_id = $1 and wurzel_id = $2",
+        "select zustand, kasten from gesicht_funde
+          where person_id = $1 and wurzel_id = $2 and entschieden_von is null",
     )
     .bind(person)
     .bind(wurzel)
@@ -819,7 +913,8 @@ async fn andere_zuordnen(
     }
     sqlx::query(
         "delete from gesicht_funde
-          where person_id = $1 and wurzel_id = $2 and zustand = 'vorschlag'",
+          where person_id = $1 and wurzel_id = $2
+            and (zustand = 'vorschlag' or entschieden_von is not null)",
     )
     .bind(person)
     .bind(wurzel)

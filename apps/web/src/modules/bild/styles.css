@@ -44,7 +44,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--space-3);
+  /* Knapp: Der Platz gehört dem Bild. */
+  padding: 6px;
   background: var(--surface-2);
 }
 
@@ -65,7 +66,10 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3);
-  max-height: 42vh;
+  /* In jedem Reiter gleich viel: Das Bild soll gross bleiben und beim
+     Wechsel nicht springen. Was nicht hineinpasst, rollt. */
+  max-height: 26vh;
+  max-height: 26dvh;
   overflow-y: auto;
   border-top: 1px solid var(--border);
 }
@@ -158,6 +162,13 @@
   background: var(--bg-elevated);
 }
 
+/* Eine Zeile, nicht zwei: Was hier umbricht, fehlt dem Bild. */
+.bild-fuss > .bild-hinweis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .bild-reiter {
   display: flex;
   gap: 4px;
@@ -186,12 +197,6 @@
   .bild-reiter-knopf span[aria-hidden='true'] {
     display: none;
   }
-}
-
-/* Der Tonwert- und der Bereichsreiter bringen viele Regler mit – ihnen etwas
-   mehr Platz geben, sonst scrollt man bei jedem Griff. */
-.bild-panel.ist-ton {
-  max-height: 56vh;
 }
 
 /* Fünf Reiter passen auf einem schmalen Telefon nicht mehr mit ganzen Wörtern
@@ -348,4 +353,49 @@
 
 .bild-tipp-regler input[type='range'] {
   width: 100%;
+}
+
+/*
+ * Breite Fenster und quer gehaltene Telefone: Regler neben dem Bild statt
+ * darunter – so hat das Bild die ganze Höhe.
+ */
+@media (min-width: 900px), (orientation: landscape) and (max-height: 520px) {
+  .bild-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 32vw, 400px);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+
+  .bild-kopf {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .bild-buehne {
+    grid-column: 1;
+    grid-row: 2 / 4;
+  }
+
+  .mit-zeitleiste > .bild-buehne {
+    grid-row: 2;
+  }
+
+  .bild-editor > .bild-zeitleiste {
+    grid-column: 1;
+    grid-row: 3;
+    min-width: 0;
+  }
+
+  .bild-editor .bild-panel,
+  .bild-editor.mit-zeitleiste .bild-panel {
+    grid-column: 2;
+    grid-row: 2 / 4;
+    max-height: none;
+    border-left: 1px solid var(--border);
+  }
+
+  .bild-fuss {
+    grid-column: 1 / -1;
+    grid-row: 4;
+  }
 }

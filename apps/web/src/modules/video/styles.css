@@ -861,11 +861,7 @@
  * für das Bild auf einem Telefon kaum ein Streifen übrig.
  */
 .bild-editor.mit-zeitleiste .bild-panel {
-  max-height: 30vh;
-}
-
-.bild-editor.mit-zeitleiste .bild-panel.ist-ton {
-  max-height: 40vh;
+  max-height: 26vh;
 }
 
 /* Die laufende Wiedergabe liegt über dem Standbild, solange sie zu sehen sein soll. */
@@ -972,9 +968,8 @@
  * Werkzeug bleiben so gut 180 Punkte Bühne statt 66.
  */
 @media (max-height: 740px) {
-  .bild-editor.mit-zeitleiste .bild-panel,
-  .bild-editor.mit-zeitleiste .bild-panel.ist-ton {
-    max-height: 26vh;
+  .bild-editor.mit-zeitleiste .bild-panel {
+    max-height: 24vh;
   }
 
   .bild-zeitleiste {
@@ -1000,8 +995,7 @@
  * sichtbar bleibt.
  */
 @media (max-height: 520px) {
-  .bild-editor.mit-zeitleiste .bild-panel,
-  .bild-editor.mit-zeitleiste .bild-panel.ist-ton {
+  .bild-editor.mit-zeitleiste .bild-panel {
     max-height: 22vh;
   }
 

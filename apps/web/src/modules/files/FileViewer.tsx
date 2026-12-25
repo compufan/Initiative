@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type TouchEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { formatBytes, formatDuration, type AttachmentDto } from '@initiative/shared';
 import { BearbeitungsZeile } from './BearbeitungsZeile.js';
@@ -126,6 +126,64 @@ export function FileViewer({
     return () => window.removeEventListener('keydown', beiTaste);
   }, [items.length, onClose, werkstattOffen, aktionenOffen, personenOffen]);
 
+  const blaettern = (um: 1 | -1) =>
+    setAktuell((wert) => (Math.min(wert, items.length - 1) + um + items.length) % items.length);
+
+  /*
+   * Wischen zum Blättern. Die Datei folgt dem Finger; geblättert wird erst
+   * nach einem deutlichen, waagrechten Zug. Nicht, wenn die Seite
+   * herangezoomt ist (dann verschiebt der Finger das Bild), mit zwei Fingern
+   * oder auf der Bedienleiste eines Films (dort wird gespult).
+   */
+  const zug = useRef<{ x: number; y: number; quer: boolean } | null>(null);
+  const rumpf = useRef<HTMLDivElement>(null);
+  const schieben = (dx: number, sanft: boolean) => {
+    const inhalt = rumpf.current?.firstElementChild as HTMLElement | null | undefined;
+    if (!inhalt) return;
+    inhalt.style.transition = sanft ? 'transform 0.15s ease-out' : '';
+    inhalt.style.transform = dx ? `translateX(${dx}px)` : '';
+  };
+  const zugBeginnt = (event: TouchEvent<HTMLDivElement>) => {
+    zug.current = null;
+    if (items.length < 2 || event.touches.length !== 1) return;
+    if ((window.visualViewport?.scale ?? 1) > 1.01) return;
+    const finger = event.touches[0]!;
+    const ziel = event.target as Element;
+    if (ziel.closest('button, a, input, audio, object, iframe')) return;
+    const film = ziel.closest('video')?.getBoundingClientRect();
+    if (film && finger.clientY > film.bottom - Math.max(64, film.height * 0.25)) return;
+    zug.current = { x: finger.clientX, y: finger.clientY, quer: false };
+  };
+  const zugGeht = (event: TouchEvent<HTMLDivElement>) => {
+    const von = zug.current;
+    if (!von) return;
+    if (event.touches.length !== 1) {
+      zug.current = null;
+      schieben(0, true);
+      return;
+    }
+    const dx = event.touches[0]!.clientX - von.x;
+    const dy = event.touches[0]!.clientY - von.y;
+    if (!von.quer) {
+      if (Math.hypot(dx, dy) < 10) return;
+      if (Math.abs(dx) < Math.abs(dy) * 1.2) {
+        zug.current = null;
+        return;
+      }
+      von.quer = true;
+    }
+    schieben(dx, false);
+  };
+  const zugEndet = (event: TouchEvent<HTMLDivElement>) => {
+    const von = zug.current;
+    zug.current = null;
+    if (!von?.quer) return;
+    const dx = event.changedTouches[0]!.clientX - von.x;
+    const weit = event.type === 'touchend' && Math.abs(dx) > Math.min(80, window.innerWidth * 0.2);
+    schieben(0, !weit);
+    if (weit) blaettern(dx < 0 ? 1 : -1);
+  };
+
   if (!datei) return null;
 
   return createPortal(
@@ -204,32 +262,26 @@ export function FileViewer({
         )}
       </header>
       <BearbeitungsZeile datei={datei} onOffen={setWerkstattOffen} />
-      <div className="fv-body">
+      <div
+        ref={rumpf}
+        className="fv-body"
+        data-testid="betrachter-inhalt"
+        onTouchStart={zugBeginnt}
+        onTouchMove={zugGeht}
+        onTouchEnd={zugEndet}
+        onTouchCancel={zugEndet}
+      >
         <Inhalt datei={datei} startMs={startMs?.(datei)} />
       </div>
       {items.length > 1 && (
         <footer className="fv-bar fv-bar-bottom">
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() =>
-              setAktuell(
-                (wert) => (Math.min(wert, items.length - 1) - 1 + items.length) % items.length,
-              )
-            }
-          >
+          <button type="button" className="btn btn-sm" onClick={() => blaettern(-1)}>
             {tr('‹ Zurück')}
           </button>
           <span className="fv-meta">
             {tr('{stelle} von {anzahl}', { stelle: stelle + 1, anzahl: items.length })}
           </span>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() =>
-              setAktuell((wert) => (Math.min(wert, items.length - 1) + 1) % items.length)
-            }
-          >
+          <button type="button" className="btn btn-sm" onClick={() => blaettern(1)}>
             {tr('Weiter ›')}
           </button>
         </footer>

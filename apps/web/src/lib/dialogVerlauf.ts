@@ -39,11 +39,22 @@ const stapel: Schliesser[] = [];
 const beobachterListe = new Set<() => void>();
 let eintragLiegt = false;
 let abgleichGeplant = false;
+/** Unser eigenes `back()` ist unterwegs; sein `popstate` kommt erst noch. */
+let eigenesZurueck = false;
 
 const KENNUNG = 'initiativeDialog';
 
 if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
+    // Selbst zurückgenommen: Das meint keinen Dialog. Geht in der Zwischenzeit
+    // schon der nächste auf (Blatt zu, Foto geladen, Editor auf), schlösse
+    // dieses nachträgliche Ereignis sonst genau den.
+    if (eigenesZurueck) {
+      eigenesZurueck = false;
+      eintragLiegt = false;
+      abgleichen();
+      return;
+    }
     // Unser Eintrag ist damit fort – ob wir ihn selbst zurückgenommen haben
     // oder der Anwender gedrückt hat, ist an dieser Stelle einerlei.
     eintragLiegt = false;
@@ -107,6 +118,9 @@ function abgleichen(): void {
   window.setTimeout(() => {
     abgleichGeplant = false;
     for (const beobachter of beobachterListe) beobachter();
+    // Erst das eigene Zurück abwarten – es nähme sonst den neuen Eintrag mit.
+    // Sein `popstate` stösst den Abgleich wieder an.
+    if (eigenesZurueck) return;
     const gebraucht = stapel.length > 0;
     if (gebraucht && !eintragLiegt) {
       window.history.pushState({ [KENNUNG]: true }, '');
@@ -125,7 +139,16 @@ function abgleichen(): void {
       // ist das harmlos: Er zeigt auf dieselbe Adresse wie die Seite davor,
       // ein Zurück landet also dort, wo der Anwender es erwartet.
       const stand = window.history.state as Record<string, unknown> | null;
-      if (stand?.[KENNUNG]) window.history.back();
+      if (stand?.[KENNUNG]) {
+        eigenesZurueck = true;
+        window.history.back();
+        // Bliebe das Ereignis je aus, hinge sonst die Zurück-Taste.
+        window.setTimeout(() => {
+          if (!eigenesZurueck) return;
+          eigenesZurueck = false;
+          abgleichen();
+        }, 1000);
+      }
     }
   }, 0);
 }
@@ -161,4 +184,5 @@ export function dialogeBeobachten(beobachter: () => void): () => void {
 export function dialogVerlaufZuruecksetzen(): void {
   stapel.length = 0;
   eintragLiegt = false;
+  eigenesZurueck = false;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDuration, type AttachmentDto } from '@initiative/shared';
 import { Sheet } from '../../components/Sheet.js';
 import { Spinner } from '../../components/Feedback.js';
@@ -6,8 +6,8 @@ import { PersonenWahl } from '../../components/PersonenWahl.js';
 import { errorMessage } from '../profile/helpers.js';
 import { useMyId } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
-import { GesichterImBild } from './GesichterImBild.js';
-import { personenApi, type GesichtWahl, type PersonenHier } from './personen.js';
+import { fundZu, GesichterImBild } from './GesichterImBild.js';
+import { personenApi, type FundHier, type GesichtWahl, type PersonenHier } from './personen.js';
 import { tr } from '../../lib/sprache.js';
 
 /**
@@ -30,10 +30,15 @@ export function PersonenBlatt({
   const [stand, setStand] = useState<PersonenHier | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sucht, setSucht] = useState(false);
+  /** Beim Blättern zählt nur die Antwort zur Datei, die gerade zu sehen ist. */
+  const lauf = useRef(0);
   const [name, setName] = useState('');
   const [gesichter, setGesichter] = useState<GesichtWahl[] | null>(null);
   const [gesicht, setGesicht] = useState<GesichtWahl | null>(null);
   const [privatName, setPrivatName] = useState('');
+  /** Warum die Rahmen fehlen – der Rest des Blatts geht trotzdem. */
+  const [ohneRahmen, setOhneRahmen] = useState<string | null>(null);
 
   const laden = useCallback(async () => {
     try {
@@ -48,6 +53,9 @@ export function PersonenBlatt({
     setStand(null);
     setGesichter(null);
     setGesicht(null);
+    setOhneRahmen(null);
+    setSucht(false);
+    lauf.current += 1;
     if (open) void laden();
   }, [open, laden]);
 
@@ -67,13 +75,16 @@ export function PersonenBlatt({
   }
 
   async function gesichterHolen() {
-    setBusy(true);
+    const nummer = ++lauf.current;
+    setSucht(true);
+    setOhneRahmen(null);
     try {
-      setGesichter((await personenApi.gesichter(datei.id)).gesichter);
+      const { gesichter: gefunden } = await personenApi.gesichter(datei.id);
+      if (nummer === lauf.current) setGesichter(gefunden);
     } catch (e) {
-      toast(errorMessage(e, tr('Gesichter nicht gefunden')), 'error');
+      if (nummer === lauf.current) setOhneRahmen(errorMessage(e, tr('Gesichter nicht gefunden')));
     } finally {
-      setBusy(false);
+      if (nummer === lauf.current) setSucht(false);
     }
   }
 
@@ -93,6 +104,53 @@ export function PersonenBlatt({
     }
   }
 
+  const gewaehlterFund = gesicht && stand ? fundZu(stand.funde, gesicht.kasten) : undefined;
+
+  /** Ja und Nein zu einem Fund – je nachdem, was mir zusteht. */
+  function urteil(f: FundHier) {
+    const sagen = (ja: boolean, fertig?: string) =>
+      void tun(() => personenApi.entscheiden(f.id, ja), fertig).then((gut) => {
+        if (gut) setGesicht(null);
+      });
+    return (
+      <>
+        {((f.meins && f.zustand === 'vorschlag') || f.zustimmbar) && (
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={busy}
+            onClick={() =>
+              sagen(
+                true,
+                f.meins
+                  ? undefined
+                  : tr('{name} bekommt den Vorschlag und bestätigt ihn selbst.', { name: f.name }),
+              )
+            }
+          >
+            {f.meins && !f.privat ? tr('Das bin ich') : tr('Stimmt')}
+          </button>
+        )}
+        {(f.meins || f.beurteilbar) && (
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => sagen(false)}>
+            {f.meins && !f.privat ? tr('Das bin ich nicht') : tr('Stimmt nicht')}
+          </button>
+        )}
+        {((f.vonMir && !f.meins) || f.vonMirAbgelehnt) && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={busy}
+            aria-label={tr('Zuordnung {name} zurücknehmen', { name: f.name })}
+            onClick={() => void tun(() => personenApi.zuordnungLoeschen(f.id))}
+          >
+            {tr('Zurücknehmen')}
+          </button>
+        )}
+      </>
+    );
+  }
+
   const markierte = new Set(stand?.markierungen.map((m) => m.userId).filter(Boolean) as string[]);
 
   return (
@@ -109,17 +167,26 @@ export function PersonenBlatt({
             {zeigbar && (
               <>
                 {gesichter === null ? (
-                  busy ? (
-                    <Spinner label={tr('Gesichter werden gesucht …')} />
+                  sucht ? (
+                    <Spinner
+                      label={tr('Gesichter werden gesucht … Beim ersten Mal dauert es etwas.')}
+                    />
                   ) : (
-                    <button
-                      type="button"
-                      className="btn"
-                      data-testid="gesichter-zeigen"
-                      onClick={() => void gesichterHolen()}
-                    >
-                      {tr('Gesichter in diesem Foto zeigen')}
-                    </button>
+                    <>
+                      {ohneRahmen && (
+                        <p className="fil-hint" role="status">
+                          {ohneRahmen}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        className="btn"
+                        data-testid="gesichter-zeigen"
+                        onClick={() => void gesichterHolen()}
+                      >
+                        {tr('Gesichter in diesem Foto zeigen')}
+                      </button>
+                    </>
                   )
                 ) : (
                   <GesichterImBild
@@ -139,6 +206,16 @@ export function PersonenBlatt({
                 )}
                 {gesicht && (
                   <div className="stack" role="group" aria-label={tr('Wer ist das?')}>
+                    {gewaehlterFund?.zustand === 'vorschlag' && (
+                      <div className="per-zeile" data-testid="gesicht-frage">
+                        <strong className="per-name">
+                          {gewaehlterFund.userId === ich
+                            ? tr('Bist du das?')
+                            : tr('Ist das {name}?', { name: gewaehlterFund.name })}
+                        </strong>
+                        {urteil(gewaehlterFund)}
+                      </div>
+                    )}
                     <h3 className="fil-abschnitt">{tr('Wer ist das?')}</h3>
                     {stand.zugestimmt && (
                       <button
@@ -221,11 +298,13 @@ export function PersonenBlatt({
                   <span className="per-name">
                     {f.userId === ich ? tr('Du') : f.name}
                     <span className="fil-meta">
-                      {f.zustand === 'bestaetigt'
-                        ? tr('bestätigt')
-                        : f.von
-                          ? tr('zugeordnet von {von}, noch nicht bestätigt', { von: f.von })
-                          : tr('vermutet')}
+                      {f.zustand === 'abgelehnt'
+                        ? tr('von dir abgelehnt')
+                        : f.zustand === 'bestaetigt'
+                          ? tr('bestätigt')
+                          : f.von
+                            ? tr('zugeordnet von {von}, noch nicht bestätigt', { von: f.von })
+                            : tr('vermutet')}
                       {f.stelleMs != null &&
                         tr(' · ab {formatDuration}', {
                           formatDuration: formatDuration(f.stelleMs),
@@ -233,37 +312,7 @@ export function PersonenBlatt({
                       {f.privat && tr(' · nur für dich')}
                     </span>
                   </span>
-                  {f.meins && f.zustand === 'vorschlag' && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      disabled={busy}
-                      onClick={() => void tun(() => personenApi.entscheiden(f.id, true))}
-                    >
-                      {f.privat ? tr('Stimmt') : tr('Das bin ich')}
-                    </button>
-                  )}
-                  {f.meins && (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      disabled={busy}
-                      onClick={() => void tun(() => personenApi.entscheiden(f.id, false))}
-                    >
-                      {f.privat ? tr('Stimmt nicht') : tr('Das bin ich nicht')}
-                    </button>
-                  )}
-                  {f.vonMir && !f.meins && (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      disabled={busy}
-                      aria-label={tr('Zuordnung {name} zurücknehmen', { name: f.name })}
-                      onClick={() => void tun(() => personenApi.zuordnungLoeschen(f.id))}
-                    >
-                      {tr('Zurücknehmen')}
-                    </button>
-                  )}
+                  {urteil(f)}
                 </li>
               ))}
               {stand.markierungen.map((m) => (
@@ -288,6 +337,13 @@ export function PersonenBlatt({
                 </li>
               ))}
             </ul>
+            {stand.funde.some((f) => f.beurteilbar) && (
+              <p className="fil-hint" style={{ margin: 0 }}>
+                {tr(
+                  'Deine Antwort verbessert die Suche. „Stimmt“ gibt es nur bei Mitgliedern, die das Zuordnen durch andere erlaubt haben; endgültig bestätigt jede Person sich selbst.',
+                )}
+              </p>
+            )}
             <h3 className="fil-abschnitt">{tr('Jemanden markieren')}</h3>
             <form
               className="per-zeile"

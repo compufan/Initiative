@@ -25,6 +25,13 @@ test('Admin schaltet Pressen ein und wieder aus – Mitglieder sehen es sofort',
   const leiste = mitglied.getByRole('navigation', { name: 'Hauptnavigation' });
   await expect(leiste.getByRole('link', { name: 'Chats' })).toBeVisible();
   await expect(leiste.getByRole('link', { name: 'Spiele' })).toHaveCount(0);
+  // … und kein Strichmännchen in den Einstellungen.
+  const maennchen = mitglied.locator('#prf-spiele-title');
+  await mitglied.goto(`${wurzel}/profil/einstellungen`);
+  await expect(
+    mitglied.getByTestId('ich-auf-fotos').or(mitglied.locator('.card')).first(),
+  ).toBeVisible();
+  await expect(maennchen).toHaveCount(0);
 
   // Gegenprobe: Der Server lehnt ein ausgeschaltetes Spiel ab.
   const http = await request.newContext();
@@ -65,6 +72,7 @@ test('Admin schaltet Pressen ein und wieder aus – Mitglieder sehen es sofort',
 
   // Das Mitglied: ohne Neuladen.
   await expect(leiste.getByRole('link', { name: 'Spiele' })).toBeVisible({ timeout: 15_000 });
+  await expect(maennchen).toBeVisible();
   await leiste.getByRole('link', { name: 'Spiele' }).click();
   await expect(mitglied.getByTestId('spiegel-karte')).toBeVisible();
   const katalog = mitglied.getByRole('region', { name: 'Spiele' });

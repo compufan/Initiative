@@ -1220,12 +1220,18 @@ async fn beitritt_rollen_und_anmeldung_ueber_instanzen() {
     }
     let (s, _) = p.rufen("GET", "/api/v1/admin/members", &carol, None).await;
     assert_eq!(s, StatusCode::FORBIDDEN, "in der ersten Instanz kein Admin");
-    // Die globale Admin sieht den vollen Befund.
+    // Die globale Admin sieht den vollen Befund – samt der Sicherung, die der
+    // Server der ersten Instanz meldet und die für alle gilt.
+    sqlx::query("insert into betrieb_ereignisse (art, erfolg) values ('backup', true)")
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
     let (s, r) = p
         .rufen("GET", "/api/v1/admin/uebersicht", &alice_v, None)
         .await;
     assert_eq!(s, StatusCode::OK);
     assert!(r.get("speicher").is_some(), "{r}");
+    assert_eq!(r["sicherung"]["zustand"], "ok", "{}", r["sicherung"]);
 
     // ---------- Marke und Manifest ----------
     let a = p

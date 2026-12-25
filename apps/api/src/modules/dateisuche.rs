@@ -117,6 +117,8 @@ pub struct Filter {
     pub bis: Option<DateTime<Utc>>,
     /// Nur Dateien dieser Person (wem sie gehört).
     pub person: Option<Uuid>,
+    /// Nur in dieser Sammlung (samt Untersammlungen) suchen.
+    pub sammlung: Option<Uuid>,
     pub cursor: Option<String>,
     pub limit: Option<i64>,
 }
@@ -133,6 +135,8 @@ pub struct Frage {
     pub von: Option<DateTime<Utc>>,
     pub bis: Option<DateTime<Utc>>,
     pub person: Option<Uuid>,
+    /// Nur in dieser Sammlung (samt Untersammlungen) suchen.
+    pub sammlung: Option<Uuid>,
     pub cursor: Option<String>,
     pub limit: Option<i64>,
     /// „Nach Inhalt suchen“: dazu Volltext, Bedeutung, Orte und Art-Wörter
@@ -148,6 +152,7 @@ pub struct BlindeFrage {
     von: Option<DateTime<Utc>>,
     bis: Option<DateTime<Utc>>,
     person: Option<Uuid>,
+    sammlung: Option<Uuid>,
     cursor: Option<String>,
     limit: Option<i64>,
     begriffe: i32,
@@ -631,6 +636,7 @@ async fn suchen(
         von: frage.von,
         bis: frage.bis,
         person: frage.person,
+        sammlung: frage.sammlung,
         cursor: frage.cursor,
         limit: frage.limit,
     };
@@ -700,6 +706,7 @@ async fn suchen_blind(
         von: frage.von,
         bis: frage.bis,
         person: frage.person,
+        sammlung: frage.sammlung,
         cursor: frage.cursor,
         limit: frage.limit,
     };
@@ -780,7 +787,21 @@ async fn dateien_suchen(
     // Welche Sammlungen – und wie sie für DIESE Person heissen (ein
     // Direktchat heisst wie die andere Person).
     inhalt::eigene_sammlung(&state.pool, ich).await?;
-    let ids = visible_collection_ids(&state.pool, ich).await?;
+    let mut ids = visible_collection_ids(&state.pool, ich).await?;
+    if let Some(sammlung) = filter.sammlung {
+        // Nur einschränken: Was die Person nicht sieht, bleibt draussen.
+        let darin: Vec<Uuid> = sqlx::query_scalar(
+            "with recursive baum as (
+               select id from collections where id = $1
+               union
+               select c.id from collections c join baum b on c.parent_id = b.id
+             ) select id from baum",
+        )
+        .bind(sammlung)
+        .fetch_all(&state.pool)
+        .await?;
+        ids.retain(|id| darin.contains(id));
+    }
     if ids.is_empty() {
         return Ok(leer);
     }
@@ -812,7 +833,15 @@ async fn dateien_suchen(
     // Mit Leerzeichen an den Rändern wie `suchform()` in SQL.
     let sicht_namen: Vec<String> = sicht_ids
         .iter()
-        .map(|id| format!(" {} ", suche_token::suchform(&kurz[id].name)))
+        .map(|id| {
+            // Die offene Sammlung selbst sagt nichts mehr: Sonst träfe ihr
+            // Name alles, was darin liegt.
+            if filter.sammlung == Some(*id) {
+                " ".to_string()
+            } else {
+                format!(" {} ", suche_token::suchform(&kurz[id].name))
+            }
+        })
         .collect();
     let klar = !matches!(quelle, Quelle::Blind { .. } | Quelle::Geheim { .. });
     let suche = Suche {

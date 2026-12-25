@@ -163,9 +163,37 @@ test('Marke: Vorschau, Bild zuschneiden, speichern – ohne Neuladen', async ({ 
   const w = welt!;
   const http = await request.newContext();
   const token = await anmelden(http, w.admin.username, w.slug);
-  await http.dispose();
   await hinein(page, w.slug, token, w.admin.id);
   await page.goto(`/verwaltung?instanz=${w.slug}`);
+  // Bilder holt der Browser mit dem Keks der Anmeldung – hier nachgeholt.
+  const keks = await page.request.post('/api/v1/auth/login', {
+    headers: { [KOPF]: w.slug },
+    data: { username: w.admin.username, password: 'passwort123' },
+  });
+  expect(keks.ok()).toBeTruthy();
+  // Eine Sammlung dieser Instanz mit einem Foto.
+  const kopf = { authorization: `Bearer ${token}`, [KOPF]: w.slug };
+  const foto = await bild(page, 320, 200);
+  const { attachmentId } = await (
+    await http.post(`${API}/media/uploads`, {
+      headers: kopf,
+      data: { kind: 'image', mime: 'image/png', size: foto.length, fileName: 'see.png' },
+    })
+  ).json();
+  await http.post(`${API}/media/uploads/${attachmentId}/data`, {
+    headers: kopf,
+    multipart: { file: { name: 'see.png', mimeType: 'image/png', buffer: foto } },
+  });
+  await http.post(`${API}/media/uploads/${attachmentId}/complete`, { headers: kopf, data: {} });
+  const ausflug = await (
+    await http.post(`${API}/collections`, { headers: kopf, data: { name: 'Ausflug' } })
+  ).json();
+  const abgelegt = await http.post(`${API}/collections/${ausflug.id}/items`, {
+    headers: kopf,
+    data: { attachmentId },
+  });
+  expect(abgelegt.ok()).toBeTruthy();
+  await http.dispose();
   const karte = page.locator('#instanz-marke');
   await expect(karte.locator('#adm-marke-title')).toContainText(w.name);
   // Ohne Logo: das erzeugte Buchstaben-Symbol – nie das der ersten.
@@ -192,6 +220,18 @@ test('Marke: Vorschau, Bild zuschneiden, speichern – ohne Neuladen', async ({ 
     await expect(editor).toBeHidden({ timeout: 20_000 });
     await expect(page.getByTestId('marke-vorschau-chat')).toHaveAttribute('style', /blob:/);
     await expect(karte).toContainText('Neu gewählt – noch nicht gespeichert.');
+  });
+
+  await test.step('Dasselbe mit einem Foto aus einer Sammlung', async () => {
+    await karte.getByRole('button', { name: 'Hintergrundbild aus einer Sammlung wählen' }).click();
+    const auswahl = page.getByRole('dialog', { name: 'Foto aus Sammlung' });
+    await auswahl.getByText('Ausflug').click();
+    await page.getByRole('button', { name: 'see.png auswählen' }).click();
+    const editor = page.getByRole('dialog', { name: 'Hintergrund anpassen' });
+    await expect(editor).toBeVisible({ timeout: 20_000 });
+    await editor.getByRole('button', { name: 'Übernehmen' }).click();
+    await expect(editor).toBeHidden({ timeout: 20_000 });
+    await expect(page.getByTestId('marke-vorschau-chat')).toHaveAttribute('style', /blob:/);
   });
 
   await test.step('Füllend mit Bildpunkt, Abbrechen verwirft', async () => {

@@ -339,9 +339,21 @@ test('Ich auf Fotos: einwilligen, bestätigen, finden, markieren, widerrufen', a
   await expect(blatt.getByRole('button', { name: 'Das bin ich', exact: true })).toBeVisible();
   await blatt.getByLabel('Mitglied zuordnen').selectOption({ label: `Greta ${k}` });
   await expect(blatt.getByText('zugeordnet von', { exact: false })).toBeVisible();
-  await expect(blatt.getByRole('button', { name: `Gesicht 2 von 2: Greta ${k}` })).toBeVisible();
+  await expect(blatt.getByRole('button', { name: `Gesicht 2 von 2: Greta ${k}?` })).toBeVisible();
   await blatt.getByRole('button', { name: `Zuordnung Greta ${k} zurücknehmen` }).click();
   await expect(blatt.getByText('zugeordnet von', { exact: false })).toHaveCount(0);
+
+  // In der geöffneten Sammlung: dieselbe Suche, nur hier (samt Personen).
+  const zweites = await hochladen(http, kopf, 'solo.png', bild(`${k}`), 'image', 'image/png');
+  await http.post(`${API}/collections/${ordner.id}/items`, {
+    headers: kopf,
+    data: { attachmentId: zweites },
+  });
+  await page.goto(`/dateien/${ordner.id}`);
+  await page.getByRole('searchbox', { name: 'Datei suchen …' }).fill(name);
+  await expect(bereich.getByRole('heading')).toHaveText('Weitere Treffer in dieser Sammlung');
+  await expect(bereich.getByText(`👤 ${name}`)).toBeVisible();
+  await expect(treffer.filter({ hasText: 'fest.png' })).toHaveCount(1);
 
   // „Foto von mir“ aus einer Sammlung statt neu hochgeladen.
   await page.goto('/profil/einstellungen');

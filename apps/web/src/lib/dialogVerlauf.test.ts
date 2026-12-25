@@ -49,7 +49,7 @@ async function fensterStellen() {
       // Die Buchführung legt einen Verlaufseintrag an; hier genügt eine
       // Attrappe, die nichts tut.
       history: { pushState: () => {}, back: () => {}, state: null },
-      setTimeout: (fn: () => void) => setTimeout(fn, 0),
+      setTimeout: (fn: () => void, ms?: number) => setTimeout(fn, ms ?? 0),
     },
   });
   vi.resetModules();
@@ -138,6 +138,35 @@ describe('Esc über dem Stapel', () => {
     expect(modul.dialogeOffen()).toBe(1);
     weg();
     expect(modul.dialogeOffen()).toBe(0);
+  });
+});
+
+describe('Das eigene Zurück', () => {
+  it('schliesst nicht den Dialog, der inzwischen aufgegangen ist', async () => {
+    const warten = () => new Promise((weiter) => setTimeout(weiter, 2));
+    const popstate = () => {
+      for (const fn of hoerer.get('popstate') ?? []) fn(druck(''));
+    };
+    const verlauf = window.history as unknown as { state: unknown; pushState: unknown };
+    let eintraege = 0;
+    verlauf.pushState = (stand: unknown) => {
+      verlauf.state = stand;
+      eintraege += 1;
+    };
+    const gerufen: string[] = [];
+    const blattZu = modul.dialogAnmelden(() => gerufen.push('blatt'));
+    await warten();
+    blattZu();
+    await warten(); // back() ist unterwegs …
+    modul.dialogAnmelden(() => gerufen.push('editor'));
+    await warten();
+    popstate(); // … und kommt erst jetzt an.
+    await warten();
+    expect(gerufen).toEqual([]);
+    expect(eintraege).toBe(2);
+    // Die echte Zurück-Taste schliesst ihn danach weiterhin.
+    popstate();
+    expect(gerufen).toEqual(['editor']);
   });
 });
 

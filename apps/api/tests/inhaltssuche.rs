@@ -1285,13 +1285,13 @@ async fn personen_nur_mit_einwilligung() {
         StatusCode::NOT_FOUND
     );
 
-    // Entscheiden darf nur Anna selbst.
+    // Entscheiden darf nur Anna selbst – andere höchstens mit ihrer Erlaubnis.
     let fund = hier["funde"][0]["id"].as_str().unwrap().to_string();
     let entscheiden = format!("/gesichter/funde/{fund}");
     assert_eq!(
         p.status("PUT", &entscheiden, &bert, Some(json!({ "ja": true })))
             .await,
-        StatusCode::NOT_FOUND
+        StatusCode::FORBIDDEN
     );
     p.ruf("PUT", &entscheiden, &anna, Some(json!({ "ja": true })))
         .await;
@@ -1601,6 +1601,163 @@ async fn andere_ordnen_nur_mit_erlaubnis_und_nur_als_vorschlag_zu() {
     .await;
     assert!(von_anna(&p.personen(&bert, &zweites).await).is_none());
     assert!(von_anna(&p.personen(&bert, &foto).await).is_some());
+}
+
+/// Was der Server über jemand anderen vermutet, beurteilt, wer das Bild sieht:
+/// Nein geht immer (und zurück), Ja nur mit Erlaubnis – eine Vorlage entsteht nie.
+#[tokio::test(flavor = "multi_thread")]
+async fn vermutungen_ueber_andere_beurteilen() {
+    let _allein = NACHEINANDER.lock().await;
+    let Some(p) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let k = Uuid::now_v7().simple().to_string()[24..].to_string();
+    let n_anna = format!("antje{k}");
+    let anna = p.konto(&n_anna).await;
+    let bert = p.konto(&format!("bernd{k}")).await;
+    let cora = p.konto(&format!("cora{k}")).await;
+    p.ruf("PUT", "/gesichter/ich", &anna, Some(json!({ "an": true })))
+        .await;
+    let (s, r) = p
+        .foto_zeigen(&anna, b"GESICHTER anna", "?kasten=0.05,0.1,0.1,0.2")
+        .await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let foto = p
+        .hochladen(&bert, "image", "image/png", "fest.png", FOTO_ZWEI)
+        .await;
+    let ordner = p.sammlung(&bert, &format!("Fest {k}")).await;
+    p.ablegen(&bert, &ordner, &foto).await;
+    p.erfassen().await;
+    let zahl = "select count(*) from gesicht_vorlagen where $1::uuid is null";
+    let vorlagen = p.zahl(zahl, None).await;
+
+    let von_anna = |hier: Value| {
+        hier["funde"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["userId"] == anna.id.as_str())
+            .cloned()
+    };
+    let fund = von_anna(p.personen(&bert, &foto).await).expect("vermutet");
+    assert_eq!(
+        (&fund["beurteilbar"], &fund["zustimmbar"]),
+        (&json!(true), &json!(false))
+    );
+    let pfad = format!("/gesichter/funde/{}", fund["id"].as_str().unwrap());
+    let ja = Some(json!({ "ja": true }));
+    let nein = Some(json!({ "ja": false }));
+    // Wer das Bild nicht sieht, erfährt nichts und sagt nichts.
+    assert_eq!(
+        p.status("PUT", &pfad, &cora, nein.clone()).await,
+        StatusCode::NOT_FOUND
+    );
+    // „Stimmt“ nur mit der zweiten Einwilligung.
+    assert_eq!(
+        p.status("PUT", &pfad, &bert, ja.clone()).await,
+        StatusCode::FORBIDDEN
+    );
+
+    // Nein: weg aus der Suche, auch nach erneutem Vergleichen – und zurück.
+    assert_eq!(p.namen(&bert, &n_anna, true).await, vec!["fest.png"]);
+    p.ruf("PUT", &pfad, &bert, nein).await;
+    p.erfassen().await;
+    assert!(p.namen(&bert, &n_anna, true).await.is_empty());
+    let hier = von_anna(p.personen(&bert, &foto).await).unwrap();
+    assert_eq!(hier["vonMirAbgelehnt"], true);
+    assert_eq!(
+        p.status("DELETE", &pfad, &cora, None).await,
+        StatusCode::NOT_FOUND
+    );
+    p.ruf("DELETE", &pfad, &bert, None).await;
+    assert_eq!(p.namen(&bert, &n_anna, true).await, vec!["fest.png"]);
+
+    // Ja mit Erlaubnis: ein Vorschlag mit Namen, keine Vorlage.
+    p.ruf(
+        "PUT",
+        "/gesichter/ich",
+        &anna,
+        Some(json!({ "durchAndere": true })),
+    )
+    .await;
+    p.ruf("PUT", &pfad, &bert, ja).await;
+    p.nachholen().await;
+    let hier = von_anna(p.personen(&bert, &foto).await).unwrap();
+    assert_eq!(
+        (&hier["zustand"], &hier["vonMir"]),
+        (&json!("vorschlag"), &json!(true))
+    );
+    assert_eq!(p.zahl(zahl, None).await, vorlagen);
+}
+
+/// Die Suche in EINER Sammlung: samt Untersammlungen, mit Inhalt und Personen,
+/// und nie mehr, als man sehen darf.
+#[tokio::test(flavor = "multi_thread")]
+async fn suche_in_einer_sammlung() {
+    let _allein = NACHEINANDER.lock().await;
+    let Some(p) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let k = Uuid::now_v7().simple().to_string()[24..].to_string();
+    let anna = p.konto(&format!("ada{k}")).await;
+    let bert = p.konto(&format!("bodo{k}")).await;
+    let fest = p.sammlung(&anna, &format!("Sommer{k}")).await;
+    let andere = p.sammlung(&anna, &format!("Winter{k}")).await;
+    let unter = p
+        .ruf(
+            "POST",
+            "/collections",
+            &anna,
+            Some(json!({ "name": "Unten", "parentId": fest })),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for (name, ordner) in [("eins", &fest), ("zwei", &andere), ("drei", &unter)] {
+        let datei = p
+            .hochladen(
+                &anna,
+                "image",
+                "image/png",
+                &format!("{name}{k}.png"),
+                b"strand hut",
+            )
+            .await;
+        p.ablegen(&anna, ordner, &datei).await;
+    }
+    p.erfassen().await;
+    let in_sammlung = |wer: &Konto, text: String| {
+        let (token, fest) = (wer.token.clone(), fest.clone());
+        let p = &p;
+        async move {
+            let pfad = format!(
+                "/api/v1/dateien/suche?q={}&inhalt=true&sammlung={fest}",
+                urlencoding::encode(&text)
+            );
+            let (s, r) = p.senden("GET", &pfad, Some(&token), None).await;
+            assert_eq!(s, StatusCode::OK, "{r}");
+            let mut n: Vec<String> = r["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| t["attachment"]["fileName"].as_str().unwrap().to_string())
+                .collect();
+            n.sort();
+            (n, r)
+        }
+    };
+    let beide = vec![format!("drei{k}.png"), format!("eins{k}.png")];
+    assert_eq!(in_sammlung(&anna, k.clone()).await.0, beide);
+    // Der Name der offenen Sammlung trifft nicht einfach alles darin.
+    assert!(in_sammlung(&anna, format!("Sommer{k}")).await.0.is_empty());
+    let (n, r) = in_sammlung(&anna, "hut".into()).await;
+    assert_eq!(n, beide, "{r}");
+    assert_eq!(r["inhalt"]["bilderGefragt"], true);
+    assert_eq!(r["inhalt"]["bilder"], true);
+    assert!(in_sammlung(&bert, k.clone()).await.0.is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

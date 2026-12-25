@@ -3,6 +3,13 @@ import { mediaSrc } from '../media/helpers.js';
 import type { FundHier, GesichtWahl, Kasten } from './personen.js';
 import { tr } from '../../lib/sprache.js';
 
+/** Wer dieses Gesicht (vermutlich) ist. */
+export function fundZu(funde: FundHier[], kasten: Kasten): FundHier | undefined {
+  return funde.find(
+    (f) => f.zustand !== 'abgelehnt' && f.stelleMs == null && deckung(f.kasten, kasten) > 0.3,
+  );
+}
+
 function deckung(a: Kasten, b: Kasten): number {
   const breite = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]);
   const hoehe = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
@@ -40,8 +47,10 @@ export function GesichterImBild({
     <div className="per-bild" role="group" aria-label={tr('Gesichter in diesem Bild')}>
       <img src={mediaSrc(datei)} alt="" />
       {gesichter.map((g, i) => {
-        const fund = funde.find((f) => f.stelleMs == null && deckung(f.kasten, g.kasten) > 0.3);
+        const fund = fundZu(funde, g.kasten);
         const wer = fund ? (fund.userId && fund.userId === ich ? tr('Du') : fund.name) : null;
+        // Eine Vermutung trägt ein Fragezeichen, Bestätigtes nicht.
+        const schild = wer && fund?.zustand === 'vorschlag' ? `${wer}?` : wer;
         const nummer = tr('Gesicht {i} von {anzahl}', { i: i + 1, anzahl: gesichter.length });
         const [x, y, b, h] = g.kasten;
         return (
@@ -55,13 +64,13 @@ export function GesichterImBild({
               width: `${b * 100}%`,
               height: `${h * 100}%`,
             }}
-            aria-label={wer ? `${nummer}: ${wer}` : nummer}
+            aria-label={schild ? `${nummer}: ${schild}` : nummer}
             aria-pressed={g === gewaehlt}
             data-testid="gesicht"
             disabled={busy}
             onClick={() => onWahl(g)}
           >
-            {wer && <span className="per-schild truncate">{wer}</span>}
+            {schild && <span className="per-schild truncate">{schild}</span>}
           </button>
         );
       })}

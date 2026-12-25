@@ -1805,6 +1805,8 @@ def extrahieren(pfad: str, mime: str) -> dict:
 ampel = threading.BoundedSemaphore(PARALLEL)
 # Eine Suchanfrage (ein kurzer Text) wartet nicht hinter einem Video.
 such_ampel = threading.BoundedSemaphore(1)
+# Jemand schaut gerade auf ein Foto und wartet auf die Gesichter darin.
+warte_ampel = threading.BoundedSemaphore(1)
 
 
 def vorab() -> None:
@@ -1936,7 +1938,10 @@ class Anfrage(BaseHTTPRequestHandler):
             with tempfile.NamedTemporaryFile(prefix="gesicht-") as datei:
                 if not self.rumpf_speichern(datei, laenge):
                     return self.antworten(413, {"fehler": "zu gross"})
-                return self.rechnen(lambda: foto_gesichter(datei.name, modell, bilder))
+                return self.rechnen(
+                    lambda: foto_gesichter(datei.name, modell, bilder),
+                    warte_ampel if frage.get("gleich", [""])[0] == "1" else ampel,
+                )
         if url.path in ("/video/info", "/video/bilder", "/video/gesichter", "/ton"):
             return self.video(url)
         if url.path == "/ocr":
@@ -1962,8 +1967,8 @@ class Anfrage(BaseHTTPRequestHandler):
                         return self.antworten(422, {"fehler": str(fehler)[:300]})
         self.antworten(404, {"fehler": "unbekannt"})
 
-    def rechnen(self, arbeit: Callable[[], dict]) -> None:
-        with ampel:
+    def rechnen(self, arbeit: Callable[[], dict], platz=ampel) -> None:
+        with platz:
             try:
                 return self.antworten(200, arbeit())
             except NichtLesbar as fehler:

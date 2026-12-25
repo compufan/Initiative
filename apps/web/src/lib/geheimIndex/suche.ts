@@ -203,6 +203,7 @@ export interface GeheimFilter {
   von?: string | null;
   bis?: string | null;
   person?: string | null;
+  sammlung?: string | null;
 }
 
 export interface GeheimErgebnis {
@@ -335,6 +336,7 @@ export async function geheimSuchen(q: string, filter: GeheimFilter): Promise<Geh
     if (filter.von && d.datum < filter.von) continue;
     if (filter.bis && d.datum >= filter.bis) continue;
     if (filter.person && d.personId !== filter.person) continue;
+    if (filter.sammlung && !d.sammlungen.some((s) => s.id === filter.sammlung)) continue;
     const p = punkteFuer(g.teile, q, fragen);
     if (!p) continue;
     const { stand: _stand, ...rest } = d;

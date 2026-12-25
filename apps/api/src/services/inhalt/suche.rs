@@ -98,6 +98,7 @@ pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandi
     let mut volltext = false;
     let mut bedeutung = false;
     let mut bilder = false;
+    let mut bilder_gefragt = false;
     let mut stellen: HashMap<Uuid, Stelle> = HashMap::new();
     if !inhalt_text.trim().is_empty() {
         let treffer: Vec<(Uuid, f32)> = sqlx::query_as(
@@ -138,6 +139,7 @@ pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandi
         let url = state.config.inhalt_url.as_str();
         if !url.is_empty() {
             let sicht = bildworte(&inhalt_text);
+            bilder_gefragt = !sicht.is_empty();
             let (text_vektor, bild_vektor) = tokio::join!(
                 super::anfrage_einbetten(url, STUFE_TEXT, &inhalt_text),
                 async {
@@ -258,6 +260,16 @@ pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandi
         .fetch_all(pool)
         .await?
     };
+    // Ältere Fotos kommen nachts dran: Wer nichts findet, soll das wissen.
+    let bilder_offen: i64 = if bilder_gefragt {
+        sqlx::query_scalar(
+            "select count(*) from inhalt_auftraege where stufe = 'bild' and zustand = 'offen'",
+        )
+        .fetch_one(pool)
+        .await?
+    } else {
+        0
+    };
     let (wurzeln, punkte): (Vec<Uuid>, Vec<i32>) = punkte.into_iter().unzip();
     Ok(Kandidaten {
         alle: z.rest.trim().is_empty(),
@@ -271,6 +283,8 @@ pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandi
             "volltext": volltext,
             "bedeutung": bedeutung,
             "bilder": bilder,
+            "bilderGefragt": bilder_gefragt,
+            "bilderOffen": bilder_offen,
             "dienst": !state.config.inhalt_url.is_empty(),
         }),
         stellen,

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import type { AttachmentDto } from '@initiative/shared';
 import { ApiError } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
+import { AusSammlungSheet } from '../files/AusSammlungSheet.js';
+import { mediaBytes } from '../media/helpers.js';
 import { BildEditor } from '../werkstaetten.js';
 import { instanzApi, instanzLaden, useInstanz, type BildArt } from './stand.js';
 import './instanzen.css';
@@ -71,6 +74,7 @@ export function InstanzMarkeCard() {
   );
   const [entwurf, setEntwurf] = useState<Entwurf>(anfang);
   const [editor, setEditor] = useState<{ art: BildArt; quelle: Blob; name: string } | null>(null);
+  const [sammlungFuer, setSammlungFuer] = useState<BildArt | null>(null);
   const [geraet, setGeraet] = useState<'telefon' | 'rechner'>('telefon');
   const [zone, setZone] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -118,6 +122,22 @@ export function InstanzMarkeCard() {
     if (!datei) return;
     // Erst anpassen: Symbole quadratisch, der Hintergrund frei.
     setEditor({ art, quelle: datei, name: datei.name });
+  }
+
+  async function ausSammlung(art: BildArt, anhang: AttachmentDto) {
+    setSammlungFuer(null);
+    setBusy(true);
+    try {
+      const quelle = await mediaBytes(anhang);
+      setEditor({ art, quelle, name: anhang.fileName ?? TITEL[art] });
+    } catch (error) {
+      toast(
+        error instanceof Error ? error.message : tr('Das Foto konnte nicht geladen werden'),
+        'error',
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   function bildUebernehmen(art: BildArt, blob: Blob) {
@@ -217,6 +237,15 @@ export function InstanzMarkeCard() {
           onClick={() => dateien.current[art]?.click()}
         >
           {eigen ? tr('Anderes Bild') : tr('Bild wählen')}
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          aria-label={tr('{TITEL} aus einer Sammlung wählen', { TITEL: TITEL[art] })}
+          onClick={() => setSammlungFuer(art)}
+        >
+          {tr('Aus einer Sammlung')}
         </button>
         <input
           ref={(element) => {
@@ -473,6 +502,15 @@ export function InstanzMarkeCard() {
           {busy ? tr('Speichert …') : tr('Speichern')}
         </button>
       </div>
+      {sammlungFuer && (
+        <AusSammlungSheet
+          onClose={() => setSammlungFuer(null)}
+          onWaehlen={(anhang) => void ausSammlung(sammlungFuer, anhang)}
+          hinweis={tr(
+            'Das Foto wird angepasst und als Kopie für alle in dieser Instanz sichtbar – das Original bleibt, wie es ist.',
+          )}
+        />
+      )}
       {editor && (
         <BildEditor
           quelle={editor.quelle}

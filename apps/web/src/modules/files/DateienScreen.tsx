@@ -307,6 +307,8 @@ export function DateienScreen() {
   // gerade gezeigt wird. Kaeme er aus `items` und die Kacheln aus der
   // gefilterten Liste, oeffnete ein Tipp die falsche Datei.
   const sichtbar = filter.gefiltert;
+  /** Was die Liste schon zeigt, wiederholt die Suche darunter nicht. */
+  const gezeigteIds = useMemo(() => new Set(sichtbar.map((i) => i.attachment.id)), [sichtbar]);
   // Einträge ohne Freigabe bleiben aus dem Betrachter draussen: Es gibt
   // nichts zu zeigen, und beim Blättern stünde dort ein leeres Bild.
   const oeffenbar = sichtbar.filter((item) => !item.attachment.freigabeFehlt);
@@ -740,6 +742,15 @@ export function DateienScreen() {
                 {tr('Filter zurücksetzen')}
               </button>
             </p>
+          )}
+          {collectionId && items.length > 1 && !auswahlAktiv && (
+            <DateiSuche
+              key={collectionId}
+              suche={filter.suche}
+              sammlung={collectionId}
+              schonGezeigt={gezeigteIds}
+              bild={(anhang) => <Kachelbild attachment={anhang} />}
+            />
           )}
         </div>
       )}

@@ -33,6 +33,21 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 7,
+    datum: '2026-12-25',
+    titel: tr('Bilder schneller finden und ansehen'),
+    punkte: [
+      tr('In Sammlungen blätterst du jetzt mit einem Wisch durch Bilder und Videos.'),
+      tr('Der Foto-Editor zeigt das Bild in jedem Reiter gleich groß.'),
+      tr(
+        'Suche in einer geöffneten Sammlung: Mit „Nach Inhalt suchen“ findest du auch dort Personen, Orte und was auf Bildern zu sehen ist.',
+      ),
+      tr(
+        'Vermutet die App jemanden auf einem Foto, kannst du über 👤 zustimmen oder widersprechen. Das verbessert die Suche.',
+      ),
+    ],
+  },
+  {
     nr: 6,
     datum: '2026-12-24',
     titel: tr('Telefonieren und weiterarbeiten'),

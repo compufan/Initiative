@@ -84,8 +84,14 @@ function frueher(a: Date | null, b: Date | null): Date | null {
 export function DateiSuche({
   suche,
   bild,
+  sammlung,
+  schonGezeigt,
 }: {
   suche: string;
+  /** Nur in dieser Sammlung suchen (die Liste darüber filtert schon nach Namen). */
+  sammlung?: string;
+  /** Dateien, die die Liste darüber schon zeigt. */
+  schonGezeigt?: ReadonlySet<string>;
   /** Das Vorschaubild einer Kachel – dasselbe wie in den Sammlungen. */
   bild: (anhang: AttachmentDto) => ReactNode;
 }) {
@@ -99,7 +105,11 @@ export function DateiSuche({
   /** Diese Stelle ist ein Wort, kein Datum („nicht als Datum“). */
   const [keinDatum, setKeinDatum] = useState<string | null>(null);
 
-  const [treffer, setTreffer] = useState<DateiTreffer[]>([]);
+  const [alleTreffer, setTreffer] = useState<DateiTreffer[]>([]);
+  const treffer = useMemo(
+    () => alleTreffer.filter((t) => !schonGezeigt?.has(t.attachment.id)),
+    [alleTreffer, schonGezeigt],
+  );
   const [weiter, setWeiter] = useState<string | null>(null);
   const [laedt, setLaedt] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -129,8 +139,8 @@ export function DateiSuche({
   const bisIso = bis?.toISOString() ?? null;
   const aktiv = text.length >= 2 && (rest.length > 0 || vonIso != null || bisIso != null);
   const filter = useMemo(
-    () => ({ arten, person, von: vonIso, bis: bisIso, limit: SEITE, inhalt: nachInhalt }),
-    [arten, person, vonIso, bisIso, nachInhalt],
+    () => ({ arten, person, von: vonIso, bis: bisIso, limit: SEITE, inhalt: nachInhalt, sammlung }),
+    [arten, person, vonIso, bisIso, nachInhalt, sammlung],
   );
 
   async function laden(neu: boolean) {
@@ -138,7 +148,7 @@ export function DateiSuche({
     setLaedt(true);
     setFehler(null);
     try {
-      const bisher = neu ? [] : treffer;
+      const bisher = neu ? [] : alleTreffer;
       const seite = await dateienSuchen(
         rest,
         filter,
@@ -181,18 +191,17 @@ export function DateiSuche({
 
   if (text.length < 2) return null;
 
+  const titel = sammlung
+    ? tr('Weitere Treffer in dieser Sammlung')
+    : tr('Dateien in allen Sammlungen');
   const umschalten = (art: DateiArt) =>
     setArten((vorher) =>
       vorher.includes(art) ? vorher.filter((a) => a !== art) : [...vorher, art],
     );
 
   return (
-    <section
-      className="stack"
-      aria-label={tr('Dateien in allen Sammlungen')}
-      data-testid="datei-suche"
-    >
-      <h2 className="fil-abschnitt">{tr('Dateien in allen Sammlungen')}</h2>
+    <section className="stack" aria-label={titel} data-testid="datei-suche">
+      <h2 className="fil-abschnitt">{titel}</h2>
       <div className="lf">
         <div className="lf-zeile">
           <label className="fil-meta">
@@ -231,6 +240,27 @@ export function DateiSuche({
                     'Sucht auch im Text von PDFs, Dokumenten und Fotos, nach dem, was auf Fotos und in Videos zu sehen ist („grüner Hut“) und was in Videos, Sprachnachrichten und Audiodateien gesagt wird, nach Bedeutung, nach dem Aufnahmeort und nach Personen, die markiert oder erkannt sind („Anna und Mark in Riga“). In verschlüsselten Dateien sucht dieses Gerät selbst – in denen, die schon ein Gerät erfasst hat (Einstellungen, „Verschlüsselte Dateien erfassen“); Orte und Gesichter gibt es dort nicht.',
                   )}
           </p>
+        )}
+        {nachInhalt && !laedt && aktiv && erkannt?.dienst && erkannt.bilderGefragt && (
+          <>
+            {erkannt.bilder === false && (
+              <p className="fil-hint" role="status" data-testid="datei-suche-bilder-fehlen">
+                {tr('Was auf Bildern zu sehen ist, konnte gerade nicht mitgesucht werden.')}{' '}
+                <button type="button" className="btn btn-sm" onClick={() => void laden(true)}>
+                  {tr('Noch einmal suchen')}
+                </button>
+              </p>
+            )}
+            {(erkannt.bilderOffen ?? 0) > 0 && (
+              <p className="fil-hint" role="status" data-testid="datei-suche-bilder-offen">
+                {erkannt.bilderOffen === 1
+                  ? tr('1 Bild oder Video ist noch nicht erfasst und fehlt hier noch.')
+                  : tr('{anzahl} Bilder und Videos sind noch nicht erfasst und fehlen hier noch.', {
+                      anzahl: erkannt.bilderOffen ?? 0,
+                    })}
+              </p>
+            )}
+          </>
         )}
         {nachInhalt && geheim && geheim.dateien > 0 && (
           <Suspense fallback={null}>
@@ -344,7 +374,13 @@ export function DateiSuche({
       )}
       {!laedt && !fehler && aktiv && treffer.length === 0 && (
         <p className="fil-hint" role="status">
-          {tr('Keine Datei passt.')}
+          {sammlung
+            ? nachInhalt
+              ? tr('Keine weitere Datei passt.')
+              : tr(
+                  'Keine weitere Datei passt. Mit „Nach Inhalt suchen“ findest du auch Personen, Orte und was auf Bildern zu sehen ist.',
+                )
+            : tr('Keine Datei passt.')}
         </p>
       )}
       {treffer.length > 0 && (

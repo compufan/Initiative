@@ -532,6 +532,9 @@
   display: grid;
   place-items: center;
   padding: var(--space-3);
+  /* Waagrecht blättert der Betrachter, der Rest gehört dem Browser. */
+  touch-action: pan-y pinch-zoom;
+  overflow: hidden;
 }
 
 .fv-image,

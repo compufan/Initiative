@@ -56,6 +56,11 @@ export interface InhaltErkannt {
   personen?: string[];
   volltext: boolean;
   bedeutung: boolean;
+  /** Haben die Bilder mitgesucht – und sollten sie es? */
+  bilder?: boolean;
+  bilderGefragt?: boolean;
+  /** So viele Fotos und Videos sind noch nicht erfasst. */
+  bilderOffen?: number;
   /** Ob der Server einen Inhaltsdienst hat. */
   dienst: boolean;
 }
@@ -70,6 +75,8 @@ export interface DateiSuchFilter {
   /** ISO, ausschliesslich. */
   bis?: string | null;
   person?: string | null;
+  /** Nur in dieser Sammlung (samt Untersammlungen). */
+  sammlung?: string | null;
   limit?: number;
   /** „Nach Inhalt suchen“ – nur für die Klartext-Anfrage. */
   inhalt?: boolean;
@@ -207,6 +214,7 @@ function filterAnfrage(filter: DateiSuchFilter) {
     von: filter.von ?? undefined,
     bis: filter.bis ?? undefined,
     person: filter.person ?? undefined,
+    sammlung: filter.sammlung ?? undefined,
     limit: filter.limit,
   };
 }

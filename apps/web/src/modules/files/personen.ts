@@ -51,7 +51,8 @@ export interface FundHier {
   id: string;
   name: string;
   userId: string | null;
-  zustand: 'vorschlag' | 'bestaetigt';
+  /** `abgelehnt` nur, was ich selbst über jemand anderen gesagt habe. */
+  zustand: 'vorschlag' | 'bestaetigt' | 'abgelehnt';
   stelleMs: number | null;
   kasten: Kasten;
   privat: boolean;
@@ -60,6 +61,12 @@ export interface FundHier {
   von: string | null;
   /** Von mir zugeordnet und noch nicht bestätigt: zurücknehmbar. */
   vonMir: boolean;
+  /** Eine Vermutung über jemand anderen, der ich widersprechen darf … */
+  beurteilbar?: boolean;
+  /** … oder zustimmen (die Person hat es erlaubt). */
+  zustimmbar?: boolean;
+  /** Mein „stimmt nicht“ – zurücknehmbar. */
+  vonMirAbgelehnt?: boolean;
 }
 
 export interface PersonenHier {

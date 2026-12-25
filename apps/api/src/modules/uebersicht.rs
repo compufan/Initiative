@@ -277,6 +277,13 @@ async fn uebersicht(
     )
     .fetch_one(pool)
     .await?;
+    // Sicherung und Alarme meldet der Server der ersten Instanz – sie gelten
+    // für alle (eine Datenbank), also zeigt sie auch jede Übersicht.
+    let haupt = if state.instanzen.an {
+        state.instanzen.haupt_pool()?
+    } else {
+        pool.clone()
+    };
     let drossel: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
         "select schluessel, zuletzt_at from mail_drossel
           where zuletzt_at > now() - interval '24 hours'
@@ -284,7 +291,7 @@ async fn uebersicht(
                  or schluessel like 'sicherung:%')
           order by zuletzt_at desc",
     )
-    .fetch_all(pool)
+    .fetch_all(&haupt)
     .await?;
 
     let push_zahlen: (i64, i64) = sqlx::query_as(
@@ -297,7 +304,7 @@ async fn uebersicht(
         "select distinct on (art, erfolg) art, erfolg, hinweis, at
            from betrieb_ereignisse order by art, erfolg, at desc",
     )
-    .fetch_all(pool)
+    .fetch_all(&haupt)
     .await?;
     let mut arten: Vec<SicherungArt> = Vec::new();
     for (art, erfolg, hinweis, at) in ereignisse {
@@ -320,7 +327,7 @@ async fn uebersicht(
             eintrag.hinweis = hinweis;
         }
     }
-    let letzte_at = ub::letzte_sicherung(pool).await?;
+    let letzte_at = ub::letzte_sicherung(&haupt).await?;
     let gestoert = arten.iter().any(|a| {
         a.letzter_fehlschlag_at
             .is_some_and(|f| a.letzter_erfolg_at.is_none_or(|e| f > e))
