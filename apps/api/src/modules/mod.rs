@@ -58,6 +58,7 @@ pub mod uebersicht;
 pub mod users;
 pub mod verschluesselung;
 pub mod whatsapp_import;
+pub mod zusammenfassen;
 pub mod zweiter_faktor;
 
 use axum::Router;
@@ -89,6 +90,7 @@ pub fn router() -> Router<AppState> {
         .merge(whatsapp_import::router())
         .merge(orte::router())
         .merge(uebersetzen::router())
+        .merge(zusammenfassen::router())
         .merge(media::router())
         .merge(dateischutz::router())
         .merge(bearbeitung::router())

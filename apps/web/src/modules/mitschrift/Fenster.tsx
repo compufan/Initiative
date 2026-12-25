@@ -13,6 +13,9 @@ import {
   useMitschrift,
   zeileAendern,
   zeileLoeschen,
+  entwurfZusammenfassen,
+  zusammenfassenAbbrechen,
+  zusammenfassungAendern,
 } from './mitschrift.js';
 
 /** „X möchte Untertitel – für deine Stimme einschalten?“ */
@@ -97,6 +100,13 @@ function ZustimmungsFrage() {
                   { name: p.starterName },
                 )}
           </p>
+          {p.kurz && !verschluesselt && (
+            <p data-testid="protokoll-kurz-hinweis">
+              {tr(
+                'Der fertige Text kann danach von einem Sprachmodell auf unserem Server zusammengefasst werden. Er wird dort nicht gespeichert.',
+              )}
+            </p>
+          )}
           <p>
             {tr(
               'Mitgeschrieben wird erst, wenn alle zugestimmt haben. Du kannst deine Zustimmung im Anruf jederzeit zurückziehen und deine Zeilen löschen lassen.',
@@ -135,6 +145,7 @@ function ZustimmungsFrage() {
 function Entwurf() {
   const p = useMitschrift((s) => s.fuehrung);
   const beiseite = useMitschrift((s) => s.beiseite);
+  const kurzLaeuft = useMitschrift((s) => s.kurzLaeuft);
   const imAnruf = useMitschrift((s) => s.lage !== null);
   const [sicher, setSicher] = useState(false);
   const fertig = p !== null && p.status === 'beendet';
@@ -192,6 +203,49 @@ function Entwurf() {
               {sicher ? tr('Wirklich verwerfen?') : tr('Verwerfen')}
             </button>
           </div>
+          {p.kurz && !leer && p.zusammenfassung === null && (
+            <div className="stack" data-testid="protokoll-kurz">
+              <button
+                type="button"
+                className="btn"
+                onClick={() =>
+                  kurzLaeuft ? zusammenfassenAbbrechen() : void entwurfZusammenfassen()
+                }
+              >
+                {kurzLaeuft ? tr('Zusammenfassen abbrechen') : tr('✨ Zusammenfassen (Test)')}
+              </button>
+              <p className="prf-hint" role="status">
+                {kurzLaeuft
+                  ? tr(
+                      'Unser Server fasst zusammen. Das dauert einige Minuten; lass die App offen.',
+                    )
+                  : tr(
+                      'Ein kleines Sprachmodell auf unserem Server schreibt Beschlüsse und Aufgaben heraus. Es macht Fehler, zum Beispiel bei der Frage, wer was übernimmt. Verbessere zuerst den Wortlaut.',
+                    )}
+              </p>
+            </div>
+          )}
+          {p.zusammenfassung !== null && (
+            <div className="stack">
+              <label className="mts-entwurf-wer" htmlFor="protokoll-zusammenfassung">
+                {tr('Zusammenfassung – bitte prüfen')}
+              </label>
+              <textarea
+                id="protokoll-zusammenfassung"
+                className="input"
+                rows={12}
+                value={p.zusammenfassung}
+                onChange={(e) => zusammenfassungAendern(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => zusammenfassungAendern(null)}
+              >
+                {tr('Zusammenfassung entfernen')}
+              </button>
+            </div>
+          )}
           {p.zeilen.length === 0 && <p>{tr('Es sind keine Zeilen mehr übrig.')}</p>}
           <ul className="mts-entwurf">
             {p.zeilen.map((z) => (

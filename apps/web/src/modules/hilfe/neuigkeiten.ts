@@ -43,6 +43,9 @@ export const NEUIGKEITEN: Neuigkeit[] = [
       tr(
         'Protokolle können noch genauer werden: mit Hilfe eures eigenen Servers. Dafür muss jeder im Anruf ausdrücklich zustimmen. Der Server verwirft den Ton sofort. Wer das nicht möchte, wählt „nur auf den Geräten“.',
       ),
+      tr(
+        'Zum Testen: Ist der Dienst auf eurem Server eingeschaltet, kannst du ein fertiges Protokoll zusammenfassen lassen. Prüfe das Ergebnis, es macht Fehler.',
+      ),
     ],
   },
   {

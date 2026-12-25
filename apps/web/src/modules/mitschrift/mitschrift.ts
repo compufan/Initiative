@@ -61,6 +61,8 @@ import {
 } from './protokoll.js';
 import { Segmentierer, type Abschnitt } from './segmente.js';
 import { serverSatz, serverSprachen } from './server.js';
+import { standImSpeicher, standLaden } from '../../lib/e2e/chats.js';
+import { alsText, zusammenfassen, zusammenfassenHoechstens } from './zusammenfassen.js';
 import { uebersetzen, uebersetzungenVergessen } from './uebersetzung.js';
 
 /** Der Anruf, soweit er hier zählt. */
@@ -108,6 +110,8 @@ export interface ProtokollSicht {
   einverstanden: string[];
   /** Darf der Server mithören – wer hat zugestimmt? `null`: nicht gefragt. */
   server: string[] | null;
+  /** Kann der Text danach vom Server zusammengefasst werden? */
+  kurz: boolean;
   meineAntwort: 'offen' | 'ja' | 'nein';
 }
 
@@ -135,8 +139,12 @@ export interface MitschriftStand {
   protokoll: ProtokollSicht | null;
   /** Diese Sprachen schreibt der Server in diesem Anruf mit (leer: gar nicht). */
   serverSprachen: string[];
+  /** So viele Zeichen fasst der Server zusammen (0: gar nicht). */
+  kurzHoechstens: number;
   /** Nur bei dem, der es führt: der Entwurf selbst. */
   fuehrung: Protokoll | null;
+  /** Wird der Entwurf gerade zusammengefasst? */
+  kurzLaeuft: boolean;
   blattOffen: boolean;
   /** Das Fenster mit der Frage oder dem Entwurf ist beiseitegelegt. */
   beiseite: boolean;
@@ -162,6 +170,7 @@ const ANRUF_RUHE = {
   gebeten: {} as MitschriftStand['gebeten'],
   protokoll: null,
   serverSprachen: [] as string[],
+  kurzHoechstens: 0,
   blattOffen: false,
 };
 
@@ -181,6 +190,7 @@ export const useMitschrift = create<MitschriftStand>(() => ({
   modell: { art: 'offen' },
   sprache: spracheGemerkt(),
   fuehrung: null,
+  kurzLaeuft: false,
   beiseite: false,
 }));
 
@@ -982,10 +992,22 @@ function besserEintragen(von: string, n: Extract<Nachricht, { t: 'besser' }>): v
 export async function serverPruefen(): Promise<void> {
   const { lage } = get();
   if (!lage) return;
-  const sprachen = await serverSprachen(lage.schluessel.split(':')[1]);
+  const [sprachen, kurzHoechstens] = await Promise.all([
+    serverSprachen(lage.schluessel.split(':')[1]),
+    zusammenfassenHoechstens(),
+    lage.conversationId ? standLaden(lage.conversationId).catch(() => null) : null,
+  ]);
   if (get().lage?.schluessel !== lage.schluessel) return;
-  set({ serverSprachen: sprachen });
+  set({ serverSprachen: sprachen, kurzHoechstens });
   mithoerenAbgleichen();
+}
+
+/** Nie, wo der Text verschlüsselt ist: Der Server soll ihn dort nicht sehen. */
+export function kurzMoeglich(s: Pick<MitschriftStand, 'lage' | 'kurzHoechstens'>): boolean {
+  if (!s.lage || s.kurzHoechstens === 0) return false;
+  if (s.lage.gruppe && gruppe.useGruppenanruf.getState().verschluesselt) return false;
+  // Unbekannt zählt als verschlüsselt; `serverPruefen` lädt den Stand vorher.
+  return !!s.lage.conversationId && standImSpeicher(s.lage.conversationId)?.an === false;
 }
 
 /* ---------- Protokoll: führen ------------------------------------------------ */
@@ -1002,6 +1024,7 @@ function sichtSetzen(p: Protokoll): void {
           lief: p.lief,
           einverstanden: Object.keys(p.zustimmungen),
           server: p.mitServer && Object.keys(p.mitServer),
+          kurz: p.kurz,
           meineAntwort: 'ja',
         }
       : null,
@@ -1019,6 +1042,7 @@ function protokollMelden(an?: string): void {
       status: p.status,
       einverstanden: Object.keys(p.zustimmungen),
       server: p.mitServer && Object.keys(p.mitServer),
+      kurz: p.kurz,
     },
     an,
   );
@@ -1045,14 +1069,10 @@ export function protokollStarten(mitServer = false): void {
   if (protokoll && protokoll.status !== 'beendet') return;
   set({ beiseite: false });
   fuehren(
-    beginnen(
-      uuidv7(),
-      ich(),
-      get().modell.art !== 'bereit',
-      lage.conversationId,
-      Date.now(),
-      mitServer,
-    ),
+    beginnen(uuidv7(), ich(), get().modell.art !== 'bereit', lage.conversationId, Date.now(), {
+      server: mitServer,
+      kurz: kurzMoeglich(get()),
+    }),
   );
   void modellBereitstellen();
 }
@@ -1078,7 +1098,15 @@ export function protokollBeenden(): void {
 export function protokollVerwerfen(): void {
   const { fuehrung } = get();
   if (!fuehrung) return;
-  senden({ t: 'protokoll', id: fuehrung.id, status: 'erledigt', einverstanden: [], server: null });
+  zusammenfassenAbbrechen();
+  senden({
+    t: 'protokoll',
+    id: fuehrung.id,
+    status: 'erledigt',
+    einverstanden: [],
+    server: null,
+    kurz: false,
+  });
   set({ fuehrung: null, protokoll: null });
   mithoerenAbgleichen();
 }
@@ -1106,10 +1134,49 @@ export function zeileLoeschen(id: string): void {
   );
 }
 
+/* ---------- Zusammenfassen (Versuch) ------------------------------------------ */
+
+let kurzLauf: AbortController | null = null;
+
+export function zusammenfassungAendern(text: string | null): void {
+  set((s) => (s.fuehrung ? { fuehrung: { ...s.fuehrung, zusammenfassung: text } } : {}));
+}
+
+/** Rechnet minutenlang auf dem Server; der Entwurf bleibt derweil bedienbar. */
+export async function entwurfZusammenfassen(): Promise<void> {
+  const { fuehrung: p } = get();
+  if (!p?.kurz || p.status !== 'beendet' || kurzLauf) return;
+  const lauf = new AbortController();
+  kurzLauf = lauf;
+  set({ kurzLaeuft: true });
+  try {
+    const hoechstens = await zusammenfassenHoechstens();
+    if (hoechstens > 0 && alsText(p).length > hoechstens)
+      throw new Error(tr('Dieses Protokoll ist zu lang zum Zusammenfassen.'));
+    const text = await zusammenfassen(p, lauf.signal);
+    if (get().fuehrung?.id === p.id) zusammenfassungAendern(text);
+  } catch (fehler) {
+    if (!lauf.signal.aborted)
+      toast(
+        fehler instanceof Error ? fehler.message : tr('Das Zusammenfassen hat nicht geklappt.'),
+        'error',
+      );
+  } finally {
+    if (kurzLauf === lauf) zusammenfassenAbbrechen();
+  }
+}
+
+export function zusammenfassenAbbrechen(): void {
+  kurzLauf?.abort();
+  kurzLauf = null;
+  set({ kurzLaeuft: false });
+}
+
 /** „In den Chat stellen“: über den gewöhnlichen Weg jeder Nachricht. */
 export async function protokollInDenChat(): Promise<void> {
   const { fuehrung } = get();
   if (!fuehrung || fuehrung.status !== 'beendet') return;
+  zusammenfassenAbbrechen();
   const teile = alsNachrichten(fuehrung, LIMITS.messageBodyMax);
   // Ab hier gilt es als gestellt – ein zweiter Tipp darf nicht doppeln.
   set({ fuehrung: null });
@@ -1127,7 +1194,14 @@ export async function protokollInDenChat(): Promise<void> {
     );
     return;
   }
-  senden({ t: 'protokoll', id: fuehrung.id, status: 'erledigt', einverstanden: [], server: null });
+  senden({
+    t: 'protokoll',
+    id: fuehrung.id,
+    status: 'erledigt',
+    einverstanden: [],
+    server: null,
+    kurz: false,
+  });
   set({ protokoll: null });
   toast(tr('Das Protokoll steht im Chat.'), 'success');
 }
@@ -1195,7 +1269,7 @@ function zustimmungMelden(): void {
     });
   } else {
     const server = zugestimmt.get(p.id)?.server ?? false;
-    senden({ t: 'protokoll-ja', id: p.id, ohneText, server }, p.starter);
+    senden({ t: 'protokoll-ja', id: p.id, ohneText, server, kurz: p.kurz }, p.starter);
   }
 }
 
@@ -1245,7 +1319,12 @@ function protokollEmpfangen(person: Person, n: Nachricht): void {
   const { fuehrung, lage } = get();
   if (!fuehrung || fuehrung.id !== n.id || !lage) return;
   if (n.t === 'protokoll-ja') {
-    fuehren(zustimmen(fuehrung, person, n.ohneText, lage.personen, Date.now(), n.server));
+    fuehren(
+      zustimmen(fuehrung, person, n.ohneText, lage.personen, Date.now(), {
+        server: n.server,
+        kurz: n.kurz,
+      }),
+    );
     return;
   }
   if (n.t === 'protokoll-zurueck' && n.loeschen) {
@@ -1278,6 +1357,7 @@ function protokollStandEmpfangen(person: Person, n: Extract<Nachricht, { t: 'pro
       status: 'erledigt',
       einverstanden: [],
       server: null,
+      kurz: false,
     });
     set({ fuehrung: null, protokoll: null });
   } else if (alt && alt.starter !== person.userId && alt.status !== 'beendet') return;
@@ -1319,6 +1399,7 @@ function protokollStandEmpfangen(person: Person, n: Extract<Nachricht, { t: 'pro
       lief: n.status === 'laeuft' || (gleiches?.lief ?? false),
       einverstanden: n.einverstanden,
       server: n.server,
+      kurz: n.kurz,
       meineAntwort,
     },
   });

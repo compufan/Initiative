@@ -48,9 +48,11 @@ export type Nachricht =
       status: ProtokollStatus;
       einverstanden: string[];
       server: string[] | null;
+      /** Kann der Text danach vom Server zusammengefasst werden? */
+      kurz: boolean;
     }
-  /** `server`: Mein Ja gilt auch dafür. Fehlt es, gilt es nicht. */
-  | { t: 'protokoll-ja'; id: string; ohneText: boolean; server: boolean }
+  /** `server`, `kurz`: Mein Ja gilt auch dafür. Fehlt es, gilt es nicht. */
+  | { t: 'protokoll-ja'; id: string; ohneText: boolean; server: boolean; kurz: boolean }
   | { t: 'protokoll-nein'; id: string }
   | { t: 'protokoll-zurueck'; id: string; loeschen: boolean }
   /** Bestätigung: Deine Zeilen sind aus dem Entwurf gelöscht. */
@@ -120,11 +122,18 @@ export function lesen(roh: unknown, von: string): Nachricht | null {
         status: d.status as ProtokollStatus,
         einverstanden: leute,
         server: kennungen(d.server) ? d.server : null,
+        kurz: d.kurz === true,
       };
     }
     case 'protokoll-ja':
       return id && ja(d.ohneText)
-        ? { t: d.t, id, ohneText: d.ohneText as boolean, server: d.server === true }
+        ? {
+            t: d.t,
+            id,
+            ohneText: d.ohneText as boolean,
+            server: d.server === true,
+            kurz: d.kurz === true,
+          }
         : null;
     case 'protokoll-zurueck':
       return id && ja(d.loeschen) ? { t: d.t, id, loeschen: d.loeschen as boolean } : null;

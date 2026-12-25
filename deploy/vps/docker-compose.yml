@@ -232,6 +232,71 @@ services:
     mem_limit: ${UEBERSETZER_MEM_LIMIT:-1600m}
     cpus: ${UEBERSETZER_CPUS:-2}
 
+  # Protokolle zusammenfassen (optional, Versuch): llama.cpp (MIT) mit
+  # Qwen3.5-4B (Apache-2.0), unverändertes Abbild des Projekts, fest per
+  # Prüfsumme.
+  #
+  # Nur mit `zusammenfassen` in COMPOSE_PROFILES gestartet, dazu
+  # ZUSAMMENFASSEN_URL=http://zusammenfasser:8080 für die API. Kein ports:.
+  #
+  # Der erste Start lädt das Modell (2,7 GB) und prüft seine sha256.
+  # Arbeitsspeicher (gemessen): beim Rechnen rund 3,6 GB, dazu die Modelldatei
+  # im Zwischenspeicher des Systems, soweit Platz ist; nach
+  # ZUSAMMENFASSER_LEERLAUF_S ohne Auftrag noch rund 300 MB. Wird der Speicher
+  # knapp, beendet das System zuerst DIESEN Dienst (oom_score_adj), nie die
+  # Datenbank.
+  zusammenfasser:
+    image: ghcr.io/ggml-org/llama.cpp@sha256:0bdbfe8a95b3dfb83830697b688eaf14dbd2ca890eab3eb88626d7d42e28d1e9
+    profiles: ["zusammenfassen"]
+    restart: unless-stopped
+    <<: [*logs, *haerten]
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    working_dir: /app
+    environment:
+      MODELL: https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf
+      SUMME: 00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4
+      KERNE: ${ZUSAMMENFASSER_CPUS:-2}
+      LEERLAUF: ${ZUSAMMENFASSER_LEERLAUF_S:-120}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        ziel="/modelle/$$SUMME.gguf"
+        stimmt() { echo "$$SUMME  /modelle/teil" | sha256sum -c - >/dev/null 2>&1; }
+        if [ ! -f "$$ziel" ]; then
+          if ! stimmt; then
+            echo "Lade das Sprachmodell (2,7 GB) ..."
+            curl -fsSL --retry 5 -C - -o /modelle/teil "$$MODELL"
+          fi
+          if ! stimmt; then
+            rm -f /modelle/teil
+            echo "Die Pruefsumme stimmt nicht - neuer Versuch in 5 Minuten"
+            sleep 300
+            exit 1
+          fi
+          mv /modelle/teil "$$ziel"
+          echo "Modell geladen und geprueft"
+        fi
+        exec /app/llama-server -m "$$ziel" --offline --host 0.0.0.0 --port 8080 \
+          -c 16384 -np 1 -t "$$KERNE" --cache-ram 0 --reasoning off \
+          --sleep-idle-seconds "$$LEERLAUF" --no-ui --no-slots -lv 2
+    volumes:
+      - zusammenfasser-modelle:/modelle
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30m
+    mem_limit: ${ZUSAMMENFASSER_MEM_LIMIT:-4500m}
+    cpus: ${ZUSAMMENFASSER_CPUS:-2}
+    cpu_shares: 256
+    oom_score_adj: 800
+
   # Inhaltssuche auf dem SERVER (optional): was auf Fotos und in Videos zu
   # sehen ist (SigLIP 2, ffmpeg), Text aus PDFs und Dokumenten (OCR
   # für Scans), Bedeutung über ein kleines mehrsprachiges Modell, Orte aus
@@ -406,4 +471,5 @@ volumes:
   caddy-config:
   caddy-logs:
   uebersetzer-modelle:
+  zusammenfasser-modelle:
   inhalt-modelle:

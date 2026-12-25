@@ -1718,5 +1718,12 @@
   "Zu viele Sätze in kurzer Zeit": "Too many sentences in a short time",
   "Der Server schreibt gerade nicht mit": "The server is not transcribing right now",
   "Dieser Anruf ist verschlüsselt – der Server schreibt hier nicht mit": "This call is encrypted – the server does not transcribe here",
-  "Dieser Ton ist nicht lesbar": "This audio cannot be read"
+  "Dieser Ton ist nicht lesbar": "This audio cannot be read",
+  "Zusammenfassen ist auf diesem Server nicht eingerichtet": "Summarising is not set up on this server",
+  "Da ist nichts zusammenzufassen": "There is nothing to summarise",
+  "Dieses Protokoll ist zu lang zum Zusammenfassen": "This transcript is too long to summarise",
+  "Dieser Chat ist verschlüsselt – der Server fasst hier nichts zusammen": "This chat is encrypted – the server does not summarise anything here",
+  "Zu viele Zusammenfassungen in kurzer Zeit": "Too many summaries in a short time",
+  "Gerade werden schon mehrere Protokolle zusammengefasst": "Several transcripts are already being summarised",
+  "Zusammenfassung nicht gefunden": "Summary not found"
 }

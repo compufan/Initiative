@@ -46,6 +46,13 @@ export interface Protokoll {
   mitServer: Record<string, true> | null;
   /** Hat der Server wirklich etwas mitgeschrieben? Steht dann im Kopf. */
   serverHalf: boolean;
+  /**
+   * Darf der Server den Entwurf zusammenfassen? Nur, wenn JEDE Person beim
+   * Zustimmen darauf hingewiesen wurde (ältere Fassungen der App tun das nicht).
+   */
+  kurz: boolean;
+  /** Die Zusammenfassung über den Zeilen, wenn es eine gibt. */
+  zusammenfassung: string | null;
   zeilen: Zeile[];
   /** Warum es vorbei ist, als Satz für den, der es führt. */
   grund: string | null;
@@ -60,7 +67,7 @@ export function beginnen(
   ohneText: boolean,
   conversationId: string,
   jetzt: number,
-  server = false,
+  { server = false, kurz = false }: Dazu = {},
 ): Protokoll {
   return {
     id,
@@ -74,6 +81,8 @@ export function beginnen(
     beteiligte: { [ich.userId]: { name: ich.name, ohneText } },
     mitServer: server ? { [ich.userId]: true } : null,
     serverHalf: false,
+    kurz,
+    zusammenfassung: null,
     zeilen: [],
     grund: null,
   };
@@ -109,7 +118,7 @@ export function zustimmen(
   ohneText: boolean,
   andere: readonly Person[],
   jetzt: number,
-  server = false,
+  { server = false, kurz = false }: Dazu = {},
 ): Protokoll {
   const { [wer.userId]: _alt, ...mitServer } = p.mitServer ?? {};
   if (server) mitServer[wer.userId] = true;
@@ -120,6 +129,7 @@ export function zustimmen(
       zustimmungen: { ...p.zustimmungen, [wer.userId]: true },
       beteiligte: { ...p.beteiligte, [wer.userId]: { name: wer.name, ohneText } },
       mitServer: p.mitServer && mitServer,
+      kurz: p.kurz && kurz,
     },
     andere,
     jetzt,
@@ -149,6 +159,14 @@ export function aufnehmen(p: Protokoll, zeile: Zeile, fuer: string | null): Prot
   while (i > 0 && zeilen[i - 1].zeit > zeile.zeit) i--;
   zeilen.splice(i, 0, zeile);
   return { ...p, zeilen };
+}
+
+/** Wozu jemand ausser zum Protokoll selbst noch Ja gesagt hat. */
+export interface Dazu {
+  /** Der Server darf meine Sätze hören. */
+  server?: boolean;
+  /** Ich weiss, dass der Server den Text zusammenfassen kann. */
+  kurz?: boolean;
 }
 
 /**
@@ -202,11 +220,21 @@ export function alsNachrichten(p: Protokoll, hoechstens: number): string[] {
   ].join('\n');
 
   const absaetze: string[] = [];
+  if (p.zusammenfassung?.trim()) {
+    absaetze.push(
+      `${tr('Zusammenfassung (automatisch erstellt, kann Fehler enthalten):')}\n${p.zusammenfassung.trim()}`,
+      tr('Wortlaut:'),
+    );
+  }
   let vorher: string | null = null;
   for (const z of p.zeilen) {
     const text = z.text.trim().replace(/\s*\n\s*/g, ' ');
     if (!text) continue;
-    if (z.von === vorher && absaetze[absaetze.length - 1].length + text.length < 600) {
+    if (
+      vorher !== null &&
+      z.von === vorher &&
+      absaetze[absaetze.length - 1].length + text.length < 600
+    ) {
       absaetze[absaetze.length - 1] += ` ${text}`;
     } else {
       absaetze.push(`[${uhr(z.zeit)}] ${z.name}: ${text}`);

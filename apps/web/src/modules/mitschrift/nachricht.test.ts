@@ -17,11 +17,25 @@ describe('Nachrichten im Anruf', () => {
       text,
       { t: 'hallo', antwort: true },
       { t: 'bitte' },
-      { t: 'protokoll', id: 'p', status: 'wartet', einverstanden: ['a'], server: null },
-      { t: 'protokoll', id: 'p', status: 'laeuft', einverstanden: ['a'], server: ['a'] },
+      {
+        t: 'protokoll',
+        id: 'p',
+        status: 'wartet',
+        einverstanden: ['a'],
+        server: null,
+        kurz: false,
+      },
+      {
+        t: 'protokoll',
+        id: 'p',
+        status: 'laeuft',
+        einverstanden: ['a'],
+        server: ['a'],
+        kurz: true,
+      },
       { t: 'teil', id: 'x1', text: '', sprache: 'de' },
       { t: 'besser', id: 'x1', text: 'Hallo du', protokoll: 'p' },
-      { t: 'protokoll-ja', id: 'p', ohneText: false, server: true },
+      { t: 'protokoll-ja', id: 'p', ohneText: false, server: true, kurz: true },
       { t: 'protokoll-zurueck', id: 'p', loeschen: true },
     ];
     for (const n of alle) expect(lesen(schreiben(n, 'anna'), 'anna')).toEqual(n);

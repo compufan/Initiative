@@ -32,23 +32,35 @@ const texte = (p: Protokoll) => p.zeilen.map((z) => z.id);
 describe('Protokoll', () => {
   it('der Server zählt nur mit dem ausdrücklichen Ja jedes Einzelnen', () => {
     const alle = [bodo, cleo];
-    let p = anwesend(beginnen('p', anna, false, 'chat', 0, true), alle, 1);
-    p = zustimmen(p, bodo, false, alle, 2, true);
+    let p = anwesend(beginnen('p', anna, false, 'chat', 0, { server: true }), alle, 1);
+    p = zustimmen(p, bodo, false, alle, 2, { server: true });
     p = zustimmen(p, cleo, false, alle, 3);
     expect([p.status, Object.keys(p.mitServer ?? {})]).toEqual(['laeuft', ['a', 'b']]);
-    p = zustimmen(p, cleo, false, alle, 4, true);
+    p = zustimmen(p, cleo, false, alle, 4, { server: true });
     expect(Object.keys(p.mitServer ?? {})).toEqual(['a', 'b', 'c']);
     // Überlegt es sich jemand anders oder geht, gilt das alte Ja nicht weiter.
-    p = zustimmen(p, bodo, false, alle, 5, false);
+    p = zustimmen(p, bodo, false, alle, 5, { server: false });
     expect(Object.keys(p.mitServer ?? {})).toEqual(['a', 'c']);
     expect(Object.keys(anwesend(p, [bodo], 6).mitServer ?? {})).toEqual(['a']);
     // Ohne Frage danach bringt auch ein Ja nichts.
-    expect(zustimmen(neu(), bodo, false, alle, 2, true).mitServer).toBeNull();
+    expect(zustimmen(neu(), bodo, false, alle, 2, { server: true }).mitServer).toBeNull();
+  });
+
+  it('zusammengefasst wird nur, wenn alle darauf hingewiesen wurden', () => {
+    const p = anwesend(beginnen('p', anna, false, 'chat', 0, { kurz: true }), [bodo, cleo], 1);
+    const mit = zustimmen(p, bodo, false, [bodo, cleo], 2, { kurz: true });
+    expect(mit.kurz).toBe(true);
+    // Cleos App ist älter und hat es ihr nicht gesagt.
+    expect(zustimmen(mit, cleo, false, [bodo, cleo], 3).kurz).toBe(false);
+    const text = alsNachrichten({ ...mit, zusammenfassung: 'Kurz: Grillen.' }, 4000)[0];
+    expect(text).toMatch(
+      /automatisch erstellt, kann Fehler enthalten\):\nKurz: Grillen\.\nWortlaut:/,
+    );
   });
 
   it('der Server verbessert nur die eigene, unveränderte Zeile', () => {
-    let p = anwesend(beginnen('p', anna, false, 'chat', 0, true), [bodo], 1);
-    p = zustimmen(p, bodo, false, [bodo], 2, true);
+    let p = anwesend(beginnen('p', anna, false, 'chat', 0, { server: true }), [bodo], 1);
+    p = zustimmen(p, bodo, false, [bodo], 2, { server: true });
     p = aufnehmen(p, zeile('1', bodo), 'p');
     expect(verbessern(p, 'a', '1', 'fremd')).toBe(p);
     expect(verbessern(p, 'b', 'weg', 'x')).toBe(p);

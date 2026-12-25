@@ -149,6 +149,21 @@ async function geraetMitAttrappe(
           return r.fulfill({ json: { text: `Genauer von ${vorname}.` } });
         });
       }
+      if (live) {
+        await context.route('**/api/v1/zusammenfassung**', (r) => {
+          const anfrage = r.request();
+          if (anfrage.method() === 'POST') {
+            liste.push(`KURZ ${anfrage.postData()}`);
+            return r.fulfill({ status: 202, json: { id: 'k1' } });
+          }
+          if (anfrage.method() === 'DELETE') return r.fulfill({ status: 204, body: '' });
+          return r.fulfill({
+            json: anfrage.url().endsWith('/k1')
+              ? { stand: 'fertig', text: 'Kurz: Beide haben geredet.' }
+              : { an: true, hoechstens: 40000 },
+          });
+        });
+      }
       await context.route(/bergamot\.worker/, (r) =>
         r.fulfill(
           js(`self.onmessage = ({ data }) => self.postMessage(
@@ -508,6 +523,7 @@ test('live: Wörter schon beim Sprechen; Ton an den Server nur, wenn alle das wo
   await blatt(a).getByRole('button', { name: 'Mit dem Server: alle fragen' }).click();
   await blattZu(a);
   await expect(b.getByTestId('protokoll-server-frage')).toBeVisible();
+  await expect(b.getByTestId('protokoll-kurz-hinweis')).toBeVisible();
   if (process.env.BILDER) await b.screenshot({ path: `${process.env.BILDER}/server-frage.png` });
   await b.getByRole('button', { name: 'Ja, aber nur auf den Geräten' }).click();
   for (const seite of [a, b]) await laeuft(seite);
@@ -540,7 +556,15 @@ test('live: Wörter schon beim Sprechen; Ton an den Server nur, wenn alle das wo
   await expect(zeilen).toHaveCount(2);
   await expect(zeilen.nth(0)).toHaveValue('Genauer von Bodo.');
   await expect(zeilen.nth(1)).toHaveValue('Genauer von Anna.');
+  // Zusammenfassen: Alle wurden beim Zustimmen darauf hingewiesen.
+  await a.getByRole('button', { name: /Zusammenfassen \(Test\)/ }).click();
+  const kurz = a.getByLabel('Zusammenfassung – bitte prüfen');
+  await expect(kurz).toHaveValue('Kurz: Beide haben geredet.');
+  expect((anServer.get(a) ?? []).find((t) => t.startsWith('KURZ'))).toContain('Genauer von Bodo.');
+  if (process.env.BILDER) await a.screenshot({ path: `${process.env.BILDER}/kurz.png` });
+  await kurz.fill('Kurz: Von Hand verbessert.');
   await a.getByRole('button', { name: 'In den Chat stellen' }).click();
+  await expect.poll(() => nachrichten(http, anna, chat)).toContain('Kurz: Von Hand verbessert.');
   await expect
     .poll(() => nachrichten(http, anna, chat))
     .toContain('mit Hilfe unseres Servers; der Ton wurde nicht gespeichert');

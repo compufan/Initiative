@@ -156,6 +156,24 @@ const DATEN = [
       'Schreibt mit, was in Audiodateien, Sprachnachrichten und Videos gesagt wird, damit „Nach Inhalt suchen“ es findet – im optionalen Inhaltsdienst auf dem Server; ausgeführt mit onnxruntime (MIT) und tokenizers (Apache-2.0). Lizenz laut Modellkarte beider Repositorien (CohereLabs/cohere-transcribe-2.0-nano und ONNX-Fassung). Wird nicht an Geräte ausgeliefert.',
   },
   {
+    name: 'llama.cpp (im Dienst „zusammenfasser“)',
+    lizenz: 'MIT',
+    urheber: 'The ggml authors',
+    quelle: 'https://github.com/ggml-org/llama.cpp',
+    teil: 'daten',
+    hinweis:
+      'Führt auf dem Server das Sprachmodell für Zusammenfassungen aus (optional, Versuch). Unverändertes Abbild des Projekts. Wird nicht an Geräte ausgeliefert.',
+  },
+  {
+    name: 'Qwen3.5-4B (4 Bit, GGUF)',
+    lizenz: 'Apache-2.0',
+    urheber: 'Alibaba Cloud, Qwen-Team (GGUF-Fassung: Unsloth)',
+    quelle: 'https://huggingface.co/unsloth/Qwen3.5-4B-GGUF',
+    teil: 'daten',
+    hinweis:
+      'Fasst Protokolle von Anrufen auf dem eigenen Server zusammen (optional, Versuch). Lizenz laut Modellkarte. Wird nicht an Geräte ausgeliefert.',
+  },
+  {
     name: 'Whisper small (4 Bit, ONNX, im Inhaltsdienst)',
     lizenz: 'Apache-2.0',
     urheber: 'OpenAI (ONNX-Fassung: onnx-community)',

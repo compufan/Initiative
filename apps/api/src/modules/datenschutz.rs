@@ -322,6 +322,8 @@ struct Lage {
     uebersetzen: bool,
     /// Ob Geräte Sprachpakete für das Übersetzen auf dem Gerät bekommen.
     uebersetzen_geraet: bool,
+    /// Ob Protokolle zusammengefasst werden können (`ZUSAMMENFASSEN_URL`).
+    zusammenfassen: bool,
     /// Ob der Inhaltsdienst für „Nach Inhalt suchen“ eingetragen ist (`INHALT_URL`).
     inhaltssuche: bool,
     /// Private Gesichtergruppen erlaubt (Stufe 4 der Inhaltssuche).
@@ -382,6 +384,7 @@ async fn datenschutz(
         stun,
         uebersetzen: !config.uebersetzen_url.is_empty(),
         uebersetzen_geraet: crate::modules::uebersetzen::geraet::an(),
+        zusammenfassen: !config.zusammenfassen_url.is_empty(),
         inhaltssuche: !config.inhalt_url.is_empty(),
         private_gesichter: sqlx::query_scalar("select private_gruppen from gesicht_einstellungen")
             .fetch_optional(&state.pool)
@@ -553,6 +556,18 @@ fn datenschutz_seite(lage: &Lage) -> String {
             + &gesichter_abschnitt(lage.private_gesichter)
     } else {
         String::new()
+    };
+    let zusammenfassung = if lage.zusammenfassen {
+        "<p><strong>Zusammenfassung eines Protokolls.</strong> Wer den Entwurf hat, kann ihn von \
+         einem Sprachmodell zusammenfassen lassen, das <strong>auf unserem eigenen Server</strong> \
+         läuft. Angeboten wird das nur, wenn alle beim Zustimmen darauf hingewiesen wurden, und nie \
+         in verschlüsselten Anrufen und Chats. Der Text des Entwurfs und das Ergebnis liegen nur im \
+         Arbeitsspeicher, höchstens 30 Minuten nach dem Ende; danach oder nach dem Abholen sind sie \
+         fort. Nichts davon geht an einen fremden Dienst, und das Modell lernt nicht daraus. Die \
+         Zusammenfassung kann falsch sein; ein Mensch prüft sie, bevor sie im Chat steht. \
+         Entscheidungen über Personen trifft sie nicht.</p>\n"
+    } else {
+        ""
     };
     let uebersetzen = if lage.uebersetzen || lage.uebersetzen_geraet {
         format!(
@@ -1055,7 +1070,7 @@ und an niemanden weitergegeben. Wer nur dem Protokoll auf den Geräten zustimmt,
 Nachteil; der Server bleibt dann für alle aussen vor. In Ende-zu-Ende-verschlüsselten
 Anrufen und Chats gibt es diese Hilfe nicht. Zurücknehmen kannst du die Zustimmung wie die
 zum Protokoll. Grundlage ist die Einwilligung aller (Art. 6 Abs. 1 lit. a DSGVO).</p>
-
+{zusammenfassung}
 <h2>Kalender-Abo</h2>
 <p>Wenn du die Kalender-Adresse in Google Kalender, iCloud oder Outlook einträgst,
 holt <strong>deren Server</strong> die Termine regelmässig bei uns ab – mit Titel,
@@ -1282,6 +1297,7 @@ mod tests {
             stun: Vec::new(),
             uebersetzen: false,
             uebersetzen_geraet: false,
+            zusammenfassen: false,
             inhaltssuche: false,
             private_gesichter: false,
             gifs: false,
@@ -1304,6 +1320,7 @@ mod tests {
             l.uebersetzen = an(3);
             l.uebersetzen_geraet = an(4);
             l.inhaltssuche = an(5);
+            l.zusammenfassen = an(3);
             l.gifs = an(0);
             l.turn = an(1);
             l.private_gesichter = an(2);

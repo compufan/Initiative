@@ -839,6 +839,12 @@ Bis zu 10 Anhänge pro Nachricht.
   eigenen Sätze an den Inhaltsdienst des eigenen Servers, der sie genauer
   versteht und den Ton sofort verwirft – nur, wenn alle genau **dem** zugestimmt
   haben, und nie in verschlüsselten Anrufen.
+- **Zusammenfassen (Test):** Im fertigen Entwurf schreibt ein kleines
+  Sprachmodell auf dem eigenen Server Beschlüsse und Aufgaben heraus – nur,
+  wenn der Betreiber den Dienst eingeschaltet hat
+  ([DEPLOYMENT.md](DEPLOYMENT.md#protokolle-zusammenfassen-versuch)) und alle beim
+  Zustimmen darauf hingewiesen wurden. Das Ergebnis ist ein Vorschlag zum
+  Nachbessern.
 - **Grenzen, ehrlich:** Bei geschlossener App klingelt das Telefon mit seinem
   **Mitteilungston** und dessen Lautstärke, und „Nicht stören“ gilt – eine
   Web-App kann dort weder den eigenen Klingelton spielen noch die

@@ -448,6 +448,9 @@ pub struct Config {
     /// Vorgabe auf einen öffentlichen Dienst – Nachrichtentexte gehen nicht
     /// an Dritte.
     pub uebersetzen_url: String,
+    /// Der Dienst `zusammenfasser` für Protokolle (`ZUSAMMENFASSEN_URL`,
+    /// `modules/zusammenfassen.rs`). Leer: Die App bietet es nicht an.
+    pub zusammenfassen_url: String,
     /// Der Inhaltsdienst für die Kontextsuche (`INHALT_URL`, deploy/inhalt).
     /// Leer: Inhalte werden nicht erfasst; die Suche fällt auf Namen, Datum
     /// und schon erfassten Volltext zurück (`services::inhalt`).
@@ -919,6 +922,7 @@ impl Config {
                 .unwrap_or_else(|| "unbekannt".to_string()),
             geo_url: var_or("GEO_URL", "https://photon.komoot.io/api/"),
             uebersetzen_url: trim_slash(var_or("UEBERSETZEN_URL", "").trim().to_string()),
+            zusammenfassen_url: trim_slash(var_or("ZUSAMMENFASSEN_URL", "").trim().to_string()),
             inhalt_url: trim_slash(var_or("INHALT_URL", "").trim().to_string()),
             inhalt_parallel: number("INHALT_PARALLEL", 1usize).clamp(1, 8),
             inhalt_nacht: {

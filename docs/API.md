@@ -715,6 +715,9 @@ Karte: 401.
 | `GET` | `/anrufe/{id}` | Zustand und SDPs eines Anrufs – nur für die beiden Beteiligten (sonst 404). |
 | `GET` | `/anrufe/{id}/mitschrift` | `{ moeglich, sprachen }`: Kann der Server in diesem Anruf (auch Gruppenanruf) Sätze fürs Protokoll mitschreiben? Verschlüsselt oder ohne Inhaltsdienst: `false`. |
 | `POST` | `/anrufe/{id}/mitschrift` | Rohes PCM (16 kHz, mono, Int16 LE, höchstens 45 s) → `{ text }`. Nur für Anwesende, höchstens 40 je Minute; weder Ton noch Text werden gespeichert oder protokolliert. |
+| `GET` | `/zusammenfassung` | `{ an, hoechstens }`: Ist der Dienst `zusammenfasser` eingerichtet, und wie viele Zeichen gehen? |
+| `POST` | `/zusammenfassung` | `{ conversationId, text }` → `202 { id }`. Nur Mitglieder, nie für verschlüsselte Chats, ein Auftrag je Person. |
+| `GET` / `DELETE` | `/zusammenfassung/{id}` | `{ stand: "laeuft" \| "fertig" \| "gescheitert", text? }`, nur für die Person, die gefragt hat; `DELETE` bricht ab bzw. vergisst. Alles nur im Arbeitsspeicher, höchstens 30 Minuten nach dem Ende. |
 
 Die Signalisierung läuft über die Echtzeit-Leitung (siehe unten). Der Server
 leitet nur zwischen den beiden Mitgliedern eines **Direktchats** weiter, die

@@ -1461,6 +1461,24 @@ sie werden nur auf dem Server benutzt, nicht an Geräte weitergegeben. Das
 Python-Paket `argostranslate` wird bewusst **nicht** benutzt: Es zieht
 stanza/torch und seit 1.10 `minisbd` (AGPL).
 
+## Protokolle zusammenfassen (Versuch)
+
+Der Dienst `zusammenfasser` (llama.cpp mit Qwen3.5-4B) läuft nur mit dem Profil
+`zusammenfassen` und `ZUSAMMENFASSEN_URL=http://zusammenfasser:8080`. Beide
+Werte in die `.env`, danach `docker compose up -d`.
+
+- **Erster Start:** lädt 2,7 GB und prüft die Prüfsumme. Fortschritt:
+  `docker compose logs --tail 5 zusammenfasser`.
+- **Arbeitsspeicher (gemessen):** beim Rechnen rund 3,6 GB, zwei Minuten danach
+  noch rund 300 MB. Bei Engpässen beendet das System zuerst diesen Dienst.
+- **Dauer (gemessen, zwei Kerne):** rund 80 Sekunden für 580 Wörter; eine Stunde
+  Gespräch dürfte zehn Minuten und mehr brauchen.
+- **Güte:** brauchbar als Vorschlag, aber Aufgaben landen manchmal bei der
+  falschen Person.
+
+**Ausschalten:** Profil und `ZUSAMMENFASSEN_URL` entfernen, dann
+`docker compose up -d --remove-orphans`.
+
 ## Inhaltssuche: „Nach Inhalt suchen“
 
 Die Dateisuche hat einen Schalter **„Nach Inhalt suchen“**. Stufe 1 findet

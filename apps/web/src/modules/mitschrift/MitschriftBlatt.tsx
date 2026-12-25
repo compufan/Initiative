@@ -13,6 +13,7 @@ import {
   blattZeigen,
   kleineresModell,
   kleineresMoeglich,
+  kurzMoeglich,
   meineSprache,
   mitServer,
   modellBereitstellen,
@@ -296,6 +297,13 @@ function ProtokollTeil() {
             <p className="prf-hint" data-testid="protokoll-server-wahl">
               {tr(
                 'Genauer wird es mit unserem Server: Die Geräte schicken dann auch den Ton der eigenen Sätze dorthin; er wird sofort umgewandelt und verworfen. Das geht nur, wenn alle – auch du – genau dem zustimmen.',
+              )}
+            </p>
+          )}
+          {kurzMoeglich(s) && (
+            <p className="prf-hint">
+              {tr(
+                'Den fertigen Entwurf kannst du von einem Sprachmodell auf unserem Server zusammenfassen lassen. Darauf weist die Frage nach der Zustimmung alle hin.',
               )}
             </p>
           )}
