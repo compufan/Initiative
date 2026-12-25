@@ -495,6 +495,10 @@ export const useChat = create<ChatState>((set, get) => ({
     const entry = (await readOutbox(conversationId)).find((item) => item.clientId === clientId);
     if (!entry) return;
     await alsKlartext(entry);
+    // Damit ist „aus“ für diesen Chat hingenommen (lib/e2e/chats.ts).
+    await import('../lib/e2e/chats.js')
+      .then((m) => m.ausBestaetigen(conversationId))
+      .catch(() => undefined);
     entry.e2eGeschrieben = false;
     entry.e2eAus = false;
     entry.attempts = 0;

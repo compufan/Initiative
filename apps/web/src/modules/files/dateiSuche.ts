@@ -32,6 +32,10 @@ export interface DateiTreffer {
   stelleMs?: number;
   /** … und was dort gesagt wird. */
   zitat?: string;
+  /** … Fotos: wo etwas passt (Anteile: links, oben, Breite, Höhe). */
+  kaesten?: [number, number, number, number][];
+  /** Mein „Passt“/„Passt nicht“ zu genau dieser Suche. */
+  passt?: boolean;
 }
 
 export interface DateiSuchSeite {
@@ -61,6 +65,8 @@ export interface InhaltErkannt {
   bilderGefragt?: boolean;
   /** So viele Fotos und Videos sind noch nicht erfasst. */
   bilderOffen?: number;
+  /** So viele Dateien habe ich bei diesen Wörtern mit „Passt nicht“ ausgeblendet. */
+  ausgeblendet?: number;
   /** Ob der Server einen Inhaltsdienst hat. */
   dienst: boolean;
 }
@@ -68,12 +74,16 @@ export interface InhaltErkannt {
 /** Die Arten der Chips – Werte wie `attachments.kind`. */
 export type DateiArt = 'image' | 'video' | 'audio' | 'file' | 'sticker';
 
+export type DatumWahl = 'auto' | 'aufgenommen' | 'hochgeladen' | 'beide';
+
 export interface DateiSuchFilter {
   arten?: DateiArt[];
   /** ISO, einschliesslich. */
   von?: string | null;
   /** ISO, ausschliesslich. */
   bis?: string | null;
+  /** Welches Datum bei von/bis zählt; `auto`: Aufnahme, sonst Hochladen. */
+  datum?: DatumWahl;
   person?: string | null;
   /** Nur in dieser Sammlung (samt Untersammlungen). */
   sammlung?: string | null;
@@ -213,6 +223,7 @@ function filterAnfrage(filter: DateiSuchFilter) {
     arten: filter.arten && filter.arten.length > 0 ? filter.arten.join(',') : undefined,
     von: filter.von ?? undefined,
     bis: filter.bis ?? undefined,
+    datum: filter.datum && filter.datum !== 'auto' ? filter.datum : undefined,
     person: filter.person ?? undefined,
     sammlung: filter.sammlung ?? undefined,
     limit: filter.limit,

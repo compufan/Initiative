@@ -1,5 +1,14 @@
+import { useState } from 'react';
 import { formatDuration } from '@initiative/shared';
-import { markiert, type Fund, type Kasten, type Stelle } from './fundstellen.js';
+import { toast } from '../../state/ui.js';
+import {
+  markiert,
+  urteilen,
+  type Fund,
+  type FundFrage,
+  type Kasten,
+  type Stelle,
+} from './fundstellen.js';
 import { tr } from '../../lib/sprache.js';
 
 /**
@@ -39,6 +48,90 @@ export function FundRahmen({
         </g>
       ))}
     </svg>
+  );
+}
+
+/** Dieselben Rahmen auf einer Kachel: Das Vorschaubild ist beschnitten (`cover`), das SVG auch. */
+export function KachelRahmen({
+  breite,
+  hoehe,
+  kaesten,
+}: {
+  breite: number;
+  hoehe: number;
+  kaesten: Kasten[];
+}) {
+  if (!breite || !hoehe) return null;
+  return (
+    <svg
+      className="fil-fund"
+      viewBox={`0 0 ${breite} ${hoehe}`}
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+      data-testid="kachel-fund"
+    >
+      {kaesten.map(([x, y, b, h], i) => {
+        const lage = { x: x * breite, y: y * hoehe, width: b * breite, height: h * hoehe };
+        return (
+          <g key={i}>
+            <rect className="fv-fund-schatten" {...lage} rx={breite / 60} />
+            <rect className="fv-fund-linie" {...lage} rx={breite / 60} />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** „Passt“ und „Passt nicht“ – für die eigene Suche. */
+export function Urteil({
+  datei,
+  frage,
+  onGesagt,
+}: {
+  datei: string;
+  frage: FundFrage;
+  onGesagt?: () => void;
+}) {
+  const [passt, setPasst] = useState<boolean | null>(frage.passt ?? null);
+  const [busy, setBusy] = useState(false);
+  async function sagen(wert: boolean) {
+    const neu = passt === wert ? null : wert;
+    setBusy(true);
+    try {
+      await urteilen(datei, frage.q, neu);
+      setPasst(neu);
+      onGesagt?.();
+      if (neu === false) toast(tr('Bei dieser Suche blendet die App die Datei für dich aus.'));
+      if (neu === true) toast(tr('Bei dieser Suche steht die Datei für dich jetzt weiter oben.'));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : tr('Das hat nicht geklappt'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="fv-fund-zeile" role="group" aria-label={tr('Passt der Treffer?')}>
+      <span className="fv-meta">{tr('Passt zu „{q}“?', { q: frage.q })}</span>
+      <button
+        type="button"
+        className="btn btn-sm"
+        aria-pressed={passt === true}
+        disabled={busy}
+        onClick={() => void sagen(true)}
+      >
+        {tr('👍 Passt')}
+      </button>
+      <button
+        type="button"
+        className="btn btn-sm"
+        aria-pressed={passt === false}
+        disabled={busy}
+        onClick={() => void sagen(false)}
+      >
+        {tr('👎 Passt nicht')}
+      </button>
+    </div>
   );
 }
 

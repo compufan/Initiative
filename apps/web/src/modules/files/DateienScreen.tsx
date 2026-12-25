@@ -39,6 +39,8 @@ import { FreigabeFehltKachel } from '../media/FreigabeFehlt.js';
 import { useLongPress } from '../messenger/useLongPress.js';
 import { pfadZu, useFiles } from './state.js';
 import { WeiterLaden } from './WeiterLaden.js';
+import { KachelRahmen } from './FundAnzeige.js';
+import type { Kasten } from './fundstellen.js';
 import { DateiSuche } from './DateiSuche.js';
 import { DokumenteListe } from '../dokumente/DokumenteListe.js';
 import { NeuInSammlung } from './NeuInSammlung.js';
@@ -643,7 +645,7 @@ export function DateienScreen() {
           {!collectionId && (
             <DateiSuche
               suche={ordnerFilter.suche}
-              bild={(anhang) => <Kachelbild attachment={anhang} />}
+              bild={(anhang, kaesten) => <Kachelbild attachment={anhang} kaesten={kaesten} />}
             />
           )}
           {collectionId && !inhaltGeladen && !fehler && (
@@ -749,7 +751,7 @@ export function DateienScreen() {
               suche={filter.suche}
               sammlung={collectionId}
               schonGezeigt={gezeigteIds}
-              bild={(anhang) => <Kachelbild attachment={anhang} />}
+              bild={(anhang, kaesten) => <Kachelbild attachment={anhang} kaesten={kaesten} />}
             />
           )}
         </div>
@@ -946,7 +948,15 @@ const SYMBOLE: Record<string, string> = {
  * bleibt der Klecks stehen beziehungsweise das Symbol. Das ist die richtige
  * Antwort und kein Fehler: Für diese Typen kann der Server keines rechnen.
  */
-function Kachelbild({ attachment }: { attachment: AttachmentDto }) {
+function Kachelbild({
+  attachment,
+  kaesten,
+}: {
+  attachment: AttachmentDto;
+  /** Aus der Suche: wo auf dem Foto das Gesuchte steckt. */
+  kaesten?: Kasten[];
+}) {
+  const [masse, setMasse] = useState<[number, number]>([0, 0]);
   const [da, setDa] = useState(false);
   const [kaputt, setKaputt] = useState(false);
   const bildhaft = attachment.kind === 'image' || attachment.kind === 'sticker';
@@ -971,9 +981,15 @@ function Kachelbild({ attachment }: { attachment: AttachmentDto }) {
           alt=""
           loading="lazy"
           decoding="async"
-          onLoad={() => setDa(true)}
+          onLoad={(e) => {
+            setDa(true);
+            setMasse([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight]);
+          }}
           onError={() => setKaputt(true)}
         />
+      )}
+      {kaesten && kaesten.length > 0 && (
+        <KachelRahmen breite={masse[0]} hoehe={masse[1]} kaesten={kaesten} />
       )}
       {!attachment.previewDataUrl && !da && (
         <span className="fil-thumb fil-thumb-icon" aria-hidden="true">

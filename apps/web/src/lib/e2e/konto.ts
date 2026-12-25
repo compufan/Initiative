@@ -199,6 +199,8 @@ export interface KontaktStand {
   verifiziert: boolean;
   /** Der Schlüssel hat sich seit dem letzten Mal geändert. */
   gewechselt: boolean;
+  /** Der frühere Schlüssel war von Hand geprüft – dann wird der neue nicht still benutzt. */
+  warGeprueft?: boolean;
 }
 
 /**
@@ -218,9 +220,32 @@ export async function kontaktPruefen(konto: KontoDto): Promise<KontaktStand> {
     return neu;
   }
   if (alt.fingerabdruck === fp) return alt;
-  const neu = { fingerabdruck: fp, verifiziert: false, gewechselt: true };
+  const neu = {
+    fingerabdruck: fp,
+    verifiziert: false,
+    gewechselt: true,
+    warGeprueft: alt.verifiziert || !!alt.warGeprueft,
+  };
   await schreiben(schluessel, neu);
   return neu;
+}
+
+/**
+ * Vor dem Verteilen eines neuen Schlüssels: Hat sich der Schlüssel eines von
+ * Hand geprüften Kontakts geändert, geht nichts an den neuen, bis jemand die
+ * Sicherheitsnummer verglichen hat. Sonst wäre die Prüfung wertlos – ein
+ * Server könnte danach einfach seinen eigenen Schlüssel nennen.
+ */
+export async function empfaengerPruefen(mitglieder: KontoDto[]): Promise<void> {
+  for (const m of mitglieder) {
+    if ((await kontaktPruefen(m)).warGeprueft) {
+      throw new Error(
+        tr(
+          'Jemand, dessen Sicherheitsnummer du geprüft hattest, hat einen neuen Schlüssel. Vergleicht die Nummer noch einmal: Chat-Info → Verschlüsselung.',
+        ),
+      );
+    }
+  }
 }
 
 export async function kontaktBestaetigen(konto: KontoDto, verifiziert: boolean): Promise<void> {

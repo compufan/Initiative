@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDuration, type AttachmentDto } from '@initiative/shared';
 import { mediaSrc } from '../media/helpers.js';
@@ -168,11 +169,11 @@ export function GesichterCard() {
               </button>
             )}
           </div>
-          <p className="prf-hint">
+          <LangText className="prf-hint">
             {tr(
               'Ein neues Foto wird nicht gespeichert, nur die Beschreibung deines Gesichts. Mit zwei, drei Fotos (mit und ohne Brille, von der Seite) klappt es besser. Oder tippe bei einem Foto in einer Sammlung auf 👤 und dann auf dein Gesicht.',
             )}
-          </p>
+          </LangText>
           {foto && gesichter && (
             <>
               <strong>{tr('Welches Gesicht bist du?')}</strong>

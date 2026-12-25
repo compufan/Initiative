@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Sheet } from '../../components/Sheet.js';
@@ -58,11 +59,11 @@ export function EmailHinweis() {
     return (
       <Sheet open onClose={() => void spaeter()} title={tr('Deine E-Mail-Adresse')}>
         <form className="stack" onSubmit={speichern}>
-          <p className="prf-hint">
+          <LangText className="prf-hint">
             {tr(
               'Damit du ein vergessenes Passwort selbst zurücksetzen kannst, brauchen wir jetzt deine E-Mail-Adresse. Wir nutzen sie nur dafür und für Sicherheitshinweise – keine Werbung, andere Mitglieder sehen sie nicht.',
             )}
-          </p>
+          </LangText>
           <div className="field">
             <label htmlFor="email-frage">{tr('E-Mail-Adresse')}</label>
             <input

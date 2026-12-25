@@ -22,8 +22,16 @@ describe('Emoji-Suche', () => {
 
 describe('Formatierungshilfe', () => {
   it('schliesst ein und wieder aus, Leerraum bleibt draussen', () => {
-    expect(umschliessen('ein Wort hier', 4, 9, 'fett')).toEqual({ text: 'ein *Wort* hier', von: 5, bis: 9 });
-    expect(umschliessen('ein *Wort* hier', 5, 9, 'fett')).toEqual({ text: 'ein Wort hier', von: 4, bis: 8 });
+    expect(umschliessen('ein Wort hier', 4, 9, 'fett')).toEqual({
+      text: 'ein *Wort* hier',
+      von: 5,
+      bis: 9,
+    });
+    expect(umschliessen('ein *Wort* hier', 5, 9, 'fett')).toEqual({
+      text: 'ein Wort hier',
+      von: 4,
+      bis: 8,
+    });
     expect(umschliessen('geheim', 0, 6, 'spoiler').text).toBe('||geheim||');
     expect(umschliessen('  ', 0, 2, 'kursiv').text).toBe('  ');
   });

@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useEffect } from 'react';
 import { formatBytes } from '@initiative/shared';
 import {
@@ -59,11 +60,11 @@ export default function GeheimIndexCard() {
       data-testid="geheim-index"
       titel={tr('Verschlüsselte Dateien erfassen')}
     >
-      <p className="prf-hint">
+      <LangText className="prf-hint">
         {tr(
           'Der Server kann verschlüsselte Dateien nicht lesen, also auch nicht nach ihrem Inhalt durchsuchen. Das kann dieses Gerät übernehmen: Es liest deine verschlüsselten Dateien (Dokumente, Scans, Fotos, mit Modell auch Bilder, Videos und Gesprochenes) und legt das Ergebnis verschlüsselt ab. Der Server sieht nur Zufallswerte je Wort und verschlüsselte Stücke – nie Text, Mitschrift oder Vektoren.',
         )}
-      </p>
+      </LangText>
       {hindernis ? (
         <p className="prf-hint" role="note">
           {hindernis}

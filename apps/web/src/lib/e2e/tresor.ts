@@ -25,6 +25,7 @@ import {
   auspacken,
   b64,
   epochenschluessel,
+  oeffentlich,
   pruefen,
   sicherungEntschluesseln,
   signieren,
@@ -312,10 +313,9 @@ async function kontoHuelle(collectionId: string, roh: Uint8Array): Promise<Konto
   if (!konto)
     throw new Error(tr('Richte zuerst die Verschlüsselung ein (Einstellungen → Verschlüsselung).'));
   const ich = meineId();
-  const [eigen] = await e2eApi.schluessel([ich]);
-  if (!eigen)
-    throw new Error(tr('Richte zuerst die Verschlüsselung ein (Einstellungen → Verschlüsselung).'));
-  const verpackt = await verpacken(eigen.ecdhPublic, roh, 'sammlung');
+  // Der eigene Schlüssel kommt von DIESEM Gerät, nie vom Server – der könnte
+  // sonst seinen nennen und bekäme den Tresorschlüssel.
+  const verpackt = await verpacken((await oeffentlich(konto)).ecdhPublic, roh, 'sammlung');
   return {
     verpackt,
     signatur: await signieren(
@@ -396,9 +396,10 @@ export async function mitKontoOeffnen(stand: TresorStand): Promise<void> {
     );
   const e2e = await e2eApi.sammlung(stand.collectionId);
   const p = e2e.schluessel.find((s) => s.epoche === 1);
-  if (!p || !p.vonEcdsaPublic) throw new Error(tr('Der Tresorschlüssel fehlt.'));
+  if (!p) throw new Error(tr('Der Tresorschlüssel fehlt.'));
+  // Unterschrieben hat ihn die eigene Hand – geprüft mit dem Schlüssel dieses Geräts.
   const echt = await pruefen(
-    p.vonEcdsaPublic,
+    (await oeffentlich(konto)).ecdsaPublic,
     sammlungVerteilText(stand.collectionId, 1, meineId(), p.verpackt),
     p.signatur,
   );

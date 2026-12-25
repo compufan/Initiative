@@ -963,6 +963,79 @@ async fn ausschnitte_und_fundstellen() {
     let (_, f) = wo(anna.token.clone(), pdf, "Rechnung", "").await;
     assert_eq!(f["stellen"], json!([]));
 
+    // Schon die Trefferliste zeigt, wo – aber nur, wenn es nicht das ganze
+    // Bild ist.
+    let treffer = |seite: &Value, name: &str| {
+        seite["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["attachment"]["fileName"] == name)
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    let seite = p.suche(&anna, "Hut", true).await;
+    assert_eq!(
+        treffer(&seite, "hof.png")["kaesten"],
+        json!([[0.5, 0.25, 0.5, 0.5]])
+    );
+    assert_eq!(treffer(&seite, "gross.png")["kaesten"], Value::Null);
+
+    // „Passt nicht“ blendet aus – für mich, bei diesen Wörtern, bis ich es
+    // zurücknehme.
+    let urteil = |wer: String, id: String, q: &'static str, passt: Value| {
+        let p = &p;
+        async move {
+            let pfad = format!("/api/v1/dateien/{id}/urteil");
+            let was = json!({ "q": q, "passt": passt });
+            p.senden("PUT", &pfad, Some(&wer), Some(was)).await.0
+        }
+    };
+    assert_eq!(
+        urteil(bert.token.clone(), hof.clone(), "Hut", json!(false)).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        urteil(anna.token.clone(), hof.clone(), "HUT", json!(false)).await,
+        StatusCode::NO_CONTENT
+    );
+    let seite = p.suche(&anna, "Hut", true).await;
+    assert_eq!(treffer(&seite, "hof.png"), Value::Null);
+    assert_eq!(seite["inhalt"]["ausgeblendet"], 1);
+    let (s, _) = p
+        .senden(
+            "DELETE",
+            "/api/v1/dateien/suche/urteile?q=hut",
+            Some(&anna.token),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    assert_eq!(p.namen(&anna, "Hut", true).await.len(), 2);
+    // „Passt“ stellt nach oben und findet auch, was das Modell nicht sieht.
+    for (id, q) in [(&hof, "Hut"), (&hof, "gelbe Tasche")] {
+        assert_eq!(
+            urteil(anna.token.clone(), id.clone(), q, json!(true)).await,
+            StatusCode::NO_CONTENT
+        );
+    }
+    let seite = p.suche(&anna, "Hut", true).await;
+    assert_eq!(seite["items"][0]["attachment"]["fileName"], "hof.png");
+    assert_eq!(seite["items"][0]["passt"], true);
+    assert!(p
+        .namen(&anna, "Tasche", true)
+        .await
+        .contains(&"hof.png".to_string()));
+    for q in ["Hut", "gelbe Tasche"] {
+        urteil(anna.token.clone(), hof.clone(), q, Value::Null).await;
+    }
+    let uebrig: i64 = sqlx::query_scalar("select count(*) from suche_urteile where wurzel_id = $1")
+        .bind(Uuid::parse_str(&hof).unwrap())
+        .fetch_one(&p.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(uebrig, 0);
+
     // Stand vor den Ausschnitten: bleibt auffindbar und kommt einmal nach.
     let id = Uuid::parse_str(&gross).unwrap();
     sqlx::query("delete from inhalt_stuecke where wurzel_id = $1 and stueck >= 10")

@@ -129,6 +129,8 @@ jobs:
       # `erinnern_einmal` ruft erinnern.spec.ts auf (ein Durchgang des Dienstes).
       - run: cargo build --manifest-path apps/api/Cargo.toml --bin initiative-api --bin erinnern_einmal
       - run: pnpm --filter @initiative/web exec playwright install --with-deps chromium
+      - name: ffmpeg (Testvideo für medienAusschnitt.spec.ts)
+        run: command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg; }
       - run: pnpm --filter @initiative/web exec playwright test --project=chromium --shard=${{ matrix.teil }}/4
       - uses: actions/upload-artifact@v4
         if: failure()

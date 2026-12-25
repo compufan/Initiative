@@ -13,7 +13,16 @@ function chat(art: 'direct' | 'group', rolle: 'owner' | 'member'): ConversationD
     nickname,
     lastReadMessageId: null,
     siehtAb: null,
-    user: { id, username: name.toLowerCase(), displayName: name, avatarUrl: null, bio: null, accent: '#000', lastSeenAt: null, createdAt: '' },
+    user: {
+      id,
+      username: name.toLowerCase(),
+      displayName: name,
+      avatarUrl: null,
+      bio: null,
+      accent: '#000',
+      lastSeenAt: null,
+      createdAt: '',
+    },
   });
   return {
     id: 'c',
@@ -42,7 +51,9 @@ gruppe('Erwähnbare und Erwähnte', () => {
     expect(erwaehnbare(chat('direct', 'owner'), 'ich').map((p) => p.userId)).not.toContain('alle');
   });
   it('Spitzname und Anzeigename werden beide erkannt', () => {
-    const namen = erwaehnteIn({ mentions: ['b', 'fremd'] }, chat('group', 'member')).map((p) => p.name);
+    const namen = erwaehnteIn({ mentions: ['b', 'fremd'] }, chat('group', 'member')).map(
+      (p) => p.name,
+    );
     expect(namen).toEqual(['Bodolino', 'Bodo']);
   });
 });

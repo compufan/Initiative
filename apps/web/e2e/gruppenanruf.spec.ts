@@ -6,6 +6,7 @@ import {
   type Browser,
   type Page,
 } from '@playwright/test';
+import { dialogZu } from './hilfen/dialog.js';
 
 /**
  * Gruppenanrufe (LiveKit) gegen den echten Stack.
@@ -193,7 +194,7 @@ test('mit Medienserver: verschlüsselter Chat – Bild kommt nur mit dem Chat-Sc
     .click();
   await seiteA.getByTestId('e2e-einschalten').click();
   await expect(seiteA.getByTestId('e2e-an')).toBeVisible({ timeout: 15_000 });
-  await seiteA.keyboard.press('Escape');
+  await dialogZu(seiteA);
   await seiteA.goto(`/chats/${gruppe}`);
   await seiteB.goto(`/chats/${gruppe}`);
 

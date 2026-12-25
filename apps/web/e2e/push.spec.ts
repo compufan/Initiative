@@ -190,6 +190,9 @@ test('Umzug: vom Abo unter / zu dem der Instanz, genau eines bleibt', async ({
   baseURL,
 }) => {
   const http = await request.newContext();
+  // Ohne Instanzen verlässt die App `/i/<slug>/` und lädt dafür neu.
+  const instanz = await (await http.get(`${API}/instanz`)).json().catch(() => ({}));
+  test.skip(!instanz.an, 'API ohne INSTANZEN=an');
   const wurzel = baseURL ?? 'http://localhost:5173';
   const context = await browser.newContext();
   await context.grantPermissions(['notifications'], { origin: new URL(wurzel).origin });

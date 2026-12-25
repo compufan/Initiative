@@ -10,6 +10,7 @@
  * dieselbe Regel als verbindbare Kästchen – umschaltbar je Regel, der
  * Assistent aber nur, solange die Regel linear ist.
  */
+import { LangText } from '../../components/LangText.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AKTION_AUSWAHL,
@@ -729,12 +730,12 @@ function BotEditor({
             <summary className="bot-label">
               {tr('Teilabläufe ({anzahl})', { anzahl: werk.teilablaeufe?.length ?? 0 })}
             </summary>
-            <p className="muted bot-hinweis">
+            <LangText className="muted bot-hinweis">
               {tr(
                 'Wiederverwendbare Abläufe ohne Auslöser – aufrufen mit „Teilablauf ausführen“ oder je Eintrag in „Für jeden“. Höchstens {teilablaeufe}, höchstens {teilTiefe} Ebenen tief, kein Warten und keine Verzögerung.',
                 { teilablaeufe: BOT_GRENZEN.teilablaeufe, teilTiefe: BOT_GRENZEN.teilTiefe },
               )}
-            </p>
+            </LangText>
             {(werk.teilablaeufe ?? []).map((t, i) => (
               <TeilablaufKarte
                 key={t.id}

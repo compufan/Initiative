@@ -9,6 +9,8 @@
 //!
 //! Der Zugriff ist vorher geprüft (`modules::dateisuche`).
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::PgPool;
@@ -79,6 +81,68 @@ pub async fn finden(state: &AppState, ich: Uuid, wurzel: Uuid, q: &str) -> AppRe
     im_bild(state, wurzel, &gefragt.text, &mut f).await?;
     f.stellen.sort_by_key(|s| s.von);
     Ok(f)
+}
+
+/// Für die Kacheln der Trefferliste: wo auf den Fotos etwas passt. Nur aus dem
+/// Index, eine Abfrage für die ganze Seite. Was das ganze Bild füllt, bekommt
+/// keinen Rahmen.
+pub async fn vorschau(
+    state: &AppState,
+    ich: Uuid,
+    q: &str,
+    wurzeln: &[Uuid],
+) -> AppResult<HashMap<Uuid, Vec<Kasten>>> {
+    let pool = &state.pool;
+    let mut kaesten: HashMap<Uuid, Vec<Kasten>> = HashMap::new();
+    if wurzeln.is_empty() {
+        return Ok(kaesten);
+    }
+    let gefragt = suche::aufteilen(pool, ich, &super::anfrage::zerlegen(q).rest).await?;
+    if let Some(leute) = &gefragt.leute {
+        let funde: Vec<(Uuid, Vec<f32>)> = sqlx::query_as(
+            "select f.wurzel_id, f.kasten
+               from gesicht_funde f
+               join gesicht_personen p on p.id = f.person_id
+              where f.wurzel_id = any($1) and f.zustand <> 'abgelehnt' and f.stelle_ms is null
+                and ((p.art = 'konto' and 'k:' || p.user_id = any($2))
+                     or (p.art = 'privat' and p.user_id = $3 and 'p:' || p.id = any($2)))",
+        )
+        .bind(wurzeln)
+        .bind(&leute.wer)
+        .bind(ich)
+        .fetch_all(pool)
+        .await?;
+        for (w, kasten) in funde {
+            kaesten.entry(w).or_default().push(als_kasten(&kasten));
+        }
+    }
+    let Some(v) = suche::bildfrage(&state.config.inhalt_url, &gefragt.text).await else {
+        return Ok(kaesten);
+    };
+    let zeilen: Vec<(Uuid, i32, Vec<u8>)> = sqlx::query_as(
+        "select wurzel_id, stueck, vektor from inhalt_stuecke
+          where wurzel_id = any($1) and stufe = 'bild' and von is null and vektor is not null
+          order by wurzel_id, stueck",
+    )
+    .bind(wurzeln)
+    .fetch_all(pool)
+    .await?;
+    let mut fotos: HashMap<Uuid, Fotowerte> = HashMap::new();
+    for (w, stueck, roh) in zeilen {
+        let wert = vergleich(&roh, true, &v);
+        if stueck < AUSSCHNITTE_AB {
+            let teile = Vec::new();
+            fotos.insert(w, Fotowerte { ganz: wert, teile });
+        } else if let Some(foto) = fotos.get_mut(&w) {
+            foto.teile.push(wert);
+        }
+    }
+    for (w, foto) in fotos {
+        if let Some(kasten) = foto.passt().then(|| foto.bester()).flatten() {
+            kaesten.entry(w).or_default().push(kasten);
+        }
+    }
+    Ok(kaesten)
 }
 
 async fn gesichter(

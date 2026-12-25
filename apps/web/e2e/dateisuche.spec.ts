@@ -1,5 +1,6 @@
 import { expect, request, test, type APIRequestContext, type Page } from '@playwright/test';
 import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
+import { dialogZu } from './hilfen/dialog.js';
 
 /**
  * Dateisuche über alle Sammlungen – im Suchfeld der Dateien-Übersicht.
@@ -146,8 +147,8 @@ test('Dateien in allen Sammlungen finden – Wortteil, Datum im Suchtext, Art', 
   await page.getByRole('button', { name: 'Mehr' }).click();
   await page.getByTestId('datei-suche-normal-aus').click();
   await expect(page.getByTestId('datei-suche-normal-an')).toBeVisible({ timeout: 10_000 });
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  await dialogZu(page);
+  await dialogZu(page);
   await page.goto('/dateien');
   await feld.fill(`leuchtt ${k}`);
   await expect(kacheln).toHaveCount(2, { timeout: 15_000 });

@@ -1,3 +1,4 @@
+import { LangText } from '../../../components/LangText.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ConversationDto } from '@initiative/shared';
 import { Sheet } from '../../../components/Sheet.js';
@@ -246,11 +247,11 @@ export function WhatsappImportSheet({
                   {tr('Eine Person kann nur für einen WhatsApp-Namen stehen.')}
                 </p>
               )}
-              <p className="muted" style={{ margin: 0 }}>
+              <LangText className="muted" style={{ margin: 0 }}>
                 {tr(
                   'Zugeordnete Nachrichten zeigen die Person, ihre Fotos und Dateien gehören ihr (mit dem Hinweis „aus WhatsApp importiert“). Wer niemandem zugeordnet ist, steht mit seinem WhatsApp-Namen da. Zuordnen geht auch später: Chat-Info → WhatsApp-Import.',
                 )}
-              </p>
+              </LangText>
             </fieldset>
             {fehler && (
               <p className="error" role="alert" style={{ margin: 0 }}>

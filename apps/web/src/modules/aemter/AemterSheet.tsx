@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useMemo, useState } from 'react';
 import type { ConversationDto } from '@initiative/shared';
 import { Avatar } from '../../components/Avatar.js';
@@ -95,11 +96,11 @@ export function AemterSheet({
   return (
     <Sheet open={open} onClose={onClose} title={tr('Ämter')}>
       <div className="stack" data-testid="aemter-sheet">
-        <p className="muted" style={{ fontSize: '0.85rem' }}>
+        <LangText className="muted" style={{ fontSize: '0.85rem' }}>
           {tr(
             'Ein Amt gibt genau die Rechte, die seine Aufgabe braucht – Kasse, Protokoll, Dienstpläne, Inventar oder Termine. Es macht niemanden zum Admin: Mitglieder entfernen oder fremde Nachrichten löschen bleibt den Admins.',
           )}
-        </p>
+        </LangText>
         {!daten && <p className="muted">{tr('Ämter werden geladen …')}</p>}
         {daten && aemter.length === 0 && (
           <p className="muted">

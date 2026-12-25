@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useState } from 'react';
 import type { ConversationDto } from '@initiative/shared';
 import { Sheet } from '../../components/Sheet.js';
@@ -93,11 +94,11 @@ export function KalenderAbosSheet({
   return (
     <Sheet open={open} onClose={onClose} title={tr('Abonnierte Kalender')}>
       <div className="stack" data-testid="kalender-abos-sheet">
-        <p className="muted" style={{ fontSize: '0.85rem' }}>
+        <LangText className="muted" style={{ fontSize: '0.85rem' }}>
           {tr(
             'Öffentliche Kalender – Feiertage, Schulferien, der Spielplan des Vereins – als eigene, farbige Ebene im Kalender der Gruppe. Nur lesend, alle sechs Stunden frisch. Sie melden sich nie von selbst; eine Erinnerung gibt es nur, wenn du sie an einem Termin einstellst.',
           )}
-        </p>
+        </LangText>
         {!liste && <p className="muted">{tr('Wird geladen …')}</p>}
         {liste && liste.abos.length === 0 && (
           <p className="muted">{tr('Diese Gruppe hat noch keinen Kalender abonniert.')}</p>

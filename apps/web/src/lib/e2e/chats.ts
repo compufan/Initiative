@@ -16,9 +16,10 @@
  * der Server kann keinen eigenen unterschieben.
  */
 import { ApiError } from '../api.js';
+import { E2eAusFehler } from '../e2eHaken.js';
 import { absenderVergessen } from './absender.js';
 import { e2eApi, type ChatE2eDto, type KontoDto } from './api.js';
-import { kontaktPruefen, kontoschluessel } from './konto.js';
+import { empfaengerPruefen, kontaktPruefen, kontoschluessel } from './konto.js';
 import {
   absenderText,
   auspacken,
@@ -35,7 +36,7 @@ import {
   type Epochenschluessel,
 } from './krypto.js';
 import { kreisPruefen, kreisVergessen } from './kreis.js';
-import { geheimAblegen, geheimLesen } from './schluesselbund.js';
+import { entfernen, geheimAblegen, geheimLesen, lesen, schreiben } from './schluesselbund.js';
 import { tr } from '../sprache.js';
 
 /** Was in einer verschlüsselten Nachricht steckt. */
@@ -74,8 +75,30 @@ function merken(conversationId: string, stand: ChatE2eDto): ChatE2eDto {
   staende.set(conversationId, stand);
   // Wer jetzt Schlüssel bekommt, mit dem Gemerkten vergleichen (Hinweis im Chat).
   void kreisPruefen(conversationId, stand);
+  if (stand.an) void schreiben(warAn(conversationId), true).catch(() => undefined);
   for (const f of hoerer) f(conversationId);
   return stand;
+}
+
+const warAn = (conversationId: string) => `chat-war-an:${conversationId}`;
+
+/**
+ * War dieser Chat auf diesem Gerät schon verschlüsselt? Sagt der Server dann
+ * „aus“, geht nichts still im Klartext hinaus: Erst muss es jemand gelesen
+ * und mit [`ausBestaetigen`] hingenommen haben.
+ */
+export async function unbestaetigtAus(conversationId: string, stand: ChatE2eDto): Promise<boolean> {
+  return !stand.an && (await lesen<boolean>(warAn(conversationId)).catch(() => undefined)) === true;
+}
+
+export async function ausBestaetigen(conversationId: string): Promise<void> {
+  await entfernen(warAn(conversationId));
+  for (const f of hoerer) f(conversationId);
+}
+
+async function klartextErlaubt(conversationId: string, stand: ChatE2eDto): Promise<null> {
+  if (await unbestaetigtAus(conversationId, stand)) throw new E2eAusFehler();
+  return null;
 }
 
 export async function standLaden(conversationId: string): Promise<ChatE2eDto> {
@@ -115,6 +138,13 @@ async function auspackenEins(
   if (!paeckchen || !konto) return null;
   const verteiler = await verteilerSchluessel(stand, paeckchen.vonUserId);
   if (!verteiler) return null;
+  // Neuer, noch ungeprüfter Schlüssel eines geprüften Kontakts: nichts annehmen.
+  if (
+    verteiler.userId !== (await meineKennung()) &&
+    (await kontaktPruefen(verteiler)).warGeprueft
+  ) {
+    return null;
+  }
   const echt = await pruefen(
     verteiler.ecdsaPublic,
     verteilText(conversationId, epoche, paeckchen.userId, paeckchen.verpackt),
@@ -221,10 +251,10 @@ function standEinmal(conversationId: string): Promise<ChatE2eDto | undefined> {
 async function epocheBauen(conversationId: string, stand: ChatE2eDto, nummer: number) {
   const konto = await kontoschluessel();
   if (!konto) throw new KeineSchluessel();
+  await empfaengerPruefen(stand.mitglieder);
   const roh = zufall(32);
   const liste = [];
   for (const m of stand.mitglieder) {
-    await kontaktPruefen(m);
     const verpackt = await verpacken(m.ecdhPublic, roh, 'chat');
     liste.push({
       userId: m.userId,
@@ -273,7 +303,10 @@ export async function einschalten(conversationId: string): Promise<ChatE2eDto> {
 }
 
 export async function ausschalten(conversationId: string): Promise<ChatE2eDto> {
-  return merken(conversationId, await e2eApi.chatAusschalten(conversationId));
+  const stand = await e2eApi.chatAusschalten(conversationId);
+  // Wer selbst ausschaltet, weiss es.
+  await entfernen(warAn(conversationId));
+  return merken(conversationId, stand);
 }
 
 /**
@@ -286,7 +319,7 @@ export async function fuerSenden(
 ): Promise<{ epoche: number; schluessel: Epochenschluessel } | null> {
   let stand = !frisch && staende.get(conversationId);
   if (!stand) stand = await standLaden(conversationId);
-  if (!stand.an) return null;
+  if (!stand.an) return klartextErlaubt(conversationId, stand);
   for (let versuch = 0; versuch < 4; versuch += 1) {
     if (!stand.neuNoetig) {
       const s = await schluesselFuer(conversationId, stand.epoche);
@@ -302,7 +335,7 @@ export async function fuerSenden(
     } catch (fehler) {
       if (!(fehler instanceof ApiError) || fehler.status !== 409) throw fehler;
       stand = await standLaden(conversationId);
-      if (!stand.an) return null;
+      if (!stand.an) return klartextErlaubt(conversationId, stand);
     }
   }
   throw new Error(tr('Der Schlüssel dieses Chats ließ sich nicht erneuern'));
@@ -318,6 +351,8 @@ async function nachreichen(conversationId: string, stand: ChatE2eDto): Promise<v
     const empfaenger = stand.mitglieder.find((m) => m.userId === f.userId);
     const lokal = await geheimLesen(ablage(conversationId, f.epoche)).catch(() => undefined);
     if (!empfaenger || !lokal) continue;
+    // Frühere Schlüssel nur an den bekannten Empfängerschlüssel (wie bei Dateien).
+    if ((await kontaktPruefen(empfaenger)).gewechselt) continue;
     const verpackt = await verpacken(empfaenger.ecdhPublic, lokal, 'chat');
     liste.push({
       userId: f.userId,

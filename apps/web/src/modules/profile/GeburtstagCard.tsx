@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useState } from 'react';
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/ui.js';
@@ -63,11 +64,11 @@ export function GeburtstagCard() {
       <h2 className="prf-block-title" id="prf-geburtstag-titel">
         {tr('Geburtstag')}
       </h2>
-      <p className="prf-hint">
+      <LangText className="prf-hint">
         {tr(
           'Freiwillig, nur Tag und Monat – ein Jahr wird nie gespeichert. Wer ihn sieht, wählst du unter „Was andere in deinem Profil sehen“ (Standard: Kontakte). Ein Geburtstags-Bot in deinen Gruppen gratuliert dir.',
         )}
-      </p>
+      </LangText>
       <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
         <select
           className="select"

@@ -564,7 +564,8 @@
   pointer-events: none;
 }
 
-.fv-fund-rahmen rect {
+.fv-fund-rahmen rect,
+.fil-fund rect {
   fill: none;
   vector-effect: non-scaling-stroke;
 }
@@ -978,4 +979,14 @@ button.fv-fund-stelle {
 
 .fil-option {
   border-radius: var(--radius);
+}
+
+/* Fundstelle auf der Kachel: beschnitten wie das Vorschaubild darunter. */
+.fil-fund {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-sm);
+  pointer-events: none;
 }

@@ -95,6 +95,7 @@ if [ -n "${BACKUP_PUBKEY:-}" ]; then
 	chmod 600 "$ZWISCHEN"
 	mv -f "$ZWISCHEN" "$ZIEL/db-$STEMPEL.dump.age"
 else
+	echo "Hinweis: Der Abzug liegt UNVERSCHLÜSSELT auf diesem Server (BACKUP_PUBKEY ist leer)." >&2
 	(umask 077 && docker compose exec -T postgres \
 		pg_dump -Fc -U "${POSTGRES_USER:-initiative}" "${POSTGRES_DB:-initiative}" \
 		>"$ZWISCHEN")

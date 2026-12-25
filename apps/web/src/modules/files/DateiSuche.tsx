@@ -1,14 +1,18 @@
+import { LangText } from '../../components/LangText.js';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { datumAusSuche, formatDuration, type AttachmentDto } from '@initiative/shared';
 import { Spinner } from '../../components/Feedback.js';
 import { useNamen } from '../../state/leute.js';
 import { useMyId } from '../../state/session.js';
+import { ausgeblendeteZeigen, type Kasten } from './fundstellen.js';
+import { toast } from '../../state/ui.js';
 import { FileViewer } from './FileViewer.js';
 import { WeiterMarke } from './WeiterLaden.js';
 import {
   dateienSuchen,
   type DateiArt,
   type DateiTreffer,
+  type DatumWahl,
   type InhaltErkannt,
 } from './dateiSuche.js';
 import { beiVergessen } from '../../state/dateiVergessen.js';
@@ -94,7 +98,7 @@ export function DateiSuche({
   /** Dateien, die die Liste darüber schon zeigt. */
   schonGezeigt?: ReadonlySet<string>;
   /** Das Vorschaubild einer Kachel – dasselbe wie in den Sammlungen. */
-  bild: (anhang: AttachmentDto) => ReactNode;
+  bild: (anhang: AttachmentDto, kaesten?: Kasten[]) => ReactNode;
 }) {
   const myId = useMyId();
   const [text, setText] = useState(suche.trim());
@@ -102,6 +106,7 @@ export function DateiSuche({
   const [person, setPerson] = useState<string | null>(null);
   const [vonFeld, setVonFeld] = useState('');
   const [bisFeld, setBisFeld] = useState('');
+  const [datumWahl, setDatumWahl] = useState<DatumWahl>('auto');
   const [zeitraumOffen, setZeitraumOffen] = useState(false);
   /** Diese Stelle ist ein Wort, kein Datum („nicht als Datum“). */
   const [keinDatum, setKeinDatum] = useState<string | null>(null);
@@ -124,6 +129,7 @@ export function DateiSuche({
   const [erkannt, setErkannt] = useState<InhaltErkannt | null>(null);
   const [geheim, setGeheim] = useState<{ dateien: number; serverFrage: boolean } | null>(null);
   const lauf = useRef(0);
+  const geurteilt = useRef(false);
 
   useEffect(
     () => beiVergessen((ids) => setTreffer((t) => t.filter((e) => !ids.has(e.attachment.id)))),
@@ -147,8 +153,17 @@ export function DateiSuche({
   const bisIso = bis?.toISOString() ?? null;
   const aktiv = text.length >= 2 && (rest.length > 0 || vonIso != null || bisIso != null);
   const filter = useMemo(
-    () => ({ arten, person, von: vonIso, bis: bisIso, limit: SEITE, inhalt: nachInhalt, sammlung }),
-    [arten, person, vonIso, bisIso, nachInhalt, sammlung],
+    () => ({
+      arten,
+      person,
+      von: vonIso,
+      bis: bisIso,
+      datum: datumWahl,
+      limit: SEITE,
+      inhalt: nachInhalt,
+      sammlung,
+    }),
+    [arten, person, vonIso, bisIso, datumWahl, nachInhalt, sammlung],
   );
 
   async function laden(neu: boolean) {
@@ -236,18 +251,41 @@ export function DateiSuche({
           )}
         </div>
         {nachInhalt && (
-          <p className="fil-hint" data-testid="datei-suche-inhalt-hinweis">
-            {erkannt && !erkannt.dienst
-              ? tr(
-                  'Sucht auch im Text von PDFs, Dokumenten und Fotos, nach dem, was auf Fotos und in Videos zu sehen ist („grüner Hut“) und was in Videos, Sprachnachrichten und Audiodateien gesagt wird, nach Bedeutung, nach dem Aufnahmeort und nach Personen, die markiert oder erkannt sind („Anna und Mark in Riga“). In verschlüsselten Dateien sucht dieses Gerät selbst – in denen, die schon ein Gerät erfasst hat (Einstellungen, „Verschlüsselte Dateien erfassen“); Orte und Gesichter gibt es dort nicht. Auf diesem Server werden Inhalte noch nicht erfasst – gesucht wird in Namen und schon erfassten Texten.',
-                )
-              : erkannt && erkannt.volltext && !erkannt.bedeutung
-                ? tr(
-                    'Sucht auch im Text von PDFs, Dokumenten und Fotos, nach dem, was auf Fotos und in Videos zu sehen ist („grüner Hut“) und was in Videos, Sprachnachrichten und Audiodateien gesagt wird, nach Bedeutung, nach dem Aufnahmeort und nach Personen, die markiert oder erkannt sind („Anna und Mark in Riga“). In verschlüsselten Dateien sucht dieses Gerät selbst – in denen, die schon ein Gerät erfasst hat (Einstellungen, „Verschlüsselte Dateien erfassen“); Orte und Gesichter gibt es dort nicht. Die Suche nach Bedeutung ist gerade nicht erreichbar – gesucht wird im Wortlaut.',
-                  )
-                : tr(
-                    'Sucht auch im Text von PDFs, Dokumenten und Fotos, nach dem, was auf Fotos und in Videos zu sehen ist („grüner Hut“) und was in Videos, Sprachnachrichten und Audiodateien gesagt wird, nach Bedeutung, nach dem Aufnahmeort und nach Personen, die markiert oder erkannt sind („Anna und Mark in Riga“). In verschlüsselten Dateien sucht dieses Gerät selbst – in denen, die schon ein Gerät erfasst hat (Einstellungen, „Verschlüsselte Dateien erfassen“); Orte und Gesichter gibt es dort nicht.',
-                  )}
+          <LangText className="fil-hint" testId="datei-suche-inhalt-hinweis">
+            {tr(
+              'Sucht auch im Text von PDFs, Dokumenten und Fotos, nach dem, was auf Fotos und in Videos zu sehen ist („grüner Hut“) und was in Videos, Sprachnachrichten und Audiodateien gesagt wird, nach Bedeutung, nach dem Aufnahmeort und nach Personen, die markiert oder erkannt sind („Anna und Mark in Riga“). In verschlüsselten Dateien sucht dieses Gerät selbst – in denen, die schon ein Gerät erfasst hat (Einstellungen, „Verschlüsselte Dateien erfassen“); Orte und Gesichter gibt es dort nicht.',
+            )}
+          </LangText>
+        )}
+        {/* Was gerade fehlt, bleibt immer sichtbar. */}
+        {nachInhalt && erkannt && !erkannt.dienst && (
+          <p className="fil-hint" data-testid="datei-suche-inhalt-stand">
+            {tr(
+              'Auf diesem Server werden Inhalte noch nicht erfasst – gesucht wird in Namen und schon erfassten Texten.',
+            )}
+          </p>
+        )}
+        {nachInhalt && erkannt?.dienst && erkannt.volltext && !erkannt.bedeutung && (
+          <p className="fil-hint" data-testid="datei-suche-inhalt-stand">
+            {tr('Die Suche nach Bedeutung ist gerade nicht erreichbar – gesucht wird im Wortlaut.')}
+          </p>
+        )}
+        {nachInhalt && aktiv && gefragt && (erkannt?.ausgeblendet ?? 0) > 0 && (
+          <p className="fil-hint" data-testid="datei-suche-ausgeblendet">
+            {tr('Mit „Passt nicht“ ausgeblendet: {anzahl}', {
+              anzahl: erkannt?.ausgeblendet ?? 0,
+            })}{' '}
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() =>
+                void ausgeblendeteZeigen(gefragt)
+                  .then(() => laden(true))
+                  .catch(() => toast(tr('Das hat nicht geklappt'), 'error'))
+              }
+            >
+              {tr('Wieder zeigen')}
+            </button>
           </p>
         )}
         {nachInhalt && !laedt && aktiv && erkannt?.dienst && erkannt.bilderGefragt && (
@@ -351,6 +389,22 @@ export function DateiSuche({
             </button>
           </div>
         </div>
+        {(zeitraumOffen || datum) && (
+          <label className="fil-meta">
+            {tr('Welches Datum zählt?')}{' '}
+            <select
+              className="input"
+              value={datumWahl}
+              data-testid="datei-suche-datumwahl"
+              onChange={(e) => setDatumWahl(e.target.value as DatumWahl)}
+            >
+              <option value="auto">{tr('📷 Aufnahme, sonst ⬆️ Hochladen')}</option>
+              <option value="aufgenommen">{tr('Nur 📷 Aufnahme')}</option>
+              <option value="hochgeladen">{tr('Nur ⬆️ Hochladen')}</option>
+              <option value="beide">{tr('📷 Aufnahme oder ⬆️ Hochladen')}</option>
+            </select>
+          </label>
+        )}
         {zeitraumOffen && (
           <div className="lf-zeile">
             <label className="fil-meta">
@@ -402,7 +456,7 @@ export function DateiSuche({
                 onClick={() => setOffen(i)}
                 title={t.sammlungen.map((s) => s.name).join(', ')}
               >
-                {bild(t.attachment)}
+                {bild(t.attachment, t.kaesten)}
                 <span className="fil-tile-name truncate">
                   {t.verschluesselt ? '🔐 ' : ''}
                   {t.titel || t.attachment.fileName || tr('Datei')}
@@ -470,10 +524,21 @@ export function DateiSuche({
           fundFrage={(datei) => {
             const t = treffer.find((x) => x.attachment.id === datei.id);
             return t && gefragt
-              ? { q: gefragt, wurzelId: t.wurzelId, verschluesselt: t.verschluesselt }
+              ? {
+                  q: gefragt,
+                  wurzelId: t.wurzelId,
+                  verschluesselt: t.verschluesselt,
+                  passt: t.passt,
+                }
               : undefined;
           }}
-          onClose={() => setOffen(-1)}
+          onUrteil={() => (geurteilt.current = true)}
+          onClose={() => {
+            setOffen(-1);
+            // Erst jetzt neu suchen – sonst rutschte die offene Datei weg.
+            if (geurteilt.current) void laden(true);
+            geurteilt.current = false;
+          }}
           aktionen={{ onGeaendert: () => void laden(true) }}
         />
       )}

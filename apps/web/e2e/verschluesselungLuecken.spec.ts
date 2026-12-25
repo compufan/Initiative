@@ -6,6 +6,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
+import { dialogZu } from './hilfen/dialog.js';
 
 /**
  * Verschlüsselte Chats ohne stille Lücken:
@@ -94,7 +95,7 @@ test('Verschlüsselter Chat: Standort, Link-Vorschau auf Wunsch, kein stiller Kl
   await chatInfo(annaSeite);
   await annaSeite.getByTestId('e2e-einschalten').click();
   await expect(annaSeite.getByTestId('e2e-an')).toBeVisible({ timeout: 15_000 });
-  await annaSeite.keyboard.press('Escape');
+  await dialogZu(annaSeite);
   await annaSeite.goto(chatUrl);
   await expect(annaSeite.getByTestId('e2e-banner')).toBeVisible({ timeout: 15_000 });
 

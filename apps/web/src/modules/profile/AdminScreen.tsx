@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Screen } from '../../components/Screen.js';
@@ -334,11 +335,11 @@ export function AdminScreen() {
         <h2 className="prf-block-title" id="adm-invite-title">
           {tr('Einladungscode erstellen')}
         </h2>
-        <p className="prf-hint">
+        <LangText className="prf-hint">
           {tr(
             'Ein Code gilt für so viele Personen, wie du angibst. Gib ihn an die Eingeladenen weiter; jede registriert sich damit, mit ihrer E-Mail-Adresse und einem selbst gewählten Passwort, und verbraucht dabei eine Nutzung.',
           )}
-        </p>
+        </LangText>
         <div className="field">
           <label htmlFor="adm-note">{tr('Notiz (nur für dich)')}</label>
           <input

@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useEffect, useState } from 'react';
 import type { AttachmentDto } from '@initiative/shared';
 import { Sheet } from '../../components/Sheet.js';
@@ -212,11 +213,11 @@ export function FernsehWahl({
                 { b: (x) => <strong>{x}</strong> },
               )}
             </p>
-            <p>
+            <LangText>
               {tr(
                 'Findet der Fernseher das Video, spielt es aber nicht ab („Format nicht unterstützt"), liegt es am Format: Videos vom iPhone (HEVC) und Aufnahmen als WebM kann nicht jedes Gerät. Code-Weg und Spiegelung zeigen sie trotzdem.',
               )}
-            </p>
+            </LangText>
           </details>
         </div>
       </Sheet>

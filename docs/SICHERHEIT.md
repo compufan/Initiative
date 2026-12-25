@@ -268,16 +268,24 @@ Netz – und `ufw status` zeigt weiter brav an, dass alles zu ist.
 
 ## Was bewusst **nicht** gemacht wird
 
-### Keine Ende-zu-Ende-Verschlüsselung
+### Ende-zu-Ende-Verschlüsselung nur dort, wo man sie einschaltet
 
-Der Server müsste dann auf fast alles verzichten, was die App ausmacht:
-Volltextsuche über Nachrichten, serverseitige Vorschaubilder, Push mit Inhalt,
-Kalenderfeeds. Und der schwierige Teil wäre nicht die Verschlüsselung, sondern
-die Schlüsselverwaltung über mehrere Geräte hinweg – ein verlorenes Handy hiesse
-ohne Zusatzaufwand: Verlauf weg.
+Einzelne Chats, Sammlungen, Dateien und der Tresor lassen sich Ende-zu-Ende
+verschlüsseln. Alles andere kann der Server lesen: Volltextsuche,
+Vorschaubilder, Push mit Inhalt und Kalenderfeeds brauchen das.
 
-Für eine Gruppe, die dem Betreiber ohnehin vertraut (er ist einer von ihnen),
-ist der Preis zu hoch für den Gewinn.
+Wovor sie schützt: Wer Platte, Datenbank oder Sicherung in die Hand bekommt,
+liest nichts davon. Gegen einen **übernommenen** Server schützt sie nur
+eingeschränkt, denn von dort kommt auch der Programmcode der App. Dagegen
+steht, was das Gerät selbst prüft:
+
+- Die Sicherheitsnummer rechnet das Gerät aus seinem eigenen Schlüssel.
+- Ändert sich der Schlüssel eines von Hand geprüften Kontakts, verteilt das
+  Gerät keine neuen Schlüssel, bis die Nummer noch einmal verglichen ist.
+- Sagt der Server, ein bisher verschlüsselter Chat sei es nicht mehr, geht
+  nichts im Klartext hinaus, bis jemand den Hinweis bestätigt hat.
+- Der Tresorschlüssel wird nur mit den Schlüsseln dieses Geräts verpackt und
+  geprüft.
 
 ### Keine Verschlüsselung der Nachrichtentexte in der Datenbank
 

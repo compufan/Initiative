@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useEffect, useState } from 'react';
 import { formatBytes } from '@initiative/shared';
 import { request } from '../../lib/api.js';
@@ -91,11 +92,11 @@ export function TresorVerwaltungCard() {
       <h2 className="prf-block-title" id="adm-tresor-title">
         {tr('Tresore')}
       </h2>
-      <p className="prf-hint">
+      <LangText className="prf-hint">
         {tr(
           'Jede Person hat einen Tresor, der auf ihrem Gerät verschlüsselt wird. Hineinsehen kann hier niemand – auf einen begründeten Hinweis lässt er sich sperren oder löschen. Jede Maßnahme braucht einen Grund, wird protokolliert und der Person mitgeteilt.',
         )}
-      </p>
+      </LangText>
       <label className="row">
         {tr('Tresor je Person höchstens')}
         <input

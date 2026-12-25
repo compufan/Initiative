@@ -7,6 +7,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
+import { dialogZu } from './hilfen/dialog.js';
 
 /**
  * Verschlüsselte Sammlung (Stufe 3): Anna schaltet eine Sammlung auf
@@ -131,7 +132,7 @@ test('Verschlüsselte Sammlung: Klartext-Bild aus dem Chat liegt danach einmal v
   await annaSeite.getByRole('button', { name: 'Bearbeiten' }).click();
   await annaSeite.getByTestId('sammlung-e2e-einschalten').click();
   await expect(annaSeite.getByTestId('sammlung-e2e-an')).toBeVisible({ timeout: 20_000 });
-  await annaSeite.keyboard.press('Escape');
+  await dialogZu(annaSeite);
 
   // … und legt das Bild aus „Meine Uploads“ hinein.
   await annaSeite.goto('/dateien');

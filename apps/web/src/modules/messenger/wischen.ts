@@ -54,9 +54,7 @@ export interface WischHandler {
 }
 
 /** Wischen nach rechts an einem Element; `onAntworten` beim Loslassen über der Schwelle. */
-export function useWischenZumAntworten(
-  onAntworten: (() => void) | null,
-): WischHandler {
+export function useWischenZumAntworten(onAntworten: (() => void) | null): WischHandler {
   const zustand = useRef<WischZustand>(RUHE);
   const element = useRef<HTMLElement | null>(null);
 

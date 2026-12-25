@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useEffect, useState } from 'react';
 import type { ConversationDto } from '@initiative/shared';
 import type { ChatMessage } from '../../state/chat.js';
@@ -11,10 +12,12 @@ import { Sheet } from '../../components/Sheet.js';
 import type { ChatE2eDto, KontoDto } from '../../lib/e2e/api.js';
 import {
   aufStandHoeren,
+  ausBestaetigen,
   ausschalten,
   einschalten,
   standImSpeicher,
   standLaden,
+  unbestaetigtAus,
 } from '../../lib/e2e/chats.js';
 import {
   kontaktBestaetigen,
@@ -153,6 +156,36 @@ export function VerschluesselungBanner({ chat }: { chat: ConversationDto }) {
       aus = true;
     };
   }, [stand, chat.members, myId]);
+  const [ausgeschaltet, setAusgeschaltet] = useState(false);
+  useEffect(() => {
+    let aus = false;
+    setAusgeschaltet(false);
+    if (stand && !stand.an) {
+      void unbestaetigtAus(chat.id, stand).then((ja) => !aus && setAusgeschaltet(ja));
+    }
+    return () => {
+      aus = true;
+    };
+  }, [stand, chat.id]);
+  if (stand && !stand.an && ausgeschaltet) {
+    return (
+      <div className="e2e-hinweis e2e-warnung" role="alert" data-testid="e2e-ausgeschaltet">
+        <span aria-hidden="true">🔓</span>
+        <span>
+          {tr(
+            'Die Verschlüsselung dieses Chats wurde ausgeschaltet. Was du ab jetzt schreibst, liegt lesbar auf dem Server.',
+          )}{' '}
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => void ausBestaetigen(chat.id).then(() => setAusgeschaltet(false))}
+          >
+            {tr('Verstanden')}
+          </button>
+        </span>
+      </div>
+    );
+  }
   if (!stand?.an) return null;
   return (
     <div className="e2e-hinweis" role="status" data-testid="e2e-banner">
@@ -223,11 +256,11 @@ export function VerschluesselungInfo({ chat }: { chat: ConversationDto }) {
               'Ende-zu-Ende-verschlüsselt: Nachrichten, Bilder und Dateien können nur die Mitglieder lesen.',
             )}
           </p>
-          <p className="muted" style={{ fontSize: '0.82rem' }}>
+          <LangText className="muted" style={{ fontSize: '0.82rem' }}>
             {tr(
               'In verschlüsselten Chats sind Nachrichten, Medien, Dateien, Standorte (auch live), Kontaktkarten, Sticker und GIFs Ende-zu-Ende verschlüsselt – welches GIF es war, erfährt aber GIPHY, sobald es geladen wird. Umfragen, Termine, Ausgaben, Kasse, Aufgaben, Dienstpläne, Sitzungen und Spiele sieht der Server wie bisher; Link-Vorschauen gibt es nur auf Wunsch (die Adresse geht dann an den Server); gemeinsame Dokumente, geplantes Senden, Import und das Zeigen auf dem Fernseher gibt es hier (noch) nicht.',
             )}
-          </p>
+          </LangText>
           {stand.bots.length > 0 ? (
             <p className="e2e-warnung">
               {tr(

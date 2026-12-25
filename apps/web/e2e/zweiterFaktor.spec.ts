@@ -147,7 +147,7 @@ test('Zweiter Faktor: einschalten, Anmeldung mit Code, Passkey ohne Code, abscha
   const karte = page.locator('#zweiter-faktor');
   await karte.getByRole('button', { name: 'Einschalten' }).click();
   await karte.getByLabel('Dein Passwort').fill(konto.password);
-  await karte.getByRole('button', { name: 'Weiter' }).click();
+  await karte.getByRole('button', { name: 'Weiter', exact: true }).click();
   await expect(karte.getByRole('img', { name: /QR-Code/ })).toBeVisible();
   const schluessel = (await karte.getByTestId('zf-schluessel').innerText()).trim();
   expect(schluessel.replace(/\s/g, '')).toHaveLength(32);

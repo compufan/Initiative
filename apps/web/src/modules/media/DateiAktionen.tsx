@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useEffect, useMemo, useState } from 'react';
 import {
   PRIORITAETEN,
@@ -269,11 +270,11 @@ export function DateiAktionen({
             </button>
             {bereich === 'prioritaet' && (
               <div className="stack">
-                <p className="fil-hint">
+                <LangText className="fil-hint">
                   {tr(
                     'Wenn der Platz auf dem Server knapp wird, wandern Dateien auf einen zweiten, grösseren Speicher. In der App ändert sich dadurch nichts – nur das erste Laden dauert länger. Hier steht, welche zuerst dran sind.',
                   )}
-                </p>
+                </LangText>
                 {PRIORITAETEN.map((wert) => (
                   <button
                     key={wert}

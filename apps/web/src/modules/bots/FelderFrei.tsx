@@ -4,6 +4,7 @@
  * dazu Bedingung „Zähler“, Auslöser „Knopf gedrückt“ und der Ablauf von
  * „Wert merken“. Ausgelagert, damit `Felder.tsx` überschaubar bleibt.
  */
+import { LangText } from '../../components/LangText.js';
 import { createContext, useContext } from 'react';
 import {
   BOT_GRENZEN,
@@ -425,12 +426,12 @@ export function AktionFelderFrei({ aktion: a, setze }: { aktion: Aktion; setze: 
               onChange={(n) => setze({ max: n })}
             />
           </div>
-          <p className="muted bot-hinweis">
+          <LangText className="muted bot-hinweis">
             {tr(
               '{eintrag} ist der aktuelle Eintrag, {nr} seine Nummer. Höchstens {durchgaenge} Durchgänge und 5 Nachrichten je Lauf – Ergebnisse mit „Text bearbeiten → anhängen“ sammeln und am Ausgang „fertig“ einmal senden.',
               { durchgaenge: BOT_GRENZEN.durchgaenge },
             )}
-          </p>
+          </LangText>
         </div>
       );
     case 'teilablauf':

@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
+import { dialogZu } from './hilfen/dialog.js';
 
 /**
  * Ende-zu-Ende-Verschlüsselung: Anna und Bodo richten sich Schlüssel ein,
@@ -83,7 +84,7 @@ test('Verschlüsselter Chat: Text, Bild, Suche nach Wortteil, neues Gerät', asy
     .click();
   await annaSeite.getByTestId('e2e-einschalten').click();
   await expect(annaSeite.getByTestId('e2e-an')).toBeVisible({ timeout: 15_000 });
-  await annaSeite.keyboard.press('Escape');
+  await dialogZu(annaSeite);
   await annaSeite.goto(chatUrl);
   await expect(annaSeite.getByTestId('e2e-banner')).toBeVisible({ timeout: 15_000 });
 

@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from '../../state/ui.js';
 import { loadImageFromBlob } from '../stickers/helpers.js';
@@ -311,11 +312,11 @@ export function Entfaltungsfeld({
               </button>
             )}
           </div>
-          <p className="bild-hinweis">
+          <LangText className="bild-hinweis">
             {tr(
               'Die Unschärfe wird nicht geraten, sondern eingestellt – du siehst den Streifen ja. Was über fünfzig Punkte verschmiert ist, lässt sich nicht retten: Dort ist die Information wirklich weg, und was ein Verfahren dann zeigt, hat es erfunden. Das Ergebnis ersetzt das Foto im Editor; „Zurücknehmen“ holt das ursprüngliche zurück.',
             )}
-          </p>
+          </LangText>
         </>
       )}
     </details>

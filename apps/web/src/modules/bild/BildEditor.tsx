@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import {
   useCallback,
   useEffect,
@@ -3511,11 +3512,11 @@ export function BildEditor({
                 onBeginn={() => merkenGebuendelt(`kurve-${kurvenKanal}`)}
                 onAendern={(punkte) => kurveSetzen(kurvenKanal, punkte)}
               />
-              <p className="bild-hinweis">
+              <LangText className="bild-hinweis">
                 {tr(
                   'Tippen setzt einen Punkt, Ziehen verschiebt ihn. Die gestrichelte Linie ist „nichts tun“: Was darüber liegt, wird heller, was darunter liegt, dunkler. Die Enden bleiben links und rechts – ihre Höhe ist der Schwarz- und der Weisspunkt.',
                 )}
-              </p>
+              </LangText>
             </details>
             <details className="bild-klapp">
               <summary>{tr('Farben einzeln')}</summary>
@@ -3565,11 +3566,11 @@ export function BildEditor({
                   </label>
                 );
               })}
-              <p className="bild-hinweis">
+              <LangText className="bild-hinweis">
                 {tr(
                   'Wirkt nur auf den gewählten Farbbereich – Laub grüner machen, ohne die Haut anzufassen. Graue und sehr blasse Stellen bleiben, wie sie sind: Dort gibt es keinen Farbton, an dem sich etwas festmachen liesse.',
                 )}
-              </p>
+              </LangText>
             </details>
             {/*
               Die Entfaltung steht hier unten und zugeklappt, und das ist eine
@@ -3977,11 +3978,11 @@ export function BildEditor({
                * Der Unterschied zwischen den beiden Tiefenknöpfen ist der
                * ganze Punkt und lässt sich nicht erraten – also steht er da.
                */
-              <p className="bild-hinweis">
+              <LangText className="bild-hinweis">
                 {tr(
                   '„🎯 Motiv + Tiefe“ nimmt die Kante vom Freisteller und die Entfernung vom Tiefenmodell: Das Motiv bleibt scharf, dahinter wächst die Unschärfe mit der Entfernung. „🔭 Tiefe“ allein wirkt auch IM Motiv – gut für Bilder ohne freistellbares Motiv, dafür mit weicher Silhouette.',
                 )}
-              </p>
+              </LangText>
             )}
             {aktiverBereich ? (
               <>
@@ -4185,11 +4186,11 @@ export function BildEditor({
                       />
                       <span className="bild-wert">{Math.round(aktivesTeil.spanne * 100)}</span>
                     </label>
-                    <p className="bild-hinweis">
+                    <LangText className="bild-hinweis">
                       {tr(
                         '„Fokus“ ist die Entfernung, die scharf bleibt – 100 ist ganz vorne, 0 ganz hinten. „Tiefenbereich“ sagt, wie schnell es davor und dahinter unscharf wird. Wie stark, stellst du unten ein: „Bokeh“ macht die Scheiben mit der Entfernung zum Fokus größer (bis zum Wert am Regler), „Weichzeichnen“ verwischt gleichmäßig weich. Beide lassen sich mischen.',
                       )}
-                    </p>
+                    </LangText>
                   </>
                 )}
                 {aktivesTeil?.art === 'pinsel' && (

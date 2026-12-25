@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useState } from 'react';
 import { api, type StorageCheck } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
@@ -53,11 +54,11 @@ export function KaltablageCheck() {
       <h2 className="prf-block-title" id="adm-kalt-title">
         {tr('Kalte Ablage (Storage Box)')}
       </h2>
-      <p className="prf-hint">
+      <LangText className="prf-hint">
         {tr(
           '„Box prüfen“ schreibt eine Datei von 64 MiB auf die Box, liest sie zurück und löscht sie – mit Zeit und Übertragungsrate. „Konsistenz prüfen“ vergleicht die Datenbank mit dem, was auf der Box liegt (fehlend, verwaist, falsche Grösse) und liest eine kleine Stichprobe ganz.',
         )}
-      </p>
+      </LangText>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <button
           type="button"

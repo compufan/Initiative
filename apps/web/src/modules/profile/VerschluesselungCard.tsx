@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useEffect, useState, type FormEvent } from 'react';
 import { e2eApi, type GeraeteAnfrageDto } from '../../lib/e2e/api.js';
 import {
@@ -154,11 +155,11 @@ export function VerschluesselungCard() {
   if (!stand.server) {
     return (
       <KlappKarte id="verschluesselung" titelId="prf-e2e-title" titel={tr('Verschlüsselung')}>
-        <p className="muted">
+        <LangText className="muted">
           {tr(
             'Mit Ende-zu-Ende-Verschlüsselung können nur die Mitglieder eines Chats dessen Nachrichten, Bilder und Dateien lesen – der Server speichert sie nur verschlüsselt. Einschalten lässt sie sich dann je Chat.',
           )}
-        </p>
+        </LangText>
         <button
           type="button"
           className="btn btn-primary"

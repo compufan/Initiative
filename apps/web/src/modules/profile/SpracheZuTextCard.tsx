@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useEffect, useState } from 'react';
 import { formatBytes } from '@initiative/shared';
 import {
@@ -78,11 +79,11 @@ export function SpracheZuTextCard() {
       id="sprache-zu-text"
       titel={tr('Sprachnachrichten als Text')}
     >
-      <p className="prf-hint">
+      <LangText className="prf-hint">
         {tr(
           '„Als Text“ unter einer Sprachnachricht schreibt auf, was gesagt wurde. Das rechnet dieses Gerät selbst mit einem freien Whisper-Modell – die Sprachnachricht und der Text verlassen es nicht. Gilt nur für dieses Gerät.',
         )}
-      </p>
+      </LangText>
       {!faehig.bereit ? (
         <p className="prf-hint" role="note">
           {tr('Auf diesem Gerät geht das nicht: {grund}', { grund: faehig.grund })}
@@ -219,11 +220,11 @@ export function SpracheZuTextCard() {
             wert={s.einstellung.sprache}
             onWahl={(sprache) => einstellungSetzen({ sprache })}
           />
-          <p className="prf-hint">
+          <LangText className="prf-hint">
             {tr(
               'Mit fester Sprache wird am genauesten umgewandelt. Spricht jemand hörbar eine andere, nimmt das Gerät diese – und merkt sie sich für diese Person. Unter einer Nachricht lassen sich Sprache und Modell jederzeit wählen; „wird benutzt“ ist dann das zuletzt gewählte.',
             )}
-          </p>
+          </LangText>
           <Toggle
             label={tr('Sprachnachrichten automatisch umwandeln')}
             description={

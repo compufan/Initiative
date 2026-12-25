@@ -35,6 +35,8 @@ export interface FundFrage {
   q: string;
   wurzelId: string;
   verschluesselt: boolean;
+  /** Mein Urteil von früher. */
+  passt?: boolean;
 }
 
 export const AN = '\u0002';
@@ -78,6 +80,14 @@ const genauHolen = (datei: AttachmentDto, frage: FundFrage, ms?: number) =>
     query: { q: frage.q, genau: 'true', ms },
     timeoutMs: 60_000,
   });
+
+/** „Passt“ (true), „Passt nicht“ (false) oder zurücknehmen (null). */
+export const urteilen = (id: string, q: string, passt: boolean | null) =>
+  request<void>('PUT', `/dateien/${encodeURIComponent(id)}/urteil`, { body: { q, passt } });
+
+/** Was bei diesen Wörtern ausgeblendet ist, wieder zeigen. */
+export const ausgeblendeteZeigen = (q: string) =>
+  request<void>('DELETE', '/dateien/suche/urteile', { query: { q } });
 
 export interface Fund {
   stand: Fundstellen | null;

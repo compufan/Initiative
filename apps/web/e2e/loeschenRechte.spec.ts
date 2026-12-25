@@ -6,6 +6,7 @@ import {
   type Browser,
   type Page,
 } from '@playwright/test';
+import { dialogZu } from './hilfen/dialog.js';
 
 /**
  * Löschen mit Rangordnung, Gruppe für alle löschen, Teilen einer Sammlung.
@@ -105,7 +106,7 @@ test('Platzhalter nennt die Löschende, Gruppe für alle löschen mit Namensbest
   await benPage.getByRole('button', { name: 'Chat-Info öffnen' }).click();
   await expect(benPage.getByRole('dialog', { name: 'Chat-Info' })).toBeVisible();
   await expect(benPage.getByTestId('gruppe-loeschen')).toHaveCount(0);
-  await benPage.keyboard.press('Escape');
+  await dialogZu(benPage);
   await benPage.goto(`${wurzel}/chats`);
   await expect(benPage.getByText(titel).first()).toBeVisible({ timeout: 15_000 });
 

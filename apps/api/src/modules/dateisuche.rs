@@ -71,7 +71,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use axum::extract::{Path, Query, State};
-use axum::routing::get;
+use axum::http::StatusCode;
+use axum::routing::{delete, get, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -99,6 +100,8 @@ pub fn router() -> Router<AppState> {
         .route("/dateien/suche", get(suchen).post(suchen_blind))
         .route("/dateien/suche/aus", get(aus_stand).put(aus_setzen))
         .route("/dateien/{id}/fundstellen", get(fundstellen))
+        .route("/dateien/{id}/urteil", put(urteilen))
+        .route("/dateien/suche/urteile", delete(urteile_loeschen))
         .route(
             "/collections/{id}/suche-aus",
             get(sammlung_aus_stand).put(sammlung_aus_setzen),
@@ -109,6 +112,50 @@ pub fn router() -> Router<AppState> {
 pub const SEITE_VORGABE: i64 = 40;
 pub const SEITE_MAX: i64 = 100;
 
+/// Welches Datum bei „von … bis …“ zählt (und nach welchem sortiert wird).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DatumWahl {
+    /// Aufnahme, wo sie bekannt ist, sonst Hochladen.
+    #[default]
+    Auto,
+    /// Nur Dateien mit Aufnahmedatum.
+    Aufgenommen,
+    Hochgeladen,
+    /// Eines von beiden liegt im Zeitraum.
+    Beide,
+}
+
+impl DatumWahl {
+    /// (Datum zum Sortieren und Zeigen, Bedingung für `$5`/`$6`).
+    fn sql(self) -> (&'static str, String) {
+        let im = |feld: &str| {
+            format!(
+                "({feld} is not null
+                  and ($5::timestamptz is null or {feld} >= $5)
+                  and ($6::timestamptz is null or {feld} < $6))"
+            )
+        };
+        const AUTO: &str = "coalesce(d.aufgenommen, f.hochgeladen)";
+        match self {
+            Self::Auto => (AUTO, im(AUTO)),
+            // Ohne Zeitraum grenzt die Wahl nichts ein.
+            Self::Aufgenommen => (
+                AUTO,
+                format!(
+                    "(($5::timestamptz is null and $6::timestamptz is null) or {})",
+                    im("d.aufgenommen")
+                ),
+            ),
+            Self::Hochgeladen => ("f.hochgeladen", im("f.hochgeladen")),
+            Self::Beide => (
+                AUTO,
+                format!("({} or {})", im("d.aufgenommen"), im("f.hochgeladen")),
+            ),
+        }
+    }
+}
+
 /// Was beide Wege gemeinsam haben.
 #[derive(Debug, Default)]
 pub struct Filter {
@@ -118,6 +165,7 @@ pub struct Filter {
     pub von: Option<DateTime<Utc>>,
     /// Bis vor diesen Zeitpunkt.
     pub bis: Option<DateTime<Utc>>,
+    pub datum: DatumWahl,
     /// Nur Dateien dieser Person (wem sie gehört).
     pub person: Option<Uuid>,
     /// Nur in dieser Sammlung (samt Untersammlungen) suchen.
@@ -137,6 +185,8 @@ pub struct Frage {
     pub arten: Option<String>,
     pub von: Option<DateTime<Utc>>,
     pub bis: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub datum: DatumWahl,
     pub person: Option<Uuid>,
     /// Nur in dieser Sammlung (samt Untersammlungen) suchen.
     pub sammlung: Option<Uuid>,
@@ -154,6 +204,8 @@ pub struct BlindeFrage {
     arten: Option<String>,
     von: Option<DateTime<Utc>>,
     bis: Option<DateTime<Utc>>,
+    #[serde(default)]
+    datum: DatumWahl,
     person: Option<Uuid>,
     sammlung: Option<Uuid>,
     cursor: Option<String>,
@@ -198,6 +250,12 @@ pub struct DateiTreffer {
     /// … und was dort gesagt wird.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub zitat: Option<String>,
+    /// … bei Fotos: wo etwas passt (Anteile: links, oben, Breite, Höhe).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kaesten: Vec<[f32; 4]>,
+    /// Mein „Passt“ (`true`) oder „Passt nicht“ zu genau dieser Suche.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub passt: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -451,7 +509,8 @@ fn zeiger_schreiben(zeile: &Zeile) -> String {
  * `darf_anhang_sehen` läuft also nur für Kandidaten, und nichts aus einer
  * Zeile, die sie nicht öffnen darf, trägt zu einem Treffer bei.
  */
-fn abfrage(quelle: &Quelle, ende: &str) -> String {
+fn abfrage(quelle: &Quelle, wahl: DatumWahl, ende: &str) -> String {
+    let (datum, im_zeitraum) = wahl.sql();
     let sicht_m = im_chat_sichtbar("m", "$1");
     let kandidat_a = chat_kandidat("a", "$1");
     let nachricht_m = eigene_nachricht("a", "m");
@@ -559,7 +618,7 @@ fn abfrage(quelle: &Quelle, ende: &str) -> String {
          bewertet as (
            select f.wurzel, f.anhang_id, f.sammlungen, f.titel, f.person, f.geheim,
                   d.aufgenommen, f.hochgeladen,
-                  coalesce(d.aufgenommen, f.hochgeladen) as datum,
+                  {datum} as datum,
                   tr.punkte
              from fam f
              join (select wurzel, max(punkte) as punkte from treffer group by wurzel) tr
@@ -570,8 +629,7 @@ fn abfrage(quelle: &Quelle, ende: &str) -> String {
              ) d
             where datei_durchsuchbar(f.wurzel, f.besitzer)
               and ($4::text[] is null or f.geheim or f.kind = any($4))
-              and ($5::timestamptz is null or coalesce(d.aufgenommen, f.hochgeladen) >= $5)
-              and ($6::timestamptz is null or coalesce(d.aufgenommen, f.hochgeladen) < $6)
+              and {im_zeitraum}
          )
          {ende}"
     )
@@ -625,6 +683,7 @@ struct Suche {
     arten: Option<Vec<String>>,
     von: Option<DateTime<Utc>>,
     bis: Option<DateTime<Utc>>,
+    datum: DatumWahl,
     quelle: Quelle,
 }
 
@@ -638,6 +697,7 @@ async fn suchen(
         arten: frage.arten,
         von: frage.von,
         bis: frage.bis,
+        datum: frage.datum,
         person: frage.person,
         sammlung: frage.sammlung,
         cursor: frage.cursor,
@@ -663,6 +723,18 @@ async fn suchen(
                 t.stelle_ms = Some(stelle.ms);
                 t.zitat = stelle.zitat;
             }
+            t.passt = k.urteile.get(&t.wurzel_id).copied();
+        }
+        let fotos: Vec<Uuid> = seite
+            .items
+            .iter()
+            .filter(|t| !t.verschluesselt)
+            .map(|t| t.wurzel_id)
+            .collect();
+        let mut kaesten =
+            crate::services::inhalt::stelle::vorschau(&state, user.id(), &frage.q, &fotos).await?;
+        for t in &mut seite.items {
+            t.kaesten = kaesten.remove(&t.wurzel_id).unwrap_or_default();
         }
         return Ok(Json(seite));
     }
@@ -708,6 +780,7 @@ async fn suchen_blind(
         arten: frage.arten,
         von: frage.von,
         bis: frage.bis,
+        datum: frage.datum,
         person: frage.person,
         sammlung: frage.sammlung,
         cursor: frage.cursor,
@@ -854,6 +927,7 @@ async fn dateien_suchen(
         arten,
         von: filter.von,
         bis: filter.bis,
+        datum: filter.datum,
         quelle,
     };
 
@@ -861,6 +935,7 @@ async fn dateien_suchen(
     let (p_person, p_punkte, p_datum, p_wurzel, p_limit) = (n + 1, n + 2, n + 3, n + 4, n + 5);
     let seite = abfrage(
         &suche.quelle,
+        suche.datum,
         &format!(
             "select b.wurzel, b.anhang_id, b.sammlungen, b.titel, b.person, b.aufgenommen,
                     b.hochgeladen, b.datum, b.geheim, b.punkte
@@ -893,6 +968,7 @@ async fn dateien_suchen(
     let (personen, verschluesselt) = if zeiger.is_none() && klar {
         let facette = abfrage(
             &suche.quelle,
+            suche.datum,
             "select b.person, count(*)::bigint from bewertet b
               where b.person is not null
               group by b.person order by count(*) desc, b.person limit 30",
@@ -957,7 +1033,7 @@ async fn dateien_suchen(
             sammlungen: liste,
             person_id: z.person,
             datum: z.datum,
-            datum_art: if z.aufgenommen.is_some() {
+            datum_art: if z.aufgenommen == Some(z.datum) {
                 "aufgenommen"
             } else {
                 "hochgeladen"
@@ -967,6 +1043,8 @@ async fn dateien_suchen(
             verschluesselt: z.geheim,
             punkte: z.punkte,
             stelle_ms: None,
+            kaesten: Vec::new(),
+            passt: None,
             zitat: None,
         });
     }
@@ -1030,6 +1108,95 @@ async fn fundstellen(
     } else {
         stelle::finden(&state, user.id(), wurzel, &frage.q).await?
     }))
+}
+
+/* ---------- „Passt“ und „Passt nicht“ ---------- */
+
+#[derive(Debug, Deserialize)]
+struct Urteil {
+    q: String,
+    /// Leer: das Urteil zurücknehmen.
+    passt: Option<bool>,
+}
+
+/// PUT /dateien/{id}/urteil – ob ein Treffer zur Suche passt. Zählt nur für
+/// meine eigene Suche (Migration 0128).
+async fn urteilen(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(e): Json<Urteil>,
+) -> AppResult<StatusCode> {
+    let nicht_da = || AppError::not_found("Datei nicht gefunden");
+    if !crate::services::attachments::darf_anhang_sehen(&state.pool, id, user.id()).await? {
+        return Err(nicht_da());
+    }
+    let woerter = crate::services::inhalt::suche::urteilswoerter(&e.q);
+    if woerter.is_empty() || e.q.chars().count() > 300 {
+        return Err(AppError::bad_request("Wonach wurde gesucht?"));
+    }
+    let mut tx = state.pool.begin().await?;
+    // Gesperrt: Löschen und Verschlüsseln räumen danach auf.
+    let wurzel: Uuid = sqlx::query_scalar(
+        "select coalesce(wurzel_id, id) from attachments a
+          where id = $1 and status = 'ready' and not im_tresor
+            and not exists (select 1 from e2e_dateien e
+                             where e.wurzel_id = coalesce(a.wurzel_id, a.id))
+            for share of a",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(nicht_da)?;
+    match e.passt {
+        Some(passt) => {
+            sqlx::query(
+                "insert into suche_urteile (user_id, wurzel_id, woerter, passt)
+                 values ($1, $2, $3, $4)
+                 on conflict (user_id, wurzel_id, woerter)
+                 do update set passt = excluded.passt, erstellt_at = now()",
+            )
+            .bind(user.id())
+            .bind(wurzel)
+            .bind(&woerter)
+            .bind(passt)
+            .execute(&mut *tx)
+            .await?;
+        }
+        None => {
+            sqlx::query(
+                "delete from suche_urteile
+                  where user_id = $1 and wurzel_id = $2 and woerter = $3",
+            )
+            .bind(user.id())
+            .bind(wurzel)
+            .bind(&woerter)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize)]
+struct UrteileFrage {
+    q: String,
+}
+
+/// DELETE /dateien/suche/urteile?q=… – was ich zu diesen Wörtern mit „Passt
+/// nicht“ ausgeblendet habe, wieder zeigen.
+async fn urteile_loeschen(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Query(frage): Query<UrteileFrage>,
+) -> AppResult<StatusCode> {
+    sqlx::query("delete from suche_urteile where user_id = $1 and woerter = $2 and not passt")
+        .bind(user.id())
+        .bind(crate::services::inhalt::suche::urteilswoerter(&frage.q))
+        .execute(&state.pool)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /* ---------- Von der Suche ausnehmen ---------- */
@@ -1348,7 +1515,7 @@ mod tests {
         // Jede Quelle belegt genau so viele Parameter, wie ihr SQL liest –
         // sonst verschöbe sich alles dahinter.
         let klar = Quelle::Klar { woerter: vec![] };
-        let sql = abfrage(&klar, "select 1");
+        let sql = abfrage(&klar, DatumWahl::Beide, "select 1");
         assert!(sql.contains("$7") && !sql.contains("$8"));
         let blind = Quelle::Blind {
             saetze: serde_json::json!([]),
@@ -1356,12 +1523,12 @@ mod tests {
             begriffe: 1,
             token: vec![],
         };
-        let sql = abfrage(&blind, "select 1");
+        let sql = abfrage(&blind, DatumWahl::Beide, "select 1");
         assert!(sql.contains("$10") && !sql.contains("$11"));
         assert_eq!(klar.parameter(), 1);
         assert_eq!(blind.parameter(), 4);
         let geheim = Quelle::Geheim { nur: None };
-        let sql = abfrage(&geheim, "select 1");
+        let sql = abfrage(&geheim, DatumWahl::Beide, "select 1");
         assert!(sql.contains("$7") && !sql.contains("$8"));
         assert_eq!(geheim.parameter(), 1);
     }

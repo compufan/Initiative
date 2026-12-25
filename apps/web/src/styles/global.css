@@ -1451,3 +1451,24 @@ body {
 .ort-quelle {
   padding: 4px 10px 2px;
 }
+
+/* Lange Erklärungen (components/LangText.tsx): eingeklappt zwei Zeilen. */
+.langtext-zu {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.langtext-knopf {
+  display: inline-block;
+  min-height: 32px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

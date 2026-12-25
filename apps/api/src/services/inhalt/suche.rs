@@ -41,6 +41,8 @@ pub struct Kandidaten {
     /// Aufnahmen: die beste Stelle je Familie. Ein gesagtes Wort geht vor
     /// dem Bild, das Bild vor Gesprochenem, das nur dem Sinn nach passt.
     pub stellen: HashMap<Uuid, Stelle>,
+    /// Was ich zu genau diesen Wörtern schon gesagt habe.
+    pub urteile: HashMap<Uuid, bool>,
 }
 
 pub struct Stelle {
@@ -61,6 +63,18 @@ fn bildworte(text: &str) -> String {
     } else {
         String::new()
     }
+}
+
+/// Die Suchwörter, unter denen ein Urteil gemerkt wird: Reihenfolge und
+/// Schreibweise zählen nicht.
+pub fn urteilswoerter(q: &str) -> Vec<String> {
+    let mut worte: Vec<String> = suche_token::anfrage(q)
+        .into_iter()
+        .map(|b| b.wort)
+        .take(32)
+        .collect();
+    worte.sort();
+    worte
 }
 
 /// Eine Anfrage, aufgeteilt in Orte, Personen und den Rest.
@@ -273,6 +287,36 @@ pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandi
             *punkte.entry(w).or_default() += 40;
         }
     }
+    // Mein eigenes Urteil geht vor. „Passt nicht“ zu „rotes T-Shirt“ gilt auch
+    // für „rotes T-Shirt Strand“, „Passt“ auch schon für „T-Shirt“.
+    let gefragt = urteilswoerter(q);
+    let gesagt: Vec<(Uuid, bool, bool)> = sqlx::query_as(
+        "select wurzel_id, passt, woerter = $2 from suche_urteile
+          where user_id = $1
+            and ((not passt and woerter <@ $2) or (passt and woerter @> $2 and $2 <> '{}'))
+          order by erstellt_at",
+    )
+    .bind(ich)
+    .bind(&gefragt)
+    .fetch_all(pool)
+    .await?;
+    let mut urteile: HashMap<Uuid, bool> = HashMap::new();
+    let mut ausgeblendet: i64 = 0;
+    let genau: HashSet<Uuid> = gesagt.iter().filter(|(_, _, g)| *g).map(|z| z.0).collect();
+    for (w, passt, dieselben) in gesagt {
+        if dieselben {
+            urteile.insert(w, passt);
+        } else if genau.contains(&w) {
+            // Zu genau diesen Wörtern gibt es ein eigenes Urteil.
+            continue;
+        }
+        if passt {
+            *punkte.entry(w).or_default() += 60;
+        } else {
+            punkte.remove(&w);
+            ausgeblendet += i64::from(dieselben);
+        }
+    }
     let ort_namen: Vec<String> = if orte.is_empty() {
         Vec::new()
     } else {
@@ -311,9 +355,11 @@ pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandi
             "bilder": bilder,
             "bilderGefragt": bilder_gefragt,
             "bilderOffen": bilder_offen,
+            "ausgeblendet": ausgeblendet,
             "dienst": !state.config.inhalt_url.is_empty(),
         }),
         stellen,
+        urteile,
         arten: z.arten,
         mimes: z.mimes.iter().map(|m| m.to_string()).collect(),
     })

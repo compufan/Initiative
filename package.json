@@ -2,7 +2,7 @@
   "name": "initiative",
   "version": "0.1.0",
   "private": true,
-  "description": "Initiative \u2013 modulare PWA-Plattform (Rust-API + React-PWA), erstes Modul: Messenger",
+  "description": "Initiative – modulare PWA-Plattform (Rust-API + React-PWA), erstes Modul: Messenger",
   "packageManager": "pnpm@10.33.0",
   "engines": {
     "node": ">=20"
@@ -25,5 +25,10 @@
   "devDependencies": {
     "prettier": "^3.4.2",
     "typescript": "^5.7.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "protobufjs@7": "^7.6.6"
+    }
   }
 }

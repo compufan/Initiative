@@ -15,7 +15,7 @@
  */
 import { ApiError } from '../api.js';
 import { e2eApi, type KontoDto, type SammlungE2eDto } from './api.js';
-import { kontaktPruefen, kontoschluessel } from './konto.js';
+import { empfaengerPruefen, kontaktPruefen, kontoschluessel } from './konto.js';
 import {
   auspacken,
   epochenschluessel,
@@ -145,10 +145,10 @@ export async function schluesselFuer(
 async function epocheBauen(id: string, mitglieder: KontoDto[], nummer: number) {
   const konto = await kontoschluessel();
   if (!konto) throw new KeineSchluessel();
+  await empfaengerPruefen(mitglieder);
   const roh = zufall(32);
   const liste = [];
   for (const m of mitglieder) {
-    await kontaktPruefen(m);
     const verpackt = await verpacken(m.ecdhPublic, roh, 'sammlung');
     liste.push({
       userId: m.userId,
@@ -237,6 +237,8 @@ async function nachreichen(id: string, stand: SammlungE2eDto): Promise<void> {
     const empfaenger = stand.mitglieder.find((m) => m.userId === f.userId);
     const lokal = await geheimLesen(ablage(id, f.epoche)).catch(() => undefined);
     if (!empfaenger || !lokal) continue;
+    // Frühere Schlüssel nur an den bekannten Empfängerschlüssel (wie bei Dateien).
+    if ((await kontaktPruefen(empfaenger)).gewechselt) continue;
     const verpackt = await verpacken(empfaenger.ecdhPublic, lokal, 'sammlung');
     liste.push({
       userId: f.userId,

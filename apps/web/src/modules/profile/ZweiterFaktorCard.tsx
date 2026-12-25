@@ -1,3 +1,4 @@
+import { LangText } from '../../components/LangText.js';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, type ZweiterFaktorEinrichtung, type ZweiterFaktorStand } from '../../lib/api.js';
 import { toast } from '../../state/ui.js';
@@ -105,11 +106,11 @@ export function ZweiterFaktorCard() {
       )}
       {schritt === 'ruhe' && !stand.aktiv && (
         <>
-          <p className="prf-hint">
+          <LangText className="prf-hint">
             {tr(
               'Freiwillig: Nach dem Passwort fragt die Anmeldung zusätzlich nach einem sechsstelligen Code aus einer App wie Aegis, 2FAS oder Google Authenticator. Wer dein Passwort kennt, kommt damit allein nicht hinein. Die Anmeldung mit Passkey bleibt wie sie ist.',
             )}
-          </p>
+          </LangText>
           <button type="button" className="btn" onClick={() => zuruecksetzen('passwort')}>
             {tr('Einschalten')}
           </button>

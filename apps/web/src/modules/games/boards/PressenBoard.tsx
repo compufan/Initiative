@@ -1,3 +1,4 @@
+import { LangText } from '../../../components/LangText.js';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -1033,11 +1034,11 @@ export function PressenBoard({ session, mySeat, onMove, busy, onRematch }: GameB
         </p>
       )}
       {mySeat != null && spiegel && (
-        <p className="game-hint pressen-spiegel-hinweis">
+        <LangText className="game-hint pressen-spiegel-hinweis">
           {tr(
             'Gegen den Spiegel trinkt das zweite Männchen genau wie du – es gibt immer Atempo. Jede weitere Runde beginnt erst, wenn du auf „Anstoßen“ drückst; „Aufgeben“ beendet die Übung. Der Malus wächst dabei nicht.',
           )}
-        </p>
+        </LangText>
       )}
       <BoardStatus session={session} />
     </div>

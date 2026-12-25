@@ -140,6 +140,12 @@ test('Nach Inhalt suchen: Schalter, Hinweis und ein Treffer im PDF-Text', async 
   await expect(bereich.getByTestId('datei-suche-inhalt-hinweis')).toContainText(
     'In verschlüsselten Dateien sucht dieses Gerät selbst',
   );
+  // Die lange Erklärung ist eingeklappt.
+  const erklaerung = bereich.getByTestId('datei-suche-inhalt-hinweis');
+  const zu = (await erklaerung.boundingBox())!.height;
+  await erklaerung.getByRole('button', { name: 'Mehr ▾' }).click();
+  await expect.poll(async () => (await erklaerung.boundingBox())!.height).toBeGreaterThan(zu + 30);
+  await erklaerung.getByRole('button', { name: 'Weniger ▴' }).click();
   test.skip(!dienst, 'API ohne INHALT_URL');
   await expect(bereich.getByTestId('datei-suche-treffer')).toHaveCount(1);
   await expect(bereich.getByTestId('datei-suche-treffer')).toContainText('scan-0042.pdf');
@@ -241,13 +247,25 @@ test('Zu sehen und zu hören: Treffer in Video und Ton gehen an der Stelle auf',
   await expect(treffer).toHaveCount(1);
   await expect(treffer).toContainText('a.png');
   await expect(treffer.getByTestId('datei-suche-stelle')).toHaveCount(0);
+  // Schon die Kachel zeigt, wo.
+  await expect(treffer.getByTestId('kachel-fund').locator('.fv-fund-linie')).toHaveCount(1);
+  if (process.env.E2E_BILD) await page.screenshot({ path: process.env.E2E_BILD });
   // Der Rahmen: erst grob aus dem Index, dann genauer – und abschaltbar.
   await treffer.getByRole('button').first().click();
   const rahmen = page.getByTestId('fundstelle').locator('.fv-fund-linie');
   await expect(rahmen).toHaveAttribute('width', '0.3');
   await page.getByRole('button', { name: '🔎 Fundstelle ausblenden' }).click();
   await expect(rahmen).toHaveCount(0);
+  // „Passt nicht“: für mich weg, bis ich es zurücknehme.
+  await page.getByRole('button', { name: '👎 Passt nicht' }).click();
+  await expect(page.getByRole('button', { name: '👎 Passt nicht' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await page.keyboard.press('Escape');
+  await expect(treffer).toHaveCount(0);
+  await bereich.getByRole('button', { name: 'Wieder zeigen' }).click();
+  await expect(treffer).toHaveCount(1);
 
   await suche.fill('Hund');
   await expect(treffer).toContainText('b.mp4');

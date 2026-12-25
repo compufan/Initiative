@@ -1,3 +1,4 @@
+import { LangText } from '../../../components/LangText.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ConversationDto } from '@initiative/shared';
 import { Sheet } from '../../../components/Sheet.js';
@@ -105,11 +106,11 @@ function WhatsappImporteSheet({
   return (
     <Sheet open={open} onClose={onClose} title={tr('WhatsApp-Import')}>
       <div className="stack whatsapp-importe" data-testid="whatsapp-importe">
-        <p className="muted" style={{ margin: 0 }}>
+        <LangText className="muted" style={{ margin: 0 }}>
           {tr(
             'Wer in WhatsApp wer war. Zugeordnete Nachrichten zeigen die Person, ihre Fotos und Dateien gehören ihr – als hätte sie sie hochgeladen. Offene Namen stehen mit ihrem WhatsApp-Namen da, ihre Dateien liegen nur in der Chat-Sammlung.',
           )}
-        </p>
+        </LangText>
         {importe.map((imp) => (
           <ImportKarte
             key={imp.id}

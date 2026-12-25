@@ -654,6 +654,28 @@ async fn zeitraum_art_und_blaettern() {
         seite["items"][0]["datum"].as_str().unwrap(),
         "2025-12-24T17:30:00Z"
     );
+    // Welches Datum zählt, ist wählbar.
+    let frage = |datum: &str| format!("{}&{dezember}&datum={datum}", q(&format!("serie {k}")));
+    assert_eq!(p.namen(&anna, &frage("hochgeladen")).await.len(), 0);
+    assert_eq!(p.namen(&anna, &frage("aufgenommen")).await.len(), 1);
+    assert_eq!(p.namen(&anna, &frage("beide")).await.len(), 1);
+    // Bild 0 wurde heute hochgeladen: zählt bei „hochgeladen“ und „beide“ ab gestern.
+    let ab = urlencoding::encode(&(chrono::Utc::now() - chrono::Duration::days(1)).to_rfc3339())
+        .into_owned();
+    for (datum, anzahl) in [
+        ("auto", 5),
+        ("aufgenommen", 0),
+        ("hochgeladen", 6),
+        ("beide", 6),
+    ] {
+        let n = p
+            .namen(
+                &anna,
+                &format!("{}&von={ab}&datum={datum}", q(&format!("serie {k}"))),
+            )
+            .await;
+        assert_eq!(n.len(), anzahl, "{datum}: {n:?}");
+    }
     // Nur ein Zeitraum, ohne Begriff, geht auch.
     let heute = chrono::Utc::now();
     let ab_gestern = format!(

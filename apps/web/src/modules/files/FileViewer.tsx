@@ -11,7 +11,7 @@ import { mediaSrc, standbildHolen } from '../media/helpers.js';
 import { FernsehKnopf } from '../fernseher/FernsehKnopf.js';
 import { CastKnopf } from '../fernseher/CastKnopf.js';
 import { PersonenBlatt } from './PersonenBlatt.js';
-import { FundLeiste, FundRahmen } from './FundAnzeige.js';
+import { FundLeiste, FundRahmen, Urteil } from './FundAnzeige.js';
 import { trefferWoerter, useFund, type Fund, type FundFrage, type Stelle } from './fundstellen.js';
 import { DateiAktionen } from '../media/DateiAktionen.js';
 import { tr } from '../../lib/sprache.js';
@@ -26,6 +26,8 @@ interface FileViewerProps {
   startMs?: (datei: AttachmentDto) => number | undefined;
   /** Aus der Suche nach Inhalt geöffnet: Dann zeigt er, wo der Treffer steckt. */
   fundFrage?: (datei: AttachmentDto) => FundFrage | undefined;
+  /** „Passt“ oder „Passt nicht“ wurde gesagt. */
+  onUrteil?: () => void;
   /**
    * Wohin eine bearbeitete Fassung gehört – bei einer Sammlung: in dieselbe.
    * Ohne das erscheinen Bearbeiten und Sticker gar nicht erst.
@@ -64,6 +66,7 @@ export function FileViewer({
   aktionen,
   startMs,
   fundFrage,
+  onUrteil,
 }: FileViewerProps) {
   const [aktuell, setAktuell] = useState(index);
   /** Solange Editor oder Studio offen sind, deutet der Betrachter keine Tasten. */
@@ -282,6 +285,9 @@ export function FileViewer({
           onStelleZu={() => setGewaehlt(null)}
         />
       </div>
+      {frage && !frage.verschluesselt && (
+        <Urteil key={`${datei.id} ${frage.q}`} datei={datei.id} frage={frage} onGesagt={onUrteil} />
+      )}
       {frage && (
         <FundLeiste
           fund={fund}
