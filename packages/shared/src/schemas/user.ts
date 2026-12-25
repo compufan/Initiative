@@ -241,7 +241,7 @@ export const userSettingsSchema = z.object({
     })
     .partial()
     .optional(),
-  modules: z.record(z.unknown()).optional(),
+  modules: z.record(z.string(), z.unknown()).optional(),
   privacy: privacySettingsSchema.optional(),
   linkVorschauen: z.boolean().optional(),
   botHinweis: z.boolean().optional(),

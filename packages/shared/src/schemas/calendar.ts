@@ -163,53 +163,56 @@ export const zustellungAendernSchema = z.object({
 });
 export type ZustellungAendernInput = z.infer<typeof zustellungAendernSchema>;
 
-export const createEventSchema = z
-  .object({
-    conversationId: z.string().uuid().nullable().optional(),
-    title: z.string().trim().min(1).max(LIMITS.eventTitleMax),
-    description: z.string().max(LIMITS.eventDescriptionMax).nullable().optional(),
-    location: z.string().max(LIMITS.eventLocationMax).nullable().optional(),
-    startsAt: isoDateSchema,
-    endsAt: isoDateSchema,
-    allDay: z.boolean().default(false),
-    rrule: z.string().max(300).nullable().optional(),
-    /** IANA-Zone des Geräts; der Server prüft, ob er sie kennt. Fehlt sie: `Europe/Berlin`. */
-    zeitzone: z.string().min(1).max(64).optional(),
-    color: z.string().max(16).nullable().optional(),
-    reminderMinutes: z
-      .array(
-        z
-          .number()
-          .int()
-          .min(0)
-          .max(60 * 24 * 14),
-      )
-      .max(5)
-      .optional(),
-    /**
-     * Invite these users. Ohne `zustellung` kommen alle Mitglieder des Chats
-     * automatisch dazu; mit `zustellung` ist es die volle Liste.
-     */
-    attendeeIds: z.array(z.string().uuid()).max(LIMITS.einladungenMax).optional(),
-    /** Post an event card into the conversation (default true for group events). */
-    announce: z.boolean().optional(),
-    zustellung: zustellungSchema.optional(),
-    /** Erinnern an ausstehende Antworten; fehlt es oder ist es `null`: aus. */
-    erinnern: erinnernSchema.nullable().optional(),
-    /**
-     * Wiederholungsschutz: Wer denselben Schlüssel noch einmal schickt
-     * (Funkloch, Doppeltipp), bekommt den schon angelegten Termin zurück.
-     */
-    clientId: z.string().min(1).max(LIMITS.eventClientIdMax).optional(),
-  })
-  .refine((v) => new Date(v.endsAt).getTime() >= new Date(v.startsAt).getTime(), {
+/** Ohne die Prüfung „Ende nach Beginn“ – Grundlage für Anlegen und Ändern. */
+const eventFelder = z.object({
+  conversationId: z.string().uuid().nullable().optional(),
+  title: z.string().trim().min(1).max(LIMITS.eventTitleMax),
+  description: z.string().max(LIMITS.eventDescriptionMax).nullable().optional(),
+  location: z.string().max(LIMITS.eventLocationMax).nullable().optional(),
+  startsAt: isoDateSchema,
+  endsAt: isoDateSchema,
+  allDay: z.boolean().default(false),
+  rrule: z.string().max(300).nullable().optional(),
+  /** IANA-Zone des Geräts; der Server prüft, ob er sie kennt. Fehlt sie: `Europe/Berlin`. */
+  zeitzone: z.string().min(1).max(64).optional(),
+  color: z.string().max(16).nullable().optional(),
+  reminderMinutes: z
+    .array(
+      z
+        .number()
+        .int()
+        .min(0)
+        .max(60 * 24 * 14),
+    )
+    .max(5)
+    .optional(),
+  /**
+   * Invite these users. Ohne `zustellung` kommen alle Mitglieder des Chats
+   * automatisch dazu; mit `zustellung` ist es die volle Liste.
+   */
+  attendeeIds: z.array(z.string().uuid()).max(LIMITS.einladungenMax).optional(),
+  /** Post an event card into the conversation (default true for group events). */
+  announce: z.boolean().optional(),
+  zustellung: zustellungSchema.optional(),
+  /** Erinnern an ausstehende Antworten; fehlt es oder ist es `null`: aus. */
+  erinnern: erinnernSchema.nullable().optional(),
+  /**
+   * Wiederholungsschutz: Wer denselben Schlüssel noch einmal schickt
+   * (Funkloch, Doppeltipp), bekommt den schon angelegten Termin zurück.
+   */
+  clientId: z.string().min(1).max(LIMITS.eventClientIdMax).optional(),
+});
+
+export const createEventSchema = eventFelder.refine(
+  (v) => new Date(v.endsAt).getTime() >= new Date(v.startsAt).getTime(),
+  {
     message: 'endsAt must not be before startsAt',
     path: ['endsAt'],
-  });
+  },
+);
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 
-export const updateEventSchema = createEventSchema
-  .innerType()
+export const updateEventSchema = eventFelder
   .partial()
   .omit({ conversationId: true, zustellung: true, clientId: true, announce: true })
   .extend({

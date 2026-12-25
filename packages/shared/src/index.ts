@@ -6,6 +6,8 @@
  * Feldnamen (camelCase), dieselben Grenzwerte, dasselbe Envelope-Format.
  * Wer einen Endpunkt oder ein Limit ändert, ändert beide Seiten.
  */
+import './zodEinstellung.js';
+
 export * from './constants.js';
 export * from './ids.js';
 

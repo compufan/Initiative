@@ -327,7 +327,7 @@ export const messageMetadataSchema: z.ZodType<MessageMetadata> = z.object({
       value: z.string().max(500).optional(),
     })
     .optional(),
-  module: z.record(z.unknown()).optional(),
+  module: z.record(z.string(), z.unknown()).optional(),
 });
 
 /**
@@ -360,7 +360,7 @@ export const clientMessageMetadataSchema: z.ZodType<ClientMessageMetadata> = z
       .object({ conversationId: z.string().uuid(), messageId: z.string().uuid() })
       .strict()
       .optional(),
-    module: z.record(z.unknown()).optional(),
+    module: z.record(z.string(), z.unknown()).optional(),
     mentions: z.array(z.string().uuid()).max(LIMITS.erwaehnungenMax).optional(),
     mentionsAlle: z.literal(true).optional(),
     einmalAnsehen: z.literal(true).optional(),

@@ -592,7 +592,7 @@ type ZodErgebnis =
   | {
       success: false;
       error: {
-        issues: { code: string; path: (string | number)[]; message: string; type?: string }[];
+        issues: { code: string; path: PropertyKey[]; message: string; origin?: string }[];
       };
     };
 
@@ -605,16 +605,16 @@ function zodText(e: ZodErgebnis): string | null {
   const feld = schluessel ? (FELDNAMEN[schluessel] ?? schluessel) : tr('Feld');
   if (f.code === 'custom') return f.message;
   if (f.code === 'too_small') {
-    return f.type === 'string' || f.type === 'array'
+    return f.origin === 'string' || f.origin === 'array'
       ? tr('„{feld}“ fehlt oder ist zu kurz', { feld })
       : tr('„{feld}“ ist zu klein', { feld });
   }
   if (f.code === 'too_big') {
-    return f.type === 'string' || f.type === 'array'
+    return f.origin === 'string' || f.origin === 'array'
       ? tr('„{feld}“ ist zu lang', { feld })
       : tr('„{feld}“ ist zu gross', { feld });
   }
-  if (f.code === 'invalid_string' && f.message && !f.message.startsWith('Invalid')) {
+  if (f.code === 'invalid_format' && f.message && !f.message.startsWith('Invalid')) {
     return `${tr('„{name}“', { name: feld })}: ${f.message}`;
   }
   return tr('„{feld}“ ist ungültig', { feld });
