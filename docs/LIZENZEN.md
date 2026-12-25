@@ -9,6 +9,7 @@ Keine Rechtsberatung, sondern die Regeln, nach denen dieses Projekt arbeitet.
 | Stockfish (`apps/web/src/lib/stockfish`)                   | GPL-3.0                             |
 | eSpeak NG (npm `espeak-ng`), Lautschrift fürs Vorlesen     | GPL-3.0-or-later                    |
 | Piper-Stimmen (`stimmen_katalog.json`)                     | je Stimme: CC0, Apache-2.0, CC BY   |
+| TrOCR für Handschrift, nur im Inhaltsdienst auf dem Server | **AFL-3.0, darf nicht in die App**  |
 | Collabora Online (CODE), eigener Container auf dem Server  | MPL-2.0, unverändertes Abbild       |
 | **Die gebaute Web-App als Ganzes**, wie Geräte sie laden   | **GPL-3.0**, weil TinyASR darin ist |
 | API, Inhaltsdienst, Übersetzer (laufen nur auf dem Server) | eigener Teil MIT, sonst wie genannt |
@@ -70,6 +71,19 @@ Drei Stimmen stehen unter **CC BY 4.0**: Alba (britisches Englisch), Siwis (Fran
 (Isländisch). Der Betreiber hat dem am 25.12.2026 zugestimmt. Die Lizenz erlaubt kommerzielle Nutzung
 und verlangt nur, die Urheber zu nennen: Das geschieht je Stimme (`urheber`) in den Einstellungen
 unter „Vorlesen“ und in der Lizenzliste. Diese Nennung darf nicht verschwinden.
+
+## Handschrift lesen (AFL-3.0, nur auf dem Server)
+
+Das Modell „TrOCR small, deutsche Handschrift“ steht unter der AFL-3.0. Sie ist kostenlos und
+erlaubt kommerzielle Nutzung, gilt aber als **nicht vereinbar mit der GPL-3.0**. Der Betreiber hat
+dem Einsatz am 25.12.2026 ausdrücklich nur auf dem Server zugestimmt. Daraus folgt:
+
+- Es läuft allein in `deploy/inhalt`, einem eigenen Prozess, mit dem die API nur über HTTP spricht.
+- Es darf **nie in die Web-App oder an ein Gerät** gehen, auch nicht zum Nachladen (etwa für das
+  Erfassen verschlüsselter Dateien auf dem Gerät).
+- Die Gewichte holt der Dienst unverändert von der Quelle, sie liegen weder im Repository noch im
+  Abbild. Die Rechenpläne `handschrift_{enc,dec}.onnx` daneben sind aus dem Modell erzeugt.
+- Abschalten: `INHALT_HANDSCHRIFT=aus`.
 
 ## Office-Editor (Collabora Online)
 

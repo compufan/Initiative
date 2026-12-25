@@ -18,6 +18,7 @@
 //! nehmen die Gesichtsdaten mit; private Gruppen sieht nur eine Person;
 //! Markierungen von Hand; Personen in der Suche; Wechsel des Modells.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::body::{Body, Bytes};
@@ -36,6 +37,8 @@ use initiative_api::state::AppState;
 use initiative_api::{app, MIGRATOR};
 
 const PASSWORT: &str = "richtigespasswort";
+/// Hat der nachgeahmte Dienst das Handschrift-Modell?
+static HANDSCHRIFT: AtomicBool = AtomicBool::new(false);
 
 /// Was der nachgeahmte Dienst zu Videos gesehen hat.
 #[derive(Default)]
@@ -219,7 +222,8 @@ async fn attrappe(gesehen: Arc<Mutex<Vec<String>>>, videos: Arc<Mutex<Videos>>) 
                         })
                         .collect();
                     Json(json!({ "modell": "Bildattrappe", "dim": 768, "vektor": sicht(ganz),
-                                 "ausschnitte": teile, "text": schild }))
+                                 "ausschnitte": teile, "text": schild,
+                                 "handschrift": HANDSCHRIFT.load(Ordering::SeqCst) }))
                 }
             }),
         )
@@ -281,7 +285,8 @@ async fn attrappe(gesehen: Arc<Mutex<Vec<String>>>, videos: Arc<Mutex<Videos>>) 
                     let text = String::from_utf8_lossy(&body).to_string();
                     gesehen.lock().unwrap().push(text.clone());
                     Json(json!({ "stuecke": [{ "von": 1, "bis": 1, "text": text }],
-                                 "seiten": 1, "ocr": false }))
+                                 "seiten": 1, "ocr": false,
+                                 "handschrift": HANDSCHRIFT.load(Ordering::SeqCst) }))
                 }
             }),
         )
@@ -341,7 +346,8 @@ async fn attrappe(gesehen: Arc<Mutex<Vec<String>>>, videos: Arc<Mutex<Videos>>) 
         .route(
             "/status",
             get(|| async {
-                Json(json!({ "ramMb": 42, "textModell": "Attrappe", "modelle": [], "heif": true, "ausschnitte": true }))
+                Json(json!({ "ramMb": 42, "textModell": "Attrappe", "modelle": [], "heif": true, "ausschnitte": true,
+                             "handschrift": HANDSCHRIFT.load(Ordering::SeqCst) }))
             }),
         );
     let lauscher = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1001,6 +1007,54 @@ async fn ausschnitte_und_fundstellen() {
     .unwrap();
     assert_eq!(teile, 9);
     assert_eq!(inhalt::ausschnitte_nachholen(&p.state).await.unwrap(), 0);
+}
+
+/// Was vor dem Handschrift-Modell gelesen wurde, kommt genau einmal nach:
+/// Fotos und PDF, nicht Textdateien – und erst, wenn der Dienst es kann.
+#[tokio::test(flavor = "multi_thread")]
+async fn handschrift_wird_nachgeholt() {
+    let _allein = NACHEINANDER.lock().await;
+    let Some(p) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let k = Uuid::now_v7().simple().to_string()[24..].to_string();
+    let anna = p.konto(&format!("hanna{k}")).await;
+    let mut ids = Vec::new();
+    for (art, mime, name) in [
+        ("image", "image/png", "zettel.png"),
+        ("file", "application/pdf", "scan.pdf"),
+        ("file", "text/plain", "notiz.txt"),
+    ] {
+        let bytes = format!("%PDF-1.4 {name} {k} SCHILD Einkauf");
+        let id = p.hochladen(&anna, art, mime, name, bytes.as_bytes()).await;
+        ids.push(Uuid::parse_str(&id).unwrap());
+    }
+    let offen = || async {
+        sqlx::query_scalar::<_, Uuid>(
+            "select wurzel_id from inhalt_auftraege
+              where wurzel_id = any($1) and zustand = 'offen' order by 1",
+        )
+        .bind(&ids)
+        .fetch_all(&p.state.pool)
+        .await
+        .unwrap()
+    };
+    HANDSCHRIFT.store(false, Ordering::SeqCst);
+    p.erfassen().await;
+    assert!(offen().await.is_empty());
+    // Der Dienst hat das Modell noch nicht: nichts wird vorgemerkt.
+    assert_eq!(inhalt::handschrift_nachholen(&p.state).await.unwrap(), 0);
+
+    HANDSCHRIFT.store(true, Ordering::SeqCst);
+    assert!(inhalt::handschrift_nachholen(&p.state).await.unwrap() >= 2);
+    let mut soll = ids[..2].to_vec();
+    soll.sort();
+    assert_eq!(offen().await, soll);
+    p.erfassen().await;
+    assert!(offen().await.is_empty());
+    assert_eq!(inhalt::handschrift_nachholen(&p.state).await.unwrap(), 0);
+    HANDSCHRIFT.store(false, Ordering::SeqCst);
 }
 
 /// HEIC vom iPhone: Ort und Datum aus dem Behälter, und was eine ältere

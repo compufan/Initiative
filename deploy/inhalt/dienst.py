@@ -51,6 +51,9 @@ Werkzeuge und Lizenzen (alle geprüft, siehe docs/DEPLOYMENT.md):
     opencv-python-headless (Apache-2.0); rund 5 s je Seite auf einem Kern,
     ~+170 MB im Speicher, solange geladen. Ersatz bei wenig oder unsicherem
     Text: Tesseract (Apache-2.0, tessdata deu+eng) als eigener Prozess,
+  * Handschrift (siehe `handschrift.py`): Zeilen, bei denen PP-OCR unsicher
+    ist, liest ein zweites Modell (TrOCR small, deutsch; AFL-3.0, bleibt auf
+    dem Server); 246 MB Datei, rund 0,7 s je Zeile auf einem Kern,
   * Office (docx, xlsx, pptx, odt, ods, odp) und Text: nur Standardbibliothek,
   * Bedeutung: paraphrase-multilingual-MiniLM-L12-v2 (Apache-2.0, 384
     Dimensionen, 50+ Sprachen, deutsche Anfragen) als int8-ONNX über
@@ -80,6 +83,7 @@ Neue unter die Grenze des Containers passt (`platz_schaffen`).
 from __future__ import annotations
 
 import contextlib
+import difflib
 import gc
 import hashlib
 import json
@@ -103,6 +107,7 @@ from typing import Callable, Optional
 from xml.etree import ElementTree
 
 import gesicht as gesichtsteil
+import handschrift
 import ton as tonteil
 
 HIER = Path(__file__).resolve().parent
@@ -188,6 +193,13 @@ OCR_MODELL = {
 # Unter dieser mittleren Sicherheit (0..1) oder mit kaum Text versucht es
 # zusätzlich Tesseract und nimmt das längere Ergebnis.
 OCR_SICHER = 0.6
+# Handschrift: Gedrucktes liest PP-OCR mit 0,98 und mehr, Geschriebenes fast
+# immer darunter. Das zweite Modell kennt nur Handschrift und erfindet auf
+# Schildern Wörter („Daten“); siehe `hand_urteil`.
+HANDSCHRIFT = umgebung("INHALT_HANDSCHRIFT", "an") != "aus"
+HAND_AB = 0.97
+# So lange (s) darf es je Auftrag lesen – die API wartet höchstens 10 Minuten.
+HAND_SEKUNDEN = 240
 # Fotos: Zeilen unter dieser Sicherheit sind eher Muster als Schrift.
 FOTO_SICHER = 0.75
 REC_STAPEL = 1
@@ -939,24 +951,30 @@ class OcrModell:
                 aus[i] = (text.strip(), float(p[behalten].mean()) if behalten.any() else 0.0)
         return aus
 
-    def gelesen(self, bild) -> list[tuple[float, float, float, float, str, float]]:
-        """BGR-Bild -> Textstücke (oben, unten, links, rechts, Text, Sicherheit)."""
+    def gelesen(self, bild) -> list[tuple]:
+        """BGR-Bild -> Textstücke (oben, unten, links, rechts, Text, Sicherheit,
+        Ausschnitt – nur bei unsicheren, für `nachlesen`)."""
         kasten = self.zeilen_finden(bild)
         paare = [(k, t) for k in kasten if (t := self.ausschneiden(bild, k)) is not None]
         if not paare:
             return []
         stuecke = []
-        for (k, _), (text, sicher) in zip(paare, self.lesen([t for _, t in paare])):
-            if text:
+        for (k, teil), (text, sicher) in zip(paare, self.lesen([t for _, t in paare])):
+            # Höher als breit ist keine Zeile, sondern ein Zeichen oder Muster.
+            offen = HANDSCHRIFT and sicher < HAND_AB and teil.shape[1] >= 1.5 * teil.shape[0]
+            if text or offen:
                 (x0, y0), (x1, y1) = k.min(axis=0), k.max(axis=0)
-                stuecke.append((float(y0), float(y1), float(x0), float(x1), text, sicher))
+                stuecke.append(
+                    (float(y0), float(y1), float(x0), float(x1), text, sicher,
+                     teil.copy() if offen else None)
+                )
         return stuecke
 
-    def erkennen(self, bild) -> tuple[str, float]:
-        """BGR-Bild (h×w×3, uint8) -> (Text in Lesereihenfolge, Sicherheit 0..1)."""
-        stuecke = self.gelesen(bild)
+    @staticmethod
+    def zusammensetzen(stuecke: list[tuple]) -> tuple[str, float]:
+        """Textstücke -> (Text in Lesereihenfolge, Sicherheit 0..1)."""
         # Zeilen bilden: Kästen, die sich senkrecht zur Hälfte überdecken.
-        stuecke.sort(key=lambda s: (s[0] + s[1]) / 2)
+        stuecke = sorted((s for s in stuecke if s[4]), key=lambda s: (s[0] + s[1]) / 2)
         zeilen: list[list[tuple]] = []
         for s in stuecke:
             if zeilen:
@@ -974,7 +992,55 @@ class OcrModell:
 ocr_modell = Verzoegert(OCR_MODELL["name"], OcrModell, mb=330)
 
 
-def ocr(bild) -> dict:
+def _handschrift() -> handschrift.Leser:
+    return handschrift.Leser(modell_dateien(handschrift.MODELL), THREADS)
+
+
+hand_modell = Verzoegert(handschrift.MODELL["name"], _handschrift, mb=510)
+
+
+def handschrift_da() -> bool:
+    """Liegt das Modell geprüft da? Bis dahin läuft alles wie ohne; die API
+    legt Älteres noch einmal vor, sobald sie hier ein Ja sieht."""
+    ordner = MODELLE / handschrift.MODELL["kurz"]
+    return HANDSCHRIFT and all(
+        (ordner / name).exists() and geprueft(ordner / name, sha)
+        for name, (_, sha) in handschrift.MODELL["dateien"].items()
+    )
+
+
+def hand_urteil(gedruckt: str, text: str, sicher: float) -> str:
+    """Was von einer Zeile gilt: der Text als Handschrift, der bisherige oder
+    beide. Gemessen an 189 Schildern, Trikots und Mustern in Fotos: Erfundenes
+    ähnelt nie dem, was PP-OCR sah, oder ist unsicher oder kurz."""
+    if len(text) < 5:
+        return gedruckt
+    gleich = difflib.SequenceMatcher(None, gedruckt.lower(), text.lower(), autojunk=False).ratio()
+    if (sicher >= 0.9 and gleich >= 0.45) or (sicher >= 0.95 and len(text) >= 15):
+        return text
+    if sicher >= 0.8 and gleich >= 0.6 and text != gedruckt:
+        return f"{gedruckt} {text}"
+    return gedruckt
+
+
+def nachlesen(stuecke: list[tuple], bis: float) -> list[tuple]:
+    """Unsichere Zeilen noch einmal, als Handschrift – bis zur Uhrzeit `bis`
+    (time.monotonic). Erst nach dem Freigeben von PP-OCR aufrufen: Beide
+    zusammen passen nicht in den Speicher des Containers."""
+    if not any(s[6] is not None for s in stuecke) or time.monotonic() > bis or not handschrift_da():
+        return stuecke
+    aus = []
+    with hand_modell.benutzen() as leser:
+        for s in stuecke:
+            if s[6] is not None and time.monotonic() < bis:
+                text, sicher = leser.zeile(s[6])
+                gilt = hand_urteil(s[4], text, sicher)
+                s = (*s[:4], gilt, max(sicher, s[5]) if gilt == text else s[5], None)
+            aus.append(s)
+    return aus
+
+
+def ocr(bild, bis: Optional[float] = None) -> dict:
     """Text in einem Bild (numpy: Graustufen h×w[×1] oder BGR h×w×3).
 
     Der eine Einstieg für gescannte PDF-Seiten und (Stufe 2) Fotos:
@@ -989,7 +1055,12 @@ def ocr(bild) -> dict:
         with ocr_modell.benutzen() as modell:
             cv2 = modell.cv2
             farbig = bild if grau is None else cv2.cvtColor(grau.reshape(grau.shape[:2]), cv2.COLOR_GRAY2BGR)
-            text, sicher = modell.erkennen(farbig)
+            stuecke = modell.gelesen(farbig)
+        try:
+            stuecke = nachlesen(stuecke, bis or time.monotonic() + HAND_SEKUNDEN)
+        except Exception as fehler:  # noqa: BLE001 – dann ohne Handschrift
+            print("Handschrift nicht lesbar:", str(fehler)[:200], flush=True)
+        text, sicher = OcrModell.zusammensetzen(stuecke)
         werkzeug = "pp-ocr"
     except Exception as fehler:  # noqa: BLE001 – dann eben Tesseract
         print("OCR (PP-OCR) fehlgeschlagen:", str(fehler)[:200], flush=True)
@@ -1003,14 +1074,16 @@ def ocr(bild) -> dict:
     return {"text": text, "sicherheit": round(sicher, 3), "werkzeug": werkzeug}
 
 
-def foto_text(bild) -> str:
+def foto_text(bild, bis: float = 0.0) -> str:
     """Text in einem Foto. Die meisten haben keinen: Eine Vorprüfung im
     Kleinen (~0,2 s) entscheidet, ob überhaupt gelesen wird; Tesseract springt
     hier nicht ein (es sähe in Laub und Fliesen Buchstaben)."""
     with ocr_modell.benutzen() as modell:
         if not modell.zeilen_finden(bild, 736):
             return ""
-        text, sicher = modell.erkennen(bild)
+        stuecke = modell.gelesen(bild)
+    bis = bis or time.monotonic() + HAND_SEKUNDEN / 4
+    text, sicher = OcrModell.zusammensetzen(nachlesen(stuecke, bis))
     if sicher < FOTO_SICHER or sum(z.isalnum() for z in text) < 3:
         return ""
     return text[:20_000]
@@ -1021,7 +1094,7 @@ def foto(pfad: str) -> dict:
     with bild_modell.benutzen() as modell:
         vektor = modell.einbetten(bild)
         teile = [modell.einbetten(zuschneiden(bild, k)) for k in HAELFTEN]
-    text = ""
+    text, hand = "", handschrift_da()
     try:
         text = foto_text(bild)
     except KeinPlatz:
@@ -1035,6 +1108,7 @@ def foto(pfad: str) -> dict:
         "vektor": vektor,
         "ausschnitte": teile,
         "text": text,
+        "handschrift": hand,
     }
 
 
@@ -1098,7 +1172,10 @@ def wo(
     if text:
         h, w = bild.shape[:2]
         with ocr_modell.benutzen() as modell:
-            for y0, y1, x0, x1, zeile, _ in modell.gelesen(bild):
+            stuecke = modell.gelesen(bild)
+        # Hier wartet jemand: nur kurz.
+        for y0, y1, x0, x1, zeile, *_ in nachlesen(stuecke, time.monotonic() + 8):
+            if zeile:
                 kasten = [x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h]
                 aus["zeilen"].append({"text": zeile, "kasten": [round(float(z), 4) for z in kasten]})
     speicher_zurueckgeben()
@@ -1833,6 +1910,40 @@ MIME_OFFICE = {
 }
 
 
+OFFICE_BILD = re.compile(r"(?:(?:word|ppt|xl)/media|Pictures)/[^/]+\.(?:png|jpe?g|bmp|tiff?|webp)", re.I)
+
+
+def office_bilder(z: zipfile.ZipFile, teile: list[str]) -> dict[int, list[str]]:
+    """Text in den Bildern eines Dokuments, je Teil (Folie). Wohin ein Bild
+    gehört, sagt die Datei `_rels` neben dem Teil; Übriges zum letzten."""
+    bis = time.monotonic() + HAND_SEKUNDEN
+    offen = [i for i in z.infolist() if OFFICE_BILD.fullmatch(i.filename) and 3000 < i.file_size < 25 << 20]
+    ort = {}
+    for nr, teil in enumerate(teile):
+        ordner, _, name = teil.rpartition("/")
+        with contextlib.suppress(KeyError):
+            bezug = z.getinfo(f"{ordner}/_rels/{name}.rels")
+            if bezug.file_size < 1 << 20:
+                for ziel in re.findall(r'media/([^"/]+)"', z.read(bezug).decode("utf-8", "replace")):
+                    ort.setdefault(ziel, nr)
+    aus: dict[int, list[str]] = {}
+    for info in offen[:OCR_SEITEN]:
+        if time.monotonic() > bis:
+            break
+        with tempfile.NamedTemporaryFile(prefix="bild-") as datei:
+            try:
+                with z.open(info) as ein:
+                    datei.write(ein.read(25 << 20))
+                datei.flush()
+                text = foto_text(bild_lesen(datei.name), bis)
+            except Exception as fehler:  # noqa: BLE001 – der Text selbst zählt
+                print("Bild im Dokument nicht lesbar:", str(fehler)[:200], flush=True)
+                continue
+        if text:
+            aus.setdefault(ort.get(info.filename.rpartition("/")[2], max(len(teile) - 1, 0)), []).append(text)
+    return aus
+
+
 def office_text(pfad: str, art: str) -> list[str]:
     muster, absatz = OFFICE[art]
     seiten: list[str] = []
@@ -1849,6 +1960,11 @@ def office_text(pfad: str, art: str) -> list[str]:
             if gelesen > 50 * 1024 * 1024:
                 break
             seiten.append(xml_text(z.read(name), absatz))
+        for nr, texte in office_bilder(z, namen).items():
+            if nr < len(seiten):
+                seiten[nr] = "\n".join([seiten[nr], *texte])
+            else:
+                seiten.append("\n".join(texte))
     return seiten
 
 
@@ -1873,6 +1989,33 @@ def pdf_massstab(breite: float, hoehe: float) -> float:
     return min(200 / 72, (MAX_PDF_PIXEL / flaeche) ** 0.5)
 
 
+def neue_zeilen(gelesen: str, vorhanden: str) -> str:
+    """Nur die gelesenen Zeilen, die mehr sagen als der vorhandene Text."""
+    da = set(re.findall(r"\w+", vorhanden.lower()))
+    return "\n".join(
+        z for z in gelesen.splitlines() if any(len(w) > 2 and w not in da for w in re.findall(r"\w+", z.lower()))
+    )
+
+
+def pdf_hat_bilder(seite) -> bool:
+    """Steht auf der Seite neben Text auch etwas Gemaltes: ein grösseres Bild
+    (ab einem Zehntel der Seite) oder Eintragungen mit dem Stift?"""
+    import pypdfium2.raw as roh
+
+    breite, hoehe = seite.get_size()
+    for ding in seite.get_objects(filter=[roh.FPDF_PAGEOBJ_IMAGE], max_depth=3):
+        x0, y0, x1, y1 = ding.get_bounds()
+        if (x1 - x0) * (y1 - y0) >= 0.1 * breite * hoehe:
+            return True
+    for i in range(min(roh.FPDFPage_GetAnnotCount(seite), 200)):
+        notiz = roh.FPDFPage_GetAnnot(seite, i)
+        art = roh.FPDFAnnot_GetSubtype(notiz)
+        roh.FPDFPage_CloseAnnot(notiz)
+        if art == roh.FPDF_ANNOT_INK:
+            return True
+    return False
+
+
 def pdf_text(pfad: str) -> tuple[list[str], bool]:
     import pypdfium2 as pdfium
 
@@ -1880,6 +2023,7 @@ def pdf_text(pfad: str) -> tuple[list[str], bool]:
     seiten: list[str] = []
     gescannt = False
     ocr_gemacht = 0
+    bis = time.monotonic() + HAND_SEKUNDEN
     try:
         for i in range(len(pdf)):
             seite = pdf[i]
@@ -1887,9 +2031,19 @@ def pdf_text(pfad: str) -> tuple[list[str], bool]:
             # Kaum Text auf der Seite: wohl ein Scan -> OCR (begrenzt).
             if len(text.strip()) < 20 and ocr_gemacht < OCR_SEITEN:
                 bild = seite.render(scale=pdf_massstab(*seite.get_size()), grayscale=True)
-                text = ocr(bild.to_numpy())["text"] or text
+                text = ocr(bild.to_numpy(), bis)["text"] or text
                 ocr_gemacht += 1
                 gescannt = True
+            elif ocr_gemacht < OCR_SEITEN and time.monotonic() < bis and pdf_hat_bilder(seite):
+                # Text und Bild gemischt (Formular von Hand ausgefüllt,
+                # eingeklebter Zettel): dazu, was nur im Bild steht.
+                bild = seite.render(scale=pdf_massstab(*seite.get_size())).to_numpy()
+                ocr_gemacht += 1
+                try:
+                    text = f"{text}\n{neue_zeilen(foto_text(bild[..., :3], bis), text)}".rstrip()
+                    gescannt = True
+                except Exception as fehler:  # noqa: BLE001 – der Text selbst zählt
+                    print("Bild im PDF nicht lesbar:", str(fehler)[:200], flush=True)
             seiten.append(text)
             if sum(len(s) for s in seiten) > MAX_TEXT:
                 break
@@ -1930,7 +2084,7 @@ def art_aus_mime(mime: str) -> Optional[str]:
 
 def extrahieren(pfad: str, mime: str) -> dict:
     art = art_aus_mime(mime)
-    ocr = False
+    ocr, hand = False, handschrift_da()
     if art == "pdf":
         seiten, ocr = pdf_text(pfad)
     elif art in OFFICE:
@@ -1939,7 +2093,7 @@ def extrahieren(pfad: str, mime: str) -> dict:
         seiten = klartext(pfad)
     else:
         raise ValueError(f"Art nicht lesbar: {mime}")
-    return {"stuecke": stuecke_bilden(seiten), "seiten": len(seiten), "ocr": ocr}
+    return {"stuecke": stuecke_bilden(seiten), "seiten": len(seiten), "ocr": ocr, "handschrift": hand}
 
 
 # ---------------------------------------------------------------- Dienst
@@ -1963,6 +2117,8 @@ def vorab() -> None:
             modell_holen(STILLE_MODELL)
             modell_holen(TON_MODELL)
             modell_holen(GESICHT_MODELLE["sface"])
+            if HANDSCHRIFT:
+                modell_holen(handschrift.MODELL)
             return
         except Exception as fehler:  # noqa: BLE001 – später noch einmal
             print("Modelle noch nicht geladen:", str(fehler)[:200], flush=True)
@@ -2004,6 +2160,7 @@ class Anfrage(BaseHTTPRequestHandler):
                     "modelle": [
                         {"name": text_modell.name, "stufe": "text", "geladen": text_modell.geladen()},
                         {"name": ocr_modell.name, "stufe": "ocr", "geladen": ocr_modell.geladen()},
+                        {"name": hand_modell.name, "stufe": "ocr", "geladen": hand_modell.geladen()},
                         {"name": bild_modell.name, "stufe": "bild", "geladen": bild_modell.geladen()},
                         {"name": bild_text_modell.name, "stufe": "bild", "geladen": bild_text_modell.geladen()},
                         {"name": ton_modell.name, "stufe": "ton", "geladen": ton_modell.geladen()},
@@ -2029,6 +2186,8 @@ class Anfrage(BaseHTTPRequestHandler):
                     "heif": heif_bereit(),
                     # … und dass Fotos ohne Ausschnitte noch einmal drankommen.
                     "ausschnitte": True,
+                    # … und dass Handschrift gelesen wird (Älteres noch einmal).
+                    "handschrift": handschrift_da(),
                     # … und dass Sätze aus Anrufen mitgeschrieben werden können.
                     "satz": True,
                 },
@@ -2234,6 +2393,8 @@ def main(argv: list[str]) -> int:
         bild_text_modell.holen()
         for modell in (STILLE_MODELL, TON_MODELL, TON_ERSATZ, GESICHT_MODELLE["sface"]):
             modell_holen(modell)
+        if HANDSCHRIFT:
+            modell_holen(handschrift.MODELL)
         print("Modelle geladen:", " / ".join(v.name for v in Verzoegert.alle if v.geladen()))
         return 0
     if befehl == "pruefen":

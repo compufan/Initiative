@@ -39,7 +39,7 @@ WORKDIR /app
 RUN curl -fsSL -o /tmp/staedte.zip https://download.geonames.org/export/dump/cities15000.zip \
  && unzip -q /tmp/staedte.zip -d /app && rm /tmp/staedte.zip \
  && apt-get purge -y unzip curl && apt-get autoremove -y
-COPY dienst.py gesicht.py ton.py ./
+COPY dienst.py gesicht.py ton.py handschrift.py handschrift_enc.onnx handschrift_dec.onnx ./
 
 ENV MALLOC_ARENA_MAX=2 \
     PYTHONUNBUFFERED=1 \

@@ -173,6 +173,100 @@ class Rauchtest(unittest.TestCase):
         self.assertGreater(erg["sicherheit"], dienst.OCR_SICHER)
 
 
+class Handschrift(unittest.TestCase):
+    def test_erfundenes_auf_schildern_gilt_nicht(self):
+        u = dienst.hand_urteil
+        self.assertEqual(u("SOX", "Daten", 0.99), "SOX")
+        self.assertEqual(u("", "Daten", 1.0), "")
+        self.assertEqual(u("ORINATEENO", "Datenbanken", 0.76), "ORINATEENO")
+        self.assertEqual(u("PLYMPTON ST", "Polyerosions", 0.81), "PLYMPTON ST")
+
+    def test_geschriebenes_ersetzt_das_geratene(self):
+        u = dienst.hand_urteil
+        self.assertEqual(u("Porogekt aber audh", "Projekt aber auch", 0.98), "Projekt aber auch")
+        self.assertEqual(u("D", "Digitale Schulbücher sind leichter", 0.99), "Digitale Schulbücher sind leichter")
+        self.assertEqual(u("PowerUp", "=> Powerup", 0.86), "PowerUp => Powerup")
+
+    @unittest.skipUnless(ALLES_DA, "Bibliotheken fehlen")
+    def test_bilder_in_praesentation_und_gemischtem_pdf(self):
+        import io
+        import zipfile
+
+        from PIL import Image, ImageDraw, ImageFont
+
+        bild = Image.new("RGB", (900, 300), "white")
+        ImageDraw.Draw(bild).text((40, 100), "Schatzkarte Riga", font=ImageFont.truetype(str(SCHRIFT), 80), fill="black")
+        png = io.BytesIO()
+        bild.save(png, "PNG")
+        ordner = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, ordner)
+        with zipfile.ZipFile(ordner / "a.pptx", "w") as z:
+            for nr in (1, 2, 3):
+                z.writestr(f"ppt/slides/slide{nr}.xml", f"<s><p><t>Folie {nr}</t></p></s>")
+            z.writestr("ppt/slides/_rels/slide2.xml.rels", '<R><r Target="../media/image1.png"/></R>')
+            z.writestr("ppt/media/image1.png", png.getvalue() + b"\0" * 4000)
+            z.writestr("ppt/media/kaputt.png", b"x" * 4000)
+        seiten = dienst.office_text(str(ordner / "a.pptx"), "pptx")
+        self.assertIn("Schatzkarte", seiten[1])
+        self.assertNotIn("Schatzkarte", seiten[0] + seiten[2])
+
+        # Ein PDF mit Textebene und einem Bild daneben.
+        jpg = io.BytesIO()
+        bild.save(jpg, "JPEG", quality=95)
+        inhalt = b"BT /F 18 Tf 60 700 Td (Formular mit gedrucktem Text oben) Tj ET q 450 0 0 150 60 400 cm /B Do Q"
+        teile = [
+            b"<</Type/Catalog/Pages 2 0 R>>",
+            b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R"
+            b"/Resources<</Font<</F 5 0 R>>/XObject<</B 6 0 R>>>>>>",
+            b"<</Length %d>>stream\n%s\nendstream" % (len(inhalt), inhalt),
+            b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+            b"<</Type/XObject/Subtype/Image/Width 900/Height 300/ColorSpace/DeviceRGB/BitsPerComponent 8"
+            b"/Filter/DCTDecode/Length %d>>stream\n%s\nendstream" % (len(jpg.getvalue()), jpg.getvalue()),
+        ]
+        pdf, orte = b"%PDF-1.4\n", []
+        for nr, teil in enumerate(teile, 1):
+            orte.append(len(pdf))
+            pdf += b"%d 0 obj" % nr + teil + b"endobj\n"
+        xref = len(pdf)
+        pdf += b"xref\n0 7\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % o for o in orte)
+        pdf += b"trailer<</Size 7/Root 1 0 R>>startxref\n%d\n%%%%EOF" % xref
+        (ordner / "a.pdf").write_bytes(pdf)
+        (seite,), _ = dienst.pdf_text(str(ordner / "a.pdf"))
+        self.assertIn("Schatzkarte", seite)
+        self.assertEqual(seite.count("Formular"), 1)
+
+    def test_nur_unsichere_zeilen_und_nur_bis_zur_zeit(self):
+        class Leser:
+            def zeile(self, _bild):
+                return "Einkaufszettel", 0.99
+
+        stuecke = [(0, 1, 0, 1, "Gedruckt", 0.99, None), (2, 3, 0, 1, "Einkaufzetel", 0.8, object())]
+        platz = dienst.Verzoegert("Probe", Leser)
+        self.addCleanup(dienst.Verzoegert.alle.remove, platz)
+        with mock.patch.object(dienst, "hand_modell", platz), mock.patch.object(
+            dienst, "handschrift_da", lambda: True
+        ):
+            jetzt = dienst.time.monotonic()
+            self.assertEqual([s[4] for s in dienst.nachlesen(stuecke, jetzt + 60)], ["Gedruckt", "Einkaufszettel"])
+            self.assertEqual(dienst.nachlesen(stuecke, jetzt - 1), stuecke)
+
+    @unittest.skipUnless(ALLES_DA and importlib.util.find_spec("tokenizers"), "Bibliotheken fehlen")
+    def test_modell_laedt_und_liest(self):
+        """Der Rechenplan passt zu den Gewichten (Geschriebenes zeigt die Messung in DEPLOYMENT.md)."""
+        import numpy as np
+        from PIL import Image, ImageDraw, ImageFont
+
+        dienst.modell_holen(dienst.handschrift.MODELL)
+        self.assertTrue(dienst.handschrift_da())
+        bild = Image.new("RGB", (900, 70), "white")
+        ImageDraw.Draw(bild).text((10, 10), "Einkaufen für Samstag", font=ImageFont.truetype(str(SCHRIFT), 40), fill="black")
+        with dienst.hand_modell.benutzen() as leser:
+            text, sicher = leser.zeile(np.array(bild)[:, :, ::-1])
+        self.assertIn("Einkaufen", text)
+        self.assertGreater(sicher, 0.8)
+
+
 class Speicher(unittest.TestCase):
     """Nie mehr Modelle zugleich, als unter die Grenze passen."""
 

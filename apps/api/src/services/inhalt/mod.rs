@@ -138,6 +138,9 @@ pub struct Stueck {
 #[derive(Debug, Deserialize)]
 struct Extrakt {
     stuecke: Vec<Stueck>,
+    /// Konnte der Dienst dabei auch Handschrift lesen?
+    #[serde(default)]
+    handschrift: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -486,6 +489,66 @@ const OHNE_AUSSCHNITTE: &str = "select s.wurzel_id from inhalt_stuecke s
        and not exists (select 1 from inhalt_stuecke t
                         where t.wurzel_id = s.wurzel_id and t.stufe = 'bild' and t.stueck >= 10)";
 
+/// Fotos, PDF und Office-Dateien, die noch ohne das Handschrift-Modell gelesen wurden, noch
+/// einmal – sobald der Dienst es hat. Welche, sagt er selbst je Antwort.
+pub async fn handschrift_nachholen(state: &AppState) -> AppResult<u64> {
+    if state.config.inhalt_url.is_empty() {
+        return Ok(0);
+    }
+    let wartet: bool = sqlx::query_scalar(&format!("select exists ({OHNE_HANDSCHRIFT})"))
+        .fetch_one(&state.pool)
+        .await?;
+    if !wartet {
+        return Ok(0);
+    }
+    let status = tokio::time::timeout(
+        Duration::from_secs(5),
+        antwort::<serde_json::Value>(HTTP.get(format!("{}/status", state.config.inhalt_url))),
+    )
+    .await;
+    if !matches!(status, Ok(Ok(s)) if s["handschrift"].as_bool() == Some(true)) {
+        return Ok(0);
+    }
+    Ok(sqlx::query(&format!(
+        "update inhalt_auftraege u set zustand = 'offen', versuche = 0, fehler = null,
+                naechster_at = null, erledigt_at = null
+           from ({OHNE_HANDSCHRIFT}) alt
+          where u.wurzel_id = alt.wurzel_id and u.stufe = alt.stufe and u.zustand = 'fertig'"
+    ))
+    .execute(&state.pool)
+    .await?
+    .rows_affected())
+}
+
+/// Stufe `bild` ohne Zeit an den Stücken: ein Foto, kein Video.
+const OHNE_HANDSCHRIFT: &str = "select j.wurzel_id, j.stufe from inhalt_auftraege j
+     where j.zustand = 'fertig' and not j.handschrift
+       and case j.stufe
+           when 'bild' then exists (select 1 from inhalt_stuecke s
+                                     where s.wurzel_id = j.wurzel_id and s.stufe = 'bild'
+                                       and s.stueck = 0 and s.von is null)
+           when 'text' then exists (select 1 from attachments a
+                                     where (a.id = j.wurzel_id or a.wurzel_id = j.wurzel_id)
+                                       and (a.mime ilike 'application/pdf%'
+                                            or a.mime ~* '(openxmlformats|opendocument)'))
+           else false end";
+
+/// Vermerken, dass der Dienst dabei auch Handschrift lesen konnte.
+pub(super) async fn handschrift_merken(
+    conn: &mut sqlx::PgConnection,
+    wurzel: Uuid,
+    stufe: &str,
+    konnte: bool,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("update inhalt_auftraege set handschrift = $3 where wurzel_id = $1 and stufe = $2")
+        .bind(wurzel)
+        .bind(stufe)
+        .bind(konnte)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 const HEIF_ALT: &str = "select j.wurzel_id from inhalt_auftraege j
       join attachments a on (a.id = j.wurzel_id or a.wurzel_id = j.wurzel_id)
      where j.stufe = 'bild' and j.zustand = 'nicht_lesbar' and a.status = 'ready'
@@ -653,6 +716,7 @@ async fn erfassen(
         anfrage = anfrage.header(reqwest::header::CONTENT_LENGTH, datei.size);
     }
     let extrakt: Extrakt = antwort(anfrage).await?;
+    let handschrift = extrakt.handschrift;
     let stuecke: Vec<Stueck> = extrakt
         .stuecke
         .into_iter()
@@ -673,6 +737,9 @@ async fn erfassen(
     if !noch_erlaubt(&mut tx, wurzel, stufe).await.map_err(anders)? {
         return Ok(Ergebnis::Ueberholt);
     }
+    handschrift_merken(&mut tx, wurzel, stufe, handschrift)
+        .await
+        .map_err(|f| anders(f.into()))?;
     sqlx::query("delete from inhalt_stuecke where wurzel_id = $1 and stufe = 'text'")
         .bind(wurzel)
         .execute(&mut *tx)
@@ -998,6 +1065,13 @@ pub fn starten(state: AppState) -> tokio::task::JoinHandle<()> {
                     Ok(n) => tracing::info!(n, "Inhaltssuche: HEIC-Fotos noch einmal"),
                     Err(fehler) => {
                         tracing::warn!(%fehler, "Inhaltssuche: HEIC-Fotos nicht vorgemerkt");
+                    }
+                }
+                match handschrift_nachholen(&state).await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(n, "Inhaltssuche: noch einmal, mit Handschrift"),
+                    Err(fehler) => {
+                        tracing::warn!(%fehler, "Inhaltssuche: Handschrift nicht vorgemerkt");
                     }
                 }
                 match ausschnitte_nachholen(&state).await {

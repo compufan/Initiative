@@ -51,6 +51,9 @@ struct Foto {
     ausschnitte: Vec<Vec<f32>>,
     #[serde(default)]
     text: String,
+    /// Konnte der Dienst dabei auch Handschrift lesen?
+    #[serde(default)]
+    handschrift: bool,
 }
 
 #[derive(Deserialize)]
@@ -111,6 +114,9 @@ pub(super) async fn erfassen(
     {
         return Ok(Ergebnis::Ueberholt);
     }
+    super::handschrift_merken(&mut tx, wurzel, STUFE_BILD, foto.handschrift)
+        .await
+        .map_err(anders)?;
     sqlx::query("delete from inhalt_stuecke where wurzel_id = $1 and stufe = 'bild'")
         .bind(wurzel)
         .execute(&mut *tx)

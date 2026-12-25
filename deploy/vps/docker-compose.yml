@@ -379,6 +379,8 @@ services:
       INHALT_LEERLAUF_MIN: ${INHALT_LEERLAUF_MIN:-10}
       INHALT_MAX_MB: ${INHALT_MAX_MB:-50}
       INHALT_OCR_SEITEN: ${INHALT_OCR_SEITEN:-30}
+      # Handschrift in Fotos und Scans lesen: an oder aus.
+      INHALT_HANDSCHRIFT: ${INHALT_HANDSCHRIFT:-an}
       # `aus`: nur ein vorab geladenes Modell (`dienst.py laden`).
       INHALT_HERUNTERLADEN: ${INHALT_HERUNTERLADEN:-an}
     volumes:

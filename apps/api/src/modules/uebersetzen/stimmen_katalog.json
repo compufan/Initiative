@@ -100,7 +100,7 @@
       "name": "Alba (UK)",
       "lizenz": "CC-BY-4.0",
       "quelle": "https://datashare.ed.ac.uk/handle/10283/3270",
-      "urheber": "Alba speech corpus – C. Valentini-Botinhao, J. Yamagishi, Universität Edinburgh; Ausgangsstimme: Cori Samuel, Hi-Fi TTS (NVIDIA, CC BY 4.0)",
+      "urheber": "Alba speech corpus – C. Valentini-Botinhao, J. Yamagishi, University of Edinburgh; base voice: Cori Samuel, Hi-Fi TTS (NVIDIA, CC BY 4.0)",
       "dateien": [
         {
           "typ": "stimme",
@@ -124,7 +124,7 @@
       "name": "Siwis",
       "lizenz": "CC-BY-4.0",
       "quelle": "https://datashare.ed.ac.uk/handle/10283/2353",
-      "urheber": "SIWIS French Speech Synthesis Database – P.-E. Honnet, A. Lazaridis, P. N. Garner, J. Yamagishi; Ausgangsstimme: Cori Samuel, Hi-Fi TTS (NVIDIA, CC BY 4.0)",
+      "urheber": "SIWIS French Speech Synthesis Database – P.-E. Honnet, A. Lazaridis, P. N. Garner, J. Yamagishi; base voice: Cori Samuel, Hi-Fi TTS (NVIDIA, CC BY 4.0)",
       "dateien": [
         {
           "typ": "stimme",
@@ -493,7 +493,7 @@
       "name": "Salka",
       "lizenz": "CC-BY-4.0",
       "quelle": "http://hdl.handle.net/20.500.12537/104",
-      "urheber": "Talrómur 1 – Universität Reykjavík",
+      "urheber": "Talrómur 1 – Reykjavík University",
       "dateien": [
         {
           "typ": "stimme",

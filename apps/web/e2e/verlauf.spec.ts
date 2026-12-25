@@ -10,8 +10,7 @@ import { ersteSchritteGesehen } from './hilfen/ersteSchritte.js';
  * keine Erklärung und keinen Weg.
  *
  * Der Test geht den Weg zu dritt, weil erst dann zu sehen ist, worauf es
- * ankommt: Zustimmen müssen ALLE. Nach der ersten Stimme darf sich nichts
- * öffnen.
+ * ankommt: Gefragt wird nur der Admin, und sein Ja oder Nein entscheidet.
  */
 
 function credentials(prefix: string) {
@@ -37,7 +36,7 @@ async function signUp(browser: Browser, user: ReturnType<typeof credentials>): P
   return page;
 }
 
-test('der Verlauf vor dem Beitritt wird beantragt und einstimmig freigegeben', async ({
+test('der Verlauf vor dem Beitritt wird beantragt und von einem Admin freigegeben', async ({
   browser,
 }) => {
   const anna = credentials('vanna');
@@ -103,27 +102,23 @@ test('der Verlauf vor dem Beitritt wird beantragt und einstimmig freigegeben', a
     timeout: 15_000,
   });
 
-  // Anna und Bodo bekommen das Band – ohne neu zu laden.
+  // Anna ist Admin und bekommt das Band – ohne neu zu laden.
   const annaBand = annaPage.getByRole('group', { name: `Antrag von ${cleo.displayName}` });
   await expect(annaBand).toBeVisible({ timeout: 20_000 });
-  await annaBand.getByRole('button', { name: 'Zustimmen' }).click();
-
-  /*
-   * Der Kern der Regel: Eine Stimme genügt nicht. Nach Annas Ja muss der
-   * Verlauf für Cleo weiterhin zu sein.
-   */
-  await expect(annaBand.getByText('Du hast zugestimmt')).toBeVisible({ timeout: 15_000 });
   await expect(cleoPage.getByText(geheim)).toHaveCount(0);
 
+  // Bodo ist einfaches Mitglied: Ihn fragt niemand.
   await bodoPage.getByText('Altbestand').first().click();
-  const bodoBand = bodoPage.getByRole('group', { name: `Antrag von ${cleo.displayName}` });
-  await expect(bodoBand).toBeVisible({ timeout: 20_000 });
-  await bodoBand.getByRole('button', { name: 'Zustimmen' }).click();
+  await expect(bodoPage.getByText(geheim)).toBeVisible({ timeout: 20_000 });
+  await expect(
+    bodoPage.getByRole('group', { name: `Antrag von ${cleo.displayName}` }),
+  ).toHaveCount(0);
 
-  // Jetzt sind alle dafür – und der Verlauf steht bei Cleo im Chat, ohne Reload.
+  // Ein Ja genügt – und der Verlauf steht bei Cleo im Chat, ohne Reload.
+  await annaBand.getByRole('button', { name: 'Zustimmen' }).click();
   await expect(cleoPage.getByText(geheim)).toBeVisible({ timeout: 20_000 });
   await expect(cleoPage.getByRole('button', { name: 'Älteren Verlauf beantragen' })).toHaveCount(0);
-  // Und das Band ist bei allen fort.
+  // Und das Band ist fort.
   await expect(annaBand).toHaveCount(0);
 
   await annaPage.context().close();
@@ -173,13 +168,12 @@ test('ein Nein schliesst den Verlauf – und hält', async ({ browser }) => {
   await cleoPage.getByText('Verschlossen').first().click();
   await cleoPage.getByRole('button', { name: 'Älteren Verlauf beantragen' }).click();
 
-  // Bodo ist dagegen – das entscheidet sofort, auch ohne Annas Stimme.
-  await bodoPage.getByText('Verschlossen').first().click();
-  const bodoBand = bodoPage.getByRole('group', { name: `Antrag von ${cleo.displayName}` });
-  await expect(bodoBand).toBeVisible({ timeout: 20_000 });
-  await bodoBand.getByRole('button', { name: 'Ablehnen' }).click();
+  // Anna ist Admin und dagegen – das entscheidet sofort.
+  const annaBand = annaPage.getByRole('group', { name: `Antrag von ${cleo.displayName}` });
+  await expect(annaBand).toBeVisible({ timeout: 20_000 });
+  await annaBand.getByRole('button', { name: 'Ablehnen' }).click();
 
-  await expect(bodoBand).toHaveCount(0, { timeout: 15_000 });
+  await expect(annaBand).toHaveCount(0, { timeout: 15_000 });
   await expect(cleoPage.getByText(geheim)).toHaveCount(0);
 
   /*

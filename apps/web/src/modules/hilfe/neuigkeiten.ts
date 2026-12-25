@@ -33,6 +33,16 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 18,
+    datum: '2026-12-26',
+    titel: tr('Handschrift in Fotos finden'),
+    punkte: [
+      tr(
+        'Die Suche nach Inhalt liest jetzt auch deutsche Handschrift in Fotos, PDFs und Bildern in Word-, Excel- und PowerPoint-Dateien, etwa Einkaufszettel oder Notizen. Gelesen wird auf unserem Server. Ältere Dateien kommen in den nächsten Nächten dran.',
+      ),
+    ],
+  },
+  {
     nr: 17,
     datum: '2026-12-25',
     titel: tr('Rauschfilter, Schach gegen den Computer und neue Stimmen'),

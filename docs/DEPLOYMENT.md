@@ -1553,6 +1553,19 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   längere Ergebnis zählt. Gemessen auf einem Kern (`INHALT_THREADS=1`): rund
   5 s je A4-Seite (200 dpi, ~50 Zeilen), dichte Seiten bis ~9 s. Fotos
   prüft er erst im Kleinen (~0,2 s) und liest nur, wo Schrift ist.
+- **Handschrift:** Zeilen, bei denen PP-OCR unsicher ist (< 0,97), liest
+  zusätzlich TrOCR small für deutsche Handschrift (246 MB, `handschrift.py`).
+  Gemessen: nachgestellte Notizseite 91 % statt 38 % der Wörter (die Proben
+  stammen aus der Trainingssammlung, Fremdes wird schlechter; Englisch rund
+  30–45 %), rund 0,7 s je Zeile auf einem Kern. Es erfindet auf Schildern
+  Wörter, deshalb zählt sein Text nur, wenn er zu dem von PP-OCR passt oder
+  lang und sehr sicher ist: In 75 Alltagsfotos änderte sich eine Zeile. Ältere
+  Fotos, PDF und Office-Dateien kommen nachts von selbst noch einmal dran. Braucht ~510 MB
+  Arbeitsspeicher, nacheinander mit den anderen. Aus: `INHALT_HANDSCHRIFT=aus`.
+- **Bilder in Dokumenten:** Bilder in Word-, Excel-, PowerPoint- und
+  OpenDocument-Dateien sowie PDF-Seiten, auf denen neben Text ein grösseres
+  Bild oder Stifteintragungen stehen, liest er mit (je Datei höchstens
+  `INHALT_OCR_SEITEN`); eine Folie behält ihre Nummer.
 - **Bilder:** SigLIP 2 base patch16-224 mit 4-Bit-Gewichten, Bild- und Textteil
   getrennt (die Suche braucht nur den Textteil). Verglichen an 400 freien
   Fotos mit 45 deutschen Wörtern: mittlere Genauigkeit 0,76, so gut wie das
@@ -1651,13 +1664,15 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   ~110 MB, Suchtextteil für Bilder ~140 MB, ffmpeg ~80 MB (4K ~270), Mitschreiben ~450 MB, Whisper ~650 MB (nur für andere Sprachen), Gesichter ~190 MB, OCR geladen ~+170 MB (Spitze je Seite ~330 MB – Zeilen werden einzeln gelesen, die Seite in
   Streifen erkannt), Ortsliste ~25 MB. Auf dem VPS 1000 G12 (8 GB) passt das
   neben dem Stapel; `INHALT_MEM_LIMIT` (900m) fängt Ausreisser ab. Modelle
-  einmalig ~1,3 GB im Volume `inhalt-modelle` (Text ~130 MB, OCR ~31 MB,
+  einmalig ~1,55 GB im Volume `inhalt-modelle` (Text ~130 MB, OCR ~31 MB, Handschrift ~250 MB,
   Bilder ~510 MB, Gesprochenes ~550 MB, Gesichter ~39 MB; bei Bedarf Whisper ~525 MB). Bild- und
   Tonmodelle holt der Dienst nach dem Start selbst, Prüfsumme fest. Bis dahin
   sucht die App ohne sie, die Aufträge warten.
 - **Lizenzen (geprüft):** Modell paraphrase-multilingual-MiniLM-L12-v2
   (Apache-2.0, Modellkarte von sentence-transformers), PP-OCRv6_small_det/rec
   (Apache-2.0, Modellkarten von PaddlePaddle; PaddleOCR Apache-2.0),
+  TrOCR small für deutsche Handschrift (AFL-3.0, nur hier auf dem Server,
+  siehe docs/LIZENZEN.md),
   SigLIP 2 (Apache-2.0, Modellkarten von google/siglip2-base-patch16-224 und
   der ONNX-Fassung der onnx-community; eine Lizenzdatei liegt dort nicht),
   Cohere Transcribe 2.0 Nano (Apache-2.0, Modellkarten von

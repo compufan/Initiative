@@ -158,6 +158,16 @@ const DATEN = [
       'Findet Fotos und Videostellen nach dem, was zu sehen ist – im optionalen Inhaltsdienst auf dem Server und (nur der Bildteil, nur nach Zustimmung geladen) auf Geräten, die verschlüsselte Dateien erfassen; ausgeführt mit onnxruntime (MIT) und SentencePiece (Apache-2.0). Lizenz laut Modellkarte beider Repositorien (google/siglip2-base-patch16-224 und ONNX-Fassung), eine eigene Lizenzdatei liegt dort nicht.',
   },
   {
+    name: 'TrOCR small, deutsche Handschrift',
+    lizenz: 'AFL-3.0',
+    urheber:
+      'EpsilonGreedy; Ausgangsmodell: Microsoft (trocr-small-handwritten); Trainingsdaten: Fachhochschule Südwestfalen (german_handwriting, AFL-3.0)',
+    quelle: 'https://huggingface.co/EpsilonGreedy/TrOCR_small_german_handwritten',
+    teil: 'daten',
+    hinweis:
+      'Liest Handschrift in Fotos und Scans für „Nach Inhalt suchen“ – nur im optionalen Inhaltsdienst auf dem Server, der es selbst von der Quelle holt; ausgeführt mit onnxruntime (MIT) und tokenizers (Apache-2.0). Die Gewichte sind unverändert. Wird nicht an Geräte ausgeliefert.',
+  },
+  {
     name: 'Cohere Transcribe 2.0 Nano (4 Bit, ONNX)',
     lizenz: 'Apache-2.0',
     urheber: 'Cohere Labs (ONNX-Fassung: onnx-community)',
@@ -741,6 +751,8 @@ const ERLAUBT = new Set([
 const GEDULDET = {
   'Piper-Stimmen':
     'CC-BY-4.0 – drei der Stimmen (Alba, Siwis, Salka), vom Betreiber am 25.12.2026 ausdrücklich gewünscht. Kommerziell erlaubt, verlangt die Namensnennung; sie steht hier in der Lizenzliste und bei den Stimmen in den Einstellungen.',
+  'TrOCR small, deutsche Handschrift':
+    'AFL-3.0 – vom Betreiber am 25.12.2026 ausdrücklich nur für den Server erlaubt. Kommerziell frei, aber mit der GPL-3.0 NICHT vereinbar: Das Modell darf nie in die Web-App. Es läuft allein im Inhaltsdienst, einem eigenen Prozess: docs/LIZENZEN.md.',
   'espeak-ng':
     'GPL-3.0-or-later – Lautschrift für das Vorlesen mit Piper, vom Betreiber am 25.12.2026 ausdrücklich gewünscht. Unverändert aus npm; die Web-App steht ohnehin als Ganzes unter der GPL-3.0: docs/LIZENZEN.md.',
   TinyASR:
