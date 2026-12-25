@@ -980,6 +980,12 @@
   align-items: center;
 }
 
+.msg-suche-inhalt {
+  max-height: 52dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .msg-suche-absender {
   width: auto;
   min-width: 120px;

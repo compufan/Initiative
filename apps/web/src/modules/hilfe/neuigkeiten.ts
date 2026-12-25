@@ -33,6 +33,22 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 11,
+    datum: '2026-12-25',
+    titel: tr('Nach Inhalt suchen – jetzt auch im Chat'),
+    punkte: [
+      tr(
+        'Öffne im Chat die Suche 🔍 und tippe auf „Nach Inhalt“: Dann findest du auch, was auf Fotos und Videos zu sehen, in Sprachnachrichten zu hören oder in Dokumenten zu lesen ist, und springst von dort zur Nachricht.',
+      ),
+      tr(
+        'Suchst du nach einem Namen, stehen die Fotos mit dieser Person vorn. Was sie hochgeladen hat, zeigt der neue Filter „Hochgeladen von“.',
+      ),
+      tr(
+        'Hohe Bilder sind im Chat wieder ganz zu sehen; der Hinweis zum Wischen verschwindet nach ein paar Sekunden.',
+      ),
+    ],
+  },
+  {
     nr: 10,
     datum: '2026-12-25',
     titel: tr('Suche, die von dir lernt'),

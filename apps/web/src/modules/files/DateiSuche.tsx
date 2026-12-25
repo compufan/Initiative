@@ -91,16 +91,20 @@ export function DateiSuche({
   bild,
   sammlung,
   schonGezeigt,
+  zurNachricht,
 }: {
   suche: string;
   /** Nur in dieser Sammlung suchen (die Liste darüber filtert schon nach Namen). */
   sammlung?: string;
   /** Dateien, die die Liste darüber schon zeigt. */
   schonGezeigt?: ReadonlySet<string>;
+  /** In der Suche im Chat: immer nach Inhalt, mit dem Sprung zur Nachricht. */
+  zurNachricht?: (messageId: string, strangId?: string) => void;
   /** Das Vorschaubild einer Kachel – dasselbe wie in den Sammlungen. */
   bild: (anhang: AttachmentDto, kaesten?: Kasten[]) => ReactNode;
 }) {
   const myId = useMyId();
+  const imChat = zurNachricht != null;
   const [text, setText] = useState(suche.trim());
   const [arten, setArten] = useState<DateiArt[]>([]);
   const [person, setPerson] = useState<string | null>(null);
@@ -120,12 +124,15 @@ export function DateiSuche({
   const [laedt, setLaedt] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [personen, setPersonen] = useState<{ id: string; anzahl: number }[]>([]);
+  const [hochlader, setHochlader] = useState<{ id: string; rest: string }[]>([]);
+  /** „Hochgeladen von …“ – gilt nur für die Anfrage, zu der es angeboten wurde. */
+  const [vonWahl, setVonWahl] = useState<{ zu: string; id: string; rest: string } | null>(null);
   const [verschluesselt, setVerschluesselt] = useState(0);
   const [blindAktiv, setBlindAktiv] = useState(false);
   const [offen, setOffen] = useState<number>(-1);
   /** Womit die gezeigten Treffer gefunden wurden (nur „Nach Inhalt suchen“). */
   const [gefragt, setGefragt] = useState<string | null>(null);
-  const [nachInhalt, setNachInhalt] = useState(inhaltGemerkt);
+  const [nachInhalt, setNachInhalt] = useState(() => imChat || inhaltGemerkt());
   const [erkannt, setErkannt] = useState<InhaltErkannt | null>(null);
   const [geheim, setGeheim] = useState<{ dateien: number; serverFrage: boolean } | null>(null);
   const lauf = useRef(0);
@@ -152,10 +159,14 @@ export function DateiSuche({
   const vonIso = von?.toISOString() ?? null;
   const bisIso = bis?.toISOString() ?? null;
   const aktiv = text.length >= 2 && (rest.length > 0 || vonIso != null || bisIso != null);
+  const hochgeladenVon = vonWahl?.zu === rest ? vonWahl : null;
+  /** Wonach gesucht wird – mit „Hochgeladen von Tim“ ohne „Tim“. */
+  const frage = hochgeladenVon ? hochgeladenVon.rest : rest;
+  const vonId = hochgeladenVon?.id ?? null;
   const filter = useMemo(
     () => ({
       arten,
-      person,
+      person: vonId ?? person,
       von: vonIso,
       bis: bisIso,
       datum: datumWahl,
@@ -163,7 +174,7 @@ export function DateiSuche({
       inhalt: nachInhalt,
       sammlung,
     }),
-    [arten, person, vonIso, bisIso, datumWahl, nachInhalt, sammlung],
+    [arten, person, vonId, vonIso, bisIso, datumWahl, nachInhalt, sammlung],
   );
 
   async function laden(neu: boolean) {
@@ -173,7 +184,7 @@ export function DateiSuche({
     try {
       const bisher = neu ? [] : alleTreffer;
       const seite = await dateienSuchen(
-        rest,
+        frage,
         filter,
         neu ? null : weiter,
         new Set(bisher.map((t) => t.wurzelId)),
@@ -181,9 +192,10 @@ export function DateiSuche({
       if (nummer !== lauf.current) return;
       setTreffer([...bisher, ...seite.items]);
       setWeiter(seite.nextCursor);
-      setGefragt(nachInhalt && rest ? rest : null);
+      setGefragt(nachInhalt && frage ? frage : null);
       setBlindAktiv(seite.blindAktiv);
       if (seite.personen) setPersonen(seite.personen);
+      if (neu && !hochgeladenVon) setHochlader(seite.hochlader ?? []);
       if (seite.verschluesselt !== undefined) setVerschluesselt(seite.verschluesselt);
       if (neu) setErkannt(seite.inhalt ?? null);
       if (neu) setGeheim(seite.geheim ?? null);
@@ -206,18 +218,20 @@ export function DateiSuche({
     void laden(true);
     // `laden` liest den Stand frisch; neu gesucht wird nur, wenn sich die Frage ändert.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aktiv, rest, filter]);
+  }, [aktiv, frage, filter]);
 
   const name = useNamen(
-    personen.map((p) => p.id),
+    [...personen, ...hochlader].map((p) => p.id),
     myId ?? undefined,
   );
 
   if (text.length < 2) return null;
 
-  const titel = sammlung
-    ? tr('Weitere Treffer in dieser Sammlung')
-    : tr('Dateien in allen Sammlungen');
+  const titel = imChat
+    ? tr('Fotos, Videos, Ton und Dokumente dieses Chats')
+    : sammlung
+      ? tr('Weitere Treffer in dieser Sammlung')
+      : tr('Dateien in allen Sammlungen');
   const umschalten = (art: DateiArt) =>
     setArten((vorher) =>
       vorher.includes(art) ? vorher.filter((a) => a !== art) : [...vorher, art],
@@ -228,18 +242,20 @@ export function DateiSuche({
       <h2 className="fil-abschnitt">{titel}</h2>
       <div className="lf">
         <div className="lf-zeile">
-          <label className="fil-meta">
-            <input
-              type="checkbox"
-              checked={nachInhalt}
-              data-testid="datei-suche-inhalt"
-              onChange={(e) => {
-                setNachInhalt(e.target.checked);
-                inhaltMerken(e.target.checked);
-              }}
-            />{' '}
-            {tr('Nach Inhalt suchen')}
-          </label>
+          {!imChat && (
+            <label className="fil-meta">
+              <input
+                type="checkbox"
+                checked={nachInhalt}
+                data-testid="datei-suche-inhalt"
+                onChange={(e) => {
+                  setNachInhalt(e.target.checked);
+                  inhaltMerken(e.target.checked);
+                }}
+              />{' '}
+              {tr('Nach Inhalt suchen')}
+            </label>
+          )}
           {nachInhalt && erkannt && (
             <span className="fil-meta" data-testid="datei-suche-erkannt">
               {[
@@ -337,7 +353,30 @@ export function DateiSuche({
             })}
           </div>
         </div>
-        {personen.length > 1 || person ? (
+        {hochlader.length > 0 && (
+          <div className="lf-zeile">
+            <span className="lf-label">{tr('Hochgeladen von')}</span>
+            <div className="lf-chips" role="group" aria-label={tr('Hochgeladen von')}>
+              {hochlader.map((h) => {
+                const an = vonId === h.id;
+                return (
+                  <button
+                    key={h.id}
+                    type="button"
+                    className={an ? 'lf-chip is-an' : 'lf-chip'}
+                    aria-pressed={an}
+                    data-testid="datei-suche-hochlader"
+                    data-tipp={tr('Zeigt, was diese Person hochgeladen hat')}
+                    onClick={() => setVonWahl(an ? null : { zu: rest, ...h })}
+                  >
+                    ⬆️ {name(h.id)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        {!vonId && (personen.length > 1 || person) ? (
           <div className="lf-zeile">
             <span className="lf-label">{tr('Von Person')}</span>
             <div className="lf-chips" role="group" aria-label={tr('Von Person')}>
@@ -487,6 +526,16 @@ export function DateiSuche({
                   </span>
                 )}
               </button>
+              {zurNachricht && t.nachrichtId && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  data-testid="datei-suche-zur-nachricht"
+                  onClick={() => zurNachricht(t.nachrichtId!, t.strangId)}
+                >
+                  {tr('Im Chat zeigen')}
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -500,7 +549,7 @@ export function DateiSuche({
       />
       <p className="fil-hint">
         {tr(
-          'Gesucht wird in Namen, Titeln, Notizen, Nachrichtentexten, Sammlungs- und Personennamen; das Datum ist das der Aufnahme (📷), sonst das des Hochladens (⬆️).',
+          'Gesucht wird in Namen, Titeln, Notizen, Nachrichtentexten und Sammlungsnamen; das Datum ist das der Aufnahme (📷), sonst das des Hochladens (⬆️).',
         )}
         {verschluesselt > 0 &&
           (blindAktiv

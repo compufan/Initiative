@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   suchAnfrage,
   type ConversationDto,
   type SuchArt,
   type SuchSortierung,
 } from '@initiative/shared';
+import { api } from '../../lib/api.js';
 import { useMyId } from '../../state/session.js';
 import { memberName } from './helpers.js';
 import { suchbegriffSetzen } from './suchbegriff.js';
@@ -12,12 +13,18 @@ import { SuchFilter } from './SuchFilter.js';
 import { JEDERZEIT, useNachrichtenSuche, type ZeitraumWahl } from './nachrichtenSuche.js';
 import { tr } from '../../lib/sprache.js';
 
+const InhaltsTreffer = lazy(() => import('./InhaltsTreffer.js'));
+
 /**
  * Suche im Chat: Treffer hervorheben (auch Wortteile: „geh“ in „Ausgehen“),
  * mit ↑/↓ (oder Enter / Umschalt+Enter) von Treffer zu Treffer springen –
  * auch zu älteren, die erst nachgeladen werden (`jumpTo` holt sie in einem
  * Zug). Sortierung nach Zeit oder Relevanz; Filter nach Art, Absender und
  * Zeitraum fragen den Server, mit Filter darf der Suchbegriff fehlen.
+ *
+ * „Nach Inhalt“ (abschaltbar, zu Beginn aus) zeigt darunter dazu, was auf
+ * Fotos und Videos zu sehen, in Aufnahmen zu hören oder in Dokumenten zu
+ * lesen ist – die Dateisuche in der Sammlung dieses Chats.
  */
 /** Der Strang eines Treffers, der nur dort steht (sonst springt der Verlauf). */
 function strangVon(treffer: { nurImStrang?: boolean; strangId?: string }): string | undefined {
@@ -43,6 +50,9 @@ export function ChatSuche({
   const [sortierung, setSortierung] = useState<SuchSortierung>('neu');
   const [zeitraum, setZeitraum] = useState<ZeitraumWahl>(JEDERZEIT);
   const [index, setIndex] = useState(0);
+  const [nachInhalt, setNachInhalt] = useState(false);
+  const [sammlung, setSammlung] = useState<string | null>(null);
+  const [sammlungFehlt, setSammlungFehlt] = useState(false);
   const eingabe = useRef<HTMLInputElement>(null);
 
   const suche = useNachrichtenSuche({
@@ -69,6 +79,20 @@ export function ChatSuche({
     const sauber = begriff.trim();
     suchbegriffSetzen(conversationId, suchAnfrage(sauber).length > 0 ? sauber : null);
   }, [begriff, conversationId]);
+
+  useEffect(() => {
+    if (!nachInhalt) return undefined;
+    let da = true;
+    setSammlung(null);
+    setSammlungFehlt(false);
+    api.collections
+      .vonChat(conversationId)
+      .then(({ id }) => da && setSammlung(id))
+      .catch(() => da && setSammlungFehlt(true));
+    return () => {
+      da = false;
+    };
+  }, [nachInhalt, conversationId]);
 
   async function gehe(schritt: number) {
     if (treffer.length === 0) return;
@@ -179,6 +203,43 @@ export function ChatSuche({
         absenderId={absender}
         onAbsender={setAbsender}
       />
+      <div className="msg-suche-filter">
+        <button
+          type="button"
+          className={`chip ${nachInhalt ? 'is-aktiv' : ''}`}
+          aria-pressed={nachInhalt}
+          data-testid="chat-suche-inhalt"
+          data-tipp={tr('Findet auch, was auf Fotos zu sehen oder in Aufnahmen zu hören ist')}
+          onClick={() => setNachInhalt(!nachInhalt)}
+        >
+          {tr('🖼️ Nach Inhalt')}
+        </button>
+        {nachInhalt && begriff.trim().length < 2 && (
+          <span className="faint" style={{ fontSize: '0.8rem' }}>
+            {tr('Gib ein, was zu sehen oder zu hören ist, etwa „grüner Hut“.')}
+          </span>
+        )}
+      </div>
+      {nachInhalt && sammlungFehlt && (
+        <p className="faint" role="alert" style={{ margin: 0, fontSize: '0.8rem' }}>
+          {tr('Die Suche nach Inhalt ist gerade nicht erreichbar.')}
+        </p>
+      )}
+      {nachInhalt && sammlung && begriff.trim().length >= 2 && (
+        <div className="msg-suche-inhalt">
+          <Suspense fallback={null}>
+            <InhaltsTreffer
+              begriff={begriff}
+              sammlung={sammlung}
+              onSprung={(id, strangId) => {
+                // Den Verlauf freigeben, sonst verdeckt die Liste die Nachricht.
+                setNachInhalt(false);
+                void onSprung(id, strangId);
+              }}
+            />
+          </Suspense>
+        </div>
+      )}
     </div>
   );
 }

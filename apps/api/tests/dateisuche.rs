@@ -445,6 +445,40 @@ async fn findet_ueber_alle_sammlungen_nur_was_man_oeffnen_darf() {
     assert_eq!(am_hut["datumArt"], "hochgeladen");
     assert!(gefunden["personen"].as_array().unwrap().len() >= 2);
 
+    // Wer hochgeladen hat, trifft nicht mit – der Name kommt als Filter.
+    let nach_name = p.suche(&bob, &q(&format!("alice{k}"))).await;
+    assert_eq!(
+        nach_name["items"].as_array().unwrap().len(),
+        0,
+        "{nach_name}"
+    );
+    assert_eq!(
+        nach_name["hochlader"],
+        json!([{ "id": alice.id, "rest": "" }])
+    );
+    let mut von_alice = p.namen(&bob, &format!("q=&person={}", alice.id)).await;
+    von_alice.sort();
+    assert!(
+        von_alice.contains(&format!("Gipfel {k}.png")),
+        "{von_alice:?}"
+    );
+    // In der Sammlung des Chats: mit der Nachricht zum Springen.
+    let (_, ort) = p
+        .rufen(
+            "GET",
+            &format!("/api/v1/conversations/{chat}/sammlung"),
+            &bob,
+            None,
+        )
+        .await;
+    let im_chat = p
+        .suche(
+            &bob,
+            &format!("{}&sammlung={}", q("gipfel"), ort["id"].as_str().unwrap()),
+        )
+        .await;
+    assert!(im_chat["items"][0]["nachrichtId"].is_string(), "{im_chat}");
+
     // Wortteile, Umlaute in beide Richtungen, ß.
     assert_eq!(
         p.namen(&bob, &q(&format!("hutm {k}"))).await,
@@ -471,15 +505,22 @@ async fn findet_ueber_alle_sammlungen_nur_was_man_oeffnen_darf() {
         .namen(&bob, &q(&format!("grüner rechnung {k}")))
         .await
         .is_empty());
-    // Der Name der Person, der die Datei gehört.
+    // Der Filter „Hochgeladen von“ – mit und ohne weiteres Wort.
     assert_eq!(
-        p.namen(&bob, &q(&format!("alice{k}"))).await,
+        p.namen(&bob, &format!("{}&person={}", q("gipfel"), alice.id))
+            .await,
+        vec![format!("Gipfel {k}.png")]
+    );
+    assert_eq!(
+        p.namen(&bob, &format!("q=&person={}", alice.id)).await,
         vec![format!("Gipfel {k}.png"), format!("Grüner Hut {k}.png")],
         "Alices Familie bleibt draussen"
     );
     // Wer nirgends dabei ist, findet nichts davon.
     assert!(p.namen(&carol, &q(&format!("hut {k}"))).await.is_empty());
-    assert!(p.namen(&carol, &q(&format!("alice{k}"))).await.is_empty());
+    let fremd = p.suche(&carol, &q(&format!("alice{k}"))).await;
+    assert!(fremd["items"].as_array().unwrap().is_empty());
+    assert!(fremd["hochlader"].is_null(), "{fremd}");
 
     // 🔒 Ein fremder Verweis ohne Freigabe: Bob teilt Carols Bild in den
     // Chat – Alice sieht dort nur einen Platzhalter, die Suche nichts.

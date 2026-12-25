@@ -36,6 +36,9 @@ export interface DateiTreffer {
   kaesten?: [number, number, number, number][];
   /** Mein „Passt“/„Passt nicht“ zu genau dieser Suche. */
   passt?: boolean;
+  /** Nur in der Sammlung eines Chats: die Nachricht dazu – und ihr Strang, wenn sie nur dort steht. */
+  nachrichtId?: string;
+  strangId?: string;
 }
 
 export interface DateiSuchSeite {
@@ -43,6 +46,8 @@ export interface DateiSuchSeite {
   nextCursor: string | null;
   /** Wem die Treffer gehören (nur erste Klartext-Seite). */
   personen?: { id: string; anzahl: number }[];
+  /** Wessen Name in der Anfrage steht; `rest` ist die Anfrage ohne ihn (ebenso). */
+  hochlader?: { id: string; rest: string }[];
   /** Wie viele verschlüsselte Sammlungen man sieht (nur erste Klartext-Seite). */
   verschluesselt?: number;
   /** Nur mit „Nach Inhalt suchen“: was der Server erkannt und mitgesucht hat. */
@@ -211,6 +216,7 @@ export async function gemischtSuchen(opts: {
       weiter(blindSeite, 'blind', blindStand),
     ),
     ...(klarSeite?.personen ? { personen: klarSeite.personen } : {}),
+    ...(klarSeite?.hochlader ? { hochlader: klarSeite.hochlader } : {}),
     ...(klarSeite?.inhalt ? { inhalt: klarSeite.inhalt } : {}),
     ...(klarSeite?.verschluesselt !== undefined
       ? { verschluesselt: klarSeite.verschluesselt }

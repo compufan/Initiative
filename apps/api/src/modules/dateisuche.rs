@@ -26,7 +26,10 @@
 //! klein, ä↔ae, ß↔ss, Akzente weg – besser als `unaccent`, das ä zu a
 //! machte). Jedes Wort muss irgendwo treffen (UND) – im Dateinamen, im Titel
 //! oder der Notiz des Eintrags, im Text der Nachricht, im Namen einer
-//! Sammlung oder im Namen der Person, der die Datei gehört. Ab 3 Zeichen auch
+//! Sammlung (ein Direktchat zählt nicht: Er heisst wie die andere Person).
+//! Wer eine Datei hochgeladen hat, trifft NICHT mit – sonst verdeckten die
+//! eigenen Uploads jede Personensuche; steht ein solcher Name in der Anfrage,
+//! bietet die Antwort ihn als Filter an (`hochlader`). Ab 3 Zeichen auch
 //! mitten im Wort, 2 Zeichen nur als Wortanfang. Punkte wie bei der
 //! Nachrichtensuche: ganzes Wort 3, Wortanfang 2, Wortteil 1.
 //!
@@ -82,7 +85,7 @@ use uuid::Uuid;
 
 use crate::auth::AuthUser;
 use crate::constants::ATTACHMENT_KINDS;
-use crate::db::{AttachmentRow, CollectionRow};
+use crate::db::{AttachmentRow, CollectionRow, MessageRow};
 use crate::drossel::Regel;
 use crate::dto::AttachmentDto;
 use crate::error::{AppError, AppResult};
@@ -253,6 +256,12 @@ pub struct DateiTreffer {
     /// … bei Fotos: wo etwas passt (Anteile: links, oben, Breite, Höhe).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kaesten: Vec<[f32; 4]>,
+    /// Nur bei der Suche in der Sammlung eines Chats: die Nachricht dazu …
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nachricht_id: Option<Uuid>,
+    /// … und ihr Strang, wenn sie nur dort steht.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strang_id: Option<Uuid>,
     /// Mein „Passt“ (`true`) oder „Passt nicht“ zu genau dieser Suche.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub passt: Option<bool>,
@@ -265,6 +274,15 @@ pub struct PersonAnzahl {
     pub anzahl: i64,
 }
 
+/// Eine Person, deren Name in der Anfrage steht und die etwas hochgeladen
+/// hat, das ich sehe. `rest`: die Anfrage ohne ihren Namen.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Hochlader {
+    pub id: Uuid,
+    pub rest: String,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SuchSeite {
@@ -274,6 +292,10 @@ pub struct SuchSeite {
     /// Personenfilter) – für die Auswahl „von Person“.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub personen: Option<Vec<PersonAnzahl>>,
+    /// Ebenso: Wessen Name in der Anfrage steht – für den Filter
+    /// „Hochgeladen von …“.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hochlader: Vec<Hochlader>,
     /// Nur auf der ersten Klartext-Seite: wie viele sichtbare Sammlungen
     /// verschlüsselt sind (ihre Dateinamen findet nur die blinde Suche).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -296,6 +318,7 @@ struct Zeile {
     datum: DateTime<Utc>,
     geheim: bool,
     punkte: i32,
+    nachricht: Option<Uuid>,
 }
 
 /// Woher die Treffer kommen. Jede Quelle liefert `vorauswahl` (billig, über
@@ -347,12 +370,10 @@ impl Quelle {
             // Bewertung unten zählt nur, was sie sieht.
             Quelle::Klar { .. } => format!(
                 "select r.wurzel
-                   from (select z.wurzel, string_agg(z.text, '') as t,
-                                (array_agg(coalesce(z.besitzer_id, z.uploader_id)))[1] as person
+                   from (select z.wurzel, string_agg(z.text, '') as t
                            from zeilen z group by z.wurzel) r
-                   left join personen p on p.id = r.person
                   where coalesce((select bool_and({TRIFFT})
-                                    from (select r.t || coalesce(p.sname, '') as t) x,
+                                    from (select r.t) x,
                                          unnest($7::text[]) as w), true)"
             ),
             // Familien mit einem Pflicht-Token des längsten Begriffs – über
@@ -393,13 +414,12 @@ impl Quelle {
             Quelle::Klar { .. } => format!(
                 "select f.wurzel, b.punkte
                    from fam f
-                   left join personen p on p.id = f.person
                    cross join lateral (
                      select coalesce(sum(case when x.t like '% ' || w || ' %' then 30
                                               when x.t like '% ' || w || '%' then 20
                                               else 10 end), 0)::int as punkte,
                             coalesce(bool_and({TRIFFT}), true) as alle
-                       from (select f.t || coalesce(p.sname, '') as t) x,
+                       from (select f.t) x,
                             unnest($7::text[]) as w
                    ) b
                   where b.alle"
@@ -605,6 +625,8 @@ fn abfrage(quelle: &Quelle, wahl: DatumWahl, ende: &str) -> String {
                   (array_agg(o.titel order by o.zeit desc)
                      filter (where o.titel is not null))[1] as titel,
                   (array_agg(coalesce(o.besitzer_id, o.uploader_id)))[1] as person,
+                  (array_agg(o.nachricht_id order by o.zeit desc)
+                     filter (where o.nachricht_id is not null))[1] as nachricht,
                   (array_agg(o.kind))[1] as kind,
                   bool_or(o.geheim) as geheim,
                   (array_agg(o.besitzer_id))[1] as besitzer,
@@ -616,7 +638,7 @@ fn abfrage(quelle: &Quelle, wahl: DatumWahl, ende: &str) -> String {
          -- die höchsten Punkte).
          treffer as ({treffer}),
          bewertet as (
-           select f.wurzel, f.anhang_id, f.sammlungen, f.titel, f.person, f.geheim,
+           select f.wurzel, f.anhang_id, f.sammlungen, f.titel, f.person, f.geheim, f.nachricht,
                   d.aufgenommen, f.hochgeladen,
                   {datum} as datum,
                   tr.punkte
@@ -715,7 +737,7 @@ async fn suchen(
             punkte: k.punkte,
             mimes: (!k.mimes.is_empty()).then_some(k.mimes),
         };
-        let mut seite = dateien_suchen(&state, user.id(), quelle, filter).await?;
+        let mut seite = dateien_suchen(&state, user.id(), &frage.q, quelle, filter).await?;
         seite.inhalt = Some(k.info);
         // Erst hier, bei dem, was die Person öffnen darf.
         for t in &mut seite.items {
@@ -743,7 +765,14 @@ async fn suchen(
         .map(|b| b.wort)
         .collect();
     Ok(Json(
-        dateien_suchen(&state, user.id(), Quelle::Klar { woerter }, filter).await?,
+        dateien_suchen(
+            &state,
+            user.id(),
+            &frage.q,
+            Quelle::Klar { woerter },
+            filter,
+        )
+        .await?,
     ))
 }
 
@@ -787,7 +816,7 @@ async fn suchen_blind(
         limit: frage.limit,
     };
     Ok(Json(
-        dateien_suchen(&state, user.id(), quelle, filter).await?,
+        dateien_suchen(&state, user.id(), "", quelle, filter).await?,
     ))
 }
 
@@ -804,7 +833,28 @@ pub(crate) async fn geheime_dateien(
         limit: Some(SEITE_MAX),
         ..Filter::default()
     };
-    dateien_suchen(state, ich, Quelle::Geheim { nur }, filter).await
+    dateien_suchen(state, ich, "", Quelle::Geheim { nur }, filter).await
+}
+
+/// Die Anfrage ohne den Namen einer Person (`sname`: Suchform mit Leerzeichen
+/// an den Rändern) – samt „von“ davor: „Rechnung von Tim“ → „Rechnung“.
+fn ohne_namen(q: &str, sname: &str) -> String {
+    let mut rest: Vec<&str> = Vec::new();
+    for wort in q.split_whitespace() {
+        let form = suche_token::suchform(wort);
+        let form = form.trim();
+        // Dieselbe Regel wie in der Abfrage: ganzes Wort, ab 3 Zeichen Anfang.
+        let trifft = sname.contains(&format!(" {form} "))
+            || (form.chars().count() >= 3 && sname.contains(&format!(" {form}")));
+        if !form.is_empty() && trifft {
+            if rest.last().is_some_and(|w| w.eq_ignore_ascii_case("von")) {
+                rest.pop();
+            }
+        } else {
+            rest.push(wort);
+        }
+    }
+    rest.join(" ")
 }
 
 fn arten_lesen(arten: Option<&str>) -> AppResult<Option<Vec<String>>> {
@@ -830,6 +880,7 @@ fn arten_lesen(arten: Option<&str>) -> AppResult<Option<Vec<String>>> {
 async fn dateien_suchen(
     state: &AppState,
     ich: Uuid,
+    q: &str,
     quelle: Quelle,
     filter: Filter,
 ) -> AppResult<SuchSeite> {
@@ -843,6 +894,7 @@ async fn dateien_suchen(
         items: Vec::new(),
         next_cursor: None,
         personen: None,
+        hochlader: Vec::new(),
         verschluesselt: None,
         inhalt: None,
     };
@@ -892,6 +944,25 @@ async fn dateien_suchen(
         .filter(|s| s.art == ART_CHAT)
         .map(|s| s.id)
         .collect();
+    let gespraeche: Vec<Uuid> = sammlungen
+        .iter()
+        .filter_map(|s| s.conversation_id)
+        .collect();
+    let direkt: Vec<Uuid> =
+        sqlx::query_scalar("select id from conversations where id = any($1) and type = 'direct'")
+            .bind(&gespraeche)
+            .fetch_all(&state.pool)
+            .await?;
+    // Diese Namen treffen nicht: Ein Direktchat heisst wie eine Person, und
+    // der Name der offenen Sammlung selbst träfe alles, was darin liegt.
+    let stumm: Vec<Uuid> = sammlungen
+        .iter()
+        .filter(|s| {
+            filter.sammlung == Some(s.id)
+                || (s.art == ART_CHAT && s.conversation_id.is_some_and(|c| direkt.contains(&c)))
+        })
+        .map(|s| s.id)
+        .collect();
     let mut chat_namen = inhalt::chat_namen(&state.pool, &chat_ids, ich).await?;
     let mut kurz: HashMap<Uuid, SammlungKurz> = HashMap::with_capacity(sammlungen.len());
     for s in sammlungen {
@@ -910,9 +981,7 @@ async fn dateien_suchen(
     let sicht_namen: Vec<String> = sicht_ids
         .iter()
         .map(|id| {
-            // Die offene Sammlung selbst sagt nichts mehr: Sonst träfe ihr
-            // Name alles, was darin liegt.
-            if filter.sammlung == Some(*id) {
+            if stumm.contains(id) {
                 " ".to_string()
             } else {
                 format!(" {} ", suche_token::suchform(&kurz[id].name))
@@ -938,7 +1007,7 @@ async fn dateien_suchen(
         suche.datum,
         &format!(
             "select b.wurzel, b.anhang_id, b.sammlungen, b.titel, b.person, b.aufgenommen,
-                    b.hochgeladen, b.datum, b.geheim, b.punkte
+                    b.hochgeladen, b.datum, b.geheim, b.punkte, b.nachricht
                from bewertet b
               where (${p_person}::uuid is null or b.person = ${p_person})
                 and (${p_wurzel}::uuid is null
@@ -965,17 +1034,38 @@ async fn dateien_suchen(
 
     // Erste Klartext-Seite: wem die Treffer gehören (ohne Personenfilter) und
     // wie viele Sammlungen verschlüsselt sind.
+    let mut hochlader: Vec<Hochlader> = Vec::new();
     let (personen, verschluesselt) = if zeiger.is_none() && klar {
         let facette = abfrage(
             &suche.quelle,
             suche.datum,
-            "select b.person, count(*)::bigint from bewertet b
-              where b.person is not null
-              group by b.person order by count(*) desc, b.person limit 30",
+            // `$7` sind bei beiden Klartext-Quellen die Wörter der Anfrage.
+            "(select b.person, count(*)::bigint, null::text from bewertet b
+               where b.person is not null
+               group by b.person order by count(*) desc, b.person limit 30)
+             union all
+             (select p.id, 0::bigint, p.sname from personen p
+               where exists (select 1 from unnest($7::text[]) as w
+                              where p.sname like '% ' || w || ' %'
+                                 or (length(w) >= 3 and p.sname like '% ' || w || '%'))
+                 and exists (select 1 from zeilen z
+                              where coalesce(z.besitzer_id, z.uploader_id) = p.id
+                                and (not z.pruefen or darf_anhang_sehen(z.anhang_id, $1)))
+               order by p.sname, p.id limit 5)",
         );
-        let personen: Vec<(Uuid, i64)> = binden(sqlx::query_as(&facette), &suche)
+        let gefunden: Vec<(Uuid, i64, Option<String>)> = binden(sqlx::query_as(&facette), &suche)
             .fetch_all(&state.pool)
             .await?;
+        let mut personen: Vec<(Uuid, i64)> = Vec::new();
+        for (id, anzahl, sname) in gefunden {
+            match sname {
+                Some(sname) => hochlader.push(Hochlader {
+                    id,
+                    rest: ohne_namen(q, &sname),
+                }),
+                None => personen.push((id, anzahl)),
+            }
+        }
         let verschluesselt: i64 = sqlx::query_scalar(
             "select count(*) from e2e_sammlungen where collection_id = any($1) and an",
         )
@@ -1004,6 +1094,24 @@ async fn dateien_suchen(
             .into_iter()
             .map(|a| (a.id, a))
             .collect();
+
+    // In der Sammlung eines Chats: zurück zur Nachricht springen können.
+    let nachrichten: Vec<Uuid> = if filter.sammlung.is_some() {
+        zeilen.iter().filter_map(|z| z.nachricht).collect()
+    } else {
+        Vec::new()
+    };
+    let straenge: HashMap<Uuid, Option<Uuid>> = if nachrichten.is_empty() {
+        HashMap::new()
+    } else {
+        sqlx::query_as::<_, MessageRow>("select * from messages where id = any($1)")
+            .bind(&nachrichten)
+            .fetch_all(&state.pool)
+            .await?
+            .into_iter()
+            .map(|m| (m.id, m.strang_id.filter(|_| m.nur_im_strang())))
+            .collect()
+    };
 
     let mut items = Vec::with_capacity(zeilen.len());
     for z in zeilen {
@@ -1043,6 +1151,10 @@ async fn dateien_suchen(
             verschluesselt: z.geheim,
             punkte: z.punkte,
             stelle_ms: None,
+            nachricht_id: z.nachricht.filter(|id| straenge.contains_key(id)),
+            strang_id: z
+                .nachricht
+                .and_then(|id| straenge.get(&id).copied().flatten()),
             kaesten: Vec::new(),
             passt: None,
             zitat: None,
@@ -1052,6 +1164,7 @@ async fn dateien_suchen(
         items,
         next_cursor: weiter,
         personen,
+        hochlader,
         verschluesselt,
         inhalt: None,
     })
@@ -1489,6 +1602,7 @@ mod tests {
             hochgeladen: Utc::now(),
             datum: Utc::now(),
             geheim: false,
+            nachricht: None,
             punkte: 5,
         };
         let (p, d, w) = zeiger_lesen(&zeiger_schreiben(&zeile)).unwrap();
@@ -1497,6 +1611,17 @@ mod tests {
         assert_eq!(d.timestamp_micros(), zeile.datum.timestamp_micros());
         assert!(zeiger_lesen("kaputt").is_err());
         assert!(zeiger_lesen("1_2025-01-01T00:00:00Z_keine-uuid").is_err());
+    }
+
+    #[test]
+    fn name_der_hochladenden_faellt_aus_der_anfrage() {
+        assert_eq!(ohne_namen("Tim", " tim kasper "), "");
+        assert_eq!(
+            ohne_namen("Rechnung von Tim 2025", " tim kasper "),
+            "Rechnung 2025"
+        );
+        assert_eq!(ohne_namen("Fahrt an Anna", " anna berg "), "Fahrt an");
+        assert_eq!(ohne_namen("Zeitim", " tim kasper "), "Zeitim");
     }
 
     #[test]

@@ -777,6 +777,9 @@
   flex: 1;
   min-height: 0;
   display: grid;
+  /* Feste Zeile: Sonst wächst sie mit einem hohen Bild, `max-height: 100%`
+     greift nicht, und unten fehlt ein Stück. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   overflow: hidden;
   touch-action: none;
@@ -799,13 +802,34 @@
   padding: 0 var(--space-3);
 }
 
+/* Nimmt keinen Platz weg und verschwindet nach ein paar Sekunden. */
 .media-lightbox-hint {
-  flex: none;
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
   margin: 0;
-  padding: var(--space-2) var(--space-4) var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
   text-align: center;
   font-size: 0.76rem;
-  color: rgba(255, 255, 255, 0.45);
+  color: #fff;
+  background: rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  animation: media-hinweis 3s ease-out forwards;
+}
+
+@keyframes media-hinweis {
+  0%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
 }
 
 @media (min-width: 720px) {
