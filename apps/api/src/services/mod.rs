@@ -27,6 +27,7 @@ pub mod heif;
 pub mod inhalt;
 pub mod kalender_abos;
 pub mod kasse;
+pub mod konferenz;
 pub mod konsistenz;
 pub mod lesen;
 pub mod loeschen;

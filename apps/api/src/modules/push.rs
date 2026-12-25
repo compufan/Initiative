@@ -19,6 +19,8 @@ pub fn router() -> Router<AppState> {
         .route("/push/subscriptions", post(subscribe).delete(unsubscribe))
         .route("/push/test", post(test))
         .route("/push/ungelesen", post(ungelesen))
+        .route("/push/klingelt", post(klingelt))
+        .route("/push/ablehnen", post(ablehnen))
 }
 
 async fn public_key(State(state): State<AppState>) -> Json<serde_json::Value> {
@@ -61,6 +63,52 @@ async fn ungelesen(
     )
     .await;
     Ok(Json(json!({ "ungelesen": !noch.is_empty() })))
+}
+
+/// Der Nachweis aus einer Klingel-Mitteilung: genau diese Person, genau
+/// dieser Anruf.
+#[derive(Debug, Deserialize)]
+struct AnrufNachweis {
+    person: Uuid,
+    anruf: Uuid,
+    nachweis: String,
+}
+
+/// Fragt der Service Worker, bevor er klingelt: Klingelt es dort noch? Eine
+/// verspätete Mitteilung soll niemanden für einen beendeten Anruf wecken.
+async fn klingelt(
+    State(state): State<AppState>,
+    Json(frage): Json<AnrufNachweis>,
+) -> AppResult<Json<serde_json::Value>> {
+    anruf_nachweis_pruefen(&state, &frage)?;
+    let noch = crate::services::konferenz::klingelt_noch(&state, frage.anruf, frage.person).await?;
+    Ok(Json(json!({ "klingelt": noch })))
+}
+
+/// „Ablehnen“ in der Mitteilung, ohne dass die App offen ist. Mehr als
+/// ablehnen lässt sich mit dem Nachweis nicht.
+async fn ablehnen(
+    State(state): State<AppState>,
+    Json(frage): Json<AnrufNachweis>,
+) -> AppResult<Json<serde_json::Value>> {
+    anruf_nachweis_pruefen(&state, &frage)?;
+    if crate::services::konferenz::klingelt_noch(&state, frage.anruf, frage.person).await? {
+        // Es ist das eine oder das andere; das jeweils falsche trifft nichts.
+        crate::services::anrufe::auflegen_klingelnd(&state, frage.person, frage.anruf).await?;
+        crate::services::konferenz::ablehnen(&state, frage.anruf, frage.person).await?;
+    }
+    Ok(Json(json!({ "ok": true })))
+}
+
+fn anruf_nachweis_pruefen(state: &AppState, frage: &AnrufNachweis) -> AppResult<()> {
+    if state
+        .push
+        .anruf_nachweis_gilt(frage.person, frage.anruf, &frage.nachweis)
+    {
+        Ok(())
+    } else {
+        Err(AppError::forbidden("Ungültiger Nachweis"))
+    }
 }
 
 #[derive(Debug, Deserialize)]

@@ -23,12 +23,16 @@ export interface AnrufDto {
   nachrichtId: string | null;
   angebotSdp: string | null;
   antwortSdp: string | null;
+  /** Aus dem Anruf wurde eine Konferenz (`schemas/gruppenanruf.ts`). */
+  konferenzId: string | null;
 }
 
 export interface IceKonfigDto {
   iceServers: { urls: string[] | string; username?: string; credential?: string }[];
   gueltigBis: string | null;
   klingelnS: number;
+  /** Lässt sich jemand dazuholen (Medienserver eingerichtet)? */
+  konferenz?: boolean;
 }
 
 /** So lange klingelt es (Server: `KLINGELN`). */
@@ -67,10 +71,13 @@ export type AnrufServerEreignis =
       type: 'anruf.ende';
       payload: {
         anrufId: string;
-        grund: 'aufgelegt' | 'abgebrochen' | 'abgelehnt' | 'zeitlimit' | 'getrennt';
+        /** `konferenz`: Beide sind in die Konferenz umgezogen. */
+        grund: 'aufgelegt' | 'abgebrochen' | 'abgelehnt' | 'zeitlimit' | 'getrennt' | 'konferenz';
         status: AnrufStatus;
       };
     }
+  /** Aus dem Anruf wird eine Konferenz – beide Geräte ziehen um. */
+  | { type: 'anruf.konferenz'; payload: { anrufId: string; konferenzId: string } }
   | { type: 'anruf.abgelehnt'; payload: { anrufId: string } }
   | { type: 'anruf.besetzt'; payload: { anrufId: string } }
   /** Das Gegenüber teilt seinen Bildschirm (an) oder hört damit auf (aus). */

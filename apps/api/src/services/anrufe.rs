@@ -25,11 +25,17 @@
 //! Zeitlimit und Aufräumdienst gleichzeitig zuschlagen oder mehrere Instanzen
 //! laufen. Gemeldet (Echtzeit, Push) wird erst nach dem Commit.
 //!
-//! # Gruppenanrufe
+//! # Klingeln
 //!
-//! Gibt es bewusst nicht: Ab drei Personen müsste jedes Gerät jedem anderen
-//! seinen Strom schicken (Vollvermaschung) – das trägt kein Telefon. Dafür
-//! braucht es einen Medienserver (SFU), siehe `docs/FEATURES.md`.
+//! Eine geschlossene App klingelt nur über Mitteilungen; solange niemand
+//! abhebt, kommt sie alle zehn Sekunden noch einmal (`wiederholen`).
+//!
+//! # Mehr als zwei
+//!
+//! Ab drei Personen müsste jedes Gerät jedem anderen seinen Strom schicken
+//! (Vollvermaschung) – das trägt kein Telefon. Holt jemand eine dritte Person
+//! dazu, zieht das Gespräch deshalb auf den Medienserver um
+//! (`services::konferenz`).
 
 use std::time::Duration;
 
@@ -72,6 +78,8 @@ pub struct AnrufZeile {
     pub nachricht_id: Option<Uuid>,
     pub angebot_sdp: Option<String>,
     pub antwort_sdp: Option<String>,
+    /// Aus dem Anruf wurde eine Konferenz (`services::konferenz`).
+    pub konferenz_id: Option<Uuid>,
 }
 
 impl AnrufZeile {
@@ -89,7 +97,7 @@ impl AnrufZeile {
         }
     }
 
-    fn beide(&self) -> Vec<Uuid> {
+    pub(super) fn beide(&self) -> Vec<Uuid> {
         self.anrufer_id
             .into_iter()
             .chain(self.angerufener_id)
@@ -272,23 +280,30 @@ async fn angebot(state: &AppState, ich: Uuid, verbindung: Uuid, payload: &Value)
            select 1 from anrufe
             where status in ('klingelt', 'verbunden') and id <> $1
               and (anrufer_id = $2 or angerufener_id = $2)
-              and begonnen_at > now() - make_interval(secs => $3))",
+              and begonnen_at > now() - make_interval(secs => $3))
+         or exists (
+           -- Auch in einem Gruppenanruf oder einer Konferenz ist man besetzt.
+           select 1 from gruppenanruf_teilnehmer t join gruppenanrufe g on g.id = t.anruf_id
+            where t.user_id = $2 and g.beendet_at is null and t.verlassen_at is null
+              and not t.entfernt and t.zuletzt_da > now() - make_interval(secs => $4))",
     )
     .bind(anruf_id)
     .bind(gegenueber)
     .bind(VERBUNDEN_HOECHSTENS.as_secs_f64())
+    .bind(super::gruppenanrufe::WEG_NACH.as_secs_f64())
     .fetch_one(&mut *tx)
     .await?;
     let status = if besetzt { "besetzt" } else { "klingelt" };
     let neu = sqlx::query_as::<_, AnrufZeile>(
         "insert into anrufe (id, conversation_id, anrufer_id, angerufener_id, video, status,
-                             angebot_sdp, beendet_at)
+                             angebot_sdp, beendet_at, naechster_push_at)
          values ($1, $2, $3, $4, $5, $6,
                  -- WARUM: Ein besetzter Anruf ist sofort zu Ende; seine
                  -- Verbindungsbeschreibung (kann IP-Adressen enthalten)
                  -- braucht niemand mehr – sie wird gar nicht erst gespeichert.
                  case when $6 = 'besetzt' then null else $7 end,
-                 case when $6 = 'besetzt' then now() end)
+                 case when $6 = 'besetzt' then now() end,
+                 now() + make_interval(secs => $8))
          on conflict (id) do nothing
          returning *",
     )
@@ -299,6 +314,7 @@ async fn angebot(state: &AppState, ich: Uuid, verbindung: Uuid, payload: &Value)
     .bind(video)
     .bind(status)
     .bind(sdp)
+    .bind(super::konferenz::TAKT.as_secs_f64())
     .fetch_optional(&mut *tx)
     .await?;
     let Some(neu) = neu else {
@@ -340,12 +356,25 @@ async fn angebot(state: &AppState, ich: Uuid, verbindung: Uuid, payload: &Value)
         .await;
     klingel_push(state, &neu).await;
 
-    // Das Zeitlimit. Läuft diese Instanz nicht mehr, wenn es abläuft, übernimmt
+    // Klingeln und Zeitlimit. Läuft diese Instanz nicht mehr, wenn es abläuft, übernimmt
     // der Aufräumdienst (`abraeumen`) – das Update ist bedingt, also zählt nur
     // der erste.
     let dienst = state.clone();
     tokio::spawn(async move {
-        tokio::time::sleep(KLINGELN).await;
+        let ende = tokio::time::Instant::now() + KLINGELN;
+        let mut takt = tokio::time::interval(super::konferenz::TAKT + Duration::from_millis(50));
+        takt.tick().await;
+        loop {
+            tokio::select! {
+                _ = tokio::time::sleep_until(ende) => break,
+                _ = takt.tick() => {
+                    if dienst.pool.is_closed() {
+                        return;
+                    }
+                    wiederholen(&dienst, Some(anruf_id)).await;
+                }
+            }
+        }
         if let Err(fehler) =
             abschliessen(&dienst, anruf_id, &["klingelt"], "verpasst", "zeitlimit").await
         {
@@ -508,6 +537,17 @@ pub async fn auflegen(
             abschliessen(state, anruf_id, &["verbunden"], "beendet", "aufgelegt").await?;
         }
         _ => {}
+    }
+    Ok(())
+}
+
+/// Ablehnen aus der Mitteilung: nur, solange es klingelt – ein inzwischen
+/// (auf einem anderen Gerät) angenommenes Gespräch beendet das nicht.
+pub async fn auflegen_klingelnd(state: &AppState, ich: Uuid, anruf_id: Uuid) -> AppResult<()> {
+    if let Ok(zeile) = fuer(state, anruf_id, ich).await {
+        if zeile.angerufener_id == Some(ich) {
+            abschliessen(state, anruf_id, &["klingelt"], "abgelehnt", "abgelehnt").await?;
+        }
     }
     Ok(())
 }
@@ -725,12 +765,14 @@ pub fn starten(state: AppState) -> tokio::task::JoinHandle<()> {
             if state.pool.is_closed() {
                 break;
             }
+            wiederholen(&state, None).await;
             abraeumen(&state).await;
+            super::konferenz::umgezogene_abschliessen(&state).await;
         }
     })
 }
 
-async fn push_erlaubt(state: &AppState, person: Uuid) -> bool {
+pub(super) async fn push_erlaubt(state: &AppState, person: Uuid) -> bool {
     sqlx::query_scalar::<_, bool>(
         "select (settings->'notifications'->>'push') is distinct from 'false'
            from users where id = $1",
@@ -754,6 +796,46 @@ async fn name_von(state: &AppState, person: Option<Uuid>) -> String {
         .ok()
         .flatten()
         .unwrap_or_else(|| "Jemand".to_string())
+}
+
+/**
+ * Die Klingel-Mitteilung noch einmal schicken, wo es noch klingelt und der
+ * Takt um ist (`None`: bei allen Anrufen, für den Aufräumdienst).
+ *
+ * Wer die Zeile weiterstellt, schickt – bei mehreren API-Prozessen also einer.
+ * Ist abgehoben, abgelehnt oder aufgelegt, trifft das Update nichts mehr. Wer
+ * den Chat stummgeschaltet hat, bekommt nur die erste Mitteilung.
+ */
+pub async fn wiederholen(state: &AppState, nur: Option<Uuid>) {
+    if !state.push.enabled() {
+        return;
+    }
+    let faellig: Vec<AnrufZeile> = match sqlx::query_as(
+        "update anrufe a set naechster_push_at = now() + make_interval(secs => $2)
+          where a.status = 'klingelt' and a.naechster_push_at <= now()
+            and a.begonnen_at > now() - make_interval(secs => $3)
+            and ($1::uuid is null or a.id = $1)
+            and not exists (select 1 from conversation_members cm
+                             where cm.conversation_id = a.conversation_id
+                               and cm.user_id = a.angerufener_id
+                               and (cm.muted_until > now() or cm.notify_level = 'aus'))
+          returning a.*",
+    )
+    .bind(nur)
+    .bind(super::konferenz::TAKT.as_secs_f64())
+    .bind(KLINGELN.as_secs_f64())
+    .fetch_all(&state.pool)
+    .await
+    {
+        Ok(liste) => liste,
+        Err(fehler) => {
+            tracing::warn!(%fehler, "Anruf: Klingeln nicht wiederholt");
+            return;
+        }
+    };
+    for zeile in faellig {
+        klingel_push(state, &zeile).await;
+    }
 }
 
 /// „Anruf von …“ an ALLE Geräte des Angerufenen – auch bei geschlossener App.
@@ -931,6 +1013,8 @@ pub fn ice_server(config: &crate::config::Config, person: Uuid) -> Value {
         "iceServers": server,
         "gueltigBis": DateTime::<Utc>::from_timestamp(ablauf, 0),
         "klingelnS": KLINGELN.as_secs(),
+        // Lässt sich jemand dazuholen? Nur mit Medienserver.
+        "konferenz": config.livekit.is_some(),
     })
 }
 

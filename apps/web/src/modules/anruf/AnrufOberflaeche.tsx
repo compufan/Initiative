@@ -24,6 +24,8 @@ import { endeText } from './klingelZustand.js';
 import { AnrufLeiste, MiniBild, ZurAppKnopf } from './AnrufLeiste.js';
 import { tonElement } from './ton.js';
 import { ansicht, browserUmgebung, teilenMoeglich } from './bildschirm.js';
+import { DazuholenBlatt } from '../gruppenanruf/DazuholenBlatt.js';
+import { ausAnrufDazuholen } from '../gruppenanruf/einladen.js';
 import { tr } from '../../lib/sprache.js';
 
 /**
@@ -64,6 +66,7 @@ export function AnrufOberflaeche() {
   const name = mitglied ? memberName(mitglied) : tr('Unbekannt');
   const [jetzt, setJetzt] = useState(Date.now());
   const [tippOffen, setTippOffen] = useState(false);
+  const [dazu, setDazu] = useState(false);
   const annehmenRef = useRef<HTMLButtonElement | null>(null);
   const auflegenRef = useRef<HTMLButtonElement | null>(null);
   const imGespraech = anruf.phase === 'verbunden' || anruf.phase === 'verbindet';
@@ -260,6 +263,11 @@ export function AnrufOberflaeche() {
             {anruf.teilenHinweis}
           </p>
         )}
+        {imGespraech && (anruf.umzug || anruf.umzugHinweis) && (
+          <p className="anruf-teilt" role="status" data-testid="anruf-umzug">
+            {anruf.umzug ? tr('Konferenz wird aufgebaut …') : anruf.umzugHinweis}
+          </p>
+        )}
         {anruf.tonGesperrt && imGespraech && (
           <button type="button" className="btn btn-primary" onClick={tonFreigeben}>
             {tr('🔊 Ton einschalten')}
@@ -375,6 +383,18 @@ export function AnrufOberflaeche() {
               <span className="anruf-beschriftung">{tr('Lautsprecher')}</span>
             </button>
           )}
+          {anruf.phase === 'verbunden' && anruf.konferenzMoeglich && (
+            <button
+              type="button"
+              className="anruf-rund"
+              onClick={() => setDazu(true)}
+              disabled={anruf.umzug}
+              aria-label={tr('Person hinzufügen')}
+            >
+              <span aria-hidden="true">➕</span>
+              <span className="anruf-beschriftung">{tr('Hinzufügen')}</span>
+            </button>
+          )}
           {tippOffen && !teilen.moeglich && (
             <p className="anruf-teilt anruf-tipp" role="status">
               {teilen.grund}
@@ -392,6 +412,14 @@ export function AnrufOberflaeche() {
           </button>
         </div>
       )}
+      <DazuholenBlatt
+        offen={dazu && anruf.phase === 'verbunden' && !anruf.umzug}
+        onClose={() => setDazu(false)}
+        schonDabei={anruf.gegenueber ? [anruf.gegenueber] : []}
+        holen={(personen) =>
+          ausAnrufDazuholen(anruf.anrufId ?? '', anruf.conversationId ?? '', personen)
+        }
+      />
     </div>
   );
 }

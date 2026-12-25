@@ -783,10 +783,25 @@ Bis zu 10 Anhänge pro Nachricht.
 ## Anrufe
 
 - Im Kopf eines **Direktchats**: 📞 **Anrufen** und 🎥 **Videoanruf**.
-- **Eingehend** klingelt es mit einer eigenen kleinen Tonfolge, mit
-  **Annehmen** und **Ablehnen** – auch wenn du gerade woanders in der App
-  bist. Ist die App zu, kommt eine Mitteilung **„Anruf von …“** auf alle
-  deine Geräte; nimmst du auf einem an, hören die anderen auf zu klingeln.
+- **Eingehend** klingelt es mit deinem Klingelton, mit **Annehmen** und
+  **Ablehnen** – auch wenn du gerade woanders in der App bist, und genauso bei
+  **Gruppenanrufen**. Ist die App zu, kommt eine Mitteilung **„Anruf von …“**
+  auf alle deine Geräte und bis zu 45 Sekunden lang alle 10 Sekunden wieder;
+  auf Android und am Rechner lässt sich gleich dort annehmen oder ablehnen.
+  Nimmst du auf einem Gerät an oder lehnst ab, hören die anderen auf zu
+  klingeln. Stummgeschaltete Gruppen klingeln nicht.
+- **Klingelton:** *Profil → Einstellungen → Anrufe* – fünf Melodien oder ein
+  **eigener Ton** vom Gerät, Lautstärke, Vibration, **Gruppenanrufe klingeln**
+  an oder aus, **Probe hören**. Gilt je Gerät.
+- **Konferenz:** Im Gespräch zu zweit und im Gruppenanruf holt **Person
+  hinzufügen** weitere Personen dazu. Bei ihnen klingelt es; sie kommen nur in
+  diesen Anruf, nicht in den Chat. Auflegen heißt dann: Nur du gehst, die
+  anderen sprechen weiter – erst wenn weniger als zwei übrig sind, ist die
+  Konferenz vorbei. Klappt der Wechsel nicht, läuft das Gespräch zu zweit
+  weiter. In verschlüsselten Chats bleibt es Ende-zu-Ende verschlüsselt, mit
+  einem eigenen Schlüssel nur für den Anruf; wer keine Verschlüsselung
+  eingerichtet hat, kann dort nicht dazukommen. Braucht den Medienserver
+  LiveKit (siehe unten).
 - **Im Gespräch:** Stumm, Kamera aus, Kamera wechseln, Lautsprecher (wo der
   Browser das kann), Auflegen, die **Dauer** und eine Anzeige der
   **Verbindungsqualität**.
@@ -813,7 +828,10 @@ Bis zu 10 Anhänge pro Nachricht.
   Medienserver LiveKit auf dem Server
   ([DEPLOYMENT.md](DEPLOYMENT.md#gruppenanrufe-livekit-medienserver)); ohne
   ihn sagt die App, dass ein Admin ihn erst einrichten muss.
-- **Grenzen, ehrlich:** auf dem **iPhone** kein Klingeln wie beim Telefon (kein
+- **Grenzen, ehrlich:** Bei geschlossener App klingelt das Telefon mit seinem
+  **Mitteilungston** und dessen Lautstärke, und „Nicht stören“ gilt – eine
+  Web-App kann dort weder den eigenen Klingelton spielen noch die
+  Klingelton-Lautstärke nutzen. Auf dem **iPhone** kein Klingeln wie beim Telefon (kein
   CallKit) – bei geschlossener App nur die Mitteilung, erst ein Tipp öffnet
   den Anruf; kein Umschalten zwischen Hörmuschel und Lautsprecher in Safari.
   Ein Klingelton braucht eine Berührung der Seite; frisch aus der Mitteilung

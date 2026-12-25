@@ -52,11 +52,40 @@ pub struct Fassungen {
 /// `Topic` (RFC 8030): Liegt beim Push-Dienst noch eine ältere Mitteilung zu
 /// diesem Chat, ersetzt die neue sie, statt dass das Gerät später beide
 /// bekommt. Höchstens 32 Zeichen base64url – die Kennung ohne Striche passt.
-/// Leise Nachrichten nicht: Sie sollen keine laute verdrängen.
+/// Leise Nachrichten nicht: Sie sollen keine laute verdrängen. Bei Anrufen
+/// ersetzt „vorbei“ so ein Klingeln, das noch gar nicht zugestellt ist.
 fn thema(payload: &PushPayload) -> Option<String> {
+    if let Some((anruf, _)) = anruf_kennung(payload) {
+        return Some(anruf.simple().to_string());
+    }
     (payload.kind == "message")
         .then_some(payload.conversation_id)?
         .map(|chat| chat.simple().to_string())
+}
+
+/// Der Anruf hinter einer Mitteilung (aus dem `tag`), und ob sie klingelt.
+fn anruf_kennung(payload: &PushPayload) -> Option<(Uuid, bool)> {
+    let kind = payload.kind.as_str();
+    if !kind.starts_with("anruf") && !kind.starts_with("gruppenanruf") {
+        return None;
+    }
+    let (_, id) = payload.tag.as_deref()?.split_once(':')?;
+    let id = Uuid::parse_str(id).ok()?;
+    Some((id, kind == "anruf" || kind == "gruppenanruf"))
+}
+
+/// Wie lange der Push-Dienst eine Mitteilung aufhebt, wenn das Gerät gerade
+/// nicht erreichbar ist (Sekunden).
+pub const TTL: u32 = 43_200;
+/// Klingeln ist nur jetzt etwas wert: Alle zehn Sekunden kommt ohnehin die
+/// nächste, und eine späte klingelte für ein Gespräch, das vorbei ist.
+pub const TTL_KLINGELN: u32 = 15;
+
+pub fn ttl(payload: &PushPayload) -> u32 {
+    match anruf_kennung(payload) {
+        Some((_, true)) => TTL_KLINGELN,
+        _ => TTL,
+    }
 }
 
 impl Fassungen {
@@ -261,8 +290,44 @@ impl PushService {
         mac
     }
 
-    /// Der fertige Körper für eine Person: ihre Fassung, bei Nachrichten mit
-    /// dem Nachweis zum Nachfragen.
+    /// Der Nachweis in einer Klingel-Mitteilung: Damit fragt der Service
+    /// Worker, ob es noch klingelt, und lehnt ab – für diese Person und diesen
+    /// Anruf, sonst nichts.
+    pub fn anruf_nachweis(&self, person: Uuid, anruf: Uuid) -> String {
+        use base64::Engine as _;
+        use hmac::Mac as _;
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
+            self.anruf_nachweis_mac(person, anruf)
+                .finalize()
+                .into_bytes(),
+        )
+    }
+
+    pub fn anruf_nachweis_gilt(&self, person: Uuid, anruf: Uuid, wert: &str) -> bool {
+        use base64::Engine as _;
+        use hmac::Mac as _;
+        base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(wert)
+            .is_ok_and(|roh| {
+                self.anruf_nachweis_mac(person, anruf)
+                    .verify_slice(&roh)
+                    .is_ok()
+            })
+    }
+
+    fn anruf_nachweis_mac(&self, person: Uuid, anruf: Uuid) -> hmac::Hmac<sha2::Sha256> {
+        use hmac::Mac;
+        let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(self.config.jwt_secret.as_bytes())
+            .expect("HMAC nimmt jede Länge");
+        mac.update(b"push-anruf:");
+        for teil in [person, anruf] {
+            mac.update(teil.as_bytes());
+        }
+        mac
+    }
+
+    /// Der fertige Körper für eine Person: ihre Fassung, bei Nachrichten und
+    /// Anrufen mit dem Nachweis zum Nachfragen.
     pub fn koerper_fuer(
         &self,
         fassungen: &Fassungen,
@@ -270,6 +335,17 @@ impl PushService {
         person: Uuid,
     ) -> Vec<u8> {
         let roh = fassungen.fuer(person);
+        if let Some((anruf, true)) = anruf_kennung(payload) {
+            let Ok(mut wert) = serde_json::from_slice::<serde_json::Value>(roh) else {
+                return roh.to_vec();
+            };
+            wert["klingeln"] = serde_json::json!({
+                "person": person,
+                "anruf": anruf,
+                "nachweis": self.anruf_nachweis(person, anruf),
+            });
+            return serde_json::to_vec(&wert).unwrap_or_else(|_| roh.to_vec());
+        }
         let (Some(chat), Some(nachricht)) = (payload.conversation_id, payload.message_id) else {
             return roh.to_vec();
         };
@@ -469,7 +545,9 @@ impl PushService {
                 let person = subscription.user_id;
                 let body = self.koerper_fuer(fassungen, payload, person);
                 let thema = thema(payload).filter(|_| !fassungen.sammelt(person));
-                let ausgang = self.send_one(vapid, &subscription, &body, thema).await;
+                let ausgang = self
+                    .send_one(vapid, &subscription, &body, thema, ttl(payload))
+                    .await;
                 (subscription.id, ausgang)
             })
             .buffer_unordered(PUSH_PARALLEL);
@@ -567,6 +645,7 @@ impl PushService {
         subscription: &PushSubscriptionRow,
         payload: &[u8],
         thema: Option<String>,
+        ttl: u32,
     ) -> Result<bool, String> {
         if endpunkt_pruefen(&subscription.endpoint).is_err() {
             return Ok(false);
@@ -589,7 +668,7 @@ impl PushService {
             .header("authorization", authorization)
             .header("content-encoding", "aes128gcm")
             .header("content-type", "application/octet-stream")
-            .header("ttl", "43200")
+            .header("ttl", ttl.to_string())
             .header("urgency", "high")
             .body(encrypted)
             .send()

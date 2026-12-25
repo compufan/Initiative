@@ -33,6 +33,23 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 13,
+    datum: '2026-12-25',
+    titel: tr('Mehr Leute im Anruf und deutlicheres Klingeln'),
+    punkte: [
+      tr(
+        'Bei Anrufen zu zweit und in Gruppen holst du mit „Person hinzufügen“ weitere dazu, auch Leute, die nicht im Chat sind. Sie kommen nur in diesen Anruf und sehen den Chat nicht.',
+      ),
+      tr('Legt bei mehr als zwei Personen jemand auf, geht das Gespräch für die anderen weiter.'),
+      tr(
+        'Gruppenanrufe klingeln jetzt wie andere Anrufe. Ist die App zu, kommt die Mitteilung bis zu 45 Sekunden lang immer wieder, und du kannst direkt dort annehmen oder ablehnen.',
+      ),
+      tr(
+        'Klingelton, Lautstärke und Vibration stellst du unter Einstellungen → Anrufe ein, auch mit einem eigenen Ton. Bei geschlossener App gilt der Mitteilungston deines Telefons.',
+      ),
+    ],
+  },
+  {
     nr: 12,
     datum: '2026-12-25',
     titel: tr('Fotos von dir bestätigen – direkt im Profil'),

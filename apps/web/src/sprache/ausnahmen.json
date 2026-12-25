@@ -84,6 +84,8 @@
   "../../../packages/shared/src/serverTexte.ts": [
     "Gruppen-Videoanruf – niemand ist beigetreten",
     "Gruppenanruf – niemand ist beigetreten",
+    "Konferenz – niemand ist beigetreten",
+    "Video-Konferenz – niemand ist beigetreten",
     "alle dürfen die Gruppeninfo ändern",
     "alle dürfen schreiben",
     "langsamer Modus aus",

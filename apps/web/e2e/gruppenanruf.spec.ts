@@ -16,8 +16,8 @@ import { dialogZu } from './hilfen/dialog.js';
  *  - **Ohne Medienserver** (kein `LIVEKIT_*`): Der Knopf im Kopf der Gruppe
  *    sagt, dass ein Admin das erst einrichten muss.
  *  - **Mit Medienserver** (`E2E_LIVEKIT=1`, API mit `LIVEKIT_URL` auf einen
- *    laufenden `livekit-server`): Anna startet einen Videoanruf, Bodo tritt
- *    über das Banner bei, beide sehen sich (das Bild kommt dekodiert durch
+ *    laufenden `livekit-server`): Anna startet einen Videoanruf, bei Bodo
+ *    klingelt es und er nimmt an, beide sehen sich (das Bild kommt dekodiert durch
  *    den Medienserver an), Anna entfernt Bodo, legt auf – und die Karte im
  *    Chat zeigt Dauer und Teilnehmer.
  */
@@ -121,10 +121,10 @@ test('mit Medienserver: starten, beitreten, sehen, entfernen, auflegen', async (
     timeout: 30_000,
   });
 
-  // Bodo sieht das Banner (Echtzeit) und tritt bei.
-  const banner = seiteB.getByTestId('gruppenanruf-banner');
-  await expect(banner).toContainText('Gruppenanruf läuft', { timeout: 20_000 });
-  await banner.getByRole('button', { name: 'Beitreten' }).click();
+  // Bei Bodo klingelt es (Echtzeit); er nimmt an.
+  const klingelt = seiteB.getByTestId('gruppenanruf-klingelt');
+  await expect(klingelt).toContainText('Anrufrunde', { timeout: 20_000 });
+  await klingelt.getByRole('button', { name: 'Annehmen' }).click();
   await expect(seiteB.getByTestId('gruppenanruf-status')).toContainText('2 dabei', {
     timeout: 30_000,
   });
@@ -203,7 +203,10 @@ test('mit Medienserver: verschlüsselter Chat – Bild kommt nur mit dem Chat-Sc
     timeout: 30_000,
   });
   await expect(seiteA.getByTestId('gruppenanruf-status')).toContainText('🔒');
-  await seiteB.getByRole('button', { name: 'Gruppenanruf beitreten' }).click();
+  await seiteB
+    .getByTestId('gruppenanruf-klingelt')
+    .getByRole('button', { name: 'Annehmen' })
+    .click({ timeout: 20_000 });
   await expect(seiteB.getByTestId('gruppenanruf-status')).toContainText('2 dabei', {
     timeout: 30_000,
   });

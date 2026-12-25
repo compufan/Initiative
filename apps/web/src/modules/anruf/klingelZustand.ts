@@ -78,6 +78,8 @@ export type Ereignis =
   | { typ: 'angenommen_anderswo'; anrufId: string }
   | { typ: 'verbunden'; anrufId: string; jetzt: number }
   | { typ: 'ende'; anrufId: string | null; grund: EndeGrund; hinweis?: string }
+  /** Die Konferenz hat übernommen – hier gibt es nichts mehr zu zeigen. */
+  | { typ: 'umgezogen'; anrufId: string }
   | { typ: 'aufraeumen' };
 
 /** Läuft gerade etwas (das ein neues Angebot nicht übernehmen darf)? */
@@ -145,6 +147,8 @@ export function uebergang(zustand: AnrufZustand, ereignis: Ereignis): AnrufZusta
         grund: ereignis.grund,
         hinweis: ereignis.hinweis ?? null,
       };
+    case 'umgezogen':
+      return istBelegt(zustand) && passt(ereignis.anrufId) ? RUHE : zustand;
     case 'aufraeumen':
       return zustand.phase === 'vorbei' ? RUHE : zustand;
   }

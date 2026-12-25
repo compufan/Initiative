@@ -6,6 +6,8 @@ import { Avatar } from '../../components/Avatar.js';
 import { useChat } from '../../state/chat.js';
 import { useMyId } from '../../state/session.js';
 import { AnrufLeiste, MiniBild, ZurAppKnopf } from '../anruf/AnrufLeiste.js';
+import { useAnruf } from '../anruf/anruf.js';
+import { istBelegt } from '../anruf/klingelZustand.js';
 import { browserUmgebung, teilenMoeglich } from '../anruf/bildschirm.js';
 import { conversationTitle } from '../messenger/helpers.js';
 import {
@@ -25,7 +27,19 @@ import {
   verkleinern,
   type Kachel,
 } from './gruppenanruf.js';
-import { GUTE_TEXT, SPRECHER_AB, dauer, hauptkachel, istMobil, raster } from './logik.js';
+import { DazuholenBlatt } from './DazuholenBlatt.js';
+import { dazuholen } from './einladen.js';
+import { Klingelt } from './Klingelt.js';
+import { klingelndeLaden, useKlingelt } from './klingeln.js';
+import {
+  GUTE_TEXT,
+  SPRECHER_AB,
+  dauer,
+  hauptkachel,
+  istMobil,
+  namensliste,
+  raster,
+} from './logik.js';
 import { tr } from '../../lib/sprache.js';
 import { trx } from '../../lib/trx.js';
 
@@ -193,6 +207,9 @@ export function GruppenanrufOberflaeche() {
   const [angeheftet, setAngeheftet] = useState<string | null>(null);
   const [sprecherWahl, setSprecherWahl] = useState<boolean | null>(null);
   const [mehr, setMehr] = useState(false);
+  const [dazu, setDazu] = useState(false);
+  const klingelt = useKlingelt((s) => s.jetzt);
+  const einzelBelegt = useAnruf((s) => istBelegt(s));
   const fenster = useFenster();
   const [teilen] = useState(() => teilenMoeglich(browserUmgebung()));
   const [mobil] = useState(() => istMobil(navigator.userAgent, navigator.maxTouchPoints ?? 0));
@@ -202,9 +219,13 @@ export function GruppenanrufOberflaeche() {
   // holen, das Banner zeigt dann „Beitreten“ (ein Tipp: iOS gibt den Ton nur
   // nach einer Geste frei).
   useEffect(() => {
-    const parameter = new URLSearchParams(location.search).get('gruppenanruf');
+    // Dazugeholte kommen über `?konferenz=<id>`. Ob in der Mitteilung schon
+    // „Annehmen“ getippt wurde, weiss die Ablage, nicht die Adresse.
+    const suche = new URLSearchParams(location.search);
+    const parameter = suche.get('gruppenanruf');
     const treffer = /^\/chats\/([^/?#]+)/.exec(location.pathname);
     if (parameter && treffer?.[1]) void standLaden(treffer[1]);
+    if (parameter || suche.get('konferenz')) void klingelndeLaden();
   }, [location.pathname, location.search]);
 
   // „Zurück“ macht den Anruf klein (wie beim Anruf zu zweit).
@@ -226,6 +247,7 @@ export function GruppenanrufOberflaeche() {
       setAngeheftet(null);
       setSprecherWahl(null);
       setMehr(false);
+      setDazu(false);
     }
   }, [imAnruf]);
 
@@ -236,7 +258,7 @@ export function GruppenanrufOberflaeche() {
 
   // Banner: ein laufender Anruf, bei dem ich nicht bin.
   const banner = useMemo(() => {
-    if (imAnruf) return null;
+    if (imAnruf || einzelBelegt) return null;
     for (const [chatId, anruf] of Object.entries(g.laufend)) {
       if (!anruf || g.bannerWeg[anruf.id]) continue;
       if (anruf.teilnehmer.some((t) => t.userId === myId)) continue;
@@ -246,7 +268,9 @@ export function GruppenanrufOberflaeche() {
       return { anruf, gespraech };
     }
     return null;
-  }, [imAnruf, g.laufend, g.bannerWeg, myId, conversations]);
+  }, [imAnruf, einzelBelegt, g.laufend, g.bannerWeg, myId, conversations]);
+
+  if (klingelt && !imAnruf) return <Klingelt wer={klingelt} />;
 
   if (banner && g.phase === 'ruhe') {
     const titel = conversationTitle(banner.gespraech, myId);
@@ -255,7 +279,9 @@ export function GruppenanrufOberflaeche() {
       <div className="ganruf-banner" role="status" data-testid="gruppenanruf-banner">
         <span aria-hidden="true">{banner.anruf.video ? '🎥' : '📞'}</span>
         <span className="ganruf-banner-text">
-          {trx('Gruppenanruf läuft – {titel}', { titel: <strong>{titel}</strong> })}
+          {banner.anruf.konferenz
+            ? trx('Konferenz läuft – {titel}', { titel: <strong>{titel}</strong> })
+            : trx('Gruppenanruf läuft – {titel}', { titel: <strong>{titel}</strong> })}
           <small>
             {' '}
             {anzahl === 1 ? tr('· 1 Person dabei') : tr('· {anzahl} Personen dabei', { anzahl })}
@@ -283,7 +309,8 @@ export function GruppenanrufOberflaeche() {
     );
   }
 
-  if (g.phase === 'ruhe') return null;
+  // Während des Umzugs zeigt noch der Anruf zu zweit, was los ist.
+  if (g.phase === 'ruhe' || g.hintergrund) return null;
 
   if (g.phase === 'vorbei') {
     return (
@@ -302,7 +329,17 @@ export function GruppenanrufOberflaeche() {
     );
   }
 
-  const titel = chat ? conversationTitle(chat, myId) : tr('Gruppenanruf');
+  // Eine Konferenz heisst nach denen, die dabei sind – ein Gast kennt den Chat
+  // nicht, und der Name eines Direktchats nennt nur eine Person.
+  const konferenz = g.gast || g.anruf?.konferenz === true;
+  const andere = kacheln.filter((k) => !k.lokal && !k.bildschirm).map((k) => k.name);
+  const titel =
+    chat && !konferenz
+      ? conversationTitle(chat, myId)
+      : andere.length > 0
+        ? namensliste(andere)
+        : tr('Konferenz');
+  const klingeltBei = g.anruf?.klingelt.map((k) => k.name) ?? [];
   const seit = g.begonnenAt ? dauer((jetzt - Date.parse(g.begonnenAt)) / 1000) : null;
   const status =
     g.phase === 'verbindet'
@@ -312,8 +349,10 @@ export function GruppenanrufOberflaeche() {
         : `${kacheln.length === 1 ? tr('Nur du') : tr('{anzahl} dabei', { anzahl: kacheln.filter((k) => !k.bildschirm).length })}${seit ? ` · ${seit}` : ''}`;
   const meinRang = rang(chat?.members.find((m) => m.userId === myId)?.role);
   const darfModerieren = (userId: string) =>
-    meinRang > 0 && meinRang > rang(chat?.members.find((m) => m.userId === userId)?.role);
-  const darfBeenden = meinRang > 0 || g.laufend[g.conversationId ?? '']?.gestartetVon === myId;
+    !konferenz &&
+    meinRang > 0 &&
+    meinRang > rang(chat?.members.find((m) => m.userId === userId)?.role);
+  const darfBeenden = !konferenz && (meinRang > 0 || g.anruf?.gestartetVon === myId);
   const eigeneGute = kacheln.find((k) => k.lokal)?.gute ?? null;
 
   if (g.klein) {
@@ -412,6 +451,15 @@ export function GruppenanrufOberflaeche() {
           {g.hinweis}
         </p>
       )}
+      {klingeltBei.length > 0 && (
+        <p
+          className="anruf-teilt ganruf-hinweis"
+          role="status"
+          data-testid="gruppenanruf-klingelt-bei"
+        >
+          {tr('Klingelt bei {namen} …', { namen: namensliste(klingeltBei) })}
+        </p>
+      )}
       {g.tonGesperrt && (
         <button type="button" className="btn btn-primary" onClick={() => void tonFreigeben()}>
           {tr('🔊 Ton einschalten')}
@@ -492,6 +540,17 @@ export function GruppenanrufOberflaeche() {
             <span className="anruf-beschriftung">{g.teile ? tr('Beenden') : tr('Teilen')}</span>
           </button>
         )}
+        {!g.gast && g.phase === 'verbunden' && (
+          <button
+            type="button"
+            className="anruf-rund"
+            onClick={() => setDazu(true)}
+            aria-label={tr('Person hinzufügen')}
+          >
+            <span aria-hidden="true">➕</span>
+            <span className="anruf-beschriftung">{tr('Hinzufügen')}</span>
+          </button>
+        )}
         {darfBeenden && (
           <div className="ganruf-mehr-halter">
             <button
@@ -531,6 +590,25 @@ export function GruppenanrufOberflaeche() {
           <span className="anruf-beschriftung">{tr('Auflegen')}</span>
         </button>
       </div>
+      <DazuholenBlatt
+        offen={dazu && g.phase === 'verbunden'}
+        onClose={() => setDazu(false)}
+        schonDabei={[
+          ...(g.anruf?.teilnehmer.map((t) => t.userId) ?? []),
+          ...(g.anruf?.klingelt.map((k) => k.userId) ?? []),
+        ]}
+        holen={(personen) =>
+          dazuholen(
+            {
+              id: g.anrufId ?? '',
+              conversationId: g.conversationId ?? '',
+              verschluesselt: g.verschluesselt,
+              eigenerSchluessel: g.anruf?.eigenerSchluessel ?? false,
+            },
+            personen,
+          )
+        }
+      />
     </div>
   );
 }

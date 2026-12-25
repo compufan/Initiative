@@ -311,3 +311,21 @@
     transition: none;
   }
 }
+
+/* „Person hinzufügen“ öffnet sich über dem Anruf, nicht dahinter. */
+:root[data-ueber-anruf] {
+  --ebene-schleier: 205;
+  --ebene-blatt: 206;
+  --ebene-hinweis: 210;
+}
+
+.ganruf-dazu-hinweis {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.ganruf-dazu-fehler {
+  margin: 0;
+  color: var(--danger);
+}

@@ -8,8 +8,9 @@
 //! Bildschirm gerade tragen (Simulcast). Dieser Server tut dreierlei:
 //!
 //! * **Zutritt**: Er stellt kurzlebige Zugangsschlüssel (JWT, HS256 mit
-//!   `LIVEKIT_API_SECRET`) aus – nur für aktuelle Mitglieder des Chats, nie
-//!   für Entfernte. Raum = `chat-{conversation_id}`, Identität = Nutzer-ID.
+//!   `LIVEKIT_API_SECRET`) aus – nur für aktuelle Mitglieder des Chats und
+//!   für Dazugeholte (`services::konferenz`), nie für Entfernte. Jeder Anruf
+//!   hat seinen eigenen Raum (`anruf-{id}`), Identität = Nutzer-ID.
 //!   LiveKit prüft nur die Unterschrift; wer hinein darf, entscheidet allein
 //!   diese Stelle.
 //! * **Buch führen**: wer wann dabei war – für die Karte im Chat
@@ -43,7 +44,9 @@ use crate::dto::PushPayload;
 use crate::error::{AppError, AppResult};
 use crate::realtime::Event;
 use crate::services::conversations::{assert_membership, member_ids, require_conversation};
-use crate::services::messages::{ausliefern, nachricht_anlegen, republish_message, NewMessage};
+use crate::services::messages::{
+    ausliefern, nachricht_anlegen, republish_message, Angelegt, NewMessage,
+};
 use crate::state::AppState;
 
 /// So oft melden sich die Geräte (`POST /gruppenanrufe/{id}/puls`).
@@ -72,6 +75,29 @@ pub struct AnrufZeile {
     pub begonnen_at: DateTime<Utc>,
     pub beendet_at: Option<DateTime<Utc>>,
     pub nachricht_id: Option<Uuid>,
+    /// Aus einem Anruf zu zweit gewachsen (siehe `services::konferenz`).
+    pub konferenz: bool,
+    /// Der Raum beim Medienserver; leer nur bei Anrufen aus der Zeit davor.
+    pub raum: Option<String>,
+    /// Verschlüsselt mit einem eigens gewürfelten Schlüssel statt mit dem des
+    /// Chats – sobald Gäste dabei sind.
+    pub eigener_schluessel: bool,
+}
+
+impl AnrufZeile {
+    pub fn raum_name(&self) -> String {
+        self.raum
+            .clone()
+            .unwrap_or_else(|| format!("chat-{}", self.conversation_id))
+    }
+}
+
+/// Jemand, bei dem es gerade klingelt, weil er dazugeholt wurde.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct KlingeltBeiDto {
+    pub user_id: Uuid,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -86,15 +112,30 @@ pub struct TeilnehmerDto {
 #[serde(rename_all = "camelCase")]
 pub struct GruppenanrufDto {
     pub id: Uuid,
-    pub conversation_id: Uuid,
+    /// Fehlt für Gäste: Der Chat geht sie nichts an.
+    pub conversation_id: Option<Uuid>,
     pub gestartet_von: Option<Uuid>,
     pub video: bool,
     /// Gesetzt: Die Medien sind Ende-zu-Ende verschlüsselt, Schlüssel aus
     /// dieser Epoche des Chats.
     pub e2e_epoche: Option<i32>,
+    /// Gesetzt: Die Medien sind verschlüsselt, der Schlüssel liegt je Person
+    /// verpackt bereit (`GET /gruppenanrufe/{id}/schluessel`).
+    pub eigener_schluessel: bool,
+    pub konferenz: bool,
     pub begonnen_at: DateTime<Utc>,
     /// Wer gerade dabei ist.
     pub teilnehmer: Vec<TeilnehmerDto>,
+    /// Bei wem es noch klingelt (nur Dazugeholte).
+    pub klingelt: Vec<KlingeltBeiDto>,
+}
+
+impl GruppenanrufDto {
+    /// Die Fassung für Gäste – ohne den Chat.
+    pub fn fuer_gast(mut self) -> Self {
+        self.conversation_id = None;
+        self
+    }
 }
 
 /// Was ein Gerät zum Verbinden braucht.
@@ -110,8 +151,9 @@ pub struct ZugangDto {
     pub puls_s: u64,
 }
 
-pub fn raum_name(conversation_id: Uuid) -> String {
-    format!("chat-{conversation_id}")
+/// Jeder Anruf hat seinen eigenen Raum: Ein Zugang gilt nur für ihn.
+pub fn neuer_raum(anruf_id: Uuid) -> String {
+    format!("anruf-{anruf_id}")
 }
 
 /* ---------- Zugangsschlüssel (JWT nach LiveKit) --------------------------- */
@@ -221,7 +263,7 @@ async fn laufender(state: &AppState, chat: Uuid) -> AppResult<Option<AnrufZeile>
     .await?)
 }
 
-async fn zeile(state: &AppState, anruf_id: Uuid) -> AppResult<AnrufZeile> {
+pub(super) async fn zeile(state: &AppState, anruf_id: Uuid) -> AppResult<AnrufZeile> {
     sqlx::query_as::<_, AnrufZeile>("select * from gruppenanrufe where id = $1")
         .bind(anruf_id)
         .fetch_optional(&state.pool)
@@ -242,15 +284,28 @@ async fn anwesende(state: &AppState, anruf_id: Uuid) -> AppResult<Vec<Teilnehmer
     .await?)
 }
 
-async fn dto(state: &AppState, zeile: &AnrufZeile) -> AppResult<GruppenanrufDto> {
+pub(super) async fn dto(state: &AppState, zeile: &AnrufZeile) -> AppResult<GruppenanrufDto> {
+    let klingelt = sqlx::query_as::<_, KlingeltBeiDto>(
+        "select e.user_id, u.display_name as name from gruppenanruf_einladungen e
+           join users u on u.id = e.user_id
+          where e.anruf_id = $1 and e.persoenlich and e.status = 'klingelt'
+            and e.klingelt_bis > now()
+          order by e.erstellt_at",
+    )
+    .bind(zeile.id)
+    .fetch_all(&state.pool)
+    .await?;
     Ok(GruppenanrufDto {
         id: zeile.id,
-        conversation_id: zeile.conversation_id,
+        conversation_id: Some(zeile.conversation_id),
         gestartet_von: zeile.gestartet_von,
         video: zeile.video,
         e2e_epoche: zeile.e2e_epoche,
+        eigener_schluessel: zeile.eigener_schluessel,
+        konferenz: zeile.konferenz,
         begonnen_at: zeile.begonnen_at,
         teilnehmer: anwesende(state, zeile.id).await?,
+        klingelt,
     })
 }
 
@@ -265,6 +320,60 @@ async fn fuer_mitglied(state: &AppState, anruf_id: Uuid, ich: Uuid) -> AppResult
         return Err(AppError::not_found("Anruf nicht gefunden"));
     }
     Ok(zeile)
+}
+
+/// Mitglied des Chats oder Gast in genau diesem Anruf?
+///
+/// Gast ist, wen jemand dazugeholt hat und wer angenommen hat bzw. bei wem es
+/// noch klingelt. Wer ablehnt, auflegt oder nicht rechtzeitig abhebt, braucht
+/// eine neue Einladung. Läuft auf jeder Verbindung – auch in einer Transaktion.
+pub(super) async fn beteiligt<'e, E>(
+    executor: E,
+    anruf: &AnrufZeile,
+    ich: Uuid,
+) -> AppResult<Option<Rolle>>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    let (mitglied, gast): (bool, bool) = sqlx::query_as(
+        "select exists (select 1 from conversation_members
+                         where conversation_id = $1 and user_id = $3),
+                exists (select 1 from gruppenanruf_einladungen
+                         where anruf_id = $2 and user_id = $3 and gast
+                           and (status = 'angenommen'
+                                or (status = 'klingelt' and klingelt_bis > now())))",
+    )
+    .bind(anruf.conversation_id)
+    .bind(anruf.id)
+    .bind(ich)
+    .fetch_one(executor)
+    .await?;
+    Ok(if mitglied {
+        Some(Rolle::Mitglied)
+    } else if gast {
+        Some(Rolle::Gast)
+    } else {
+        None
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rolle {
+    Mitglied,
+    Gast,
+}
+
+/// Ein Anruf, an dem diese Person beteiligt ist (Mitglied oder Gast).
+pub(super) async fn fuer_beteiligte(
+    state: &AppState,
+    anruf_id: Uuid,
+    ich: Uuid,
+) -> AppResult<(AnrufZeile, Rolle)> {
+    let zeile = zeile(state, anruf_id).await?;
+    match beteiligt(&state.pool, &zeile, ich).await? {
+        Some(rolle) => Ok((zeile, rolle)),
+        None => Err(AppError::not_found("Anruf nicht gefunden")),
+    }
 }
 
 /// `GET /conversations/{id}/gruppenanruf`: eingerichtet? läuft einer?
@@ -299,13 +408,20 @@ pub async fn beitreten(
     let gespraech = require_conversation(&state.pool, chat).await?;
     assert_membership(&state.pool, chat, ich).await?;
     if gespraech.r#type == "direct" {
-        return Err(AppError::bad_request(
-            "Im Einzelchat gibt es den gewöhnlichen Anruf.",
-        ));
+        // Aus dem Anruf zu zweit ist eine Konferenz geworden: Ihr treten beide
+        // bei wie einem Gruppenanruf. Starten lässt sie sich hier nicht.
+        return match laufender(state, chat).await? {
+            Some(konferenz) if konferenz.konferenz => anruf_beitreten(state, konferenz.id, ich)
+                .await
+                .map(|(dto, zugang, _)| (dto, zugang)),
+            _ => Err(AppError::bad_request(
+                "Im Einzelchat gibt es den gewöhnlichen Anruf.",
+            )),
+        };
     }
-    let Some(lk) = state.config.livekit.as_ref() else {
+    if state.config.livekit.is_none() {
         return Err(AppError::nicht_verfuegbar(NICHT_EINGERICHTET));
-    };
+    }
 
     let verschluesselt: Option<i32> =
         sqlx::query_scalar("select epoche from e2e_chats where conversation_id = $1 and an")
@@ -352,20 +468,22 @@ pub async fn beitreten(
                 Some(epoche)
             }
         };
+        let id = Uuid::now_v7();
         // `on conflict do nothing`: Starten zwei Geräte gleichzeitig, gewinnt
         // eines; das andere tritt dessen Anruf bei (Teilindex: ein laufender
         // je Chat).
         let angelegt = sqlx::query_as::<_, AnrufZeile>(
-            "insert into gruppenanrufe (id, conversation_id, gestartet_von, video, e2e_epoche)
-             values ($1, $2, $3, $4, $5)
+            "insert into gruppenanrufe (id, conversation_id, gestartet_von, video, e2e_epoche, raum)
+             values ($1, $2, $3, $4, $5, $6)
              on conflict do nothing
              returning *",
         )
-        .bind(Uuid::now_v7())
+        .bind(id)
         .bind(chat)
         .bind(ich)
         .bind(video)
         .bind(epoche)
+        .bind(neuer_raum(id))
         .fetch_optional(&mut *tx)
         .await?;
         anruf =
@@ -386,6 +504,91 @@ pub async fn beitreten(
         return Err(AppError::conflict("Bitte noch einmal versuchen"));
     };
 
+    let ruhe = eintreten(&mut tx, &anruf, ich).await?;
+
+    let mut angelegt = None;
+    if neu {
+        angelegt = Some(karte_anlegen(&mut tx, &mut anruf, ich).await?);
+        // Bei allen anderen klingelt es – ausser wer die Gruppe stumm hat.
+        super::konferenz::gruppe_klingeln(&mut tx, &anruf, ich).await?;
+    }
+    tx.commit().await?;
+
+    if let Some(zeile) = angelegt {
+        if let Err(fehler) = ausliefern(state, zeile).await {
+            tracing::warn!(%fehler, "Gruppenanruf: Karte festgeschrieben, Meldung gescheitert");
+        }
+        super::konferenz::klingeln_starten(state, anruf.id).await;
+    } else {
+        karte_auffrischen(state, &anruf, ich).await;
+    }
+    if ruhe {
+        super::konferenz::klingeln_aus(state, &anruf, ich, "angenommen").await;
+    }
+    let dto = dto(state, &anruf).await?;
+    melden(state, &anruf, Some(&dto)).await;
+    let zugang = zugang_fuer(state, &anruf, ich).await?;
+    Ok((dto, zugang))
+}
+
+/// Einem laufenden Anruf beitreten, den man an seiner Kennung kennt – als
+/// Mitglied des Chats oder als Gast. Der dritte Wert sagt, als was.
+pub async fn anruf_beitreten(
+    state: &AppState,
+    anruf_id: Uuid,
+    ich: Uuid,
+) -> AppResult<(GruppenanrufDto, ZugangDto, Rolle)> {
+    if state.config.livekit.is_none() {
+        return Err(AppError::nicht_verfuegbar(NICHT_EINGERICHTET));
+    }
+    let mut tx = state.pool.begin().await?;
+    // Die Sperre hält das Ende auf (`abschliessen_wenn_leer`): Wer hier
+    // hineinkommt, dessen Anruf ist danach nicht schon vorbei.
+    let anruf =
+        sqlx::query_as::<_, AnrufZeile>("select * from gruppenanrufe where id = $1 for update")
+            .bind(anruf_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or_else(|| AppError::not_found("Anruf nicht gefunden"))?;
+    let Some(rolle) = beteiligt(&mut *tx, &anruf, ich).await? else {
+        let war_eingeladen: bool = sqlx::query_scalar(
+            "select exists (select 1 from gruppenanruf_einladungen where anruf_id = $1 and user_id = $2)",
+        )
+        .bind(anruf_id)
+        .bind(ich)
+        .fetch_one(&mut *tx)
+        .await?;
+        return Err(if war_eingeladen {
+            AppError::gone("Diese Einladung gilt nicht mehr – lass dich noch einmal dazuholen.")
+        } else {
+            AppError::not_found("Anruf nicht gefunden")
+        });
+    };
+    if anruf.beendet_at.is_some() {
+        return Err(AppError::gone("Der Anruf ist vorbei."));
+    }
+    let ruhe = eintreten(&mut tx, &anruf, ich).await?;
+    tx.commit().await?;
+
+    karte_auffrischen(state, &anruf, anruf.gestartet_von.unwrap_or(ich)).await;
+    if ruhe {
+        super::konferenz::klingeln_aus(state, &anruf, ich, "angenommen").await;
+    }
+    let dto = dto(state, &anruf).await?;
+    melden(state, &anruf, Some(&dto)).await;
+    let zugang = zugang_fuer(state, &anruf, ich).await?;
+    let dto = if rolle == Rolle::Gast {
+        dto.fuer_gast()
+    } else {
+        dto
+    };
+    Ok((dto, zugang, rolle))
+}
+
+/// Die Person als anwesend eintragen (in der Transaktion, die den Anruf
+/// sperrt). `true`: Bei ihr klingelte es bis eben, oder die Mitteilung steht
+/// noch auf ihren Geräten.
+async fn eintreten(tx: &mut sqlx::PgConnection, anruf: &AnrufZeile, ich: Uuid) -> AppResult<bool> {
     let entfernt: Option<bool> = sqlx::query_scalar(
         "select entfernt from gruppenanruf_teilnehmer where anruf_id = $1 and user_id = $2",
     )
@@ -407,74 +610,105 @@ pub async fn beitreten(
     .bind(ich)
     .execute(&mut *tx)
     .await?;
+    let ruhe = sqlx::query(
+        "update gruppenanruf_einladungen set status = 'angenommen'
+          where anruf_id = $1 and user_id = $2 and status <> 'angenommen'",
+    )
+    .bind(anruf.id)
+    .bind(ich)
+    .execute(&mut *tx)
+    .await?;
+    Ok(ruhe.rows_affected() > 0)
+}
 
-    let mut angelegt = None;
-    if neu {
-        let mut nachricht = NewMessage::system(chat, ich, "gruppenanruf", Vec::new());
-        nachricht.body = Some(if video {
-            "Gruppen-Videoanruf".to_string()
-        } else {
-            "Gruppenanruf".to_string()
-        });
-        nachricht.client_id = Some(format!("gruppenanruf:{}", anruf.id));
-        if let Some(objekt) = nachricht.metadata.as_object_mut() {
-            objekt.insert(
-                "gruppenanruf".to_string(),
-                karte(&anruf, "laeuft", None, &[ich]),
-            );
-        }
-        let zeile = nachricht_anlegen(&mut tx, nachricht).await?;
-        sqlx::query("update gruppenanrufe set nachricht_id = $2 where id = $1")
-            .bind(anruf.id)
-            .bind(zeile.id())
-            .execute(&mut *tx)
-            .await?;
-        anruf.nachricht_id = Some(zeile.id());
-        angelegt = Some(zeile);
-    }
-    tx.commit().await?;
-
-    if let Some(zeile) = angelegt {
-        if let Err(fehler) = ausliefern(state, zeile).await {
-            tracing::warn!(%fehler, "Gruppenanruf: Karte festgeschrieben, Meldung gescheitert");
-        }
-        klingel_push(state, &anruf, &gespraech.title).await;
-    } else {
-        karte_auffrischen(state, &anruf, ich).await;
-    }
-    let dto = dto(state, &anruf).await?;
-    melden(state, chat, Some(&dto)).await;
-
+/// Der kurzlebige Zugang zum Raum dieses Anrufs.
+async fn zugang_fuer(state: &AppState, anruf: &AnrufZeile, ich: Uuid) -> AppResult<ZugangDto> {
+    let Some(lk) = state.config.livekit.as_ref() else {
+        return Err(AppError::nicht_verfuegbar(NICHT_EINGERICHTET));
+    };
     let name: String = sqlx::query_scalar("select display_name from users where id = $1")
         .bind(ich)
         .fetch_optional(&state.pool)
         .await?
         .unwrap_or_else(|| "Jemand".to_string());
-    let raum = raum_name(chat);
-    let zugang = ZugangDto {
+    let raum = anruf.raum_name();
+    Ok(ZugangDto {
         url: lk.url.clone(),
         token: zugangs_token(lk, &raum, ich, &name, Utc::now().timestamp()),
         raum,
         identitaet: ich,
         ice_servers: crate::services::anrufe::ice_server(&state.config, ich)["iceServers"].clone(),
         puls_s: PULS.as_secs(),
-    };
-    Ok((dto, zugang))
+    })
+}
+
+/// Die Karte des Anrufs in den Chat schreiben – in der Transaktion, die ihn
+/// anlegt.
+pub(super) async fn karte_anlegen(
+    tx: &mut sqlx::PgConnection,
+    anruf: &mut AnrufZeile,
+    ich: Uuid,
+) -> AppResult<Angelegt> {
+    let mut nachricht = NewMessage::system(anruf.conversation_id, ich, "gruppenanruf", Vec::new());
+    nachricht.body = Some(art(anruf.konferenz, anruf.video).to_string());
+    nachricht.client_id = Some(format!("gruppenanruf:{}", anruf.id));
+    if let Some(objekt) = nachricht.metadata.as_object_mut() {
+        objekt.insert(
+            "gruppenanruf".to_string(),
+            karte(anruf, "laeuft", None, &[ich], &json!([])),
+        );
+    }
+    let zeile = nachricht_anlegen(&mut *tx, nachricht).await?;
+    sqlx::query("update gruppenanrufe set nachricht_id = $2 where id = $1")
+        .bind(anruf.id)
+        .bind(zeile.id())
+        .execute(&mut *tx)
+        .await?;
+    anruf.nachricht_id = Some(zeile.id());
+    Ok(zeile)
 }
 
 /// Die Angaben der Karte im Chat (`metadata.gruppenanruf`).
-fn karte(anruf: &AnrufZeile, status: &str, dauer_s: Option<i64>, teilnehmer: &[Uuid]) -> Value {
+fn karte(
+    anruf: &AnrufZeile,
+    status: &str,
+    dauer_s: Option<i64>,
+    teilnehmer: &[Uuid],
+    gaeste: &Value,
+) -> Value {
     json!({
         "id": anruf.id,
         "status": status,
         "video": anruf.video,
-        "verschluesselt": anruf.e2e_epoche.is_some(),
+        "verschluesselt": anruf.e2e_epoche.is_some() || anruf.eigener_schluessel,
+        "konferenz": anruf.konferenz,
         "gestartetVon": anruf.gestartet_von,
         "begonnenAt": anruf.begonnen_at,
         "beendetAt": anruf.beendet_at,
         "dauerS": dauer_s,
         "teilnehmer": teilnehmer,
+        "gaeste": gaeste,
     })
+}
+
+/// Name der Gäste, die dabei waren: Der Chat kennt sie nicht als Mitglieder.
+async fn gaeste<'e, E>(executor: E, anruf_id: Uuid) -> AppResult<Value>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    let liste: Vec<(Uuid, String)> = sqlx::query_as(
+        "select t.user_id, u.display_name from gruppenanruf_teilnehmer t
+           join gruppenanruf_einladungen e on e.anruf_id = t.anruf_id and e.user_id = t.user_id
+           join users u on u.id = t.user_id
+          where t.anruf_id = $1 and e.gast order by t.beigetreten_at",
+    )
+    .bind(anruf_id)
+    .fetch_all(executor)
+    .await?;
+    Ok(liste
+        .into_iter()
+        .map(|(id, name)| json!({ "id": id, "name": name }))
+        .collect())
 }
 
 /// Alle, die je dabei waren (für die Karte), in der Reihenfolge des Beitritts.
@@ -489,18 +723,23 @@ async fn alle_teilnehmer(state: &AppState, anruf_id: Uuid) -> Vec<Uuid> {
 }
 
 /// Die Karte neu schreiben (wer war dabei) und an alle melden.
-async fn karte_auffrischen(state: &AppState, anruf: &AnrufZeile, betrachter: Uuid) {
+pub(super) async fn karte_auffrischen(state: &AppState, anruf: &AnrufZeile, betrachter: Uuid) {
     let Some(nachricht) = anruf.nachricht_id else {
         return;
     };
     let teilnehmer = alle_teilnehmer(state, anruf.id).await;
+    let gaeste = gaeste(&state.pool, anruf.id).await.unwrap_or_default();
     let ergebnis = sqlx::query(
-        "update messages set metadata = jsonb_set(metadata, '{gruppenanruf,teilnehmer}', $2)
+        "update messages
+            set metadata = jsonb_set(jsonb_set(metadata, '{gruppenanruf,teilnehmer}', $2),
+                                     '{gruppenanruf,gaeste}', $3)
           where id = $1 and deleted_at is null
+            and metadata->'gruppenanruf'->>'status' = 'laeuft'
             and metadata->'gruppenanruf'->'teilnehmer' is distinct from $2",
     )
     .bind(nachricht)
     .bind(json!(teilnehmer))
+    .bind(gaeste)
     .execute(&state.pool)
     .await;
     match ergebnis {
@@ -515,18 +754,42 @@ async fn karte_auffrischen(state: &AppState, anruf: &AnrufZeile, betrachter: Uui
 }
 
 /// `gruppenanruf.aktualisiert` an alle Mitglieder des Chats – `anruf: null`
-/// heisst „vorbei“.
-async fn melden(state: &AppState, chat: Uuid, anruf: Option<&GruppenanrufDto>) {
-    let Ok(mitglieder) = member_ids(&state.pool, chat).await else {
-        return;
-    };
+/// heisst „vorbei“. Gäste bekommen `gruppenanruf.gast`, ohne den Chat.
+pub(super) async fn melden(state: &AppState, anruf: &AnrufZeile, dto: Option<&GruppenanrufDto>) {
+    let chat = anruf.conversation_id;
+    if let Ok(mitglieder) = member_ids(&state.pool, chat).await {
+        state
+            .hub
+            .publish(
+                mitglieder,
+                Event::new(
+                    "gruppenanruf.aktualisiert",
+                    json!({ "conversationId": chat, "anruf": dto }),
+                ),
+            )
+            .await;
+    }
+    let gaeste: Vec<Uuid> = sqlx::query_scalar(
+        "select user_id from gruppenanruf_einladungen e
+          where anruf_id = $1 and gast and status = 'angenommen'
+            and not exists (select 1 from conversation_members m
+                             where m.conversation_id = $2 and m.user_id = e.user_id)",
+    )
+    .bind(anruf.id)
+    .bind(chat)
+    .fetch_all(&state.pool)
+    .await
+    .unwrap_or_default();
     state
         .hub
         .publish(
-            mitglieder,
+            gaeste,
             Event::new(
-                "gruppenanruf.aktualisiert",
-                json!({ "conversationId": chat, "anruf": anruf }),
+                "gruppenanruf.gast",
+                json!({
+                    "anrufId": anruf.id,
+                    "anruf": dto.cloned().map(GruppenanrufDto::fuer_gast),
+                }),
             ),
         )
         .await;
@@ -538,11 +801,7 @@ async fn melden(state: &AppState, chat: Uuid, anruf: Option<&GruppenanrufDto>) {
 /// (oder entfernt wurde), fliegt hier aus dem Raum.
 pub async fn puls(state: &AppState, anruf_id: Uuid, ich: Uuid) -> AppResult<GruppenanrufDto> {
     let anruf = zeile(state, anruf_id).await?;
-    let mitglied =
-        crate::services::conversations::get_membership(&state.pool, anruf.conversation_id, ich)
-            .await?
-            .is_some();
-    if !mitglied {
+    let Some(rolle) = beteiligt(&state.pool, &anruf, ich).await? else {
         // Nur wer wirklich dabei war, muss aus dem Raum – sonst könnte jeder
         // mit einer fremden Kennung Aufrufe an LiveKit auslösen.
         let war_dabei: bool = sqlx::query_scalar(
@@ -557,7 +816,7 @@ pub async fn puls(state: &AppState, anruf_id: Uuid, ich: Uuid) -> AppResult<Grup
             rauswerfen(state, &anruf, ich).await;
         }
         return Err(AppError::not_found("Anruf nicht gefunden"));
-    }
+    };
     if anruf.beendet_at.is_some() {
         return Err(AppError::gone("Der Anruf ist vorbei."));
     }
@@ -585,9 +844,13 @@ pub async fn puls(state: &AppState, anruf_id: Uuid, ich: Uuid) -> AppResult<Grup
     };
     let dto = dto(state, &anruf).await?;
     if war_weg {
-        melden(state, anruf.conversation_id, Some(&dto)).await;
+        melden(state, &anruf, Some(&dto)).await;
     }
-    Ok(dto)
+    Ok(if rolle == Rolle::Gast {
+        dto.fuer_gast()
+    } else {
+        dto
+    })
 }
 
 async fn rauswerfen(state: &AppState, anruf: &AnrufZeile, person: Uuid) {
@@ -600,7 +863,7 @@ async fn rauswerfen(state: &AppState, anruf: &AnrufZeile, person: Uuid) {
     .execute(&state.pool)
     .await;
     if let Some(lk) = state.config.livekit.as_ref() {
-        let raum = raum_name(anruf.conversation_id);
+        let raum = anruf.raum_name();
         let _ = livekit_aufruf(
             lk,
             &raum,
@@ -621,9 +884,23 @@ pub async fn mitglied_weg(state: &AppState, chat: Uuid, person: Uuid) {
             return Ok(());
         };
         rauswerfen(state, &anruf, person).await;
-        let dto = dto(state, &anruf).await?;
-        melden(state, chat, Some(&dto)).await;
-        Ok::<(), AppError>(())
+        // Auch als Gast kommt er nicht wieder herein, und es klingelt nicht mehr.
+        let klingelte: Option<bool> = sqlx::query_scalar(
+            "with alt as (
+                select status from gruppenanruf_einladungen
+                 where anruf_id = $1 and user_id = $2 for update)
+             update gruppenanruf_einladungen e set status = 'gegangen' from alt
+              where e.anruf_id = $1 and e.user_id = $2
+              returning alt.status = 'klingelt'",
+        )
+        .bind(anruf.id)
+        .bind(person)
+        .fetch_optional(&state.pool)
+        .await?;
+        if klingelte == Some(true) {
+            super::konferenz::klingeln_aus(state, &anruf, person, "abgelehnt").await;
+        }
+        nach_weggang(state, &anruf).await
     };
     if let Err(fehler) = ergebnis.await {
         tracing::warn!(%fehler, %chat, "Gruppenanruf: Entfernen gescheitert");
@@ -649,7 +926,7 @@ pub async fn abgleichen(state: &AppState) {
             }
         };
     for anruf in laufende {
-        let raum = raum_name(anruf.conversation_id);
+        let raum = anruf.raum_name();
         // Antwortet LiveKit nicht, hilft auch die nächste Frage nichts.
         let Ok(antwort) =
             livekit_aufruf(lk, &raum, "ListParticipants", json!({ "room": raum })).await
@@ -667,8 +944,11 @@ pub async fn abgleichen(state: &AppState) {
         }
         let fremde: Vec<Uuid> = match sqlx::query_scalar(
             "select person from unnest($1::uuid[]) person
-              where not exists (select 1 from conversation_members
-                                 where conversation_id = $2 and user_id = person)
+              where (not exists (select 1 from conversation_members
+                                  where conversation_id = $2 and user_id = person)
+                     and not exists (select 1 from gruppenanruf_einladungen
+                                      where anruf_id = $3 and user_id = person and gast
+                                        and status = 'angenommen'))
                  or exists (select 1 from gruppenanruf_teilnehmer
                              where anruf_id = $3 and user_id = person and entfernt)",
         )
@@ -690,25 +970,53 @@ pub async fn abgleichen(state: &AppState) {
     }
 }
 
-/// Aufgelegt. Ist danach niemand mehr da, ist der Anruf vorbei.
+/// Aufgelegt: Nur diese Person geht. Ist danach niemand mehr da, ist der
+/// Anruf vorbei – eine Konferenz schon, wenn nur noch eine Person übrig ist und
+/// es bei niemandem mehr klingelt ([`abschliessen_wenn_leer`]).
 pub async fn verlassen(state: &AppState, anruf_id: Uuid, ich: Uuid) -> AppResult<()> {
-    let anruf = fuer_mitglied(state, anruf_id, ich).await?;
+    let anruf = zeile(state, anruf_id).await?;
+    if beteiligt(&state.pool, &anruf, ich).await?.is_none() {
+        // Ein Gast, der schon gegangen ist, legt ein zweites Mal auf.
+        let war_dabei: bool = sqlx::query_scalar(
+            "select exists (select 1 from gruppenanruf_teilnehmer
+                             where anruf_id = $1 and user_id = $2)",
+        )
+        .bind(anruf_id)
+        .bind(ich)
+        .fetch_one(&state.pool)
+        .await?;
+        return if war_dabei {
+            Ok(())
+        } else {
+            Err(AppError::not_found("Anruf nicht gefunden"))
+        };
+    }
     if anruf.beendet_at.is_some() {
         return Ok(());
     }
     sqlx::query(
-        "update gruppenanruf_teilnehmer set verlassen_at = now()
-          where anruf_id = $1 and user_id = $2 and verlassen_at is null",
+        "with weg as (
+            update gruppenanruf_teilnehmer set verlassen_at = now()
+             where anruf_id = $1 and user_id = $2 and verlassen_at is null)
+         update gruppenanruf_einladungen set status = 'gegangen'
+          where anruf_id = $1 and user_id = $2 and gast and status = 'angenommen'",
     )
     .bind(anruf_id)
     .bind(ich)
     .execute(&state.pool)
     .await?;
-    let dto = dto(state, &anruf).await?;
-    if dto.teilnehmer.is_empty() {
-        abschliessen(state, anruf_id).await?;
-    } else {
-        melden(state, anruf.conversation_id, Some(&dto)).await;
+    nach_weggang(state, &anruf).await
+}
+
+/// Jemand ist weg (aufgelegt, abgelehnt, nicht abgehoben): Ist der Anruf
+/// damit vorbei? Sonst den neuen Stand melden.
+pub(super) async fn nach_weggang(state: &AppState, anruf: &AnrufZeile) -> AppResult<()> {
+    if !abschliessen_wenn_leer(state, anruf.id).await? {
+        let anruf = zeile(state, anruf.id).await?;
+        if anruf.beendet_at.is_none() {
+            let dto = dto(state, &anruf).await?;
+            melden(state, &anruf, Some(&dto)).await;
+        }
     }
     Ok(())
 }
@@ -716,6 +1024,11 @@ pub async fn verlassen(state: &AppState, anruf_id: Uuid, ich: Uuid) -> AppResult
 /// Für alle beenden – Admins des Chats und wer den Anruf begonnen hat.
 pub async fn beenden(state: &AppState, anruf_id: Uuid, ich: Uuid) -> AppResult<()> {
     let anruf = fuer_mitglied(state, anruf_id, ich).await?;
+    if anruf.konferenz {
+        return Err(AppError::forbidden(
+            "Eine Konferenz endet von selbst, wenn die anderen aufgelegt haben.",
+        ));
+    }
     if anruf.gestartet_von != Some(ich) {
         crate::services::conversations::assert_can_moderate(
             &state.pool,
@@ -725,11 +1038,15 @@ pub async fn beenden(state: &AppState, anruf_id: Uuid, ich: Uuid) -> AppResult<(
         .await?;
     }
     abschliessen(state, anruf_id).await?;
+    raum_schliessen(state, &anruf).await;
+    Ok(())
+}
+
+async fn raum_schliessen(state: &AppState, anruf: &AnrufZeile) {
     if let Some(lk) = state.config.livekit.as_ref() {
-        let raum = raum_name(anruf.conversation_id);
+        let raum = anruf.raum_name();
         let _ = livekit_aufruf(lk, &raum, "DeleteRoom", json!({ "room": raum })).await;
     }
-    Ok(())
 }
 
 /// „12:03“ bzw. „1:02:03“.
@@ -737,13 +1054,17 @@ pub fn dauer_text(sekunden: i64) -> String {
     crate::services::anrufe::dauer_text(sekunden)
 }
 
+fn art(konferenz: bool, video: bool) -> &'static str {
+    match (konferenz, video) {
+        (true, true) => "Video-Konferenz",
+        (true, false) => "Konferenz",
+        (false, true) => "Gruppen-Videoanruf",
+        (false, false) => "Gruppenanruf",
+    }
+}
+
 /// Die Zeile im Chat, wenn der Anruf vorbei ist.
-pub fn endtext(video: bool, dauer_s: i64, teilnehmer: usize) -> String {
-    let art = if video {
-        "Gruppen-Videoanruf"
-    } else {
-        "Gruppenanruf"
-    };
+pub fn endtext(art: &str, dauer_s: i64, teilnehmer: usize) -> String {
     if teilnehmer <= 1 {
         format!("{art} – niemand ist beigetreten")
     } else {
@@ -757,6 +1078,74 @@ pub fn endtext(video: bool, dauer_s: i64, teilnehmer: usize) -> String {
  */
 pub async fn abschliessen(state: &AppState, anruf_id: Uuid) -> AppResult<bool> {
     let mut tx = state.pool.begin().await?;
+    let Some(ende) = abschliessen_in(&mut tx, anruf_id).await? else {
+        return Ok(false);
+    };
+    tx.commit().await?;
+    ende_melden(state, ende).await;
+    Ok(true)
+}
+
+/**
+ * Abschliessen, wenn niemand mehr da ist.
+ *
+ * Ein Gruppenanruf endet mit der letzten Person. Eine Konferenz (aus einem
+ * Anruf zu zweit) endet, sobald weniger als zwei übrig sind und es bei
+ * niemandem mehr klingelt – allein telefoniert man nicht.
+ *
+ * Die Zeile ist dabei gesperrt, wie beim Beitreten: Wer im selben Augenblick
+ * hereinkommt, wird mitgezählt oder erfährt, dass der Anruf vorbei ist.
+ */
+pub async fn abschliessen_wenn_leer(state: &AppState, anruf_id: Uuid) -> AppResult<bool> {
+    let mut tx = state.pool.begin().await?;
+    let Some(konferenz) = sqlx::query_scalar::<_, bool>(
+        "select konferenz from gruppenanrufe where id = $1 and beendet_at is null for update",
+    )
+    .bind(anruf_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    else {
+        return Ok(false);
+    };
+    let (da, klingelt, war_wer): (i64, bool, bool) = sqlx::query_as(
+        "select (select count(*) from gruppenanruf_teilnehmer
+                  where anruf_id = $1 and verlassen_at is null and not entfernt
+                    and zuletzt_da > now() - make_interval(secs => $2)),
+                exists (select 1 from gruppenanruf_einladungen
+                         where anruf_id = $1 and status = 'klingelt' and klingelt_bis > now()),
+                exists (select 1 from gruppenanruf_teilnehmer where anruf_id = $1)",
+    )
+    .bind(anruf_id)
+    .bind(WEG_NACH.as_secs_f64())
+    .fetch_one(&mut *tx)
+    .await?;
+    let vorbei = if konferenz {
+        // Sind alle wieder weg, klingelt es niemanden in ein leeres Gespräch.
+        da < 2 && (!klingelt || (da == 0 && war_wer))
+    } else {
+        da == 0
+    };
+    if !vorbei {
+        return Ok(false);
+    }
+    let Some(ende) = abschliessen_in(&mut tx, anruf_id).await? else {
+        return Ok(false);
+    };
+    tx.commit().await?;
+    ende_melden(state, ende).await;
+    Ok(true)
+}
+
+/// Was nach dem Abschliessen zu melden ist.
+struct Ende {
+    anruf: AnrufZeile,
+    teilnehmer: Vec<Uuid>,
+    /// Bei wem es bis eben klingelte: (Person, dazugeholt?).
+    verpasst: Vec<(Uuid, bool)>,
+    mit_gaesten: bool,
+}
+
+async fn abschliessen_in(tx: &mut sqlx::PgConnection, anruf_id: Uuid) -> AppResult<Option<Ende>> {
     let Some(anruf) = sqlx::query_as::<_, AnrufZeile>(
         "update gruppenanrufe set beendet_at = now()
           where id = $1 and beendet_at is null returning *",
@@ -765,8 +1154,16 @@ pub async fn abschliessen(state: &AppState, anruf_id: Uuid) -> AppResult<bool> {
     .fetch_optional(&mut *tx)
     .await?
     else {
-        return Ok(false);
+        return Ok(None);
     };
+    let verpasst: Vec<(Uuid, bool)> = sqlx::query_as(
+        "update gruppenanruf_einladungen set status = 'verpasst'
+          where anruf_id = $1 and status = 'klingelt' returning user_id, persoenlich",
+    )
+    .bind(anruf_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let gaeste = gaeste(&mut *tx, anruf_id).await?;
     sqlx::query(
         "update gruppenanruf_teilnehmer set verlassen_at = coalesce(verlassen_at, now())
           where anruf_id = $1",
@@ -790,14 +1187,37 @@ pub async fn abschliessen(state: &AppState, anruf_id: Uuid) -> AppResult<bool> {
               where id = $1 and deleted_at is null",
         )
         .bind(nachricht)
-        .bind(endtext(anruf.video, dauer, teilnehmer.len()))
-        .bind(karte(&anruf, "beendet", Some(dauer), &teilnehmer))
+        .bind(endtext(
+            art(anruf.konferenz, anruf.video),
+            dauer,
+            teilnehmer.len(),
+        ))
+        .bind(karte(&anruf, "beendet", Some(dauer), &teilnehmer, &gaeste))
         .execute(&mut *tx)
         .await?;
     }
-    tx.commit().await?;
+    // Die verpackten Schlüssel braucht niemand mehr.
+    sqlx::query("delete from gruppenanruf_schluessel where anruf_id = $1")
+        .bind(anruf_id)
+        .execute(&mut *tx)
+        .await?;
+    Ok(Some(Ende {
+        mit_gaesten: gaeste.as_array().is_some_and(|liste| !liste.is_empty()),
+        anruf,
+        teilnehmer,
+        verpasst,
+    }))
+}
 
-    melden(state, anruf.conversation_id, None).await;
+/// Nach dem Commit: alle erfahren, dass der Anruf vorbei ist.
+async fn ende_melden(state: &AppState, ende: Ende) {
+    let Ende {
+        anruf,
+        teilnehmer,
+        verpasst,
+        mit_gaesten,
+    } = ende;
+    melden(state, &anruf, None).await;
     let betrachter: Option<Uuid> = sqlx::query_scalar(
         "select user_id from conversation_members where conversation_id = $1 limit 1",
     )
@@ -811,8 +1231,17 @@ pub async fn abschliessen(state: &AppState, anruf_id: Uuid) -> AppResult<bool> {
             tracing::warn!(%fehler, "Gruppenanruf: Endkarte melden gescheitert");
         }
     }
-    ende_push(state, &anruf, &teilnehmer).await;
-    Ok(true)
+    super::konferenz::verpasst_melden(state, &anruf, &verpasst).await;
+    if !anruf.konferenz {
+        let persoenlich = verpasst.iter().filter(|(_, p)| *p).map(|(id, _)| *id);
+        let ausser: Vec<Uuid> = teilnehmer.into_iter().chain(persoenlich).collect();
+        ende_push(state, &anruf, &ausser).await;
+    }
+    // Wer noch im Raum steht (die letzte Person einer Konferenz, ein Gast mit
+    // gültigem Zugang), soll dort nicht bleiben können.
+    if anruf.konferenz || mit_gaesten {
+        raum_schliessen(state, &anruf).await;
+    }
 }
 
 /// Liegengebliebene Anrufe abschliessen: niemand mehr da (alle Geräte weg,
@@ -823,10 +1252,14 @@ pub async fn abraeumen(state: &AppState) {
           where g.beendet_at is null
             and (g.begonnen_at < now() - make_interval(secs => $3)
                  or (g.begonnen_at < now() - make_interval(secs => $1)
-                     and not exists (
-                       select 1 from gruppenanruf_teilnehmer t
-                        where t.anruf_id = g.id and t.verlassen_at is null and not t.entfernt
-                          and t.zuletzt_da > now() - make_interval(secs => $2))))
+                     and (select count(*) from gruppenanruf_teilnehmer t
+                           where t.anruf_id = g.id and t.verlassen_at is null and not t.entfernt
+                             and t.zuletzt_da > now() - make_interval(secs => $2))
+                         < case when g.konferenz then 2 else 1 end
+                     and not (g.konferenz and exists (
+                       select 1 from gruppenanruf_einladungen e
+                        where e.anruf_id = g.id and e.status = 'klingelt'
+                          and e.klingelt_bis > now()))))
           limit 100",
     )
     .bind(START_GNADE.as_secs_f64())
@@ -859,6 +1292,10 @@ pub fn starten(state: AppState) -> tokio::task::JoinHandle<()> {
             if state.pool.is_closed() {
                 break;
             }
+            // Zuerst das Klingeln: Lief der Anrufer auf einem API-Prozess, der
+            // inzwischen neu gestartet ist, klingelt es von hier aus weiter.
+            super::konferenz::klingeln_wiederholen(&state, None).await;
+            super::konferenz::klingeln_ablaufen(&state, None).await;
             abraeumen(&state).await;
             abgleichen(&state).await;
         }
@@ -880,6 +1317,11 @@ fn rang(rolle: &str) -> u8 {
 async fn moderation(state: &AppState, anruf: &AnrufZeile, ich: Uuid, ziel: Uuid) -> AppResult<()> {
     if ich == ziel {
         return Err(AppError::bad_request("Das geht nur bei anderen."));
+    }
+    if anruf.konferenz {
+        return Err(AppError::forbidden(
+            "In einer Konferenz gibt es keine Admins – jeder legt für sich auf.",
+        ));
     }
     let meine = crate::services::conversations::assert_can_moderate(
         &state.pool,
@@ -917,7 +1359,7 @@ pub async fn stummschalten(
     let Some(lk) = state.config.livekit.as_ref() else {
         return Err(AppError::nicht_verfuegbar(NICHT_EINGERICHTET));
     };
-    let raum = raum_name(anruf.conversation_id);
+    let raum = anruf.raum_name();
     livekit_aufruf(
         lk,
         &raum,
@@ -945,8 +1387,15 @@ pub async fn entfernen(state: &AppState, anruf_id: Uuid, ich: Uuid, ziel: Uuid) 
     .bind(ziel)
     .execute(&state.pool)
     .await?;
+    sqlx::query(
+        "update gruppenanruf_einladungen set status = 'gegangen' where anruf_id = $1 and user_id = $2",
+    )
+    .bind(anruf_id)
+    .bind(ziel)
+    .execute(&state.pool)
+    .await?;
     if let Some(lk) = state.config.livekit.as_ref() {
-        let raum = raum_name(anruf.conversation_id);
+        let raum = anruf.raum_name();
         livekit_aufruf(
             lk,
             &raum,
@@ -956,70 +1405,33 @@ pub async fn entfernen(state: &AppState, anruf_id: Uuid, ich: Uuid, ziel: Uuid) 
         .await?;
     }
     let dto = dto(state, &anruf).await?;
-    melden(state, anruf.conversation_id, Some(&dto)).await;
+    melden(state, &anruf, Some(&dto)).await;
     Ok(())
 }
 
 /* ---------- Mitteilungen ---------------------------------------------------- */
 
 /// Wer eine Mitteilung bekommt: Mitglieder ausser dem Anrufer, mit Push an,
-/// den Chat nicht stummgeschaltet und nicht auf „Aus“/„Nur Erwähnungen“.
-async fn push_ziele(state: &AppState, chat: Uuid, ausser: &[Uuid]) -> Vec<Uuid> {
+/// den Chat nicht stummgeschaltet und nicht auf „Aus“/„Nur Erwähnungen“. Wer
+/// abgelehnt hat, hat den Anruf nicht verpasst.
+async fn push_ziele(state: &AppState, anruf: &AnrufZeile, ausser: &[Uuid]) -> Vec<Uuid> {
     sqlx::query_scalar(
         "select cm.user_id from conversation_members cm
            join users u on u.id = cm.user_id
           where cm.conversation_id = $1 and not (cm.user_id = any($2))
             and (cm.muted_until is null or cm.muted_until <= now())
             and cm.notify_level not in ('aus', 'erwaehnungen')
-            and (u.settings->'notifications'->>'push') is distinct from 'false'",
+            and (u.settings->'notifications'->>'push') is distinct from 'false'
+            and not exists (select 1 from gruppenanruf_einladungen e
+                             where e.anruf_id = $3 and e.user_id = cm.user_id
+                               and e.status in ('abgelehnt', 'gegangen'))",
     )
-    .bind(chat)
+    .bind(anruf.conversation_id)
     .bind(ausser)
+    .bind(anruf.id)
     .fetch_all(&state.pool)
     .await
     .unwrap_or_default()
-}
-
-/// „Gruppenanruf läuft – beitreten“ an die Geräte der anderen.
-async fn klingel_push(state: &AppState, anruf: &AnrufZeile, titel: &Option<String>) {
-    if !state.push.enabled() {
-        return;
-    }
-    let ausser: Vec<Uuid> = anruf.gestartet_von.into_iter().collect();
-    let ziele = push_ziele(state, anruf.conversation_id, &ausser).await;
-    if ziele.is_empty() {
-        return;
-    }
-    let name: String = match anruf.gestartet_von {
-        Some(von) => sqlx::query_scalar("select display_name from users where id = $1")
-            .bind(von)
-            .fetch_optional(&state.pool)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| "Jemand".to_string()),
-        None => "Jemand".to_string(),
-    };
-    let gruppe = titel.clone().unwrap_or_else(|| "der Gruppe".to_string());
-    let payload = PushPayload {
-        title: format!("Gruppenanruf läuft – {gruppe}"),
-        body: format!(
-            "{name} hat einen {} gestartet – tippen zum Beitreten",
-            if anruf.video {
-                "Videoanruf"
-            } else {
-                "Sprachanruf"
-            }
-        ),
-        tag: Some(format!("gruppenanruf:{}", anruf.id)),
-        url: format!("/chats/{}?gruppenanruf=beitreten", anruf.conversation_id),
-        conversation_id: Some(anruf.conversation_id),
-        message_id: anruf.nachricht_id,
-        kind: "gruppenanruf".to_string(),
-    };
-    state
-        .push
-        .im_hintergrund(state.pool.clone(), vec![(ziele, payload)]);
 }
 
 /// Die „läuft“-Mitteilung ersetzen (gleicher `tag`) – bei allen, die nicht
@@ -1028,7 +1440,7 @@ async fn ende_push(state: &AppState, anruf: &AnrufZeile, teilnehmer: &[Uuid]) {
     if !state.push.enabled() {
         return;
     }
-    let ziele = push_ziele(state, anruf.conversation_id, teilnehmer).await;
+    let ziele = push_ziele(state, anruf, teilnehmer).await;
     if ziele.is_empty() {
         return;
     }
@@ -1094,11 +1506,11 @@ mod tests {
     #[test]
     fn endtext_mit_dauer_und_teilnehmern() {
         assert_eq!(
-            endtext(true, 723, 4),
+            endtext(art(false, true), 723, 4),
             "Gruppen-Videoanruf, 12:03 · 4 Teilnehmer"
         );
         assert_eq!(
-            endtext(false, 30, 1),
+            endtext(art(false, false), 30, 1),
             "Gruppenanruf – niemand ist beigetreten"
         );
     }

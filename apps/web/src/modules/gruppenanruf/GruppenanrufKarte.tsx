@@ -29,9 +29,17 @@ export function GruppenanrufKarte({ message, conversation }: MessageRendererProp
   const name = (id: string) => {
     if (id === myId) return tr('Du');
     const m = conversation?.members.find((x) => x.userId === id);
-    return m ? memberName(m) : tr('Jemand');
+    if (m) return memberName(m);
+    // Dazugeholte sind nicht im Chat; ihren Namen trägt die Karte.
+    return karte.gaeste?.find((g) => g.id === id)?.name ?? tr('Jemand');
   };
-  const art = karte.video ? tr('Gruppen-Videoanruf') : tr('Gruppenanruf');
+  const art = karte.konferenz
+    ? karte.video
+      ? tr('Video-Konferenz')
+      : tr('Konferenz')
+    : karte.video
+      ? tr('Gruppen-Videoanruf')
+      : tr('Gruppenanruf');
   const jetztDabei = laeuft && live ? live.teilnehmer.map((t) => t.userId) : karte.teilnehmer;
   const zeile = laeuft
     ? tr('läuft · {dauer}', { dauer: dauer((jetzt - Date.parse(karte.begonnenAt)) / 1000) })

@@ -467,7 +467,7 @@ const FELDER: &[(&str, &[&str])] = &[
     ("/dienste/", &["rhythmusText"]),
     ("/dienst-tausche/", &["rhythmusText"]),
     ("/gruppenanruf", &["hinweis"]),
-    ("/gruppenanrufe/", &["hinweis"]),
+    ("/gruppenanrufe/", &["hinweis", "grund"]),
     ("/e2e/dateien/", &["grund"]),
     ("/bearbeitung", &["grund"]),
     ("/kalender-abos", &["fehler"]),

@@ -15,12 +15,14 @@
  * Oberfläche zeigt „Verbindung wird gesucht …“.
  */
 import { create } from 'zustand';
-import type { GruppenanrufDto } from '@initiative/shared';
+import type { GruppenanrufBeitrittDto, GruppenanrufDto } from '@initiative/shared';
 import {
   AudioPresets,
   ConnectionState,
   DisconnectReason,
   ExternalE2EEKeyProvider,
+  KeyProviderEvent,
+  LocalAudioTrack,
   LocalVideoTrack,
   Room,
   RoomEvent,
@@ -51,6 +53,7 @@ import {
   verbindungsgute,
   type Verbindungsgute,
 } from './logik.js';
+import { eigenenSchluesselHolen } from './einladen.js';
 import { medienSchluessel } from './schluessel.js';
 import { tr } from '../../lib/sprache.js';
 
@@ -80,6 +83,15 @@ export interface GruppenanrufStore {
   video: boolean;
   verschluesselt: boolean;
   begonnenAt: string | null;
+  /** Der Stand vom Server: wer dabei ist, bei wem es klingelt. */
+  anruf: GruppenanrufDto | null;
+  /** Dazugeholt, ohne im Chat zu sein. */
+  gast: boolean;
+  /**
+   * Der Anruf zu zweit zieht gerade um: Der Raum wird schon aufgebaut, zu sehen
+   * und zu hören ist noch der alte Anruf (`umzug.ts`).
+   */
+  hintergrund: boolean;
   /** Hinweis oder Fehler (unter dem Status bzw. nach dem Ende). */
   hinweis: string | null;
   kacheln: Kachel[];
@@ -107,6 +119,9 @@ const RUHE = {
   video: false,
   verschluesselt: false,
   begonnenAt: null,
+  anruf: null as GruppenanrufDto | null,
+  gast: false,
+  hintergrund: false,
   kacheln: [] as Kachel[],
   stumm: false,
   kameraAus: false,
@@ -130,8 +145,40 @@ const get = useGruppenanruf.getState;
 
 let raum: Room | null = null;
 let puls: number | null = null;
+/** Zählt mit jedem Beitreten und Auflegen – ein überholtes hört daran auf. */
+let lauf = 0;
 let tonBehaelter: HTMLDivElement | null = null;
 let schliessen: number | null = null;
+let schluesselgeber: Schluesselgeber | null = null;
+/** Welcher Medienschlüssel gilt: der des Chats oder ein eigener des Anrufs. */
+let eigenerAktiv = false;
+
+/** Platz im Schlüsselring: der aus dem Chat abgeleitete bzw. der eigene. */
+const PLATZ_CHAT = 0;
+const PLATZ_EIGEN = 1;
+/** So lange behalten alle den alten Schlüssel, bis jeder den neuen hat. */
+const WECHSEL_MS = 2_000;
+let schluesselNachreichen: (() => Promise<void>) | null = null;
+
+/**
+ * Ein gemeinsamer Schlüssel für alle, mit zwei Plätzen: Kommen Gäste in einen
+ * laufenden Anruf, wechselt er vom Chat-Schlüssel auf den eigenen. Jeder
+ * Rahmen nennt seinen Platz – wer schon beide hat, hört ohne Lücke weiter.
+ */
+class Schluesselgeber extends ExternalE2EEKeyProvider {
+  private async material(roh: ArrayBuffer): Promise<CryptoKey> {
+    return crypto.subtle.importKey('raw', roh, 'HKDF', false, ['deriveBits', 'deriveKey']);
+  }
+
+  async setzen(roh: ArrayBuffer, platz: number): Promise<void> {
+    this.onSetEncryptionKey(await this.material(roh), undefined, platz);
+  }
+
+  /** Zum Entschlüsseln bereitlegen, noch nicht damit senden. */
+  async bereitlegen(roh: ArrayBuffer, platz: number): Promise<void> {
+    this.emit(KeyProviderEvent.SetKey, { key: await this.material(roh), keyIndex: platz }, false);
+  }
+}
 
 /* ---------- Stand je Chat ---------------------------------------------------- */
 
@@ -204,61 +251,239 @@ function fehlerText(fehler: unknown): string {
   return tr('Der Anruf ließ sich nicht aufbauen.');
 }
 
+type Zugang = GruppenanrufBeitrittDto & { gast?: boolean };
+
+/** Was beim Umzug aus dem Anruf zu zweit mitkommt. */
+export interface Mitgebracht {
+  /** Eigene Kopien der laufenden Spuren (sie gehören danach dem Raum). */
+  mikrofon: MediaStreamTrack | null;
+  kamera: MediaStreamTrack | null;
+  bildschirm: MediaStreamTrack | null;
+  frontKamera: boolean;
+  klein: boolean;
+}
+
 /**
  * Starten oder beitreten. `video`: mit Kamera (sonst nur Ton – die Kamera
  * lässt sich später zuschalten).
  */
 export async function beitreten(conversationId: string, video: boolean): Promise<void> {
-  if (get().phase !== 'ruhe' && get().phase !== 'vorbei') return;
-  if (!kannAnrufen()) {
-    toast(HINWEIS_KEIN_WEBRTC, 'error');
-    return;
-  }
   if (get().eingerichtet === false) {
     toast(get().einrichtungsHinweis ?? tr('Gruppenanrufe sind noch nicht eingerichtet.'), 'info');
     return;
   }
-  if (schliessen !== null) window.clearTimeout(schliessen);
-  set({ ...RUHE, phase: 'verbindet', conversationId, video, kameraAus: !video, hinweis: null });
-
-  try {
-    // 1. Verschlüsselt, aber der Browser kann es nicht: nicht telefonieren.
+  await verbinden({ conversationId, video }, async () => {
     const verschluesselt = await istVerschluesselt(conversationId);
     if (verschluesselt && !isE2EESupported()) throw new Error(HINWEIS_E2EE_FEHLT);
     const startEpoche = verschluesselt ? await aktuelleEpoche(conversationId) : null;
+    return gruppenanrufApi.beitreten(conversationId, video, startEpoche);
+  });
+}
 
-    // 2. Zugang.
-    const { anruf, zugang } = await gruppenanrufApi.beitreten(conversationId, video, startEpoche);
+/** Abheben, wenn es klingelt – als Mitglied oder als Gast. */
+export async function abheben(klingelnd: {
+  anrufId: string;
+  conversationId: string | null;
+  video: boolean;
+  verschluesselt: boolean;
+}): Promise<void> {
+  await verbinden(
+    { conversationId: klingelnd.conversationId, video: klingelnd.video },
+    async () => {
+      if (klingelnd.verschluesselt && !isE2EESupported()) {
+        // Sonst klingelte es weiter, obwohl hier niemand abheben kann.
+        void gruppenanrufApi.ablehnen(klingelnd.anrufId).catch(() => {});
+        throw new Error(HINWEIS_E2EE_FEHLT);
+      }
+      return gruppenanrufApi.annehmen(klingelnd.anrufId);
+    },
+  );
+}
+
+/**
+ * Den Raum einer Konferenz aufbauen, während der Anruf zu zweit weiterläuft.
+ * `true`: verbunden, alles gesendet. Sichtbar wird es erst mit
+ * [`inDenVordergrund`].
+ */
+export async function imHintergrundVerbinden(
+  anrufId: string,
+  conversationId: string,
+  video: boolean,
+  mit: Mitgebracht,
+): Promise<{ ok: true } | { ok: false; grund: string }> {
+  let grund = tr('Der Anruf ließ sich nicht aufbauen.');
+  let vorbeiGewesen = false;
+  const ok = await verbinden(
+    { conversationId, video, mit },
+    () =>
+      gruppenanrufApi.annehmen(anrufId).catch((fehler: unknown) => {
+        // Schon vorbei: Wer dazusollte, hat sofort abgelehnt.
+        vorbeiGewesen = fehler instanceof ApiError && fehler.status === 410;
+        throw fehler;
+      }),
+    (text) => {
+      grund = vorbeiGewesen ? '' : text;
+    },
+  );
+  return ok ? { ok } : { ok: false, grund };
+}
+
+/** Ist diese Person schon im Raum? */
+export function istImRaum(userId: string): boolean {
+  return raum?.remoteParticipants.has(userId) ?? false;
+}
+
+/** Der Umzug ist fertig: ab jetzt sieht und hört man die Konferenz. */
+export function inDenVordergrund(): void {
+  if (!get().hintergrund) return;
+  set({ hintergrund: false });
+  for (const person of raum?.remoteParticipants.values() ?? []) {
+    for (const veroeffentlicht of person.audioTrackPublications.values()) {
+      if (veroeffentlicht.track) tonAnhaengen(veroeffentlicht.track as RemoteTrack);
+    }
+  }
+  set({ tonGesperrt: !(raum?.canPlaybackAudio ?? true) });
+  auffrischen();
+}
+
+/** Umzug abgebrochen: den Raum verlassen, ohne dass man etwas davon sieht. */
+export async function hintergrundVerlassen(): Promise<void> {
+  if (!get().hintergrund) return;
+  await auflegen();
+}
+
+/** Während des Umzugs stumm (oder Kamera aus) geschaltet: gilt auch im Raum. */
+export async function angleichen(stumm: boolean, kameraAus: boolean): Promise<void> {
+  const ich = raum?.localParticipant;
+  if (!ich) return;
+  const mikro = ich.getTrackPublication(Track.Source.Microphone);
+  const kamera = ich.getTrackPublication(Track.Source.Camera);
+  // Nur Vorhandenes schalten: Neue Spuren holt erst, wer im Raum einschaltet.
+  if (mikro?.track) await (stumm ? mikro.mute() : mikro.unmute());
+  if (kamera?.track) await (kameraAus ? kamera.mute() : kamera.unmute());
+  auffrischen();
+}
+
+/** Der Medienschlüssel für diesen Anruf, samt Platz im Schlüsselring. */
+async function schluesselFuerAnruf(
+  anruf: GruppenanrufDto,
+): Promise<{ roh: ArrayBuffer; platz: number } | null> {
+  if (anruf.eigenerSchluessel) {
+    const roh = await eigenenSchluesselHolen(anruf.id);
+    return { roh: await medienSchluessel(roh, anruf.id), platz: PLATZ_EIGEN };
+  }
+  if (anruf.e2eEpoche == null) return null;
+  const roh = anruf.conversationId ? await epochenRoh(anruf.conversationId, anruf.e2eEpoche) : null;
+  if (!roh) {
+    throw new Error(
+      tr(
+        'Dir fehlt der Schlüssel dieses verschlüsselten Chats für diesen Anruf (vielleicht bist du erst danach beigetreten). Beim nächsten Anruf klappt es.',
+      ),
+    );
+  }
+  return { roh: await medienSchluessel(roh, anruf.id), platz: PLATZ_CHAT };
+}
+
+/**
+ * Es sind Gäste dazugekommen: vom Schlüssel des Chats auf den eigenen des
+ * Anrufs wechseln. Erst bereitlegen, dann damit senden – so hat ihn jeder,
+ * bevor der erste Rahmen damit kommt.
+ */
+async function schluesselWechseln(anruf: GruppenanrufDto): Promise<void> {
+  const r = raum;
+  const geber = schluesselgeber;
+  if (!r || !geber || eigenerAktiv || !anruf.eigenerSchluessel) return;
+  eigenerAktiv = true;
+  try {
+    const neu = await schluesselFuerAnruf(anruf);
+    if (!neu || raum !== r) return;
+    await geber.bereitlegen(neu.roh, neu.platz);
+    await new Promise((weiter) => window.setTimeout(weiter, WECHSEL_MS));
+    if (raum === r) await geber.setzen(neu.roh, neu.platz);
+  } catch (fehler) {
+    eigenerAktiv = false;
+    if (raum === r) set({ hinweis: fehlerText(fehler) });
+  }
+}
+
+/** Neuer Stand vom Server (Ereignis oder Lebenszeichen). */
+function standUebernehmen(anruf: GruppenanrufDto): void {
+  if (get().anrufId !== anruf.id) return;
+  set({ anruf });
+  void schluesselWechseln(anruf);
+}
+
+async function verbinden(
+  ziel: { conversationId: string | null; video: boolean; mit?: Mitgebracht },
+  zugangHolen: () => Promise<Zugang>,
+  gescheitert?: (text: string) => void,
+): Promise<boolean> {
+  const { conversationId, video, mit } = ziel;
+  if (get().phase !== 'ruhe' && get().phase !== 'vorbei') return false;
+  if (!kannAnrufen()) {
+    toast(HINWEIS_KEIN_WEBRTC, 'error');
+    return false;
+  }
+  if (schliessen !== null) window.clearTimeout(schliessen);
+  set({
+    ...RUHE,
+    phase: 'verbindet',
+    conversationId,
+    video,
+    kameraAus: mit ? !mit.kamera : !video,
+    stumm: mit ? !mit.mikrofon : false,
+    frontKamera: mit?.frontKamera ?? true,
+    klein: mit?.klein ?? false,
+    hintergrund: mit !== undefined,
+    hinweis: null,
+  });
+
+  const meiner = ++lauf;
+  let neu: Room | null = null;
+  try {
+    // 1. Zugang (verschlüsselt, aber der Browser kann es nicht: gar nicht erst).
+    const { anruf, zugang, gast } = await zugangHolen();
+    if (lauf !== meiner) {
+      // Schon wieder aufgelegt: Der Server hält mich noch für anwesend.
+      void gruppenanrufApi.verlassen(anruf.id).catch(() => {});
+      return false;
+    }
     set((s) => ({
       anrufId: anruf.id,
+      anruf,
+      gast: gast ?? false,
       begonnenAt: anruf.begonnenAt,
-      verschluesselt: anruf.e2eEpoche != null,
-      laufend: { ...s.laufend, [conversationId]: anruf },
+      verschluesselt: anruf.e2eEpoche != null || anruf.eigenerSchluessel,
+      laufend: conversationId ? { ...s.laufend, [conversationId]: anruf } : s.laufend,
     }));
 
-    // 3. Medienschlüssel.
+    // 2. Medienschlüssel.
     let e2ee: E2EEOptions | undefined;
-    if (anruf.e2eEpoche != null) {
+    eigenerAktiv = false;
+    if (get().verschluesselt) {
       if (!isE2EESupported()) throw new Error(HINWEIS_E2EE_FEHLT);
-      const roh = await epochenRoh(conversationId, anruf.e2eEpoche);
-      if (!roh) {
-        throw new Error(
-          tr(
-            'Dir fehlt der Schlüssel dieses verschlüsselten Chats für diesen Anruf (vielleicht bist du erst danach beigetreten). Beim nächsten Anruf klappt es.',
-          ),
-        );
-      }
-      const keyProvider = new ExternalE2EEKeyProvider();
-      await keyProvider.setKey(await medienSchluessel(roh, anruf.id));
+      const schluessel = await schluesselFuerAnruf(anruf);
+      if (lauf !== meiner) return false;
+      if (!schluessel) throw new Error(tr('Der Anruf ließ sich nicht aufbauen.'));
+      eigenerAktiv = anruf.eigenerSchluessel;
+      const keyProvider = new Schluesselgeber();
+      await keyProvider.setzen(schluessel.roh, schluessel.platz);
+      if (lauf !== meiner) return false;
+      schluesselgeber = keyProvider;
       e2ee = {
         keyProvider,
         worker: new Worker(new URL('livekit-client/e2ee-worker', import.meta.url), {
           type: 'module',
         }),
       };
+      // Mit dem Raum richtet LiveKit den Schlüsselring neu ein und sendet
+      // sonst vom ersten Platz – der ist bei einem Anruf mit Gästen leer.
+      schluesselNachreichen = () => keyProvider.setzen(schluessel.roh, schluessel.platz);
+    } else {
+      schluesselNachreichen = null;
     }
 
-    // 4. Verbinden.
+    // 3. Verbinden.
     const u = umgebung();
     const codec = codecWahl({
       ...u,
@@ -288,7 +513,7 @@ export async function beitreten(conversationId: string, video: boolean): Promise
       dtx: true,
       red: true,
     };
-    const neu = new Room({
+    neu = new Room({
       adaptiveStream: { pixelDensity: 'screen' },
       dynacast: true,
       videoCaptureDefaults: {
@@ -312,9 +537,17 @@ export async function beitreten(conversationId: string, video: boolean): Promise
       autoSubscribe: true,
       ...(iceServers.length > 0 ? { rtcConfig: { iceServers } } : {}),
     });
-    if (raum !== neu) return; // inzwischen aufgelegt
+    if (raum !== neu) return false; // inzwischen aufgelegt
+    await schluesselNachreichen?.();
     set({ phase: 'verbunden' });
     pulsStarten(anruf.id, zugang.pulsS);
+
+    if (mit) {
+      await mitgebrachtesSenden(neu, mit);
+      if (raum !== neu) return false;
+      auffrischen();
+      return true;
+    }
 
     // Senden. Scheitert die Kamera, bleibt man mit Ton dabei.
     try {
@@ -331,12 +564,39 @@ export async function beitreten(conversationId: string, video: boolean): Promise
     }
     set({ tonGesperrt: !neu.canPlaybackAudio });
     auffrischen();
+    // Während des Verbindens kann jemand dazugekommen sein.
+    const stand = get().anruf;
+    if (stand) void schluesselWechseln(stand);
+    return true;
   } catch (fehler) {
+    // Inzwischen aufgelegt und vielleicht schon wieder woanders: nichts anfassen.
+    if (lauf !== meiner) return false;
     const text = fehlerText(fehler);
     const anrufId = get().anrufId;
     abbauen();
     if (anrufId) void gruppenanrufApi.verlassen(anrufId).catch(() => {});
-    vorbei(text);
+    gescheitert?.(text);
+    vorbei(mit ? null : text);
+    return false;
+  }
+}
+
+/** Mikrofon, Kamera und Bildschirm aus dem Anruf zu zweit – so, wie sie waren. */
+async function mitgebrachtesSenden(r: Room, mit: Mitgebracht): Promise<void> {
+  if (mit.mikrofon) {
+    await r.localParticipant.publishTrack(new LocalAudioTrack(mit.mikrofon, undefined, false), {
+      source: Track.Source.Microphone,
+    });
+  }
+  if (mit.kamera) {
+    await r.localParticipant.publishTrack(new LocalVideoTrack(mit.kamera, undefined, false), {
+      source: Track.Source.Camera,
+    });
+  }
+  if (mit.bildschirm) {
+    await r.localParticipant.publishTrack(new LocalVideoTrack(mit.bildschirm, undefined, true), {
+      source: Track.Source.ScreenShare,
+    });
   }
 }
 
@@ -357,6 +617,7 @@ function pulsStarten(anrufId: string, sekunden: number): void {
         ({ anruf }) => {
           const chat = get().conversationId;
           if (chat) set((s) => ({ laufend: { ...s.laufend, [chat]: anruf } }));
+          standUebernehmen(anruf);
         },
         (fehler: unknown) => {
           // Nicht mehr Mitglied, entfernt oder vorbei: auflegen. Netzfehler
@@ -425,7 +686,9 @@ function auffrischen(): void {
 }
 
 function tonAnhaengen(spur: RemoteTrack): void {
-  if (spur.kind !== Track.Kind.Audio) return;
+  // Solange der Anruf zu zweit noch läuft, hört man ihn – nicht beide.
+  if (spur.kind !== Track.Kind.Audio || get().hintergrund) return;
+  if (spur.attachedElements.length > 0) return;
   if (!tonBehaelter) {
     tonBehaelter = document.createElement('div');
     tonBehaelter.hidden = true;
@@ -488,15 +751,19 @@ function verdrahtenRaum(r: Room): void {
       if (anrufId && name !== 'PARTICIPANT_REMOVED') {
         void gruppenanrufApi.verlassen(anrufId).catch(() => {});
       }
-      vorbei(endeGrund(name));
+      vorbei(get().hintergrund ? null : endeGrund(name));
     });
 }
 
 function abbauen(): void {
+  lauf += 1;
   if (puls !== null) window.clearInterval(puls);
   puls = null;
   const r = raum;
   raum = null;
+  schluesselgeber = null;
+  schluesselNachreichen = null;
+  eigenerAktiv = false;
   if (r) {
     r.removeAllListeners();
     void r.disconnect();
@@ -626,17 +893,22 @@ export function verdrahten(): () => void {
   const weg = [
     realtime.on('gruppenanruf.aktualisiert', ({ conversationId, anruf }) => {
       set((s) => ({ laufend: { ...s.laufend, [conversationId]: anruf } }));
-      const s = get();
-      // Für alle beendet, während ich dabei bin.
-      if (
-        !anruf &&
-        s.conversationId === conversationId &&
-        s.phase !== 'ruhe' &&
-        s.phase !== 'vorbei'
-      ) {
-        abbauen();
-        vorbei(tr('Der Anruf wurde beendet.'));
-      }
+      if (anruf) standUebernehmen(anruf);
+      else if (get().conversationId === conversationId) anderswoBeendet();
+    }),
+    realtime.on('gruppenanruf.gast', ({ anrufId, anruf }) => {
+      if (get().anrufId !== anrufId) return;
+      if (anruf) standUebernehmen(anruf);
+      else anderswoBeendet();
+    }),
+    realtime.on('gruppenanruf.antwort', ({ name, ausgang }) => {
+      if (ausgang === 'angenommen') return;
+      toast(
+        ausgang === 'abgelehnt'
+          ? tr('{name} hat abgelehnt', { name })
+          : tr('{name} hat nicht abgehoben', { name }),
+        'info',
+      );
     }),
     // Nach einem Neuverbinden der Echtzeit-Leitung: Was lief, neu fragen.
     realtime.on('hello', () => {
@@ -646,6 +918,22 @@ export function verdrahten(): () => void {
     }),
   ];
   return () => weg.forEach((f) => f());
+}
+
+/** Vorbei, während ich dabei bin. */
+function anderswoBeendet(): void {
+  const s = get();
+  // Ohne Kennung läuft das Beitreten noch – dann geht es um einen früheren.
+  if (!s.anrufId || s.phase === 'ruhe' || s.phase === 'vorbei') return;
+  const { hintergrund } = s;
+  abbauen();
+  vorbei(hintergrund ? null : tr('Der Anruf wurde beendet.'));
+}
+
+/** Telefoniere ich gerade über den Medienserver (oder ziehe dorthin um)? */
+export function imGruppenanruf(): boolean {
+  const { phase } = get();
+  return phase === 'verbindet' || phase === 'verbunden' || phase === 'sucht';
 }
 
 /** Bin ich gerade in genau diesem Anruf? */

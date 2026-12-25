@@ -1,3 +1,5 @@
+import { auspacken, pruefen, signieren, verpacken } from '../../lib/e2e/krypto.js';
+
 /**
  * Der Medienschlüssel eines verschlüsselten Gruppenanrufs.
  *
@@ -28,4 +30,64 @@ export async function medienSchluessel(
     material,
     256,
   );
+}
+
+/* ---------- Eigener Schlüssel eines Anrufs mit Gästen ------------------------ */
+
+/*
+ * Kommt jemand dazu, der nicht im Chat ist, darf er den Schlüssel des Chats
+ * nicht bekommen – damit läse er jede Nachricht. Das einladende Gerät würfelt
+ * deshalb 32 Bytes nur für diesen Anruf und verpackt sie für jede Person mit
+ * deren öffentlichem Schlüssel; der Server legt nur die Päckchen ab. Die
+ * Unterschrift bindet jedes Päckchen an Anruf, Empfänger und Absender: Der
+ * Server kann keinen eigenen Schlüssel unterschieben.
+ */
+const VERPACK_ZWECK = 'anruf';
+
+export interface Paeckchen {
+  userId: string;
+  verpackt: string;
+  signatur: string;
+}
+
+export function anrufVerteilText(anrufId: string, userId: string, verpackt: string): string {
+  return `initiative-e2e/anruf|${anrufId}|${userId}|${verpackt}`;
+}
+
+export async function anrufSchluesselVerpacken(
+  roh: Uint8Array,
+  anrufId: string,
+  empfaenger: { userId: string; ecdhPublic: string }[],
+  meinSignaturSchluessel: CryptoKey,
+): Promise<Paeckchen[]> {
+  return Promise.all(
+    empfaenger.map(async ({ userId, ecdhPublic }) => {
+      const verpackt = await verpacken(ecdhPublic, roh, VERPACK_ZWECK);
+      return {
+        userId,
+        verpackt,
+        signatur: await signieren(
+          meinSignaturSchluessel,
+          anrufVerteilText(anrufId, userId, verpackt),
+        ),
+      };
+    }),
+  );
+}
+
+/** `null`: Die Unterschrift passt nicht oder das Päckchen ist nicht für mich. */
+export async function anrufSchluesselAuspacken(
+  paeckchen: Paeckchen,
+  anrufId: string,
+  absenderEcdsaPublic: string,
+  meinEcdhPrivat: CryptoKey,
+): Promise<Uint8Array | null> {
+  const text = anrufVerteilText(anrufId, paeckchen.userId, paeckchen.verpackt);
+  if (!(await pruefen(absenderEcdsaPublic, text, paeckchen.signatur))) return null;
+  try {
+    const roh = await auspacken(meinEcdhPrivat, paeckchen.verpackt, VERPACK_ZWECK);
+    return roh.length === 32 ? roh : null;
+  } catch {
+    return null;
+  }
 }

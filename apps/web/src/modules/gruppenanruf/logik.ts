@@ -1,3 +1,4 @@
+import type { GruppenanrufKlingeltDto } from '@initiative/shared';
 import { tr } from '../../lib/sprache.js';
 
 /**
@@ -249,3 +250,34 @@ export const HINWEIS_E2EE_FEHLT = tr(
   'Dieser Chat ist Ende-zu-Ende verschlüsselt, aber dieser Browser kann verschlüsselte Anrufe nicht. Bitte eine aktuelle Version von Chrome, Edge, Firefox oder Safari nehmen – unverschlüsselt wird hier nicht telefoniert.',
 );
 export const HINWEIS_KEIN_WEBRTC = tr('Dieser Browser kann keine Anrufe.');
+
+/* ---------- Klingeln --------------------------------------------------------- */
+
+/** Ein klingelnder Anruf mit der Uhrzeit (des Geräts), zu der er aufhört. */
+export type Klingelnd = GruppenanrufKlingeltDto & { bis: number };
+
+/**
+ * Bei welchem Anruf klingelt die App gerade? Nicht, während man telefoniert –
+ * und nicht für den Beginn eines Gruppenanrufs, wenn „Gruppenanrufe klingeln“
+ * aus ist (dann steht nur das Banner). Wer einzeln dazugeholt wird, ist
+ * gemeint: Das klingelt wie jeder Anruf.
+ */
+export function klingelnder(
+  liste: Klingelnd[],
+  lage: { jetzt: number; belegt: boolean; gruppen: boolean },
+): Klingelnd | null {
+  if (lage.belegt) return null;
+  return liste.find((k) => k.bis > lage.jetzt && (k.persoenlich || lage.gruppen)) ?? null;
+}
+
+/** Neu Klingelndes aufnehmen (derselbe Anruf ersetzt sich), Abgelaufenes weg. */
+export function klingelndAufnehmen(
+  liste: Klingelnd[],
+  neu: GruppenanrufKlingeltDto,
+  jetzt: number,
+): Klingelnd[] {
+  return [
+    ...liste.filter((k) => k.anrufId !== neu.anrufId && k.bis > jetzt),
+    { ...neu, bis: jetzt + Math.max(0, neu.nochS) * 1000 },
+  ];
+}

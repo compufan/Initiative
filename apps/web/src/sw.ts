@@ -10,7 +10,7 @@ import {
   type VorratEintrag,
 } from './lib/medienVorrat.js';
 import { anhangAusPfad, medienPruefer, type Pruefer } from './lib/medienPruefung.js';
-import { spracheSetzen } from '@initiative/shared/sprache';
+import { spracheSetzen, tr } from '@initiative/shared/sprache';
 import { e2eKopfzeilen, e2eMedienOeffnen, PUSH_ENGLISCH, pushText } from './lib/e2e/pushOeffnen.js';
 import {
   gelesenesSchliessen,
@@ -19,6 +19,19 @@ import {
   type OffeneNachricht,
 } from './lib/gelesenMarken.js';
 import { bundFuer } from './lib/e2e/schluesselbund.js';
+import {
+  annehmenMerken,
+  istRuhe,
+  klingelnFuerArbeiter,
+  ruheMerken,
+} from './lib/klingelEinstellung.js';
+import {
+  anrufAusPush,
+  klingelArt,
+  klingelVibration,
+  type AnrufMitteilung,
+  type KlingelNachweis,
+} from './lib/klingelPush.js';
 import {
   istAppPfad,
   mitInstanz,
@@ -689,6 +702,9 @@ interface MitteilungDaten {
   offen?: OffeneNachricht[];
   /** … und Neuigkeiten, die keine Nachricht sind. */
   weitere?: number;
+  /** Klingelnder Anruf: seine Kennung und der Nachweis zum Ablehnen. */
+  anruf?: string;
+  nachweis?: KlingelNachweis | null;
 }
 
 /** Nacheinander: Gleichzeitige pushes zählten sonst beide vom selben Stand. */
@@ -721,16 +737,9 @@ async function pushZeigen(payload: PushPayload): Promise<void> {
   // „Ohne Ton senden“: Die Mitteilung kommt, aber ohne Ton und Vibration
   // (`notify_new_message_mit` im Server).
   const leise = payload.kind === 'message-leise';
-  /*
-   * Anrufe (`services/anrufe.rs`): „Anruf von …“ klingelt laut und bleibt
-   * stehen, bis man reagiert – ausser die App ist offen, dann klingelt die
-   * App selbst. „anruf-ende“ (anderswo angenommen/abgelehnt) ersetzt die
-   * Klingel-Mitteilung (gleicher `tag`) und verschwindet gleich wieder.
-   */
-  const anruf = payload.kind === 'anruf';
-  const anrufVorbei = payload.kind === 'anruf-ende';
-  const appOffen = fenster.some((client) => client.visibilityState === 'visible');
-  const still = imChat || leise || anrufVorbei || (anruf && appOffen);
+  const anruf = anrufAusPush(payload);
+  if (anruf) return anrufZeigen(payload, anruf, fenster);
+  const still = imChat || leise;
 
   const nachricht: OffeneNachricht | null =
     payload.kind.startsWith('message') && payload.conversationId && payload.messageId
@@ -828,19 +837,143 @@ async function pushZeigen(payload: PushPayload): Promise<void> {
     tag,
     renotify: Boolean(payload.tag) && !still,
     silent: still,
-    requireInteraction: anruf && !appOffen,
-    ...(anruf && !appOffen ? { vibrate: [400, 200, 400, 200, 400] } : {}),
     data: daten,
   } as NotificationOptions);
 
   // Wer den Chat vor Augen hat, braucht die Meldung nicht: gezeigt (für
-  // Safari), aber sofort wieder weg. Ebenso ein beendetes Klingeln.
-  if (imChat || anrufVorbei || (anruf && appOffen)) {
+  // Safari), aber sofort wieder weg.
+  if (imChat) {
     const gezeigt = await self.registration.getNotifications({ tag });
     for (const mitteilung of gezeigt) mitteilung.close();
   }
   // Während des Zeigens gelesen? Dann gleich wieder weg.
   if (nachricht) await gelesenesSchliessenWennGelesen(nachricht);
+}
+
+/**
+ * Anrufe (`services/anrufe.rs`, `services/konferenz.rs`).
+ *
+ * „Anruf von …“ und „Gruppenanruf läuft“ klingeln laut, bleiben stehen und
+ * kommen alle zehn Sekunden wieder (gleicher `tag`, `renotify`) – ausser die
+ * App ist offen, dann klingelt sie selbst. Eine Mitteilung kann verspätet
+ * ankommen: Vorher wird hier (`istRuhe`) und beim Server gefragt, ob es noch
+ * klingelt. „anruf-ende“ ersetzt die Klingel-Mitteilung und verschwindet
+ * gleich wieder.
+ *
+ * Ton und Lautstärke bestimmt das Telefon (Mitteilungston, „Nicht stören“);
+ * eine Web-App kann hier nur vibrieren lassen, wie es eingestellt ist.
+ */
+async function anrufZeigen(
+  payload: PushPayload,
+  anruf: AnrufMitteilung,
+  fenster: readonly WindowClient[],
+): Promise<void> {
+  const instanz = instanzDerNachricht(payload);
+  const tag = payload.tag as string;
+  const grund = {
+    body: payload.body,
+    icon: payload.icon ?? SYMBOL_ICON,
+    badge: payload.badge ?? SYMBOL_BADGE,
+    tag,
+  };
+  const daten: MitteilungDaten = { url: zielMitInstanz(payload.url ?? '/', instanz) };
+  const klingelnde = async () =>
+    (await self.registration.getNotifications({ tag })).filter(
+      (m) => (m.data as MitteilungDaten | null)?.anruf,
+    );
+
+  if (!anruf.klingelt) {
+    // Vorbei – auch für eine Klingel-Mitteilung, die noch unterwegs ist.
+    await ruheMerken(anruf.anrufId, instanz);
+    const still = payload.kind === 'anruf-ende';
+    await self.registration.showNotification(payload.title, {
+      ...grund,
+      silent: still,
+      data: daten,
+    });
+    if (still) for (const m of await self.registration.getNotifications({ tag })) m.close();
+    return;
+  }
+
+  const [einstellung, ruhe, sichtbar] = await Promise.all([
+    klingelnFuerArbeiter(instanz),
+    istRuhe(anruf.anrufId, instanz).then((r) => r || serverSagtVorbei(anruf, instanz)),
+    // Nur ein Fenster DIESER Instanz klingelt selbst.
+    Promise.all(
+      fenster
+        .filter((client) => client.visibilityState === 'visible')
+        .map(async (client) => !instanz || (await instanzDesFensters(client)) === instanz),
+    ),
+  ]);
+  const art = klingelArt({
+    kind: payload.kind,
+    vorbei: ruhe,
+    appOffen: sichtbar.some(Boolean),
+    steht: (await klingelnde()).length > 0,
+    mussZeigen: mussZeigen(),
+    einstellung,
+  });
+  if (art === 'nichts') {
+    if (ruhe) for (const m of await klingelnde()) m.close();
+    return;
+  }
+  if (art === 'still') {
+    // Unter eigenem `tag`: Ein „Verpasster Anruf“ soll stehen bleiben.
+    const kurz = `${tag}:still`;
+    await self.registration.showNotification(payload.title, { ...grund, tag: kurz, silent: true });
+    for (const m of await self.registration.getNotifications({ tag: kurz })) m.close();
+    for (const m of await klingelnde()) m.close();
+    return;
+  }
+  const laut = art === 'klingeln';
+  await self.registration.showNotification(payload.title, {
+    ...grund,
+    renotify: true,
+    silent: false,
+    requireInteraction: laut,
+    ...(laut ? { vibrate: klingelVibration(einstellung) } : {}),
+    // Wo es Knöpfe gibt (nicht auf dem iPhone): gleich hier entscheiden.
+    ...(laut
+      ? {
+          actions: [
+            { action: 'annehmen', title: tr('Annehmen') },
+            { action: 'ablehnen', title: tr('Ablehnen') },
+          ],
+        }
+      : {}),
+    data: { ...daten, anruf: anruf.anrufId, nachweis: anruf.nachweis },
+  } as NotificationOptions);
+  // Während des Zeigens beendet? Dann gleich wieder weg.
+  if (await istRuhe(anruf.anrufId, instanz)) for (const m of await klingelnde()) m.close();
+}
+
+/** Klingelt es laut Server noch? Keine Antwort heisst ja: lieber einmal zu viel. */
+async function serverSagtVorbei(anruf: AnrufMitteilung, instanz: string | null): Promise<boolean> {
+  if (!anruf.nachweis) return false;
+  const antwort = await anrufFragen('klingelt', anruf.nachweis, instanz);
+  return (antwort as { klingelt?: unknown } | null)?.klingelt === false;
+}
+
+async function anrufFragen(
+  was: 'klingelt' | 'ablehnen',
+  nachweis: KlingelNachweis,
+  instanz: string | null,
+): Promise<unknown> {
+  try {
+    const antwort = await fetch(`/api/v1/push/${was}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(instanz ? { 'x-initiative-instanz': instanz } : {}),
+      },
+      body: JSON.stringify(nachweis),
+      credentials: 'omit',
+      signal: AbortSignal.timeout(was === 'klingelt' ? NACHFRAGE_MS : 15_000),
+    });
+    return antwort.ok ? await antwort.json() : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -945,10 +1078,22 @@ async function vorholen(client: WindowClient | null, ziel: string): Promise<bool
  */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = (event.notification.data as { url?: string } | undefined)?.url ?? '/';
+  const daten = event.notification.data as MitteilungDaten | undefined;
+  const target = daten?.url ?? '/';
   const instanz = slugAusAdresse(target);
+  if (event.action === 'ablehnen' && daten?.anruf) {
+    event.waitUntil(
+      Promise.all([
+        ruheMerken(daten.anruf, instanz),
+        daten.nachweis ? anrufFragen('ablehnen', daten.nachweis, instanz) : null,
+      ]),
+    );
+    return;
+  }
   event.waitUntil(
     (async () => {
+      // Die App holt es ab, sobald sie den Anruf sieht (`annehmenAbholen`).
+      if (event.action === 'annehmen' && daten?.anruf) await annehmenMerken(daten.anruf, instanz);
       const fenster = await fensterHolen();
       const lagen = await Promise.all(
         fenster.map(async (client) => ({
@@ -964,6 +1109,15 @@ self.addEventListener('notificationclick', (event) => {
       await vorholen(irgendeinFenster(lagen), target);
     })(),
   );
+});
+
+/*
+ * Eine Klingel-Mitteilung weggewischt: Die nächste Wiederholung soll nicht
+ * wieder klingeln. Abgelehnt ist der Anruf damit nicht.
+ */
+self.addEventListener('notificationclose', (event) => {
+  const daten = event.notification.data as MitteilungDaten | undefined;
+  if (daten?.anruf) event.waitUntil(ruheMerken(daten.anruf, slugAusAdresse(daten.url)));
 });
 
 /*

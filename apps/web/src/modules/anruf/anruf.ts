@@ -13,6 +13,7 @@ import { create } from 'zustand';
 import { uuidv7, type AnrufDto, type IceKonfigDto } from '@initiative/shared';
 import { request } from '../../lib/api.js';
 import { realtime } from '../../lib/realtime.js';
+import { annehmenAbholen, ruheMerken } from '../../lib/klingelEinstellung.js';
 import { klingeltonAn, klingeltonAus } from './klingelton.js';
 import {
   RUHE,
@@ -56,6 +57,12 @@ export interface AnrufStore extends AnrufZustand {
   tonGesperrt: boolean;
   /** Woran es liegt, wenn nichts zu hören ist (siehe `ton.ts`). */
   tonProblem: TonProblem;
+  /** Lässt sich jemand dazuholen (Server mit Medienserver)? */
+  konferenzMoeglich: boolean;
+  /** Der Anruf zieht gerade in eine Konferenz um (`gruppenanruf/umzug.ts`). */
+  umzug: boolean;
+  /** Warum daraus nichts wurde – der Anruf läuft weiter. */
+  umzugHinweis: string | null;
 }
 
 export const useAnruf = create<AnrufStore>(() => ({
@@ -74,6 +81,9 @@ export const useAnruf = create<AnrufStore>(() => ({
   klein: false,
   tonGesperrt: false,
   tonProblem: null,
+  konferenzMoeglich: false,
+  umzug: false,
+  umzugHinweis: null,
 }));
 
 const api = {
@@ -109,6 +119,8 @@ function folgen(vorher: AnrufZustand, nachher: AnrufZustand): void {
   else if (nachher.phase === 'klingelt_aus') klingeltonAn('ausgehend');
   else klingeltonAus();
 
+  // Umgezogen: Die Konferenz sendet eigene Kopien der Spuren.
+  if (nachher.phase === 'ruhe' && istBelegt(vorher)) abbauen();
   if (nachher.phase === 'vorbei') {
     abbauen();
     if (aufraeumen !== null) window.clearTimeout(aufraeumen);
@@ -149,7 +161,36 @@ function abbauen(): void {
     wackelt: false,
     tonGesperrt: false,
     tonProblem: null,
+    umzug: false,
+    umzugHinweis: null,
   });
+}
+
+/* ---------- Umzug in eine Konferenz ------------------------------------------ */
+
+/**
+ * Was der Umzug (`gruppenanruf/umzug.ts`) vom alten Anruf wissen muss. Ein
+ * Haken statt eines Imports: Der Anruf zu zweit braucht den Medienserver nicht.
+ */
+interface UmzugHaken {
+  /** Ich habe aufgelegt. */
+  aufgelegt: () => void;
+  /** Der alte Anruf ist vorbei. `true`: Die Konferenz übernimmt. */
+  beendet: () => boolean;
+}
+let umzugHaken: UmzugHaken | null = null;
+
+export function setzeUmzugHaken(haken: UmzugHaken | null): void {
+  umzugHaken = haken;
+}
+
+export function umzugMelden(umzug: boolean, umzugHinweis: string | null): void {
+  useAnruf.setState({ umzug, umzugHinweis });
+}
+
+/** Die Konferenz hat übernommen: die direkte Verbindung schliessen. */
+export function umgezogen(anrufId: string): void {
+  melden({ typ: 'umgezogen', anrufId });
 }
 
 /** In der Berührung (Anrufen/Annehmen): das Ton-Element freischalten. */
@@ -206,7 +247,9 @@ class AnrufVorbei extends Error {}
 async function verbindungBauen(anrufId: string): Promise<RTCPeerConnection> {
   let iceServers: RTCIceServer[] = [];
   try {
-    iceServers = (await api.ice()).iceServers as RTCIceServer[];
+    const konfig = await api.ice();
+    iceServers = konfig.iceServers as RTCIceServer[];
+    useAnruf.setState({ konferenzMoeglich: konfig.konferenz === true });
   } catch {
     // Ohne ICE-Server geht es noch im selben Netz.
   }
@@ -235,6 +278,8 @@ async function verbindungBauen(anrufId: string): Promise<RTCPeerConnection> {
     } else if (lage === 'disconnected') {
       useAnruf.setState({ wackelt: true });
     } else if (lage === 'failed') {
+      // Während des Umzugs: Das Gegenüber ist wohl schon drüben.
+      if (zustand().umzug && umzugHaken?.beendet()) return;
       senden({ type: 'anruf.ende', payload: { anrufId } });
       melden({ typ: 'ende', anrufId, grund: 'getrennt' });
     }
@@ -438,6 +483,7 @@ export async function annehmen(): Promise<void> {
 export function ablehnen(): void {
   const { anrufId, phase } = zustand();
   if (!anrufId || phase !== 'klingelt_ein') return;
+  void ruheMerken(anrufId);
   senden({ type: 'anruf.abgelehnt', payload: { anrufId } });
   melden({ typ: 'ende', anrufId, grund: 'abgelehnt' });
 }
@@ -445,6 +491,7 @@ export function ablehnen(): void {
 export function auflegen(): void {
   const { anrufId, phase, richtung } = zustand();
   if (!anrufId || !istBelegt(zustand())) return;
+  if (zustand().umzug) umzugHaken?.aufgelegt();
   senden({ type: 'anruf.ende', payload: { anrufId } });
   const grund: EndeGrund =
     phase === 'verbunden' || phase === 'verbindet'
@@ -589,9 +636,20 @@ async function angebotErhalten(p: {
   melden({ typ: 'angebot', ...p });
 }
 
+/** Wurde schon in der Mitteilung auf „Annehmen“ getippt? */
+async function ausMitteilung(anrufId: string): Promise<void> {
+  if ((await annehmenAbholen()) === anrufId) await annehmen();
+}
+
 /** Ein Anruf, der klingelte, bevor die App offen war (aus der Mitteilung). */
 export async function nachholen(anrufId: string): Promise<void> {
-  if (istBelegt(zustand())) return;
+  if (istBelegt(zustand())) {
+    // Die App lief im Hintergrund und klingelt schon; „Annehmen“ kommt aus
+    // der Mitteilung.
+    const { phase } = zustand();
+    if (zustand().anrufId === anrufId && phase === 'klingelt_ein') await ausMitteilung(anrufId);
+    return;
+  }
   try {
     const daten = await api.anruf(anrufId);
     if (daten.status !== 'klingelt' || !daten.anruferId) return;
@@ -601,6 +659,7 @@ export async function nachholen(anrufId: string): Promise<void> {
       von: daten.anruferId,
       video: daten.video,
     });
+    await ausMitteilung(anrufId);
   } catch {
     /* vorbei oder nicht meiner */
   }
@@ -650,7 +709,12 @@ export function verdrahten(): () => void {
       useAnruf.setState({ fernTeilt: p.an });
     }),
     realtime.on('anruf.ende', (p) => {
-      melden({ typ: 'ende', anrufId: p.anrufId, grund: p.grund });
+      if (zustand().anrufId === p.anrufId && zustand().umzug && umzugHaken?.beendet()) return;
+      melden({
+        typ: 'ende',
+        anrufId: p.anrufId,
+        grund: p.grund === 'konferenz' ? 'aufgelegt' : p.grund,
+      });
     }),
     realtime.on('anruf.abgelehnt', (p) => {
       melden({ typ: 'ende', anrufId: p.anrufId, grund: 'abgelehnt' });

@@ -1467,7 +1467,12 @@ pub async fn konto_loeschen(state: &AppState, user_id: Uuid) -> AppResult<()> {
     let mit_anruf: Vec<Uuid> = sqlx::query_scalar(
         "select distinct g.conversation_id from gruppenanrufe g
            join conversation_members cm on cm.conversation_id = g.conversation_id
-          where cm.user_id = $1 and g.beendet_at is null",
+          where cm.user_id = $1 and g.beendet_at is null
+         union
+         -- Als Gast in einem fremden Anruf (`services::konferenz`).
+         select g.conversation_id from gruppenanrufe g
+           join gruppenanruf_einladungen e on e.anruf_id = g.id
+          where e.user_id = $1 and g.beendet_at is null",
     )
     .bind(user_id)
     .fetch_all(&mut *tx)

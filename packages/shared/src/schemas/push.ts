@@ -31,6 +31,8 @@ export interface PushPayload {
   /**
    * `anruf`: „Anruf von …“ (klingelt, bleibt stehen); `anruf-ende`: anderswo
    * angenommen/abgelehnt (ersetzt und verschwindet); `anruf-verpasst`.
+   * `gruppenanruf`: in der Gruppe begann ein Anruf (klingelt ebenso);
+   * `gruppenanruf-ende`: vorbei, verpasst.
    */
   kind:
     | 'message'
@@ -41,5 +43,7 @@ export interface PushPayload {
     | 'system'
     | 'anruf'
     | 'anruf-ende'
-    | 'anruf-verpasst';
+    | 'anruf-verpasst'
+    | 'gruppenanruf'
+    | 'gruppenanruf-ende';
 }

@@ -171,8 +171,8 @@ test('Gruppen-Videoanruf: beide hören sich', async ({ browser }) => {
   ]);
   await a.getByRole('button', { name: 'Gruppen-Videoanruf' }).click();
   await b
-    .getByTestId('gruppenanruf-banner')
-    .getByRole('button', { name: 'Beitreten' })
+    .getByTestId('gruppenanruf-klingelt')
+    .getByRole('button', { name: 'Annehmen' })
     .click({ timeout: 30_000 });
   await expect(a.getByTestId('gruppenanruf-status')).toContainText('2 dabei', { timeout: 30_000 });
   await beideHoeren(a, b);

@@ -1,6 +1,7 @@
 import type { ConversationDto } from '@initiative/shared';
 import { counterpartOf } from '../messenger/helpers.js';
 import { anrufen, useAnruf } from './anruf.js';
+import { useGruppenanruf } from '../gruppenanruf/gruppenanruf.js';
 import { istBelegt } from './klingelZustand.js';
 import { GruppenanrufKnopf } from '../gruppenanruf/GruppenanrufKnopf.js';
 import { tr } from '../../lib/sprache.js';
@@ -19,7 +20,9 @@ export function AnrufKnoepfe({
   conversation: ConversationDto;
   myId: string;
 }) {
-  const belegt = useAnruf((zustand) => istBelegt(zustand));
+  const imAnruf = useAnruf((zustand) => istBelegt(zustand));
+  const inKonferenz = useGruppenanruf((s) => s.phase !== 'ruhe' && s.phase !== 'vorbei');
+  const belegt = imAnruf || inKonferenz;
   if (conversation.type !== 'direct') return <GruppenanrufKnopf conversation={conversation} />;
   if (typeof RTCPeerConnection === 'undefined' || !navigator.mediaDevices?.getUserMedia)
     return null;

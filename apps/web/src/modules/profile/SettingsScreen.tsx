@@ -25,6 +25,7 @@ import { SpracheZuTextCard } from './SpracheZuTextCard.js';
 import { CalendarCard } from './CalendarCard.js';
 import { KartenAppCard } from './KartenAppCard.js';
 import { InstallCard } from './InstallCard.js';
+import { AnrufeCard } from './AnrufeCard.js';
 import { NotificationsCard } from './NotificationsCard.js';
 import { HilfeCard } from '../hilfe/HilfeCard.js';
 import { NeuigkeitenKarte } from '../hilfe/NeuigkeitenHinweise.js';
@@ -61,6 +62,7 @@ export function SettingsScreen() {
       <AppearanceCard />
       <SpracheCard />
       <NotificationsCard />
+      <AnrufeCard />
       <InstallCard />
       <CalendarCard />
       <KartenAppCard />

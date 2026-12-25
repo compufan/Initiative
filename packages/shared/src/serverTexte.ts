@@ -36,6 +36,10 @@ function wort(teil: string): string {
     'Gruppen-Videoanruf – niemand ist beigetreten': tr(
       'Gruppen-Videoanruf – niemand ist beigetreten',
     ),
+    Konferenz: tr('Konferenz'),
+    'Video-Konferenz': tr('Video-Konferenz'),
+    'Konferenz – niemand ist beigetreten': tr('Konferenz – niemand ist beigetreten'),
+    'Video-Konferenz – niemand ist beigetreten': tr('Video-Konferenz – niemand ist beigetreten'),
     '24 Stunden': tr('24 Stunden'),
     'nur Admins dürfen schreiben': tr('nur Admins dürfen schreiben'),
     'alle dürfen schreiben': tr('alle dürfen schreiben'),

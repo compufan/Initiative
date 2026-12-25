@@ -1,6 +1,8 @@
 import { defineWebModule } from '../types.js';
 import { GruppenanrufOberflaeche } from './GruppenanrufOberflaeche.js';
 import { verdrahten } from './gruppenanruf.js';
+import { klingelnVerdrahten } from './klingeln.js';
+import { umzugVerdrahten } from './umzug.js';
 import './styles.css';
 import { tr } from '../../lib/sprache.js';
 
@@ -15,5 +17,8 @@ export default defineWebModule({
   title: tr('Gruppenanrufe'),
   description: tr('Video- und Sprachanrufe in Gruppen.'),
   overlay: GruppenanrufOberflaeche,
-  init: () => verdrahten(),
+  init: () => {
+    const weg = [verdrahten(), klingelnVerdrahten(), umzugVerdrahten()];
+    return () => weg.forEach((f) => f());
+  },
 });
