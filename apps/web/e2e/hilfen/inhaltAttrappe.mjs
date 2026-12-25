@@ -78,9 +78,14 @@ createServer((anfrage, antwort) => {
     }
     if (pfad === '/video/gesichter') return json(200, { bilder: [] });
     if (pfad === '/bild') {
+      // Was zu sehen ist, steckt unten rechts – deutlicher als im Ganzen.
       const vektor = sicht(rumpf.toString('latin1'), false);
-      return json(200, { modell: 'Bildattrappe', dim: 768, vektor, text: '' });
+      const ausschnitte = Array.from({ length: 9 }, (_, i) =>
+        i === 8 ? vektor.map((x, n) => (n < 767 ? x * 2 : x)) : sicht('', false),
+      );
+      return json(200, { modell: 'Bildattrappe', dim: 768, vektor, ausschnitte, text: '' });
     }
+    if (pfad === '/wo') return json(200, { kasten: [0.6, 0.6, 0.3, 0.3], ganz: false, zeilen: [] });
     // Jedes Video: 12 s lang, ab Sekunde 7 ein Hund.
     if (pfad === '/video/info') return json(200, { dauerMs: 12000, lat: null, lon: null });
     if (pfad === '/video/bilder') {

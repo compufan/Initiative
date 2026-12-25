@@ -19,6 +19,8 @@ export type Stufe = 'text' | 'bild' | 'ton';
 export interface Passage {
   von?: number;
   bis?: number;
+  /** Fotos: einer der neun Ausschnitte (0–8, Raster wie auf dem Server). */
+  teil?: number;
   text?: string;
   /** Normierter Vektor, auf ganze Zahlen −127…127 gestaucht. */
   vektor?: Int8Array;
@@ -59,6 +61,23 @@ export function kosinus(a: ArrayLike<number>, b: ArrayLike<number>): number {
   return aa > 0 && bb > 0 ? ab / Math.sqrt(aa * bb) : 0;
 }
 
+/**
+ * Wie `kosinus`, aber die Länge der Frage zählt mit: Der Suchvektor für
+ * Bilder hat „irgendein Foto“ schon abgezogen und ist deshalb kürzer als 1 –
+ * die Schwellen (auf dem Server wie hier) sind darauf geeicht.
+ */
+export function naehe(a: ArrayLike<number>, frage: ArrayLike<number>): number {
+  return kosinus(a, frage) * Math.hypot(...Array.from(frage));
+}
+
+/** Ausschnitte eines Fotos: halbe Kante, 3 × 3 (`HAELFTEN` im Dienst). */
+export const AUSSCHNITTE = Array.from({ length: 9 }, (_, i): [number, number, number, number] => [
+  (i % 3) / 4,
+  Math.floor(i / 3) / 4,
+  0.5,
+  0.5,
+]);
+
 export async function inhaltVerschluesseln(
   dateischluessel: string,
   wurzel: string,
@@ -72,6 +91,7 @@ export async function inhaltVerschluesseln(
     p: inhalt.passagen.map((p) => ({
       v: p.von,
       b: p.bis,
+      k: p.teil,
       t: p.text,
       e: p.vektor ? b64(new Uint8Array(p.vektor)) : undefined,
     })),
@@ -94,13 +114,14 @@ export async function inhaltEntschluesseln(
   const roh = await aesEntschluesseln(schluessel, unb64(blob), inhaltAad(wurzel, stufe, stueck));
   const j = JSON.parse(dec.decode(roh)) as {
     m?: string;
-    p: { v?: number; b?: number; t?: string; e?: string }[];
+    p: { v?: number; b?: number; k?: number; t?: string; e?: string }[];
   };
   return {
     modell: j.m,
     passagen: j.p.map((p) => ({
       von: p.v,
       bis: p.b,
+      ...(p.k !== undefined ? { teil: p.k } : {}),
       text: p.t,
       vektor: p.e ? new Int8Array(unb64(p.e).buffer) : undefined,
     })),

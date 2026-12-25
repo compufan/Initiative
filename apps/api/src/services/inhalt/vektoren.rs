@@ -42,13 +42,27 @@ pub fn aus_bytes(b: &[u8]) -> Vec<f32> {
         .collect()
 }
 
-/// Ab hier zählt ein Bild als Treffer. Der Suchvektor hat schon „irgendein
+/// Ab hier zählt ein Foto als Treffer. Der Suchvektor hat schon „irgendein
 /// Foto“ abgezogen (`BildTextModell` im Dienst), die Werte liegen deshalb
-/// niedrig: passende Bilder bei 0,06–0,12, fremde fast immer unter 0,05.
-/// Gemessen an 400 freien Fotos mit 45 deutschen Wörtern: 2 von 3 Treffern
-/// passen (viele der übrigen auch, nur ohne Beschriftung), je Wort rund ein
-/// falscher auf 200 Bilder, und 98 % der Wörter finden etwas Richtiges.
-pub const SCHWELLE_BILD: f32 = 0.055;
+/// niedrig. Verglichen wird das Mittel aus dem ganzen Bild und dem besten
+/// Teil davon ([`Satz::suchen_bild`]). Gemessen an 300 freien Fotos (COCO),
+/// auf denen JEDES Ding vermerkt ist, auch das kleinste, mit 80 deutschen
+/// Wörtern: 71 % der Treffer passen und die Hälfte des Vermerkten wird
+/// gefunden – vorher (nur das ganze Bild, ab 0,055) ein Viertel.
+pub const SCHWELLE_BILD: f32 = 0.045;
+
+/// Videobilder haben keine Ausschnitte, und ein langer Film hat viele Bilder,
+/// von denen leicht eines zufällig passt: strenger.
+pub const SCHWELLE_VIDEOBILD: f32 = 0.055;
+
+/// Ab diesem `stueck` liegen bei Fotos die neun Ausschnitte (Reihenfolge wie
+/// `HAELFTEN` im Dienst); 0 ist das ganze Bild, 1 sein Text.
+pub const AUSSCHNITTE_AB: i32 = 10;
+
+/// Wie gut ein Foto passt: das Ganze und der beste Teil, zu gleichen Teilen.
+pub fn bildwert(ganz: f32, bester_teil: Option<f32>) -> f32 {
+    (ganz + bester_teil.unwrap_or(ganz).max(ganz)) / 2.0
+}
 
 /// Auf i8 gerundet: Werte und Massstab (Wert = i8 × Massstab).
 fn runden(v: &[f32]) -> (Vec<i8>, f32) {
@@ -91,7 +105,7 @@ const BLOCK: usize = 4096;
 struct Block {
     wurzeln: Vec<Uuid>,
     massstab: Vec<f32>,
-    /// Stelle in der Aufnahme (ms), −1: keine.
+    /// Stelle in der Aufnahme (ms), −1: keine, −2: Ausschnitt eines Fotos.
     stellen: Vec<i32>,
     werte: Vec<i8>,
 }
@@ -133,16 +147,15 @@ impl Satz {
         block.werte.extend_from_slice(werte);
     }
 
-    /// Die besten Familien zur Anfrage (höchste Ähnlichkeit je Familie).
-    pub fn suchen(&self, anfrage: &[f32], schwelle: f32, hoechstens: usize) -> Vec<Treffer> {
+    /// Jeden Vektor mit der Anfrage vergleichen: Familie, Stelle, Kosinus.
+    fn vergleichen(&self, anfrage: &[f32], mut nimm: impl FnMut(Uuid, i32, f32)) {
         if self.dim == 0 || anfrage.len() != self.dim {
-            return Vec::new();
+            return;
         }
         // Die Anfrage mit 16 Bit: genau genug, und die Summe passt in i32.
         let groesster = anfrage.iter().fold(1e-9f32, |m, x| m.max(x.abs()));
         let stufe = groesster / 8191.0;
         let a: Vec<i16> = anfrage.iter().map(|x| (x / stufe).round() as i16).collect();
-        let mut beste: HashMap<Uuid, Treffer> = HashMap::new();
         for block in &self.bloecke {
             for (i, zeile) in block.werte.chunks_exact(self.dim).enumerate() {
                 let punkt: i32 = zeile
@@ -151,29 +164,94 @@ impl Satz {
                     .map(|(x, y)| i32::from(*x) * i32::from(*y))
                     .sum();
                 let kosinus = punkt as f32 * stufe * block.massstab[i];
-                if kosinus < schwelle {
-                    continue;
-                }
-                let t = Treffer {
-                    wurzel: block.wurzeln[i],
-                    kosinus,
-                    stelle: (block.stellen[i] >= 0).then_some(block.stellen[i]),
-                };
-                let e = beste.entry(t.wurzel).or_insert(t);
-                if t.kosinus > e.kosinus {
-                    *e = t;
-                }
+                nimm(block.wurzeln[i], block.stellen[i], kosinus);
             }
         }
-        let mut liste: Vec<Treffer> = beste.into_values().collect();
-        liste.sort_by(|a, b| {
-            b.kosinus
-                .total_cmp(&a.kosinus)
-                .then(a.wurzel.cmp(&b.wurzel))
-        });
-        liste.truncate(hoechstens);
-        liste
     }
+
+    /// Die besten Familien zur Anfrage (höchste Ähnlichkeit je Familie).
+    pub fn suchen(&self, anfrage: &[f32], schwelle: f32, hoechstens: usize) -> Vec<Treffer> {
+        let mut beste: HashMap<Uuid, Treffer> = HashMap::new();
+        self.vergleichen(anfrage, |wurzel, stelle, kosinus| {
+            if kosinus < schwelle {
+                return;
+            }
+            let t = Treffer {
+                wurzel,
+                kosinus,
+                stelle: (stelle >= 0).then_some(stelle),
+            };
+            let e = beste.entry(wurzel).or_insert(t);
+            if t.kosinus > e.kosinus {
+                *e = t;
+            }
+        });
+        die_besten(beste.into_values().collect(), hoechstens)
+    }
+
+    /// Fotos (das Ganze und der beste Teil) und Videos (das beste Bild).
+    /// `kosinus` ist hier, um wie viel die jeweilige Schwelle übertroffen ist.
+    pub fn suchen_bild(&self, anfrage: &[f32], hoechstens: usize) -> Vec<Treffer> {
+        let mut fotos: HashMap<Uuid, (f32, Option<f32>)> = HashMap::new();
+        let mut videos: HashMap<Uuid, (f32, i32)> = HashMap::new();
+        self.vergleichen(anfrage, |wurzel, stelle, kosinus| {
+            if stelle >= 0 {
+                if kosinus >= SCHWELLE_VIDEOBILD {
+                    let e = videos.entry(wurzel).or_insert((kosinus, stelle));
+                    if kosinus > e.0 {
+                        *e = (kosinus, stelle);
+                    }
+                }
+                return;
+            }
+            let e = fotos.entry(wurzel).or_insert((-1.0, None));
+            if stelle == AUSSCHNITT {
+                e.1 = Some(e.1.map_or(kosinus, |x| x.max(kosinus)));
+            } else {
+                e.0 = kosinus;
+            }
+        });
+        let fotos = fotos.into_iter().map(|(wurzel, (ganz, teil))| Treffer {
+            wurzel,
+            kosinus: bildwert(ganz, teil) - SCHWELLE_BILD,
+            stelle: None,
+        });
+        let videos = videos.into_iter().map(|(wurzel, (kosinus, ms))| Treffer {
+            wurzel,
+            kosinus: kosinus - SCHWELLE_VIDEOBILD,
+            stelle: Some(ms),
+        });
+        let liste = fotos.chain(videos).filter(|t| t.kosinus >= 0.0).collect();
+        die_besten(liste, hoechstens)
+    }
+}
+
+/// In [`Block::stellen`]: ein Ausschnitt, nicht das ganze Foto.
+const AUSSCHNITT: i32 = -2;
+
+fn die_besten(mut liste: Vec<Treffer>, hoechstens: usize) -> Vec<Treffer> {
+    liste.sort_by(|a, b| {
+        b.kosinus
+            .total_cmp(&a.kosinus)
+            .then(a.wurzel.cmp(&b.wurzel))
+    });
+    liste.truncate(hoechstens);
+    liste
+}
+
+/// Kosinus eines gespeicherten Vektors mit der Anfrage – für eine einzelne
+/// Datei. `i8`: Bilder und Gesprochenes.
+pub fn vergleich(roh: &[u8], i8: bool, anfrage: &[f32]) -> f32 {
+    let (werte, massstab) = if i8 {
+        let (w, m) = aus_i8_bytes(roh);
+        (w.into_iter().map(f32::from).collect(), m)
+    } else {
+        (aus_bytes(roh), 1.0)
+    };
+    if werte.len() != anfrage.len() {
+        return -1.0;
+    }
+    werte.iter().zip(anfrage).map(|(a, b)| a * b).sum::<f32>() * massstab
 }
 
 type Schluessel = (String, &'static str);
@@ -205,7 +283,9 @@ pub async fn aktuell(pool: &PgPool, schema: &str, stufe: &'static str) -> AppRes
     };
     // Zeile für Zeile, damit beim ersten Laden nicht alles doppelt liegt.
     let mut zeilen = sqlx::query_as::<_, (Uuid, Option<i32>, Vec<u8>, i64)>(
-        "select wurzel_id, von, vektor, nr from inhalt_stuecke
+        "select wurzel_id,
+                case when stufe = 'bild' and von is null and stueck >= 10 then -2 else von end,
+                vektor, nr from inhalt_stuecke
           where stufe = $1 and vektor is not null and nr > $2 order by nr",
     )
     .bind(stufe)

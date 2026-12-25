@@ -5,8 +5,9 @@ vi.mock('../../state/session.js', () => ({
 }));
 
 const { stauchen } = await import('./inhalt.js');
-const { punkteFuer } = await import('./suche.js');
+const { punkteFuer, stellenFuer } = await import('./suche.js');
 const { geheimMischen } = await import('../../modules/files/dateiSuche.js');
+const { markiert, trefferWoerter } = await import('../../modules/files/fundstellen.js');
 type Treffer = import('../../modules/files/dateiSuche.js').DateiTreffer;
 
 const v = (...x: number[]) => stauchen(x);
@@ -27,8 +28,8 @@ describe('Punkte auf dem Gerät', () => {
   it('findet Wortteile und zitiert die Stelle', () => {
     const p = punkteFuer(pdf, 'ffeekass', {});
     expect(p?.zitat).toContain('Kaffeekasse');
-    expect(p?.punkte).toBeGreaterThanOrEqual(3);
-    expect(p?.punkte).toBeLessThanOrEqual(6);
+    expect(p?.punkte).toBeGreaterThanOrEqual(30);
+    expect(p?.punkte).toBeLessThanOrEqual(60);
     expect(punkteFuer(pdf, 'Kaffeekasse Mietvertrag', {})).toBeNull();
   });
   it('vergleicht Vektoren nur mit demselben Modell', () => {
@@ -52,6 +53,43 @@ describe('Punkte auf dem Gerät', () => {
       },
     ];
     expect(punkteFuer(video, 'hut', { bild: { modell: 'B', werte: [1, 0] } })?.stelleMs).toBe(5000);
+  });
+});
+
+describe('Fundstellen auf dem Gerät', () => {
+  const frage = { bild: { modell: 'B', werte: [1, 0] } };
+  const foto = (ganz: number, teile: number[]) => [
+    {
+      stufe: 'bild' as const,
+      inhalt: {
+        modell: 'B',
+        passagen: [{ vektor: v(ganz, 1) }, ...teile.map((t, teil) => ({ teil, vektor: v(t, 1) }))],
+      },
+    },
+  ];
+  it('findet Kleines über den Ausschnitt und zeigt ihn', () => {
+    const klein = foto(0.01, [0, 0, 0, 0, 0, 0.12, 0, 0, 0]);
+    expect(punkteFuer(klein, 'hut', frage)?.punkte).toBeGreaterThanOrEqual(10);
+    expect(stellenFuer(klein, 'hut', frage).kasten).toEqual([0.5, 0.25, 0.5, 0.5]);
+    expect(punkteFuer(foto(0.01, [0, 0.05]), 'hut', frage)).toBeNull();
+    const strand = stellenFuer(foto(0.1, [0.1, 0.1]), 'strand', frage);
+    expect([strand.ganz, strand.kasten]).toEqual([true, null]);
+  });
+  it('rechnet mit der Länge der Frage', () => {
+    const f = { bild: { modell: 'B', werte: [0.5, 0] } };
+    expect(punkteFuer(foto(0.06, []), 'hut', f)).toBeNull();
+  });
+  it('nennt Seiten mit dem markierten Wort', () => {
+    const text = [
+      {
+        stufe: 'text' as const,
+        inhalt: { passagen: [{ von: 3, bis: 4, text: 'In der Kaffeekasse fehlt Geld' }] },
+      },
+    ];
+    const [s] = stellenFuer(text, 'Kaffeekasse', {}).stellen;
+    expect([s!.art, s!.von, s!.bis]).toEqual(['seite', 3, 4]);
+    expect(trefferWoerter(s!.zitat)).toEqual(['kaffeekasse']);
+    expect(markiert(s!.zitat!).map((t) => t.treffer)).toEqual([false, true, false]);
   });
 });
 

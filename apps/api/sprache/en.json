@@ -1688,5 +1688,8 @@
   "🔔 Erinnerung an einen Termin": "🔔 Reminder about an event",
   "🔔 {titel} – {wann}": "🔔 {titel} – {wann!}",
   "🚫 Vom Bot-Filter „{1}“ ausgeblendet.": "🚫 Hidden by the bot filter “{1}”.",
-  "Ungültiger Nachweis": "Invalid proof"
+  "Ungültiger Nachweis": "Invalid proof",
+  "Die Fundstelle lässt sich gerade nicht bestimmen.": "The match can’t be located right now.",
+  "Die Inhaltssuche ist gerade nicht erreichbar.": "Content search is currently unavailable.",
+  "Diese Datei lässt sich nicht lesen.": "This file can’t be read."
 }

@@ -57,6 +57,29 @@ async function angemeldet(page: Page, sitzung: { accessToken: string; refreshTok
   await expect(page.getByRole('heading', { name: 'Chats' })).toBeVisible({ timeout: 15_000 });
 }
 
+/** Eine echte, kleinste PDF mit einer Zeile Text. */
+function pdf(text: string): Buffer {
+  const strom = `BT /F1 18 Tf 40 700 Td (${text}) Tj ET`;
+  const teile = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${strom.length} >>\nstream\n${strom}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let raus = '%PDF-1.4\n';
+  const wo = teile.map((t, i) => {
+    const hier = raus.length;
+    raus += `${i + 1} 0 obj\n${t}\nendobj\n`;
+    return hier;
+  });
+  const tabelle = raus.length;
+  raus += `xref\n0 6\n0000000000 65535 f \n`;
+  raus += wo.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('');
+  raus += `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${tabelle}\n%%EOF`;
+  return Buffer.from(raus, 'latin1');
+}
+
 test('Nach Inhalt suchen: Schalter, Hinweis und ein Treffer im PDF-Text', async ({ page }) => {
   const http = await request.newContext();
   const k = kennung();
@@ -75,7 +98,7 @@ test('Nach Inhalt suchen: Schalter, Hinweis und ein Treffer im PDF-Text', async 
     http,
     kopf,
     'scan-0042.pdf',
-    Buffer.from(`%PDF-1.4 Mietvertrag Wohnung ${k}zimmer Kaution`),
+    pdf(`Mietvertrag Wohnung ${k}zimmer Kaution`),
   );
   const c = await (
     await http.post(`${API}/collections`, { headers: kopf, data: { name: `Akten ${k}` } })
@@ -120,6 +143,15 @@ test('Nach Inhalt suchen: Schalter, Hinweis und ein Treffer im PDF-Text', async 
   test.skip(!dienst, 'API ohne INHALT_URL');
   await expect(bereich.getByTestId('datei-suche-treffer')).toHaveCount(1);
   await expect(bereich.getByTestId('datei-suche-treffer')).toContainText('scan-0042.pdf');
+
+  // Die Fundstelle: Zitat antippen, und die Seite geht mit dem Wort markiert auf.
+  await bereich.getByTestId('datei-suche-treffer').getByRole('button').first().click();
+  const leiste = page.getByTestId('fund-leiste');
+  await expect(leiste.locator('mark')).toHaveText(`${k}zimmer`);
+  await leiste.getByRole('button').first().click();
+  await expect(page.getByTestId('pdf-seite')).toContainText('Seite 1 von 1');
+  await expect(page.getByTestId('pdf-marke')).toHaveCount(1);
+  await expect(page.getByTestId('pdf-marke')).toBeVisible();
 });
 
 test('Zu sehen und zu hören: Treffer in Video und Ton gehen an der Stelle auf', async ({
@@ -209,6 +241,13 @@ test('Zu sehen und zu hören: Treffer in Video und Ton gehen an der Stelle auf',
   await expect(treffer).toHaveCount(1);
   await expect(treffer).toContainText('a.png');
   await expect(treffer.getByTestId('datei-suche-stelle')).toHaveCount(0);
+  // Der Rahmen: erst grob aus dem Index, dann genauer – und abschaltbar.
+  await treffer.getByRole('button').first().click();
+  const rahmen = page.getByTestId('fundstelle').locator('.fv-fund-linie');
+  await expect(rahmen).toHaveAttribute('width', '0.3');
+  await page.getByRole('button', { name: '🔎 Fundstelle ausblenden' }).click();
+  await expect(rahmen).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   await suche.fill('Hund');
   await expect(treffer).toContainText('b.mp4');
@@ -218,6 +257,7 @@ test('Zu sehen und zu hören: Treffer in Video und Ton gehen an der Stelle auf',
   await expect(video).toBeAttached();
   await video.dispatchEvent('loadedmetadata');
   await expect(video).toHaveAttribute('data-stelle', '7');
+  await expect(page.getByTestId('fund-leiste')).toContainText('▶ 0:07');
   await page.keyboard.press('Escape');
   await expect(video).toHaveCount(0);
 

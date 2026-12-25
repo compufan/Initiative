@@ -48,6 +48,7 @@ pub mod geraet;
 pub mod gesicht;
 pub mod gps;
 pub mod personen;
+pub mod stelle;
 pub mod suche;
 pub mod ton;
 pub mod vektoren;
@@ -428,6 +429,46 @@ pub async fn heif_nachholen(state: &AppState) -> AppResult<u64> {
     .await?
     .rows_affected())
 }
+
+/// Fotos, die vor den Ausschnitten erfasst wurden, noch einmal – sobald der
+/// Dienst sie liefert. Bis dahin findet die Suche sie wie bisher; die alten
+/// Stücke weichen erst mit den neuen, in einer Transaktion. Wie alles Ältere
+/// kommen sie nachts dran.
+pub async fn ausschnitte_nachholen(state: &AppState) -> AppResult<u64> {
+    if state.config.inhalt_url.is_empty() {
+        return Ok(0);
+    }
+    let wartet: bool = sqlx::query_scalar(&format!("select exists ({OHNE_AUSSCHNITTE})"))
+        .fetch_one(&state.pool)
+        .await?;
+    if !wartet {
+        return Ok(0);
+    }
+    let status = tokio::time::timeout(
+        Duration::from_secs(5),
+        antwort::<serde_json::Value>(HTTP.get(format!("{}/status", state.config.inhalt_url))),
+    )
+    .await;
+    if !matches!(status, Ok(Ok(s)) if s["ausschnitte"].as_bool() == Some(true)) {
+        return Ok(0);
+    }
+    Ok(sqlx::query(&format!(
+        "update inhalt_auftraege set zustand = 'offen', versuche = 0, fehler = null,
+                naechster_at = null, erledigt_at = null
+          where stufe = 'bild' and zustand = 'fertig' and wurzel_id in ({OHNE_AUSSCHNITTE})"
+    ))
+    .execute(&state.pool)
+    .await?
+    .rows_affected())
+}
+
+/// Das ganze Foto hat einen Vektor (und keine Zeit: kein Video), Teile fehlen.
+const OHNE_AUSSCHNITTE: &str = "select s.wurzel_id from inhalt_stuecke s
+      join inhalt_auftraege j on j.wurzel_id = s.wurzel_id and j.stufe = 'bild'
+     where s.stufe = 'bild' and s.stueck = 0 and s.von is null and s.vektor is not null
+       and j.zustand = 'fertig'
+       and not exists (select 1 from inhalt_stuecke t
+                        where t.wurzel_id = s.wurzel_id and t.stufe = 'bild' and t.stueck >= 10)";
 
 const HEIF_ALT: &str = "select j.wurzel_id from inhalt_auftraege j
       join attachments a on (a.id = j.wurzel_id or a.wurzel_id = j.wurzel_id)
@@ -941,6 +982,13 @@ pub fn starten(state: AppState) -> tokio::task::JoinHandle<()> {
                     Ok(n) => tracing::info!(n, "Inhaltssuche: HEIC-Fotos noch einmal"),
                     Err(fehler) => {
                         tracing::warn!(%fehler, "Inhaltssuche: HEIC-Fotos nicht vorgemerkt");
+                    }
+                }
+                match ausschnitte_nachholen(&state).await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(n, "Inhaltssuche: Fotos noch einmal, mit Ausschnitten"),
+                    Err(fehler) => {
+                        tracing::warn!(%fehler, "Inhaltssuche: Fotos nicht vorgemerkt");
                     }
                 }
             }

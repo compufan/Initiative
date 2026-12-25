@@ -68,8 +68,9 @@
 //! Artfilter lässt sie durch, das Gerät filtert nach dem Entschlüsseln.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
@@ -81,6 +82,7 @@ use uuid::Uuid;
 use crate::auth::AuthUser;
 use crate::constants::ATTACHMENT_KINDS;
 use crate::db::{AttachmentRow, CollectionRow};
+use crate::drossel::Regel;
 use crate::dto::AttachmentDto;
 use crate::error::{AppError, AppResult};
 use crate::modules::messages::suche::{Blind, BlinderSatz};
@@ -96,6 +98,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/dateien/suche", get(suchen).post(suchen_blind))
         .route("/dateien/suche/aus", get(aus_stand).put(aus_setzen))
+        .route("/dateien/{id}/fundstellen", get(fundstellen))
         .route(
             "/collections/{id}/suche-aus",
             get(sammlung_aus_stand).put(sammlung_aus_setzen),
@@ -334,9 +337,9 @@ impl Quelle {
                    from fam f
                    left join personen p on p.id = f.person
                    cross join lateral (
-                     select coalesce(sum(case when x.t like '% ' || w || ' %' then 3
-                                              when x.t like '% ' || w || '%' then 2
-                                              else 1 end), 0)::int as punkte,
+                     select coalesce(sum(case when x.t like '% ' || w || ' %' then 30
+                                              when x.t like '% ' || w || '%' then 20
+                                              else 10 end), 0)::int as punkte,
                             coalesce(bool_and({TRIFFT}), true) as alle
                        from (select f.t || coalesce(p.sname, '') as t) x,
                             unnest($7::text[]) as w
@@ -370,8 +373,8 @@ impl Quelle {
                  )
                  select x.wurzel, sum(x.pkt)::int as punkte
                    from (select t.wurzel, s.b,
-                                max(case when s.w = any(t.t) then 3
-                                         when s.p = any(t.t) then 2 else 1 end) as pkt
+                                max(case when s.w = any(t.t) then 30
+                                         when s.p = any(t.t) then 20 else 10 end) as pkt
                            from tok t join blind s on s.f <@ t.t
                           group by t.wurzel, s.b) x
                   group by x.wurzel
@@ -974,6 +977,59 @@ async fn dateien_suchen(
         verschluesselt,
         inhalt: None,
     })
+}
+
+/* ---------- Wo steckt der Treffer? ---------- */
+
+#[derive(Debug, Deserialize)]
+struct StellenFrage {
+    #[serde(default)]
+    q: String,
+    /// Das Foto oder Videobild dafür noch einmal ansehen (dauert Sekunden).
+    #[serde(default)]
+    genau: bool,
+    /// Mit `genau`: welches Bild des Videos.
+    ms: Option<i32>,
+}
+
+/// GET /dateien/{id}/fundstellen?q=… – die Stellen, die zur Suche passen.
+/// Nur, wer die Datei öffnen darf und wo die Kontextsuche nicht aus ist.
+async fn fundstellen(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Query(frage): Query<StellenFrage>,
+) -> AppResult<Json<crate::services::inhalt::stelle::Fundstellen>> {
+    use crate::services::inhalt::stelle;
+    let nicht_da = || AppError::not_found("Datei nicht gefunden");
+    if !crate::services::attachments::darf_anhang_sehen(&state.pool, id, user.id()).await? {
+        return Err(nicht_da());
+    }
+    let (wurzel, offen): (Uuid, bool) = sqlx::query_as(
+        "select coalesce(wurzel_id, id),
+                not im_tresor and datei_inhalt_durchsuchbar(coalesce(wurzel_id, id), besitzer_id)
+           from attachments where id = $1 and status = 'ready'",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(nicht_da)?;
+    if !offen || frage.q.trim().is_empty() {
+        return Ok(Json(stelle::Fundstellen::default()));
+    }
+    if !state.drossel.erlaubt(
+        &format!("fundstellen:{}:{}", frage.genau, user.id()),
+        Regel::neu(if frage.genau { 40 } else { 200 }, Duration::from_secs(300)),
+    ) {
+        return Err(AppError::too_many(
+            "Das war gerade oft. Warte ein paar Minuten.",
+        ));
+    }
+    Ok(Json(if frage.genau {
+        stelle::genau(&state, user.id(), wurzel, &frage.q, frage.ms).await?
+    } else {
+        stelle::finden(&state, user.id(), wurzel, &frage.q).await?
+    }))
 }
 
 /* ---------- Von der Suche ausnehmen ---------- */

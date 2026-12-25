@@ -33,6 +33,22 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 8,
+    datum: '2026-12-25',
+    titel: tr('Sehen, wo der Treffer steckt'),
+    punkte: [
+      tr(
+        '„Nach Inhalt suchen“ findet jetzt auch kleinere Dinge auf Fotos, zum Beispiel ein rotes T-Shirt im Hintergrund. Ältere Fotos werden dafür in den nächsten Nächten noch einmal erfasst.',
+      ),
+      tr(
+        'Öffnest du ein Bild aus der Suche, zeigt ein Rahmen, wo das Gesuchte ungefähr zu sehen ist. Bei Videos und Aufnahmen springst du zu den passenden Stellen.',
+      ),
+      tr(
+        'Bei PDFs und Dokumenten siehst du die Textstellen. Tippe bei einer PDF darauf, dann öffnet sich die Seite mit dem markierten Wort.',
+      ),
+    ],
+  },
+  {
     nr: 7,
     datum: '2026-12-25',
     titel: tr('Bilder schneller finden und ansehen'),

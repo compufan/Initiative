@@ -1477,8 +1477,8 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
 - **Wo es liegt:** im Schema der Instanz (`inhalt_auftraege`, `inhalt_stuecke`,
   `inhalt_orte`, Migrationen 0117, 0119 und 0121; Gesichter siehe unten).
   Vektoren sucht die API im eigenen
-  Speicher (100 000 Textstücke rund 40 MB, 100 000 Fotos/Videobilder rund
-  80 MB und ~40 ms je Suche); Postgres bleibt das Alpine-Abbild.
+  Speicher (100 000 Textstücke rund 40 MB, 100 000 Videobilder rund
+  80 MB und ~40 ms je Suche, 10 000 Fotos mit ihren Ausschnitten ebenso viel); Postgres bleibt das Alpine-Abbild.
 - **Texterkennung (OCR):** PP-OCRv6 small aus PaddleOCR (Zeilen finden +
   lesen, 50 Sprachen, Umlaute und ß) als ONNX; bringt es auf einer Seite
   kaum Text oder ist es unsicher, liest zusätzlich Tesseract (deu+eng), das
@@ -1490,6 +1490,18 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   Fotos mit 45 deutschen Wörtern: mittlere Genauigkeit 0,76, so gut wie das
   ungekürzte Modell; die int8-Fassungen fielen deutlich ab. Gemessen auf einem
   Kern: rund 0,7 s je Foto im Mittel, 2 s bei 12 Megapixeln mit Schrift.
+- **Ausschnitte:** Von jedem Foto werden zusätzlich neun überlappende
+  Ausschnitte (halbe Kante) erfasst, rund 3 s mehr je Foto. Es zählt das
+  Mittel aus dem Ganzen und dem besten Ausschnitt. Gemessen an 300 Fotos
+  (COCO, jedes Ding vermerkt) mit 80 deutschen Wörtern: mittlere Genauigkeit
+  0,68 → 0,73, bei kleinen Dingen 0,41 → 0,46; gefunden wird die Hälfte statt
+  eines Viertels, dabei passen 71 % statt 85 % der Treffer. Das grössere
+  Modell (SigLIP 2 large) war nicht besser. Ältere Fotos merkt die API selbst
+  noch einmal vor (nachts); bis dahin bleiben sie wie bisher auffindbar.
+- **Fundstelle:** Wer einen Treffer öffnet, sieht, wo er steckt
+  (`GET /dateien/{id}/fundstellen`): sofort aus dem Index, dann genauer –
+  dafür liest der Dienst das Foto bzw. Videobild noch einmal (`/wo`, rund 2 s).
+  In 94 % der gefundenen Testbilder berührt der Rahmen das Gesuchte.
 - **HEIC/HEIF/AVIF (iPhone-Fotos):** `heif-convert` aus Debian als eigener
   Prozess setzt die Kacheln zusammen und dreht richtig; Datum und Ort liest die
   API aus dem Behälter. Gemessen: 0,6 s und ~60 MB je 12-Megapixel-Foto, bis

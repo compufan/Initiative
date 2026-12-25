@@ -3,14 +3,15 @@
 //! (`modules::dateisuche`, Quelle `Inhalt`): Was die Person nicht öffnen
 //! darf, fällt dort heraus, egal wie gut es hier passt.
 //!
-//! Punkte je Familie (zusammengezählt): Volltext 3–6, Bedeutung 1–5, Bild 1–5,
-//! Gesprochenes nach Bedeutung 1–5, Ort 4, Personen 6 (nur vermutet: 4).
+//! Punkte je Familie (zusammengezählt): Volltext 30–60, Bedeutung 10–50, Bild
+//! 10–50, Gesprochenes nach Bedeutung 10–50, Ort 40, Personen 60 (nur
+//! vermutet: 40). In Einern, damit das Passendste wirklich vorn steht.
 //!
 //! Stehen Personen in der Anfrage („Anna und Mark in Riga“), müssen alle auf
 //! dem Bild sein und ein genannter Ort muss stimmen; was sonst noch dasteht,
 //! grenzt weiter ein, solange davon überhaupt etwas passt.
 //!
-//! Die Namenssuche zählt wie gewohnt (je Wort 1–3); je Datei gilt der höhere
+//! Die Namenssuche zählt wie gewohnt (je Wort 10–30); je Datei gilt der höhere
 //! Wert aus Name und Inhalt.
 
 use std::collections::{HashMap, HashSet};
@@ -62,10 +63,17 @@ fn bildworte(text: &str) -> String {
     }
 }
 
-pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandidaten> {
-    let z = zerlegen(q);
-    let pool = &state.pool;
-    let woerter: Vec<String> = suche_token::anfrage(&z.rest)
+/// Eine Anfrage, aufgeteilt in Orte, Personen und den Rest.
+pub(super) struct Gefragt {
+    woerter: Vec<String>,
+    orte: Vec<String>,
+    pub(super) leute: Option<personen::Personen>,
+    /// Was ein Bild oder ein Text sagen soll – ohne die Namen von Personen.
+    pub(super) text: String,
+}
+
+pub(super) async fn aufteilen(pool: &sqlx::PgPool, ich: Uuid, rest: &str) -> AppResult<Gefragt> {
+    let woerter: Vec<String> = suche_token::anfrage(rest)
         .into_iter()
         .map(|b| b.wort)
         .collect();
@@ -83,16 +91,39 @@ pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandi
         .await?
     };
     let ist_ort = |w: &str| orte.contains(&suche_token::suchform(w).trim().to_string());
-    let ohne_orte: String = z
-        .rest
+    let ohne_orte: String = rest
         .split_whitespace()
         .filter(|w| !ist_ort(w))
         .collect::<Vec<_>>()
         .join(" ");
 
     let leute = personen::erkennen(pool, ich, &ohne_orte).await?;
-    // Was ein Bild oder ein Text sagen soll – ohne die Namen von Personen.
-    let inhalt_text = leute.as_ref().map_or(&ohne_orte, |l| &l.rest).clone();
+    Ok(Gefragt {
+        text: leute.as_ref().map_or(&ohne_orte, |l| &l.rest).clone(),
+        woerter,
+        orte,
+        leute,
+    })
+}
+
+/// Der Suchtext als Vektor für Bilder; ohne etwas, das man sehen könnte, keiner.
+pub(super) async fn bildfrage(url: &str, text: &str) -> Option<Vec<f32>> {
+    let sicht = bildworte(text);
+    if url.is_empty() || sicht.is_empty() {
+        return None;
+    }
+    super::anfrage_einbetten(url, STUFE_BILD, &sicht).await
+}
+
+pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandidaten> {
+    let z = zerlegen(q);
+    let pool = &state.pool;
+    let Gefragt {
+        woerter,
+        orte,
+        leute,
+        text: inhalt_text,
+    } = aufteilen(pool, ich, &z.rest).await?;
 
     let mut punkte: HashMap<Uuid, i32> = HashMap::new();
     let mut volltext = false;
@@ -134,21 +165,14 @@ pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandi
             stellen.insert(w, Stelle { ms, zitat });
         }
         for (w, rang) in treffer {
-            *punkte.entry(w).or_default() += 3 + ((rang * 10.0) as i32).clamp(0, 3);
+            *punkte.entry(w).or_default() += 30 + ((rang * 100.0) as i32).clamp(0, 30);
         }
         let url = state.config.inhalt_url.as_str();
         if !url.is_empty() {
-            let sicht = bildworte(&inhalt_text);
-            bilder_gefragt = !sicht.is_empty();
+            bilder_gefragt = !bildworte(&inhalt_text).is_empty();
             let (text_vektor, bild_vektor) = tokio::join!(
                 super::anfrage_einbetten(url, STUFE_TEXT, &inhalt_text),
-                async {
-                    if sicht.is_empty() {
-                        None
-                    } else {
-                        super::anfrage_einbetten(url, STUFE_BILD, &sicht).await
-                    }
-                }
+                bildfrage(url, &inhalt_text)
             );
             let mut sinngemaess: Vec<vektoren::Treffer> = Vec::new();
             if let Some(v) = text_vektor {
@@ -165,20 +189,19 @@ pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandi
                 sinngemaess = aufnahmen;
                 for t in liste.iter().chain(&sinngemaess) {
                     *punkte.entry(t.wurzel).or_default() +=
-                        (((t.kosinus - 0.35) * 10.0).round() as i32).clamp(1, 5);
+                        (((t.kosinus - 0.35) * 100.0).round() as i32).clamp(10, 50);
                 }
             }
             if let Some(v) = bild_vektor {
                 let satz = vektoren::aktuell(pool, &state.instanz.schema, STUFE_BILD).await?;
-                let liste = tokio::task::spawn_blocking(move || {
-                    satz.suchen(&v, vektoren::SCHWELLE_BILD, HOECHSTENS_BILD)
-                })
-                .await
-                .unwrap_or_default();
+                let liste =
+                    tokio::task::spawn_blocking(move || satz.suchen_bild(&v, HOECHSTENS_BILD))
+                        .await
+                        .unwrap_or_default();
                 bilder = true;
                 for t in liste {
                     *punkte.entry(t.wurzel).or_default() +=
-                        (((t.kosinus - vektoren::SCHWELLE_BILD) * 100.0).ceil() as i32).clamp(1, 5);
+                        10 + ((t.kosinus * 800.0) as i32).clamp(0, 40);
                     if let Some(ms) = t.stelle {
                         let zitat = None;
                         stellen.entry(t.wurzel).or_insert(Stelle { ms, zitat });
@@ -226,7 +249,7 @@ pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandi
         }
         let mut gemeinsam: HashMap<Uuid, i32> = HashMap::with_capacity(dabei.len());
         for (w, wo) in dabei {
-            let p = punkte.get(&w).copied().unwrap_or(0) + if wo.sicher { 6 } else { 4 };
+            let p = punkte.get(&w).copied().unwrap_or(0) + if wo.sicher { 60 } else { 40 };
             gemeinsam.insert(w, p);
             if let Some(ms) = wo.stelle {
                 stellen.entry(w).or_insert(Stelle { ms, zitat: None });
@@ -242,12 +265,12 @@ pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandi
         .fetch_all(pool)
         .await?;
         for w in im_text {
-            gemeinsam.entry(w).or_insert(3);
+            gemeinsam.entry(w).or_insert(30);
         }
         punkte = gemeinsam;
     } else {
         for w in hier {
-            *punkte.entry(w).or_default() += 4;
+            *punkte.entry(w).or_default() += 40;
         }
     }
     let ort_namen: Vec<String> = if orte.is_empty() {
@@ -263,7 +286,10 @@ pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandi
     // Ältere Fotos kommen nachts dran: Wer nichts findet, soll das wissen.
     let bilder_offen: i64 = if bilder_gefragt {
         sqlx::query_scalar(
-            "select count(*) from inhalt_auftraege where stufe = 'bild' and zustand = 'offen'",
+            // Nicht mitgezählt: was schon gefunden wird und nur besser werden soll.
+            "select count(*) from inhalt_auftraege j where j.stufe = 'bild' and j.zustand = 'offen'
+                and not exists (select 1 from inhalt_stuecke s
+                                 where s.wurzel_id = j.wurzel_id and s.stufe = 'bild')",
         )
         .fetch_one(pool)
         .await?

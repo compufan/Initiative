@@ -696,8 +696,33 @@ class BildModell:
         return (v / max(float(np.linalg.norm(v)), 1e-9)).astype(np.float32).tolist()
 
 
+# Ausschnitte. Ein 224er-Bild zeigt vom roten T-Shirt im Hintergrund kaum
+# etwas; neun halb überlappende Ausschnitte (halbe Kante) zeigen es doppelt so
+# gross. Ganzes und bester Ausschnitt gemittelt: mAP 0,70 -> 0,73, kleine Dinge
+# 0,43 -> 0,46 (300 Fotos mit 80 Wörtern). Die Reihenfolge steht fest – API
+# (`services::inhalt::stelle`) und Geräte (`geheimIndex`) rechnen mit ihr.
+def raster(anteil: float, je: int) -> list[tuple[float, float, float, float]]:
+    schritt = (1 - anteil) / (je - 1)
+    return [(x * schritt, y * schritt, anteil, anteil) for y in range(je) for x in range(je)]
+
+
+HAELFTEN = raster(1 / 2, 3)
+DRITTEL = raster(1 / 3, 5)
+
+
+def zuschneiden(bild, kasten):
+    h, w = bild.shape[:2]
+    x, y, b, t = kasten
+    x0, y0 = min(int(x * w), w - 1), min(int(y * h), h - 1)
+    return bild[y0 : max(y0 + 1, int((y + t) * h)), x0 : max(x0 + 1, int((x + b) * w))]
+
+
 class BildTextModell:
     """Suchtext -> Vektor für den Vergleich mit Bildern.
+
+    Gefragt wird zweimal, mit dem blossen Wort und mit „ein foto von …“; das
+    Mittel trifft besser (gemessen an 300 Fotos mit 80 deutschen Wörtern: mAP
+    0,68 -> 0,70, kleine Dinge 0,41 -> 0,43).
 
     Abgezogen wird die Hälfte des Vektors von „ein foto“: So zählt, was ein
     Bild MEHR zum Suchwort passt als zu irgendeinem Foto (gemessen mAP 0,74
@@ -724,7 +749,10 @@ class BildTextModell:
         return v / max(float(np.linalg.norm(v)), 1e-9)
 
     def einbetten(self, texte: list[str]) -> list[list[float]]:
-        return [(self._roh(t) - self.allgemein).tolist() for t in texte]
+        return [
+            ((self._roh(t) + self._roh(f"ein foto von {t}")) / 2 - self.allgemein).tolist()
+            for t in texte
+        ]
 
 
 bild_modell = Verzoegert(BILD_MODELL["name"], BildModell, mb=130)
@@ -909,18 +937,22 @@ class OcrModell:
                 aus[i] = (text.strip(), float(p[behalten].mean()) if behalten.any() else 0.0)
         return aus
 
-    def erkennen(self, bild) -> tuple[str, float]:
-        """BGR-Bild (h×w×3, uint8) -> (Text in Lesereihenfolge, Sicherheit 0..1)."""
+    def gelesen(self, bild) -> list[tuple[float, float, float, float, str, float]]:
+        """BGR-Bild -> Textstücke (oben, unten, links, rechts, Text, Sicherheit)."""
         kasten = self.zeilen_finden(bild)
         paare = [(k, t) for k in kasten if (t := self.ausschneiden(bild, k)) is not None]
         if not paare:
-            return "", 0.0
-        gelesen = self.lesen([t for _, t in paare])
+            return []
         stuecke = []
-        for (k, _), (text, sicher) in zip(paare, gelesen):
+        for (k, _), (text, sicher) in zip(paare, self.lesen([t for _, t in paare])):
             if text:
-                y0, y1 = float(k[:, 1].min()), float(k[:, 1].max())
-                stuecke.append((y0, y1, float(k[:, 0].min()), text, sicher))
+                (x0, y0), (x1, y1) = k.min(axis=0), k.max(axis=0)
+                stuecke.append((float(y0), float(y1), float(x0), float(x1), text, sicher))
+        return stuecke
+
+    def erkennen(self, bild) -> tuple[str, float]:
+        """BGR-Bild (h×w×3, uint8) -> (Text in Lesereihenfolge, Sicherheit 0..1)."""
+        stuecke = self.gelesen(bild)
         # Zeilen bilden: Kästen, die sich senkrecht zur Hälfte überdecken.
         stuecke.sort(key=lambda s: (s[0] + s[1]) / 2)
         zeilen: list[list[tuple]] = []
@@ -931,9 +963,9 @@ class OcrModell:
                     zeilen[-1].append(s)
                     continue
             zeilen.append([s])
-        text = "\n".join(" ".join(s[3] for s in sorted(z, key=lambda s: s[2])) for z in zeilen)
-        laenge = sum(len(s[3]) for s in stuecke)
-        sicher = sum(len(s[3]) * s[4] for s in stuecke) / laenge if laenge else 0.0
+        text = "\n".join(" ".join(s[4] for s in sorted(z, key=lambda s: s[2])) for z in zeilen)
+        laenge = sum(len(s[4]) for s in stuecke)
+        sicher = sum(len(s[4]) * s[5] for s in stuecke) / laenge if laenge else 0.0
         return text, sicher
 
 
@@ -986,6 +1018,7 @@ def foto(pfad: str) -> dict:
     bild = bild_lesen(pfad)
     with bild_modell.benutzen() as modell:
         vektor = modell.einbetten(bild)
+        teile = [modell.einbetten(zuschneiden(bild, k)) for k in HAELFTEN]
     text = ""
     try:
         text = foto_text(bild)
@@ -994,7 +1027,80 @@ def foto(pfad: str) -> dict:
     except Exception as fehler:  # noqa: BLE001 – dann ohne Text
         print("Text im Foto nicht lesbar:", str(fehler)[:200], flush=True)
     speicher_zurueckgeben()
-    return {"modell": BILD_MODELL["name"], "dim": BILD_MODELL["dim"], "vektor": vektor, "text": text}
+    return {
+        "modell": BILD_MODELL["name"],
+        "dim": BILD_MODELL["dim"],
+        "vektor": vektor,
+        "ausschnitte": teile,
+        "text": text,
+    }
+
+
+def wo_im_bild(bild, frage, bekannt: Optional[list] = None) -> dict:
+    """Welcher Teil des Bildes am besten zum Suchvektor passt.
+
+    Erst die Hälften, dann die Drittel in den zwei besten (rund fünf).
+    `bekannt`: die Werte des Ganzen und der neun Hälften, wenn die API sie
+    aus dem Index hat – das spart zehn von fünfzehn Läufen. Gemessen: Bei gefundenen Bildern berührt der Kasten in 94 % das
+    Gesuchte. Passt das Ganze ebenso gut (ein Strand), gilt das Ganze."""
+    import numpy as np
+
+    f = np.asarray(frage, np.float32)
+    with bild_modell.benutzen() as modell:
+
+        def wert(kasten) -> float:
+            return float(np.dot(modell.einbetten(zuschneiden(bild, kasten)), f))
+
+        ganz, *halbe = bekannt or [wert((0.0, 0.0, 1.0, 1.0)), *map(wert, HAELFTEN)]
+        werte = sorted(zip(halbe, HAELFTEN), reverse=True)
+        feine = [
+            k
+            for k in DRITTEL
+            if any(
+                -0.01 <= k[0] - h[0] <= 1 / 6 + 0.01 and -0.01 <= k[1] - h[1] <= 1 / 6 + 0.01
+                for _, h in werte[:2]
+            )
+        ]
+        # Bei fast gleichem Wert der kleinere: Er sagt mehr.
+        bester, kasten = max([*werte, *((wert(k) + 0.005, k) for k in feine)])
+    return {
+        "kasten": [round(z, 4) for z in kasten],
+        "wert": round(bester, 4),
+        "ganz": ganz >= bester - 0.01,
+    }
+
+
+def wo(
+    adresse: str, mime: str, ms: Optional[int], frage: list, bekannt: Optional[list], text: bool
+) -> dict:
+    """Für jemanden, der den Treffer gerade ansieht: wo im Foto bzw. im
+    Videobild an `ms`; mit `text` auch die gelesenen Zeilen und ihre Lage."""
+    if ms is not None:
+        try:
+            with ffmpeg_platz.benutzen():
+                bild = video_stelle(adresse, mime, ms)
+        finally:
+            ffmpeg_platz.entladen()
+        if bild is None:
+            raise NichtLesbar("keine Stelle im Video")
+    else:
+        with tempfile.NamedTemporaryFile(prefix="wo-") as datei:
+            # Zurück zur API, nie über einen Proxy.
+            offen = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with offen.open(adresse, timeout=60) as quelle:
+                shutil.copyfileobj(quelle, datei)
+            datei.flush()
+            bild = bild_lesen(datei.name)
+    aus: dict = wo_im_bild(bild, frage, bekannt) if frage else {"kasten": None, "ganz": False}
+    aus["zeilen"] = []
+    if text:
+        h, w = bild.shape[:2]
+        with ocr_modell.benutzen() as modell:
+            for y0, y1, x0, x1, zeile, _ in modell.gelesen(bild):
+                kasten = [x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h]
+                aus["zeilen"].append({"text": zeile, "kasten": [round(float(z), 4) for z in kasten]})
+    speicher_zurueckgeben()
+    return aus
 
 
 # ---------------------------------------------------------------- Videos
@@ -1883,6 +1989,8 @@ class Anfrage(BaseHTTPRequestHandler):
                     "ocr": ocr_bereit(),
                     # Daran erkennt die API, dass alte HEIC-Aufträge jetzt gehen.
                     "heif": heif_bereit(),
+                    # … und dass Fotos ohne Ausschnitte noch einmal drankommen.
+                    "ausschnitte": True,
                 },
             )
         if url.path == "/ort":
@@ -1929,6 +2037,27 @@ class Anfrage(BaseHTTPRequestHandler):
                 if not self.rumpf_speichern(datei, laenge):
                     return self.antworten(413, {"fehler": "zu gross"})
                 return self.rechnen(lambda: foto(datei.name))
+        if url.path == "/wo":
+            if laenge > 256 * 1024:
+                return self.antworten(413, {"fehler": "zu gross"})
+            try:
+                a = json.loads(self.rfile.read(laenge))
+                port, pfad, mime = int(a["port"]), str(a["pfad"]), str(a["mime"]).lower()
+                ms = None if a.get("ms") is None else max(0, int(a["ms"]))
+                frage = [float(z) for z in a.get("vektor") or []]
+                bekannt = [float(z) for z in a.get("bekannt") or []]
+                if not (0 < port < 65536 and re.fullmatch(r"/[0-9A-Za-z/_-]{1,200}", pfad)):
+                    raise ValueError(pfad)
+                if len(bekannt) not in (0, 1 + len(HAELFTEN)):
+                    raise ValueError("bekannt")
+                if len(frage) not in (0, BILD_MODELL["dim"]) or (ms is not None and mime not in VIDEO_FORMAT):
+                    raise ValueError("vektor oder mime")
+            except (ValueError, KeyError, TypeError, AttributeError):
+                return self.antworten(400, {"fehler": "Anfrage unvollständig"})
+            adresse = f"http://{self.client_address[0]}:{port}{pfad}"
+            return self.rechnen(
+                lambda: wo(adresse, mime, ms, frage, bekannt or None, a.get("text") is True), warte_ampel
+            )
         if url.path == "/gesichter":
             frage = urllib.parse.parse_qs(url.query)
             modell = frage.get("modell", ["sface"])[0]

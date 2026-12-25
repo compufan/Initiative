@@ -117,6 +117,8 @@ export function DateiSuche({
   const [verschluesselt, setVerschluesselt] = useState(0);
   const [blindAktiv, setBlindAktiv] = useState(false);
   const [offen, setOffen] = useState<number>(-1);
+  /** Womit die gezeigten Treffer gefunden wurden (nur „Nach Inhalt suchen“). */
+  const [gefragt, setGefragt] = useState<string | null>(null);
   const [nachInhalt, setNachInhalt] = useState(inhaltGemerkt);
   const [erkannt, setErkannt] = useState<InhaltErkannt | null>(null);
   const [geheim, setGeheim] = useState<{ dateien: number; serverFrage: boolean } | null>(null);
@@ -158,6 +160,7 @@ export function DateiSuche({
       if (nummer !== lauf.current) return;
       setTreffer([...bisher, ...seite.items]);
       setWeiter(seite.nextCursor);
+      setGefragt(nachInhalt && rest ? rest : null);
       setBlindAktiv(seite.blindAktiv);
       if (seite.personen) setPersonen(seite.personen);
       if (seite.verschluesselt !== undefined) setVerschluesselt(seite.verschluesselt);
@@ -458,6 +461,12 @@ export function DateiSuche({
           items={treffer.map((t) => t.attachment)}
           index={offen}
           startMs={(datei) => treffer.find((t) => t.attachment.id === datei.id)?.stelleMs}
+          fundFrage={(datei) => {
+            const t = treffer.find((x) => x.attachment.id === datei.id);
+            return t && gefragt
+              ? { q: gefragt, wurzelId: t.wurzelId, verschluesselt: t.verschluesselt }
+              : undefined;
+          }}
           onClose={() => setOffen(-1)}
           aktionen={{ onGeaendert: () => void laden(true) }}
         />

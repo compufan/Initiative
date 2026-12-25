@@ -30,6 +30,7 @@ import { sttFaehigkeit, umwandeln } from '../spracheZuText/geraet.js';
 import { artVon, passagen, stufenVon } from './dokument.js';
 import { geraet, SpeicherFehler, workerBeenden } from './geraet.js';
 import {
+  AUSSCHNITTE,
   inhaltEntschluesseln,
   inhaltVerschluesseln,
   kosinus,
@@ -152,10 +153,28 @@ async function leserFuer(stufe: Stufe, meta: E2eDatei, datei: Blob): Promise<Les
     if (art === 'bild') {
       return {
         gesamt: 1,
-        stueck: async () => ({
-          modell: m.name,
-          passagen: [{ vektor: stauchen(await geraet.bild(sha, datei)) }],
-        }),
+        // Das ganze Foto und neun Ausschnitte: Kleine Dinge sieht das Modell
+        // nur dort.
+        stueck: async () => {
+          const bild = await createImageBitmap(datei);
+          try {
+            const raus: Passage[] = [{ vektor: stauchen(await geraet.bild(sha, datei)) }];
+            for (const [teil, [x, y, b, h]] of AUSSCHNITTE.entries()) {
+              const stueck = await createImageBitmap(
+                bild,
+                Math.floor(x * bild.width),
+                Math.floor(y * bild.height),
+                Math.max(1, Math.floor(b * bild.width)),
+                Math.max(1, Math.floor(h * bild.height)),
+              );
+              raus.push({ teil, vektor: stauchen(await geraet.bild(sha, stueck)) });
+              await schlafen(ATEMPAUSE_MS);
+            }
+            return { modell: m.name, passagen: raus };
+          } finally {
+            bild.close();
+          }
+        },
       };
     }
     const video = await VideoBilder.oeffnen(datei);

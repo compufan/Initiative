@@ -1,7 +1,9 @@
 //! Stufe 2: Fotos und Videos – was darauf zu sehen ist, und Text in Fotos.
 //!
 //! **Fotos** gehen (höchstens [`MAX_BYTES`]) gestreamt an den Dienst; zurück
-//! kommen ein Vektor und der Text im Bild (nur Volltext).
+//! kommen ein Vektor für das Ganze, je einer für neun überlappende
+//! Ausschnitte (dort sind kleine Dinge gross genug) und der Text im Bild (nur
+//! Volltext).
 //!
 //! **Videos** können viele Gigabytes gross sein. Sie werden nie verschickt:
 //! Der Dienst holt sich mit ffmpeg per HTTP-Range genau die Stellen, die er
@@ -45,6 +47,8 @@ const OHNE_LAENGE_MS: i64 = 6 * 60 * 1000;
 struct Foto {
     modell: String,
     vektor: Vec<f32>,
+    #[serde(default)]
+    ausschnitte: Vec<Vec<f32>>,
     #[serde(default)]
     text: String,
 }
@@ -112,12 +116,17 @@ pub(super) async fn erfassen(
         .execute(&mut *tx)
         .await
         .map_err(anders)?;
+    let (stuecke, werte): (Vec<i32>, Vec<Vec<u8>>) = std::iter::once((0, &foto.vektor))
+        .chain((vektoren::AUSSCHNITTE_AB..).zip(&foto.ausschnitte))
+        .map(|(stueck, v)| (stueck, vektoren::als_i8_bytes(v)))
+        .unzip();
     sqlx::query(
         "insert into inhalt_stuecke (wurzel_id, stufe, stueck, vektor, modell)
-         values ($1, 'bild', 0, $2, $3)",
+         select $1, 'bild', s, v, $4 from unnest($2::int[], $3::bytea[]) as t (s, v)",
     )
     .bind(wurzel)
-    .bind(vektoren::als_i8_bytes(&foto.vektor))
+    .bind(&stuecke)
+    .bind(&werte)
     .bind(&foto.modell)
     .execute(&mut *tx)
     .await

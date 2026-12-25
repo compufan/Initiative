@@ -37,6 +37,8 @@ pub struct Personen {
     pub namen: Vec<String>,
     /// Was übrig bleibt, ohne Bindewörter.
     pub rest: String,
+    /// Wer gemeint ist: `k:<Mitglied>`, `p:<private Gruppe>`, `n:<Name>`.
+    pub wer: Vec<String>,
 }
 
 impl Personen {
@@ -210,6 +212,7 @@ pub async fn erkennen(pool: &PgPool, ich: Uuid, text: &str) -> AppResult<Option<
     if gruppen.is_empty() {
         return Ok(None);
     }
+    let gemeint = gruppen.iter().flatten().cloned().collect();
     let gruppen = gruppen
         .into_iter()
         .map(|wer| {
@@ -229,6 +232,7 @@ pub async fn erkennen(pool: &PgPool, ich: Uuid, text: &str) -> AppResult<Option<
             .filter(|w| !BINDEWOERTER.contains(&suchform(w).trim()) && w != "&")
             .collect::<Vec<_>>()
             .join(" "),
+        wer: gemeint,
     }))
 }
 
@@ -279,6 +283,7 @@ mod tests {
             ],
             namen: vec![],
             rest: String::new(),
+            wer: vec![],
         };
         let g = p.gemeinsam();
         assert_eq!(g.len(), 1);

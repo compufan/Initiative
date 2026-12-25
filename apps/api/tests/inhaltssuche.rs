@@ -209,8 +209,17 @@ async fn attrappe(gesehen: Arc<Mutex<Vec<String>>>, videos: Arc<Mutex<Videos>>) 
                     gesehen.lock().unwrap().push(text.clone());
                     // „SCHILD …“ steht als Text im Bild.
                     let schild = text.split("SCHILD ").nth(1).unwrap_or("").to_string();
-                    Json(json!({ "modell": "Bildattrappe", "dim": 768,
-                                 "vektor": sicht(&text), "text": schild }))
+                    // „KLEIN …“ sieht man nur im Ausschnitt rechts in der Mitte.
+                    let (ganz, klein) = text.split_once("KLEIN ").unwrap_or((&text, ""));
+                    let teile: Vec<Vec<f32>> = (0..9)
+                        .map(|i| {
+                            let mut v = sicht(if i == 5 { klein } else { "" });
+                            v[..3].iter_mut().for_each(|x| *x *= 2.0);
+                            v
+                        })
+                        .collect();
+                    Json(json!({ "modell": "Bildattrappe", "dim": 768, "vektor": sicht(ganz),
+                                 "ausschnitte": teile, "text": schild }))
                 }
             }),
         )
@@ -312,9 +321,27 @@ async fn attrappe(gesehen: Arc<Mutex<Vec<String>>>, videos: Arc<Mutex<Videos>>) 
             ),
         )
         .route(
+            "/wo",
+            post(|Json(a): Json<Value>| async move {
+                // Der Dienst holt sich die Datei selbst.
+                let url = format!("http://127.0.0.1:{}{}", a["port"], a["pfad"].as_str().unwrap());
+                let ohne = reqwest::Client::builder().no_proxy().build().unwrap();
+                assert!(ohne.get(&url).send().await.unwrap().status().is_success());
+                assert!(a["ms"].is_null() || a["bekannt"].is_null());
+                let zeilen = if a["text"] == true {
+                    json!([{ "text": "ZUFAHRT", "kasten": [0.1, 0.1, 0.5, 0.1] },
+                           { "text": "Haus 7", "kasten": [0.1, 0.5, 0.5, 0.1] }])
+                } else {
+                    json!([])
+                };
+                let kasten = if a["vektor"].is_null() { Value::Null } else { json!([0.6, 0.4, 0.25, 0.25]) };
+                Json(json!({ "kasten": kasten, "ganz": false, "zeilen": zeilen }))
+            }),
+        )
+        .route(
             "/status",
             get(|| async {
-                Json(json!({ "ramMb": 42, "textModell": "Attrappe", "modelle": [], "heif": true }))
+                Json(json!({ "ramMb": 42, "textModell": "Attrappe", "modelle": [], "heif": true, "ausschnitte": true }))
             }),
         );
     let lauscher = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -827,6 +854,135 @@ async fn fotos_und_videos_nach_dem_was_zu_sehen_ist() {
     inhalt::abgleichen(&p.state.pool).await.unwrap();
     assert_eq!(reste(&hut).await.unwrap(), 0);
     assert!(p.namen(&anna, "Hut", true).await.is_empty());
+}
+
+/// Kleine Dinge zählen über den Ausschnitt, ältere Fotos bekommen ihn
+/// nachträglich, und der Betrachter erfährt, wo der Treffer steckt.
+#[tokio::test(flavor = "multi_thread")]
+async fn ausschnitte_und_fundstellen() {
+    let _allein = NACHEINANDER.lock().await;
+    let Some(p) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let k = Uuid::now_v7().simple().to_string()[24..].to_string();
+    let anna = p.konto(&format!("frida{k}")).await;
+    let bert = p.konto(&format!("georg{k}")).await;
+    let ordner = p.sammlung(&anna, &format!("Funde {k}")).await;
+    let hof = p
+        .hochladen(&anna, "image", "image/png", "hof.png", b"ein hof KLEIN hut")
+        .await;
+    let gross = p
+        .hochladen(&anna, "image", "image/png", "gross.png", b"ein hut")
+        .await;
+    let schild = p
+        .hochladen(
+            &anna,
+            "image",
+            "image/png",
+            "tor.png",
+            b"nichts SCHILD Zufahrt verboten",
+        )
+        .await;
+    let film = p
+        .hochladen(&anna, "video", "video/mp4", "fest.mp4", b"\0\0\0\0FILM....")
+        .await;
+    let pdf = p
+        .hochladen(
+            &anna,
+            "file",
+            "application/pdf",
+            "akte.pdf",
+            b"%PDF-1.4 Rechnungen fuer die Waschmaschine",
+        )
+        .await;
+    for a in [&hof, &gross, &schild, &film, &pdf] {
+        p.ablegen(&anna, &ordner, a).await;
+    }
+    p.erfassen().await;
+    assert_eq!(
+        p.namen(&anna, "Hut", true).await,
+        vec!["gross.png", "hof.png"]
+    );
+
+    let wo = |wer: String, id: String, q: &'static str, mehr: &'static str| {
+        let p = &p;
+        async move {
+            let q = q.replace(' ', "%20");
+            let pfad = format!("/api/v1/dateien/{id}/fundstellen?q={q}{mehr}");
+            p.senden("GET", &pfad, Some(&wer), None).await
+        }
+    };
+    // Grob aus dem Index, genau vom Dienst.
+    let (s, f) = wo(anna.token.clone(), hof.clone(), "Foto Hut", "").await;
+    assert_eq!(s, StatusCode::OK, "{f}");
+    assert_eq!(f["kasten"], json!([0.5, 0.25, 0.5, 0.5]));
+    assert_eq!((&f["ganz"], &f["genauer"]), (&json!(false), &json!(true)));
+    let (s, f) = wo(anna.token.clone(), hof.clone(), "Hut", "&genau=true").await;
+    assert_eq!(s, StatusCode::OK, "{f}");
+    assert_eq!(f["kasten"][3], 0.25);
+    let (_, f) = wo(anna.token.clone(), gross.clone(), "Hut", "").await;
+    assert_eq!((&f["ganz"], &f["kasten"]), (&json!(true), &Value::Null));
+    // Was nicht passt, wird auch nicht behauptet.
+    let (_, f) = wo(anna.token.clone(), hof.clone(), "Torte", "&genau=true").await;
+    assert_eq!((&f["ganz"], &f["kasten"]), (&json!(false), &Value::Null));
+    // Text im Foto: die Zeile mit dem Wort, über den Stamm.
+    let (_, f) = wo(anna.token.clone(), schild.clone(), "Zufahrten", "").await;
+    assert_eq!(f["genauer"], true);
+    let (_, f) = wo(anna.token.clone(), schild, "Zufahrten", "&genau=true").await;
+    assert_eq!(f["rahmen"].as_array().unwrap().len(), 1, "{f}");
+    assert_eq!(f["kasten"], Value::Null);
+    // Video: der Augenblick, und wo darin.
+    let (_, f) = wo(anna.token.clone(), film.clone(), "Hund", "").await;
+    assert_eq!(f["stellen"][0]["von"], 65_000, "{f}");
+    assert_eq!(f["stellen"][0]["art"], "bild");
+    let (_, f) = wo(anna.token.clone(), film, "Hund", "&genau=true&ms=65000").await;
+    assert_eq!(f["kasten"][0], 0.6);
+    // Dokument: Seite und Wortlaut.
+    let (_, f) = wo(anna.token.clone(), pdf.clone(), "Rechnung", "").await;
+    assert_eq!(
+        (&f["stellen"][0]["art"], &f["stellen"][0]["von"]),
+        (&json!("seite"), &json!(1))
+    );
+    let zitat = f["stellen"][0]["zitat"].as_str().unwrap();
+    assert!(zitat.contains("\u{2}Rechnungen\u{3}"), "{zitat}");
+    // Nur, wer die Datei öffnen darf; ausgenommen heisst auch hier nichts.
+    assert_eq!(
+        wo(bert.token.clone(), pdf.clone(), "Rechnung", "").await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (s, _) = p
+        .senden(
+            "PUT",
+            "/api/v1/dateien/suche/aus",
+            Some(&anna.token),
+            Some(json!({ "ids": [pdf], "kontext": true })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, f) = wo(anna.token.clone(), pdf, "Rechnung", "").await;
+    assert_eq!(f["stellen"], json!([]));
+
+    // Stand vor den Ausschnitten: bleibt auffindbar und kommt einmal nach.
+    let id = Uuid::parse_str(&gross).unwrap();
+    sqlx::query("delete from inhalt_stuecke where wurzel_id = $1 and stueck >= 10")
+        .bind(id)
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    assert!(inhalt::ausschnitte_nachholen(&p.state).await.unwrap() >= 1);
+    let seite = p.suche(&anna, "Hut", true).await;
+    assert_eq!(seite["items"].as_array().unwrap().len(), 2);
+    p.erfassen().await;
+    let teile: i64 = sqlx::query_scalar(
+        "select count(*) from inhalt_stuecke where wurzel_id = $1 and stueck >= 10",
+    )
+    .bind(id)
+    .fetch_one(&p.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(teile, 9);
+    assert_eq!(inhalt::ausschnitte_nachholen(&p.state).await.unwrap(), 0);
 }
 
 /// HEIC vom iPhone: Ort und Datum aus dem Behälter, und was eine ältere

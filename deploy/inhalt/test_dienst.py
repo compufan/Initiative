@@ -223,7 +223,7 @@ class Bilder(unittest.TestCase):
     Stelle in einem Video, das über die echte Schnittstelle gelesen wird."""
 
     # Wie `vektoren::SCHWELLE_BILD` in der API.
-    SCHWELLE = 0.055
+    SCHWELLE = 0.045
 
     @classmethod
     def setUpClass(cls):
@@ -261,6 +261,45 @@ class Bilder(unittest.TestCase):
             self.assertGreater(p[treffer], self.SCHWELLE)
             self.assertGreater(p[treffer], p[daneben] + 0.02)
             self.assertLess(p[2], self.SCHWELLE)
+            self.assertEqual([len(v) for v in erg["ausschnitte"]], [768] * 9)
+
+    def test_wo_im_foto_und_im_video(self):
+        """Ein kleiner Kreis unten rechts, ein Dreieck oben links."""
+        import json
+
+        from PIL import Image, ImageDraw
+
+        bild = Image.new("RGB", (900, 900), "white")
+        stift = ImageDraw.Draw(bild)
+        stift.ellipse((660, 660, 820, 820), fill=(220, 20, 20))
+        stift.polygon([(160, 80), (70, 240), (250, 240)], fill=(20, 60, 220))
+        pfad = f"{self.ordner.name}/beides.png"
+        bild.save(pfad)
+
+        def fragen(datei, **mehr):
+            quelle, api = server(self, quelle_fuer(Path(datei).read_bytes())), server(self, dienst.Anfrage)
+            rumpf = json.dumps({"port": quelle, "pfad": "/abc", "mime": "image/png", **mehr}).encode()
+            anfrage = urllib.request.Request(f"http://127.0.0.1:{api}/wo", method="POST", data=rumpf)
+            offen = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with offen.open(anfrage, timeout=120) as a:
+                return json.load(a)
+
+        def drin(kasten, x, y):
+            return kasten[0] <= x <= kasten[0] + kasten[2] and kasten[1] <= y <= kasten[1] + kasten[3]
+
+        teile = dienst.foto(pfad)
+        for nr, (x, y) in enumerate([(0.82, 0.82), (0.18, 0.2)]):
+            erg = fragen(pfad, vektor=self.fragen[nr])
+            self.assertTrue(drin(erg["kasten"], x, y), erg)
+            self.assertFalse(erg["ganz"])
+            # Mit den Werten aus dem Index dasselbe.
+            bekannt = [self.punkte(v)[nr] for v in (teile["vektor"], *teile["ausschnitte"])]
+            self.assertEqual(fragen(pfad, vektor=self.fragen[nr], bekannt=bekannt)["kasten"], erg["kasten"])
+        erg = fragen(self.video, mime="video/mp4", ms=9000, vektor=self.fragen[1])
+        self.assertTrue(erg["ganz"] or drin(erg["kasten"], 0.5, 0.6), erg)
+        with self.assertRaises(urllib.error.HTTPError) as fehler:
+            fragen(pfad, vektor=[1.0])
+        self.assertEqual(fehler.exception.code, 400)
 
     def test_video_ueber_die_schnittstelle(self):
         import json

@@ -19,7 +19,8 @@ import { geheimLesen } from '../e2e/schluesselbund.js';
 import { klarSucheErlaubt } from '../e2e/sucheEinstellung.js';
 import { imSpeicher } from '../instanz.js';
 import { geraet } from './geraet.js';
-import { inhaltEntschluesseln, kosinus, type Inhalt, type Stufe } from './inhalt.js';
+import type { Fundstellen, Stelle } from '../../modules/files/fundstellen.js';
+import { AUSSCHNITTE, inhaltEntschluesseln, naehe, type Inhalt, type Stufe } from './inhalt.js';
 import { netz, type GeheimeDatei, type GeheimerBlob } from './netz.js';
 import { GEHEIM_DB } from './schalter.js';
 import { modell, modellDateien, modelleLaden, useGeheimIndex } from './zustand.js';
@@ -28,9 +29,10 @@ import { modell, modellDateien, modelleLaden, useGeheimIndex } from './zustand.j
 const FRISCH_MS = 60_000;
 /** Mehr hält dieses Gerät nicht bereit (Zeichen der Blobs; neueste zuerst). */
 const HOECHSTENS = 60_000_000;
-/** Schwellen wie auf dem Server (`services/inhalt/suche.rs`). */
+/** Schwellen wie auf dem Server (`services/inhalt/vektoren.rs`). */
 const SCHWELLE_TEXT = 0.42;
-const SCHWELLE_BILD = 0.055;
+const SCHWELLE_BILD = 0.045;
+const SCHWELLE_VIDEOBILD = 0.055;
 
 interface Abgelegt {
   schluessel: string;
@@ -246,6 +248,24 @@ async function frageVektoren(q: string): Promise<Fragen> {
 
 const klammern = (x: number, von: number, bis: number) => Math.min(bis, Math.max(von, x));
 
+/** Wie gut ein Foto passt (Ganzes und bester Teil gemittelt), und welcher Teil. */
+function fotoWerte(passagen: Inhalt['passagen'], frage: ArrayLike<number>) {
+  const ganzes = passagen.find((p) => p.vektor && p.von === undefined && p.teil === undefined);
+  if (!ganzes) return null;
+  const ganz = naehe(ganzes.vektor!, frage);
+  let teil: number | undefined;
+  let bester = -1;
+  for (const p of passagen) {
+    if (!p.vektor || p.teil === undefined) continue;
+    const c = naehe(p.vektor, frage);
+    if (c > bester) {
+      bester = c;
+      teil = p.teil;
+    }
+  }
+  return { wert: (ganz + Math.max(ganz, bester)) / 2, ganz, bester, teil };
+}
+
 /** Punkte und Stelle einer Datei – dieselbe Rechnung wie auf dem Server. */
 export function punkteFuer(
   teile: Geladen['teile'],
@@ -262,7 +282,7 @@ export function punkteFuer(
   );
   const ganz = bewerten(texte.map((t) => t.p.text ?? '').join(' '), anfrage);
   if (ganz !== null && ganz > 0) {
-    punkte += klammern(2 + Math.ceil(ganz / anfrage.length), 3, 6);
+    punkte += klammern(20 + Math.round((10 * ganz) / anfrage.length), 30, 60);
     let beste = 0;
     for (const { p, ton } of texte) {
       const n = anfrage.filter((b) => bewerten(p.text ?? '', [b]) !== null).length;
@@ -275,19 +295,28 @@ export function punkteFuer(
   }
   // Bedeutung – nur mit demselben Modell vergleichbar.
   let naechste = 0;
-  let naechstesBild = 0;
+  /** Über der jeweiligen Schwelle. */
+  let naechstesBild = -1;
   for (const t of teile) {
     const f = t.stufe === 'bild' ? fragen.bild : fragen.text;
     if (!f || t.inhalt.modell !== f.modell) continue;
-    for (const p of t.inhalt.passagen) {
-      if (!p.vektor) continue;
-      const c = kosinus(p.vektor, f.werte);
-      if (t.stufe === 'bild') {
+    if (t.stufe === 'bild') {
+      const foto = fotoWerte(t.inhalt.passagen, f.werte);
+      if (foto) naechstesBild = Math.max(naechstesBild, foto.wert - SCHWELLE_BILD);
+      for (const p of t.inhalt.passagen) {
+        if (!p.vektor || p.von === undefined) continue;
+        const c = naehe(p.vektor, f.werte) - SCHWELLE_VIDEOBILD;
         if (c > naechstesBild) {
           naechstesBild = c;
-          if (c > SCHWELLE_BILD && !zitat) stelle = p.von;
+          if (c > 0 && !zitat) stelle = p.von;
         }
-      } else if (c > naechste) {
+      }
+      continue;
+    }
+    for (const p of t.inhalt.passagen) {
+      if (!p.vektor) continue;
+      const c = naehe(p.vektor, f.werte);
+      if (c > naechste) {
         naechste = c;
         if (c > SCHWELLE_TEXT && (ganz === null || ganz === 0)) {
           zitat = (p.text ?? '').slice(0, 160);
@@ -296,10 +325,8 @@ export function punkteFuer(
       }
     }
   }
-  if (naechste > SCHWELLE_TEXT) punkte += klammern(Math.round((naechste - 0.35) * 10), 1, 5);
-  if (naechstesBild > SCHWELLE_BILD) {
-    punkte += klammern(Math.ceil((naechstesBild - SCHWELLE_BILD) * 100), 1, 5);
-  }
+  if (naechste > SCHWELLE_TEXT) punkte += klammern(Math.round((naechste - 0.35) * 100), 10, 50);
+  if (naechstesBild >= 0) punkte += 10 + klammern(Math.trunc(naechstesBild * 800), 0, 40);
   if (punkte === 0) return null;
   return {
     punkte,
@@ -350,4 +377,82 @@ export async function geheimSuchen(q: string, filter: GeheimFilter): Promise<Geh
     dateien: dateien.length,
     serverFrage: fragen.server,
   };
+}
+
+/* ---------- Wo steckt der Treffer? ---------- */
+
+/** Mehr Augenblicke zeigt die Liste nicht; näher beieinander ist es einer. */
+const HOECHSTENS_STELLEN = 12;
+const ABSTAND_MS = 10_000;
+
+/** Treffer in U+0002 … U+0003, wie `ts_headline` auf dem Server. */
+function hervorheben(text: string, anfrage: ReturnType<typeof suchAnfrage>): string {
+  return text
+    .split(' ')
+    .map((w) => (anfrage.some((b) => bewerten(w, [b]) !== null) ? `\u0002${w}\u0003` : w))
+    .join(' ');
+}
+
+export function stellenFuer(
+  teile: Geladen['teile'],
+  q: string,
+  fragen: Pick<Fragen, 'text' | 'bild'>,
+): Fundstellen {
+  const anfrage = suchAnfrage(q);
+  const raus: Fundstellen = { kasten: null, ganz: false, genauer: false, rahmen: [], stellen: [] };
+  const wort: Stelle[] = [];
+  const sinn: { c: number; s: Stelle }[] = [];
+  const film: { c: number; ms: number }[] = [];
+  for (const { stufe, inhalt } of teile) {
+    const f = stufe === 'bild' ? fragen.bild : fragen.text;
+    const passt = f && inhalt.modell === f.modell ? f : undefined;
+    if (stufe === 'bild') {
+      if (!passt) continue;
+      const foto = fotoWerte(inhalt.passagen, passt.werte);
+      if (foto && foto.wert >= SCHWELLE_BILD && foto.teil !== undefined) {
+        if (foto.ganz < foto.bester - 0.01) raus.kasten = AUSSCHNITTE[foto.teil]!;
+        else raus.ganz = true;
+      }
+      for (const p of inhalt.passagen) {
+        if (!p.vektor || p.von === undefined) continue;
+        const c = naehe(p.vektor, passt.werte);
+        if (c >= SCHWELLE_VIDEOBILD) film.push({ c, ms: p.von });
+      }
+      continue;
+    }
+    for (const p of inhalt.passagen) {
+      const basis = {
+        art: stufe === 'ton' ? ('ton' as const) : ('seite' as const),
+        von: p.von ?? 1,
+        bis: p.bis ?? p.von ?? 1,
+      };
+      if (anfrage.some((b) => bewerten(p.text ?? '', [b]) !== null)) {
+        const zitat = hervorheben(ausschnitt(p.text ?? '', anfrage), anfrage);
+        wort.push({ ...basis, zitat, sinngemaess: false });
+      } else if (passt && p.vektor) {
+        const c = naehe(p.vektor, passt.werte);
+        const zitat = (p.text ?? '').slice(0, 240);
+        if (c >= SCHWELLE_TEXT) sinn.push({ c, s: { ...basis, zitat, sinngemaess: true } });
+      }
+    }
+  }
+  const nah = sinn.sort((a, b) => b.c - a.c).slice(0, 5);
+  raus.stellen = wort.length > 0 ? wort.slice(0, 40) : nah.map((n) => n.s);
+  const gewaehlt: number[] = [];
+  for (const { ms } of film.sort((a, b) => b.c - a.c)) {
+    if (gewaehlt.length >= HOECHSTENS_STELLEN) break;
+    if (gewaehlt.every((g) => Math.abs(g - ms) >= ABSTAND_MS)) gewaehlt.push(ms);
+  }
+  for (const ms of gewaehlt) {
+    raus.stellen.push({ art: 'bild', von: ms, bis: ms, zitat: null, sinngemaess: false });
+  }
+  raus.stellen.sort((a, b) => a.von - b.von);
+  return raus;
+}
+
+/** Die Fundstellen einer verschlüsselten Datei – aus dem, was hier schon offen liegt. */
+export async function geheimStellen(wurzelId: string, q: string): Promise<Fundstellen> {
+  await abgleichen();
+  const teile = klar.get(wurzelId)?.teile ?? [];
+  return stellenFuer(teile, q, teile.length > 0 ? await frageVektoren(q) : {});
 }

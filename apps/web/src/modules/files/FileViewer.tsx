@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type TouchEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type TouchEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { formatBytes, formatDuration, type AttachmentDto } from '@initiative/shared';
 import { BearbeitungsZeile } from './BearbeitungsZeile.js';
@@ -10,8 +10,12 @@ import { mediaSrc, standbildHolen } from '../media/helpers.js';
 import { FernsehKnopf } from '../fernseher/FernsehKnopf.js';
 import { CastKnopf } from '../fernseher/CastKnopf.js';
 import { PersonenBlatt } from './PersonenBlatt.js';
+import { FundLeiste, FundRahmen } from './FundAnzeige.js';
+import { trefferWoerter, useFund, type Fund, type FundFrage, type Stelle } from './fundstellen.js';
 import { DateiAktionen } from '../media/DateiAktionen.js';
 import { tr } from '../../lib/sprache.js';
+
+const PdfSeite = lazy(() => import('./PdfSeite.js'));
 
 interface FileViewerProps {
   items: AttachmentDto[];
@@ -19,6 +23,8 @@ interface FileViewerProps {
   onClose: () => void;
   /** Videos: ab hier zeigen (ms) – die Stelle, die zur Suche passt. */
   startMs?: (datei: AttachmentDto) => number | undefined;
+  /** Aus der Suche nach Inhalt geöffnet: Dann zeigt er, wo der Treffer steckt. */
+  fundFrage?: (datei: AttachmentDto) => FundFrage | undefined;
   /**
    * Wohin eine bearbeitete Fassung gehört – bei einer Sammlung: in dieselbe.
    * Ohne das erscheinen Bearbeiten und Sticker gar nicht erst.
@@ -56,6 +62,7 @@ export function FileViewer({
   zielName,
   aktionen,
   startMs,
+  fundFrage,
 }: FileViewerProps) {
   const [aktuell, setAktuell] = useState(index);
   /** Solange Editor oder Studio offen sind, deutet der Betrachter keine Tasten. */
@@ -67,6 +74,12 @@ export function FileViewer({
   // bleiben und die Seite dahinter weiter zu sperren.
   const stelle = Math.min(aktuell, items.length - 1);
   const datei = items[stelle];
+  const start = datei && startMs?.(datei);
+  const frage = datei && fundFrage?.(datei);
+  const fund = useFund(datei, frage, start);
+  const [fundAn, setFundAn] = useState(true);
+  const [gewaehlt, setGewaehlt] = useState<Stelle | null>(null);
+  useEffect(() => setGewaehlt(null), [datei?.id]);
   const fokusRef = useRef<HTMLDivElement>(null);
   useDialogFokus(fokusRef, datei != null);
 
@@ -271,8 +284,38 @@ export function FileViewer({
         onTouchEnd={zugEndet}
         onTouchCancel={zugEndet}
       >
-        <Inhalt datei={datei} startMs={startMs?.(datei)} />
+        <Inhalt
+          datei={datei}
+          startMs={start}
+          fund={frage ? fund : undefined}
+          fundAn={fundAn}
+          stelle={gewaehlt}
+          onStelleZu={() => setGewaehlt(null)}
+        />
       </div>
+      {frage && (
+        <FundLeiste
+          fund={fund}
+          an={fundAn}
+          onAn={setFundAn}
+          istBild={istBild(datei)}
+          seiten={istPdf(datei)}
+          gewaehlt={gewaehlt}
+          onStelle={(s) => {
+            setGewaehlt(s);
+            if (s.art === 'seite') return;
+            const film = rumpf.current?.querySelector<HTMLMediaElement>('video, audio');
+            if (!film) return;
+            film.currentTime = s.von / 1000;
+            if (s.art === 'bild') {
+              film.pause();
+              fund.bildZeigen(s.von);
+            } else {
+              void film.play().catch(() => undefined);
+            }
+          }}
+        />
+      )}
       {items.length > 1 && (
         <footer className="fv-bar fv-bar-bottom">
           <button type="button" className="btn btn-sm" onClick={() => blaettern(-1)}>
@@ -329,12 +372,16 @@ function Video({
   datei,
   quelle,
   startMs,
+  fund,
 }: {
   datei: AttachmentDto;
   quelle: string;
   startMs?: number;
+  fund?: Fund;
 }) {
   const [element, setElement] = useState<HTMLVideoElement | null>(null);
+  const [jetzt, setJetzt] = useState(0);
+  const bild = fund?.bild;
   return (
     <div className="fv-videorahmen">
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
@@ -351,17 +398,82 @@ function Video({
           if (startMs) video.currentTime = startMs / 1000;
           else standbildHolen(video);
         }}
+        onTimeUpdate={fund ? (e) => setJetzt(e.currentTarget.currentTime * 1000) : undefined}
       />
+      {/* Der Rahmen gilt nur für dieses eine Bild, nicht für den weiteren Film. */}
+      {element && bild?.kasten && Math.abs(jetzt - bild.ms) < 400 && (
+        <FundRahmen
+          breite={element.videoWidth}
+          hoehe={element.videoHeight}
+          kaesten={[{ kasten: bild.kasten }]}
+        />
+      )}
       <FernsehKnopf video={element} anhang={datei} />
     </div>
   );
 }
 
-function Inhalt({ datei, startMs }: { datei: AttachmentDto; startMs?: number }) {
-  const quelle = mediaSrc(datei);
-  const mime = datei.mime.split(';')[0].trim().toLowerCase();
+const mimeVon = (datei: AttachmentDto) => datei.mime.split(';')[0].trim().toLowerCase();
+const istBild = (datei: AttachmentDto) =>
+  datei.kind === 'image' || mimeVon(datei).startsWith('image/');
+const istPdf = (datei: AttachmentDto) => mimeVon(datei) === 'application/pdf';
 
-  if (datei.kind === 'image' || mime.startsWith('image/')) {
+/** Ein Foto aus der Suche, mit der Fundstelle darauf. */
+function FotoMitFund({
+  datei,
+  quelle,
+  fund,
+  an,
+}: {
+  datei: AttachmentDto;
+  quelle: string;
+  fund: Fund;
+  an: boolean;
+}) {
+  const [masse, setMasse] = useState<[number, number]>([0, 0]);
+  const { kasten, rahmen } = fund.stand ?? { kasten: null, rahmen: [] };
+  return (
+    <div className="fv-bildrahmen">
+      <img
+        className="fv-image"
+        src={quelle}
+        alt={datei.fileName ?? tr('Bild')}
+        onLoad={(e) => setMasse([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])}
+      />
+      {an && (
+        <FundRahmen
+          breite={masse[0]}
+          hoehe={masse[1]}
+          kaesten={[...(kasten ? [{ kasten }] : []), ...rahmen]}
+        />
+      )}
+    </div>
+  );
+}
+
+function Inhalt({
+  datei,
+  startMs,
+  fund,
+  fundAn,
+  stelle,
+  onStelleZu,
+}: {
+  datei: AttachmentDto;
+  startMs?: number;
+  fund?: Fund;
+  fundAn: boolean;
+  /** Die in der Liste angetippte Fundstelle. */
+  stelle: Stelle | null;
+  onStelleZu: () => void;
+}) {
+  const quelle = mediaSrc(datei);
+  const mime = mimeVon(datei);
+
+  if (istBild(datei)) {
+    if (fund) {
+      return <FotoMitFund key={datei.id} datei={datei} quelle={quelle} fund={fund} an={fundAn} />;
+    }
     return <img className="fv-image" src={quelle} alt={datei.fileName ?? tr('Bild')} />;
   }
 
@@ -373,7 +485,7 @@ function Inhalt({ datei, startMs }: { datei: AttachmentDto; startMs?: number }) 
      * 📺), gehörte dann noch zur vorigen Datei. Nur beim Video: Ein Bild, das
      * sein Element behält, zeigt beim Blättern das alte, bis das neue da ist.
      */
-    return <Video key={datei.id} datei={datei} quelle={quelle} startMs={startMs} />;
+    return <Video key={datei.id} datei={datei} quelle={quelle} startMs={startMs} fund={fund} />;
   }
 
   if (datei.kind === 'audio' || mime.startsWith('audio/')) {
@@ -402,7 +514,20 @@ function Inhalt({ datei, startMs }: { datei: AttachmentDto; startMs?: number }) 
     );
   }
 
-  if (mime === 'application/pdf') {
+  if (istPdf(datei)) {
+    if (stelle?.art === 'seite') {
+      return (
+        <Suspense fallback={null}>
+          <PdfSeite
+            quelle={quelle}
+            von={stelle.von}
+            bis={stelle.bis}
+            woerter={trefferWoerter(stelle.zitat)}
+            onZu={onStelleZu}
+          />
+        </Suspense>
+      );
+    }
     // Ein <object> statt <iframe>: Safari auf dem iPhone zeigt PDFs in einem
     // iframe nur als leere Fläche, hier greift wenigstens der Rückfall.
     return (

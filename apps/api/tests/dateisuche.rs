@@ -873,14 +873,14 @@ async fn verschluesselte_dateien_nur_ueber_die_blinde_suche() {
     let ganz = suchen("Geheimplan", finn.clone()).await;
     assert_eq!(ganz["items"].as_array().unwrap().len(), 1, "{ganz}");
     assert_eq!(ganz["items"][0]["attachment"]["id"], geheim.as_str());
-    assert_eq!(ganz["items"][0]["punkte"], 3);
+    assert_eq!(ganz["items"][0]["punkte"], 30);
     let anfang = suchen("geheim", finn.clone()).await;
-    assert_eq!(anfang["items"][0]["punkte"], 2);
+    assert_eq!(anfang["items"][0]["punkte"], 20);
     let teil = suchen("ettla", finn.clone()).await;
-    assert_eq!(teil["items"][0]["punkte"], 1);
+    assert_eq!(teil["items"][0]["punkte"], 10);
     assert_eq!(
         suchen("lettland geheimplan", finn.clone()).await["items"][0]["punkte"],
-        6
+        60
     );
     assert!(suchen("geheimplan paris", finn.clone()).await["items"]
         .as_array()
