@@ -7,7 +7,7 @@ import { BoardStatus } from '../boards/BoardStatus.js';
 import type { GameBoardProps } from '../boards/registry.js';
 import { nameFrom, useUserLookup } from '../helpers.js';
 import { Analyse } from './Analyse.js';
-import type { ZugUrteil } from './analyse.js';
+import type { ZugUrteil } from './auswertung.js';
 import { brettZeigen, grundText, Hinweise, PartieAnsicht } from './Ansicht.js';
 import type { Farbe } from './Figur.js';
 import { useHilfe, useMaschine } from './hilfe.js';

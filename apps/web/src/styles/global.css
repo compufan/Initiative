@@ -1506,6 +1506,9 @@ body {
   font-size: 0.82rem;
   color: var(--text-muted);
 }
+::highlight(vorlesen) {
+  background-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
 ::highlight(suche-alle) {
   background-color: #ffe066;
   color: #1d1b24;

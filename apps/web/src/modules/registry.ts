@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import vorlesen from './vorlesen/module.js';
 import type { RouteObject } from 'react-router-dom';
 import messenger from './messenger/module.js';
 import media from './media/module.js';
@@ -55,6 +56,7 @@ export const appModules: AppModuleDefinition[] = [
   aufgaben,
   dienste,
   ausleihe,
+  vorlesen,
 ];
 
 export function moduleRoutes(): RouteObject[] {

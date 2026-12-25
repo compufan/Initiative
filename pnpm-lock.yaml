@@ -29,6 +29,9 @@ importers:
       chess.js:
         specifier: ^1.4.0
         version: 1.4.0
+      espeak-ng:
+        specifier: 1.0.2
+        version: 1.0.2
       idb:
         specifier: ^8.0.1
         version: 8.0.3
@@ -1771,6 +1774,9 @@ packages:
   escalade@3.2.0:
     resolution: {integrity: sha512-WUj2qlxaQtO4g6Pq5c29GTcWGDyd8itL8zTlipgECz3JesAiiOKotd8JU6otB3PACgG6xkJUyVhboMS+bje/jA==}
     engines: {node: '>=6'}
+
+  espeak-ng@1.0.2:
+    resolution: {integrity: sha512-Xe4YC7d/+O06zYpsqrJ3LpbETdL/IO8JrnAmWcQEMoRFmMLWU+2y2HnpEkOCnqZfb40MBDVyP4ppfusKdWbPcQ==}
 
   estree-walker@2.0.2:
     resolution: {integrity: sha512-Rfkk/Mp/DL7JVje3u18FxFujQlTNR2q6QfMSMB7AvCBx91NGj/ba3kCfza0f6dVDbw7YlRf/nDrn7pQrCCyQ/w==}
@@ -4440,6 +4446,8 @@ snapshots:
     optional: true
 
   escalade@3.2.0: {}
+
+  espeak-ng@1.0.2: {}
 
   estree-walker@2.0.2: {}
 

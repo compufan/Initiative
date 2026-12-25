@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Maschine } from '../../../lib/stockfish/engine.js';
 import { tr } from '../../../lib/sprache.js';
-import { auswerten, fuerSeite, type Auswertung, type ZugUrteil } from './analyse.js';
+import { auswerten, fuerSeite, type Auswertung, type ZugUrteil } from './auswertung.js';
 import type { Farbe } from './Figur.js';
 import { verlauf, zugName } from './partie.js';
 

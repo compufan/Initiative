@@ -20,6 +20,8 @@ import { toast } from '../../state/ui.js';
 import { weiterleitbar } from './WeiterleitenSheet.js';
 import { UebersetzenWahlBlatt } from './UebersetzenWahl.js';
 import { sprachenLaden, uebersetzenMoeglich, useUebersetzen } from '../../lib/uebersetzen.js';
+import { vorlesen } from '../../lib/vorlesen/vorlesen.js';
+import { abHierVorlesen } from './vorlesenChat.js';
 import { tr } from '../../lib/sprache.js';
 
 /** Was einen übersetzbaren Text trägt – dieselben Arten wie beim Server. */
@@ -352,6 +354,34 @@ function Actions({
             <span aria-hidden="true">📋</span>
             <span>{tr('Kopieren')}</span>
           </button>
+        )}
+        {canCopy && !einmal && !message.deletedAt && (
+          <>
+            <button
+              type="button"
+              className="list-row"
+              onClick={() => {
+                void vorlesen([{ text: message.body ?? '' }], tr('Nachricht'));
+                onClose();
+              }}
+            >
+              <span aria-hidden="true">🔊</span>
+              <span>{tr('Vorlesen')}</span>
+            </button>
+            {!isLocal && (
+              <button
+                type="button"
+                className="list-row"
+                onClick={() => {
+                  void abHierVorlesen(message);
+                  onClose();
+                }}
+              >
+                <span aria-hidden="true">⏩</span>
+                <span>{tr('Ab hier alles vorlesen')}</span>
+              </button>
+            )}
+          </>
         )}
         {kannUebersetzen && (
           <button type="button" className="list-row" onClick={() => setSprachWahl(true)}>

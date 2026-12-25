@@ -7,7 +7,7 @@ import { useMyId } from '../../../state/session.js';
 import { useHideNav } from '../../../state/ui.js';
 import { Toggle } from '../../profile/Toggle.js';
 import { Analyse } from './Analyse.js';
-import type { ZugUrteil } from './analyse.js';
+import type { ZugUrteil } from './auswertung.js';
 import { brettZeigen, grundText, Hinweise, PartieAnsicht } from './Ansicht.js';
 import type { Farbe } from './Figur.js';
 import { useHilfe, useMaschine } from './hilfe.js';

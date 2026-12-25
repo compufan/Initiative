@@ -9,6 +9,7 @@ import { senderName } from './helpers.js';
 import { darfFremdLoeschen } from './loeschRechte.js';
 import { weiterleitbar } from './WeiterleitenSheet.js';
 import { SammlungAblegenSheet } from '../files/AddToCollectionSheet.js';
+import { nachrichtenVorlesen } from './vorlesenChat.js';
 import { gebiet, tr } from '../../lib/sprache.js';
 
 /**
@@ -169,6 +170,22 @@ export function AuswahlLeiste({
         >
           📋
         </button>
+        {/* Bei einer steht es unter „⋯“ – sonst würde die Leiste zu voll. */}
+        {!eine && lebend.some((item) => item.body?.trim()) && (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={tr('Vorlesen')}
+            data-tipp={tr('Vorlesen')}
+            title={tr('Vorlesen')}
+            onClick={() => {
+              void nachrichtenVorlesen(nachrichten);
+              onAbbrechen();
+            }}
+          >
+            🔊
+          </button>
+        )}
         {ablage.length > 0 && (
           <button
             type="button"

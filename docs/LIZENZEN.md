@@ -7,6 +7,8 @@ Keine Rechtsberatung, sondern die Regeln, nach denen dieses Projekt arbeitet.
 | Eigener Quelltext in diesem Repository                     | MIT ([LICENSE](../LICENSE))         |
 | TinyASR (`apps/web/src/lib/tinyasr`) samt Sprachmodellen   | GPL-3.0-or-later                    |
 | Stockfish (`apps/web/src/lib/stockfish`)                   | GPL-3.0                             |
+| eSpeak NG (npm `espeak-ng`), Lautschrift fürs Vorlesen     | GPL-3.0-or-later                    |
+| Piper-Stimmen (`stimmen_katalog.json`)                     | je Stimme: CC0 oder Apache-2.0      |
 | **Die gebaute Web-App als Ganzes**, wie Geräte sie laden   | **GPL-3.0**, weil TinyASR darin ist |
 | API, Inhaltsdienst, Übersetzer (laufen nur auf dem Server) | eigener Teil MIT, sonst wie genannt |
 
@@ -52,6 +54,17 @@ TinyASR lässt sich wieder herausnehmen: `apps/web/src/lib/tinyasr` und den Kata
 `tinyasr_katalog.json` entfernen; Untertitel laufen dann mit Whisper (MIT/Apache-2.0). Ab der
 nächsten Auslieferung gilt für die App wieder nur, was die übrigen Teile verlangen. Bereits
 ausgelieferte Fassungen bleiben unter der GPL-3.0.
+
+Ganz ohne GPL wird die App erst, wenn auch Stockfish (`src/lib/stockfish`, Hinweise und Computer
+beim Schach) und eSpeak NG (`src/lib/vorlesen`, Vorlesen) heraus sind.
+
+## Stimmen zum Vorlesen
+
+Viele Piper-Stimmen sind nur nicht kommerziell frei oder aus einer solchen weitertrainiert (etwa
+aus „lessac“). In `stimmen_katalog.json` stehen deshalb nur Stimmen, deren Aufnahmen **und**
+Ausgangsstimme frei sind; ein Test in `sprache_zu_text.rs` prüft die Lizenzangabe. Für Türkisch
+gibt es bisher keine solche Stimme. Stimmen unter CC BY 4.0 (etwa Französisch „siwis“) wären
+erlaubt, brauchen aber die Zustimmung des Betreibers: `lizenzen.mjs` lässt sie nicht von selbst zu.
 
 ## Neue Bestandteile
 

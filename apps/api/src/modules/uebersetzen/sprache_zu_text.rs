@@ -174,6 +174,31 @@ pub fn live_katalog() -> &'static LiveKatalog {
     })
 }
 
+/// Eine Stimme zum Vorlesen (Piper): das Netz und seine Beschreibung.
+/// Gesprochen wird auf dem Gerät (`apps/web/src/lib/vorlesen`); hierher kommt
+/// weder der Text noch, dass vorgelesen wird.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Stimme {
+    pub id: String,
+    pub sprache: String,
+    pub name: String,
+    pub lizenz: String,
+    pub quelle: String,
+    pub dateien: Vec<Datei>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct StimmenKatalog {
+    pub stimmen: Vec<Stimme>,
+}
+
+pub fn stimmen_katalog() -> &'static StimmenKatalog {
+    static KATALOG: OnceLock<StimmenKatalog> = OnceLock::new();
+    KATALOG.get_or_init(|| {
+        serde_json::from_str(include_str!("stimmen_katalog.json")).expect("stimmen_katalog.json")
+    })
+}
+
 fn datei_suchen(sha256: &str) -> Option<&'static Datei> {
     katalog()
         .pakete
@@ -181,6 +206,12 @@ fn datei_suchen(sha256: &str) -> Option<&'static Datei> {
         .flat_map(|p| p.dateien.iter())
         .chain(suchmodelle().iter().flat_map(|p| p.dateien.iter()))
         .chain(live_katalog().pakete.iter().flat_map(|p| p.dateien.iter()))
+        .chain(
+            stimmen_katalog()
+                .stimmen
+                .iter()
+                .flat_map(|p| p.dateien.iter()),
+        )
         .find(|d| d.sha256 == sha256)
 }
 
@@ -199,6 +230,13 @@ pub struct LiveAntwort {
 }
 
 #[derive(Debug, Serialize)]
+pub struct StimmeAntwort {
+    #[serde(flatten)]
+    stimme: Stimme,
+    groesse: u64,
+}
+
+#[derive(Debug, Serialize)]
 pub struct KatalogAntwort {
     an: bool,
     stand: String,
@@ -210,6 +248,8 @@ pub struct KatalogAntwort {
     live_lizenz: String,
     #[serde(rename = "liveQuelle")]
     live_quelle: String,
+    /// Zum Vorlesen.
+    stimmen: Vec<StimmeAntwort>,
 }
 
 pub async fn katalog_abrufen(_user: AuthUser) -> Json<KatalogAntwort> {
@@ -222,6 +262,7 @@ pub async fn katalog_abrufen(_user: AuthUser) -> Json<KatalogAntwort> {
             live: Vec::new(),
             live_lizenz: String::new(),
             live_quelle: String::new(),
+            stimmen: Vec::new(),
         });
     }
     let k = katalog();
@@ -247,6 +288,14 @@ pub async fn katalog_abrufen(_user: AuthUser) -> Json<KatalogAntwort> {
             .collect(),
         live_lizenz: live_katalog().lizenz.clone(),
         live_quelle: live_katalog().quelle.clone(),
+        stimmen: stimmen_katalog()
+            .stimmen
+            .iter()
+            .map(|s| StimmeAntwort {
+                groesse: s.dateien.iter().map(|d| d.groesse).sum(),
+                stimme: s.clone(),
+            })
+            .collect(),
     })
 }
 
@@ -691,6 +740,30 @@ mod tests {
         for noetig in ["de", "en", "fr", "tr", "uk"] {
             assert!(alle.iter().any(|s| *s == noetig), "{noetig}");
         }
+    }
+
+    #[test]
+    fn stimmen_sind_lesbar_und_frei() {
+        let k = stimmen_katalog();
+        for s in &k.stimmen {
+            for typ in ["stimme", "config"] {
+                assert_eq!(s.dateien.iter().filter(|d| d.typ == typ).count(), 1);
+            }
+            // Viele Piper-Stimmen sind nur nicht kommerziell frei.
+            assert!(
+                ["CC0-1.0", "CC-BY-4.0", "Apache-2.0", "public domain"]
+                    .contains(&s.lizenz.as_str()),
+                "{}: {}",
+                s.id,
+                s.lizenz
+            );
+            for d in &s.dateien {
+                assert_eq!(d.sha256.len(), 64);
+                assert!(!d.pfad.contains("/main/") && !d.pfad.contains(".."));
+                assert!(datei_suchen(&d.sha256).is_some());
+            }
+        }
+        assert!(k.stimmen.iter().any(|s| s.sprache == "de"));
     }
 
     #[test]

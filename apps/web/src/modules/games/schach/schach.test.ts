@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fuerSeite, zusammenstellen } from './analyse.js';
+import { fuerSeite, zusammenstellen } from './auswertung.js';
 import { endwert, verlustVon } from './hilfe.js';
 import { anzeige, ende, erlaubt, uci, verlauf, zugName } from './partie.js';
 

@@ -15,6 +15,8 @@ import { FundLeiste, FundRahmen } from './FundAnzeige.js';
 import { trefferWoerter, useFund, type Fund, type FundFrage, type Stelle } from './fundstellen.js';
 import { DateiAktionen } from '../media/DateiAktionen.js';
 import { tr } from '../../lib/sprache.js';
+import { stoppen, tonFreigeben, useVorlesen, vorlesen } from '../../lib/vorlesen/vorlesen.js';
+import { toast } from '../../state/ui.js';
 
 const PdfSeite = lazy(() => import('./PdfSeite.js'));
 
@@ -218,6 +220,7 @@ export function FileViewer({
             👤
           </button>
         )}
+        {istPdf(datei) && <PdfVorlesen datei={datei} />}
         {datei.kind === 'image' && (
           <FotoWerkstatt
             foto={datei}
@@ -551,5 +554,37 @@ function Unbekannt({ datei, hinweis }: { datei: AttachmentDto; hinweis?: string 
         {tr('Öffnen')}
       </a>
     </div>
+  );
+}
+
+function PdfVorlesen({ datei }: { datei: AttachmentDto }) {
+  const [liest, setLiest] = useState(false);
+  const spricht = useVorlesen((s) => s.titel !== null);
+  const text = spricht ? tr('Vorlesen beenden') : tr('Vorlesen');
+  return (
+    <button
+      type="button"
+      className="icon-btn"
+      aria-label={text}
+      data-tipp={text}
+      disabled={liest}
+      onClick={() => {
+        if (spricht) return stoppen();
+        tonFreigeben();
+        setLiest(true);
+        void import('./PdfSeite.js')
+          .then((m) => m.pdfText(mediaSrc(datei)))
+          .then((seiten) =>
+            vorlesen(
+              seiten.map((t) => ({ text: t })),
+              datei.fileName ?? tr('PDF'),
+            ),
+          )
+          .catch(() => toast(tr('Diese PDF lässt sich nicht vorlesen.'), 'error'))
+          .finally(() => setLiest(false));
+      }}
+    >
+      {liest ? '⏳' : spricht ? '🔇' : '🔊'}
+    </button>
   );
 }

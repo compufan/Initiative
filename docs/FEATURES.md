@@ -265,7 +265,7 @@ Startbildschirm legen und funktioniert auch ohne Netz weiter.
   `datei_name_neu.txt` und Adressen mit Unterstrichen bleiben, wie sie sind.
   Links werden weiterhin erkannt.
 - **Formatierungshilfe**: Text in der Eingabezeile markieren – darüber
-  erscheinen **B**, *I*, ~~S~~, `</>` und ▒ (Spoiler). Noch einmal tippen
+  erscheinen **B**, _I_, ~~S~~, `</>` und ▒ (Spoiler). Noch einmal tippen
   nimmt die Zeichen wieder weg.
 - In der **Chatliste** und in **Mitteilungen** steht der Text ohne Zeichen,
   ein Spoiler als „▒▒▒“.
@@ -387,6 +387,19 @@ Startbildschirm legen und funktioniert auch ohne Netz weiter.
   der Nachricht: **Empfänger laden nichts von der fremden Seite**.
 - Abgerufen werden nur öffentliche Adressen (keine Umleitung ins interne
   Netz), höchstens 512 KB in fünf Sekunden, ohne Skripte.
+
+### Vorlesen
+
+- **Nachricht:** Menü → „Vorlesen“ oder „Ab hier alles vorlesen“ (mit Namen bei jedem Wechsel).
+- **Jede Seite und jedes lange Blatt:** 🔊 oben (erscheint nach dem ersten Vorlesen, sonst in den
+  Einstellungen einschalten) oder in der Seitensuche. Gelesen wird ab dem, was zu sehen ist; ist
+  etwas markiert, nur das. PDFs: 🔊 in der Dateiansicht.
+- **Auf dem Gerät:** eSpeak NG macht aus dem Text Lautschrift, eine Piper-Stimme (ONNX, rund
+  60 MB je Sprache) daraus Ton (`apps/web/src/lib/vorlesen`). Der Text geht nirgends hin, es geht
+  also auch in verschlüsselten Chats. Stimmen kommen vom eigenen Server
+  (`stimmen_katalog.json`, gleiche Ablage wie die Sprachmodelle).
+- **Sprache** je Absatz erkannt. Fehlt die Stimme, bietet die App sie an. Ohne freie Piper-Stimme
+  nimmt sie eine des Geräts, wenn diese ohne Internet spricht.
 
 ### Übersetzen
 
@@ -518,20 +531,20 @@ Admins, im Einzelchat beide. Höchstens zehn Bots je Chat.
 
 **Vorlagen** (zum Anklicken, danach im Assistenten anpassbar):
 
-| Vorlage | Was sie tut |
-| --- | --- |
-| Wiederkehrende Nachricht | z. B. jeden Montag 18:00 „Wer ist beim Training?“ |
-| Begrüßung neuer Mitglieder | Willkommen samt Gruppenregeln |
-| Abstimmung mit Ergebnis | legt regelmässig eine Umfrage an und sagt das Ergebnis an |
-| Geburtstage und Termine | gratuliert (Geburtstag im Profil), erinnert vor Terminen, meldet neue |
-| Würfeln, Wer zahlt?, Essen | `/würfeln`, `/wer-zahlt`, `/essen`, `/münze` |
-| Moderation | Schimpfwortfilter, eigene Wörter, langsamer Modus bei Spam |
-| Benachrichtigung von außen | Webhook: Spielstand, Wetter, „Server down“ |
-| Anmeldeliste | `/dabei` (Bestätigung auch per E-Mail), `/raus`, `/liste` |
-| Fragebogen | fragt nacheinander und merkt sich die Antworten |
-| Ausgaben am Monatsende | wer hat wie viel bezahlt |
-| Nachricht bei Ereignissen | Ausgabe eingetragen, Spiel beendet, Mitglied geht |
-| Eigener Bot | leer anfangen |
+| Vorlage                    | Was sie tut                                                           |
+| -------------------------- | --------------------------------------------------------------------- |
+| Wiederkehrende Nachricht   | z. B. jeden Montag 18:00 „Wer ist beim Training?“                     |
+| Begrüßung neuer Mitglieder | Willkommen samt Gruppenregeln                                         |
+| Abstimmung mit Ergebnis    | legt regelmässig eine Umfrage an und sagt das Ergebnis an             |
+| Geburtstage und Termine    | gratuliert (Geburtstag im Profil), erinnert vor Terminen, meldet neue |
+| Würfeln, Wer zahlt?, Essen | `/würfeln`, `/wer-zahlt`, `/essen`, `/münze`                          |
+| Moderation                 | Schimpfwortfilter, eigene Wörter, langsamer Modus bei Spam            |
+| Benachrichtigung von außen | Webhook: Spielstand, Wetter, „Server down“                            |
+| Anmeldeliste               | `/dabei` (Bestätigung auch per E-Mail), `/raus`, `/liste`             |
+| Fragebogen                 | fragt nacheinander und merkt sich die Antworten                       |
+| Ausgaben am Monatsende     | wer hat wie viel bezahlt                                              |
+| Nachricht bei Ereignissen  | Ausgabe eingetragen, Spiel beendet, Mitglied geht                     |
+| Eigener Bot                | leer anfangen                                                         |
 
 **Assistent „Wenn … / Und … / Dann …“:** Jede Regel steht oben als ein Satz
 („Jeden Montag um 18:00 sendet der Bot: …“), die Felder darunter ändern ihn.
@@ -790,7 +803,7 @@ Bis zu 10 Anhänge pro Nachricht.
   auf Android und am Rechner lässt sich gleich dort annehmen oder ablehnen.
   Nimmst du auf einem Gerät an oder lehnst ab, hören die anderen auf zu
   klingeln. Stummgeschaltete Gruppen klingeln nicht.
-- **Klingelton:** *Profil → Einstellungen → Anrufe* – fünf Melodien oder ein
+- **Klingelton:** _Profil → Einstellungen → Anrufe_ – fünf Melodien oder ein
   **eigener Ton** vom Gerät, Lautstärke, Vibration, **Gruppenanrufe klingeln**
   an oder aus, **Probe hören**. Gilt je Gerät.
 - **Konferenz:** Im Gespräch zu zweit und im Gruppenanruf holt **Person
@@ -1898,17 +1911,17 @@ Mails gehen nur an eine **bestätigte** Adresse und über dieselbe Warteschlange
 (Brevo). Jede abschaltbare Mail nennt den Weg zu **Einstellungen → E-Mails**
 und trägt einen `List-Unsubscribe`-Kopf.
 
-| Art | Wann | Einstellung (Vorgabe) |
-| --- | ---- | --------------------- |
-| **Sicherheitshinweise** | Anmeldung auf einem bisher unbekannten Gerät (grob: Browser + System, z. B. „Safari auf iPhone“ – keine IP, kein Standort; das erste Gerät lernt still), Passwort geändert, Adresse geändert (an die alte Adresse), Passkey hinzugefügt/entfernt, zweiter Faktor ein-/ausgeschaltet, Ersatzcode benutzt, neue Ersatzcodes. Mit Zeit in deiner Zeitzone und Link „Warst du das nicht? Geräte abmelden“. | immer an, nicht abschaltbar |
-| **Termineinladungen** | Einladung mit `.ics` (METHOD:REQUEST), Änderung (höhere SEQUENCE), Absage/Löschen/Ausladen (METHOD:CANCEL). „Nur wenn ich selten online bin“: Einladung nur nach ≥ 7 Tagen ohne App; Änderungen und Absagen kommen dann trotzdem, damit der Kalender stimmt. Zu-/Absagen nur in der App. | aus / immer / selten (aus) |
-| **Erinnerung vor Terminen** | Zur im Termin eingestellten Vorlaufzeit, genau einmal (am Vorab-Erinnerungsdienst). | aus |
-| **Wöchentliche Zusammenfassung** | Am gewählten Wochentag ab der gewählten Stunde, einmal je Woche, nur mit Ungelesenem: je Chat Anzahl und letzte Vorschau. Ohne stummgeschaltete, ausgeblendete und geleerte Chats, ohne selbstlöschende und einmal ansehbare Nachrichten; Vorschau nur, wenn sie auch in Mitteilungen erlaubt ist, wahlweise nur Anzahlen. | aus |
-| **Ausgaben** | Am Monatsersten ab 9 Uhr: offene Beträge je Chat („X schuldet dir …“, „Du schuldest …“), dieselbe Rechnung wie die Übersicht. | aus |
-| **Verwaltung** (Admins) | Neue Meldung (nur der Grund), Beitrittsanfrage (an die Admins der Gruppe), Platte fast voll (`PLATTE_WARNUNG_PROZENT`, höchstens 1×/Tag), Sicherung gescheitert (Meldung der Host-Skripte, höchstens alle 6 h je Art), Storage Box nicht erreichbar (nach gut 7 Minuten Ruhe, höchstens alle 12 h). | an |
-| **Bots** | Bot-Aktion „E-Mail senden“. | an |
-| **Datenexport** | Einstellungen → Deine Daten → „Download-Link per E-Mail“: wird im Hintergrund erstellt; Link 24 h gültig, einmal, nur angemeldet und nur fürs eigene Konto; danach gelöscht. | auf Wunsch |
-| **Kontolöschung** | Nach dem Löschen eine letzte Bestätigung an die zuletzt bestätigte Adresse; danach wird sie nicht weiter gespeichert. Kein zusätzlicher Bestätigungslink vorher: Das Passwort bestätigt schon, und ein Mail-Schritt sperrte gerade die aus, die ihr Postfach verloren haben (Art. 17 DSGVO). | immer |
+| Art                              | Wann                                                                                                                                                                                                                                                                                                                                                                                                   | Einstellung (Vorgabe)       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| **Sicherheitshinweise**          | Anmeldung auf einem bisher unbekannten Gerät (grob: Browser + System, z. B. „Safari auf iPhone“ – keine IP, kein Standort; das erste Gerät lernt still), Passwort geändert, Adresse geändert (an die alte Adresse), Passkey hinzugefügt/entfernt, zweiter Faktor ein-/ausgeschaltet, Ersatzcode benutzt, neue Ersatzcodes. Mit Zeit in deiner Zeitzone und Link „Warst du das nicht? Geräte abmelden“. | immer an, nicht abschaltbar |
+| **Termineinladungen**            | Einladung mit `.ics` (METHOD:REQUEST), Änderung (höhere SEQUENCE), Absage/Löschen/Ausladen (METHOD:CANCEL). „Nur wenn ich selten online bin“: Einladung nur nach ≥ 7 Tagen ohne App; Änderungen und Absagen kommen dann trotzdem, damit der Kalender stimmt. Zu-/Absagen nur in der App.                                                                                                               | aus / immer / selten (aus)  |
+| **Erinnerung vor Terminen**      | Zur im Termin eingestellten Vorlaufzeit, genau einmal (am Vorab-Erinnerungsdienst).                                                                                                                                                                                                                                                                                                                    | aus                         |
+| **Wöchentliche Zusammenfassung** | Am gewählten Wochentag ab der gewählten Stunde, einmal je Woche, nur mit Ungelesenem: je Chat Anzahl und letzte Vorschau. Ohne stummgeschaltete, ausgeblendete und geleerte Chats, ohne selbstlöschende und einmal ansehbare Nachrichten; Vorschau nur, wenn sie auch in Mitteilungen erlaubt ist, wahlweise nur Anzahlen.                                                                             | aus                         |
+| **Ausgaben**                     | Am Monatsersten ab 9 Uhr: offene Beträge je Chat („X schuldet dir …“, „Du schuldest …“), dieselbe Rechnung wie die Übersicht.                                                                                                                                                                                                                                                                          | aus                         |
+| **Verwaltung** (Admins)          | Neue Meldung (nur der Grund), Beitrittsanfrage (an die Admins der Gruppe), Platte fast voll (`PLATTE_WARNUNG_PROZENT`, höchstens 1×/Tag), Sicherung gescheitert (Meldung der Host-Skripte, höchstens alle 6 h je Art), Storage Box nicht erreichbar (nach gut 7 Minuten Ruhe, höchstens alle 12 h).                                                                                                    | an                          |
+| **Bots**                         | Bot-Aktion „E-Mail senden“.                                                                                                                                                                                                                                                                                                                                                                            | an                          |
+| **Datenexport**                  | Einstellungen → Deine Daten → „Download-Link per E-Mail“: wird im Hintergrund erstellt; Link 24 h gültig, einmal, nur angemeldet und nur fürs eigene Konto; danach gelöscht.                                                                                                                                                                                                                           | auf Wunsch                  |
+| **Kontolöschung**                | Nach dem Löschen eine letzte Bestätigung an die zuletzt bestätigte Adresse; danach wird sie nicht weiter gespeichert. Kein zusätzlicher Bestätigungslink vorher: Das Passwort bestätigt schon, und ein Mail-Schritt sperrte gerade die aus, die ihr Postfach verloren haben (Art. 17 DSGVO).                                                                                                           | immer                       |
 
 Uhrzeiten stehen in der Zeitzone des Browsers (beim Umschalten mitgespeichert,
 Vorgabe `Europe/Berlin`).

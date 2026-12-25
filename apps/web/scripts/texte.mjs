@@ -17,9 +17,9 @@ const wurzel = fileURLToPath(new URL('../../..', import.meta.url));
 const ts = createRequire(join(wurzel, 'package.json'))('typescript');
 const ORDNER = ['apps/web/src', 'packages/shared/src'];
 const SPRACHE = join(wurzel, 'apps/web/src/sprache');
-/** Fernsehblatt, Arbeiter und Sitzungsprotokoll bleiben bewusst deutsch. */
+/** Fernsehblatt, Arbeiter und Sitzungsprotokoll bleiben bewusst deutsch, ebenso, was die Stimme sagt. */
 const AUSSEN =
-  /\.test\.|\.d\.ts$|\/tv\/|\.worker\.ts$|\/testdaten\/|modules\/sitzung\/protokoll\.ts$|tonGpu\.ts$/;
+  /\.test\.|\.d\.ts$|\/tv\/|\.worker\.ts$|\/testdaten\/|modules\/sitzung\/protokoll\.ts$|tonGpu\.ts$|lib\/vorlesen\/text\.ts$/;
 const WORT =
   /\b(der|die|das|den|dem|ein|eine|einen|ist|sind|wird|werden|wurde|hat|haben|nicht|kein|keine|und|oder|mit|ohne|von|zum|zur|auf|aus|bei|bis|nach|noch|nur|auch|du|dein|deine|dich|dir|ich|mein|wir|kann|bitte|alle|mehr|neue|heute|gestern|morgen|hier|jetzt|gerade|Uhr|diese[rsnm]?|sich|wenn|dass)\b/;
 const SICHTBAR =

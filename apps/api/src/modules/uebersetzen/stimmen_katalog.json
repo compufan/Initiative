@@ -1,0 +1,489 @@
+{
+  "stand": "2026-12-25",
+  "quelle": "https://huggingface.co/rhasspy/piper-voices",
+  "stimmen": [
+    {
+      "id": "piper-de_DE-thorsten",
+      "sprache": "de",
+      "name": "Thorsten",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://github.com/thorstenMueller/Thorsten-Voice",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "de_DE-thorsten-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "de_DE-thorsten-medium.onnx.json",
+          "groesse": 6455,
+          "sha256": "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-de_DE-kerstin",
+      "sprache": "de",
+      "name": "Kerstin",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://github.com/OHF-Voice/voice-datasets",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "de_DE-kerstin-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "c56d70475fb99248a20e60dafbcd107475e60d7e01deec18ba65201d288d015d",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/de/de_DE/kerstin/medium/de_DE-kerstin-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "de_DE-kerstin-medium.onnx.json",
+          "groesse": 6390,
+          "sha256": "cf620f4fa16400f7e49d16b08fda3979d50f12d245870c0657e3b2e7ebf05081",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/de/de_DE/kerstin/medium/de_DE-kerstin-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-en_US-joe",
+      "sprache": "en",
+      "name": "Joe (US)",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://github.com/OHF-Voice/voice-datasets",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "en_US-joe-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "abf4b998e34045cbd00eaf050de2de620f81ded6eb8b85a24b022a1c2b3f08d2",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/en/en_US/joe/medium/en_US-joe-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "en_US-joe-medium.onnx.json",
+          "groesse": 6284,
+          "sha256": "9b91a652090ffa8a49e36569afa9acc8ead2b3a22a950e8e6ca11914f3e85d56",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/en/en_US/joe/medium/en_US-joe-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-en_US-kathleen",
+      "sprache": "en",
+      "name": "Kathleen (US)",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://github.com/OHF-Voice/voice-datasets",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "en_US-kathleen-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "173115e17ff8efb7aa895a4957fb0bccf7c6d9048d82f8c5821902a68f959cc3",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/en/en_US/kathleen/medium/en_US-kathleen-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "en_US-kathleen-medium.onnx.json",
+          "groesse": 6285,
+          "sha256": "9cb87b28715abfe6d73a70df52283fe29849950ecce74d2c36556db91d93c124",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/en/en_US/kathleen/medium/en_US-kathleen-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-it_IT-paola",
+      "sprache": "it",
+      "name": "Paola",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://github.com/OHF-Voice/voice-datasets",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "it_IT-paola-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "f9b8658aa8c01f8280aa88488f6e7643a639b6225a81514c40440a01f6364a20",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/it/it_IT/paola/medium/it_IT-paola-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "it_IT-paola-medium.onnx.json",
+          "groesse": 6114,
+          "sha256": "10e46e8534dd2d4051f1534ba6542f189f854454acea44a6d45ff464a83260fa",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/it/it_IT/paola/medium/it_IT-paola-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-es_ES-carlfm",
+      "sprache": "es",
+      "name": "Carl",
+      "lizenz": "public domain",
+      "quelle": "https://github.com/carlfm01/my-speech-datasets",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "es_ES-carlfm-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "3daa45b7a637b68b2e36b4b195febd35ae5abc44388331a0af9bc4c377bb9c66",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/es/es_ES/carlfm/medium/es_ES-carlfm-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "es_ES-carlfm-medium.onnx.json",
+          "groesse": 6246,
+          "sha256": "34db96ea78ea8e9fa087e399bb5900a716bfaa43c7ec084fe6bf85368ea7bcbc",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/es/es_ES/carlfm/medium/es_ES-carlfm-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-nl_NL-pim",
+      "sprache": "nl",
+      "name": "Pim",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://github.com/OHF-Voice/voice-datasets",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "nl_NL-pim-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "1e1ed370c3b60ca734e525bdcd1f05f71b42bfb0a15693f1e89c012d72052d2a",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/nl/nl_NL/pim/medium/nl_NL-pim-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "nl_NL-pim-medium.onnx.json",
+          "groesse": 6288,
+          "sha256": "eaf09475a6b62191e2f3045202d63b9eb77d5f9769cf2de2f12d4d3c046bf3ac",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/nl/nl_NL/pim/medium/nl_NL-pim-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-pl_PL-gosia",
+      "sprache": "pl",
+      "name": "Gosia",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://github.com/OHF-Voice/voice-datasets",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "pl_PL-gosia-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "d322ded1f1daffeab41bbacd43d6f62ac83a4a5d4d63a297aa39f345f506b358",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/pl/pl_PL/gosia/medium/pl_PL-gosia-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "pl_PL-gosia-medium.onnx.json",
+          "groesse": 6131,
+          "sha256": "f0cc2f4f53d60274a79bf6ec9d8d17c02e188ae3c7cc170f6d308a97526c351b",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/pl/pl_PL/gosia/medium/pl_PL-gosia-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-pt_BR-faber",
+      "sprache": "pt",
+      "name": "Faber",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://github.com/OHF-Voice/voice-datasets",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "pt_BR-faber-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "75e913eb463db0b6ac7ddf68d3e4c9ac19ace36dc3b710a81039b448352b8ffc",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "pt_BR-faber-medium.onnx.json",
+          "groesse": 6257,
+          "sha256": "6b6801319e5a70aa4d75c63343515f55d1cd671ecd1ac511586bc16216812261",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-ru_RU-denis",
+      "sprache": "ru",
+      "name": "Denis",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://github.com/OHF-Voice/voice-datasets",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "ru_RU-denis-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "879bc365cb14d1380e3f5ed6044162ccf54c99f6161871569b7f830aec3ce841",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "ru_RU-denis-medium.onnx.json",
+          "groesse": 6196,
+          "sha256": "5891b94580ae739a8cdc5d17591db6800333f85164d13599aca893883d99b9eb",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-uk_UA-lada",
+      "sprache": "uk",
+      "name": "Lada",
+      "lizenz": "Apache-2.0",
+      "quelle": "https://huggingface.co/datasets/speech-uk/opentts-lada",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "uk_UA-lada-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "12a880820fa1088643a46c8d483624ca7df7bdca945c3496f5f9fa4386c75317",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/uk/uk_UA/lada/medium/uk_UA-lada-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "uk_UA-lada-medium.onnx.json",
+          "groesse": 6159,
+          "sha256": "75fd595669f0777880f9a0d9d6548151ffe827e799fb67a069ce50af90a1993a",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/uk/uk_UA/lada/medium/uk_UA-lada-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-ro_RO-mihai",
+      "sprache": "ro",
+      "name": "Mihai",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://github.com/OHF-Voice/voice-datasets",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "ro_RO-mihai-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "ac9e1be65c059279c53500f11e8c276657c7e48a2d33b733add35dbe75748e29",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/ro/ro_RO/mihai/medium/ro_RO-mihai-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "ro_RO-mihai-medium.onnx.json",
+          "groesse": 6164,
+          "sha256": "676076b40563fd494fca394265b0a90f9a984f2949b89ed3c83447917b3e8f3a",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/ro/ro_RO/mihai/medium/ro_RO-mihai-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-cs_CZ-jirka",
+      "sprache": "cs",
+      "name": "Jirka",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://github.com/OHF-Voice/voice-datasets",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "cs_CZ-jirka-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "9bc0b76bb8f26e1d542bf7ed2ce8a6c764605a5f6edcc7663bd637d0b684c5d9",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/cs/cs_CZ/jirka/medium/cs_CZ-jirka-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "cs_CZ-jirka-medium.onnx.json",
+          "groesse": 6154,
+          "sha256": "0f3e02a631b1c17b4d6bb2fda7f113d5d52788c6494884f4e376b4b6f50cea1e",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/cs/cs_CZ/jirka/medium/cs_CZ-jirka-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-sk_SK-lili",
+      "sprache": "sk",
+      "name": "Lili",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://github.com/OHF-Voice/voice-datasets",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "sk_SK-lili-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "5e157712483b66d99289e663ca5728bceb4b4e48d84d837c58796b2f9690de16",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/sk/sk_SK/lili/medium/sk_SK-lili-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "sk_SK-lili-medium.onnx.json",
+          "groesse": 6151,
+          "sha256": "3dd2ed090b681d8ddd9117c8413d9c8a5b56e6845b7bdcae8e2269447917e464",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/sk/sk_SK/lili/medium/sk_SK-lili-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-hu_HU-anna",
+      "sprache": "hu",
+      "name": "Anna",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://github.com/OHF-Voice/voice-datasets",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "hu_HU-anna-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "134086669d0c0565672a4d9db812d8a8578d8dfc8f675a3f730456cf535bd1f2",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/hu/hu_HU/anna/medium/hu_HU-anna-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "hu_HU-anna-medium.onnx.json",
+          "groesse": 6106,
+          "sha256": "29471452aad97f5d6143c2fe346bf205cb0e42acdb7b6595413695d792efe5e5",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/hu/hu_HU/anna/medium/hu_HU-anna-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-bg_BG-dimitar",
+      "sprache": "bg",
+      "name": "Dimitar",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://github.com/OHF-Voice/voice-datasets",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "bg_BG-dimitar-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "2305bc55def71c799fbfc866d15415f57a3465097b7bf9be41a14a26574ad6f3",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/bg/bg_BG/dimitar/medium/bg_BG-dimitar-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "bg_BG-dimitar-medium.onnx.json",
+          "groesse": 6107,
+          "sha256": "5e604812cfc68864643ae2b76bdfaea24142afb21f1830f099f2362a3280d514",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/bg/bg_BG/dimitar/medium/bg_BG-dimitar-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-el_GR-rapunzelina",
+      "sprache": "el",
+      "name": "Rapunzelina",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://www.kaggle.com/datasets/bryanpark/greek-single-speaker-speech-dataset",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "el_GR-rapunzelina-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "02d4d1ad78f26f6931672536b77034efdc55dbc827ce3cdbedec14fbf8d0288d",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/el/el_GR/rapunzelina/medium/el_GR-rapunzelina-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "el_GR-rapunzelina-medium.onnx.json",
+          "groesse": 6119,
+          "sha256": "b612d17c62dd01b48ccfa9b0b11ab147ec50eb3802dd4f76e6a6838900b018c1",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/el/el_GR/rapunzelina/medium/el_GR-rapunzelina-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-fi_FI-harri",
+      "sprache": "fi",
+      "name": "Harri",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://www.kaggle.com/bryanpark/finnish-single-speaker-speech-dataset",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "fi_FI-harri-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "315cd970fc5e3dbae98998cbe9926527196c0a3ebdc7e02e21bd9e7325fd085b",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/fi/fi_FI/harri/medium/fi_FI-harri-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "fi_FI-harri-medium.onnx.json",
+          "groesse": 6079,
+          "sha256": "716ad6fd8cadcdf2f926e76d6f5ce757a93a3fe55e78077319006ea27e60777f",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/fi/fi_FI/harri/medium/fi_FI-harri-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-no_NO-talesyntese",
+      "sprache": "no",
+      "name": "Talesyntese",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://www.nb.no/sprakbanken/en/resource-catalogue/oai-nb-no-sbr-15/",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "no_NO-talesyntese-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "f5f33d4e2a67cbef7cc5bab6d4b773a815e6a5cb02438509ea9b7493696f539f",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/no/no_NO/talesyntese/medium/no_NO-talesyntese-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "no_NO-talesyntese-medium.onnx.json",
+          "groesse": 6256,
+          "sha256": "373bcab7364e99f8ab9d4ffc79dfb7599171000e62c010d4354a3268bd2d404c",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/no/no_NO/talesyntese/medium/no_NO-talesyntese-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-sv_SE-nst",
+      "sprache": "sv",
+      "name": "NST",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://www.nb.no/sprakbanken/en/resource-catalogue/oai-nb-no-sbr-17/",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "sv_SE-nst-medium.onnx",
+          "groesse": 63104526,
+          "sha256": "df011f56825a59dd1efc080c38a65a1ef70407e60f63050e9246f43a3d7e471e",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/sv/sv_SE/nst/medium/sv_SE-nst-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "sv_SE-nst-medium.onnx.json",
+          "groesse": 4157,
+          "sha256": "d45dd74cbb4eca58694bf04a97e243044092476f28a55ae26424f0653086980a",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/sv/sv_SE/nst/medium/sv_SE-nst-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-fa_IR-amir",
+      "sprache": "fa",
+      "name": "Amir",
+      "lizenz": "CC0-1.0",
+      "quelle": "https://datacula.com/tts-databases",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "fa_IR-amir-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "e8c2f4c8381bec787bec81cedf6d0b32ddeb5eaeb136cc1c554014614eefe443",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "fa_IR-amir-medium.onnx.json",
+          "groesse": 6067,
+          "sha256": "fd8f253ea8b1233416d13fecc224ac72aede19e6eaf10a8ec9002dae46969130",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx.json"
+        }
+      ]
+    }
+  ]
+}

@@ -231,11 +231,15 @@ export function katalogLaden(): Promise<void> {
   return katalogLaeuft;
 }
 
-/** Alles, was sich laden lässt: für Sprachnachrichten und für Untertitel. */
+/** Alles, was sich laden lässt: für Sprachnachrichten, Untertitel und zum Vorlesen. */
 function allePakete(
   katalog: SttKatalog | null,
 ): { id: string; dateien: Pick<ModellDatei, 'sha256' | 'groesse'>[] }[] {
-  return [...(katalog?.pakete ?? []), ...(katalog?.live ?? [])];
+  return [
+    ...(katalog?.pakete ?? []),
+    ...(katalog?.live ?? []),
+    ...(katalog?.stimmen ?? []),
+  ];
 }
 
 export async function installiertPruefen(): Promise<void> {

@@ -22,6 +22,7 @@ import { VerschluesselungCard } from './VerschluesselungCard.js';
 import { AppearanceCard } from './AppearanceCard.js';
 import { UebersetzenCard } from './UebersetzenCard.js';
 import { SpracheZuTextCard } from './SpracheZuTextCard.js';
+import { VorlesenCard } from './VorlesenCard.js';
 import { CalendarCard } from './CalendarCard.js';
 import { KartenAppCard } from './KartenAppCard.js';
 import { InstallCard } from './InstallCard.js';
@@ -68,6 +69,7 @@ export function SettingsScreen() {
       <KartenAppCard />
       <UebersetzenCard />
       <SpracheZuTextCard />
+      <VorlesenCard />
       <Suspense fallback={null}>
         <GeheimIndexCard />
       </Suspense>

@@ -41,6 +41,29 @@ async function oeffnen(quelle: string) {
   return { aufgabe, pdf: await aufgabe.promise };
 }
 
+/** Der Text der PDF für das Vorlesen, je Seite einer. */
+export async function pdfText(quelle: string): Promise<string[]> {
+  const { aufgabe, pdf } = await oeffnen(quelle);
+  try {
+    const aus: string[] = [];
+    for (let nr = 1; nr <= Math.min(pdf.numPages, 300); nr += 1) {
+      const { items } = await (await pdf.getPage(nr)).getTextContent();
+      let text = '';
+      for (const t of items) if ('str' in t) text += t.str + (t.hasEOL ? '\n' : '');
+      // Zeilenumbrüche der Seite sind keine Satzenden; Trennstriche fallen weg.
+      aus.push(
+        text
+          .replace(/(\p{Ll})-\n(?=\p{Ll})/gu, '$1')
+          .replace(/\n(?!\n)/g, ' ')
+          .trim(),
+      );
+    }
+    return aus.filter(Boolean);
+  } finally {
+    void aufgabe.destroy();
+  }
+}
+
 interface Marke {
   x: number;
   y: number;

@@ -52,6 +52,16 @@ export interface LivePaket {
   dateien: LiveDatei[];
 }
 
+/** Eine Stimme zum Vorlesen (Piper). */
+export interface Stimme {
+  id: string;
+  sprache: string;
+  name: string;
+  lizenz: string;
+  groesse: number;
+  dateien: { typ: 'stimme' | 'config'; name: string; groesse: number; sha256: string }[];
+}
+
 export interface SttKatalog {
   an: boolean;
   stand: string;
@@ -60,6 +70,8 @@ export interface SttKatalog {
   /** Fehlt bei älteren Servern – dann schreibt Whisper live mit. */
   live?: LivePaket[];
   liveLizenz?: string;
+  /** Fehlt bei älteren Servern. */
+  stimmen?: Stimme[];
 }
 
 export const ablageAdresse = (sha256: string) => `https://sprachmodelle.invalid/${sha256}`;

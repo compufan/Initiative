@@ -10,6 +10,7 @@ import {
   useSeitensuche,
 } from '../lib/seitensuche.js';
 import { tr } from '../lib/sprache.js';
+import { VorleseKnopf } from './VorleseKnopf.js';
 
 const ALLE = 'suche-alle';
 const EINER = 'suche-einer';
@@ -61,7 +62,16 @@ export function BlattSuchKnopf() {
     for (const kind of rolle.children) waechter.observe(kind);
     return () => waechter.disconnect();
   }, []);
-  return <span ref={ref}>{lang && <SuchKnopf />}</span>;
+  return (
+    <span ref={ref}>
+      {lang && (
+        <>
+          <VorleseKnopf />
+          <SuchKnopf />
+        </>
+      )}
+    </span>
+  );
 }
 
 /** Die Suchleiste über allem. Strg+F öffnet sie; noch einmal Strg+F die des Browsers. */
@@ -213,6 +223,7 @@ function Leiste() {
       >
         ↓
       </button>
+      <VorleseKnopf immer />
       <button
         type="button"
         className="icon-btn"

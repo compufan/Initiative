@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SuchKnopf } from './Seitensuche.js';
+import { VorleseKnopf } from './VorleseKnopf.js';
 import { tr } from '../lib/sprache.js';
 
 interface ScreenProps {
@@ -44,6 +45,7 @@ export function Screen({
           <h1 className="truncate">{title}</h1>
           {subtitle && <div className="subtitle truncate">{subtitle}</div>}
         </div>
+        <VorleseKnopf />
         {!eigeneSuche && <SuchKnopf />}
         {actions}
       </header>

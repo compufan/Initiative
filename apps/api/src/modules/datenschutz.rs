@@ -569,6 +569,17 @@ fn datenschutz_seite(lage: &Lage) -> String {
     } else {
         ""
     };
+    // Gesprochen wird nur auf dem Gerät (`apps/web/src/lib/vorlesen`).
+    let vorlesen = if crate::modules::uebersetzen::sprache_zu_text::an() {
+        "<h2>Vorlesen</h2>\n<p>Lässt du dir etwas vorlesen, spricht dein Gerät selbst. Der Text \
+         verlässt es dabei nicht. Die Stimmen holt unser Server einmalig bei Hugging Face und \
+         gibt sie dir weiter; Hugging Face erfährt dadurch nichts über dich. Unser Server sieht \
+         nur, welche Stimme dein Konto herunterlädt, nicht, was oder wann sie vorliest. Für \
+         Sprachen ohne eigene Stimme nimmt die App eine deines Geräts, aber nur eine, die laut \
+         Browser ohne Internet spricht.</p>\n\n"
+    } else {
+        ""
+    };
     let uebersetzen = if lage.uebersetzen || lage.uebersetzen_geraet {
         format!(
             "<h2>Nachrichten übersetzen</h2>\n<p>„Übersetzen“ im Menü einer Nachricht \
@@ -1108,7 +1119,7 @@ Skripte und ohne Kekse. Das Vorschaubild legen wir verkleinert in unserem Speich
 Titel und Text stehen in deiner Nachricht. Wer sie öffnet, lädt nichts von der fremden
 Seite. Ohne die Einstellung erzeugt niemand eine Vorschau für deine Links.</p>
 
-{uebersetzen}{inhaltssuche}{gifs}{mail_abschnitt}<h2>Standort teilen</h2>
+{uebersetzen}{vorlesen}{inhaltssuche}{gifs}{mail_abschnitt}<h2>Standort teilen</h2>
 <p>Teilst du deinen Standort, bestimmt ihn dein Gerät (mit deiner Erlaubnis) und schickt
 Koordinaten und Genauigkeit in die Nachricht. Für die Adresse fragt unser Server den
 Suchdienst der Ortssuche mit einem auf etwa zehn Meter gerundeten Punkt. Eine Karte von

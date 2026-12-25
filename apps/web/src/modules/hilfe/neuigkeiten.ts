@@ -35,8 +35,11 @@ export const NEUIGKEITEN: Neuigkeit[] = [
   {
     nr: 16,
     datum: '2026-12-25',
-    titel: tr('Schach und Suche auf jeder Seite'),
+    titel: tr('Vorlesen, Schach und Suche auf jeder Seite'),
     punkte: [
+      tr(
+        'Vorlesen: Drück lange auf eine Nachricht und wähle unter ⋯ „Vorlesen“ oder „Ab hier alles vorlesen“. Jede andere Seite liest 🔊 oben vor, ist etwas markiert, nur das. Dein Handy spricht selbst, der Text verlässt es nicht; einmal lädst du dafür eine Stimme.',
+      ),
       tr(
         'Schach: gegen andere aus deinen Chats oder allein gegen den Computer. Wer mag, bekommt nach einem eigenen Fehler gezeigt, was besser war. Stimmt ihr beide zu, meldet sich die App auch vor heiklen Zügen. Danach gibt es eine Analyse je Spieler. Ein Admin schaltet das Spiel in der Verwaltung ein.',
       ),

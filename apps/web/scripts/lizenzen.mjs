@@ -92,6 +92,17 @@ const SCHRIFTEN_LIZENZ = [
  */
 const DATEN = [
   {
+    name: 'Piper-Stimmen',
+    lizenz: 'CC0-1.0 AND Apache-2.0',
+    urheber:
+      'Stimmen und Aufnahmen: T. Müller (Thorsten), OHF-Voice, Speech-UK (Lada – Apache-2.0), u. a.; Training: Piper (M. Hansen, Open Home Foundation)',
+    quelle:
+      'https://huggingface.co/rhasspy/piper-voices/tree/6f75de497640247e030d7607ac2a5fe335b6f8e9',
+    teil: 'daten',
+    hinweis:
+      'Stimmen zum Vorlesen; erst auf Wunsch heruntergeladen, über den eigenen Server, geprüft per sha256. Lizenz und Quelle je Stimme stehen in apps/api/src/modules/uebersetzen/stimmen_katalog.json; nicht kommerzielle Stimmen sind nicht dabei.',
+  },
+  {
     name: 'TinyASR-Sprachmodelle',
     lizenz: 'GPL-3.0-or-later',
     urheber: 'Telegram Messenger, Daniil Karaush; Silero VAD: Silero Team (MIT)',
@@ -718,6 +729,8 @@ const ERLAUBT = new Set([
  * MPL: Käme morgen eine sechste dazu, soll jemand hinsehen müssen.
  */
 const GEDULDET = {
+  'espeak-ng':
+    'GPL-3.0-or-later – Lautschrift für das Vorlesen mit Piper, vom Betreiber am 25.12.2026 ausdrücklich gewünscht. Unverändert aus npm; die Web-App steht ohnehin als Ganzes unter der GPL-3.0: docs/LIZENZEN.md.',
   TinyASR:
     'GPL-3.0-or-later – vom Betreiber am 25.12.2026 ausdrücklich so entschieden. Verlangt, dass die ausgelieferte Web-App als Ganzes unter der GPL-3.0 weitergegeben wird und ihr Quelltext öffentlich bleibt: docs/LIZENZEN.md.',
   'Stockfish (Stockfish.js 19.0.2, lite)':
