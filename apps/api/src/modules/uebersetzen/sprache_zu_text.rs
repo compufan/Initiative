@@ -184,6 +184,9 @@ pub struct Stimme {
     pub name: String,
     pub lizenz: String,
     pub quelle: String,
+    /// Wen die Lizenz zu nennen verlangt (CC BY).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub urheber: Option<String>,
     pub dateien: Vec<Datei>,
 }
 
@@ -756,6 +759,12 @@ mod tests {
                 "{}: {}",
                 s.id,
                 s.lizenz
+            );
+            assert_eq!(
+                s.lizenz.starts_with("CC-BY"),
+                s.urheber.is_some(),
+                "{}",
+                s.id
             );
             for d in &s.dateien {
                 assert_eq!(d.sha256.len(), 64);

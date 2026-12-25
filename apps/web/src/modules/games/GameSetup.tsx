@@ -11,6 +11,7 @@ import { toast } from '../../state/ui.js';
 import { conversationLabel, errorMessage, pressenAufstellung, useGameCatalog } from './helpers.js';
 import { tr } from '../../lib/sprache.js';
 import { trx } from '../../lib/trx.js';
+import { ComputerWahl } from './schach/ComputerWahl.js';
 
 interface GameSetupProps {
   open: boolean;
@@ -70,6 +71,7 @@ export function GameSetup({
   const [selectedGame, setSelectedGame] = useState<string>(gameKey ?? '');
   const [opponents, setOpponents] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [gegenComputer, setGegenComputer] = useState(false);
 
   useEffect(() => {
     if (conversationId) setChatId(conversationId);
@@ -221,7 +223,28 @@ export function GameSetup({
           {pressenAufstellung(mitspielende.length + 1)}
         </p>
       )}
-      {chats.length === 0 ? (
+      {info?.key === 'schach' && (
+        <div className="stack">
+          <span className="game-label">{tr('Gegen wen?')}</span>
+          <div className="game-segment" role="radiogroup" aria-label={tr('Gegen wen?')}>
+            {[false, true].map((computer) => (
+              <button
+                key={String(computer)}
+                type="button"
+                role="radio"
+                aria-checked={gegenComputer === computer}
+                className={gegenComputer === computer ? 'is-active' : ''}
+                onClick={() => setGegenComputer(computer)}
+              >
+                {computer ? tr('🤖 Computer') : tr('👤 Jemand aus dem Chat')}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {info?.key === 'schach' && gegenComputer ? (
+        <ComputerWahl onClose={onClose} />
+      ) : chats.length === 0 ? (
         <EmptyState
           emoji="💬"
           title={tr('Noch kein Chat')}

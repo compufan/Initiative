@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { dialogeBeobachten, dialogeOffen } from '../../lib/dialogVerlauf.js';
 import { useSession } from '../../state/session.js';
 import { ErsteSchritteSheet } from './ErsteSchritteSheet.js';
-import { gemerkt, merken, ruhigerMoment, vonAlleinZeigen } from './ersteSchritte.js';
+import { nieWieder, ruhigerMoment, vonAlleinZeigen } from './ersteSchritte.js';
 import { FehlerMeldenSheet, MeineFehlerSheet } from './FehlerMeldenSheet.js';
 import { useHilfe } from './hilfeStore.js';
 import { NeuigkeitenSheet } from './NeuigkeitenSheet.js';
@@ -21,8 +21,8 @@ import {
  *
  * * Nach einem Update „Neu in dieser Version“ mit dem, was dieses Gerät noch
  *   nicht gesehen hat.
- * * Für ein neues Konto (jünger als zwei Wochen) einmal „Erste Schritte“ –
- *   nicht, solange die App gerade nach der E-Mail-Adresse fragt.
+ * * „Erste Schritte“ – bei jedem Start, bis es auf diesem Gerät abgewählt ist,
+ *   und nicht, solange die App gerade nach der E-Mail-Adresse fragt.
  *
  * Beides nur in einem ruhigen Moment ({@link ruhigerMoment}): auf der
  * Chatliste, ohne einen anderen offenen Dialog. Vorher ging es beim Start auf
@@ -58,8 +58,7 @@ export function HilfeHost() {
     }
     if (
       vonAlleinZeigen({
-        createdAt: jetzt.createdAt,
-        erledigtGemerkt: gemerkt(jetzt.id),
+        nieWieder: nieWieder(jetzt.id),
         andererDialog: jetzt.emailNachfragen === true,
       })
     ) {
@@ -75,11 +74,6 @@ export function HilfeHost() {
     schliessen();
   }
 
-  function ersteSchritteZu() {
-    if (userId) merken(userId);
-    schliessen();
-  }
-
   return (
     <>
       <FehlerMeldenSheet open={blatt === 'fehler'} onClose={schliessen} />
@@ -90,7 +84,7 @@ export function HilfeHost() {
         eintraege={neue ?? alleNeuigkeiten()}
         nurNeue={neue != null}
       />
-      <ErsteSchritteSheet open={blatt === 'ersteSchritte'} onClose={ersteSchritteZu} />
+      <ErsteSchritteSheet open={blatt === 'ersteSchritte'} onClose={schliessen} />
     </>
   );
 }

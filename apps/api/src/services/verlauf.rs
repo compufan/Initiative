@@ -2,19 +2,17 @@
 //!
 //! # Die Regel
 //!
-//! Wer neu dazukommt, sieht ab seinem Beitritt. Alles davor gehört denen, die
-//! damals dabei waren; es gibt es auf Antrag, und **alle** anderen Mitglieder
-//! müssen zustimmen. Ein einziges Nein genügt, und der Antrag ist erledigt –
-//! wer nicht will, dass ein Neuer mitliest, soll das nicht begründen müssen
-//! und auch nicht überstimmt werden können.
+//! Wer neu dazukommt, sieht ab seinem Beitritt. Alles davor gibt es auf Antrag,
+//! und **ein** Admin des Chats (Gründer oder Admin) entscheidet: Sein Ja gibt
+//! frei, sein Nein lehnt ab – was zuerst kommt, gilt. Über den eigenen Antrag
+//! entscheidet niemand selbst. Gibt es ausser dem Antragsteller keinen Admin
+//! (etwa im Direktchat), entscheidet irgendein anderes Mitglied.
 //!
 //! # Was hier abgeleitet bleibt
 //!
-//! Wer zustimmen muss, wird beim **Auszählen** bestimmt und nicht beim Stellen
-//! festgeschrieben. Tritt jemand während eines offenen Antrags bei, muss auch
-//! er zustimmen; tritt jemand aus, zählt seine Stimme nicht mehr. Eine beim
-//! Stellen eingefrorene Liste hätte die bekannte Schwäche: Sie geht mit der
-//! Wirklichkeit auseinander, und zwar in die öffnende Richtung.
+//! Wer entscheiden darf, wird beim **Abstimmen** bestimmt und nicht beim
+//! Stellen festgeschrieben ([`WAEHLER`]): Wer inzwischen Admin wurde, darf; wer
+//! es nicht mehr ist, nicht mehr.
 //!
 //! # Was hier verbucht wird – und warum das kein Widerspruch ist
 //!
@@ -35,6 +33,13 @@ use crate::error::{AppError, AppResult};
 /// dass ein Sinneswandel in der Gruppe nicht wochenlang wirkungslos bleibt.
 const SPERRE_NACH_ABLEHNUNG: chrono::TimeDelta = chrono::TimeDelta::hours(24);
 
+/// Wer über einen Antrag entscheiden darf – $1 Gespräch, $2 Antragsteller.
+const WAEHLER: &str = "select m.user_id from conversation_members m
+  where m.conversation_id = $1 and m.user_id <> $2
+    and (m.role in ('owner', 'admin') or not exists (
+      select 1 from conversation_members a
+       where a.conversation_id = $1 and a.user_id <> $2 and a.role in ('owner', 'admin')))";
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Antrag {
@@ -42,7 +47,7 @@ pub struct Antrag {
     pub conversation_id: Uuid,
     pub antragsteller: Uuid,
     pub status: String,
-    /// Wer noch nicht abgestimmt hat – aus der HEUTIGEN Mitgliederliste.
+    /// Wer entscheiden darf – aus der HEUTIGEN Mitgliederliste.
     pub offen_bei: Vec<Uuid>,
     pub zugestimmt: Vec<Uuid>,
     pub abgelehnt: Vec<Uuid>,
@@ -56,16 +61,13 @@ struct AntragZeile {
     status: String,
 }
 
-/// Die Stimmen eines Antrags, aufgeteilt nach der heutigen Mitgliederliste.
+/// Die Stimmen eines Antrags, aufgeteilt nach denen, die heute entscheiden dürfen.
 async fn stimmen(pool: &PgPool, zeile: &AntragZeile) -> AppResult<Antrag> {
-    let mitglieder: Vec<Uuid> = sqlx::query_scalar(
-        "select user_id from conversation_members
-          where conversation_id = $1 and user_id <> $2",
-    )
-    .bind(zeile.conversation_id)
-    .bind(zeile.antragsteller)
-    .fetch_all(pool)
-    .await?;
+    let mitglieder: Vec<Uuid> = sqlx::query_scalar(WAEHLER)
+        .bind(zeile.conversation_id)
+        .bind(zeile.antragsteller)
+        .fetch_all(pool)
+        .await?;
 
     let abgegeben: Vec<(Uuid, bool)> =
         sqlx::query_as("select user_id, zustimmung from verlaufsstimmen where antrag_id = $1")
@@ -116,7 +118,7 @@ pub async fn stellen(pool: &PgPool, conversation_id: Uuid, user_id: Uuid) -> App
      *
      * Auch wer ein Gespräch gründet, bekommt eine – die Regel lautet überall
      * „du siehst ab jetzt". Ohne diese Prüfung könnte er einen Antrag stellen,
-     * über den alle anderen abstimmen, um ihm ein leeres Nichts freizugeben.
+     * über den jemand entscheiden soll, um ihm ein leeres Nichts freizugeben.
      */
     let verdeckt: bool = sqlx::query_scalar(
         // Was man selbst geleert hat, ist nicht verdeckt (Migration 0039):
@@ -157,7 +159,7 @@ pub async fn stellen(pool: &PgPool, conversation_id: Uuid, user_id: Uuid) -> App
     //
     // Solange es den Knopf nur in der Schnittstelle gab, war das Nachfassen
     // Handarbeit; mit einem Knopf in der App ist es ein Fingertipp, und jeder
-    // neue Antrag legt allen anderen wieder ein Band über den Chat. Wer
+    // neue Antrag legt den Admins wieder ein Band über den Chat. Wer
     // abgelehnt wurde, wartet deshalb, bevor er erneut fragt. Zurückgezogene
     // Anträge zählen hier nicht – die hat man sich selbst versagt.
     let abgelehnt_am: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
@@ -194,7 +196,7 @@ pub async fn stellen(pool: &PgPool, conversation_id: Uuid, user_id: Uuid) -> App
     stimmen(pool, &zeile).await
 }
 
-/// Abstimmen – und bei Bedarf gleich entscheiden.
+/// Entscheiden: Eine Stimme genügt.
 ///
 /// Gibt den Antrag in seinem neuen Zustand zurück. Wurde er angenommen, ist
 /// `sieht_ab` in derselben Transaktion schon gefallen: Ein Antrag, der als
@@ -227,16 +229,15 @@ pub async fn abstimmen(
             "Über den eigenen Antrag stimmt man nicht ab",
         ));
     }
-    let dabei: bool = sqlx::query_scalar(
-        "select exists (select 1 from conversation_members
-                         where conversation_id = $1 and user_id = $2)",
-    )
-    .bind(zeile.conversation_id)
-    .bind(user_id)
-    .fetch_one(&mut *tx)
-    .await?;
-    if !dabei {
-        return Err(AppError::forbidden("Du bist nicht in diesem Chat"));
+    let waehler: Vec<Uuid> = sqlx::query_scalar(WAEHLER)
+        .bind(zeile.conversation_id)
+        .bind(zeile.antragsteller)
+        .fetch_all(&mut *tx)
+        .await?;
+    if !waehler.contains(&user_id) {
+        return Err(AppError::forbidden(
+            "Darüber entscheidet ein Admin des Chats",
+        ));
     }
 
     sqlx::query(
@@ -249,42 +250,19 @@ pub async fn abstimmen(
     .execute(&mut *tx)
     .await?;
 
-    // Ein Nein entscheidet sofort. Sonst: Zählen, ob alle dafür sind.
-    let (neuer_status, freigeben) = if !zustimmung {
-        ("abgelehnt", false)
+    // Eine Stimme genügt – in beide Richtungen.
+    let neuer_status = if zustimmung {
+        "angenommen"
     } else {
-        let fehlend: i64 = sqlx::query_scalar(
-            "select count(*) from conversation_members m
-              where m.conversation_id = $1
-                and m.user_id <> $2
-                and not exists (
-                  select 1 from verlaufsstimmen s
-                   where s.antrag_id = $3 and s.user_id = m.user_id and s.zustimmung
-                )",
-        )
-        .bind(zeile.conversation_id)
-        .bind(zeile.antragsteller)
-        .bind(antrag_id)
-        .fetch_one(&mut *tx)
-        .await?;
-        if fehlend == 0 {
-            ("angenommen", true)
-        } else {
-            ("offen", false)
-        }
+        "abgelehnt"
     };
-
-    if neuer_status != "offen" {
-        sqlx::query(
-            "update verlaufsantraege set status = $2, entschieden_at = now() where id = $1",
-        )
+    sqlx::query("update verlaufsantraege set status = $2, entschieden_at = now() where id = $1")
         .bind(antrag_id)
         .bind(neuer_status)
         .execute(&mut *tx)
         .await?;
-    }
 
-    if freigeben {
+    if zustimmung {
         // Der ganze Verlauf mit einem Federstrich – eine Zeile, unabhängig
         // davon, wie viel darin liegt.
         sqlx::query(

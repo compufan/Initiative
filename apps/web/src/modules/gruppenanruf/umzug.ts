@@ -9,6 +9,7 @@
  * geht zu. Klappt es nicht, telefonieren beide weiter wie zuvor.
  */
 import { realtime } from '../../lib/realtime.js';
+import { roheSpur } from '../../lib/rauschfilter.js';
 import { tr } from '../../lib/sprache.js';
 import { setzeUmzugHaken, umgezogen, umzugMelden, useAnruf } from '../anruf/anruf.js';
 import { istBelegt } from '../anruf/klingelZustand.js';
@@ -40,7 +41,9 @@ const warten = (ms: number) => new Promise((weiter) => window.setTimeout(weiter,
 
 function kopie(strom: MediaStream | null, art: 'audio' | 'video'): MediaStreamTrack | null {
   const spur = strom?.getTracks().find((s) => s.kind === art && s.readyState === 'live');
-  return spur ? spur.clone() : null;
+  // Vom Mikrofon selbst: Die gefilterte Spur verstummt mit dem alten Anruf,
+  // drüben kommt der Filter neu davor.
+  return spur ? roheSpur(spur).clone() : null;
 }
 
 function mitnehmen(): Mitgebracht {

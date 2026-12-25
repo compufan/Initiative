@@ -10,6 +10,7 @@ import {
   klingelnSetzen,
   type KlingelEinstellung,
 } from '../../lib/klingelEinstellung.js';
+import { rauschfilterMerken, useRauschfilter } from '../../lib/rauschfilter.js';
 import { tr } from '../../lib/sprache.js';
 import { toast } from '../../state/ui.js';
 import { klingeltonAn, klingeltonAus, tonLesbar } from '../anruf/klingelton.js';
@@ -39,6 +40,7 @@ const PROBE_MS = 6_000;
 /** Klingelton, Lautstärke und Vibration – gilt für dieses Gerät. */
 export function AnrufeCard() {
   const [e, setE] = useState(klingelnLesen);
+  const rauschen = useRauschfilter((s) => s.an);
   const [probe, setProbe] = useState(false);
   const [laedt, setLaedt] = useState(false);
   const datei = useRef<HTMLInputElement | null>(null);
@@ -217,6 +219,14 @@ export function AnrufeCard() {
         description={tr('Aus: Beginnt in einer Gruppe ein Anruf, kommt nur eine Mitteilung.')}
         checked={e.gruppen}
         onChange={(gruppen) => setzen({ gruppen })}
+      />
+      <Toggle
+        label={tr('Rauschfilter')}
+        description={tr(
+          'Entfernt in Anrufen Störgeräusche wie Lüfter oder Tastatur aus deinem Mikrofon. Gerechnet wird auf diesem Gerät. Für Musik ausschalten.',
+        )}
+        checked={rauschen}
+        onChange={rauschfilterMerken}
       />
     </KlappKarte>
   );

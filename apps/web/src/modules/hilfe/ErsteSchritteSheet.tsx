@@ -14,10 +14,13 @@ import { useSession } from '../../state/session.js';
 import { toast, useUi } from '../../state/ui.js';
 import { personenApi, type IchAufFotos } from '../files/personen.js';
 import { AndereEinwilligung, GesichtEinwilligung } from '../profile/GesichtEinwilligung.js';
+import { Toggle } from '../profile/Toggle.js';
 import { errorMessage, notificationSettings, patchMe } from '../profile/helpers.js';
 import {
   fortschritt,
   geraetErkennen,
+  nieWieder,
+  nieWiederSetzen,
   schritteBewerten,
   type FaktenEingabe,
   type Schritt,
@@ -53,6 +56,11 @@ export function ErsteSchritteSheet({ open, onClose }: { open: boolean; onClose: 
     geraetErkennen(navigator.userAgent, navigator.maxTouchPoints, navigator.platform),
   );
   const [installiert, setInstalliert] = useState(() => isStandalone());
+  const [nie, setNie] = useState(false);
+  const userId = user?.id;
+  useEffect(() => {
+    if (open && userId) setNie(nieWieder(userId));
+  }, [open, userId]);
   const [erlaubnis, setErlaubnis] = useState(erlaubnisJetzt);
   const [hatAbo, setHatAbo] = useState(false);
   const [passkeys, setPasskeys] = useState<number | null>(null);
@@ -310,6 +318,17 @@ export function ErsteSchritteSheet({ open, onClose }: { open: boolean; onClose: 
         <button type="button" className="btn btn-ghost btn-block" onClick={auffrischen}>
           {tr('Erneut prüfen')}
         </button>
+        {user && (
+          <Toggle
+            label={tr('Nicht mehr von allein zeigen')}
+            description={tr('Gilt für dieses Gerät. Sonst erscheint die Liste bei jedem Start.')}
+            checked={nie}
+            onChange={(an) => {
+              nieWiederSetzen(user.id, an);
+              setNie(an);
+            }}
+          />
+        )}
         <button type="button" className="btn btn-primary btn-block" onClick={onClose}>
           {stand.fertig ? tr('Fertig') : tr('Später weitermachen')}
         </button>

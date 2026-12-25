@@ -58,6 +58,8 @@ export interface Stimme {
   sprache: string;
   name: string;
   lizenz: string;
+  /** Wen die Lizenz zu nennen verlangt (CC BY). */
+  urheber?: string;
   groesse: number;
   dateien: { typ: 'stimme' | 'config'; name: string; groesse: number; sha256: string }[];
 }

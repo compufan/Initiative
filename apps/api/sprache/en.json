@@ -1745,5 +1745,6 @@
   "Diese Datei ist zu groß zum Bearbeiten in der App": "This file is too large to edit in the app",
   "Verschlüsselte Dateien lassen sich nicht auf dem Server bearbeiten": "Encrypted files can't be edited on the server",
   "Zu viele neue Dateien in kurzer Zeit": "Too many new files in a short time",
-  "keine Adresse für {endung}": "no address for {endung}"
+  "keine Adresse für {endung}": "no address for {endung}",
+  "Darüber entscheidet ein Admin des Chats": "An admin of the chat decides on this"
 }

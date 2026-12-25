@@ -707,8 +707,8 @@ async fn add_members(
              *
              * `joined_at` stand schon immer in dieser Tabelle und wurde nie
              * ausgewertet – wer eine Gruppe nach zwei Jahren betrat, las zwei
-             * Jahre mit. Den bisherigen Verlauf gibt es auf Antrag, dem alle
-             * zustimmen müssen (siehe `services::verlauf`).
+             * Jahre mit. Den bisherigen Verlauf gibt es auf Antrag, dem ein
+             * Admin zustimmen muss (siehe `services::verlauf`).
              *
              * `do nothing` bei Konflikt heisst hier: Eine bestehende
              * Mitgliedschaft behält ihre Grenze. Wer austritt und neu
@@ -1057,8 +1057,8 @@ struct StimmeInput {
     zustimmung: bool,
 }
 
-/// Offene Anträge dieses Gesprächs – jedes Mitglied muss sie sehen, sonst
-/// kann es nicht abstimmen.
+/// Offene Anträge dieses Gesprächs – für die, die entscheiden, und für den, der
+/// gefragt hat.
 async fn verlauf_offene(
     State(state): State<AppState>,
     user: AuthUser,
@@ -1078,7 +1078,7 @@ async fn verlauf_stellen(
 ) -> AppResult<(StatusCode, Json<crate::services::verlauf::Antrag>)> {
     assert_membership(&state.pool, id, user.id()).await?;
     let antrag = crate::services::verlauf::stellen(&state.pool, id, user.id()).await?;
-    // Alle anderen müssen davon erfahren – ein Antrag, den niemand sieht,
+    // Die Admins müssen davon erfahren – ein Antrag, den niemand sieht,
     // wird nie entschieden.
     let empfaenger = member_ids(&state.pool, id).await?;
     state

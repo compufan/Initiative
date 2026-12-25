@@ -32,6 +32,17 @@ import {
   tonVorbereiten,
   type TonProblem,
 } from './ton.js';
+import {
+  browserFilterSetzen,
+  filterAbnehmen,
+  gefiltert,
+  istGefiltert,
+  rauschfilterAn,
+  rauschfilterMerken,
+  rauschfilterVorladen,
+  roheSpur,
+  tonWunsch,
+} from '../../lib/rauschfilter.js';
 import { tr } from '../../lib/sprache.js';
 
 export interface AnrufStore extends AnrufZustand {
@@ -261,8 +272,10 @@ function senden(ereignis: Parameters<typeof realtime.send>[0]): boolean {
 }
 
 async function medienHolen(video: boolean, vorne = true): Promise<MediaStream> {
-  return navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  const filter = rauschfilterAn();
+  if (filter) void rauschfilterVorladen().catch(() => {});
+  const strom = await navigator.mediaDevices.getUserMedia({
+    audio: tonWunsch(filter),
     video: video
       ? {
           facingMode: vorne ? 'user' : 'environment',
@@ -271,6 +284,47 @@ async function medienHolen(video: boolean, vorne = true): Promise<MediaStream> {
         }
       : false,
   });
+  const roh = strom.getAudioTracks()[0];
+  if (!filter || !roh) return strom;
+  const spur = await gefiltert(roh);
+  return spur === roh ? strom : new MediaStream([spur, ...strom.getVideoTracks()]);
+}
+
+let schaltetFilter = false;
+
+/** Rauschfilter an/aus, mitten im Gespräch – ohne neu auszuhandeln. */
+export async function rauschfilterSchalten(): Promise<void> {
+  if (schaltetFilter) return;
+  schaltetFilter = true;
+  const an = !rauschfilterAn();
+  rauschfilterMerken(an);
+  try {
+    const pc = verbindung;
+    const alt = zustand().lokal?.getAudioTracks()[0];
+    if (!pc || !alt || istGefiltert(alt) === an) return;
+    const roh = roheSpur(alt);
+    // Der Filter hört das Mikrofon nur, wenn es nicht selbst stumm ist.
+    const war = roh.enabled;
+    roh.enabled = true;
+    await browserFilterSetzen(roh, !an);
+    const neu = an ? await gefiltert(roh) : roh;
+    neu.enabled = !zustand().stumm;
+    const lokal = zustand().lokal;
+    if (neu === alt) return;
+    if (verbindung !== pc || !lokal?.getAudioTracks().includes(alt)) {
+      if (neu !== roh) neu.stop();
+      else roh.enabled = war;
+      return;
+    }
+    await pc
+      .getSenders()
+      .find((s) => s.track === alt)
+      ?.replaceTrack(neu);
+    useAnruf.setState({ lokal: new MediaStream([neu, ...lokal.getVideoTracks()]) });
+    if (!an) filterAbnehmen(alt);
+  } finally {
+    schaltetFilter = false;
+  }
 }
 
 /** Läuft dieser Anruf noch (nicht aufgelegt, nicht von einem neuen abgelöst)? */

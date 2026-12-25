@@ -8,7 +8,7 @@ Keine Rechtsberatung, sondern die Regeln, nach denen dieses Projekt arbeitet.
 | TinyASR (`apps/web/src/lib/tinyasr`) samt Sprachmodellen   | GPL-3.0-or-later                    |
 | Stockfish (`apps/web/src/lib/stockfish`)                   | GPL-3.0                             |
 | eSpeak NG (npm `espeak-ng`), Lautschrift fürs Vorlesen     | GPL-3.0-or-later                    |
-| Piper-Stimmen (`stimmen_katalog.json`)                     | je Stimme: CC0 oder Apache-2.0      |
+| Piper-Stimmen (`stimmen_katalog.json`)                     | je Stimme: CC0, Apache-2.0, CC BY   |
 | Collabora Online (CODE), eigener Container auf dem Server  | MPL-2.0, unverändertes Abbild       |
 | **Die gebaute Web-App als Ganzes**, wie Geräte sie laden   | **GPL-3.0**, weil TinyASR darin ist |
 | API, Inhaltsdienst, Übersetzer (laufen nur auf dem Server) | eigener Teil MIT, sonst wie genannt |
@@ -64,8 +64,12 @@ beim Schach) und eSpeak NG (`src/lib/vorlesen`, Vorlesen) heraus sind.
 Viele Piper-Stimmen sind nur nicht kommerziell frei oder aus einer solchen weitertrainiert (etwa
 aus „lessac“). In `stimmen_katalog.json` stehen deshalb nur Stimmen, deren Aufnahmen **und**
 Ausgangsstimme frei sind; ein Test in `sprache_zu_text.rs` prüft die Lizenzangabe. Für Türkisch
-gibt es bisher keine solche Stimme. Stimmen unter CC BY 4.0 (etwa Französisch „siwis“) wären
-erlaubt, brauchen aber die Zustimmung des Betreibers: `lizenzen.mjs` lässt sie nicht von selbst zu.
+gibt es bisher keine solche Stimme.
+
+Drei Stimmen stehen unter **CC BY 4.0**: Alba (britisches Englisch), Siwis (Französisch) und Salka
+(Isländisch). Der Betreiber hat dem am 25.12.2026 zugestimmt. Die Lizenz erlaubt kommerzielle Nutzung
+und verlangt nur, die Urheber zu nennen: Das geschieht je Stimme (`urheber`) in den Einstellungen
+unter „Vorlesen“ und in der Lizenzliste. Diese Nennung darf nicht verschwinden.
 
 ## Office-Editor (Collabora Online)
 

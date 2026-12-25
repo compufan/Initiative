@@ -93,9 +93,9 @@ const SCHRIFTEN_LIZENZ = [
 const DATEN = [
   {
     name: 'Piper-Stimmen',
-    lizenz: 'CC0-1.0 AND Apache-2.0',
+    lizenz: 'CC0-1.0 AND Apache-2.0 AND CC-BY-4.0',
     urheber:
-      'Stimmen und Aufnahmen: T. Müller (Thorsten), OHF-Voice, Speech-UK (Lada – Apache-2.0), u. a.; Training: Piper (M. Hansen, Open Home Foundation)',
+      'Stimmen und Aufnahmen: T. Müller (Thorsten), OHF-Voice, Speech-UK (Lada – Apache-2.0), u. a.; unter CC BY 4.0: Alba (Alba speech corpus, C. Valentini-Botinhao und J. Yamagishi, Universität Edinburgh), Siwis (SIWIS French Speech Synthesis Database, Universität Edinburgh/Idiap), Salka (Talrómur 1, Universität Reykjavík); Ausgangsstimme von Alba und Siwis: Cori Samuel aus Hi-Fi TTS (NVIDIA, CC BY 4.0); Training: Piper (M. Hansen, Open Home Foundation)',
     quelle:
       'https://huggingface.co/rhasspy/piper-voices/tree/6f75de497640247e030d7607ac2a5fe335b6f8e9',
     teil: 'daten',
@@ -250,6 +250,16 @@ const DATEN = [
 ];
 
 const EINGEBAUT = [
+  {
+    name: 'RNNoise',
+    lizenz: 'BSD-3-Clause',
+    urheber:
+      'Mozilla, J.-M. Valin, Xiph.Org Foundation, M. Borgerding; WASM: Shiguredo Inc. (Apache-2.0), sapphi-red (MIT)',
+    quelle: 'https://github.com/xiph/rnnoise',
+    teil: 'wasm',
+    beleg: 'rnnoise.wasm und rnnoise_simd.wasm aus @sapphi-red/web-noise-suppressor, unverändert.',
+    hinweis: 'Rauschfilter in Anrufen, auf dem Gerät. Das Netz steckt in der .wasm.',
+  },
   {
     name: 'Stockfish (Stockfish.js 19.0.2, lite)',
     lizenz: 'GPL-3.0',
@@ -729,6 +739,8 @@ const ERLAUBT = new Set([
  * MPL: Käme morgen eine sechste dazu, soll jemand hinsehen müssen.
  */
 const GEDULDET = {
+  'Piper-Stimmen':
+    'CC-BY-4.0 – drei der Stimmen (Alba, Siwis, Salka), vom Betreiber am 25.12.2026 ausdrücklich gewünscht. Kommerziell erlaubt, verlangt die Namensnennung; sie steht hier in der Lizenzliste und bei den Stimmen in den Einstellungen.',
   'espeak-ng':
     'GPL-3.0-or-later – Lautschrift für das Vorlesen mit Piper, vom Betreiber am 25.12.2026 ausdrücklich gewünscht. Unverändert aus npm; die Web-App steht ohnehin als Ganzes unter der GPL-3.0: docs/LIZENZEN.md.',
   TinyASR:

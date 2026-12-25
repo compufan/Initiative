@@ -22,6 +22,7 @@
   "dependencies": {
     "@initiative/shared": "workspace:*",
     "@mediapipe/tasks-vision": "^1.0.1",
+    "@sapphi-red/web-noise-suppressor": "0.4.2",
     "chess.js": "^1.4.0",
     "espeak-ng": "1.0.2",
     "idb": "^8.0.1",

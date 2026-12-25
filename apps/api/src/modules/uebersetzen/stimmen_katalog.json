@@ -95,6 +95,54 @@
       ]
     },
     {
+      "id": "piper-en_GB-alba",
+      "sprache": "en",
+      "name": "Alba (UK)",
+      "lizenz": "CC-BY-4.0",
+      "quelle": "https://datashare.ed.ac.uk/handle/10283/3270",
+      "urheber": "Alba speech corpus – C. Valentini-Botinhao, J. Yamagishi, Universität Edinburgh; Ausgangsstimme: Cori Samuel, Hi-Fi TTS (NVIDIA, CC BY 4.0)",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "en_GB-alba-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "1f9da809b6da1ef4190bb5dd6cce4f4af803274539e9cf9e0693085150bac3d7",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/en/en_GB/alba/medium/en_GB-alba-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "en_GB-alba-medium.onnx.json",
+          "groesse": 6295,
+          "sha256": "ed4b1f015a8aae5eb26d4bdeed7b712c660f5698a0dd954aa6df9c8be60b900b",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/en/en_GB/alba/medium/en_GB-alba-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-fr_FR-siwis",
+      "sprache": "fr",
+      "name": "Siwis",
+      "lizenz": "CC-BY-4.0",
+      "quelle": "https://datashare.ed.ac.uk/handle/10283/2353",
+      "urheber": "SIWIS French Speech Synthesis Database – P.-E. Honnet, A. Lazaridis, P. N. Garner, J. Yamagishi; Ausgangsstimme: Cori Samuel, Hi-Fi TTS (NVIDIA, CC BY 4.0)",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "fr_FR-siwis-medium.onnx",
+          "groesse": 63221984,
+          "sha256": "b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "fr_FR-siwis-medium.onnx.json",
+          "groesse": 6369,
+          "sha256": "3b3efdbcdcae930c40d8255527170ec5c87bf05e510b67f53d75fd028df40f43",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json"
+        }
+      ]
+    },
+    {
       "id": "piper-it_IT-paola",
       "sprache": "it",
       "name": "Paola",
@@ -436,6 +484,30 @@
           "groesse": 6256,
           "sha256": "373bcab7364e99f8ab9d4ffc79dfb7599171000e62c010d4354a3268bd2d404c",
           "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/no/no_NO/talesyntese/medium/no_NO-talesyntese-medium.onnx.json"
+        }
+      ]
+    },
+    {
+      "id": "piper-is_IS-salka",
+      "sprache": "is",
+      "name": "Salka",
+      "lizenz": "CC-BY-4.0",
+      "quelle": "http://hdl.handle.net/20.500.12537/104",
+      "urheber": "Talrómur 1 – Universität Reykjavík",
+      "dateien": [
+        {
+          "typ": "stimme",
+          "name": "is_IS-salka-medium.onnx",
+          "groesse": 76495465,
+          "sha256": "392a8e033772de8f7d4afa3258580f0fd509678b55014c3dc1a0d3e231475d0e",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/is/is_IS/salka/medium/is_IS-salka-medium.onnx"
+        },
+        {
+          "typ": "config",
+          "name": "is_IS-salka-medium.onnx.json",
+          "groesse": 4164,
+          "sha256": "e4290b7c398b956871fec6a5029e5d1511b44be80452511087d0d3b6408c293a",
+          "pfad": "rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/is/is_IS/salka/medium/is_IS-salka-medium.onnx.json"
         }
       ]
     },

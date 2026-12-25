@@ -158,5 +158,6 @@ export const PROBE: Record<string, string> = {
   pl: 'Dzień dobry! Tak brzmi ten głos, kiedy czyta ci tekst.',
   pt: 'Bom dia! É assim que esta voz lê um texto para você.',
   ru: 'Добрый день! Так звучит этот голос, когда он читает вам текст.',
+  is: 'Góðan daginn! Svona hljómar þessi rödd þegar hún les fyrir þig.',
   uk: 'Добрий день! Так звучить цей голос, коли він читає вам текст.',
 };

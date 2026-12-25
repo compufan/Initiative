@@ -113,7 +113,10 @@ test('Erste Schritte: geht für ein neues Konto auf, hakt ab und lässt sich wie
   await expect(blatt).toBeHidden();
   await eintragWeg;
 
-  // Beim nächsten Start nicht mehr von allein …
+  // Beim nächsten Start ist es wieder da – bis man es abwählt.
+  await page.reload();
+  await expect(blatt).toBeVisible({ timeout: 15_000 });
+  await blatt.getByRole('switch', { name: /Nicht mehr von allein zeigen/ }).click();
   await page.reload();
   await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(500);

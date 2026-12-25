@@ -22,12 +22,14 @@ import {
   kameraSchalten,
   kameraWechseln,
   standLaden,
+  rauschfilterSchalten,
   stummSchalten,
   tonFreigeben,
   useGruppenanruf,
   verkleinern,
   type Kachel,
 } from './gruppenanruf.js';
+import { RauschfilterKnopf } from '../anruf/RauschfilterKnopf.js';
 import { DazuholenBlatt } from './DazuholenBlatt.js';
 import { dazuholen } from './einladen.js';
 import { Klingelt } from './Klingelt.js';
@@ -543,6 +545,7 @@ export function GruppenanrufOberflaeche() {
             <span className="anruf-beschriftung">{g.teile ? tr('Beenden') : tr('Teilen')}</span>
           </button>
         )}
+        {g.phase === 'verbunden' && <RauschfilterKnopf onClick={rauschfilterSchalten} />}
         <MitschriftKnopf aus={g.phase === 'verbindet'} />
         {!g.gast && g.phase === 'verbunden' && (
           <button

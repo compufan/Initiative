@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   fortschritt,
   geraetErkennen,
+  nieWieder,
+  nieWiederSetzen,
   ruhigerMoment,
   schritteBewerten,
   vonAlleinZeigen,
@@ -122,19 +124,28 @@ describe('Erste Schritte', () => {
     expect(blockiert.find((s) => s.key === 'mitteilungen')?.hinweis).toMatch(/blockiert/);
   });
 
-  it('geht nur für neue Konten von allein auf – und nur einmal', () => {
-    const jetzt = Date.parse('2026-12-22T12:00:00Z');
-    const basis = {
-      createdAt: '2026-12-20T12:00:00Z',
-      erledigtGemerkt: false,
-      andererDialog: false,
-      jetzt,
-    };
-    expect(vonAlleinZeigen(basis)).toBe(true);
-    expect(vonAlleinZeigen({ ...basis, erledigtGemerkt: true })).toBe(false);
-    expect(vonAlleinZeigen({ ...basis, andererDialog: true })).toBe(false);
-    expect(vonAlleinZeigen({ ...basis, createdAt: '2026-10-01T12:00:00Z' })).toBe(false);
-    expect(vonAlleinZeigen({ ...basis, createdAt: null })).toBe(false);
+  it('geht bei jedem Start auf, bis es abgewählt ist', () => {
+    expect(vonAlleinZeigen({ nieWieder: false, andererDialog: false })).toBe(true);
+    expect(vonAlleinZeigen({ nieWieder: true, andererDialog: false })).toBe(false);
+    expect(vonAlleinZeigen({ nieWieder: false, andererDialog: true })).toBe(false);
+  });
+
+  it('merkt sich nur die Abwahl – ein Datum von früher zählt nicht', () => {
+    const ablage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => ablage.get(k) ?? null,
+      setItem: (k: string, v: string) => ablage.set(k, v),
+      removeItem: (k: string) => ablage.delete(k),
+    });
+    expect(nieWieder('u')).toBe(false);
+    nieWiederSetzen('u', true);
+    expect(nieWieder('u')).toBe(true);
+    const [schluessel] = [...ablage.keys()];
+    ablage.set(schluessel!, '2026-12-20T10:00:00.000Z');
+    expect(nieWieder('u')).toBe(false);
+    nieWiederSetzen('u', false);
+    expect(ablage.size).toBe(0);
+    vi.unstubAllGlobals();
   });
 
   it('geht nur in einem ruhigen Moment auf: Chatliste, nichts anderes offen', () => {

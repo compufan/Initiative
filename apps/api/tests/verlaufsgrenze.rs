@@ -136,7 +136,7 @@ fn kurz() -> String {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn der_altverlauf_bleibt_zu_bis_alle_zustimmen() {
+async fn der_altverlauf_bleibt_zu_bis_ein_admin_zustimmt() {
     let Some(probe) = aufbauen().await else {
         eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
         return;
@@ -274,9 +274,37 @@ async fn der_altverlauf_bleibt_zu_bis_alle_zustimmen() {
         .await;
     assert_eq!(status, StatusCode::CREATED, "{antrag}");
     let antrag_id = antrag["id"].as_str().unwrap().to_string();
-    assert_eq!(antrag["offenBei"].as_array().unwrap().len(), 2, "{antrag}");
+    assert_eq!(antrag["offenBei"], json!([anna_id]), "{antrag}");
 
-    // Eine Zustimmung genuegt nicht.
+    // Wer kein Admin ist, entscheidet nicht – auch nicht dagegen.
+    for zustimmung in [true, false] {
+        let (status, _) = probe
+            .call(
+                "POST",
+                &format!("/api/v1/conversations/{chat_id}/verlauf/{antrag_id}"),
+                Some(&bodo),
+                Some(json!({ "zustimmung": zustimmung })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    // Und niemand über den eigenen Antrag.
+    let (status, _) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/conversations/{chat_id}/verlauf/{antrag_id}"),
+            Some(&cleo),
+            Some(json!({ "zustimmung": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        probe.verlauf(&cleo, &chat_id).await.len(),
+        2,
+        "solange bleibt der Altverlauf zu"
+    );
+
+    // Ein Admin genügt.
     let (status, nach_anna) = probe
         .call(
             "POST",
@@ -286,24 +314,7 @@ async fn der_altverlauf_bleibt_zu_bis_alle_zustimmen() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{nach_anna}");
-    assert_eq!(nach_anna["status"], "offen", "einer fehlt noch");
-    assert_eq!(
-        probe.verlauf(&cleo, &chat_id).await.len(),
-        2,
-        "solange bleibt der Altverlauf zu"
-    );
-
-    // Mit der zweiten faellt die Grenze.
-    let (status, nach_bodo) = probe
-        .call(
-            "POST",
-            &format!("/api/v1/conversations/{chat_id}/verlauf/{antrag_id}"),
-            Some(&bodo),
-            Some(json!({ "zustimmung": true })),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{nach_bodo}");
-    assert_eq!(nach_bodo["status"], "angenommen");
+    assert_eq!(nach_anna["status"], "angenommen");
     assert!(
         probe
             .verlauf(&cleo, &chat_id)
@@ -315,18 +326,16 @@ async fn der_altverlauf_bleibt_zu_bis_alle_zustimmen() {
         .call("GET", &format!("/api/v1/messages/{alt}"), Some(&cleo), None)
         .await;
     assert_eq!(status, StatusCode::OK, "und auch ueber die Kennung");
-
-    let _ = anna_id;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn ein_einziges_nein_entscheidet() {
+async fn das_nein_eines_admins_entscheidet() {
     let Some(probe) = aufbauen().await else {
         return;
     };
     let n = kurz();
     let (anna, _) = probe.konto(&format!("anna{n}")).await;
-    let (bodo, bodo_id) = probe.konto(&format!("bodo{n}")).await;
+    let (_, bodo_id) = probe.konto(&format!("bodo{n}")).await;
     let (cleo, cleo_id) = probe.konto(&format!("cleo{n}")).await;
 
     let (_, chat) = probe
@@ -358,20 +367,11 @@ async fn ein_einziges_nein_entscheidet() {
         .await;
     let antrag_id = antrag["id"].as_str().unwrap().to_string();
 
-    // Anna ist dafuer, Bodo dagegen – ein Nein wiegt schwerer.
-    probe
-        .call(
-            "POST",
-            &format!("/api/v1/conversations/{chat_id}/verlauf/{antrag_id}"),
-            Some(&anna),
-            Some(json!({ "zustimmung": true })),
-        )
-        .await;
     let (status, entschieden) = probe
         .call(
             "POST",
             &format!("/api/v1/conversations/{chat_id}/verlauf/{antrag_id}"),
-            Some(&bodo),
+            Some(&anna),
             Some(json!({ "zustimmung": false })),
         )
         .await;
@@ -410,7 +410,7 @@ async fn nach_einer_ablehnung_haelt_das_nein() {
     };
     let n = kurz();
     let (anna, _) = probe.konto(&format!("anna{n}")).await;
-    let (bodo, bodo_id) = probe.konto(&format!("bodo{n}")).await;
+    let (_, bodo_id) = probe.konto(&format!("bodo{n}")).await;
     let (cleo, cleo_id) = probe.konto(&format!("cleo{n}")).await;
 
     let (_, chat) = probe
@@ -445,7 +445,7 @@ async fn nach_einer_ablehnung_haelt_das_nein() {
         .call(
             "POST",
             &format!("/api/v1/conversations/{chat_id}/verlauf/{antrag_id}"),
-            Some(&bodo),
+            Some(&anna),
             Some(json!({ "zustimmung": false })),
         )
         .await;
@@ -466,12 +466,12 @@ async fn nach_einer_ablehnung_haelt_das_nein() {
         "ein Nein muss halten: {fehler}"
     );
 
-    // Und die anderen bekommen dadurch auch kein neues Band zu sehen.
+    // Und der Admin bekommt dadurch auch kein neues Band zu sehen.
     let (status, offene) = probe
         .call(
             "GET",
             &format!("/api/v1/conversations/{chat_id}/verlauf"),
-            Some(&bodo),
+            Some(&anna),
             None,
         )
         .await;
@@ -495,7 +495,7 @@ async fn der_chat_verraet_die_eigene_grenze() {
     };
     let n = kurz();
     let (anna, anna_id) = probe.konto(&format!("anna{n}")).await;
-    let (bodo, bodo_id) = probe.konto(&format!("bodo{n}")).await;
+    let (_, bodo_id) = probe.konto(&format!("bodo{n}")).await;
     let (cleo, cleo_id) = probe.konto(&format!("cleo{n}")).await;
 
     let (_, chat) = probe
@@ -582,7 +582,7 @@ async fn der_chat_verraet_die_eigene_grenze() {
         "und beantragen lässt sich das Nichts auch nicht: {fehler}"
     );
 
-    // Und sie verschwindet, sobald alle zugestimmt haben.
+    // Und sie verschwindet, sobald ein Admin zugestimmt hat.
     let (_, antrag) = probe
         .call(
             "POST",
@@ -592,16 +592,14 @@ async fn der_chat_verraet_die_eigene_grenze() {
         )
         .await;
     let antrag_id = antrag["id"].as_str().unwrap().to_string();
-    for wer in [&anna, &bodo] {
-        probe
-            .call(
-                "POST",
-                &format!("/api/v1/conversations/{chat_id}/verlauf/{antrag_id}"),
-                Some(wer),
-                Some(json!({ "zustimmung": true })),
-            )
-            .await;
-    }
+    probe
+        .call(
+            "POST",
+            &format!("/api/v1/conversations/{chat_id}/verlauf/{antrag_id}"),
+            Some(&anna),
+            Some(json!({ "zustimmung": true })),
+        )
+        .await;
 
     let (_, danach) = probe
         .call(
@@ -619,4 +617,73 @@ async fn der_chat_verraet_die_eigene_grenze() {
         danach["verdeckterVerlauf"], false,
         "und verdeckt ist auch nichts mehr: {danach}"
     );
+}
+
+/// Ist der Antragsteller selbst der einzige Admin, entscheidet ein anderes
+/// Mitglied – sonst käme der Antrag nie zustande.
+#[tokio::test(flavor = "multi_thread")]
+async fn ohne_anderen_admin_entscheidet_ein_mitglied() {
+    let Some(probe) = aufbauen().await else {
+        return;
+    };
+    let n = kurz();
+    let (anna, _) = probe.konto(&format!("anna{n}")).await;
+    let (bodo, bodo_id) = probe.konto(&format!("bodo{n}")).await;
+    let (cleo, cleo_id) = probe.konto(&format!("cleo{n}")).await;
+
+    let (_, chat) = probe
+        .call(
+            "POST",
+            "/api/v1/conversations",
+            Some(&anna),
+            Some(json!({ "type": "group", "title": "Runde", "memberIds": [bodo_id] })),
+        )
+        .await;
+    let chat_id = chat["id"].as_str().unwrap().to_string();
+    probe.senden(&anna, &chat_id, "Geheim").await;
+    probe
+        .call(
+            "POST",
+            &format!("/api/v1/conversations/{chat_id}/members"),
+            Some(&anna),
+            Some(json!({ "memberIds": [cleo_id] })),
+        )
+        .await;
+    let pool = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    sqlx::query(
+        "update conversation_members set role = case when user_id = $2 then 'owner' else 'member' end
+          where conversation_id = $1",
+    )
+    .bind(Uuid::parse_str(&chat_id).unwrap())
+    .bind(Uuid::parse_str(&cleo_id).unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, antrag) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/conversations/{chat_id}/verlauf"),
+            Some(&cleo),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{antrag}");
+    assert_eq!(antrag["offenBei"].as_array().unwrap().len(), 2, "{antrag}");
+    let antrag_id = antrag["id"].as_str().unwrap();
+    let (status, danach) = probe
+        .call(
+            "POST",
+            &format!("/api/v1/conversations/{chat_id}/verlauf/{antrag_id}"),
+            Some(&bodo),
+            Some(json!({ "zustimmung": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{danach}");
+    assert!(probe
+        .verlauf(&cleo, &chat_id)
+        .await
+        .contains(&"Geheim".to_string()));
 }

@@ -11,10 +11,14 @@ const ICH = 'aaaaaaaa-0000-0000-0000-000000000001';
 const DU = 'bbbbbbbb-0000-0000-0000-000000000002';
 const ER = 'cccccccc-0000-0000-0000-000000000003';
 
-function mitglied(userId: string, siehtAb: string | null): ConversationMemberDto {
+function mitglied(
+  userId: string,
+  siehtAb: string | null,
+  role: ConversationMemberDto['role'] = 'member',
+): ConversationMemberDto {
   return {
     userId,
-    role: 'member',
+    role,
     joinedAt: '2026-01-01T00:00:00Z',
     nickname: null,
     lastReadMessageId: null,
@@ -74,12 +78,16 @@ describe('eigeneLage', () => {
     expect(lage.art === 'kann-beantragen' && lage.seit).toBe('2026-05-01T00:00:00Z');
   });
 
-  it('zeigt den Stand, solange mein Antrag laeuft', () => {
-    const c = chat([mitglied(ICH, '2026-05-01T00:00:00Z'), mitglied(DU, null), mitglied(ER, null)]);
-    const lage = eigeneLage(c, [antrag(ICH, { zugestimmt: [DU], offenBei: [ER] })], ICH);
-    expect(lage.art).toBe('beantragt');
-    expect(lage.art === 'beantragt' && lage.zugestimmt).toBe(1);
-    expect(lage.art === 'beantragt' && lage.offen).toBe(1);
+  it('fragt einen Admin – und ohne anderen Admin irgendein Mitglied', () => {
+    const seit = '2026-05-01T00:00:00Z';
+    const mitAdmin = chat([mitglied(ICH, seit), mitglied(DU, null), mitglied(ER, null, 'admin')]);
+    expect(eigeneLage(mitAdmin, [], ICH)).toMatchObject({ fragt: 'admin' });
+    expect(eigeneLage(mitAdmin, [antrag(ICH, { offenBei: [ER] })], ICH)).toMatchObject({
+      art: 'beantragt',
+      fragt: 'admin',
+    });
+    const nurIch = chat([mitglied(ICH, seit, 'owner'), mitglied(DU, null)]);
+    expect(eigeneLage(nurIch, [], ICH)).toMatchObject({ fragt: 'mitglied' });
   });
 
   /*
@@ -114,41 +122,21 @@ describe('eigeneLage', () => {
 });
 
 describe('fremdeAntraege', () => {
-  it('fragt mich nach meiner Stimme', () => {
-    const liste = fremdeAntraege([antrag(DU, { offenBei: [ICH, ER] })], ICH);
-    expect(liste).toHaveLength(1);
-    expect(liste[0].meineStimme).toBeNull();
+  it('zeigt, worüber ich entscheiden darf', () => {
+    expect(fremdeAntraege([antrag(DU, { offenBei: [ICH, ER] })], ICH)).toHaveLength(1);
   });
 
-  it('zeigt meine abgegebene Stimme weiter an – sie laesst sich noch aendern', () => {
-    const liste = fremdeAntraege([antrag(DU, { zugestimmt: [ICH], offenBei: [ER] })], ICH);
-    expect(liste[0].meineStimme).toBe('ja');
-  });
-
-  it('laesst den eigenen Antrag weg – ueber den stimmt man nicht ab', () => {
+  it('laesst den eigenen Antrag weg – ueber den entscheidet man nicht', () => {
     expect(fremdeAntraege([antrag(ICH, { offenBei: [DU] })], ICH)).toHaveLength(0);
   });
 
   it('laesst entschiedene Antraege weg', () => {
-    const erledigt = antrag(DU, { status: 'angenommen', zugestimmt: [ICH] });
+    const erledigt = antrag(DU, { status: 'angenommen', offenBei: [ICH] });
     expect(fremdeAntraege([erledigt], ICH)).toHaveLength(0);
   });
 
-  /*
-   * Wer in keiner der drei Listen steht, ist kein Wähler – ihm einen Knopf zu
-   * zeigen, der mit 403 endet, wäre eine Lüge.
-   */
+  /* Ein Knopf, der mit 403 endet, wäre eine Lüge. */
   it('fragt nicht, wen der Server gar nicht fragt', () => {
     expect(fremdeAntraege([antrag(DU, { offenBei: [ER] })], ICH)).toHaveLength(0);
-  });
-
-  it('stellt die unbeantworteten nach vorn', () => {
-    const beantwortet = antrag(DU, {
-      id: 'eeeeeeee-0000-0000-0000-00000000000a',
-      zugestimmt: [ICH],
-    });
-    const offen = antrag(ER, { id: 'eeeeeeee-0000-0000-0000-00000000000b', offenBei: [ICH] });
-    const liste = fremdeAntraege([beantwortet, offen], ICH);
-    expect(liste.map((eintrag) => eintrag.antrag.antragsteller)).toEqual([ER, DU]);
   });
 });

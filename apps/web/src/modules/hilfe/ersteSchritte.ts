@@ -171,24 +171,20 @@ export function fortschritt(schritte: readonly Schritt[]): {
   return { erledigt, gesamt: pflicht.length, fertig: erledigt === pflicht.length };
 }
 
-/** So lange gilt ein Konto als neu und bekommt das Blatt von allein. */
-export const NEU_TAGE = 14;
-
 export interface StartEingabe {
-  createdAt: string | null | undefined;
-  /** Weggeklickt oder fertig – auf diesem Gerät. */
-  erledigtGemerkt: boolean;
+  /** „Nicht mehr von allein zeigen“ – auf diesem Gerät. */
+  nieWieder: boolean;
   /** Ein anderes Blatt fragt gerade (fehlende E-Mail-Adresse). */
   andererDialog: boolean;
-  jetzt?: number;
 }
 
-/** Soll das Blatt beim Start von allein aufgehen? */
+/**
+ * Soll das Blatt beim Start von allein aufgehen? Ja, bei jedem Start, bis es
+ * jemand abwählt – auch für ältere Konten: Auf einem neuen Gerät fehlen
+ * Installation und Mitteilungen wieder.
+ */
 export function vonAlleinZeigen(e: StartEingabe): boolean {
-  if (e.erledigtGemerkt || e.andererDialog || !e.createdAt) return false;
-  const erstellt = Date.parse(e.createdAt);
-  if (!Number.isFinite(erstellt)) return false;
-  return (e.jetzt ?? Date.now()) - erstellt < NEU_TAGE * 24 * 60 * 60 * 1000;
+  return !e.nieWieder && !e.andererDialog;
 }
 
 /** Der Startbildschirm: die Chatliste (`/` leitet dorthin). */
@@ -220,17 +216,24 @@ const MERK_KEY = 'initiative.ersteSchritte';
 // Je Instanz: Dort ist man neu, mit eigenem Profil.
 const merkSchluessel = (userId: string) => imSpeicher(`${MERK_KEY}.${userId}`);
 
-export function gemerkt(userId: string): boolean {
+/*
+ * Nur dieser Wert zählt. Frühere Fassungen legten beim blossen Schliessen ein
+ * Datum ab – das hiess nicht „nie wieder“.
+ */
+const NIE_WIEDER = 'gesehen';
+
+export function nieWieder(userId: string): boolean {
   try {
-    return localStorage.getItem(merkSchluessel(userId)) != null;
+    return localStorage.getItem(merkSchluessel(userId)) === NIE_WIEDER;
   } catch {
     return true;
   }
 }
 
-export function merken(userId: string): void {
+export function nieWiederSetzen(userId: string, nie: boolean): void {
   try {
-    localStorage.setItem(merkSchluessel(userId), new Date().toISOString());
+    if (nie) localStorage.setItem(merkSchluessel(userId), NIE_WIEDER);
+    else localStorage.removeItem(merkSchluessel(userId));
   } catch {
     /* privater Modus – dann eben nächstes Mal wieder */
   }

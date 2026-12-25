@@ -114,3 +114,43 @@ test('Schach gegen den Computer: er antwortet, die Partie bleibt nach dem Neulad
   await page.getByRole('button', { name: 'Aufgeben' }).click();
   await expect(page.getByRole('button', { name: 'Partie analysieren' })).toBeVisible();
 });
+
+test('Spiel starten: Schach gegen den Computer, ganz ohne Chat eingestellt', async ({ page }) => {
+  test.setTimeout(90_000);
+  const http = await request.newContext();
+  await anmelden(page, await konto(http, 'Solo'));
+  await page.goto('/spiele');
+  await page
+    .getByRole('button', { name: /Spiel starten/ })
+    .first()
+    .click();
+  const blatt = page.getByRole('dialog');
+  await blatt.getByRole('radio', { name: /Schach/ }).click();
+  await blatt.getByRole('radio', { name: /Computer/ }).click();
+  await blatt.getByLabel('Spielstärke').selectOption({ index: 0 });
+  await blatt.getByLabel('Deine Farbe').selectOption('b');
+  if (process.env.BILDER) await page.screenshot({ path: `${process.env.BILDER}/schachwahl.png` });
+  await blatt.getByRole('button', { name: 'Spiel starten' }).click();
+  await expect(page).toHaveURL(/\/spiele\/schach\/computer/);
+  // Schwarz gewählt: Der Computer zieht zuerst – genau eine weisse Figur ist weg von ihrem Platz.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const k = Object.keys(localStorage).find((x) => x.includes('schach.computer'));
+          return k ? JSON.parse(localStorage.getItem(k)!).zuege.length : -1;
+        }),
+      { timeout: 40_000 },
+    )
+    .toBe(1);
+  // Beim nächsten Mal wird die angefangene Partie angeboten.
+  await page.goto('/spiele');
+  await page
+    .getByRole('button', { name: /Spiel starten/ })
+    .first()
+    .click();
+  await blatt.getByRole('radio', { name: /Schach/ }).click();
+  await blatt.getByRole('radio', { name: /Computer/ }).click();
+  await blatt.getByRole('button', { name: 'Angefangene Partie weiterspielen' }).click();
+  await expect(page).toHaveURL(/\/spiele\/schach\/computer/);
+});

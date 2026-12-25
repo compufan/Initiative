@@ -22,7 +22,7 @@ export interface ConversationMemberDto {
   /**
    * Ab wann dieses Mitglied den Verlauf sieht; `null` heisst „von Anfang an".
    * Wer neu dazukommt, sieht ab dem Beitritt – alles davor gibt es nur auf
-   * Antrag, dem alle anderen zustimmen müssen.
+   * Antrag, dem ein Admin zustimmen muss.
    */
   siehtAb: string | null;
   user: UserDto;

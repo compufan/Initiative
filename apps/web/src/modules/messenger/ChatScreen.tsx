@@ -940,7 +940,7 @@ export function ChatScreen() {
                 <EmptyState
                   emoji="🕐"
                   title={tr('Seit deinem Beitritt ist hier nichts geschrieben worden')}
-                  description={tr('Was davor liegt, siehst du nur, wenn alle anderen zustimmen.')}
+                  description={tr('Was davor liegt, siehst du erst, wenn es dir jemand freigibt.')}
                 />
               ) : (
                 <EmptyState

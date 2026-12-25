@@ -90,6 +90,7 @@ export function VorlesenCard() {
                     {name}
                     <span className="prf-hint" style={{ display: 'block' }}>
                       {formatBytes(stimme.groesse)} · {stimme.lizenz}
+                      {stimme.urheber && ` · ${stimme.urheber}`}
                       {benutzt && ` · ${tr('wird benutzt')}`}
                     </span>
                   </span>

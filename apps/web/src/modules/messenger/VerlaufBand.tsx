@@ -64,19 +64,12 @@ export function VerlaufsGrenze({ conversation, myId }: Props) {
   }
 
   if (lage.art === 'beantragt') {
-    const gesamt = lage.offen + lage.zugestimmt;
     return (
       <div className="verlauf-grenze">
         <p className="verlauf-grenze-text">
-          {gesamt === 1
-            ? tr(
-                'Du hast den älteren Verlauf beantragt. {zugestimmt} von {gesamt} hat zugestimmt – es müssen alle sein.',
-                { zugestimmt: lage.zugestimmt, gesamt },
-              )
-            : tr(
-                'Du hast den älteren Verlauf beantragt. {zugestimmt} von {gesamt} haben zugestimmt – es müssen alle sein.',
-                { zugestimmt: lage.zugestimmt, gesamt },
-              )}
+          {lage.fragt === 'admin'
+            ? tr('Du hast den älteren Verlauf beantragt. Es genügt, wenn ein Admin zustimmt.')
+            : tr('Du hast den älteren Verlauf beantragt. Es genügt, wenn eine Person zustimmt.')}
         </p>
         <button
           type="button"
@@ -95,10 +88,15 @@ export function VerlaufsGrenze({ conversation, myId }: Props) {
   return (
     <div className="verlauf-grenze">
       <p className="verlauf-grenze-text">
-        {tr(
-          'Hier beginnt, was du sehen kannst – seit {seitWann}. Den Verlauf davor bekommst du nur, wenn alle anderen im Chat zustimmen.',
-          { seitWann: seitWann(lage.seit) },
-        )}
+        {lage.fragt === 'admin'
+          ? tr(
+              'Hier beginnt, was du sehen kannst – seit {seitWann}. Den Verlauf davor bekommst du, wenn ein Admin des Chats zustimmt.',
+              { seitWann: seitWann(lage.seit) },
+            )
+          : tr(
+              'Hier beginnt, was du sehen kannst – seit {seitWann}. Den Verlauf davor bekommst du, wenn jemand aus dem Chat zustimmt.',
+              { seitWann: seitWann(lage.seit) },
+            )}
       </p>
       <button
         type="button"
@@ -106,7 +104,14 @@ export function VerlaufsGrenze({ conversation, myId }: Props) {
         disabled={laeuft}
         onClick={() => {
           void stellen(conversation.id)
-            .then(() => toast(tr('Antrag gestellt – die anderen werden gefragt'), 'info'))
+            .then(() =>
+              toast(
+                lage.fragt === 'admin'
+                  ? tr('Antrag gestellt – die Admins werden gefragt')
+                  : tr('Antrag gestellt – die anderen werden gefragt'),
+                'info',
+              ),
+            )
             .catch(melden);
         }}
       >
@@ -127,7 +132,7 @@ export function VerlaufsAntraege({ conversation, myId }: Props) {
 
   return (
     <div className="verlauf-antraege">
-      {offen.map(({ antrag, meineStimme }) => {
+      {offen.map((antrag) => {
         const mitglied = conversation.members.find((m) => m.userId === antrag.antragsteller);
         const name = mitglied ? memberName(mitglied) : tr('Jemand');
         return (
@@ -138,51 +143,27 @@ export function VerlaufsAntraege({ conversation, myId }: Props) {
             aria-label={tr('Antrag von {name}', { name })}
           >
             <p className="verlauf-antrag-text">
-              {meineStimme === null
-                ? trx(
-                    '{name} möchte auch lesen, was vor dem Beitritt geschrieben wurde. Dafür müssen alle zustimmen – auch du.',
-                    { name: <strong>{name}</strong> },
-                  )
-                : meineStimme === 'ja'
-                  ? trx(
-                      '{name} möchte auch lesen, was vor dem Beitritt geschrieben wurde. Du hast zugestimmt.',
-                      { name: <strong>{name}</strong> },
-                    )
-                  : trx(
-                      '{name} möchte auch lesen, was vor dem Beitritt geschrieben wurde. Du hast abgelehnt.',
-                      { name: <strong>{name}</strong> },
-                    )}
+              {trx(
+                '{name} möchte auch lesen, was vor dem Beitritt geschrieben wurde. Deine Antwort entscheidet.',
+                { name: <strong>{name}</strong> },
+              )}
             </p>
-            {/*
-             * Solange ich nicht abgestimmt habe, wiegen beide Knöpfe gleich
-             * schwer. Bei einer Abstimmung, die Einstimmigkeit verlangt,
-             * wäre ein hervorgehobenes „Zustimmen" ein Schubs – und wer
-             * nicht will, dass ein Neuer mitliest, soll das nicht gegen das
-             * Layout durchsetzen müssen.
-             */}
+            {/* Beide Knöpfe wiegen gleich schwer: Ein hervorgehobenes
+                „Zustimmen“ wäre ein Schubs. */}
             <div className="verlauf-antrag-knoepfe">
-              <button
-                type="button"
-                className={`btn btn-sm ${meineStimme === 'ja' ? 'btn-primary' : meineStimme === 'nein' ? 'btn-ghost' : ''}`}
-                disabled={laeuft || meineStimme === 'ja'}
-                aria-pressed={meineStimme === 'ja'}
-                onClick={() => {
-                  void abstimmen(conversation.id, antrag.id, true).catch(melden);
-                }}
-              >
-                {tr('Zustimmen')}
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${meineStimme === 'nein' ? 'btn-danger' : meineStimme === 'ja' ? 'btn-ghost' : ''}`}
-                disabled={laeuft || meineStimme === 'nein'}
-                aria-pressed={meineStimme === 'nein'}
-                onClick={() => {
-                  void abstimmen(conversation.id, antrag.id, false).catch(melden);
-                }}
-              >
-                {tr('Ablehnen')}
-              </button>
+              {[true, false].map((ja) => (
+                <button
+                  key={String(ja)}
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={laeuft}
+                  onClick={() => {
+                    void abstimmen(conversation.id, antrag.id, ja).catch(melden);
+                  }}
+                >
+                  {ja ? tr('Zustimmen') : tr('Ablehnen')}
+                </button>
+              ))}
             </div>
           </div>
         );

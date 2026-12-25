@@ -33,6 +33,26 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 17,
+    datum: '2026-12-25',
+    titel: tr('Rauschfilter, Schach gegen den Computer und neue Stimmen'),
+    punkte: [
+      tr(
+        'Rauschfilter in Anrufen: Lüfter, Brummen und andere gleichmäßige Geräusche aus deinem Mikrofon kommen bei den anderen kaum noch an. Gerechnet wird auf deinem Gerät. Im Anruf schaltest du ihn mit 🌬️ um, dauerhaft unter Einstellungen → „Anrufe“.',
+      ),
+      tr(
+        'Schach gegen den Computer startest du jetzt auch über „Spiel starten“. Stärke, Farbe und Hinweise stellst du gleich dort ein.',
+      ),
+      tr(
+        'Älteren Verlauf beantragen: Es genügt, wenn ein Admin des Chats zustimmt. Bisher mussten alle einverstanden sein.',
+      ),
+      tr(
+        'Die „Ersten Schritte“ erscheinen auf jedem Gerät bei jedem Start, bis du „Nicht mehr von allein zeigen“ einschaltest.',
+      ),
+      tr('Drei neue Stimmen zum Vorlesen: Französisch, Isländisch und britisches Englisch.'),
+    ],
+  },
+  {
     nr: 16,
     datum: '2026-12-25',
     titel: tr('Vorlesen, Schach, Office-Dateien und Suche auf jeder Seite'),

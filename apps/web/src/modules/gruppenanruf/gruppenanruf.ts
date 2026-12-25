@@ -55,6 +55,12 @@ import {
 } from './logik.js';
 import { eigenenSchluesselHolen } from './einladen.js';
 import { datenSchluessel, entsiegeln, medienSchluessel, versiegeln } from './schluessel.js';
+import {
+  rauschfilterAn,
+  rauschfilterMerken,
+  rauschProzessor,
+  tonWunsch,
+} from '../../lib/rauschfilter.js';
 import { tr } from '../../lib/sprache.js';
 
 export type Phase = 'ruhe' | 'verbindet' | 'verbunden' | 'sucht' | 'vorbei';
@@ -531,11 +537,7 @@ async function verbinden(
         resolution: { width: auf.breite, height: auf.hoehe, frameRate: auf.bildrate },
         facingMode: 'user',
       },
-      audioCaptureDefaults: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
+      audioCaptureDefaults: tonWunsch(rauschfilterAn()),
       publishDefaults,
       disconnectOnPageLeave: true,
       ...(e2ee ? { e2ee } : {}),
@@ -556,6 +558,7 @@ async function verbinden(
     if (mit) {
       await mitgebrachtesSenden(neu, mit);
       if (raum !== neu) return false;
+      void rauschfilterAbgleichen();
       auffrischen();
       return true;
     }
@@ -575,6 +578,7 @@ async function verbinden(
     }
     set({ tonGesperrt: !neu.canPlaybackAudio });
     auffrischen();
+    void rauschfilterAbgleichen();
     // Während des Verbindens kann jemand dazugekommen sein.
     const stand = get().anruf;
     if (stand) void schluesselWechseln(stand);
@@ -876,6 +880,37 @@ export async function stummSchalten(): Promise<void> {
     .setMicrophoneEnabled(!r.localParticipant.isMicrophoneEnabled)
     .catch((fehler: unknown) => set({ hinweis: fehlerText(fehler) }));
   auffrischen();
+  void rauschfilterAbgleichen();
+}
+
+let gleichtAb: Promise<void> = Promise.resolve();
+
+/**
+ * Den Filter vor das eigene Mikrofon setzen oder abnehmen, wie eingestellt.
+ * Nach dem Beitritt, nach dem Einschalten des Mikrofons und beim Umschalten.
+ */
+function rauschfilterAbgleichen(): Promise<void> {
+  gleichtAb = gleichtAb.then(async () => {
+    const spur = raum?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track;
+    if (!(spur instanceof LocalAudioTrack)) return;
+    const an = rauschfilterAn();
+    if (an === Boolean(spur.getProcessor())) return;
+    try {
+      await spur.applyConstraints({ noiseSuppression: !an }).catch(() => {});
+      if (an) await spur.setProcessor(rauschProzessor());
+      else await spur.stopProcessor();
+    } catch {
+      // Ohne Filter geht das rohe Mikrofon hinaus – mit dem des Browsers.
+      await spur.applyConstraints({ noiseSuppression: true }).catch(() => {});
+    }
+    auffrischen();
+  });
+  return gleichtAb;
+}
+
+export function rauschfilterSchalten(): Promise<void> {
+  rauschfilterMerken(!rauschfilterAn());
+  return rauschfilterAbgleichen();
 }
 
 export async function kameraSchalten(): Promise<void> {

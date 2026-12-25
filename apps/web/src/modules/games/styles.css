@@ -1930,3 +1930,27 @@
 .sch-mini span.ist-dunkel {
   background: #b98d63;
 }
+
+/* „Gegen wen?“ beim Schach. */
+.game-segment {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+}
+
+.game-segment button {
+  flex: 1;
+  min-height: 44px;
+  padding: 4px var(--space-2);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.game-segment button.is-active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}

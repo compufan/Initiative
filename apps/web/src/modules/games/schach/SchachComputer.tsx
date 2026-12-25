@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { SchachGrund } from '@initiative/shared';
 import { Screen } from '../../../components/Screen.js';
-import { imSpeicher } from '../../../lib/instanz.js';
 import { tr } from '../../../lib/sprache.js';
 import { useMyId } from '../../../state/session.js';
 import { useHideNav } from '../../../state/ui.js';
@@ -12,50 +11,7 @@ import { brettZeigen, grundText, Hinweise, PartieAnsicht } from './Ansicht.js';
 import type { Farbe } from './Figur.js';
 import { useHilfe, useMaschine } from './hilfe.js';
 import { ende, erlaubt, uci, verlauf } from './partie.js';
-import type { Auftrag } from '../../../lib/stockfish/engine.js';
-
-/** `zufall`: so oft zieht der Computer einfach irgendetwas. */
-const STUFEN: { name: string; zufall: number; auftrag: Omit<Auftrag, 'fen'> }[] = [
-  {
-    name: tr('Einsteiger'),
-    zufall: 0.35,
-    auftrag: { tiefe: 1, optionen: { 'Skill Level': 0 } },
-  },
-  { name: tr('Leicht'), zufall: 0.1, auftrag: { tiefe: 3, optionen: { 'Skill Level': 0 } } },
-  {
-    name: tr('Mittel'),
-    zufall: 0,
-    auftrag: { ms: 300, optionen: { UCI_LimitStrength: 'true', UCI_Elo: 1400 } },
-  },
-  {
-    name: tr('Stark'),
-    zufall: 0,
-    auftrag: { ms: 500, optionen: { UCI_LimitStrength: 'true', UCI_Elo: 2000 } },
-  },
-  { name: tr('Unschlagbar'), zufall: 0, auftrag: { ms: 1000 } },
-];
-
-interface Stand {
-  zuege: string[];
-  farbe: Farbe;
-  stufe: number;
-  wachsam: boolean;
-  hinweise: boolean;
-  aufgegeben: boolean;
-}
-
-const SCHLUESSEL = 'initiative.schach.computer';
-
-function laden(ich: string): Stand | null {
-  try {
-    const s = JSON.parse(
-      localStorage.getItem(imSpeicher(`${SCHLUESSEL}.${ich}`)) ?? 'null',
-    ) as Stand;
-    return s && Array.isArray(s.zuege) && STUFEN[s.stufe] ? s : null;
-  } catch {
-    return null;
-  }
-}
+import { laden, neuePartie, speichern, STUFEN, type Stand } from './computer.js';
 
 /** Allein gegen Stockfish – die Partie bleibt auf diesem Gerät und geht auch offline. */
 export function SchachComputer() {
@@ -69,13 +25,7 @@ export function SchachComputer() {
   const maschine = useMaschine();
 
   useEffect(() => {
-    try {
-      const schluessel = imSpeicher(`${SCHLUESSEL}.${ich}`);
-      if (stand) localStorage.setItem(schluessel, JSON.stringify(stand));
-      else localStorage.removeItem(schluessel);
-    } catch {
-      // Ohne Speicher gilt die Partie eben nur, solange die Seite offen ist.
-    }
+    speichern(ich, stand);
   }, [stand, ich]);
 
   const zuege = stand?.zuege ?? [];
@@ -123,14 +73,14 @@ export function SchachComputer() {
     setStelle(null);
     setGezeigt(null);
     setDenktNicht(false);
-    setStand({
-      zuege: [],
-      farbe,
-      stufe,
-      wachsam: stand?.wachsam ?? false,
-      hinweise: stand?.hinweise ?? true,
-      aufgegeben: false,
-    });
+    setStand(
+      neuePartie({
+        farbe,
+        stufe,
+        wachsam: stand?.wachsam ?? false,
+        hinweise: stand?.hinweise ?? true,
+      }),
+    );
   };
 
   const ergebnis = !stand

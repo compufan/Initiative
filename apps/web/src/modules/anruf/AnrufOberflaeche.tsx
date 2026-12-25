@@ -15,6 +15,7 @@ import {
   lautsprecherUmschalten,
   lautsprecherWaehlbar,
   nachholen,
+  rauschfilterSchalten,
   stummSchalten,
   tonFreigeben,
   useAnruf,
@@ -26,6 +27,7 @@ import { tonElement } from './ton.js';
 import { ansicht, browserUmgebung, teilenMoeglich } from './bildschirm.js';
 import { DazuholenBlatt } from '../gruppenanruf/DazuholenBlatt.js';
 import { ausAnrufDazuholen } from '../gruppenanruf/einladen.js';
+import { RauschfilterKnopf } from './RauschfilterKnopf.js';
 import { MitschriftKnopf, UntertitelBand, useProtokollStatus } from '../mitschrift/Untertitel.js';
 import { tr } from '../../lib/sprache.js';
 
@@ -386,6 +388,7 @@ export function AnrufOberflaeche() {
               <span className="anruf-beschriftung">{tr('Lautsprecher')}</span>
             </button>
           )}
+          {anruf.phase === 'verbunden' && <RauschfilterKnopf onClick={rauschfilterSchalten} />}
           {anruf.phase === 'verbunden' && <MitschriftKnopf />}
           {anruf.phase === 'verbunden' && anruf.konferenzMoeglich && (
             <button
