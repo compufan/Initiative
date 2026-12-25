@@ -439,6 +439,8 @@ export function PressenFigur({
   const el = usePressenAnimation(a, !(bewegt && (lebendig ?? !klein)));
 
   const bauch = Math.min(1, a.getrunken / GLAS_ML);
+  // Der Bauch wächst mit jedem Schluck ein wenig.
+  const bauchweite = 40 * bauch;
   const sieger = stimmung === 'sieg';
   const schreck = stimmung === 'schreck';
   const freude = stimmung === 'freude' || sieger;
@@ -471,20 +473,20 @@ export function PressenFigur({
   const griffX = glasX + 36;
   const griffY = glasY + 14;
   const rechterArm = siegHoch
-    ? armPfad(690, 56, 770, -4, 40)
+    ? armPfad(672, 350, 780, 140, 70)
     : abgestellt
-      ? armPfad(690, 56, 700, 250, 50)
-      : armPfad(690, 56, griffX, griffY, 40);
+      ? armPfad(672, 350, 748, 500, 60)
+      : armPfad(672, 350, griffX, griffY, 60);
   const linkerArm = sieger
-    ? armPfad(310, 56, 230, -4, -40)
+    ? armPfad(328, 350, 230, 60, -70)
     : abgestellt
-      ? armPfad(310, 56, 300, 250, -50)
-      : armPfad(310, 56, glasX - 36, glasY + 30, -40);
+      ? armPfad(328, 350, 252, 500, -60)
+      : armPfad(328, 350, glasX - 36, glasY + 30, -60);
   const hand = (x: number, y: number) => (
     <circle cx={x} cy={y} r="13" fill={haut} stroke={STRICH} strokeWidth="5" />
   );
-  const rechteHand = siegHoch ? [770, -4] : abgestellt ? [700, 250] : [griffX, griffY];
-  const linkeHand = sieger ? [230, -4] : abgestellt ? [300, 250] : [glasX - 36, glasY + 30];
+  const rechteHand = siegHoch ? [780, 140] : abgestellt ? [748, 500] : [griffX, griffY];
+  const linkeHand = sieger ? [230, 60] : abgestellt ? [252, 500] : [glasX - 36, glasY + 30];
 
   const klassen = [
     'pressen-figur',
@@ -520,6 +522,27 @@ export function PressenFigur({
           <path d="M 0 150 L 1000 150 M 0 300 L 1000 300 M 0 450 L 1000 450" />
           <path d="M 200 0 L 120 600 M 400 0 L 360 600 M 600 0 L 640 600 M 800 0 L 880 600" />
         </g>
+        {/*
+          Oberkörper UNTER dem Kopf (im Bild zum Betrachter hin): Schultern, Hemd,
+          Bauch. Vor den Pfützen gezeichnet, damit Verschüttetes auf dem Hemd zu
+          sehen ist statt darunter zu verschwinden.
+        */}
+        <g className={bewegt ? 'pf-atmen' : undefined}>
+          <path
+            d={`M 440 300 Q 340 306 312 372 Q ${318 - bauchweite} 500 340 620 L 660 620 Q ${682 + bauchweite} 500 688 372 Q 660 306 560 300 Z`}
+            fill={shirt}
+            stroke={STRICH}
+            strokeWidth="6"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M 438 302 Q 500 372 562 302"
+            fill="none"
+            stroke={STRICH}
+            strokeWidth="5"
+            opacity="0.5"
+          />
+        </g>
         {/* Pfützen, wo das Bier danebenging – wachsen weich, bleiben, wo sie entstanden */}
         <g fill={BIER} opacity="0.45">
           {Array.from({ length: MAX_PFUETZEN * 2 }, (_, i) => (
@@ -535,26 +558,35 @@ export function PressenFigur({
             />
           ))}
         </g>
-        {/* Oberkörper, von oben: Schultern und Hemd */}
         <g className={bewegt ? 'pf-atmen' : undefined}>
-          <ellipse
-            cx={KOPF_X}
-            cy="10"
-            rx={210 + 26 * bauch}
-            ry="92"
-            fill={shirt}
-            stroke={STRICH}
-            strokeWidth="6"
-          />
-          <path
-            d="M 440 92 Q 500 130 560 92"
-            fill="none"
-            stroke={STRICH}
-            strokeWidth="5"
-            opacity="0.5"
-          />
           {/* Haare hinter dem Kopf */}
           <HaareHinten frisur={figur.frisur} farbe={haar} />
+          {/* Hals */}
+          <path
+            d="M 454 250 L 450 306 Q 500 350 550 306 L 546 250 Z"
+            fill={haut}
+            stroke={STRICH}
+            strokeWidth="6"
+            strokeLinejoin="round"
+          />
+          {/* Kehlkopf: wandert beim Schlucken */}
+          <g
+            ref={(e) => {
+              el.kehle = e;
+            }}
+            transform="translate(0 0)"
+          >
+            <ellipse
+              cx={KOPF_X}
+              cy="298"
+              rx="16"
+              ry="9"
+              fill={haut}
+              stroke={STRICH}
+              strokeWidth="4"
+              opacity="0.9"
+            />
+          </g>
           {/* Kopf */}
           <circle cx={KOPF_X} cy={KOPF_Y} r={KOPF_R} fill={haut} stroke={STRICH} strokeWidth="6" />
           {/* Wangen: blähen sich, wenn der Mund voll ist */}
@@ -693,24 +725,6 @@ export function PressenFigur({
             fill={BIER}
           />
           {figur.bart === 2 && <BartZeichnung bart={2} farbe={haar} />}
-          {/* Kehlkopf: wandert beim Schlucken */}
-          <g
-            ref={(e) => {
-              el.kehle = e;
-            }}
-            transform="translate(0 0)"
-          >
-            <ellipse
-              cx={KOPF_X}
-              cy="290"
-              rx="16"
-              ry="9"
-              fill={haut}
-              stroke={STRICH}
-              strokeWidth="4"
-              opacity="0.9"
-            />
-          </g>
           <HutZeichnung hut={figur.hut} />
         </g>
         {/* Schatten des Glases auf dem Tisch */}
