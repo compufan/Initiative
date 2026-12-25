@@ -259,6 +259,7 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 1.05rem;
   font-weight: 700;
+  color: var(--text);
   padding: 2px 8px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--accent) 18%, transparent);

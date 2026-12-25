@@ -147,7 +147,7 @@ test('Dateien in allen Sammlungen finden – Wortteil, Datum im Suchtext, Art', 
   await page.getByRole('button', { name: 'Mehr' }).click();
   await page.getByTestId('datei-suche-normal-aus').click();
   await expect(page.getByTestId('datei-suche-normal-an')).toBeVisible({ timeout: 10_000 });
-  await dialogZu(page);
+  await page.keyboard.press('Escape');
   await dialogZu(page);
   await page.goto('/dateien');
   await feld.fill(`leuchtt ${k}`);

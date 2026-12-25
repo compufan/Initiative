@@ -32,7 +32,7 @@ export function AdresseZeile({ slug, adresse }: { slug: string; adresse?: string
       <button
         type="button"
         className="btn btn-ghost btn-sm"
-        aria-label={tr('Adresse von „{slug}“ kopieren', { slug })}
+        aria-label={tr('Adresse kopieren: {slug}', { slug })}
         onClick={() =>
           void copyText(ziel).then((ok) =>
             toast(ok ? tr('Adresse kopiert') : tr('Kopieren ging nicht'), ok ? 'success' : 'error'),
