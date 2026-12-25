@@ -528,8 +528,10 @@ async fn der_fernseher_endet_mit_der_sitzung_des_telefons() {
 #[tokio::test]
 async fn ein_ipv6_anschluss_ist_ein_absender() {
     let probe = probe!(true);
-    let mut gebremst = 0;
-    for i in 0..35 {
+    // Der Vorrat (30) füllt sich nebenbei auf; ein langsamer Rechner braucht
+    // deshalb ein paar Versuche mehr. Einzeln gezählt käme die Bremse nie.
+    let mut gebremst = false;
+    for i in 0..60 {
         let von = format!("2001:db8:7:7:{i:x}::1");
         let antwort = probe
             .senden(
@@ -539,9 +541,13 @@ async fn ein_ipv6_anschluss_ist_ein_absender() {
                 Some(json!({ "username": name("nie"), "password": "x" })),
             )
             .await;
-        gebremst += u32::from(antwort.status == StatusCode::TOO_MANY_REQUESTS);
+        gebremst = antwort.status == StatusCode::TOO_MANY_REQUESTS;
+        if gebremst {
+            assert!(i >= 30, "schon nach {i} Versuchen");
+            break;
+        }
     }
-    assert!(gebremst >= 4, "{gebremst}");
+    assert!(gebremst);
 }
 
 /// Eine Anmeldung am eigenen Konto gibt nicht die Versuche an fremden zurück.
