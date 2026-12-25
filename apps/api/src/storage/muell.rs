@@ -51,7 +51,8 @@ pub async fn aufraeumen(pool: &PgPool, storage: &Arc<dyn Storage>) -> usize {
      */
     if let Err(fehler) = sqlx::query(
         "delete from storage_muell m
-          where exists (select 1 from attachments a where a.storage_key = m.storage_key)",
+          where exists (select 1 from attachments a where a.storage_key = m.storage_key)
+             or exists (select 1 from office_fassungen f where f.storage_key = m.storage_key)",
     )
     .execute(pool)
     .await
@@ -64,6 +65,7 @@ pub async fn aufraeumen(pool: &PgPool, storage: &Arc<dyn Storage>) -> usize {
         "select storage_key, versuche from storage_muell
          where versuche < $1
            and not exists (select 1 from attachments a where a.storage_key = storage_muell.storage_key)
+           and not exists (select 1 from office_fassungen f where f.storage_key = storage_muell.storage_key)
          order by angelegt_at
          limit $2",
     )

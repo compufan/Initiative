@@ -1,0 +1,47 @@
+/* Word, Excel und PowerPoint in der App */
+
+.office-flaeche {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.office-rahmen {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #fff;
+}
+.office-hinweis {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4);
+  text-align: center;
+  background: var(--surface);
+  color: var(--text);
+  z-index: 1;
+}
+.office-arten {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+}
+.office-art {
+  padding: var(--space-3) var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.office-art.is-an {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}

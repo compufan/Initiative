@@ -35,6 +35,7 @@ pub mod mail_dienste;
 pub mod messages;
 pub mod miniatur;
 pub mod notify;
+pub mod office;
 pub mod permissions;
 pub mod polls;
 pub mod pressen_statistik;

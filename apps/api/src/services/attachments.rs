@@ -8,6 +8,16 @@ use crate::db::{json_to_f32_vec, AttachmentRow};
 use crate::dto::AttachmentDto;
 use crate::error::{AppError, AppResult};
 
+/// Der Inhalt einer Adresse gilt für immer (so legen ihn Browser und Service
+/// Worker ab). Wurde die Datei in der App bearbeitet, bekommt sie eine neue.
+fn mit_fassung(adresse: String, fassung: i32) -> String {
+    if fassung == 0 {
+        return adresse;
+    }
+    let zeichen = if adresse.contains('?') { '&' } else { '?' };
+    format!("{adresse}{zeichen}v={fassung}")
+}
+
 pub fn to_attachment_dto(row: &AttachmentRow, config: &Config) -> AttachmentDto {
     AttachmentDto {
         id: row.id,
@@ -20,7 +30,7 @@ pub fn to_attachment_dto(row: &AttachmentRow, config: &Config) -> AttachmentDto 
         duration_ms: row.duration_ms,
         waveform: row.waveform.as_ref().map(json_to_f32_vec),
         preview_data_url: row.preview_data_url.clone(),
-        url: config.media_url(&row.id),
+        url: mit_fassung(config.media_url(&row.id), row.fassung),
         status: row.status.clone(),
         prioritaet: row.prioritaet.clone(),
         ablage: row.ablage.clone(),

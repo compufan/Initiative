@@ -451,6 +451,16 @@ pub struct Config {
     /// Der Dienst `zusammenfasser` für Protokolle (`ZUSAMMENFASSEN_URL`,
     /// `modules/zusammenfassen.rs`). Leer: Die App bietet es nicht an.
     pub zusammenfassen_url: String,
+    /// Der Dienst `office` (Collabora Online) im Netz der Dienste
+    /// (`OFFICE_URL`, `modules/office.rs`). Leer: keine Office-Dateien
+    /// bearbeiten.
+    pub office_url: String,
+    /// Dieselbe Stelle, wie sie der Browser erreicht (`OFFICE_ADRESSE`). Eine
+    /// eigene Herkunft (eigener Port), damit der Editor nicht an die
+    /// Anmeldung der App kommt.
+    pub office_adresse: String,
+    /// Wie Collabora diese API erreicht (`OFFICE_WOPI`).
+    pub office_wopi: String,
     /// Der Inhaltsdienst für die Kontextsuche (`INHALT_URL`, deploy/inhalt).
     /// Leer: Inhalte werden nicht erfasst; die Suche fällt auf Namen, Datum
     /// und schon erfassten Volltext zurück (`services::inhalt`).
@@ -923,6 +933,12 @@ impl Config {
             geo_url: var_or("GEO_URL", "https://photon.komoot.io/api/"),
             uebersetzen_url: trim_slash(var_or("UEBERSETZEN_URL", "").trim().to_string()),
             zusammenfassen_url: trim_slash(var_or("ZUSAMMENFASSEN_URL", "").trim().to_string()),
+            office_url: trim_slash(var_or("OFFICE_URL", "").trim().to_string()),
+            office_adresse: {
+                let app = trim_slash(var_or("PUBLIC_APP_URL", "http://localhost:5173"));
+                trim_slash(var_or("OFFICE_ADRESSE", &format!("{app}:8443")).trim().to_string())
+            },
+            office_wopi: trim_slash(var_or("OFFICE_WOPI", "http://api:8080").trim().to_string()),
             inhalt_url: trim_slash(var_or("INHALT_URL", "").trim().to_string()),
             inhalt_parallel: number("INHALT_PARALLEL", 1usize).clamp(1, 8),
             inhalt_nacht: {

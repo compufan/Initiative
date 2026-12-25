@@ -9,6 +9,7 @@ Keine Rechtsberatung, sondern die Regeln, nach denen dieses Projekt arbeitet.
 | Stockfish (`apps/web/src/lib/stockfish`)                   | GPL-3.0                             |
 | eSpeak NG (npm `espeak-ng`), Lautschrift fürs Vorlesen     | GPL-3.0-or-later                    |
 | Piper-Stimmen (`stimmen_katalog.json`)                     | je Stimme: CC0 oder Apache-2.0      |
+| Collabora Online (CODE), eigener Container auf dem Server  | MPL-2.0, unverändertes Abbild       |
 | **Die gebaute Web-App als Ganzes**, wie Geräte sie laden   | **GPL-3.0**, weil TinyASR darin ist |
 | API, Inhaltsdienst, Übersetzer (laufen nur auf dem Server) | eigener Teil MIT, sonst wie genannt |
 
@@ -65,6 +66,16 @@ aus „lessac“). In `stimmen_katalog.json` stehen deshalb nur Stimmen, deren A
 Ausgangsstimme frei sind; ein Test in `sprache_zu_text.rs` prüft die Lizenzangabe. Für Türkisch
 gibt es bisher keine solche Stimme. Stimmen unter CC BY 4.0 (etwa Französisch „siwis“) wären
 erlaubt, brauchen aber die Zustimmung des Betreibers: `lizenzen.mjs` lässt sie nicht von selbst zu.
+
+## Office-Editor (Collabora Online)
+
+Die MPL-2.0 ist ausdrücklich mit der GPL-3.0 vereinbar und erlaubt kommerzielle Nutzung. Hier
+läuft Collabora zudem als eigenes, unverändertes Programm neben der App; der Browser lädt es von
+einem eigenen Port, es wird nicht in die App eingebaut. Zu tun ist deshalb nur: den Quelltext
+nennen (github.com/CollaboraOnline/online) und Änderungen **an Collabora selbst** offenlegen. Name
+und Logo sind Marken von Collabora; der Editor behält seine eigenen Vermerke. In Abbild und
+LibreOffice-Kern stecken weitere freie Lizenzen (unter anderem LGPL), die beim unveränderten
+Betreiben nichts weiter verlangen.
 
 ## Neue Bestandteile
 

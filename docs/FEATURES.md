@@ -401,6 +401,18 @@ Startbildschirm legen und funktioniert auch ohne Netz weiter.
 - **Sprache** je Absatz erkannt. Fehlt die Stimme, bietet die App sie an. Ohne freie Piper-Stimme
   nimmt sie eine des Geräts, wenn diese ohne Internet spricht.
 
+### Word, Excel und PowerPoint
+
+- **Öffnen und bearbeiten** in der App (Collabora Online auf dem eigenen Server), auch zu mehreren
+  gleichzeitig. Neu anlegen: ＋ im Chat oder in einer Sammlung.
+- **Rechte:** Hier angelegte Dateien bearbeiten alle, die sie sehen. Hochgeladene ändert nur, wem
+  sie gehören, bis „Andere dürfen mitbearbeiten“ an ist. Wird die Freigabe zurückgezogen, endet
+  auch das Bearbeiten.
+- **Frühere Stände** (bis zu 20) unter ⋯ zurückholen.
+- **Am Handy** öffnet eine Datei zuerst nur zum Lesen; „Bearbeiten“ schaltet um.
+- **Nicht** für Ende-zu-Ende-verschlüsselte Dateien und den Tresor. Optionaler Dienst, siehe
+  [DEPLOYMENT.md](DEPLOYMENT.md).
+
 ### Übersetzen
 
 - **„Übersetzen“** im Menü einer Nachricht (Text und Bildunterschriften)

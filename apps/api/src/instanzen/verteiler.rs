@@ -8,6 +8,7 @@
 //!    prüfen tut die Instanz selbst, mit IHREM Geheimnis. Ein gefälschtes
 //!    `ins` führt nur zu einer Instanz, deren Unterschrift nicht passt.
 //! 2. **Ausdrücklich**: Kopf `x-initiative-instanz` oder `?instanz=`.
+//!    Collabora (`modules/office.rs`) nennt sie im Pfad: `…/wopi/files/<slug>~…`.
 //! 3. **Hostname**, falls eine Subdomain einer Instanz zugeordnet ist.
 //! 4. Sonst die erste Instanz.
 //!
@@ -58,7 +59,8 @@ pub async fn ziel_bestimmen(
         .get(KOPF)
         .and_then(|wert| wert.to_str().ok())
         .map(str::to_string)
-        .or_else(|| abfrage(adresse, PARAMETER));
+        .or_else(|| abfrage(adresse, PARAMETER))
+        .or_else(|| aus_wopi_pfad(adresse.path()));
     let gewaehlt = match ausdruecklich.filter(|wert| !wert.trim().is_empty()) {
         Some(angabe) => Some(instanzen.kennung(&angabe).await.ok_or_else(|| {
             AppError::mit_code(
@@ -96,6 +98,12 @@ fn zugriffstoken(kopf: &HeaderMap, adresse: &Uri) -> Option<String> {
         }
     }
     abfrage(adresse, "access_token").or_else(|| abfrage(adresse, "token"))
+}
+
+fn aus_wopi_pfad(pfad: &str) -> Option<String> {
+    let rest = pfad.strip_prefix(crate::modules::office::WOPI_PFAD)?;
+    let (slug, _) = rest.split_once(crate::modules::office::TRENNER)?;
+    Some(slug.to_string())
 }
 
 fn abfrage(adresse: &Uri, name: &str) -> Option<String> {

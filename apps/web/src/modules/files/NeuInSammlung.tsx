@@ -5,9 +5,11 @@ import { CameraSheet } from '../media/CameraSheet.js';
 import { supportsCapture, supportsRecorder } from '../media/helpers.js';
 import { NotizSheet } from './NotizSheet.js';
 import { inSammlungAblegen } from './sammlungAblegen.js';
+import { OfficeAnlegenSheet } from '../office/OfficeAnlegenSheet.js';
+import { useOfficeSichtbar } from '../office/office.js';
 import { tr } from '../../lib/sprache.js';
 
-type Was = 'menue' | 'notiz' | 'sprachnotiz' | 'foto' | 'video' | null;
+type Was = 'menue' | 'notiz' | 'sprachnotiz' | 'foto' | 'video' | 'office' | null;
 
 /**
  * „＋ Neu“ in einer Sammlung (und im Tresor): Notiz, Sprachnotiz, Foto oder
@@ -25,6 +27,7 @@ export function NeuInSammlung({
 }) {
   const [was, setWas] = useState<Was>(null);
   const kamera = supportsCapture();
+  const office = useOfficeSichtbar() && !verschluesselt;
 
   return (
     <>
@@ -61,6 +64,11 @@ export function NeuInSammlung({
               <span aria-hidden="true">🎥</span> {tr('Video aufnehmen')}
             </button>
           )}
+          {office && (
+            <button type="button" className="list-row" onClick={() => setWas('office')}>
+              <span aria-hidden="true">📘</span> {tr('Word, Excel oder PowerPoint')}
+            </button>
+          )}
           <p className="fil-hint">
             {tr('Eine Notiz kann auch beides sein: kurzer Text mit angehängter Sprachaufnahme.')}
           </p>
@@ -73,6 +81,9 @@ export function NeuInSammlung({
           verschluesselt={verschluesselt}
           onClose={() => setWas(null)}
         />
+      )}
+      {was === 'office' && (
+        <OfficeAnlegenSheet collectionId={collectionId} onClose={() => setWas(null)} />
       )}
       {(was === 'foto' || was === 'video') && (
         <CameraSheet

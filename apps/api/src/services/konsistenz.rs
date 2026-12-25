@@ -193,7 +193,9 @@ pub async fn pruefen(
     let mut bekannt: HashMap<String, String> = HashMap::new();
     for stapel in ohne_zeile.chunks(5000) {
         let zeilen: Vec<(String, String)> = sqlx::query_as(
-            "select storage_key, ablage from attachments where storage_key = any($1)",
+            "select storage_key, ablage from office_fassungen where storage_key = any($1)
+             union all
+             select storage_key, ablage from attachments where storage_key = any($1)",
         )
         .bind(stapel)
         .fetch_all(pool)

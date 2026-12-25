@@ -324,6 +324,7 @@ struct Lage {
     uebersetzen_geraet: bool,
     /// Ob Protokolle zusammengefasst werden können (`ZUSAMMENFASSEN_URL`).
     zusammenfassen: bool,
+    office: bool,
     /// Ob der Inhaltsdienst für „Nach Inhalt suchen“ eingetragen ist (`INHALT_URL`).
     inhaltssuche: bool,
     /// Private Gesichtergruppen erlaubt (Stufe 4 der Inhaltssuche).
@@ -385,6 +386,7 @@ async fn datenschutz(
         uebersetzen: !config.uebersetzen_url.is_empty(),
         uebersetzen_geraet: crate::modules::uebersetzen::geraet::an(),
         zusammenfassen: !config.zusammenfassen_url.is_empty(),
+        office: !config.office_url.is_empty(),
         inhaltssuche: !config.inhalt_url.is_empty(),
         private_gesichter: sqlx::query_scalar("select private_gruppen from gesicht_einstellungen")
             .fetch_optional(&state.pool)
@@ -566,6 +568,16 @@ fn datenschutz_seite(lage: &Lage) -> String {
          fort. Nichts davon geht an einen fremden Dienst, und das Modell lernt nicht daraus. Die \
          Zusammenfassung kann falsch sein; ein Mensch prüft sie, bevor sie im Chat steht. \
          Entscheidungen über Personen trifft sie nicht.</p>\n"
+    } else {
+        ""
+    };
+    let office = if lage.office {
+        "<h2>Word, Excel und PowerPoint</h2>\n<p>Öffnest du eine solche Datei in der App, \
+         verarbeitet sie der Editor <strong>auf unserem eigenen Server</strong>; sie geht an keinen \
+         fremden Dienst. Wer die Datei gerade mit dir offen hat, sieht deinen Namen und was du \
+         änderst. Gespeichert werden der neue Stand, wer zuletzt geändert hat und wann, dazu bis zu \
+         20 frühere Stände; sie verschwinden zusammen mit der Datei. Verschlüsselte Dateien lassen \
+         sich so nicht öffnen, weil der Server sie nicht lesen kann.</p>\n\n"
     } else {
         ""
     };
@@ -1119,7 +1131,7 @@ Skripte und ohne Kekse. Das Vorschaubild legen wir verkleinert in unserem Speich
 Titel und Text stehen in deiner Nachricht. Wer sie öffnet, lädt nichts von der fremden
 Seite. Ohne die Einstellung erzeugt niemand eine Vorschau für deine Links.</p>
 
-{uebersetzen}{vorlesen}{inhaltssuche}{gifs}{mail_abschnitt}<h2>Standort teilen</h2>
+{uebersetzen}{vorlesen}{office}{inhaltssuche}{gifs}{mail_abschnitt}<h2>Standort teilen</h2>
 <p>Teilst du deinen Standort, bestimmt ihn dein Gerät (mit deiner Erlaubnis) und schickt
 Koordinaten und Genauigkeit in die Nachricht. Für die Adresse fragt unser Server den
 Suchdienst der Ortssuche mit einem auf etwa zehn Meter gerundeten Punkt. Eine Karte von
@@ -1309,6 +1321,7 @@ mod tests {
             uebersetzen: false,
             uebersetzen_geraet: false,
             zusammenfassen: false,
+            office: false,
             inhaltssuche: false,
             private_gesichter: false,
             gifs: false,
@@ -1332,6 +1345,7 @@ mod tests {
             l.uebersetzen_geraet = an(4);
             l.inhaltssuche = an(5);
             l.zusammenfassen = an(3);
+            l.office = an(3);
             l.gifs = an(0);
             l.turn = an(1);
             l.private_gesichter = an(2);

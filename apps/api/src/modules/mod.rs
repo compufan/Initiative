@@ -42,6 +42,7 @@ pub mod loeschen;
 pub mod media;
 pub mod meetings;
 pub mod messages;
+pub mod office;
 pub mod orte;
 pub mod passkeys;
 pub mod passwort_code;
@@ -107,6 +108,7 @@ pub fn router() -> Router<AppState> {
         .merge(inhalt_geraet::router())
         .merge(gesichter::router())
         .merge(dokumente::router())
+        .merge(office::router())
         .merge(fernsehen::router())
         .merge(calendar::router())
         .merge(aufgaben::router())

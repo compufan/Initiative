@@ -422,7 +422,7 @@ pub async fn ausstehende_bytes(pool: &PgPool) -> i64 {
  * Lässt sich der Platz nicht ermitteln (kein Unix), wird nicht geprüft – die
  * Sitzungsgrenzen gelten trotzdem.
  */
-pub(super) async fn platz_pruefen(state: &AppState, groesse: i64) -> AppResult<()> {
+pub(crate) async fn platz_pruefen(state: &AppState, groesse: i64) -> AppResult<()> {
     let ausstehend = ausstehende_bytes(&state.pool).await;
     let faktor = if state.config.media_key.is_some() {
         2

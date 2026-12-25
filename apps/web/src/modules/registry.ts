@@ -17,6 +17,7 @@ import anruf from './anruf/module.js';
 import gruppenanruf from './gruppenanruf/module.js';
 import mitschrift from './mitschrift/module.js';
 import dokumente from './dokumente/module.js';
+import office from './office/module.js';
 import sitzung from './sitzung/module.js';
 import aufgaben from './aufgaben/module.js';
 import dienste from './dienste/module.js';
@@ -52,6 +53,7 @@ export const appModules: AppModuleDefinition[] = [
   gruppenanruf,
   mitschrift,
   dokumente,
+  office,
   sitzung,
   aufgaben,
   dienste,

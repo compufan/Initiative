@@ -163,6 +163,8 @@ services:
     ports:
       - "80:80"
       - "443:443"
+      # Office-Editor (Profil `office`); ohne ihn antwortet hier 502.
+      - "8443:8443"
     environment:
       DOMAIN: ${DOMAIN:?fehlt}
       ACME_EMAIL: ${ACME_EMAIL:?fehlt}
@@ -231,6 +233,55 @@ services:
       start_period: 20s
     mem_limit: ${UEBERSETZER_MEM_LIMIT:-1600m}
     cpus: ${UEBERSETZER_CPUS:-2}
+
+  # Word, Excel und PowerPoint in der App (optional): Collabora Online
+  # (CODE, MPL-2.0), unverändertes Abbild, fest per Prüfsumme.
+  #
+  # Nur mit `office` in COMPOSE_PROFILES gestartet, dazu
+  # OFFICE_URL=http://office:9980 für die API. Kein ports:, der Browser
+  # erreicht ihn über den Proxy auf Port 8443 (Caddyfile).
+  #
+  # Arbeitsspeicher (gemessen): 400–650 MB ohne und mit wenigen kleinen
+  # Dateien. Wird der Speicher knapp, beendet das System lieber diesen Dienst
+  # als die Datenbank (oom_score_adj).
+  office:
+    image: collabora/code@sha256:4bd55e0ce1d019bd491c661136c69eac51d8e2d0b273ce3d3da33f54f2fc798d
+    profiles: ["office"]
+    restart: unless-stopped
+    <<: *logs
+    # Jede Datei öffnet er in einem eigenen Käfig (chroot). Dafür braucht er
+    # diese drei Rechte über Datei-Merkmale – `no-new-privileges` nähme sie
+    # ihm, deshalb steht *haerten hier NICHT.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - SYS_CHROOT
+    environment:
+      server_name: ${DOMAIN:?fehlt}:8443
+      # Von hier und nirgends sonst holt er Dateien.
+      aliasgroup1: http://api:8080
+      dictionaries: ${OFFICE_WOERTERBUECHER:-de_DE en_US}
+      extra_params: >-
+        --o:ssl.enable=false
+        --o:ssl.termination=true
+        --o:net.proto=IPv4
+        --o:net.frame_ancestors=https://${DOMAIN}
+        --o:mount_jail_tree=false
+        --o:logging.level=warning
+        --o:num_prespawn_children=1
+        --o:admin_console.enable=false
+        --o:home_mode.enable=true
+        --o:remote_font_config.url=
+        --o:allowed_languages=de_DE
+        --o:per_document.always_save_on_exit=true
+        --o:per_document.idlesave_duration_secs=5
+    mem_limit: ${OFFICE_MEM_LIMIT:-1500m}
+    cpus: ${OFFICE_CPUS:-2}
+    oom_score_adj: 500
+    # Beim Beenden sichert er offene Dateien noch.
+    stop_grace_period: 60s
 
   # Protokolle zusammenfassen (optional, Versuch): llama.cpp (MIT) mit
   # Qwen3.5-4B (Apache-2.0), unverändertes Abbild des Projekts, fest per

@@ -1060,7 +1060,7 @@ async fn ueberall_loeschen(
 /// Die Nachrichten mit einer Fassung dieser Datei neu an alle schicken – jedem
 /// in seiner Fassung (geschwärzt, wo die Freigabe fehlt oder zurückgezogen
 /// ist). Damit verschwindet ein gesperrtes Bild sofort aus offenen Chats.
-async fn neu_ausspielen(state: &AppState, wurzel: Uuid) -> AppResult<()> {
+pub(crate) async fn neu_ausspielen(state: &AppState, wurzel: Uuid) -> AppResult<()> {
     let ids: Vec<Uuid> = sqlx::query_scalar(
         "select distinct m.id from attachments f join messages m on m.id = f.message_id
           where f.wurzel_id = $1 and m.deleted_at is null",

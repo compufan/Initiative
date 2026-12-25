@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type TouchEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import { formatBytes, formatDuration, type AttachmentDto } from '@initiative/shared';
 import { BearbeitungsZeile } from './BearbeitungsZeile.js';
 import { FotoWerkstatt } from '../media/FotoWerkstatt.js';
@@ -14,6 +15,7 @@ import { PersonenBlatt } from './PersonenBlatt.js';
 import { FundLeiste, FundRahmen } from './FundAnzeige.js';
 import { trefferWoerter, useFund, type Fund, type FundFrage, type Stelle } from './fundstellen.js';
 import { DateiAktionen } from '../media/DateiAktionen.js';
+import { useOeffenbar } from '../office/office.js';
 import { tr } from '../../lib/sprache.js';
 import { stoppen, tonFreigeben, useVorlesen, vorlesen } from '../../lib/vorlesen/vorlesen.js';
 import { toast } from '../../state/ui.js';
@@ -536,6 +538,8 @@ function Inhalt({
 }
 
 function Unbekannt({ datei, hinweis }: { datei: AttachmentDto; hinweis?: string }) {
+  const navigate = useNavigate();
+  const office = useOeffenbar(datei);
   return (
     <div className="fv-card">
       <div className="fv-card-icon" aria-hidden="true">
@@ -545,13 +549,27 @@ function Unbekannt({ datei, hinweis }: { datei: AttachmentDto; hinweis?: string 
       <span className="fv-meta">
         {datei.mime} · {formatBytes(datei.size)}
       </span>
-      <p className="fv-hint">
+      {office && (
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => navigate(`/office/${datei.id}`)}
+        >
+          {tr('In der App öffnen')}
+        </button>
+      )}
+      <p className="fv-hint" hidden={office}>
         {tr('{hinweis} Zum Öffnen brauchst du eine passende App auf dem Gerät.', {
           hinweis: hinweis ?? tr('Dieser Dateityp lässt sich hier nicht anzeigen.'),
         })}
       </p>
-      <a className="btn btn-primary" href={mediaSrc(datei)} target="_blank" rel="noreferrer">
-        {tr('Öffnen')}
+      <a
+        className={office ? 'btn' : 'btn btn-primary'}
+        href={mediaSrc(datei)}
+        target="_blank"
+        rel="noreferrer"
+      >
+        {office ? tr('Herunterladen') : tr('Öffnen')}
       </a>
     </div>
   );

@@ -332,6 +332,21 @@ pub async fn verschluesselt(conn: &mut sqlx::PgConnection, wurzeln: &[Uuid]) -> 
     Ok(())
 }
 
+/// Der Inhalt einer Datei hat sich geändert (`services/office.rs`): Bisher
+/// Erfasstes verschwindet, der Auftrag entsteht neu ([`gleich`]). Was von der
+/// Suche ausgenommen ist, bleibt es.
+pub async fn neu_erfassen(conn: &mut sqlx::PgConnection, wurzel: Uuid) -> AppResult<()> {
+    daten_loeschen(conn, &[wurzel]).await?;
+    sqlx::query(
+        "delete from inhalt_auftraege
+          where wurzel_id = $1 and zustand not in ('geraet', 'ausgenommen')",
+    )
+    .bind(wurzel)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
 /// Inhaltsdaten dieser Familien löschen und den Auftrag ruhen lassen –
 /// beim Setzen von „Von der Kontextsuche ausnehmen“.
 pub async fn ausnehmen(conn: &mut sqlx::PgConnection, wurzeln: &[Uuid]) -> AppResult<()> {

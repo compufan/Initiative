@@ -289,27 +289,27 @@ machen.
 
 ## Chats
 
-| Methode | Pfad                                   | Auth   | Request                                                                 | Antwort                                                           |
-| ------- | -------------------------------------- | ------ | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| GET     | `/conversations`                       | Bearer | Query `archived` (`true`/`false`)                                       | `200` `{ items: Conversation[] }`                                 |
-| POST    | `/conversations`                       | Bearer | `{ type: 'direct'\|'group', memberIds[], title?, avatarAttachmentId? }` | `201` `Conversation` (`200`, wenn der Direktchat schon existiert) |
-| GET     | `/conversations/{id}`                  | Bearer | –                                                                       | `200` `Conversation`                                              |
-| PATCH   | `/conversations/{id}`                  | Bearer | `{ title?, avatarAttachmentId?, description?, settings?, mutedUntil?, archived?, pinned?, markedUnread?, notifyLevel?, notifyPreview?, hintergrund? }` | `200` `Conversation`                                              |
-| POST    | `/conversations/{id}/members`          | Bearer | `{ memberIds[] }`                                                       | `200` `Conversation`                                              |
-| PATCH   | `/conversations/{id}/members/{userId}` | Bearer | `{ role?, nickname? }`                                                  | `200` `Conversation`                                              |
-| DELETE  | `/conversations/{id}/members/{userId}` | Bearer | –                                                                       | `204`                                                             |
-| POST    | `/conversations/{id}/read`             | Bearer | `{ messageId }`                                                         | `200` `{ ok: true }`                                              |
-| POST    | `/conversations/{id}/leeren`           | Bearer | –                                                                       | `200` `Conversation` (geleert, nur für mich)                      |
-| POST    | `/conversations/{id}/ausblenden`       | Bearer | – (nur Direktchat)                                                      | `204` – geleert und aus der Liste, bis Neues kommt                |
-| PUT     | `/conversations/angeheftet`            | Bearer | `{ ids[] }` (oben zuerst, höchstens 5)                                  | `204`                                                             |
-| GET/POST | `/chat-ordner`                        | Bearer | `{ name, chats[] }`                                                     | `200` `{ items: Ordner[] }` / `201` `Ordner`                      |
-| PATCH/DELETE | `/chat-ordner/{id}`               | Bearer | `{ name?, chats?, position? }`                                          | `200` `Ordner` / `204`                                            |
-| GET/POST | `/conversations/{id}/einladungen`     | Bearer (Admin) | `{ gueltigStunden?, maxUses?, freigabe }`                       | `200` Liste / `201` Link                                          |
-| DELETE  | `/conversations/{id}/einladungen/{linkId}` | Bearer (Admin) | –                                                               | `204`                                                             |
-| GET     | `/conversations/{id}/anfragen`         | Bearer (Admin) | –                                                               | `200` `{ items: Anfrage[] }`                                      |
-| POST    | `/conversations/{id}/anfragen/{anfrageId}` | Bearer (Admin) | `{ annehmen }`                                                  | `204`                                                             |
-| GET     | `/beitritt/{token}`                    | Bearer | – (gebremst)                                                            | `200` Vorschau (Name, Bild, Beschreibung, Mitgliederzahl) / `404` |
-| POST    | `/beitritt/{token}`                    | Bearer | – (gebremst)                                                            | `200` `{ status: 'beigetreten'\|'angefragt'\|'mitglied', conversationId? }` |
+| Methode      | Pfad                                       | Auth           | Request                                                                                                                                                | Antwort                                                                     |
+| ------------ | ------------------------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| GET          | `/conversations`                           | Bearer         | Query `archived` (`true`/`false`)                                                                                                                      | `200` `{ items: Conversation[] }`                                           |
+| POST         | `/conversations`                           | Bearer         | `{ type: 'direct'\|'group', memberIds[], title?, avatarAttachmentId? }`                                                                                | `201` `Conversation` (`200`, wenn der Direktchat schon existiert)           |
+| GET          | `/conversations/{id}`                      | Bearer         | –                                                                                                                                                      | `200` `Conversation`                                                        |
+| PATCH        | `/conversations/{id}`                      | Bearer         | `{ title?, avatarAttachmentId?, description?, settings?, mutedUntil?, archived?, pinned?, markedUnread?, notifyLevel?, notifyPreview?, hintergrund? }` | `200` `Conversation`                                                        |
+| POST         | `/conversations/{id}/members`              | Bearer         | `{ memberIds[] }`                                                                                                                                      | `200` `Conversation`                                                        |
+| PATCH        | `/conversations/{id}/members/{userId}`     | Bearer         | `{ role?, nickname? }`                                                                                                                                 | `200` `Conversation`                                                        |
+| DELETE       | `/conversations/{id}/members/{userId}`     | Bearer         | –                                                                                                                                                      | `204`                                                                       |
+| POST         | `/conversations/{id}/read`                 | Bearer         | `{ messageId }`                                                                                                                                        | `200` `{ ok: true }`                                                        |
+| POST         | `/conversations/{id}/leeren`               | Bearer         | –                                                                                                                                                      | `200` `Conversation` (geleert, nur für mich)                                |
+| POST         | `/conversations/{id}/ausblenden`           | Bearer         | – (nur Direktchat)                                                                                                                                     | `204` – geleert und aus der Liste, bis Neues kommt                          |
+| PUT          | `/conversations/angeheftet`                | Bearer         | `{ ids[] }` (oben zuerst, höchstens 5)                                                                                                                 | `204`                                                                       |
+| GET/POST     | `/chat-ordner`                             | Bearer         | `{ name, chats[] }`                                                                                                                                    | `200` `{ items: Ordner[] }` / `201` `Ordner`                                |
+| PATCH/DELETE | `/chat-ordner/{id}`                        | Bearer         | `{ name?, chats?, position? }`                                                                                                                         | `200` `Ordner` / `204`                                                      |
+| GET/POST     | `/conversations/{id}/einladungen`          | Bearer (Admin) | `{ gueltigStunden?, maxUses?, freigabe }`                                                                                                              | `200` Liste / `201` Link                                                    |
+| DELETE       | `/conversations/{id}/einladungen/{linkId}` | Bearer (Admin) | –                                                                                                                                                      | `204`                                                                       |
+| GET          | `/conversations/{id}/anfragen`             | Bearer (Admin) | –                                                                                                                                                      | `200` `{ items: Anfrage[] }`                                                |
+| POST         | `/conversations/{id}/anfragen/{anfrageId}` | Bearer (Admin) | `{ annehmen }`                                                                                                                                         | `204`                                                                       |
+| GET          | `/beitritt/{token}`                        | Bearer         | – (gebremst)                                                                                                                                           | `200` Vorschau (Name, Bild, Beschreibung, Mitgliederzahl) / `404`           |
+| POST         | `/beitritt/{token}`                        | Bearer         | – (gebremst)                                                                                                                                           | `200` `{ status: 'beigetreten'\|'angefragt'\|'mitglied', conversationId? }` |
 
 **Je Mitglied** (nur für mich, Rundruf nur an meine Geräte): `mutedUntil`,
 `archived`, `pinned` (höchstens 5, sonst `409`), `markedUnread` (fällt beim
@@ -374,17 +374,17 @@ Besitzer nicht selbst – abgeben geht nur als Übergabe oder durch Austritt.
 
 ## Sperren, Meldungen, Geräte
 
-| Methode | Pfad                         | Auth    | Request                                      | Antwort                                  |
-| ------- | ---------------------------- | ------- | -------------------------------------------- | ---------------------------------------- |
-| GET     | `/blockiert`                 | Bearer  | –                                            | `200` `{ items: User[] }`                |
-| PUT     | `/users/{id}/block`          | Bearer  | –                                            | `204`                                    |
-| DELETE  | `/users/{id}/block`          | Bearer  | –                                            | `204`                                    |
-| POST    | `/meldungen`                 | Bearer  | `{ userId?, messageId?, grund, freitext? }`  | `201`                                    |
-| GET     | `/admin/meldungen`           | Admin   | Query `status`                               | `200` `{ items: Meldung[] }`             |
-| PATCH   | `/admin/meldungen/{id}`      | Admin   | `{ status?, notiz? }`                        | `200` `Meldung`                          |
-| GET     | `/auth/sitzungen`            | Bearer  | –                                            | `200` `{ items: Sitzung[] }` (aktuelle zuerst) |
-| DELETE  | `/auth/sitzungen/{id}`       | Bearer  | –                                            | `204`                                    |
-| POST    | `/auth/sitzungen/andere`     | Bearer  | –                                            | `200` `{ beendet }`                      |
+| Methode | Pfad                     | Auth   | Request                                     | Antwort                                        |
+| ------- | ------------------------ | ------ | ------------------------------------------- | ---------------------------------------------- |
+| GET     | `/blockiert`             | Bearer | –                                           | `200` `{ items: User[] }`                      |
+| PUT     | `/users/{id}/block`      | Bearer | –                                           | `204`                                          |
+| DELETE  | `/users/{id}/block`      | Bearer | –                                           | `204`                                          |
+| POST    | `/meldungen`             | Bearer | `{ userId?, messageId?, grund, freitext? }` | `201`                                          |
+| GET     | `/admin/meldungen`       | Admin  | Query `status`                              | `200` `{ items: Meldung[] }`                   |
+| PATCH   | `/admin/meldungen/{id}`  | Admin  | `{ status?, notiz? }`                       | `200` `Meldung`                                |
+| GET     | `/auth/sitzungen`        | Bearer | –                                           | `200` `{ items: Sitzung[] }` (aktuelle zuerst) |
+| DELETE  | `/auth/sitzungen/{id}`   | Bearer | –                                           | `204`                                          |
+| POST    | `/auth/sitzungen/andere` | Bearer | –                                           | `200` `{ beendet }`                            |
 
 Privatsphäre steht in `settings.privacy` (`PATCH /users/me`):
 `{ lastSeen, online: 'alle'|'kontakte'|'niemand', readReceipts, typing: boolean }`.
@@ -460,23 +460,23 @@ Gelöschte Nachrichten verschwinden nicht aus der Liste: `deletedAt` ist gesetzt
 
 ### Zweite Welle: Erwähnungen, Bearbeiten, Anheften, Geplant, Selbstlöschen, Einmal, Vorschau, Standort
 
-| Methode | Pfad | Request | Antwort / Regeln |
-| ------- | ---- | ------- | ---------------- |
-| PATCH | `/messages/{id}` | `{ body, mentions? }` | Text und Bildunterschriften, **15 min** nach dem Senden; alte Fassung → `message_edits`; sonst `403` |
-| GET | `/messages/{id}/bearbeitungen` | – | `{ items: [{ body, am }], aktuell, gesendetAm }` – für alle, die die Nachricht sehen |
-| DELETE | `/messages/{id}?scope=all` | – | eigene **48 h**, Admins in Gruppen ohne Frist; sonst `403` |
-| GET | `/conversations/{id}/erwaehnungen` | – | `{ items: messageId[] }` – ungelesene Erwähnungen (max. 50) |
-| PUT/DELETE | `/messages/{id}/anheften` | – | `201`/`200` bzw. `204`; max. 3 je Chat (älteste fällt heraus); Rechte: Direktchat beide, Gruppe nach `nurAdminsInfo`; Ereignis `conversation.angeheftet` |
-| GET | `/conversations/{id}/angeheftet` | – | `{ items: Message[] }`, neueste zuerst |
-| GET/POST | `/conversations/{id}/geplant` | `{ type?, body?, attachmentIds?, replyToId?, metadata?, sendenUm, zeitzone? }` | nur eigene; `sendenUm` > jetzt + 30 s, ≤ 1 Jahr |
-| PATCH/DELETE | `/geplant/{id}` | `{ body?, sendenUm?, zeitzone? }` | nur `geplant`/`fehlgeschlagen`; Löschen räumt ungebundene Anhänge |
-| POST | `/geplant/{id}/jetzt` | – | `{ messageId }` (Wiederholung: dieselbe); Wiederholungsschlüssel `geplant:<id>` |
-| PUT | `/conversations/{id}/selbstloeschen` | `{ sekunden: 86400 \| 604800 \| 7776000 \| null }` | `Conversation`; Systemzeile; neue Nachrichten bekommen `expiresAt` |
-| GET | `/messages/{id}/einmal/{anhangId}` | – | Bytes, `Cache-Control: no-store`; je Person genau einmal, danach `410`; Absender `403` |
-| POST | `/link-vorschau` | `{ url }` | `{ url, titel, beschreibung, seite, bildId, bildUrl }`; nur mit `settings.linkVorschauen`; `400` interne/ungültige Adresse, `502` nicht abrufbar |
-| PUT | `/messages/{id}/standort` | `{ lat, lon, genauigkeit? }` | nur eigene laufende Live-Freigabe; danach `410` |
-| POST | `/messages/{id}/standort/beenden` | – | beendet die Live-Freigabe |
-| GET | `/orte/rueckwaerts` | Query `lat`, `lon` | `{ item: Ort \| null, quelle }` (Photon reverse, Punkt auf 4 Stellen gerundet) |
+| Methode      | Pfad                                 | Request                                                                        | Antwort / Regeln                                                                                                                                         |
+| ------------ | ------------------------------------ | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PATCH        | `/messages/{id}`                     | `{ body, mentions? }`                                                          | Text und Bildunterschriften, **15 min** nach dem Senden; alte Fassung → `message_edits`; sonst `403`                                                     |
+| GET          | `/messages/{id}/bearbeitungen`       | –                                                                              | `{ items: [{ body, am }], aktuell, gesendetAm }` – für alle, die die Nachricht sehen                                                                     |
+| DELETE       | `/messages/{id}?scope=all`           | –                                                                              | eigene **48 h**, Admins in Gruppen ohne Frist; sonst `403`                                                                                               |
+| GET          | `/conversations/{id}/erwaehnungen`   | –                                                                              | `{ items: messageId[] }` – ungelesene Erwähnungen (max. 50)                                                                                              |
+| PUT/DELETE   | `/messages/{id}/anheften`            | –                                                                              | `201`/`200` bzw. `204`; max. 3 je Chat (älteste fällt heraus); Rechte: Direktchat beide, Gruppe nach `nurAdminsInfo`; Ereignis `conversation.angeheftet` |
+| GET          | `/conversations/{id}/angeheftet`     | –                                                                              | `{ items: Message[] }`, neueste zuerst                                                                                                                   |
+| GET/POST     | `/conversations/{id}/geplant`        | `{ type?, body?, attachmentIds?, replyToId?, metadata?, sendenUm, zeitzone? }` | nur eigene; `sendenUm` > jetzt + 30 s, ≤ 1 Jahr                                                                                                          |
+| PATCH/DELETE | `/geplant/{id}`                      | `{ body?, sendenUm?, zeitzone? }`                                              | nur `geplant`/`fehlgeschlagen`; Löschen räumt ungebundene Anhänge                                                                                        |
+| POST         | `/geplant/{id}/jetzt`                | –                                                                              | `{ messageId }` (Wiederholung: dieselbe); Wiederholungsschlüssel `geplant:<id>`                                                                          |
+| PUT          | `/conversations/{id}/selbstloeschen` | `{ sekunden: 86400 \| 604800 \| 7776000 \| null }`                             | `Conversation`; Systemzeile; neue Nachrichten bekommen `expiresAt`                                                                                       |
+| GET          | `/messages/{id}/einmal/{anhangId}`   | –                                                                              | Bytes, `Cache-Control: no-store`; je Person genau einmal, danach `410`; Absender `403`                                                                   |
+| POST         | `/link-vorschau`                     | `{ url }`                                                                      | `{ url, titel, beschreibung, seite, bildId, bildUrl }`; nur mit `settings.linkVorschauen`; `400` interne/ungültige Adresse, `502` nicht abrufbar         |
+| PUT          | `/messages/{id}/standort`            | `{ lat, lon, genauigkeit? }`                                                   | nur eigene laufende Live-Freigabe; danach `410`                                                                                                          |
+| POST         | `/messages/{id}/standort/beenden`    | –                                                                              | beendet die Live-Freigabe                                                                                                                                |
+| GET          | `/orte/rueckwaerts`                  | Query `lat`, `lon`                                                             | `{ item: Ort \| null, quelle }` (Photon reverse, Punkt auf 4 Stellen gerundet)                                                                           |
 
 Neue `metadata`-Schlüssel vom Client: `mentions` (Kennungen, nur Mitglieder,
 max. 50), `mentionsAlle` (`true`, nur Admins in Gruppen, gebremst),
@@ -493,24 +493,24 @@ der eigenen Stimme, für die Erstellerin oder nach dem Ende – `aufloesung`
 
 ## Medien
 
-| Methode | Pfad                           | Auth           | Request                                                        | Antwort                                                  |
-| ------- | ------------------------------ | -------------- | -------------------------------------------------------------- | -------------------------------------------------------- |
-| POST    | `/media/uploads`               | Bearer         | `{ kind, mime, size, fileName? }`                              | `201` `CreateUploadResult`                               |
-| POST    | `/media/uploads/{id}/data`     | Bearer         | `multipart/form-data`, Feld `file`                             | `200` `Attachment`                                       |
-| POST    | `/media/uploads/{id}/complete` | Bearer         | `{ width?, height?, durationMs?, waveform?, previewDataUrl? }` | `200` `Attachment`                                       |
-| GET     | `/media/grenzen`               | Bearer         | –                                                              | `200` `{ maxUploadBytes{art}, direktUploadMax{art}, stueckGroesse, uploadMaxBytes }` – die wirksamen Grenzen (`UPLOAD_MAX_BYTES`); die App lädt sie einmal je Sitzung |
-| POST    | `/media/stuecke`               | Bearer         | `{ kind, mime, size, fileName?, sha256? }`                     | `201` Stand (siehe unten)                                |
-| GET     | `/media/stuecke/{id}`          | Bearer         | –                                                              | `200` Stand – welche Stücke schon da sind                |
-| PUT     | `/media/stuecke/{id}`          | Bearer         | Rumpf roh, Header `Content-Range: bytes a-b/size`, optional `X-Stueck-Sha256: <64 Hex>` | `200` Stand; bei falscher Summe `422` und das Stück ist **nicht** gebucht (Client sendet es noch einmal) |
-| POST    | `/media/stuecke/{id}/abschliessen` | Bearer     | `{ width?, height?, durationMs?, waveform?, previewDataUrl? }` | `200` `Attachment` plus `sha256` – die Gesamt-Prüfsumme, die der Server beim Abschluss gerechnet und in `attachments.sha256` abgelegt hat |
-| DELETE  | `/media/stuecke/{id}`          | Bearer         | –                                                              | `204` – Sitzung, Teildatei und Anhang weg                |
-| GET     | `/media/{id}`                  | – (Capability) | Header `Range` erlaubt                                         | `200`/`206` Binärdaten oder `302` auf eine signierte URL |
-| GET     | `/media/{id}/bytes`            | – (Capability) | Header `Range` erlaubt                                         | wie oben, aber **nie** als Weiterleitung                 |
-| GET     | `/media/{id}/download`         | – (Capability) | –                                                              | wie oben, mit `Content-Disposition: attachment`          |
-| GET     | `/media/{id}/zugriff`          | Bearer         | –                                                              | Wer diese Datei sieht und warum – nur für den Besitzer   |
-| DELETE  | `/media/{id}`                  | Bearer         | –                                                              | `204` (nur eigene, noch nicht gesendete Anhänge)         |
-| PATCH   | `/media/prioritaet`            | Bearer         | `{ ids: string[], prioritaet }`                                | `200` `{ geaendert, abgelehnt: string[] }`               |
-| POST    | `/media/teilen`                | Bearer         | `{ ids: string[], conversationId, body? }`                     | `200` `Message` – dieselben Dateien, eine neue Nachricht |
+| Methode | Pfad                               | Auth           | Request                                                                                 | Antwort                                                                                                                                                               |
+| ------- | ---------------------------------- | -------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST    | `/media/uploads`                   | Bearer         | `{ kind, mime, size, fileName? }`                                                       | `201` `CreateUploadResult`                                                                                                                                            |
+| POST    | `/media/uploads/{id}/data`         | Bearer         | `multipart/form-data`, Feld `file`                                                      | `200` `Attachment`                                                                                                                                                    |
+| POST    | `/media/uploads/{id}/complete`     | Bearer         | `{ width?, height?, durationMs?, waveform?, previewDataUrl? }`                          | `200` `Attachment`                                                                                                                                                    |
+| GET     | `/media/grenzen`                   | Bearer         | –                                                                                       | `200` `{ maxUploadBytes{art}, direktUploadMax{art}, stueckGroesse, uploadMaxBytes }` – die wirksamen Grenzen (`UPLOAD_MAX_BYTES`); die App lädt sie einmal je Sitzung |
+| POST    | `/media/stuecke`                   | Bearer         | `{ kind, mime, size, fileName?, sha256? }`                                              | `201` Stand (siehe unten)                                                                                                                                             |
+| GET     | `/media/stuecke/{id}`              | Bearer         | –                                                                                       | `200` Stand – welche Stücke schon da sind                                                                                                                             |
+| PUT     | `/media/stuecke/{id}`              | Bearer         | Rumpf roh, Header `Content-Range: bytes a-b/size`, optional `X-Stueck-Sha256: <64 Hex>` | `200` Stand; bei falscher Summe `422` und das Stück ist **nicht** gebucht (Client sendet es noch einmal)                                                              |
+| POST    | `/media/stuecke/{id}/abschliessen` | Bearer         | `{ width?, height?, durationMs?, waveform?, previewDataUrl? }`                          | `200` `Attachment` plus `sha256` – die Gesamt-Prüfsumme, die der Server beim Abschluss gerechnet und in `attachments.sha256` abgelegt hat                             |
+| DELETE  | `/media/stuecke/{id}`              | Bearer         | –                                                                                       | `204` – Sitzung, Teildatei und Anhang weg                                                                                                                             |
+| GET     | `/media/{id}`                      | – (Capability) | Header `Range` erlaubt                                                                  | `200`/`206` Binärdaten oder `302` auf eine signierte URL                                                                                                              |
+| GET     | `/media/{id}/bytes`                | – (Capability) | Header `Range` erlaubt                                                                  | wie oben, aber **nie** als Weiterleitung                                                                                                                              |
+| GET     | `/media/{id}/download`             | – (Capability) | –                                                                                       | wie oben, mit `Content-Disposition: attachment`                                                                                                                       |
+| GET     | `/media/{id}/zugriff`              | Bearer         | –                                                                                       | Wer diese Datei sieht und warum – nur für den Besitzer                                                                                                                |
+| DELETE  | `/media/{id}`                      | Bearer         | –                                                                                       | `204` (nur eigene, noch nicht gesendete Anhänge)                                                                                                                      |
+| PATCH   | `/media/prioritaet`                | Bearer         | `{ ids: string[], prioritaet }`                                                         | `200` `{ geaendert, abgelehnt: string[] }`                                                                                                                            |
+| POST    | `/media/teilen`                    | Bearer         | `{ ids: string[], conversationId, body? }`                                              | `200` `Message` – dieselben Dateien, eine neue Nachricht                                                                                                              |
 
 ### `PATCH /media/prioritaet` – wann eine Datei ausgelagert wird
 
@@ -556,13 +556,13 @@ Abschluss gleich mit – Schritt 3 ist dann nur für Metadaten nötig.
 
 **Arten und Grenzen**
 
-| `kind`    | in einer Anfrage | in Stücken                       | Erlaubte MIME-Typen                                                              |
-| --------- | ---------------- | -------------------------------- | -------------------------------------------------------------------------------- |
-| `image`   | 25 MB            | 25 MB                            | `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/avif`, `image/heic` |
-| `video`   | 200 MB           | 4 GiB (`UPLOAD_MAX_BYTES`)       | `video/mp4`, `video/webm`, `video/quicktime`, `video/x-matroska`                 |
-| `audio`   | 50 MB            | 50 MB                            | `audio/webm`, `audio/ogg`, `audio/mpeg`, `audio/mp4`, `audio/aac`, `audio/wav`   |
-| `file`    | 100 MB           | 4 GiB (`UPLOAD_MAX_BYTES`)       | alle                                                                             |
-| `sticker` | 4 MB             | – (nur in einer Anfrage)         | `image/webp`, `image/png`, `image/gif`                                           |
+| `kind`    | in einer Anfrage | in Stücken                 | Erlaubte MIME-Typen                                                              |
+| --------- | ---------------- | -------------------------- | -------------------------------------------------------------------------------- |
+| `image`   | 25 MB            | 25 MB                      | `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/avif`, `image/heic` |
+| `video`   | 200 MB           | 4 GiB (`UPLOAD_MAX_BYTES`) | `video/mp4`, `video/webm`, `video/quicktime`, `video/x-matroska`                 |
+| `audio`   | 50 MB            | 50 MB                      | `audio/webm`, `audio/ogg`, `audio/mpeg`, `audio/mp4`, `audio/aac`, `audio/wav`   |
+| `file`    | 100 MB           | 4 GiB (`UPLOAD_MAX_BYTES`) | alle                                                                             |
+| `sticker` | 4 MB             | – (nur in einer Anfrage)   | `image/webp`, `image/png`, `image/gif`                                           |
 
 ### Hochladen in Stücken – `/media/stuecke`
 
@@ -688,11 +688,11 @@ statt langsam auszusehen.
 
 ## Medienübersicht und Export
 
-| Methode | Pfad | Zweck |
-| ------- | ---- | ----- |
-| `GET`  | `/conversations/{id}/anhaenge?art=medien\|dokumente\|links\|audio&vor=&limit=` | Eine Seite der Medienübersicht (neueste zuerst, `nextCursor` → `vor`). |
-| `POST` | `/conversations/{id}/export` | `{ mitMedien, zeitzoneVersatz }` → `{ url, gueltigBis }` – fünf Minuten gültig. |
-| `GET`  | `/chat-export/{karte}?medien=0\|1&tz=` | Das ZIP im Strom (ohne Kopf: die Karte in der Adresse genügt). |
+| Methode | Pfad                                                                           | Zweck                                                                           |
+| ------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `GET`   | `/conversations/{id}/anhaenge?art=medien\|dokumente\|links\|audio&vor=&limit=` | Eine Seite der Medienübersicht (neueste zuerst, `nextCursor` → `vor`).          |
+| `POST`  | `/conversations/{id}/export`                                                   | `{ mitMedien, zeitzoneVersatz }` → `{ url, gueltigBis }` – fünf Minuten gültig. |
+| `GET`   | `/chat-export/{karte}?medien=0\|1&tz=`                                         | Das ZIP im Strom (ohne Kopf: die Karte in der Adresse genügt).                  |
 
 Sichtbar ist, was die fragende Person im Verlauf sieht: ab ihrer
 Verlaufsgrenze (`sieht_ab`, auch nach „Chat leeren“), ohne „für mich
@@ -709,15 +709,21 @@ Karte: 401.
 
 ## Anrufe (1:1, WebRTC)
 
-| Methode | Pfad | Zweck |
-| ------- | ---- | ----- |
-| `GET` | `/anrufe/ice` | `{ iceServers, gueltigBis, klingelnS }` für `RTCPeerConnection`; TURN mit Benutzer `Ablauf:Kennung` und Passwort `base64(HMAC-SHA1(TURN_SECRET, Benutzer))` (coturn `use-auth-secret`, 4 h). |
-| `GET` | `/anrufe/{id}` | Zustand und SDPs eines Anrufs – nur für die beiden Beteiligten (sonst 404). |
-| `GET` | `/anrufe/{id}/mitschrift` | `{ moeglich, sprachen }`: Kann der Server in diesem Anruf (auch Gruppenanruf) Sätze fürs Protokoll mitschreiben? Verschlüsselt oder ohne Inhaltsdienst: `false`. |
-| `POST` | `/anrufe/{id}/mitschrift` | Rohes PCM (16 kHz, mono, Int16 LE, höchstens 45 s) → `{ text }`. Nur für Anwesende, höchstens 40 je Minute; weder Ton noch Text werden gespeichert oder protokolliert. |
-| `GET` | `/zusammenfassung` | `{ an, hoechstens }`: Ist der Dienst `zusammenfasser` eingerichtet, und wie viele Zeichen gehen? |
-| `POST` | `/zusammenfassung` | `{ conversationId, text }` → `202 { id }`. Nur Mitglieder, nie für verschlüsselte Chats, ein Auftrag je Person. |
-| `GET` / `DELETE` | `/zusammenfassung/{id}` | `{ stand: "laeuft" \| "fertig" \| "gescheitert", text? }`, nur für die Person, die gefragt hat; `DELETE` bricht ab bzw. vergisst. Alles nur im Arbeitsspeicher, höchstens 30 Minuten nach dem Ende. |
+| Methode          | Pfad                                     | Zweck                                                                                                                                                                                               |
+| ---------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`            | `/anrufe/ice`                            | `{ iceServers, gueltigBis, klingelnS }` für `RTCPeerConnection`; TURN mit Benutzer `Ablauf:Kennung` und Passwort `base64(HMAC-SHA1(TURN_SECRET, Benutzer))` (coturn `use-auth-secret`, 4 h).        |
+| `GET`            | `/anrufe/{id}`                           | Zustand und SDPs eines Anrufs – nur für die beiden Beteiligten (sonst 404).                                                                                                                         |
+| `GET`            | `/anrufe/{id}/mitschrift`                | `{ moeglich, sprachen }`: Kann der Server in diesem Anruf (auch Gruppenanruf) Sätze fürs Protokoll mitschreiben? Verschlüsselt oder ohne Inhaltsdienst: `false`.                                    |
+| `POST`           | `/anrufe/{id}/mitschrift`                | Rohes PCM (16 kHz, mono, Int16 LE, höchstens 45 s) → `{ text }`. Nur für Anwesende, höchstens 40 je Minute; weder Ton noch Text werden gespeichert oder protokolliert.                              |
+| `GET`            | `/office`                                | `{ an, endungen }`: Ist der Office-Editor eingerichtet, und was öffnet er?                                                                                                                          |
+| `POST`           | `/office`                                | `{ art: "docx" \| "xlsx" \| "pptx", name }` → leere Datei als Anhang; alle, die sie sehen, dürfen sie bearbeiten.                                                                                   |
+| `POST`           | `/office/{id}/oeffnen`                   | `{ sprache?, nurLesen? }` → Adresse des Editors und Ausweis (10 h, nur für diese Datei, Person und Sitzung). 404 ohne Zugriff, 403 bei verschlüsselten Dateien.                                     |
+| `PUT`            | `/office/{id}/mitbearbeiten`             | Dürfen andere schreiben? Nur, wem die Datei gehört.                                                                                                                                                 |
+| `GET` / `POST`   | `/office/{id}/fassungen[/{fassung}]`     | Frühere Stände; `POST` holt einen zurück.                                                                                                                                                           |
+| `GET` / `POST`   | `/wopi/files/{instanz~datei}[/contents]` | WOPI, nur für den Editor im Netz der Dienste; der äussere Proxy sperrt den Weg.                                                                                                                     |
+| `GET`            | `/zusammenfassung`                       | `{ an, hoechstens }`: Ist der Dienst `zusammenfasser` eingerichtet, und wie viele Zeichen gehen?                                                                                                    |
+| `POST`           | `/zusammenfassung`                       | `{ conversationId, text }` → `202 { id }`. Nur Mitglieder, nie für verschlüsselte Chats, ein Auftrag je Person.                                                                                     |
+| `GET` / `DELETE` | `/zusammenfassung/{id}`                  | `{ stand: "laeuft" \| "fertig" \| "gescheitert", text? }`, nur für die Person, die gefragt hat; `DELETE` bricht ab bzw. vergisst. Alles nur im Arbeitsspeicher, höchstens 30 Minuten nach dem Ende. |
 
 Die Signalisierung läuft über die Echtzeit-Leitung (siehe unten). Der Server
 leitet nur zwischen den beiden Mitgliedern eines **Direktchats** weiter, die
@@ -887,21 +893,21 @@ Auslöser und denen, die abgesagt haben, werden benachrichtigt.
 (`planning`) lässt sich nicht absagen (`400`).
 **Löschen** entfernt Termin und alle Karten (als gelöschte Nachrichten).
 
-| Fall                                                  | Status | Text                                                                                |
-| ----------------------------------------------------- | ------ | ----------------------------------------------------------------------------------- |
-| mehr als 200 Eingeladene                              | `400`  | Zu viele Eingeladene (höchstens 200).                                               |
-| unbekannte Kennung unter `attendeeIds`                | `400`  | Unbekannte Personen unter den Eingeladenen.                                         |
+| Fall                                                    | Status | Text                                                                                |
+| ------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------- |
+| mehr als 200 Eingeladene                                | `400`  | Zu viele Eingeladene (höchstens 200).                                               |
+| unbekannte Kennung unter `attendeeIds`                  | `400`  | Unbekannte Personen unter den Eingeladenen.                                         |
 | neu Eingeladene ohne gemeinsamen Chat mit dem Ersteller | `400`  | Einladen lassen sich nur Personen, mit denen du einen Chat teilst.                  |
-| mehr als 10 `gruppenChatIds`                          | `400`  | Zu viele Gruppenchats (höchstens 10).                                               |
-| Einzelchat unter `gruppenChatIds`                     | `400`  | Nur Gruppenchats lassen sich als Ziel wählen.                                       |
-| nicht Mitglied eines gewählten Gruppenchats           | `403`  | Du bist kein Mitglied dieses Chats                                                  |
-| `conversationId` passt nicht zu `gruppenChatIds`      | `400`  | Bei „zustellung“ bestimmen die Gruppenchats den Chat des Termins.                   |
-| Nicht-Ersteller ändert Einladungen                    | `403`  | Nur wer den Termin angelegt hat, kann Einladungen ändern                            |
-| Absage eines Termins in Abstimmung                    | `400`  | Ein Termin in Abstimmung lässt sich nicht absagen – lege zuerst den Zeitpunkt fest. |
-| Zusage bei abgesagtem Termin                          | `409`  | Der Termin ist abgesagt.                                                            |
-| zu viele Einladungen in kurzer Zeit (30 je Stunde)    | `429`  | Zu viele Einladungen in kurzer Zeit. Warte einen Moment.                            |
-| zu viele neue Einzelchats (300 je Stunde)             | `429`  | Zu viele neue Chats in kurzer Zeit. Warte einen Moment.                             |
-| Termin-Karte über `POST /conversations/{id}/messages` | `400`  | Termin-Karten legt nur die Termin-Funktion an.                                      |
+| mehr als 10 `gruppenChatIds`                            | `400`  | Zu viele Gruppenchats (höchstens 10).                                               |
+| Einzelchat unter `gruppenChatIds`                       | `400`  | Nur Gruppenchats lassen sich als Ziel wählen.                                       |
+| nicht Mitglied eines gewählten Gruppenchats             | `403`  | Du bist kein Mitglied dieses Chats                                                  |
+| `conversationId` passt nicht zu `gruppenChatIds`        | `400`  | Bei „zustellung“ bestimmen die Gruppenchats den Chat des Termins.                   |
+| Nicht-Ersteller ändert Einladungen                      | `403`  | Nur wer den Termin angelegt hat, kann Einladungen ändern                            |
+| Absage eines Termins in Abstimmung                      | `400`  | Ein Termin in Abstimmung lässt sich nicht absagen – lege zuerst den Zeitpunkt fest. |
+| Zusage bei abgesagtem Termin                            | `409`  | Der Termin ist abgesagt.                                                            |
+| zu viele Einladungen in kurzer Zeit (30 je Stunde)      | `429`  | Zu viele Einladungen in kurzer Zeit. Warte einen Moment.                            |
+| zu viele neue Einzelchats (300 je Stunde)               | `429`  | Zu viele neue Chats in kurzer Zeit. Warte einen Moment.                             |
+| Termin-Karte über `POST /conversations/{id}/messages`   | `400`  | Termin-Karten legt nur die Termin-Funktion an.                                      |
 
 Jede Fassung eines Termins trägt einen `stand`, der bei **jeder** Änderung
 hochgezählt wird, auch bei Zu- und Absagen. Zwei Rundrufe können einander
@@ -1119,19 +1125,19 @@ zeigt nur, wohin.
 Der Verwaltungsbereich ist aus, solange `ADMIN_PASSWORD` fehlt oder kürzer als
 8 Zeichen ist. Aufgeschlossen wird er je Sitzung, und er sperrt sich wieder zu.
 
-| Methode | Pfad                    | Request                           | Antwort                                 |
-| ------- | ----------------------- | --------------------------------- | --------------------------------------- |
-| GET     | `/admin/status`         | –                                 | `200` `{ available, isAdmin }`          |
-| POST    | `/admin/unlock`         | `{ password }`                    | `200` `{ available, isAdmin }`          |
-| POST    | `/admin/lock`           | –                                 | `200` `{ available, isAdmin }`          |
-| GET     | `/admin/invites`        | –                                 | `200` `Invite[]`                        |
-| POST    | `/admin/invites`        | `{ note?, maxUses?, expiresAt? }` | `200` `Invite` (Code entsteht hier)     |
-| DELETE  | `/admin/invites/{code}` | –                                 | `200` `{ revoked: true }`               |
-| GET     | `/admin/members`        | –                                 | `200` `Member[]`                        |
-| DELETE  | `/admin/members/{id}`   | –                                 | `200` `{ removed: true }`               |
-| GET     | `/admin/storage-check`  | –                                 | `200` `{ driver, …, steps[], verdict }` |
-| GET     | `/admin/storage-check/kalt?mib=64` | –                      | `200` wie oben – Grossdatei-Probe der Storage Box (Zeiten, MB/s, Verbindungen) |
-| GET     | `/admin/storage-check/konsistenz?stichprobe=3&maxMib=256` | – | `200` wie oben, dazu `bericht{…}` – Datenbank gegen Box (fehlend, falsche Grösse, verwaist, Teilreste, SHA-256-Stichprobe) |
+| Methode | Pfad                                                      | Request                           | Antwort                                                                                                                    |
+| ------- | --------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| GET     | `/admin/status`                                           | –                                 | `200` `{ available, isAdmin }`                                                                                             |
+| POST    | `/admin/unlock`                                           | `{ password }`                    | `200` `{ available, isAdmin }`                                                                                             |
+| POST    | `/admin/lock`                                             | –                                 | `200` `{ available, isAdmin }`                                                                                             |
+| GET     | `/admin/invites`                                          | –                                 | `200` `Invite[]`                                                                                                           |
+| POST    | `/admin/invites`                                          | `{ note?, maxUses?, expiresAt? }` | `200` `Invite` (Code entsteht hier)                                                                                        |
+| DELETE  | `/admin/invites/{code}`                                   | –                                 | `200` `{ revoked: true }`                                                                                                  |
+| GET     | `/admin/members`                                          | –                                 | `200` `Member[]`                                                                                                           |
+| DELETE  | `/admin/members/{id}`                                     | –                                 | `200` `{ removed: true }`                                                                                                  |
+| GET     | `/admin/storage-check`                                    | –                                 | `200` `{ driver, …, steps[], verdict }`                                                                                    |
+| GET     | `/admin/storage-check/kalt?mib=64`                        | –                                 | `200` wie oben – Grossdatei-Probe der Storage Box (Zeiten, MB/s, Verbindungen)                                             |
+| GET     | `/admin/storage-check/konsistenz?stichprobe=3&maxMib=256` | –                                 | `200` wie oben, dazu `bericht{…}` – Datenbank gegen Box (fehlend, falsche Grösse, verwaist, Teilreste, SHA-256-Stichprobe) |
 
 `available` sagt, ob überhaupt ein Passwort hinterlegt ist; `isAdmin`, ob
 **dieses** Konto Verwaltungsrechte hat. Der Einladungscode wird serverseitig
@@ -1360,51 +1366,51 @@ Verbindung tot und der Client baut sie neu auf.
 
 ### Server → Client
 
-| `type`                 | `payload`                                        | Bedeutung                                                                          |
-| ---------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| `hello`                | `{ userId, connectionId, serverTime }`           | Erstes Frame nach dem Verbinden                                                    |
-| `pong`                 | `{ ts }`                                         | Antwort auf `ping`                                                                 |
-| `message.new`          | `{ message }`                                    | Neue Nachricht in einem deiner Chats                                               |
-| `message.updated`      | `{ message }`                                    | Nachricht bearbeitet                                                               |
-| `message.deleted`      | `{ conversationId, messageId }`                  | Nachricht gelöscht                                                                 |
-| `message.reactions`    | `{ conversationId, messageId, reactions }`       | Reaktionen geändert                                                                |
-| `conversation.updated` | `{ conversation }`                               | Titel, Bild, Mitglieder, Stummschaltung, Archiv                                    |
-| `conversation.removed` | `{ conversationId }`                             | Du bist kein Mitglied mehr                                                         |
-| `read.updated`         | `{ conversationId, userId, lastReadMessageId }`  | Lesestand eines Mitglieds                                                          |
-| `typing`               | `{ conversationId, userId, until }`              | Jemand tippt, läuft nach `until` von selbst ab                                     |
-| `presence`             | `{ userId, online, lastSeenAt }`                 | Kontakt online oder offline                                                        |
-| `poll.updated`         | `{ poll }`                                       | Stimme, neue Option, geschlossen oder geöffnet                                     |
-| `event.updated`        | `{ event }`                                      | Termin angelegt, geändert, Zu-/Absage – an die Teilnehmer, mit `stand`             |
-| `event.deleted`        | `{ eventId, conversationId, grund? }`            | Termin gelöscht (`grund: "geloescht"`) oder du wurdest ausgeladen (`"ausgeladen"`) |
-| `game.updated`         | `{ session }`                                    | Zug, Beitritt, Ende einer Partie                                                   |
-| `expense.updated`      | `{ expense }`                                    | Ausgabe angelegt oder geändert                                                     |
-| `expense.deleted`      | `{ expenseId }`                                  | Ausgabe gelöscht                                                                   |
-| `expense.settled`      | `{ byUserId, withUserId, amountCents, settled }` | Sammelabrechnung mit einer Person                                                  |
-| `user.updated`         | `{ user }`                                       | Ein Kontakt hat sein Profil geändert                                               |
-| `sync.hint`            | `{ scope, conversationId?, eventId? }`           | Nutzlast war zu groß für den Bus – bitte per REST nachladen                        |
-| `error`                | `{ code, message }`                              | Fehler in einem Client-Ereignis                                                    |
-| `anruf.angebot`        | `{ anrufId, conversationId, von, video, begonnenAt }` | Eingehender Anruf (SDP über `GET /anrufe/{id}`)                                  |
-| `anruf.antwort`        | `{ anrufId }`                                    | Angenommen – die Antwort-SDP liegt bereit                                          |
-| `anruf.angenommen`     | `{ anrufId, verbindung }`                        | An alle Geräte des Angerufenen: Klingeln beenden (ausser der Leitung `verbindung`) |
-| `anruf.ice`            | `{ anrufId, candidate }`                         | ICE-Kandidat des Gegenübers                                                        |
-| `anruf.ende`           | `{ anrufId, grund, status }`                     | Vorbei (`aufgelegt`, `abgebrochen`, `abgelehnt`, `zeitlimit`, `getrennt`)          |
-| `anruf.abgelehnt`      | `{ anrufId }`                                    | An den Anrufer: abgelehnt                                                          |
-| `anruf.besetzt`        | `{ anrufId }`                                    | An den Anrufer: das Gegenüber telefoniert                                          |
-| `anruf.fehler`         | `{ anrufId, grund, text }`                       | Nur an die fragende Leitung: `gesperrt`, `nur_direkt`, `gedrosselt`, `vorbei` …    |
+| `type`                 | `payload`                                             | Bedeutung                                                                          |
+| ---------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `hello`                | `{ userId, connectionId, serverTime }`                | Erstes Frame nach dem Verbinden                                                    |
+| `pong`                 | `{ ts }`                                              | Antwort auf `ping`                                                                 |
+| `message.new`          | `{ message }`                                         | Neue Nachricht in einem deiner Chats                                               |
+| `message.updated`      | `{ message }`                                         | Nachricht bearbeitet                                                               |
+| `message.deleted`      | `{ conversationId, messageId }`                       | Nachricht gelöscht                                                                 |
+| `message.reactions`    | `{ conversationId, messageId, reactions }`            | Reaktionen geändert                                                                |
+| `conversation.updated` | `{ conversation }`                                    | Titel, Bild, Mitglieder, Stummschaltung, Archiv                                    |
+| `conversation.removed` | `{ conversationId }`                                  | Du bist kein Mitglied mehr                                                         |
+| `read.updated`         | `{ conversationId, userId, lastReadMessageId }`       | Lesestand eines Mitglieds                                                          |
+| `typing`               | `{ conversationId, userId, until }`                   | Jemand tippt, läuft nach `until` von selbst ab                                     |
+| `presence`             | `{ userId, online, lastSeenAt }`                      | Kontakt online oder offline                                                        |
+| `poll.updated`         | `{ poll }`                                            | Stimme, neue Option, geschlossen oder geöffnet                                     |
+| `event.updated`        | `{ event }`                                           | Termin angelegt, geändert, Zu-/Absage – an die Teilnehmer, mit `stand`             |
+| `event.deleted`        | `{ eventId, conversationId, grund? }`                 | Termin gelöscht (`grund: "geloescht"`) oder du wurdest ausgeladen (`"ausgeladen"`) |
+| `game.updated`         | `{ session }`                                         | Zug, Beitritt, Ende einer Partie                                                   |
+| `expense.updated`      | `{ expense }`                                         | Ausgabe angelegt oder geändert                                                     |
+| `expense.deleted`      | `{ expenseId }`                                       | Ausgabe gelöscht                                                                   |
+| `expense.settled`      | `{ byUserId, withUserId, amountCents, settled }`      | Sammelabrechnung mit einer Person                                                  |
+| `user.updated`         | `{ user }`                                            | Ein Kontakt hat sein Profil geändert                                               |
+| `sync.hint`            | `{ scope, conversationId?, eventId? }`                | Nutzlast war zu groß für den Bus – bitte per REST nachladen                        |
+| `error`                | `{ code, message }`                                   | Fehler in einem Client-Ereignis                                                    |
+| `anruf.angebot`        | `{ anrufId, conversationId, von, video, begonnenAt }` | Eingehender Anruf (SDP über `GET /anrufe/{id}`)                                    |
+| `anruf.antwort`        | `{ anrufId }`                                         | Angenommen – die Antwort-SDP liegt bereit                                          |
+| `anruf.angenommen`     | `{ anrufId, verbindung }`                             | An alle Geräte des Angerufenen: Klingeln beenden (ausser der Leitung `verbindung`) |
+| `anruf.ice`            | `{ anrufId, candidate }`                              | ICE-Kandidat des Gegenübers                                                        |
+| `anruf.ende`           | `{ anrufId, grund, status }`                          | Vorbei (`aufgelegt`, `abgebrochen`, `abgelehnt`, `zeitlimit`, `getrennt`)          |
+| `anruf.abgelehnt`      | `{ anrufId }`                                         | An den Anrufer: abgelehnt                                                          |
+| `anruf.besetzt`        | `{ anrufId }`                                         | An den Anrufer: das Gegenüber telefoniert                                          |
+| `anruf.fehler`         | `{ anrufId, grund, text }`                            | Nur an die fragende Leitung: `gesperrt`, `nur_direkt`, `gedrosselt`, `vorbei` …    |
 
 ### Client → Server
 
-| `type`      | `payload`                       | Bedeutung                                                                          |
-| ----------- | ------------------------------- | ---------------------------------------------------------------------------------- |
-| `ping`      | `{}`                            | Lebenszeichen, beantwortet mit `pong`                                              |
-| `typing`    | `{ conversationId, typing }`    | Tipp-Anzeige an oder aus (läuft nach 6 s ab)                                       |
-| `read`      | `{ conversationId, messageId }` | Lesestand setzen – wirkt wie `POST /conversations/{id}/read`, aber ohne HTTP-Runde |
-| `subscribe` | `{ conversationIds }`           | Interesse an bestimmten Chats bekunden                                             |
-| `anruf.angebot`   | `{ anrufId, conversationId, video, sdp }` | Anruf beginnen (`anrufId` vom Gerät, Wiederholung ändert nichts)      |
-| `anruf.antwort`   | `{ anrufId, sdp }`              | Annehmen – wer zuerst annimmt, gewinnt                                             |
-| `anruf.ice`       | `{ anrufId, candidate }`        | ICE-Kandidat an das Gegenüber                                                      |
-| `anruf.ende`      | `{ anrufId }`                   | Auflegen bzw. Anruf abbrechen                                                      |
-| `anruf.abgelehnt` | `{ anrufId }`                   | Eingehenden Anruf ablehnen                                                         |
+| `type`            | `payload`                                 | Bedeutung                                                                          |
+| ----------------- | ----------------------------------------- | ---------------------------------------------------------------------------------- |
+| `ping`            | `{}`                                      | Lebenszeichen, beantwortet mit `pong`                                              |
+| `typing`          | `{ conversationId, typing }`              | Tipp-Anzeige an oder aus (läuft nach 6 s ab)                                       |
+| `read`            | `{ conversationId, messageId }`           | Lesestand setzen – wirkt wie `POST /conversations/{id}/read`, aber ohne HTTP-Runde |
+| `subscribe`       | `{ conversationIds }`                     | Interesse an bestimmten Chats bekunden                                             |
+| `anruf.angebot`   | `{ anrufId, conversationId, video, sdp }` | Anruf beginnen (`anrufId` vom Gerät, Wiederholung ändert nichts)                   |
+| `anruf.antwort`   | `{ anrufId, sdp }`                        | Annehmen – wer zuerst annimmt, gewinnt                                             |
+| `anruf.ice`       | `{ anrufId, candidate }`                  | ICE-Kandidat an das Gegenüber                                                      |
+| `anruf.ende`      | `{ anrufId }`                             | Auflegen bzw. Anruf abbrechen                                                      |
+| `anruf.abgelehnt` | `{ anrufId }`                             | Eingehenden Anruf ablehnen                                                         |
 
 Der Server prüft bei jedem Ereignis die Mitgliedschaft; Ereignisse für fremde
 Chats werden still verworfen. `read` setzt den Lesestand nur vorwärts – ein

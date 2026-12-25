@@ -62,6 +62,7 @@ Ausführlichere Beschreibungen stehen in [FEATURES.md](FEATURES.md), die Bots in
 - ✅ **Suche** – findet auch Wortteile („geh“ → „gehen“), sortier- und filterbar (Relevanz, Datum, Absender, Art), mit Sprung zu Datum und Treffer.
 - ✅ **Übersetzen** – Nachricht in eine wählbare Sprache übersetzen (Quelle automatisch erkannt); Sprachpakete laufen auf dem Handy, für seltene Sprachen springt der Server ein. Sprachliste frei konfigurierbar, mit Suche.
 - ✅ **Vorlesen** – einzelne Nachrichten, einen Chat ab einer Stelle, jede Seite, Markiertes und PDFs; das Handy spricht selbst (Piper, freie Stimmen für 19 Sprachen), mit Pause, Satz vor/zurück und Tempo.
+- ✅ **Word, Excel und PowerPoint** – in der App anlegen, öffnen und gemeinsam bearbeiten, mit früheren Ständen (Collabora auf dem eigenen Server, sobald eingerichtet; nicht für verschlüsselte Dateien).
 - ✅ **GIF-Suche (GIPHY)** – aktiv, sobald ein Schlüssel eingetragen ist.
 - ✅ **Sprachnachricht als Text** – Umwandlung mit Whisper direkt auf dem Handy; nichts verlässt das Gerät. (Bessere Modelle in Arbeit.)
 - ✅ **Eingabezeile** – oben Textfeld und Senden, darunter eine Fußleiste mit ＋, Mikrofon, Sticker und GIF.

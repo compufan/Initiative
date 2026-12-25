@@ -16,6 +16,36 @@
 	email {$ACME_EMAIL}
 }
 
+{$DOMAIN}:8443 {
+	# Der Office-Editor (Collabora, Profil `office` in docker-compose.yml).
+	#
+	# Ein eigener Port ist für den Browser eine eigene Herkunft: Fände jemand
+	# eine Lücke im Editor, käme er damit nicht an die Anmeldung der App.
+	# Durchgelassen wird nur, was der Editor im Browser braucht – nicht das
+	# Umwandeln fremder Dateien und nicht die Verwaltung.
+	@zu path /cool/convert-to* /cool/adminws* /cool/extract* /cool/transform* /cool/get-thumbnail* /cool/render-search* /browser/dist/admin* /browser/*/admin*
+	handle @zu {
+		respond 404
+	}
+	@editor path /browser/* /cool/* /hosting/capabilities
+	handle @editor {
+		reverse_proxy office:9980 {
+			# Cookies gelten je Name, nicht je Port: Die der App gehen den
+			# Editor nichts an.
+			header_up -Cookie
+		}
+	}
+	handle {
+		respond 404
+	}
+	header {
+		Strict-Transport-Security "max-age={$HSTS_MAX_AGE:31536000}; includeSubDomains"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+	# Kein Protokoll: In den Adressen stehen Ausweise für einzelne Dateien.
+}
+
 {$DOMAIN} {
 	encode zstd gzip
 
@@ -29,6 +59,10 @@
 	# statt sie zu puffern: Ein Video beginnt zu spielen, bevor es ganz da
 	# ist. Wer hier je `request_body { max_size … }` einträgt, muss über
 	# 8 MiB bleiben (UPLOAD_BODY_LIMIT des alten Weges: 210 MB).
+	# Das Gespräch zwischen Editor und API läuft im Netz der Dienste.
+	handle /api/v1/wopi/* {
+		respond 404
+	}
 	handle /api/* {
 		reverse_proxy api:8080 {
 			flush_interval -1

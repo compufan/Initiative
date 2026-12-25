@@ -138,12 +138,12 @@ nicht im normalen Safari-Tab.
 Browser-Speicher hält nur noch das kurzlebige Zugriffstoken. Wie der Keks
 gesetzt wird, folgt aus `PUBLIC_APP_URL` und `PUBLIC_API_URL`:
 
-| Lage                                                           | Keks                              | Was zu tun ist                                                                 |
-| -------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------ |
-| Eine Domain (Caddy vor beidem), oder gleicher Name, anderer Port | `SameSite=Strict`, `Secure` bei https | nichts                                                                         |
-| Entwicklung: Vite auf `:5173`, API auf `:8080` (Proxy oder direkt) | `SameSite=Strict`, ohne `Secure`  | nichts – ohne `Secure`, damit es auch in Safari und im Heimnetz (http) geht    |
-| Getrennte Domains über https                                   | `SameSite=None; Secure`           | `CORS_ORIGINS` = PWA-Adresse (nie `*`), `VITE_API_URL` setzen                   |
-| Getrennte Domains über http                                    | keiner                            | geht nicht dauerhaft: Sitzung hält nur bis zum Neuladen (Token nur im Speicher) |
+| Lage                                                               | Keks                                  | Was zu tun ist                                                                  |
+| ------------------------------------------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------- |
+| Eine Domain (Caddy vor beidem), oder gleicher Name, anderer Port   | `SameSite=Strict`, `Secure` bei https | nichts                                                                          |
+| Entwicklung: Vite auf `:5173`, API auf `:8080` (Proxy oder direkt) | `SameSite=Strict`, ohne `Secure`      | nichts – ohne `Secure`, damit es auch in Safari und im Heimnetz (http) geht     |
+| Getrennte Domains über https                                       | `SameSite=None; Secure`               | `CORS_ORIGINS` = PWA-Adresse (nie `*`), `VITE_API_URL` setzen                   |
+| Getrennte Domains über http                                        | keiner                                | geht nicht dauerhaft: Sitzung hält nur bis zum Neuladen (Token nur im Speicher) |
 
 Erneuern und Abmelden über den Keks verlangen den Kopf `X-Initiative-Sitzung`
 und eine bekannte `Origin` (dieselbe Liste wie CORS, ohne `*`) – Schutz gegen
@@ -156,40 +156,40 @@ wertloser Wert.
 
 ### Speicher
 
-| Variable               | Standard          | Bedeutung                                                                                                  |
-| ---------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `STORAGE_DRIVER`       | `local`           | `local` \| `r2` \| `s3`.                                                                                   |
-| `LOCAL_STORAGE_DIR`    | `./.data/uploads` | Verzeichnis bei `local`. Muss ein persistentes Volume sein.                                                |
-| `S3_BUCKET`            | –                 | Pflicht bei `r2`/`s3`.                                                                                     |
-| `S3_ACCESS_KEY_ID`     | –                 | Pflicht bei `r2`/`s3`.                                                                                     |
-| `S3_SECRET_ACCESS_KEY` | –                 | Pflicht bei `r2`/`s3`.                                                                                     |
-| `S3_ENDPOINT`          | –                 | Bei `r2` Pflicht: `https://<account-id>.r2.cloudflarestorage.com`. Bei AWS S3 leer lassen.                 |
-| `S3_REGION`            | `auto`            | Bei R2 `auto`, bei AWS z. B. `eu-central-1`.                                                               |
-| `S3_FORCE_PATH_STYLE`  | `true`            | R2, MinIO: `true`. AWS S3: `false`.                                                                        |
-| `S3_PUBLIC_BASE_URL`   | leer              | Öffentliche Bucket-Domain. Gesetzt → keine signierten Download-URLs mehr.                                  |
-| `SIGNED_URL_TTL`       | `3600`            | Gültigkeit signierter URLs in Sekunden.                                                                    |
-| `UPLOAD_MAX_BYTES`     | `4294967296`      | Grösste Datei bzw. grösstes Video beim Hochladen in Stücken (4 GiB). Bild/Ton behalten ihre Grenzen.       |
-| `UPLOAD_OFFEN_MAX_BYTES` | `8589934592`    | Was ein Konto gleichzeitig in unfertigen Uploads halten darf (8 GiB).                                      |
-| `UPLOAD_TEILE_DIR`     | `<LOCAL_STORAGE_DIR>/.teile` | Halbfertige Uploads. Bei `local` auf demselben Volume lassen (Abschluss = `rename`). Bei `r2`/`s3` sonst das Temp-Verzeichnis – im Container ist `/tmp` ein 64-MB-tmpfs, dort also ein Volume angeben. |
-| `UPLOAD_PLATTE_RESERVE_BYTES` | `1073741824` | So viel bleibt nach allen offenen Uploads mindestens frei; sonst `507` statt voller Platte.               |
-| `UPLOAD_SITZUNG_STUNDEN` | `24`            | Nach so vielen Stunden ohne Bewegung wird ein unfertiger Upload weggeräumt.                                 |
-| `MEDIA_KEY`            | leer              | 32 Bytes base64. Gesetzt → alles Neue wird verschlüsselt abgelegt (`initiative-api --generate-media-key`). |
-| `MEDIA_AUTH`           | `true`            | Medienrouten verlangen eine angemeldete Person (Medien-Keks). `false` gibt jede Datei heraus, deren Kennung man kennt. |
-| `KALT_TREIBER`         | `aus`             | `aus` \| `sftp` \| `lokal`. Zweite, grössere, langsamere Ablage für Anhänge. Siehe unten.                    |
-| `KALT_GRENZE_GB`       | `100`             | Ab wie viel app-eigenen Daten auf dem Server ausgelagert wird.                                              |
-| `KALT_GRENZE_HOCH_GB`  | `120`             | Ab wann auch Dateien mit Priorität „hoch" wandern.                                                          |
-| `KALT_NOTFALL_PUFFER_GB` | `8`             | Notfallpuffer in GiB (1 bis 512, sonst Startfehler): so viel Luft über Reserve und offene Uploads soll die warme Platte haben, sonst lagert der Dienst auch unter der Schwelle aus. Kleine Platte: 2 bis 4. |
-| `KALT_RUECKHOLEN_TAGE` | `14`              | Zeitfenster (1 bis 365 Tage) für das Rückholen häufig gelesener ferner Dateien.                            |
-| `KALT_RUECKHOLEN_ZUGRIFFE` | `5`           | So viele Zugriffe im Fenster holen eine ferne Datei zurück auf die Platte (`hoch`: die Hälfte, mind. 2; `niedrig` nie). `0` = aus. |
-| `KALT_SFTP_WIRT`       | –                 | Pflicht bei `sftp`, z. B. `u670518.your-storagebox.de`.                                                     |
-| `KALT_SFTP_HAFEN`      | `23`              | Bei Hetzner **23**, nicht 22 – siehe unten.                                                                 |
-| `KALT_SFTP_BENUTZER`   | –                 | Pflicht bei `sftp`. Am besten ein Unterkonto.                                                               |
-| `KALT_SFTP_SCHLUESSEL` | `/root/.ssh/storagebox_key` | Privater Schlüssel. Passwörter gibt es hier nicht. Im Stapel `deploy/vps` fest `/run/secrets/initiative/storagebox_key`. |
-| `KALT_SFTP_FINGERABDRUCK` | leer           | SHA256-Fingerabdruck des Wirtsschlüssels, ohne `SHA256:`. Leer = jeder Schlüssel wird angenommen.            |
-| `KALT_SFTP_PFAD`       | `initiative`      | Unterverzeichnis auf der Box.                                                                               |
-| `KALT_SFTP_BULK_VERBINDUNGEN` | `1`        | SSH-Verbindungen für Umzug/Löschen/Aufräumen (1 bis 3).                                                      |
-| `KALT_SFTP_LESE_VERBINDUNGEN` | `2`        | SSH-Verbindungen für Videostrom und Lesen (0 bis 6; `0` = alte Betriebsart, Lesen teilt sich die Bulk-Verbindung). Zusammen höchstens 8; die Box erlaubt standardmässig 10, die Vorgabe nimmt 3. |
-| `KALT_LOKAL_DIR`       | `./.data/kalt`    | Nur bei `KALT_TREIBER=lokal`.                                                                               |
+| Variable                      | Standard                     | Bedeutung                                                                                                                                                                                                   |
+| ----------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `STORAGE_DRIVER`              | `local`                      | `local` \| `r2` \| `s3`.                                                                                                                                                                                    |
+| `LOCAL_STORAGE_DIR`           | `./.data/uploads`            | Verzeichnis bei `local`. Muss ein persistentes Volume sein.                                                                                                                                                 |
+| `S3_BUCKET`                   | –                            | Pflicht bei `r2`/`s3`.                                                                                                                                                                                      |
+| `S3_ACCESS_KEY_ID`            | –                            | Pflicht bei `r2`/`s3`.                                                                                                                                                                                      |
+| `S3_SECRET_ACCESS_KEY`        | –                            | Pflicht bei `r2`/`s3`.                                                                                                                                                                                      |
+| `S3_ENDPOINT`                 | –                            | Bei `r2` Pflicht: `https://<account-id>.r2.cloudflarestorage.com`. Bei AWS S3 leer lassen.                                                                                                                  |
+| `S3_REGION`                   | `auto`                       | Bei R2 `auto`, bei AWS z. B. `eu-central-1`.                                                                                                                                                                |
+| `S3_FORCE_PATH_STYLE`         | `true`                       | R2, MinIO: `true`. AWS S3: `false`.                                                                                                                                                                         |
+| `S3_PUBLIC_BASE_URL`          | leer                         | Öffentliche Bucket-Domain. Gesetzt → keine signierten Download-URLs mehr.                                                                                                                                   |
+| `SIGNED_URL_TTL`              | `3600`                       | Gültigkeit signierter URLs in Sekunden.                                                                                                                                                                     |
+| `UPLOAD_MAX_BYTES`            | `4294967296`                 | Grösste Datei bzw. grösstes Video beim Hochladen in Stücken (4 GiB). Bild/Ton behalten ihre Grenzen.                                                                                                        |
+| `UPLOAD_OFFEN_MAX_BYTES`      | `8589934592`                 | Was ein Konto gleichzeitig in unfertigen Uploads halten darf (8 GiB).                                                                                                                                       |
+| `UPLOAD_TEILE_DIR`            | `<LOCAL_STORAGE_DIR>/.teile` | Halbfertige Uploads. Bei `local` auf demselben Volume lassen (Abschluss = `rename`). Bei `r2`/`s3` sonst das Temp-Verzeichnis – im Container ist `/tmp` ein 64-MB-tmpfs, dort also ein Volume angeben.      |
+| `UPLOAD_PLATTE_RESERVE_BYTES` | `1073741824`                 | So viel bleibt nach allen offenen Uploads mindestens frei; sonst `507` statt voller Platte.                                                                                                                 |
+| `UPLOAD_SITZUNG_STUNDEN`      | `24`                         | Nach so vielen Stunden ohne Bewegung wird ein unfertiger Upload weggeräumt.                                                                                                                                 |
+| `MEDIA_KEY`                   | leer                         | 32 Bytes base64. Gesetzt → alles Neue wird verschlüsselt abgelegt (`initiative-api --generate-media-key`).                                                                                                  |
+| `MEDIA_AUTH`                  | `true`                       | Medienrouten verlangen eine angemeldete Person (Medien-Keks). `false` gibt jede Datei heraus, deren Kennung man kennt.                                                                                      |
+| `KALT_TREIBER`                | `aus`                        | `aus` \| `sftp` \| `lokal`. Zweite, grössere, langsamere Ablage für Anhänge. Siehe unten.                                                                                                                   |
+| `KALT_GRENZE_GB`              | `100`                        | Ab wie viel app-eigenen Daten auf dem Server ausgelagert wird.                                                                                                                                              |
+| `KALT_GRENZE_HOCH_GB`         | `120`                        | Ab wann auch Dateien mit Priorität „hoch" wandern.                                                                                                                                                          |
+| `KALT_NOTFALL_PUFFER_GB`      | `8`                          | Notfallpuffer in GiB (1 bis 512, sonst Startfehler): so viel Luft über Reserve und offene Uploads soll die warme Platte haben, sonst lagert der Dienst auch unter der Schwelle aus. Kleine Platte: 2 bis 4. |
+| `KALT_RUECKHOLEN_TAGE`        | `14`                         | Zeitfenster (1 bis 365 Tage) für das Rückholen häufig gelesener ferner Dateien.                                                                                                                             |
+| `KALT_RUECKHOLEN_ZUGRIFFE`    | `5`                          | So viele Zugriffe im Fenster holen eine ferne Datei zurück auf die Platte (`hoch`: die Hälfte, mind. 2; `niedrig` nie). `0` = aus.                                                                          |
+| `KALT_SFTP_WIRT`              | –                            | Pflicht bei `sftp`, z. B. `u670518.your-storagebox.de`.                                                                                                                                                     |
+| `KALT_SFTP_HAFEN`             | `23`                         | Bei Hetzner **23**, nicht 22 – siehe unten.                                                                                                                                                                 |
+| `KALT_SFTP_BENUTZER`          | –                            | Pflicht bei `sftp`. Am besten ein Unterkonto.                                                                                                                                                               |
+| `KALT_SFTP_SCHLUESSEL`        | `/root/.ssh/storagebox_key`  | Privater Schlüssel. Passwörter gibt es hier nicht. Im Stapel `deploy/vps` fest `/run/secrets/initiative/storagebox_key`.                                                                                    |
+| `KALT_SFTP_FINGERABDRUCK`     | leer                         | SHA256-Fingerabdruck des Wirtsschlüssels, ohne `SHA256:`. Leer = jeder Schlüssel wird angenommen.                                                                                                           |
+| `KALT_SFTP_PFAD`              | `initiative`                 | Unterverzeichnis auf der Box.                                                                                                                                                                               |
+| `KALT_SFTP_BULK_VERBINDUNGEN` | `1`                          | SSH-Verbindungen für Umzug/Löschen/Aufräumen (1 bis 3).                                                                                                                                                     |
+| `KALT_SFTP_LESE_VERBINDUNGEN` | `2`                          | SSH-Verbindungen für Videostrom und Lesen (0 bis 6; `0` = alte Betriebsart, Lesen teilt sich die Bulk-Verbindung). Zusammen höchstens 8; die Box erlaubt standardmässig 10, die Vorgabe nimmt 3.            |
+| `KALT_LOKAL_DIR`              | `./.data/kalt`               | Nur bei `KALT_TREIBER=lokal`.                                                                                                                                                                               |
 
 > **`MEDIA_KEY` verschlüsselt nur, was danach hochgeladen wird.** Der Tresor
 > schiebt sich vor den eigentlichen Speicher; schon vorhandene Dateien bleiben,
@@ -206,7 +206,7 @@ Für den Betrieb heisst das:
 - **Kein Proxy-Limit nötig.** Jede Anfrage trägt höchstens ein Stück; Caddy hat
   von sich aus weder eine Körpergrenze noch eine Lesefrist. Wer einen anderen
   Proxy davor hat (nginx: `client_max_body_size` ≥ 10m, `proxy_request_buffering
-  off`, `proxy_buffering off` für Downloads), muss das selbst einstellen. Der
+off`, `proxy_buffering off` für Downloads), muss das selbst einstellen. Der
   alte Weg in einer Anfrage braucht weiter bis 210 MB.
 - **Platz.** Unfertige Uploads liegen als dünn besetzte Dateien in
   `UPLOAD_TEILE_DIR` und wachsen mit jedem Stück. Mit `MEDIA_KEY` liegt eine
@@ -245,19 +245,19 @@ Für den Betrieb heisst das:
 
 ### Realtime und Push
 
-| Variable            | Standard                   | Bedeutung                                                                       |
-| ------------------- | -------------------------- | ------------------------------------------------------------------------------- |
-| `REALTIME_BUS`      | `postgres`                 | `postgres` (LISTEN/NOTIFY, mehrere Instanzen) \| `memory` (genau eine Instanz). |
-| `VAPID_PUBLIC_KEY`  | leer                       | Web-Push-Schlüsselpaar. Leer: Der Server erzeugt beim ersten Start ein Paar und legt es in der Datenbank ab (Tabelle `vapid_schluessel`). Gesetzt: hat Vorrang. |
-| `VAPID_PRIVATE_KEY` | leer                       | siehe oben. Nur einer von beiden gesetzt ist ein Fehler (steht im Log), dann gilt das Paar aus der Datenbank. |
-| `VAPID_SUBJECT`     | `mailto:$OPERATOR_EMAIL`, sonst `PUBLIC_APP_URL` (wenn https), sonst `mailto:admin@example.com` | Kontakt für die Push-Dienste. Apple lehnt offensichtliche Platzhalter teils ab – eine echte Adresse eintragen. |
+| Variable            | Standard                                                                                        | Bedeutung                                                                                                                                                       |
+| ------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `REALTIME_BUS`      | `postgres`                                                                                      | `postgres` (LISTEN/NOTIFY, mehrere Instanzen) \| `memory` (genau eine Instanz).                                                                                 |
+| `VAPID_PUBLIC_KEY`  | leer                                                                                            | Web-Push-Schlüsselpaar. Leer: Der Server erzeugt beim ersten Start ein Paar und legt es in der Datenbank ab (Tabelle `vapid_schluessel`). Gesetzt: hat Vorrang. |
+| `VAPID_PRIVATE_KEY` | leer                                                                                            | siehe oben. Nur einer von beiden gesetzt ist ein Fehler (steht im Log), dann gilt das Paar aus der Datenbank.                                                   |
+| `VAPID_SUBJECT`     | `mailto:$OPERATOR_EMAIL`, sonst `PUBLIC_APP_URL` (wenn https), sonst `mailto:admin@example.com` | Kontakt für die Push-Dienste. Apple lehnt offensichtliche Platzhalter teils ab – eine echte Adresse eintragen.                                                  |
 
 ### Anrufe (WebRTC)
 
-| Variable      | Standard | Bedeutung |
-| ------------- | -------- | --------- |
-| `STUN_URLS`   | leer     | Kommagetrennt, z. B. `stun:turn.example.org:3478`. Leer: kein STUN – bewusst kein öffentlicher Dienst als Vorgabe, der erführe bei jedem Anruf die Adressen beider Seiten. |
-| `TURN_URLS`   | leer     | Kommagetrennt, z. B. `turn:turn.example.org:3478?transport=udp,turn:turn.example.org:3478?transport=tcp,turns:turn.example.org:5349`. |
+| Variable      | Standard | Bedeutung                                                                                                                                                                                                                                                |
+| ------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `STUN_URLS`   | leer     | Kommagetrennt, z. B. `stun:turn.example.org:3478`. Leer: kein STUN – bewusst kein öffentlicher Dienst als Vorgabe, der erführe bei jedem Anruf die Adressen beider Seiten.                                                                               |
+| `TURN_URLS`   | leer     | Kommagetrennt, z. B. `turn:turn.example.org:3478?transport=udp,turn:turn.example.org:3478?transport=tcp,turns:turn.example.org:5349`.                                                                                                                    |
 | `TURN_SECRET` | leer     | Das gemeinsame Geheimnis mit coturn (`static-auth-secret`). Daraus stellt `GET /api/v1/anrufe/ice` für jede Person **zeitlich begrenzte** Zugangsdaten aus (4 Stunden, HMAC-SHA1 nach coturns `use-auth-secret`). Das Geheimnis verlässt den Server nie. |
 
 Ohne STUN/TURN telefonieren nur Geräte, die sich direkt erreichen (gleiches
@@ -267,60 +267,60 @@ immer hinter einem NAT liegt – gehört ein TURN-Server dazu, siehe
 
 ### Gruppenanrufe (LiveKit)
 
-| Variable             | Standard              | Bedeutung |
-| -------------------- | --------------------- | --------- |
-| `LIVEKIT_URL`        | leer                  | Wohin sich die Geräte verbinden, z. B. `wss://example.org/livekit` (Caddy reicht `/livekit` an LiveKit weiter). Leer: keine Gruppenanrufe, die App zeigt einen Hinweis; 1:1-Anrufe bleiben unberührt. |
-| `LIVEKIT_API_KEY`    | leer                  | Schlüsselname, z. B. `APIinitiative`. Dieselben zwei Werte liest der Dienst `livekit` aus der `.env`. |
-| `LIVEKIT_API_SECRET` | leer                  | Das Geheimnis (mindestens 32 Zeichen, `openssl rand -hex 32`). Die API unterschreibt damit kurzlebige Zugangsschlüssel (5 Minuten, nur für Mitglieder des Chats); es verlässt den Server nie. |
-| `LIVEKIT_API_URL`    | aus `LIVEKIT_URL`     | Für Stummschalten/Entfernen durch Admins; Vorgabe `https://example.org/livekit`. |
-| `LIVEKIT_EXTERNE_IP` | `TURN_EXTERNE_IP`     | Die öffentliche IPv4, die LiveKit den Geräten nennt. Leer: selbst ermitteln. |
-| `LIVEKIT_MAX_TEILNEHMER` | `25`              | Höchstzahl je Anruf. |
+| Variable                 | Standard          | Bedeutung                                                                                                                                                                                             |
+| ------------------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LIVEKIT_URL`            | leer              | Wohin sich die Geräte verbinden, z. B. `wss://example.org/livekit` (Caddy reicht `/livekit` an LiveKit weiter). Leer: keine Gruppenanrufe, die App zeigt einen Hinweis; 1:1-Anrufe bleiben unberührt. |
+| `LIVEKIT_API_KEY`        | leer              | Schlüsselname, z. B. `APIinitiative`. Dieselben zwei Werte liest der Dienst `livekit` aus der `.env`.                                                                                                 |
+| `LIVEKIT_API_SECRET`     | leer              | Das Geheimnis (mindestens 32 Zeichen, `openssl rand -hex 32`). Die API unterschreibt damit kurzlebige Zugangsschlüssel (5 Minuten, nur für Mitglieder des Chats); es verlässt den Server nie.         |
+| `LIVEKIT_API_URL`        | aus `LIVEKIT_URL` | Für Stummschalten/Entfernen durch Admins; Vorgabe `https://example.org/livekit`.                                                                                                                      |
+| `LIVEKIT_EXTERNE_IP`     | `TURN_EXTERNE_IP` | Die öffentliche IPv4, die LiveKit den Geräten nennt. Leer: selbst ermitteln.                                                                                                                          |
+| `LIVEKIT_MAX_TEILNEHMER` | `25`              | Höchstzahl je Anruf.                                                                                                                                                                                  |
 
 ### Übersetzen
 
-| Variable          | Standard | Bedeutung |
-| ----------------- | -------- | --------- |
-| `UEBERSETZEN_GERAET` | `an` | Übersetzen **auf dem Gerät**: Der Server liefert Mozillas Bergamot-Sprachmodelle aus (bei Bedarf von Mozillas CDN geholt, per sha256 geprüft). `aus` schaltet den Weg ab. |
-| `UEBERSETZEN_GERAET_DIR` | `<LOCAL_STORAGE_DIR>/.uebersetzen-geraet` | Ablage der geladenen Modelle (höchstens rund 3,4 GB, wenn jemand alle Sprachen lädt). |
-| `UEBERSETZEN_URL` | leer     | Server-Weg nur für Sprachen, die das Gerät nicht kann: der eigene Dienst `uebersetzer`, z. B. `http://uebersetzer:5000`. Leer: kein Server-Weg. Bewusst keine Vorgabe auf einen öffentlichen Dienst. Siehe [Übersetzen](#übersetzen-gerät-und-eigener-server). |
+| Variable                 | Standard                                  | Bedeutung                                                                                                                                                                                                                                                      |
+| ------------------------ | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UEBERSETZEN_GERAET`     | `an`                                      | Übersetzen **auf dem Gerät**: Der Server liefert Mozillas Bergamot-Sprachmodelle aus (bei Bedarf von Mozillas CDN geholt, per sha256 geprüft). `aus` schaltet den Weg ab.                                                                                      |
+| `UEBERSETZEN_GERAET_DIR` | `<LOCAL_STORAGE_DIR>/.uebersetzen-geraet` | Ablage der geladenen Modelle (höchstens rund 3,4 GB, wenn jemand alle Sprachen lädt).                                                                                                                                                                          |
+| `UEBERSETZEN_URL`        | leer                                      | Server-Weg nur für Sprachen, die das Gerät nicht kann: der eigene Dienst `uebersetzer`, z. B. `http://uebersetzer:5000`. Leer: kein Server-Weg. Bewusst keine Vorgabe auf einen öffentlichen Dienst. Siehe [Übersetzen](#übersetzen-gerät-und-eigener-server). |
 
 ### Inhaltssuche
 
-| Variable          | Standard | Bedeutung |
-| ----------------- | -------- | --------- |
-| `INHALT_URL` | leer | Der Inhaltsdienst `erschliesser` für „Nach Inhalt suchen“, z. B. `http://erschliesser:5001`. Leer: nichts wird erfasst, gesucht wird nach Namen, Datum und schon erfasstem Volltext. Siehe [Inhaltssuche](#inhaltssuche-nach-inhalt-suchen). |
-| `INHALT_PARALLEL` | `1` | Gleichzeitige Aufträge (1–8); gilt für API und Dienst. |
-| `INHALT_NACHT` | `1-6` | Stunden (Europe/Berlin), in denen ältere Dateien und Dateien von der Storage Box nachgeholt werden. Neue Uploads sofort. |
-| `INHALT_KALT_PAUSE_S` | `20` | Pause zwischen zwei Dateien von der Storage Box (dazu höchstens 4 MB/s). |
-| `INHALT_LEERLAUF_MIN` | `10` | Dienst: Modelle nach so vielen Minuten ohne Nutzung entladen. |
-| `INHALT_MEM_LIMIT` / `INHALT_CPUS` | `900m` / `1` | Dienst: Obergrenzen des Containers. |
+| Variable                           | Standard     | Bedeutung                                                                                                                                                                                                                                    |
+| ---------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INHALT_URL`                       | leer         | Der Inhaltsdienst `erschliesser` für „Nach Inhalt suchen“, z. B. `http://erschliesser:5001`. Leer: nichts wird erfasst, gesucht wird nach Namen, Datum und schon erfasstem Volltext. Siehe [Inhaltssuche](#inhaltssuche-nach-inhalt-suchen). |
+| `INHALT_PARALLEL`                  | `1`          | Gleichzeitige Aufträge (1–8); gilt für API und Dienst.                                                                                                                                                                                       |
+| `INHALT_NACHT`                     | `1-6`        | Stunden (Europe/Berlin), in denen ältere Dateien und Dateien von der Storage Box nachgeholt werden. Neue Uploads sofort.                                                                                                                     |
+| `INHALT_KALT_PAUSE_S`              | `20`         | Pause zwischen zwei Dateien von der Storage Box (dazu höchstens 4 MB/s).                                                                                                                                                                     |
+| `INHALT_LEERLAUF_MIN`              | `10`         | Dienst: Modelle nach so vielen Minuten ohne Nutzung entladen.                                                                                                                                                                                |
+| `INHALT_MEM_LIMIT` / `INHALT_CPUS` | `900m` / `1` | Dienst: Obergrenzen des Containers.                                                                                                                                                                                                          |
 
 ### GIF-Suche (GIPHY)
 
-| Variable        | Standard | Bedeutung |
-| --------------- | -------- | --------- |
+| Variable        | Standard | Bedeutung                                                                                                                                             |
+| --------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GIPHY_API_KEY` | leer     | API-Schlüssel von GIPHY. Leer: GIF-Suche aus, kein GIF-Knopf, kein Abschnitt in der Datenschutzerklärung. Siehe [GIF-Suche: GIPHY](#gif-suche-giphy). |
-| `GIPHY_RATING`  | `pg-13`  | Höchste Altersfreigabe der Treffer (`g`, `pg`, `pg-13`, `r`). Ein ungültiger Wert gilt als `pg-13` – ohne Angabe lieferte GIPHY alles. |
+| `GIPHY_RATING`  | `pg-13`  | Höchste Altersfreigabe der Treffer (`g`, `pg`, `pg-13`, `r`). Ein ungültiger Wert gilt als `pg-13` – ohne Angabe lieferte GIPHY alles.                |
 
 ### Bots
 
-| Variable            | Standard | Bedeutung |
-| ------------------- | -------- | --------- |
+| Variable            | Standard | Bedeutung                                                                                                                                                                                                                                                                                                                                            |
+| ------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `BOT_HTTP_FREIGABE` | leer     | Hosts, die die Bot-Aktion „Webhook aufrufen“ erreichen darf – genaue Namen, durch Komma getrennt (`hooks.slack.com,ntfy.sh`), keine Platzhalter. Leer: Bots rufen nichts nach aussen auf. Zusätzlich gilt der SSRF-Schutz der Link-Vorschau (keine internen Adressen, auch nicht über Weiterleitungen). Eingehende Webhooks brauchen keine Freigabe. |
 
 ### E-Mail (Brevo)
 
-| Variable | Standard | Bedeutung |
-| -------- | -------- | --------- |
-| `BREVO_API_KEY` | leer | API-Schlüssel (v3) von Brevo. Leer: in Produktion kein Mailversand, in Entwicklung Senke. Siehe [E-Mail: Brevo](#e-mail-brevo). |
-| `MAIL_ABSENDER` | – | Absenderadresse, bei Brevo bestätigt (Pflicht mit Schlüssel). |
-| `MAIL_ABSENDER_NAME` | `Initiative` | Anzeigename des Absenders. |
-| `MAIL_MODUS` | automatisch | `brevo`, `senke` (nur ausserhalb der Produktion) oder `aus`. |
-| `REGISTRIERUNG_MAIL_PFLICHT` | an in Produktion mit Brevo, sonst aus | Ob die Registrierung eine E-Mail-Adresse verlangt. Aus in Entwicklung/Tests, damit die vielen Testabläufe über `POST /auth/register` ohne Adresse weiterlaufen; die Oberfläche fragt die Adresse immer ab und markiert sie nach `GET /api/v1/auth/registrierung` als Pflicht. Bestandskonten ohne Adresse werden nur bei Pflicht gefragt. |
-| `MAIL_DIENST_ANGABE` | „Brevo (Sendinblue SAS, Paris, Frankreich)“ | Text zum Auftragsverarbeiter in der Datenschutzerklärung. Beispielwerte mit `<…>` gelten als nicht gesetzt. |
-| `BREVO_API_URL` | `https://api.brevo.com/v3/smtp/email` | Nur für Tests (lokale Nachahmung). |
-| `BETRIEB_GEHEIMNIS` | leer (aus) | Geheimnis (≥ 24 Zeichen) für `POST /api/v1/betrieb/meldung`: `backup.sh` und `kalt-sicherung.sh` melden damit einen Fehlschlag, die Admins bekommen eine Mail. Leer: Endpunkt antwortet 404. Erzeugen: `openssl rand -hex 24`. |
-| `PLATTE_WARNUNG_PROZENT` | `90` | Ab dieser Belegung (Upload-Platte bzw. `UPLOAD_TEILE_DIR`) „Platte fast voll“ an die Admins, höchstens einmal am Tag. Erlaubt 50–99. |
+| Variable                     | Standard                                    | Bedeutung                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BREVO_API_KEY`              | leer                                        | API-Schlüssel (v3) von Brevo. Leer: in Produktion kein Mailversand, in Entwicklung Senke. Siehe [E-Mail: Brevo](#e-mail-brevo).                                                                                                                                                                                                           |
+| `MAIL_ABSENDER`              | –                                           | Absenderadresse, bei Brevo bestätigt (Pflicht mit Schlüssel).                                                                                                                                                                                                                                                                             |
+| `MAIL_ABSENDER_NAME`         | `Initiative`                                | Anzeigename des Absenders.                                                                                                                                                                                                                                                                                                                |
+| `MAIL_MODUS`                 | automatisch                                 | `brevo`, `senke` (nur ausserhalb der Produktion) oder `aus`.                                                                                                                                                                                                                                                                              |
+| `REGISTRIERUNG_MAIL_PFLICHT` | an in Produktion mit Brevo, sonst aus       | Ob die Registrierung eine E-Mail-Adresse verlangt. Aus in Entwicklung/Tests, damit die vielen Testabläufe über `POST /auth/register` ohne Adresse weiterlaufen; die Oberfläche fragt die Adresse immer ab und markiert sie nach `GET /api/v1/auth/registrierung` als Pflicht. Bestandskonten ohne Adresse werden nur bei Pflicht gefragt. |
+| `MAIL_DIENST_ANGABE`         | „Brevo (Sendinblue SAS, Paris, Frankreich)“ | Text zum Auftragsverarbeiter in der Datenschutzerklärung. Beispielwerte mit `<…>` gelten als nicht gesetzt.                                                                                                                                                                                                                               |
+| `BREVO_API_URL`              | `https://api.brevo.com/v3/smtp/email`       | Nur für Tests (lokale Nachahmung).                                                                                                                                                                                                                                                                                                        |
+| `BETRIEB_GEHEIMNIS`          | leer (aus)                                  | Geheimnis (≥ 24 Zeichen) für `POST /api/v1/betrieb/meldung`: `backup.sh` und `kalt-sicherung.sh` melden damit einen Fehlschlag, die Admins bekommen eine Mail. Leer: Endpunkt antwortet 404. Erzeugen: `openssl rand -hex 24`.                                                                                                            |
+| `PLATTE_WARNUNG_PROZENT`     | `90`                                        | Ab dieser Belegung (Upload-Platte bzw. `UPLOAD_TEILE_DIR`) „Platte fast voll“ an die Admins, höchstens einmal am Tag. Erlaubt 50–99.                                                                                                                                                                                                      |
 
 ### Impressum und Datenschutzerklärung
 
@@ -564,11 +564,11 @@ Speicher).
 
 Der Dienst sieht alle 15 Minuten nach. Was er dann tut, hängt an drei Dingen:
 
-| Priorität | Wann sie wandert                                                        |
-| --------- | ----------------------------------------------------------------------- |
+| Priorität | Wann sie wandert                                                             |
+| --------- | ---------------------------------------------------------------------------- |
 | `niedrig` | **Sofort**, unabhängig vom Füllstand. Das ist die Bedeutung der Einstellung. |
-| `normal`  | Ab `KALT_GRENZE_GB` (Standard 100), nach Gewicht.                       |
-| `hoch`    | Erst ab `KALT_GRENZE_HOCH_GB` (Standard 120) – und dann zuletzt.        |
+| `normal`  | Ab `KALT_GRENZE_GB` (Standard 100), nach Gewicht.                            |
+| `hoch`    | Erst ab `KALT_GRENZE_HOCH_GB` (Standard 120) – und dann zuletzt.             |
 
 Innerhalb einer Klasse entscheidet das **Gewicht**: `Grösse × (1 −
 2^(−Alter/30 Tage))`. Gross und alt wandert zuerst, klein und frisch zuletzt.
@@ -585,11 +585,11 @@ Schritt für Schritt, auf dem Server unter `/opt/initiative` (dort liegen
 der Box, `uXXXXXX-sub1` das Unterkonto.
 
 1. **SSH einschalten.** Hetzner-Konsole → Storage Box → Einstellungen:
-   *SSH-Unterstützung* und *Externe Erreichbarkeit* aktivieren. Ohne das
+   _SSH-Unterstützung_ und _Externe Erreichbarkeit_ aktivieren. Ohne das
    antwortet Port 23 nicht.
-2. **Unterkonto anlegen, nicht das Hauptkonto benutzen.** *Storage Box →
-   Unterkonten → Unterkonto erstellen*: Basisverzeichnis z. B. `/initiative`,
-   ebenfalls *SSH-Unterstützung* an, Passwort notieren (nur für Schritt 4).
+2. **Unterkonto anlegen, nicht das Hauptkonto benutzen.** _Storage Box →
+   Unterkonten → Unterkonto erstellen_: Basisverzeichnis z. B. `/initiative`,
+   ebenfalls _SSH-Unterstützung_ an, Passwort notieren (nur für Schritt 4).
    Verliert der Server seinen Schlüssel an jemanden, ist damit nur dieses
    Verzeichnis offen und nicht die ganze Box samt Sicherungen.
 3. **Schlüssel erzeugen** – ohne Passphrase, der Dienst fragt nicht nach einer:
@@ -621,6 +621,7 @@ der Box, `uXXXXXX-sub1` das Unterkonto.
    root auf dem Host (Sicherung, `kalt-sicherung.sh`) liest die Datei
    trotzdem; das Skript übersetzt den Container-Pfad selbst nach
    `/opt/initiative/geheim/…`.
+
 6. **Fingerabdruck ermitteln.** Ohne ihn nimmt der Dienst jeden
    Wirtsschlüssel an – genau die Lücke, durch die sich jemand dazwischensetzt:
 
@@ -631,6 +632,7 @@ der Box, `uXXXXXX-sub1` das Unterkonto.
    Aus `256 SHA256:abc123… uXXXXXX… (ED25519)` gehört `SHA256:abc123…`
    (mit oder ohne Vorsilbe) in `KALT_SFTP_FINGERABDRUCK`. Mit den
    Fingerabdrücken in Hetzners Dokumentation vergleichen.
+
 7. **`.env` eintragen:**
 
    ```bash
@@ -696,17 +698,17 @@ Datei ist weiterhin erreichbar, sie belegt nur doppelt Platz.
 Uploads in Stücken gehen bis `UPLOAD_MAX_BYTES` (4 GiB). Für solche Dateien
 gelten diese Regeln:
 
-| Wann                                   | Was passiert                                                                                                   |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Während des Hochladens                 | Die Stücke landen in einer Teildatei in `UPLOAD_TEILE_DIR` – **immer auf der warmen Platte**, in voller Grösse. |
-| Abschluss                              | `rename` in die warme Ablage (kostet keinen Platz, dauert keine Sekunde). Nie direkt auf die Box: Die Abschlussanfrage dauerte sonst Minuten. |
-| Platte reicht (Reserve + alle offenen Uploads) | Upload wird angenommen.                                                                                |
-| Platte knapp, Box da                   | Upload wird angenommen, **wenn** warm liegende fertige Anhänge zusammen gross genug sind, um Platz zu schaffen und die Box (falls sie `statvfs` meldet) genug frei hat. Der Auslagerungsdienst wird sofort geweckt – ohne die Klassen zu übergehen: erst `niedrig`, dann `normal`, zuletzt `hoch`, innerhalb der Klasse nach Gewicht. |
-| Platte knapp, Box nicht erreichbar / zu klein / nichts auszulagern | `507` mit Begründung, welche der beiden Seiten nicht reicht.                                   |
-| Platte läuft während des Hochladens voll | Das Stück wird mit `507` abgelehnt, der Dienst angestossen; der Client setzt später fort.                      |
+| Wann                                                               | Was passiert                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Während des Hochladens                                             | Die Stücke landen in einer Teildatei in `UPLOAD_TEILE_DIR` – **immer auf der warmen Platte**, in voller Grösse.                                                                                                                                                                                                                       |
+| Abschluss                                                          | `rename` in die warme Ablage (kostet keinen Platz, dauert keine Sekunde). Nie direkt auf die Box: Die Abschlussanfrage dauerte sonst Minuten.                                                                                                                                                                                         |
+| Platte reicht (Reserve + alle offenen Uploads)                     | Upload wird angenommen.                                                                                                                                                                                                                                                                                                               |
+| Platte knapp, Box da                                               | Upload wird angenommen, **wenn** warm liegende fertige Anhänge zusammen gross genug sind, um Platz zu schaffen und die Box (falls sie `statvfs` meldet) genug frei hat. Der Auslagerungsdienst wird sofort geweckt – ohne die Klassen zu übergehen: erst `niedrig`, dann `normal`, zuletzt `hoch`, innerhalb der Klasse nach Gewicht. |
+| Platte knapp, Box nicht erreichbar / zu klein / nichts auszulagern | `507` mit Begründung, welche der beiden Seiten nicht reicht.                                                                                                                                                                                                                                                                          |
+| Platte läuft während des Hochladens voll                           | Das Stück wird mit `507` abgelehnt, der Dienst angestossen; der Client setzt später fort.                                                                                                                                                                                                                                             |
 
 **Zweite Schwelle:** Neben `KALT_GRENZE_GB` (Summe der Anhänge) prüft der
-Dienst bei jedem Durchgang den *freien Platz*: `Reserve + noch ausstehende
+Dienst bei jedem Durchgang den _freien Platz_: `Reserve + noch ausstehende
 Upload-Bytes + 8 GiB`. Liegt der freie Platz darunter, wird so viel
 ausgelagert, wie fehlt – auch wenn die Anhänge unter der Grenze liegen. (Auf
 256 GB bleiben bei 100 GB Grenze 156 GB für Datenbank, Sicherungen und die
@@ -716,7 +718,7 @@ Datenbank können das ausfüllen, ohne dass die Anhänge je 100 GB erreichen.)
 **Umzug einer grossen Datei:**
 
 - Wird im Strom von der Platte geschickt, ohne zweite lokale Kopie und ohne
-  die Datei im Arbeitsspeicher. (Nur eine *Objektspeicher*-Warmablage nimmt den
+  die Datei im Arbeitsspeicher. (Nur eine _Objektspeicher_-Warmablage nimmt den
   Weg über den Arbeitsspeicher und verweigert dort Dateien über 512 MiB.)
 - Auf der Box entsteht zuerst `<Schlüssel>.teil`; erst wenn die Grösse drüben
   stimmt, wird zu `<Schlüssel>` umbenannt. Unter dem richtigen Namen liegt nie
@@ -730,7 +732,7 @@ Datenbank können das ausfüllen, ohne dass die Anhänge je 100 GB erreichen.)
   weiter warm.
 - Wird die Nachricht mitten im Umzug gelöscht, entfernt der Dienst die ferne
   Fassung selbst; `.teil`-Reste älter als 3 Tage räumt er täglich weg.
-- Bei eingeschaltetem `MEDIA_KEY` wird der *Geheimtext* übertragen und
+- Bei eingeschaltetem `MEDIA_KEY` wird der _Geheimtext_ übertragen und
   nachgemessen (er ist etwas grösser als die Klartext-Grösse in der
   Datenbank).
 
@@ -751,7 +753,7 @@ Poster von Videos liegen warm bzw. in der Datenbank.
 **Rückholung häufiger Dateien.** Wer eine ferne Datei oft liest, hat gezeigt,
 dass sie warm gehört. Der Auslagerungsdienst holt sie dann im Strom zurück
 (nachmessen, erst danach `ablage = 'lokal'`, erst danach die ferne Fassung
-löschen), wenn *alle* Bedingungen stimmen:
+löschen), wenn _alle_ Bedingungen stimmen:
 
 - in den letzten `KALT_RUECKHOLEN_TAGE` Tagen (14) mindestens
   `KALT_RUECKHOLEN_ZUGRIFFE` (5) **Zugriffe** – ein Zugriff ist ein Ansehen
@@ -811,14 +813,14 @@ und nach jedem Zurückspielen einer Sicherung ausführen.
 
 #### Sicherung und Wiederherstellung
 
-`backup.sh` sichert die *warme* Ablage und die Datenbank. Was `fern` ist, liegt
+`backup.sh` sichert die _warme_ Ablage und die Datenbank. Was `fern` ist, liegt
 **nur auf der Box**. Deshalb zwei Schichten:
 
 1. **Hetzner-Snapshots der Storage Box einschalten** (Konsole → Storage Box →
    Snapshots; automatische Snapshots mit Aufbewahrung, z. B. täglich/30 Tage). Das
    ist die Empfehlung und kostet keine Konfiguration im Server.
 2. **Optional eine zweite Kopie** (`deploy/vps/kalt-sicherung.sh`, von `backup.sh
-   --auswaerts` bzw. `--kalt` gerufen), falls auch die Box samt Snapshots
+--auswaerts` bzw. `--kalt` gerufen), falls auch die Box samt Snapshots
    verloren gehen darf: `KALT_SICHERUNG_ZIEL` = ein Verzeichnis (zweite Platte)
    oder `benutzer@host:pfad` (zweite Storage Box). Inkrementell (nur was fehlt
    oder eine andere Grösse hat), `rsync`/`ssh`/`sftp`; was in der Quelle fehlt,
@@ -831,11 +833,11 @@ und nach jedem Zurückspielen einer Sicherung ausführen.
    `MEDIA_KEY` ist die Kopie Geheimtext und ohne den Schlüssel wertlos.
 
 **Was zu einer Wiederherstellung gehört – die Checkliste.** Alles Folgende
-muss *getrennt vom Server* aufbewahrt sein (Passwortprogramm, nicht im
+muss _getrennt vom Server_ aufbewahrt sein (Passwortprogramm, nicht im
 Repository):
 
 - [ ] **`MEDIA_KEY`** (aus der `.env`). Ohne ihn sind alle Dateien auf Platte
-      *und* Box unlesbar – er liegt nur in der verschlüsselten restic-Sicherung.
+      _und_ Box unlesbar – er liegt nur in der verschlüsselten restic-Sicherung.
 - [ ] **`JWT_SECRET`** und der Rest der `.env` (sonst melden sich alle neu an).
 - [ ] **Die `KALT_*`-Einstellungen**: `KALT_TREIBER`, `KALT_SFTP_WIRT`,
       `_HAFEN`, `_BENUTZER`, **`KALT_SFTP_PFAD`** (genau derselbe, sonst findet
@@ -859,7 +861,7 @@ restic -r sftp://BENUTZER@WIRT:23/sicherung restore latest --target /wiederher
 **Reihenfolge der Wiederherstellung:**
 
 1. Neuen Server aufsetzen (Docker, Compose-Dateien, `.env` aus der Sicherung
-   mit *unverändertem* `MEDIA_KEY`, `JWT_SECRET`, `KALT_*`; Schlüsseldatei an
+   mit _unverändertem_ `MEDIA_KEY`, `JWT_SECRET`, `KALT_*`; Schlüsseldatei an
    den Pfad legen, `chmod 600`).
 2. **Datenbank zuerst:** Abzug mit dem age-Schlüssel entschlüsseln und mit
    `pg_restore` einspielen. Die Zeilen sagen, wo jede Datei liegt (`lokal`/`fern`).
@@ -874,7 +876,7 @@ restic -r sftp://BENUTZER@WIRT:23/sicherung restore latest --target /wiederher
 **Die Wiederherstellung üben.** Eine Sicherung, die nie zurückgespielt wurde,
 ist eine Behauptung. Einmal im Quartal auf einem Wegwerf-Server: Abzug
 einspielen, mit der Kopie der `.env` starten, `konsistenz` ausführen, ein Video
-von der Box abspielen. Ein Konsistenzcheck ohne Befund *und* ein spielendes Video
+von der Box abspielen. Ein Konsistenzcheck ohne Befund _und_ ein spielendes Video
 sind der Beleg; ein Dump, der sich nicht einspielen lässt, ist es nicht.
 
 ---
@@ -1217,10 +1219,10 @@ verschlüsselt; coturn sieht nur verschlüsselte Pakete.
 
 **Ports** (Vorgabe; `network_mode: host`, also direkt am Server):
 
-| Port          | Protokoll | Wofür                     |
-| ------------- | --------- | ------------------------- |
-| 3478          | UDP + TCP | STUN/TURN                 |
-| 49160–49200   | UDP       | weitergeleitete Medien    |
+| Port        | Protokoll | Wofür                  |
+| ----------- | --------- | ---------------------- |
+| 3478        | UDP + TCP | STUN/TURN              |
+| 49160–49200 | UDP       | weitergeleitete Medien |
 
 Kein `turns:` (TLS auf 5349): coturn lädt erneuerte Zertifikate nicht von
 selbst, und Caddys Zertifikatspfad hängt von Domain und Aussteller ab. TURN
@@ -1289,7 +1291,6 @@ diesen Werten zeigt die „Trickle ICE“-Seite von WebRTC (samples) einen
 - Wechselt das Gerät mitten im Gespräch das Netz (WLAN → Mobilfunk), bricht
   die Verbindung meist ab und muss neu aufgebaut werden.
 
-
 ## Gruppenanrufe: LiveKit (Medienserver)
 
 Ab drei Personen kann nicht mehr jedes Gerät jedem anderen sein Bild
@@ -1303,10 +1304,10 @@ die App „noch nicht eingerichtet“; 1:1-Anrufe sind unabhängig davon.
 **Ports** (`network_mode: host` wie coturn, also direkt am Server – die
 DOCKER-USER-Regeln aus `haerten.sh` greifen hier nicht, es zählt ufw):
 
-| Port | Protokoll | Wofür |
-| ---- | --------- | ----- |
-| 7882 | UDP       | Medien, alle Teilnehmer über einen Port |
-| 7881 | TCP       | Medien über TCP, wenn UDP gesperrt ist |
+| Port | Protokoll | Wofür                                                                                    |
+| ---- | --------- | ---------------------------------------------------------------------------------------- |
+| 7882 | UDP       | Medien, alle Teilnehmer über einen Port                                                  |
+| 7881 | TCP       | Medien über TCP, wenn UDP gesperrt ist                                                   |
 | 7880 | TCP       | Signalisierung – **nur** aus den Docker-Netzen (Caddy, `/livekit`), nie aus dem Internet |
 
 Wo selbst TCP 7881 gesperrt ist, nehmen die Geräte den eigenen TURN-Server
@@ -1367,7 +1368,7 @@ verlässt das Gerät nicht.
   `apps/web/scripts/prepare-models.mjs` beim Bauen nach `public/models/` –
   feste Adresse, feste sha256. Fehlt sie (kein Netz beim Bauen), gibt es nur
   den Server-Weg.
-- **Sprachpakete:** Die Person lädt sie in *Einstellungen → Übersetzen*
+- **Sprachpakete:** Die Person lädt sie in _Einstellungen → Übersetzen_
   (Liste aller Sprachen mit Grösse, Herunterladen/Entfernen, belegter Platz).
   Ein Paket ist eine Sprache in beide Richtungen über Englisch, je Richtung
   rund 35 MB. Die App fragt dafür **unseren Server**
@@ -1460,6 +1461,45 @@ Translate selbst: MIT/CC0; Trainingsdaten aus OPUS, Namensnennung erbeten);
 sie werden nur auf dem Server benutzt, nicht an Geräte weitergegeben. Das
 Python-Paket `argostranslate` wird bewusst **nicht** benutzt: Es zieht
 stanza/torch und seit 1.10 `minisbd` (AGPL).
+
+## Word, Excel und PowerPoint (Collabora Online)
+
+Der Dienst `office` läuft nur mit dem Profil `office` und
+`OFFICE_URL=http://office:9980`. Ohne beides zeigt die App keinen Editor.
+
+- **Aufbau:** Der Browser lädt den Editor von `https://DOMAIN:8443` (eigener
+  Port = eigene Herkunft, der Editor kommt nicht an die Anmeldung der App). Der
+  Editor holt und speichert Dateien im Netz der Dienste über
+  `http://api:8080/api/v1/wopi/…`; von aussen ist dieser Weg gesperrt.
+- **Nötig auf dem Server:** `docker-compose.yml` und `Caddyfile` in der Fassung
+  des Repositorys und Port 8443/tcp offen (`haerten.sh` trägt ihn nach).
+- **Einschalten:**
+
+```bash
+cd /opt/initiative
+sudo -v
+sudo ufw allow 8443/tcp
+F=/etc/ufw/after.rules
+R='-A DOCKER-USER -p tcp --dport 8443 -j RETURN'
+sudo grep -q 'dport 8443' $F || sudo sed -i "/--dport 443 -j RETURN/a $R" $F
+sudo iptables -I DOCKER-USER -p tcp --dport 8443 -j RETURN
+setze OFFICE_URL http://office:9980
+P=$(sudo grep '^COMPOSE_PROFILES=' .env | cut -d= -f2)
+case ",$P," in *,office,*) ;; *) setze COMPOSE_PROFILES "${P:+$P,}office" ;; esac
+docker compose up -d
+D=$(sudo grep '^DOMAIN=' .env | cut -d= -f2)
+curl -s "https://$D:8443/hosting/capabilities" | head -c 200   # JSON = läuft
+```
+
+- **Arbeitsspeicher (gemessen):** 400–650 MB mit wenigen kleinen Dateien,
+  Grenze 1,5 GB (`OFFICE_MEM_LIMIT`). Platte: rund 2 GB.
+- **Speichern:** rund 3 Sekunden nach einer Änderung, beim Verlassen sofort.
+  Frühere Stände: höchstens 20, im Abstand von mindestens 10 Minuten.
+- **Neues Abbild:** Prüfsumme in `docker-compose.yml` ändern und danach mit
+  echtem Collabora prüfen, ob das Speichern klappt, wenn am Handy nur jemand
+  zusieht (`Oeffnen::nur_lesen` in `modules/office.rs`).
+- **Grenze:** Für die freie Fassung (CODE) nennen ältere Quellen 10 Dateien und
+  20 Verbindungen zugleich, neuere sagen, die Grenze gebe es nicht mehr.
 
 ## Protokolle zusammenfassen (Versuch)
 
@@ -1554,11 +1594,11 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   deutschen Aufnahmen, Wortfehler nach Angleichen von Gross-/Kleinschreibung und
   Satzzeichen:
 
-  | | FLEURS (110 Sätze, 26 Min.) | Europaparlament (VoxPopuli, 100, 13 Min.) | Rechenzeit je Audiominute |
-  | --- | --- | --- | --- |
-  | Cohere, 4 Bit | 4,7 % | 9,5 % | 13 s |
-  | dasselbe, Ton vorher auf Opus 16 kbit/s | 4,7 % | 9,6 % | 14 s |
-  | Whisper small, 4 Bit | 12,3 % | 15,7 % | 33–55 s |
+  |                                         | FLEURS (110 Sätze, 26 Min.) | Europaparlament (VoxPopuli, 100, 13 Min.) | Rechenzeit je Audiominute |
+  | --------------------------------------- | --------------------------- | ----------------------------------------- | ------------------------- |
+  | Cohere, 4 Bit                           | 4,7 %                       | 9,5 %                                     | 13 s                      |
+  | dasselbe, Ton vorher auf Opus 16 kbit/s | 4,7 %                       | 9,6 %                                     | 14 s                      |
+  | Whisper small, 4 Bit                    | 12,3 %                      | 15,7 %                                    | 33–55 s                   |
 
   Je Aufnahme werden höchstens die ersten 3 Stunden erfasst; die Verwaltung
   zählt, wo der Rest fehlt. Erfasst wird in Abschnitten von 2 Minuten, nach
@@ -1566,6 +1606,7 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   erst anderes an die Reihe. Gesang und Kauderwelsch lässt der Dienst weg, wenn
   das Modell selbst unsicher ist. Der Ton wird wie das Video nur über den
   kurzlebigen Zugang gelesen.
+
 - **Personen (Migration 0122):** YuNet findet Gesichter, SFace beschreibt sie. Ohne
   Einwilligung (Einstellungen → „Ich auf Fotos“, Vorgabe aus) läuft die Stufe
   gar nicht; gespeichert werden Vorlagen nur zu Mitgliedern, die zugestimmt haben
@@ -1580,17 +1621,18 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   NASA-Fotos mit genau einem Gesicht, 59 Personen, Namen aus den Bildtiteln
   (einige davon falsch, die Zahlen sind also eher zu schlecht):
 
-  | Schwelle | falsch je 1000 fremde Gesichter (1 / 3 / 5 Vorlagen) | verpasst (1 / 3 / 5 Vorlagen) |
-  | --- | --- | --- |
-  | 0,363 (Vorgabe von OpenCV) | 3,1 / 8,9 / 14,4 | 23 / 10 / 9 % |
-  | 0,42 | 0,3 / 0,9 / 1,5 | 30 / 15 / 13 % |
-  | **0,45** | 0,1 / 0,4 / 0,7 | 33 / 16 / 14 % |
-  | 0,50 | 0,1 / 0,2 / 0,5 | 42 / 21 / 16 % |
+  | Schwelle                   | falsch je 1000 fremde Gesichter (1 / 3 / 5 Vorlagen) | verpasst (1 / 3 / 5 Vorlagen) |
+  | -------------------------- | ---------------------------------------------------- | ----------------------------- |
+  | 0,363 (Vorgabe von OpenCV) | 3,1 / 8,9 / 14,4                                     | 23 / 10 / 9 %                 |
+  | 0,42                       | 0,3 / 0,9 / 1,5                                      | 30 / 15 / 13 %                |
+  | **0,45**                   | 0,1 / 0,4 / 0,7                                      | 33 / 16 / 14 %                |
+  | 0,50                       | 0,1 / 0,2 / 0,5                                      | 42 / 21 / 16 %                |
 
   Eineiige Zwillinge verwechselt es meistens (60 % der Vergleiche). Unter 64
   Punkten Breite verpasst es die Hälfte, unter 32 vergleicht es gar nicht.
   Rechenzeit auf einem Kern: 0,1 s Suchen je Foto und 0,03 s je Gesicht, mit
   Lesen 0,4 s bei 12 Megapixeln.
+
 - **Anderes Gesichtsmodell (buffalo_l):** Nicht Teil der App. Nur ein globaler
   Admin kann eine Instanz darauf umstellen (Verwaltung → „Inhaltssuche“),
   nachdem er bestätigt hat, dass die Nutzung nicht-kommerzielle Forschung ist
@@ -1702,21 +1744,21 @@ Datenbank und wird weiter durchsucht (Volltext).
 **Was GIPHY verlangt** (developers.giphy.com/docs/api, Stand 12/2026) und wie
 die App es umsetzt:
 
-- *Kein Proxy, Anfragen vom Gerät:* Suche, Trends und Medien lädt das Gerät
+- _Kein Proxy, Anfragen vom Gerät:_ Suche, Trends und Medien lädt das Gerät
   direkt von `api.giphy.com` bzw. `media*.giphy.com`. Der Server gibt nur den
   Schlüssel an angemeldete Geräte (`GET /api/v1/gifs/einstellungen`). Folge:
   GIPHY sieht die IP-Adressen der Nutzer – die Datenschutzerklärung sagt das,
   und jede Person kann die GIF-Suche abschalten (dann lädt die App auch
   empfangene GIFs erst auf Tippen).
-- *Nichts zwischenspeichern, Adressen nicht ändern:* Der Server speichert
+- _Nichts zwischenspeichern, Adressen nicht ändern:_ Der Server speichert
   keine Suchergebnisse und keine GIF-Dateien; der Service Worker legt nur
   Medien vom eigenen Server ab. In einer Nachricht stehen nur Kennung, Titel,
   Masse und die unveränderten Adressen – und nur Adressen auf GIPHYs
   Medien-Hosts (sonst 400).
-- *„Powered by GIPHY“* steht sichtbar in der Auswahl, „GIPHY“ an jeder Blase.
-- *Analytics-Pings* sind nur empfohlen – die App sendet keine.
+- _„Powered by GIPHY“_ steht sichtbar in der Auswahl, „GIPHY“ an jeder Blase.
+- _Analytics-Pings_ sind nur empfohlen – die App sendet keine.
 - Die CSP in `apps/web/Caddyfile` erlaubt dafür `connect-src
-  https://api.giphy.com` sowie `img-src`/`media-src https://*.giphy.com`.
+https://api.giphy.com` sowie `img-src`/`media-src https://*.giphy.com`.
 
 ## E-Mail: Brevo
 
@@ -1724,8 +1766,8 @@ Versendet wird über Brevos HTTPS-API (kein SMTP, keine zusätzliche
 Abhängigkeit). Kostenlos sind 300 Mails am Tag.
 
 1. Konto auf <https://www.brevo.com> anlegen (Free-Plan genügt).
-2. **Absender-Domain bestätigen:** *Senders, Domains & Dedicated IPs* →
-   *Domains* → *Add a domain* → deine Domain (z. B. `beispiel.de`). Brevo
+2. **Absender-Domain bestätigen:** _Senders, Domains & Dedicated IPs_ →
+   _Domains_ → _Add a domain_ → deine Domain (z. B. `beispiel.de`). Brevo
    zeigt die DNS-Einträge an; trage sie bei deinem DNS-Anbieter ein:
    - **Brevo-Code** (TXT auf `@`): `brevo-code:…` – Nachweis der Domain.
    - **DKIM** (CNAME `brevo1._domainkey` und `brevo2._domainkey` → Ziele
@@ -1735,12 +1777,12 @@ Abhängigkeit). Kostenlos sind 300 Mails am Tag.
      SPF-Eintrag je Domain!
    - **DMARC** (TXT auf `_dmarc`): mindestens `v=DMARC1; p=none; rua=mailto:du@beispiel.de`,
      später `p=quarantine`.
-   Prüfen auf dem Server: `dig +short TXT beispiel.de`, `dig +short TXT _dmarc.beispiel.de`,
-   `dig +short CNAME brevo1._domainkey.beispiel.de`. Dann in Brevo
-   *Authenticate this email domain* klicken.
-3. **Absender anlegen:** *Senders* → *Add a sender*, z. B.
+     Prüfen auf dem Server: `dig +short TXT beispiel.de`, `dig +short TXT _dmarc.beispiel.de`,
+     `dig +short CNAME brevo1._domainkey.beispiel.de`. Dann in Brevo
+     _Authenticate this email domain_ klicken.
+3. **Absender anlegen:** _Senders_ → _Add a sender_, z. B.
    `keine-antwort@beispiel.de`, Name „Initiative“.
-4. **API-Schlüssel:** *SMTP & API* → *API Keys* → *Generate a new API key*.
+4. **API-Schlüssel:** _SMTP & API_ → _API Keys_ → _Generate a new API key_.
    Der Schlüssel wird nur einmal angezeigt.
 5. **Auftragsverarbeitung:** Brevos AV-Vertrag (DPA) ist Teil der AGB; die
    Anschrift von dort als `MAIL_DIENST_ANGABE` eintragen.
@@ -1753,7 +1795,7 @@ Abhängigkeit). Kostenlos sind 300 Mails am Tag.
    docker compose up -d --force-recreate api
    docker compose logs api | grep -i mail   # „Mail versendet“ / Fehlerklasse, nie Inhalte
    ```
-7. Test: in der App unter *Einstellungen → E-Mail-Adresse* eine Adresse
+7. Test: in der App unter _Einstellungen → E-Mail-Adresse_ eine Adresse
    hinterlegen und den Link öffnen.
 
 **Ablauf in der App:** Registrierung mit Einladungscode (vom Admin, mit
@@ -1767,8 +1809,8 @@ eine Benachrichtigungsmail. Das Einlösen schaltet auch einen eingeschalteten
 **zweiten Faktor** (Authenticator-App) ab – der Link per E-Mail tut das
 bewusst nicht.
 
-**Zweiter Faktor (TOTP):** freiwillig je Mitglied, unter *Einstellungen →
-Zweiter Faktor (Authenticator-App)*; unter *Verwaltung → Anmeldung* lässt er
+**Zweiter Faktor (TOTP):** freiwillig je Mitglied, unter _Einstellungen →
+Zweiter Faktor (Authenticator-App)_; unter _Verwaltung → Anmeldung_ lässt er
 sich für Admins verpflichtend machen. Das Geheimnis liegt AES-GCM-verschlüsselt
 in der Datenbank, der Schlüssel wird aus `MEDIA_KEY` abgeleitet, wenn gesetzt,
 sonst aus `JWT_SECRET`. Wer `JWT_SECRET` wechselt (ohne `MEDIA_KEY`), macht
@@ -1778,7 +1820,7 @@ noch mit Ersatzcode, Passkey oder Notfall-Code hinein.
 **Weitere Mail-Arten** (Sicherheitshinweise, Termine mit `.ics`, Erinnerung,
 Wochen-Zusammenfassung, Ausgaben, Verwaltung, Datenexport, Löschbestätigung)
 brauchen nichts weiter als den Versand oben; was jedes Mitglied bekommt,
-stellt es selbst unter *Einstellungen → E-Mails* ein (siehe
+stellt es selbst unter _Einstellungen → E-Mails_ ein (siehe
 [FEATURES.md](FEATURES.md#e-mails)). Für Verwaltungsmails braucht der Admin
 eine bestätigte Adresse. Zwei Einstellungen für den Betrieb:
 
@@ -1985,7 +2027,7 @@ Was zu wissen ist:
 - Sie ist wiederholbar (`if not exists`, `on conflict do nothing`); ein zweiter
   Durchlauf ändert nichts. Der Test `tests/einladen_migration.rs` belegt das an
   einem nachgestellten Altbestand.
-- **Sperren bis zum Ende des Laufs.** sqlx führt die Datei in *einer* Transaktion
+- **Sperren bis zum Ende des Laufs.** sqlx führt die Datei in _einer_ Transaktion
   aus, und ihre Sperren gelten bis zum Commit – also bis nach Schritt 6, dem
   Nachtragen der Karten: `ACCESS EXCLUSIVE` auf `calendar_events`, `conversations`
   und `event_attendees` (der Tausch des Fremdschlüssels in Schritt 3 hängt
@@ -2183,7 +2225,7 @@ Bestehende Sitzungen bleiben davon unberührt.
 | Upload bricht mit CORS-Fehler ab                                            | R2-CORS-Regel                                                                                       | `AllowedOrigins`, `AllowedMethods` `PUT`/`GET`, `AllowedHeaders` `content-type`                                                                                                                 |
 | Bilder bleiben grau                                                         | `PUBLIC_API_URL` falsch                                                                             | auf die echte API-URL setzen, Medien-URLs entstehen daraus                                                                                                                                      |
 | Kein Push auf dem iPhone                                                    | Nicht installiert oder iOS < 16.4                                                                   | über Safari zum Home-Bildschirm hinzufügen                                                                                                                                                      |
-| `push: false` im Healthcheck                                                | Paar noch nicht geladen (Datenbank nicht erreichbar) oder Tabelle fehlt (Migrationen aus)           | Datenbank prüfen; der Server versucht es alle 30 s erneut. Log nach `VAPID` durchsuchen                                                                                                          |
+| `push: false` im Healthcheck                                                | Paar noch nicht geladen (Datenbank nicht erreichbar) oder Tabelle fehlt (Migrationen aus)           | Datenbank prüfen; der Server versucht es alle 30 s erneut. Log nach `VAPID` durchsuchen                                                                                                         |
 | API startet nicht, Log nennt `Konfigurationsfehler`                         | Pflichtvariable fehlt                                                                               | Meldung lesen – sie nennt die Variable im Klartext                                                                                                                                              |
 | `status: degraded`                                                          | Datenbank nicht erreichbar                                                                          | `DATABASE_URL`, TLS und IP-Freigabe prüfen                                                                                                                                                      |
 | `status: degraded`, Log oder `error` nennt eine Migration                   | Eine bereits ausgeführte Migrationsdatei wurde nachträglich verändert                               | `MIGRATIONS_REPAIR=1` für genau einen Neustart (siehe [Wenn Migrationen blockieren](#wenn-migrationen-blockieren))                                                                              |

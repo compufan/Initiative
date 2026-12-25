@@ -455,6 +455,11 @@ pub async fn tauschen(
     .bind(wurzel)
     .execute(&mut **tx)
     .await?;
+    // Frühere Stände aus dem Office-Editor liegen im Klartext: fort damit.
+    sqlx::query("delete from office_fassungen where wurzel_id = $1")
+        .bind(wurzel)
+        .execute(&mut **tx)
+        .await?;
     // Was die Inhaltssuche aus dem Klartext gelesen hat, geht mit ihm.
     crate::services::inhalt::verschluesselt(&mut *tx, &[wurzel]).await?;
     Ok(alte.into_iter().map(|(k, _)| k).collect())

@@ -7,7 +7,8 @@ import { tr } from '../lib/sprache.js';
 interface ScreenProps {
   title: ReactNode;
   subtitle?: ReactNode;
-  back?: boolean | string;
+  /** Eine Funktion: Die Seite geht selbst zurück (etwa nach dem Speichern). */
+  back?: boolean | string | (() => void);
   actions?: ReactNode;
   children: ReactNode;
   /** Disable the default padded body (chat view brings its own layout). */
@@ -36,7 +37,11 @@ export function Screen({
             className="icon-btn"
             aria-label={tr('Zurück')}
             data-tipp={tr('Zurück')}
-            onClick={() => (typeof back === 'string' ? navigate(back) : navigate(-1))}
+            onClick={() => {
+              if (typeof back === 'function') back();
+              else if (typeof back === 'string') navigate(back);
+              else navigate(-1);
+            }}
           >
             ‹
           </button>

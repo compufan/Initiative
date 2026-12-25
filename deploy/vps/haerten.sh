@@ -122,6 +122,12 @@ if grep -qE '^COMPOSE_PROFILES=.*gruppenanrufe' /opt/initiative/.env 2>/dev/null
 	ufw allow from 172.16.0.0/12 to any port 7880 proto tcp >/dev/null
 	echo "Firewall: Gruppenanrufe (7881/tcp, 7882/udp) offen."
 fi
+# Office-Editor (Profil `office`): über IPv6 kommt der Port nicht durch
+# DOCKER-USER, sondern hier an.
+if grep -qE '^COMPOSE_PROFILES=.*office' /opt/initiative/.env 2>/dev/null; then
+	ufw allow 8443/tcp >/dev/null
+	echo "Firewall: Office-Editor (8443/tcp) offen."
+fi
 ufw --force enable >/dev/null
 echo "Firewall: nur 22, 80 und 443 offen."
 
@@ -146,7 +152,7 @@ else
 	rm -f /etc/docker/daemon.json.neu
 fi
 
-# Von aussen kommt an Container nur heran, was ufw ohnehin durchlässt (80/443).
+# Von aussen kommt an Container nur heran, was ufw ohnehin durchlässt (80/443, dazu 8443 für den Office-Editor).
 # Was Container selbst nach draussen aufbauen (Storage Box auf Port 23, Push,
 # Mail …), kommt aus einer Docker-Brücke (docker0, br-…) und bleibt frei –
 # eine frühere Fassung liess auch ausgehend nur 80/443 zu und sperrte damit
@@ -160,6 +166,7 @@ cat >/etc/ufw/after.rules.initiative <<'ENDE'
 -A DOCKER-USER -i br-+ -j RETURN
 -A DOCKER-USER -p tcp --dport 80 -j RETURN
 -A DOCKER-USER -p tcp --dport 443 -j RETURN
+-A DOCKER-USER -p tcp --dport 8443 -j RETURN
 -A DOCKER-USER -j DROP
 COMMIT
 ENDE
@@ -171,6 +178,11 @@ elif ! grep -q -- '-A DOCKER-USER -i br-+ -j RETURN' /etc/ufw/after.rules; then
 	sed -i '/^-A DOCKER-USER -i lo -j RETURN$/a -A DOCKER-USER -i docker0 -j RETURN\n-A DOCKER-USER -i br-+ -j RETURN' /etc/ufw/after.rules
 	ufw reload >/dev/null
 	echo "Firewall: ausgehende Verbindungen der Container wieder frei."
+fi
+if ! grep -q -- '-A DOCKER-USER -p tcp --dport 8443 -j RETURN' /etc/ufw/after.rules; then
+	sed -i '/^-A DOCKER-USER -p tcp --dport 443 -j RETURN$/a -A DOCKER-USER -p tcp --dport 8443 -j RETURN' /etc/ufw/after.rules
+	ufw reload >/dev/null
+	echo "Firewall: Port 8443 (Office-Editor) offen."
 fi
 rm -f /etc/ufw/after.rules.initiative
 

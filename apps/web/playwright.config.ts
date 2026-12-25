@@ -126,6 +126,10 @@ export default defineConfig({
       env: {
         RATE_LIMIT: 'false',
         KALENDER_ABO_TESTNAMEN: 'abo.test=127.0.0.1',
+        // Der nachgeahmte Office-Editor von unten (`office.spec.ts`).
+        OFFICE_URL: 'http://127.0.0.1:5340',
+        OFFICE_ADRESSE: 'http://localhost:5340',
+        OFFICE_WOPI: API_URL,
         ...rootEnv(),
         ...process.env,
       } as Record<string, string>,
@@ -133,6 +137,11 @@ export default defineConfig({
       timeout: 300_000,
       stdout: 'pipe',
       stderr: 'pipe',
+    },
+    {
+      command: 'node e2e/hilfen/officeAttrappe.mjs 5340',
+      url: 'http://127.0.0.1:5340/hosting/discovery',
+      reuseExistingServer: true,
     },
     {
       command: 'pnpm dev',

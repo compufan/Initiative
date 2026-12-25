@@ -108,7 +108,9 @@
 		# für Bilder und Videos. GIPHY verbietet Proxys, das Gerät muss direkt
 		# laden (siehe `apps/api/src/modules/gifs.rs`). Ohne `GIPHY_API_KEY`
 		# fragt die App nie dort an.
-		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.giphy.com; media-src 'self' blob: https://*.giphy.com; font-src 'self'; connect-src 'self' wss: https://api.giphy.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+		#
+		# Port 8443: der Office-Editor (`modules/office.rs`), eigene Herkunft.
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.giphy.com; media-src 'self' blob: https://*.giphy.com; font-src 'self'; connect-src 'self' wss: https://api.giphy.com; worker-src 'self' blob:; manifest-src 'self'; frame-src 'self' https://{host}:8443; object-src 'none'; base-uri 'self'; form-action 'self' https://{host}:8443; frame-ancestors 'none'; upgrade-insecure-requests"
 
 		# Das Blatt für den Fernseher ist ein eigener Einstiegspunkt und keine
 		# Seite der App: In einem Fernseher steckt selten ein aktueller
