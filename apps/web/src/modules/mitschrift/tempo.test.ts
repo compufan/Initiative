@@ -49,6 +49,7 @@ describe.skipIf(!da)('Live-Untertitel: Tempo mit dem echten Modell', () => {
         const clips = readdirSync(join(dir, 'clips')).filter((f) =>
           new RegExp(`^${sprache}-\\d+\\.f32$`).test(f),
         );
+        if (clips.length === 0) continue;
         for (const clip of clips) {
           const roh = readFileSync(join(dir, 'clips', clip));
           const f = new Float32Array(roh.buffer, roh.byteOffset, roh.byteLength / 4).slice();
