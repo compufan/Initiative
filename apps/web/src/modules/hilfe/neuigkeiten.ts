@@ -49,6 +49,9 @@ export const NEUIGKEITEN: Neuigkeit[] = [
       tr(
         'Kommen auf deinem Gerät keine Mitteilungen an, steht der Grund jetzt sofort im Hinweis, zusammen mit dem Weg zur Lösung.',
       ),
+      tr(
+        'Behoben: Kam eine Nachricht, kurz nachdem du den Chat verlassen hattest, blieb die Mitteilung manchmal ganz aus. Jetzt kommt sie nach, solange du die Nachricht nicht gelesen hast.',
+      ),
     ],
   },
   {

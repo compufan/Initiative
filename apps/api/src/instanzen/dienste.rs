@@ -46,6 +46,7 @@ pub fn starten(state: &AppState) {
     crate::services::dienstplaene::starten(state.clone());
     crate::services::kalender_abos::starten(state.clone());
     crate::services::abwesenheit::starten(state.clone());
+    crate::services::push_warten::starten(state.clone());
     crate::services::aufnahme::starten(state.clone());
     crate::services::inhalt::starten(state.clone());
     crate::mail::dienst::starten(state.clone());

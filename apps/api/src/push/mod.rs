@@ -153,6 +153,29 @@ pub struct PushService {
     schluessel_vorrat: Option<PgPool>,
 }
 
+/// Was ein Versand ergab.
+#[derive(Debug, Default)]
+pub struct Versand {
+    pub angenommen: usize,
+    /// (Person, Abo), bei denen sich ein neuer Versuch lohnt.
+    pub gescheitert: Vec<(Uuid, Uuid)>,
+}
+
+struct Fehlschlag {
+    grund: String,
+    /// Netz weg, überlastet: später noch einmal. Alles andere bliebe gleich.
+    voruebergehend: bool,
+}
+
+impl Fehlschlag {
+    fn endgueltig(grund: String) -> Self {
+        Self {
+            grund,
+            voruebergehend: false,
+        }
+    }
+}
+
 impl PushService {
     pub fn new(config: std::sync::Arc<Config>) -> Self {
         let aus_umgebung = config.vapid.clone().filter(|vapid| {
@@ -473,8 +496,30 @@ impl PushService {
         }
         let dienst = self.clone();
         tokio::spawn(async move {
-            for (personen, payload) in ziele {
-                dienst.send_to_users(&pool, &personen, &payload).await;
+            let mut offen: Vec<(Vec<Uuid>, PushPayload, Option<Vec<Uuid>>)> = ziele
+                .into_iter()
+                .map(|(personen, payload)| (personen, payload, None))
+                .collect();
+            // Antwortet ein Push-Dienst einmal nicht, noch zweimal bei den
+            // Geräten, bei denen es scheiterte. Klingeln nicht: Das kommt
+            // ohnehin alle paar Sekunden neu.
+            for pause in [Some(20), Some(120), None] {
+                let mut rest = Vec::new();
+                for (personen, payload, nur) in offen {
+                    let gescheitert = dienst
+                        .senden_an(&pool, &personen, &payload, nur.as_deref())
+                        .await
+                        .gescheitert;
+                    if !gescheitert.is_empty() && anruf_kennung(&payload).is_none() {
+                        let geraete = gescheitert.into_iter().map(|(_, g)| g).collect();
+                        rest.push((personen, payload, Some(geraete)));
+                    }
+                }
+                let (Some(pause), false) = (pause, rest.is_empty()) else {
+                    break;
+                };
+                offen = rest;
+                tokio::time::sleep(Duration::from_secs(pause)).await;
             }
         });
     }
@@ -487,50 +532,70 @@ impl PushService {
         user_ids: &[Uuid],
         payload: &PushPayload,
     ) -> usize {
+        self.senden_an(pool, user_ids, payload, None)
+            .await
+            .angenommen
+    }
+
+    /// Wie [`Self::send_to_users`], auf Wunsch nur an bestimmte Abos – und mit
+    /// der Auskunft, bei welchen sich ein neuer Versuch lohnt.
+    pub async fn senden_an(
+        &self,
+        pool: &PgPool,
+        user_ids: &[Uuid],
+        payload: &PushPayload,
+        nur: Option<&[Uuid]>,
+    ) -> Versand {
         if let Some(mitschnitt) = self.mitschnitt.get() {
             if let Ok(mut liste) = mitschnitt.lock() {
                 liste.extend(user_ids.iter().map(|id| (*id, payload.clone())));
             }
-            return user_ids.len();
+            return Versand {
+                angenommen: user_ids.len(),
+                gescheitert: Vec::new(),
+            };
         }
         if !self.bereit(pool).await {
-            return 0;
+            return Versand::default();
         }
         let Some(vapid) = self.schluessel() else {
-            return 0;
+            return Versand::default();
         };
         let vapid = vapid.as_ref();
         if user_ids.is_empty() {
-            return 0;
+            return Versand::default();
         }
 
         let subscriptions = match sqlx::query_as::<_, PushSubscriptionRow>(
-            "select id, user_id, endpoint, p256dh, auth from push_subscriptions where user_id = any($1)",
+            "select id, user_id, endpoint, p256dh, auth from push_subscriptions where user_id = any($1)
+                and ($2::uuid[] is null or id = any($2))",
         )
         .bind(user_ids)
+        .bind(nur)
         .fetch_all(pool)
         .await
         {
             Ok(rows) => rows,
             Err(error) => {
                 tracing::warn!(%error, "loading push subscriptions failed");
-                return 0;
+                return Versand::default();
             }
         };
         if subscriptions.is_empty() {
-            return 0;
+            return Versand::default();
         }
 
         let fassungen = match self.fassungen(pool, payload, user_ids).await {
             Ok(fassungen) => fassungen,
             Err(error) => {
                 tracing::warn!(%error, "push payload not serialisable");
-                return 0;
+                return Versand::default();
             }
         };
 
         let mut delivered = 0usize;
         let mut dead: Vec<Uuid> = Vec::new();
+        let mut gescheitert: Vec<(Uuid, Uuid)> = Vec::new();
 
         // Begrenzt parallel statt nacheinander: Jeder Versand ist eine eigene
         // HTTP-Anfrage mit bis zu fünfzehn Sekunden Frist. Nacheinander
@@ -548,10 +613,10 @@ impl PushService {
                 let ausgang = self
                     .send_one(vapid, &subscription, &body, thema, ttl(payload))
                     .await;
-                (subscription.id, ausgang)
+                (subscription.id, person, ausgang)
             })
             .buffer_unordered(PUSH_PARALLEL);
-        while let Some((id, ausgang)) = ergebnisse.next().await {
+        while let Some((id, person, ausgang)) = ergebnisse.next().await {
             match ausgang {
                 Ok(true) => delivered += 1,
                 Ok(false) => dead.push(id),
@@ -559,7 +624,15 @@ impl PushService {
                 // lehnt `sub` ab) oder ein gesperrter Name war bisher
                 // unsichtbar – und genau das sind die Fälle, in denen auf
                 // einem Gerät „nichts ankommt“.
-                Err(error) => tracing::warn!(%error, "push delivery failed"),
+                Err(Fehlschlag {
+                    grund,
+                    voruebergehend,
+                }) => {
+                    tracing::warn!(error = %grund, voruebergehend, "push delivery failed");
+                    if voruebergehend {
+                        gescheitert.push((person, id));
+                    }
+                }
             }
         }
 
@@ -569,7 +642,10 @@ impl PushService {
                 .execute(pool)
                 .await;
         }
-        delivered
+        Versand {
+            angenommen: delivered,
+            gescheitert,
+        }
     }
 
     /// „Inhalt in Mitteilungen“ je Konto (`inhalt.rs`): bis zu drei
@@ -646,19 +722,19 @@ impl PushService {
         payload: &[u8],
         thema: Option<String>,
         ttl: u32,
-    ) -> Result<bool, String> {
+    ) -> Result<bool, Fehlschlag> {
         if endpunkt_pruefen(&subscription.endpoint).is_err() {
             return Ok(false);
         }
         let encrypted = ece::encrypt(&subscription.p256dh, &subscription.auth, payload)
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| Fehlschlag::endgueltig(error.to_string()))?;
         let authorization = vapid::authorization_header(
             &subscription.endpoint,
             &vapid.subject,
             &vapid.public_key,
             &vapid.private_key,
         )
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| Fehlschlag::endgueltig(error.to_string()))?;
 
         let mut anfrage = self.http.post(&subscription.endpoint);
         if let Some(thema) = thema {
@@ -673,7 +749,10 @@ impl PushService {
             .body(encrypted)
             .send()
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| Fehlschlag {
+                grund: error.to_string(),
+                voruebergehend: true,
+            })?;
 
         let status = response.status().as_u16();
         match status {
@@ -690,7 +769,10 @@ impl PushService {
                     .take(200)
                     .collect();
                 let dienst = vapid::audience_of(&subscription.endpoint).unwrap_or_default();
-                Err(format!("{dienst} antwortete mit {status}: {grund}"))
+                Err(Fehlschlag {
+                    grund: format!("{dienst} antwortete mit {status}: {grund}"),
+                    voruebergehend: status == 429 || status >= 500,
+                })
             }
         }
     }

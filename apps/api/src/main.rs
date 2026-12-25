@@ -190,6 +190,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     initiative_api::services::kalender_abos::starten(state.clone());
     // Abwesenheit: Beginn/Ende melden, gesammelte Mitteilungen nachreichen.
     initiative_api::services::abwesenheit::starten(state.clone());
+    initiative_api::services::push_warten::starten(state.clone());
     // Aufnahmedatum von Fotos/Videos für die Dateisuche (`services::aufnahme`).
     initiative_api::services::aufnahme::starten(state.clone());
     // Inhalte für „Nach Inhalt suchen“ erfassen (`services::inhalt`).

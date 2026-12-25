@@ -865,6 +865,7 @@
   "Begründung (wird protokolliert)": "Reason (is logged)",
   "Begrüßung neuer Mitglieder": "Welcome for new members",
   "Behalten": "Keep",
+  "Behoben: Kam eine Nachricht, kurz nachdem du den Chat verlassen hattest, blieb die Mitteilung manchmal ganz aus. Jetzt kommt sie nach, solange du die Nachricht nicht gelesen hast.": "Fixed: if a message arrived shortly after you left the chat, the notification sometimes never came. Now it follows as long as you haven't read the message.",
   "Bei Anrufen zu zweit und in Gruppen holst du mit „Person hinzufügen“ weitere dazu, auch Leute, die nicht im Chat sind. Sie kommen nur in diesen Anruf und sehen den Chat nicht.": "In calls between two people and in groups, use “Add person” to bring others in, even people who aren’t in the chat. They only join this call and can’t see the chat.",
   "Bei PDFs und Dokumenten siehst du die Textstellen. Tippe bei einer PDF darauf, dann öffnet sich die Seite mit dem markierten Wort.": "For PDFs and documents you see the matching passages. In a PDF, tap one to open the page with the word highlighted.",
   "Bei Wiederholungen gilt der erste Termin der Serie.": "For recurring events, the first event of the series counts.",

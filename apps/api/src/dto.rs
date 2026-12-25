@@ -653,7 +653,7 @@ pub struct GameInfoDto {
 }
 
 /// Payload delivered to the service worker. Keep it small (< 4 KB).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PushPayload {
     pub title: String,

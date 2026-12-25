@@ -517,3 +517,129 @@ async fn das_geraet_kann_vor_dem_zeigen_nachfragen() {
         .await
         .is_empty());
 }
+
+async fn vorgemerkt(p: &Probe, person: Uuid) -> i64 {
+    sqlx::query_scalar("select count(*) from push_warten where person = $1")
+        .bind(person)
+        .fetch_one(&p.state.pool)
+        .await
+        .unwrap()
+}
+
+/// Gemeldet wurde: „Vorhin kam bei einer Message keine Push nachricht, obwohl
+/// die Testnachricht funktioniert.“ Wer die App eben schloss, galt noch als
+/// „hat den Chat offen“ – die Mitteilung wurde verworfen statt nachgereicht.
+#[tokio::test(flavor = "multi_thread")]
+async fn ein_eben_noch_offener_chat_verzoegert_die_mitteilung_nur() {
+    use initiative_api::services::push_warten::versenden;
+    let Some(p) = aufbauen().await else { return };
+    let (a, b) = (
+        p.konto(&format!("va{}", kurz())).await,
+        p.konto(&format!("vb{}", kurz())).await,
+    );
+    let chat = p.gruppe(&a, &[&b]).await;
+    p.leeren();
+    let leitung = Uuid::now_v7();
+    chat_offen_melden(&p.state.pool, leitung, b.id, chat.parse().unwrap()).await;
+    let nachricht: Uuid = p.senden(&a, &chat, "hallo").await.parse().unwrap();
+    assert!(p.empfaenger().is_empty(), "der Chat gilt noch als offen");
+    assert_eq!(vorgemerkt(&p, b.id).await, 1);
+
+    // Die Meldung läuft ab, ohne dass B gelesen hat: jetzt kommt sie.
+    chat_zu_melden(&p.state.pool, leitung).await;
+    let faellig = "update push_warten set faellig_at = now() where nachricht_id = $1";
+    sqlx::query(faellig)
+        .bind(nachricht)
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    versenden(&p.state.pool, &p.state.push, Some(nachricht))
+        .await
+        .unwrap();
+    assert_eq!(p.empfaenger(), vec![b.id]);
+    assert_eq!(vorgemerkt(&p, b.id).await, 0, "erledigt");
+
+    // Liest B dagegen, während der Chat offen ist, kommt nichts nach.
+    p.leeren();
+    chat_offen_melden(&p.state.pool, leitung, b.id, chat.parse().unwrap()).await;
+    let zweite = p.senden(&a, &chat, "noch da?").await;
+    p.call(
+        "POST",
+        &format!("/api/v1/conversations/{chat}/read"),
+        &b.token,
+        Some(json!({ "messageId": zweite })),
+    )
+    .await;
+    chat_zu_melden(&p.state.pool, leitung).await;
+    let zweite: Uuid = zweite.parse().unwrap();
+    sqlx::query(faellig)
+        .bind(zweite)
+        .execute(&p.state.pool)
+        .await
+        .unwrap();
+    versenden(&p.state.pool, &p.state.push, Some(zweite))
+        .await
+        .unwrap();
+    assert!(p.empfaenger().is_empty(), "gelesen");
+    assert_eq!(vorgemerkt(&p, b.id).await, 0);
+}
+
+/// Antwortet der Push-Dienst nicht, bleibt die Mitteilung vorgemerkt – nur für
+/// das Gerät, bei dem es scheiterte.
+#[tokio::test(flavor = "multi_thread")]
+async fn ein_gescheiterter_versand_wird_wiederholt() {
+    use base64::Engine as _;
+    use initiative_api::services::push_warten::versenden;
+    let Some(p) = aufbauen().await else { return };
+    let (a, b) = (
+        p.konto(&format!("wa{}", kurz())).await,
+        p.konto(&format!("wb{}", kurz())).await,
+    );
+    let chat = p.gruppe(&a, &[&b]).await;
+    let leitung = Uuid::now_v7();
+    chat_offen_melden(&p.state.pool, leitung, b.id, chat.parse().unwrap()).await;
+    let nachricht: Uuid = p.senden(&a, &chat, "hallo").await.parse().unwrap();
+    chat_zu_melden(&p.state.pool, leitung).await;
+
+    // Ein Push-Dienst, den es nicht gibt, mit gültigem Schlüssel.
+    let schluessel = initiative_api::push::vapid::generate_keys();
+    let abo = Uuid::now_v7();
+    sqlx::query(
+        "insert into push_subscriptions (id, user_id, endpoint, p256dh, auth)
+         values ($1, $2, $3, $4, $5)",
+    )
+    .bind(abo)
+    .bind(b.id)
+    .bind(format!("https://push-{}.example.com/x", kurz()))
+    .bind(&schluessel.public_key)
+    .bind(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([7u8; 16]))
+    .execute(&p.state.pool)
+    .await
+    .unwrap();
+    let echt = std::sync::Arc::new(initiative_api::push::PushService::new(
+        p.state.config.clone(),
+    ));
+    assert!(echt.bereit(&p.state.pool).await);
+    for runde in 1..=7i16 {
+        sqlx::query("update push_warten set faellig_at = now() where nachricht_id = $1")
+            .bind(nachricht)
+            .execute(&p.state.pool)
+            .await
+            .unwrap();
+        versenden(&p.state.pool, &echt, Some(nachricht))
+            .await
+            .unwrap();
+        let zeile: Option<(i16, Option<Vec<Uuid>>, bool)> = sqlx::query_as(
+            "select versuche, geraete, faellig_at > now() from push_warten where nachricht_id = $1",
+        )
+        .bind(nachricht)
+        .fetch_optional(&p.state.pool)
+        .await
+        .unwrap();
+        if runde < 7 {
+            assert_eq!(zeile, Some((runde, Some(vec![abo]), true)));
+        } else {
+            assert_eq!(zeile, None, "irgendwann ist Schluss");
+        }
+    }
+}

@@ -104,8 +104,9 @@ async fn nachricht_melden(
         }
     };
 
-    // Wer den Chat gerade offen hat oder die Nachricht schon las, bekommt keine
-    // Mitteilung – hier gleich, und unten noch einmal kurz vor dem Versand.
+    // Wer die Nachricht schon las, bekommt keine Mitteilung – hier gleich, und
+    // noch einmal kurz vor dem Versand (`push_warten`). Wer den Chat gerade
+    // offen hat, wird vorgemerkt: Offen heisst nicht gelesen.
     let noch: HashSet<Uuid> = noch_ungelesen(
         &state.pool,
         message.conversation_id,
@@ -295,40 +296,36 @@ async fn nachricht_melden(
     // Mit Frist: In den ersten Sekunden meldet ein offener Chat die Nachricht
     // als gelesen. Danach wird noch einmal geprüft, wer sie wirklich noch nicht
     // gesehen hat – nur die bekommen die Mitteilung.
+    // Bis dahin steht sie in der Datenbank (`push_warten`), nicht nur im
+    // Arbeitsspeicher.
     let frist = state.push.verzoegerung();
-    if frist.is_zero() {
+    if let Err(fehler) = super::push_warten::vormerken(
+        &state.pool,
+        message.id,
+        message.conversation_id,
+        &ziele,
+        frist,
+    )
+    .await
+    {
+        tracing::warn!(%fehler, "Mitteilung nicht vorgemerkt – wird gleich geschickt");
         state.push.im_hintergrund(state.pool.clone(), ziele);
         return;
     }
-    let push = state.push.clone();
-    let pool = state.pool.clone();
-    let chat = message.conversation_id;
-    let nachricht = message.id;
-    tokio::spawn(async move {
-        tokio::time::sleep(frist).await;
-        let alle: Vec<Uuid> = ziele
-            .iter()
-            .flat_map(|(ids, _)| ids.iter().copied())
-            .collect();
-        let uebrig: HashSet<Uuid> = noch_ungelesen(&pool, chat, nachricht, &alle)
-            .await
-            .into_iter()
-            .collect();
-        let ziele: Vec<(Vec<Uuid>, PushPayload)> = ziele
-            .into_iter()
-            .map(|(ids, payload)| {
-                (
-                    ids.into_iter()
-                        .filter(|id| uebrig.contains(id))
-                        .collect::<Vec<Uuid>>(),
-                    payload,
-                )
-            })
-            .filter(|(ids, _)| !ids.is_empty())
-            .collect();
-        if !ziele.is_empty() {
-            push.im_hintergrund(pool, ziele);
+    let (pool, push, nachricht) = (state.pool.clone(), state.push.clone(), message.id);
+    let versand = async move {
+        if let Err(fehler) = super::push_warten::versenden(&pool, &push, Some(nachricht)).await {
+            tracing::warn!(%fehler, "Mitteilung nicht verschickt – der Dienst versucht es wieder");
         }
+    };
+    if frist.is_zero() {
+        versand.await;
+        return;
+    }
+    tokio::spawn(async move {
+        // Etwas mehr, damit die Zeile dann auch fällig ist.
+        tokio::time::sleep(frist + std::time::Duration::from_millis(100)).await;
+        versand.await;
     });
 }
 
@@ -375,11 +372,10 @@ pub async fn chat_zu_melden(pool: &sqlx::PgPool, verbindung: Uuid) {
 }
 
 /// Von `kandidaten` die, die eine Mitteilung zu `nachricht` noch brauchen:
-/// Mitglied, Lesemarke noch davor und der Chat nicht gerade offen.
+/// Mitglied, Lesemarke noch davor.
 ///
 /// Wer die Nachricht gelesen hat (`last_read_message_id` ≥ Kennung, UUIDv7 ist
-/// zeitlich geordnet) oder den Chat in diesem Augenblick offen hat, bekommt
-/// nichts – bei Fehlern der Abfrage dagegen alle, denn eine überzählige
+/// zeitlich geordnet), bekommt nichts – bei Fehlern der Abfrage dagegen alle, denn eine überzählige
 /// Mitteilung ist besser als eine verlorene.
 pub async fn noch_ungelesen(
     pool: &sqlx::PgPool,
@@ -400,12 +396,7 @@ pub async fn noch_ungelesen(
             and not exists (
               select 1 from messages m
                 join strang_teilnahmen t on t.strang_id = m.strang_id
-               where m.id = $3 and t.user_id = cm.user_id and t.gelesen_bis >= m.id)
-            and not exists (
-              select 1 from chat_offen o
-               where o.user_id = cm.user_id
-                 and o.conversation_id = cm.conversation_id
-                 and o.bis > now())",
+               where m.id = $3 and t.user_id = cm.user_id and t.gelesen_bis >= m.id)",
     )
     .bind(chat)
     .bind(kandidaten)

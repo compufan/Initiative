@@ -39,6 +39,7 @@ pub mod permissions;
 pub mod polls;
 pub mod pressen_statistik;
 pub mod privatsphaere;
+pub mod push_warten;
 pub mod rueckholen;
 pub mod sammlungsinhalt;
 pub mod stickers;
