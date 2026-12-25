@@ -1457,6 +1457,21 @@ pub async fn konto_loeschen(state: &AppState, user_id: Uuid) -> AppResult<()> {
     .bind(user_id)
     .fetch_all(&mut *tx)
     .await?;
+    // Was mit dem Konto endet, vorher lesen – danach sind die Zeilen weg.
+    let sitzungen: Vec<Uuid> = sqlx::query_scalar(
+        "select distinct coalesce(sitzung_id, id) from refresh_tokens where user_id = $1",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mit_anruf: Vec<Uuid> = sqlx::query_scalar(
+        "select distinct g.conversation_id from gruppenanrufe g
+           join conversation_members cm on cm.conversation_id = g.conversation_id
+          where cm.user_id = $1 and g.beendet_at is null",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?;
     gespraeche_sperren(&mut tx, &besessen).await?;
     sqlx::query("delete from users where id = $1")
         .bind(user_id)
@@ -1465,6 +1480,13 @@ pub async fn konto_loeschen(state: &AppState, user_id: Uuid) -> AppResult<()> {
     let uebernahmen = besitz_nachfolgen(&mut tx, &besessen).await?;
     let karten = uebernahmen_eintragen(&mut tx, &uebernahmen).await?;
     tx.commit().await?;
+    crate::auth::sitzungen::konto_weg(user_id);
+    for sitzung in sitzungen {
+        crate::auth::sitzungen::beenden(sitzung);
+    }
+    for chat in mit_anruf {
+        super::gruppenanrufe::mitglied_weg(state, chat, user_id).await;
+    }
     uebernahmen_melden(state, &uebernahmen, karten).await;
     Ok(())
 }

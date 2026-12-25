@@ -51,7 +51,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use crate::auth::{fernsehticket, password, AuthUser};
+use crate::auth::{fernsehticket, password, AktuelleSitzung, AuthUser};
 use crate::db::{AttachmentRow, CollectionItemRow};
 use crate::drossel::{regeln, Absender};
 use crate::error::{AppError, AppResult};
@@ -186,6 +186,8 @@ struct SitzungRow {
     chat_bis: Option<chrono::DateTime<Utc>>,
     /// Nur in der ersten Instanz: wo das Programm liegt (Migration 0118).
     instanz_id: Option<i32>,
+    /// Die Sitzung des Telefons, das verbunden hat (Migration 0127).
+    sitzung_id: Option<Uuid>,
 }
 
 /**
@@ -288,8 +290,32 @@ async fn sitzung_mit_geheimnis(
     if !crate::auth::jwt::constant_time_eq(abdruck.as_bytes(), row.geheim_hash.as_bytes()) {
         return Err(AppError::not_found("Sitzung nicht gefunden"));
     }
+    // Das Telefon, das ihn verbunden hat, ist abgemeldet: Der Fernseher zeigt
+    // nichts mehr davon, sondern wieder seinen Code.
+    if let (Some(besitzer), Some(telefon)) = (row.besitzer_id, row.sitzung_id) {
+        if !crate::auth::sitzungen::lebt(state, besitzer, Some(telefon)).await? {
+            sqlx::query(&format!("{LOESEN} where code = $1 and sitzung_id = $2"))
+                .bind(&row.code)
+                .bind(telefon)
+                .execute(&state.pool)
+                .await?;
+            return sitzung(state, code).await;
+        }
+    }
     Ok(row)
 }
+
+/// Der Fernseher zeigt wieder seinen Code.
+const LOESEN: &str = "update fernsehsitzungen
+            set besitzer_id = null,
+                sitzung_id = null,
+                art = 'diashow',
+                gespraech_id = null,
+                chat_bis = null,
+                stuecke = '[]'::jsonb,
+                stelle = 0,
+                pausiert = false,
+                fassung = fassung + 1";
 
 async fn sitzung(state: &AppState, code: &str) -> AppResult<SitzungRow> {
     sqlx::query_as::<_, SitzungRow>(
@@ -361,6 +387,7 @@ async fn hierher_holen(state: &AppState, code: &str, user: Uuid) -> AppResult<bo
         "update public.fernsehsitzungen
             set instanz_id = $2,
                 besitzer_id = case when $2::int is null then besitzer_id end,
+                sitzung_id = case when $2::int is null then sitzung_id end,
                 art = case when $2::int is null then art else 'diashow' end,
                 gespraech_id = case when $2::int is null then gespraech_id end,
                 chat_bis = case when $2::int is null then chat_bis end,
@@ -616,7 +643,7 @@ async fn programm(
     let mit_karte: Vec<Value> = stuecke
         .iter()
         .map(|stueck| {
-            let karte = fernsehticket::ausstellen(besitzer, stueck.id, &state.config.jwt_secret);
+            let karte = fernsehticket::ausstellen(besitzer, stueck.id, row.sitzung_id, &state.config.jwt_secret);
             json!({
                 "id": stueck.id,
                 "art": stueck.art,
@@ -894,7 +921,12 @@ async fn chat_programm(
                     // Karte auf das GESPRÄCH wäre ein Generalschlüssel, der im
                     // Verlauf des Fernsehers und in jedem Protokoll dazwischen
                     // landet – siehe `auth::fernsehticket`.
-                    let karte = fernsehticket::ausstellen(besitzer, a.id, &state.config.jwt_secret);
+                    let karte = fernsehticket::ausstellen(
+                        besitzer,
+                        a.id,
+                        row.sitzung_id,
+                        &state.config.jwt_secret,
+                    );
                     json!({
                         "id": a.id,
                         "art": a.kind,
@@ -1011,11 +1043,12 @@ struct EinstellenInput {
  */
 async fn einstellen(
     State(state): State<AppState>,
-    user: AuthUser,
+    ich: AktuelleSitzung,
     Absender(absender): Absender,
     Path(code): Path<String>,
     Json(input): Json<EinstellenInput>,
 ) -> AppResult<Json<Value>> {
+    let user = AuthUser(ich.user);
     /*
      * Die Bremse sitzt HIER und nicht am Abholen.
      *
@@ -1085,6 +1118,7 @@ async fn einstellen(
         let gesetzt = sqlx::query(
             "update fernsehsitzungen
                 set besitzer_id = $2,
+                    sitzung_id = $5,
                     art = 'chat',
                     gespraech_id = $3,
                     chat_bis = now() + make_interval(mins => $4),
@@ -1098,6 +1132,7 @@ async fn einstellen(
         .bind(user.id())
         .bind(gespraech)
         .bind(i32::try_from(CHAT_MINUTEN).unwrap_or(30))
+        .bind(ich.sitzung)
         .execute(&state.pool)
         .await?
         .rows_affected();
@@ -1138,6 +1173,7 @@ async fn einstellen(
         // den die Bedingung in 0021 zu Recht nicht kennt.
         "update fernsehsitzungen
             set besitzer_id = $2,
+                sitzung_id = $7,
                 art = 'diashow',
                 gespraech_id = null,
                 chat_bis = null,
@@ -1156,6 +1192,7 @@ async fn einstellen(
     .bind(modus)
     .bind(sekunden)
     .bind(saat)
+    .bind(ich.sitzung)
     .execute(&state.pool)
     .await?
     .rows_affected();
@@ -1556,21 +1593,10 @@ async fn beenden(
     Path(code): Path<String>,
 ) -> AppResult<StatusCode> {
     let row = besitz_pruefen(&state, &code, user.id()).await?;
-    sqlx::query(
-        "update fernsehsitzungen
-            set besitzer_id = null,
-                art = 'diashow',
-                gespraech_id = null,
-                chat_bis = null,
-                stuecke = '[]'::jsonb,
-                stelle = 0,
-                pausiert = false,
-                fassung = fassung + 1
-          where code = $1",
-    )
-    .bind(&row.code)
-    .execute(&state.pool)
-    .await?;
+    sqlx::query(&format!("{LOESEN} where code = $1"))
+        .bind(&row.code)
+        .execute(&state.pool)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

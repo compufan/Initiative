@@ -23,9 +23,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::password::{hash_password_async, random_bytes, sha256_hex};
-use crate::auth::{jwt::constant_time_eq, sitzungen, GlobalAdmin};
+use crate::auth::{jwt::constant_time_eq, GlobalAdmin};
 use crate::drossel::{regeln, Absender};
 use crate::error::{AppError, AppResult};
+use crate::modules::sitzungen::{nach_dem_ende, push_loesen, Weg};
 use crate::state::AppState;
 use crate::validate::check_password;
 
@@ -247,12 +248,18 @@ async fn einloesen(
     // Konto von vielen Adressen.
     let von = format!("pwcode:ip:{absender}");
     let konto = format!("pwcode:konto:{username}");
-    if !state.drossel.erlaubt(&von, regeln::ANMELDEN_ADRESSE)
-        || !state.drossel.erlaubt(&konto, regeln::ANMELDEN)
-    {
-        return Err(AppError::too_many(
-            "Zu viele Versuche. Warte einen Moment und versuch es dann noch einmal.",
-        ));
+    let zu_schnell = || {
+        AppError::too_many("Zu viele Versuche. Warte einen Moment und versuch es dann noch einmal.")
+    };
+    if !state.drossel.erlaubt(&von, regeln::ANMELDEN_ADRESSE) {
+        return Err(zu_schnell());
+    }
+    // Vor dem zweiten Zähler – siehe `modules::auth::login`.
+    if username.len() > crate::modules::auth::ANMELDENAME_MAX {
+        return Err(passt_nicht());
+    }
+    if !state.drossel.erlaubt(&konto, regeln::ANMELDEN) {
+        return Err(zu_schnell());
     }
     // Vor dem Nachschlagen: verrät nichts über das Konto.
     check_password(&input.new_password)?;
@@ -308,6 +315,7 @@ async fn einloesen(
     .bind(user_id)
     .fetch_all(&mut *tx)
     .await?;
+    push_loesen(&mut tx, user_id, Weg::Alle).await?;
     protokollieren(&mut *tx, user_id, None, "eingeloest", None).await?;
     // Der Notfallweg ersetzt auch den zweiten Faktor: Wer hier landet, hat
     // meist mit dem Handy auch die Authenticator-App verloren. Die Mail weiter
@@ -340,9 +348,7 @@ async fn einloesen(
     }
     tx.commit().await?;
 
-    for kette in ketten {
-        sitzungen::beenden(kette);
-    }
+    nach_dem_ende(&state, user_id, &ketten, Weg::Alle).await;
     state.drossel.zuruecksetzen(&konto);
     tracing::info!(user = %user_id, "Passwort per Admin-Code zurückgesetzt");
     Ok(StatusCode::NO_CONTENT)

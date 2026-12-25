@@ -19,7 +19,7 @@ use std::time::Duration;
 use uuid::Uuid;
 
 use crate::auth::password::{hash_password_async, sha256_hex, verify_password_async};
-use crate::auth::{sitzungen, AuthUser};
+use crate::auth::AuthUser;
 use crate::drossel::{Absender, Regel};
 use crate::dto::SelfUserDto;
 use crate::error::{AppError, AppResult};
@@ -27,6 +27,7 @@ use crate::mail::{
     self, eindeutig_verletzt, email_normalisieren, maskieren, MailModus, NeueMail,
     BESTAETIGEN_STUNDEN, ZURUECKSETZEN_STUNDEN,
 };
+use crate::modules::sitzungen::{nach_dem_ende, push_loesen, Weg};
 use crate::services::users::{load_user, to_self_user_dto};
 use crate::state::AppState;
 use crate::validate::check_password;
@@ -551,6 +552,7 @@ async fn passwort_neu(
     .bind(user_id)
     .fetch_all(&mut *tx)
     .await?;
+    push_loesen(&mut tx, user_id, Weg::Alle).await?;
     // Ein offener Notfall-Code vom Admin ist jetzt überflüssig.
     sqlx::query("delete from passwort_codes where user_id = $1")
         .bind(user_id)
@@ -559,9 +561,7 @@ async fn passwort_neu(
     passwort_geaendert_einreihen(&mut tx, &state, user_id, "über den Link aus der E-Mail").await?;
     tx.commit().await?;
 
-    for kette in ketten {
-        sitzungen::beenden(kette);
-    }
+    nach_dem_ende(&state, user_id, &ketten, Weg::Alle).await;
     tracing::info!(user = %user_id, "Passwort per E-Mail-Link zurückgesetzt");
     Ok(StatusCode::NO_CONTENT)
 }

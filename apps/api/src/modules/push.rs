@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::auth::AuthUser;
+use crate::auth::{AktuelleSitzung, AuthUser};
 use crate::dto::PushPayload;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
@@ -79,7 +79,7 @@ struct SubscribeInput {
 
 async fn subscribe(
     State(state): State<AppState>,
-    user: AuthUser,
+    ich: AktuelleSitzung,
     Json(input): Json<SubscribeInput>,
 ) -> AppResult<(StatusCode, Json<serde_json::Value>)> {
     // Die Adresse bekommt später POST-Anfragen vom Server – siehe
@@ -118,22 +118,27 @@ async fn subscribe(
      * beim Push-Dienst und fällt beim nächsten Senden weg (410).
      */
     let eigenes: Option<Uuid> = sqlx::query_scalar(
-        "insert into push_subscriptions (id, user_id, endpoint, p256dh, auth, user_agent)
-         values ($1, $2, $3, $4, $5, $6)
+        "insert into push_subscriptions (id, user_id, endpoint, p256dh, auth, user_agent, sitzung_id)
+         values ($1, $2, $3, $4, $5, $6, $7)
          on conflict (endpoint) do update
          set p256dh = excluded.p256dh,
              auth = excluded.auth,
              user_agent = coalesce(excluded.user_agent, push_subscriptions.user_agent),
+             sitzung_id = coalesce(excluded.sitzung_id, push_subscriptions.sitzung_id),
              failure_count = 0
          where push_subscriptions.user_id = excluded.user_id
          returning id",
     )
     .bind(Uuid::now_v7())
-    .bind(user.id())
+    .bind(ich.user)
     .bind(&input.endpoint)
     .bind(&input.keys.p256dh)
     .bind(&input.keys.auth)
     .bind(user_agent)
+    // Das Abo endet mit dieser Sitzung (`modules::sitzungen::push_loesen`).
+    // Die App meldet es bei jedem Start neu – so bekommen auch Abos von
+    // früher ihre Sitzung.
+    .bind(ich.sitzung)
     .fetch_optional(&state.pool)
     .await?;
     if eigenes.is_none() {

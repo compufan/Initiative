@@ -14,7 +14,7 @@ use std::time::Duration;
 use tokio::time::timeout;
 use uuid::Uuid;
 
-use crate::auth::{fernsehticket, medienkeks, AuthUser};
+use crate::auth::{fernsehticket, AktuelleSitzung, AuthUser};
 use crate::constants::{allowed_mime, max_upload_bytes, ATTACHMENT_KINDS, PREVIEW_DATA_URL_MAX};
 use crate::db::AttachmentRow;
 use crate::dto::AttachmentDto;
@@ -139,6 +139,7 @@ async fn create_upload(
     let extension = extension_for(file_name.as_deref(), &input.mime);
     let storage_key = storage_key_for(&input.kind, &user.id(), &extension);
     let attachment_id = Uuid::now_v7();
+    super::stuecke::platz_pruefen(&state, input.size).await?;
     // Vor dem ersten Byte: Darf diese Person daraus eine Fassung machen?
     let herkunft = crate::services::bearbeitung::vorab(
         &state.pool,
@@ -558,23 +559,23 @@ async fn serve(
      * Dienst-Arbeiters. Beide führen auf dieselbe Person; keiner taugt für den
      * Weg des anderen (`medienkeks` prüft `typ`).
      */
-    let wer = betrachter
-        .map(|user| user.id())
-        .or_else(|| medienkeks::betrachter_in(&headers, &state.config))
-        /*
-         * Und der dritte Weg: die Eintrittskarte in der Adresse.
-         *
-         * Für ein Gerät im Zimmer, das die Datei SELBST holt. Es hat weder
-         * Kopf noch Keks – siehe `auth::fernsehticket`. Die Karte nennt die
-         * Person, weshalb `darf_anhang_sehen` gleich darunter genauso
-         * greift wie auf den anderen beiden Wegen: Wer aus dem Gespräch
-         * austritt, verliert auch das Bild auf dem Fernseher, und nicht
-         * erst, wenn die Karte abläuft.
-         */
-        .or_else(|| {
-            let karte = fernsehticket::aus_abfrage(abfrage.as_deref())?;
-            fernsehticket::betrachter(&karte, id, &state.config.jwt_secret)
-        });
+    /*
+     * Und der dritte Weg: die Eintrittskarte in der Adresse.
+     *
+     * Für ein Gerät im Zimmer, das die Datei SELBST holt. Es hat weder
+     * Kopf noch Keks – siehe `auth::fernsehticket`. Die Karte nennt die
+     * Person, weshalb `darf_anhang_sehen` gleich darunter genauso
+     * greift wie auf den anderen beiden Wegen: Wer aus dem Gespräch
+     * austritt, verliert auch das Bild auf dem Fernseher, und nicht
+     * erst, wenn die Karte abläuft.
+     */
+    let wer = crate::auth::medien_betrachter(
+        &state,
+        betrachter,
+        &headers,
+        abfrage.as_deref().map(|abfrage| (abfrage, id)),
+    )
+    .await?;
 
     if state.config.media_auth {
         let Some(user) = wer else {
@@ -915,9 +916,7 @@ async fn entzogen_pruefen(
     headers: HeaderMap,
     Json(anfrage): Json<EntzogenAnfrage>,
 ) -> AppResult<Json<serde_json::Value>> {
-    let Some(wer) = betrachter
-        .map(|user| user.id())
-        .or_else(|| medienkeks::betrachter_in(&headers, &state.config))
+    let Some(wer) = crate::auth::medien_betrachter(&state, betrachter, &headers, None).await?
     else {
         return Err(AppError::unauthorized("Nicht angemeldet"));
     };
@@ -979,7 +978,7 @@ async fn entzogen_pruefen(
  */
 async fn fernsehticket_ausstellen(
     State(state): State<AppState>,
-    user: AuthUser,
+    ich: AktuelleSitzung,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<serde_json::Value>> {
     let attachment = load_attachment(&state.pool, id).await?;
@@ -988,10 +987,15 @@ async fn fernsehticket_ausstellen(
     }
     // Auch wenn `media_auth` aus ist: Eine Karte auszustellen ist ein eigener
     // Vorgang, und wer sie bekommt, soll die Datei auch sehen dürfen.
-    if !darf_anhang_sehen(&state.pool, attachment.id, user.id()).await? {
+    if !darf_anhang_sehen(&state.pool, attachment.id, ich.user).await? {
         return Err(AppError::not_found("Datei nicht gefunden"));
     }
-    let karte = fernsehticket::ausstellen(user.id(), attachment.id, &state.config.jwt_secret);
+    let karte = fernsehticket::ausstellen(
+        ich.user,
+        attachment.id,
+        ich.sitzung,
+        &state.config.jwt_secret,
+    );
     let basis = state.config.public_api_url.trim_end_matches('/');
     Ok(Json(json!({
         "url": state.config.mit_instanz(format!("{basis}/api/v1/media/{id}?{}={karte}", fernsehticket::FELD)),
@@ -1076,13 +1080,13 @@ async fn miniatur(
         return Err(AppError::not_found("Datei nicht gefunden"));
     }
 
-    let wer = betrachter
-        .map(|user| user.id())
-        .or_else(|| medienkeks::betrachter_in(&headers, &state.config))
-        .or_else(|| {
-            let karte = fernsehticket::aus_abfrage(abfrage.as_deref())?;
-            fernsehticket::betrachter(&karte, id, &state.config.jwt_secret)
-        });
+    let wer = crate::auth::medien_betrachter(
+        &state,
+        betrachter,
+        &headers,
+        abfrage.as_deref().map(|abfrage| (abfrage, id)),
+    )
+    .await?;
     if state.config.media_auth {
         let Some(user) = wer else {
             return Err(AppError::unauthorized("Nicht angemeldet"));

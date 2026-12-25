@@ -1,5 +1,7 @@
 //! Password hashing (Argon2id) and random tokens – all pure Rust, no OpenSSL.
 
+use std::sync::LazyLock;
+
 use argon2::password_hash::rand_core::OsRng as PasswordOsRng;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
@@ -7,6 +9,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use rand::RngCore;
 use sha2::{Digest, Sha256};
+use tokio::sync::Semaphore;
 
 use crate::error::{AppError, AppResult};
 
@@ -20,10 +23,23 @@ pub fn hash_password(password: &str) -> AppResult<String> {
         })
 }
 
+/// So viele Argon2-Rechnungen gleichzeitig: Jede belegt rund 19 MiB und einen
+/// Kern. Ohne Grenze liefen bei einem Ansturm von Anmeldungen bis zu 512
+/// nebeneinander (die Threads von `spawn_blocking`).
+static RECHENPLAETZE: LazyLock<Semaphore> = LazyLock::new(|| {
+    let kerne = std::thread::available_parallelism().map_or(2, |n| n.get());
+    Semaphore::new(kerne.clamp(2, 4))
+});
+
 pub async fn hash_password_async(password: String) -> AppResult<String> {
-    tokio::task::spawn_blocking(move || hash_password(&password))
-        .await
-        .map_err(|_| AppError::internal("Password hashing task panicked"))?
+    let platz = RECHENPLAETZE.acquire().await;
+    // Der Platz geht mit: Bricht die Anfrage ab, rechnet der Thread weiter.
+    tokio::task::spawn_blocking(move || {
+        let _platz = platz;
+        hash_password(&password)
+    })
+    .await
+    .map_err(|_| AppError::internal("Password hashing task panicked"))?
 }
 
 pub fn verify_password(password: &str, stored: &str) -> bool {
@@ -36,9 +52,13 @@ pub fn verify_password(password: &str, stored: &str) -> bool {
 }
 
 pub async fn verify_password_async(password: String, stored: String) -> bool {
-    tokio::task::spawn_blocking(move || verify_password(&password, &stored))
-        .await
-        .unwrap_or(false)
+    let platz = RECHENPLAETZE.acquire().await;
+    tokio::task::spawn_blocking(move || {
+        let _platz = platz;
+        verify_password(&password, &stored)
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// URL-safe random token (refresh tokens, calendar feed tokens).

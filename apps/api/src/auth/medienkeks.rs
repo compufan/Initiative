@@ -19,6 +19,9 @@
 //! aus dem Keks. Wer den Keks abgreift, bekommt damit also keinen Zugang zum
 //! Rest der API, und wer den Zugangstoken hat, kommt nicht über den Keksweg.
 //!
+//! Dazu die Sitzung (`sid`): Endet sie – abgemeldet, Passwort geändert,
+//! Gerät entfernt –, ist auch der Keks wertlos (`auth::medien_betrachter`).
+//!
 //! `Path` grenzt zusätzlich ein: Der Browser schickt ihn nur an die
 //! Medienrouten, nicht an jede API-Anfrage.
 
@@ -130,18 +133,76 @@ pub fn name_fuer(config: &Config) -> String {
     }
 }
 
-/// Wie [`betrachter`], mit dem Keks-Namen und dem Geheimnis der Instanz.
-pub fn betrachter_in(headers: &HeaderMap, config: &Config) -> Option<Uuid> {
-    let name = name_fuer(config);
-    if name == NAME {
-        return betrachter(headers, &config.jwt_secret);
-    }
-    let wert = keks_lesen(headers, &name)?;
-    let claims = jwt::decode(&wert, &config.jwt_secret)?;
+/// Was ein gültiger Medien-Keks sagt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ausweis {
+    pub person: Uuid,
+    /// Die Sitzung, aus der er stammt. Fehlt bei Keksen von vor Januar 2027.
+    pub sitzung: Option<Uuid>,
+    pub ausgestellt: i64,
+}
+
+/// Der Medien-Keks dieser Instanz – Unterschrift, Art und Ablauf geprüft.
+/// Ob seine Sitzung noch besteht, prüft `auth::medien_betrachter`.
+pub fn ausweis(headers: &HeaderMap, config: &Config) -> Option<Ausweis> {
+    lesen(headers, &name_fuer(config), &config.jwt_secret)
+}
+
+fn lesen(headers: &HeaderMap, name: &str, geheimnis: &str) -> Option<Ausweis> {
+    let claims = jwt::decode(&keks_lesen(headers, name)?, geheimnis)?;
     if claims.typ != TYP {
         return None;
     }
-    Uuid::parse_str(&claims.sub).ok()
+    let sitzung = match claims.sid.as_deref() {
+        Some(sid) => Some(Uuid::parse_str(sid).ok()?),
+        None => None,
+    };
+    Some(Ausweis {
+        person: Uuid::parse_str(&claims.sub).ok()?,
+        sitzung,
+        ausgestellt: claims.iat,
+    })
+}
+
+/// Danach gilt kein Keks ohne Sitzung mehr (1. Februar 2027, UTC) – dann
+/// können dieser Zweig und [`ohne_sitzung_gilt`] weg.
+const OHNE_SITZUNG_BIS: i64 = 1_801_440_000;
+
+/**
+ * Übergang: Kekse von früher nennen ihre Sitzung nicht. Sie kamen aber immer
+ * zusammen mit einem Erneuerungs-Token – an der Ausstellungszeit lässt sich
+ * die Sitzung also finden. Der Keks gilt, solange sie besteht und dieser
+ * Token der jüngste ist; nach der nächsten Erneuerung noch so lange, wie ein
+ * Zugriffstoken gilt (ein anderer Tab in einer anderen Instanz hat den neuen
+ * Keks vielleicht noch nicht).
+ */
+pub async fn ohne_sitzung_gilt(
+    state: &crate::state::AppState,
+    ausweis: &Ausweis,
+) -> crate::error::AppResult<bool> {
+    if chrono::Utc::now().timestamp() >= OHNE_SITZUNG_BIS {
+        return Ok(false);
+    }
+    let heimat = state.heimat(ausweis.person).await?;
+    Ok(sqlx::query_scalar(
+        "select exists (
+           select 1 from refresh_tokens t
+            where t.user_id = $1
+              and t.created_at between to_timestamp($2) - interval '1 minute'
+                                   and to_timestamp($2) + interval '1 minute'
+              and (t.revoked_at is null
+                   or t.revoked_at > now() - make_interval(secs => $3))
+              and exists (
+                select 1 from refresh_tokens l
+                 where l.user_id = t.user_id
+                   and coalesce(l.sitzung_id, l.id) = coalesce(t.sitzung_id, t.id)
+                   and l.revoked_at is null and l.expires_at > now()))",
+    )
+    .bind(ausweis.person)
+    .bind(ausweis.ausgestellt as f64)
+    .bind(state.config.access_token_ttl.as_secs_f64())
+    .fetch_one(&heimat.pool)
+    .await?)
 }
 
 fn keks_lesen(headers: &HeaderMap, name: &str) -> Option<String> {
@@ -158,14 +219,15 @@ fn keks_lesen(headers: &HeaderMap, name: &str) -> Option<String> {
 }
 
 /// Der `Set-Cookie`-Wert, der eine Sitzung eröffnet.
-pub fn setzen(config: &Config, user_id: Uuid) -> Option<String> {
+pub fn setzen(config: &Config, user_id: Uuid, sitzung: Uuid) -> Option<String> {
     let beiwerk = beiwerk(&config.public_app_url, &config.public_api_url)?;
     let sekunden = config.refresh_token_ttl.as_secs();
-    let token = jwt::encode(
+    let token = jwt::encode_mit_sitzung(
         &user_id.to_string(),
         TYP,
         &config.jwt_secret,
         sekunden as i64,
+        Some(&sitzung.to_string()),
     );
     Some(bauen(&name_fuer(config), &token, sekunden, beiwerk))
 }
@@ -195,31 +257,6 @@ fn bauen(name: &str, wert: &str, sekunden: u64, beiwerk: Beiwerk) -> String {
         teile.push("Secure".to_string());
     }
     teile.join("; ")
-}
-
-/// Den Keks aus den Kopfzeilen fischen.
-pub fn aus_kopfzeilen(headers: &HeaderMap) -> Option<String> {
-    let roh = headers.get(axum::http::header::COOKIE)?.to_str().ok()?;
-    for stueck in roh.split(';') {
-        let stueck = stueck.trim();
-        if let Some(wert) = stueck.strip_prefix(&format!("{NAME}=")) {
-            if wert.is_empty() {
-                return None;
-            }
-            return Some(wert.to_string());
-        }
-    }
-    None
-}
-
-/// Wer hinter dem Keks steckt – oder `None`, wenn er nicht taugt.
-pub fn betrachter(headers: &HeaderMap, secret: &str) -> Option<Uuid> {
-    let token = aus_kopfzeilen(headers)?;
-    let claims = jwt::decode(&token, secret)?;
-    if claims.typ != TYP {
-        return None;
-    }
-    Uuid::parse_str(&claims.sub).ok()
 }
 
 #[cfg(test)]
@@ -325,7 +362,7 @@ mod tests {
                 .parse()
                 .unwrap(),
         );
-        assert_eq!(aus_kopfzeilen(&headers).as_deref(), Some("abc.def.ghi"));
+        assert_eq!(keks_lesen(&headers, NAME).as_deref(), Some("abc.def.ghi"));
     }
 
     #[test]
@@ -335,7 +372,7 @@ mod tests {
             axum::http::header::COOKIE,
             "initiative_medien=".parse().unwrap(),
         );
-        assert_eq!(aus_kopfzeilen(&headers), None);
+        assert_eq!(keks_lesen(&headers, NAME), None);
     }
 
     #[test]
@@ -350,7 +387,7 @@ mod tests {
             axum::http::header::COOKIE,
             format!("{NAME}={zugang}").parse().unwrap(),
         );
-        assert_eq!(betrachter(&headers, geheim), None);
+        assert_eq!(lesen(&headers, NAME, geheim), None);
 
         let medien = jwt::encode(&id.to_string(), TYP, geheim, 60);
         let mut headers = HeaderMap::new();
@@ -358,6 +395,7 @@ mod tests {
             axum::http::header::COOKIE,
             format!("{NAME}={medien}").parse().unwrap(),
         );
-        assert_eq!(betrachter(&headers, geheim), Some(id));
+        let ausweis = lesen(&headers, NAME, geheim).expect("gültig");
+        assert_eq!((ausweis.person, ausweis.sitzung), (id, None));
     }
 }

@@ -42,8 +42,21 @@ async fn nachgeahmtes_livekit(mitschrift: Mitschrift) -> String {
                         .and_then(|w| w.to_str().ok())
                         .unwrap_or_default()
                         .to_string();
+                    // Im Raum ist, wer dort hinzugefügt wurde (`ImRaum`).
+                    let antwort = if methode == "ListParticipants" {
+                        let im_raum: Vec<Value> = mitschrift
+                            .lock()
+                            .unwrap()
+                            .iter()
+                            .filter(|(art, _, _)| art == "ImRaum")
+                            .map(|(_, _, wer)| json!({ "identity": wer }))
+                            .collect();
+                        json!({ "participants": im_raum })
+                    } else {
+                        json!({})
+                    };
                     mitschrift.lock().unwrap().push((methode, auth, body));
-                    axum::Json(json!({}))
+                    axum::Json(antwort)
                 }
             },
         ),
@@ -558,4 +571,64 @@ async fn einzelchat_und_verschluesselter_chat() {
         .await;
     assert_eq!(status, StatusCode::OK, "{antwort}");
     assert_eq!(antwort["anruf"]["e2eEpoche"], 3);
+}
+
+/// Wer die Kennung nicht mehr meldet, bliebe sonst einfach im Raum: Entfernt
+/// aus dem Chat heisst sofort hinaus, ohne Lebenszeichen seines Geräts.
+#[tokio::test(flavor = "multi_thread")]
+async fn aus_dem_chat_entfernt_fliegt_sofort_aus_dem_anruf() {
+    let mitschrift: Mitschrift = Arc::default();
+    let api = nachgeahmtes_livekit(mitschrift.clone()).await;
+    let Some(probe) = aufbauen("gruppenanruf-entfernt", Some(eingerichtet(&api))).await else {
+        eprintln!("übersprungen: keine Datenbank");
+        return;
+    };
+    let anna = probe.konto("Anna").await;
+    let bodo = probe.konto("Bodo").await;
+    let chat = probe.gruppe(&anna, &[&bodo]).await;
+    let pfad = format!("/conversations/{chat}/gruppenanruf");
+    for wer in [&anna, &bodo] {
+        let (status, _) = probe
+            .call("POST", &pfad, &wer.token, Some(json!({ "video": true })))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let (status, _) = probe
+        .call(
+            "DELETE",
+            &format!("/conversations/{chat}/members/{}", bodo.id),
+            &anna.token,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    {
+        let aufrufe = mitschrift.lock().unwrap();
+        assert_eq!(aufrufe.len(), 1);
+        assert_eq!(aufrufe[0].0, "RemoveParticipant");
+        assert_eq!(aufrufe[0].2["identity"], bodo.id);
+    }
+    let (_, stand) = probe.call("GET", &pfad, &anna.token, None).await;
+    assert_eq!(stand["anruf"]["teilnehmer"].as_array().unwrap().len(), 1);
+
+    // Er verbindet sich mit seinem noch gültigen Schlüssel neu – der Abgleich
+    // findet ihn. Anna bleibt.
+    mitschrift.lock().unwrap().clear();
+    for wer in [&anna, &bodo] {
+        mitschrift
+            .lock()
+            .unwrap()
+            .push(("ImRaum".into(), String::new(), json!(wer.id)));
+    }
+    initiative_api::services::gruppenanrufe::abgleichen(&probe.state).await;
+    let hinaus: Vec<Value> = mitschrift
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(art, _, body)| {
+            art == "RemoveParticipant" && body["room"] == format!("chat-{chat}").as_str()
+        })
+        .map(|(_, _, body)| body["identity"].clone())
+        .collect();
+    assert_eq!(hinaus, vec![json!(bodo.id)]);
 }

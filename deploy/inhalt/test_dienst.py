@@ -566,5 +566,14 @@ class Gesprochenes(unittest.TestCase):
                 self.assertTrue(geholt.wait(5))
 
 
+class PdfMassstab(unittest.TestCase):
+    def test_riesige_seiten_werden_kleiner_gemalt(self):
+        # A4 wie bisher mit 200 dpi.
+        self.assertEqual(dienst.pdf_massstab(595, 842), 200 / 72)
+        for breite, hoehe in ((14400, 14400), (14400, 100), (1e9, 1e9)):
+            m = dienst.pdf_massstab(breite, hoehe)
+            self.assertLessEqual(breite * m * hoehe * m, dienst.MAX_PDF_PIXEL * 1.01)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -259,6 +259,21 @@ async fn full_api_scenario() {
         )
         .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // Das gilt als Diebstahl: Auch ihr Zugriffstoken gilt sofort nicht mehr.
+    let (status, _) = app
+        .call("GET", "/api/v1/auth/me", Some(&alice_token), None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, session) = app
+        .call(
+            "POST",
+            "/api/v1/auth/login",
+            None,
+            Some(json!({ "username": alice_name, "password": "passwort123" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let alice_token = session["accessToken"].as_str().unwrap().to_string();
 
     // Unauthenticated access is refused.
     let (status, _) = app.call("GET", "/api/v1/conversations", None, None).await;

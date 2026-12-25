@@ -18,7 +18,8 @@
 //!   schliesst `abraeumen` ab.
 //! * **Moderation**: Admins können jemanden stummschalten oder entfernen
 //!   (LiveKit-Server-API). Wer entfernt wurde, bekommt für diesen Anruf
-//!   keinen Schlüssel mehr; wer den Chat verlässt, fliegt beim nächsten Puls.
+//!   keinen Schlüssel mehr; wer den Chat verlässt, fliegt sofort
+//!   (`mitglied_weg`; `abgleichen` fragt alle 15 s bei LiveKit nach).
 //!
 //! In einem Ende-zu-Ende-verschlüsselten Chat verschlüsseln die Geräte Bild
 //! und Ton selbst (LiveKit-E2EE, Schlüssel aus dem Epochenschlüssel des Chats
@@ -178,7 +179,7 @@ async fn livekit_aufruf(
     raum: &str,
     methode: &str,
     body: Value,
-) -> AppResult<()> {
+) -> AppResult<Value> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(5))
         .build()
@@ -198,8 +199,11 @@ async fn livekit_aufruf(
         })?;
     let status = antwort.status();
     // 404: Die Person (oder der Raum) ist schon weg – Ziel erreicht.
-    if status.is_success() || status == reqwest::StatusCode::NOT_FOUND {
-        return Ok(());
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return Ok(Value::Null);
+    }
+    if status.is_success() {
+        return Ok(antwort.json().await.unwrap_or(Value::Null));
     }
     let text = antwort.text().await.unwrap_or_default();
     tracing::warn!(%status, methode, text = %text.chars().take(300).collect::<String>(), "LiveKit lehnt ab");
@@ -607,6 +611,85 @@ async fn rauswerfen(state: &AppState, anruf: &AnrufZeile, person: Uuid) {
     }
 }
 
+/// Jemand gehört nicht mehr zum Chat (entfernt, ausgetreten, Konto gelöscht):
+/// sofort aus dem laufenden Anruf. Auf das nächste Lebenszeichen seines
+/// Geräts zu warten hiesse, dass ein veränderter Client einfach keines mehr
+/// schickt und weiter zuhört.
+pub async fn mitglied_weg(state: &AppState, chat: Uuid, person: Uuid) {
+    let ergebnis = async {
+        let Some(anruf) = laufender(state, chat).await? else {
+            return Ok(());
+        };
+        rauswerfen(state, &anruf, person).await;
+        let dto = dto(state, &anruf).await?;
+        melden(state, chat, Some(&dto)).await;
+        Ok::<(), AppError>(())
+    };
+    if let Err(fehler) = ergebnis.await {
+        tracing::warn!(%fehler, %chat, "Gruppenanruf: Entfernen gescheitert");
+    }
+}
+
+/// Wer laut LiveKit im Raum ist, aber nicht hinein gehört, fliegt. Fängt auf,
+/// was [`mitglied_weg`] verpasst: LiveKit war gerade nicht erreichbar, oder
+/// jemand verband sich mit seinem noch gültigen Schlüssel neu.
+pub async fn abgleichen(state: &AppState) {
+    let Some(lk) = state.config.livekit.as_ref() else {
+        return;
+    };
+    let laufende: Vec<AnrufZeile> =
+        match sqlx::query_as("select * from gruppenanrufe where beendet_at is null limit 100")
+            .fetch_all(&state.pool)
+            .await
+        {
+            Ok(liste) => liste,
+            Err(fehler) => {
+                tracing::warn!(%fehler, "Gruppenanrufe abgleichen gescheitert");
+                return;
+            }
+        };
+    for anruf in laufende {
+        let raum = raum_name(anruf.conversation_id);
+        // Antwortet LiveKit nicht, hilft auch die nächste Frage nichts.
+        let Ok(antwort) =
+            livekit_aufruf(lk, &raum, "ListParticipants", json!({ "room": raum })).await
+        else {
+            return;
+        };
+        let im_raum: Vec<Uuid> = antwort["participants"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|teilnehmer| teilnehmer["identity"].as_str()?.parse().ok())
+            .collect();
+        if im_raum.is_empty() {
+            continue;
+        }
+        let fremde: Vec<Uuid> = match sqlx::query_scalar(
+            "select person from unnest($1::uuid[]) person
+              where not exists (select 1 from conversation_members
+                                 where conversation_id = $2 and user_id = person)
+                 or exists (select 1 from gruppenanruf_teilnehmer
+                             where anruf_id = $3 and user_id = person and entfernt)",
+        )
+        .bind(&im_raum)
+        .bind(anruf.conversation_id)
+        .bind(anruf.id)
+        .fetch_all(&state.pool)
+        .await
+        {
+            Ok(liste) => liste,
+            Err(fehler) => {
+                tracing::warn!(%fehler, "Gruppenanrufe abgleichen gescheitert");
+                return;
+            }
+        };
+        for person in fremde {
+            rauswerfen(state, &anruf, person).await;
+        }
+    }
+}
+
 /// Aufgelegt. Ist danach niemand mehr da, ist der Anruf vorbei.
 pub async fn verlassen(state: &AppState, anruf_id: Uuid, ich: Uuid) -> AppResult<()> {
     let anruf = fuer_mitglied(state, anruf_id, ich).await?;
@@ -777,6 +860,7 @@ pub fn starten(state: AppState) -> tokio::task::JoinHandle<()> {
                 break;
             }
             abraeumen(&state).await;
+            abgleichen(&state).await;
         }
     })
 }
@@ -840,7 +924,8 @@ pub async fn stummschalten(
         "MutePublishedTrack",
         json!({ "room": raum, "identity": ziel.to_string(), "track_sid": track_sid, "muted": true }),
     )
-    .await
+    .await?;
+    Ok(())
 }
 
 /// Jemanden aus dem Anruf entfernen. Er kommt in DIESEN Anruf nicht wieder.

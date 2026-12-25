@@ -12,12 +12,13 @@ use uuid::Uuid;
 use crate::auth::password::{
     hash_password, hash_password_async, random_token, sha256_hex, verify_password_async,
 };
-use crate::auth::{erneuerungskeks, jwt, medienkeks, AuthUser};
+use crate::auth::{erneuerungskeks, jwt, medienkeks, AktuelleSitzung, AuthUser};
 use crate::config::{Config, RegistrationMode};
 use crate::db::UserRow;
 use crate::drossel::{regeln, Absender};
 use crate::dto::AuthSession;
 use crate::error::{AppError, AppResult};
+use crate::modules::sitzungen::{self as sitzungsfolgen, Weg};
 use crate::services::users::{load_user, to_self_user_dto};
 use crate::state::AppState;
 use crate::validate::{check_password, normalise_username, Validator};
@@ -60,6 +61,9 @@ pub fn router() -> Router<AppState> {
         .route("/auth/password", post(change_password))
         .route("/auth/calendar-token/rotate", post(rotate_calendar_token))
 }
+
+/// Der längste Anmeldename: eine E-Mail-Adresse (RFC 5321).
+pub(crate) const ANMELDENAME_MAX: usize = 254;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -190,6 +194,7 @@ fn sitzung_mit(
         state.instanz.im_token(),
     );
     AuthSession {
+        sitzung,
         access_token,
         expires_in: state.config.access_token_ttl.as_secs() as i64,
         refresh_token: Some(refresh_token),
@@ -302,7 +307,7 @@ pub(crate) fn ausliefern(
     mut sitzung: AuthSession,
 ) -> Response {
     let mut kekse: Vec<String> = Vec::new();
-    if let Some(keks) = medienkeks::setzen(config, user_id) {
+    if let Some(keks) = medienkeks::setzen(config, user_id, sitzung.sitzung) {
         kekse.push(keks);
     }
     if let Some(token) = sitzung.refresh_token.as_deref() {
@@ -579,9 +584,17 @@ async fn login(
     // Zähler laufen, beide bremsen.
     let von = format!("login:ip:{absender}");
     let konto = format!("login:konto:{username}");
-    if !state.drossel.erlaubt(&von, regeln::ANMELDEN_ADRESSE)
-        || !state.drossel.erlaubt(&konto, regeln::ANMELDEN)
-    {
+    if !state.drossel.erlaubt(&von, regeln::ANMELDEN_ADRESSE) {
+        return Err(zu_schnell());
+    }
+    // Länger ist kein Name und keine Adresse. Vor dem zweiten Zähler, sonst
+    // hielte er Megabytes als Schlüssel fest.
+    if username.len() > ANMELDENAME_MAX {
+        return Err(AppError::unauthorized(
+            "Benutzername oder Passwort ist falsch",
+        ));
+    }
+    if !state.drossel.erlaubt(&konto, regeln::ANMELDEN) {
         return Err(zu_schnell());
     }
 
@@ -620,7 +633,9 @@ async fn login(
 
     // Wer sich zweimal vertippt und dann richtig liegt, faengt bei null an.
     // Sonst zaehlt die Bremse die Fehlversuche eines ganzen Tages zusammen.
-    state.drossel.zuruecksetzen(&von);
+    // Bei der Adresse zählt nur dieser eine Versuch nicht: Sonst machte eine
+    // Anmeldung am eigenen Konto den Weg zu den fremden wieder frei.
+    state.drossel.zurueckgeben(&von, regeln::ANMELDEN_ADRESSE);
     state.drossel.zuruecksetzen(&konto);
 
     let _ = sqlx::query("update users set last_seen_at = now() where id = $1")
@@ -908,13 +923,20 @@ async fn refresh(
             user_id = %row.user_id,
             "wiederverwendeter Refresh-Token - alle Sitzungen dieses Kontos werden beendet"
         );
-        sqlx::query(
-            "update refresh_tokens set revoked_at = now()
-              where user_id = $1 and revoked_at is null",
+        let mut tx = state.pool.begin().await?;
+        // Löschen: Die übrigen Geräte legen ihr Stück nach dem nächsten 401
+        // vor. Widerrufen gälte es wieder als Diebstahl und beendete auch die
+        // Sitzung, mit der man sich inzwischen neu angemeldet hat.
+        let ketten: Vec<Uuid> = sqlx::query_scalar(
+            "delete from refresh_tokens where user_id = $1
+              returning coalesce(sitzung_id, id)",
         )
         .bind(row.user_id)
-        .execute(&state.pool)
+        .fetch_all(&mut *tx)
         .await?;
+        sitzungsfolgen::push_loesen(&mut tx, row.user_id, Weg::Alle).await?;
+        tx.commit().await?;
+        sitzungsfolgen::nach_dem_ende(&state, row.user_id, &ketten, Weg::Alle).await;
         return Err(AppError::unauthorized(
             "Sitzung abgelaufen, bitte neu anmelden",
         ));
@@ -943,10 +965,7 @@ async fn logout(
     Json(input): Json<RefreshInput>,
 ) -> AppResult<Response> {
     if let Some(token) = input.refresh_token {
-        sqlx::query("update refresh_tokens set revoked_at = now() where token_hash = $1")
-            .bind(sha256_hex(&token))
-            .execute(&sitzungs_vorrat(&state, &token).await)
-            .await?;
+        sitzung_abmelden(&sitzungs_zustand(&state, &token).await, &token).await?;
     }
     Ok(kekse_weg(&state.config))
 }
@@ -962,24 +981,37 @@ async fn abmelden_keks(State(state): State<AppState>, kopf: HeaderMap) -> AppRes
         if !erneuerungskeks::anfrage_vertrauenswuerdig(&state.config, &kopf) {
             return Err(AppError::forbidden("Diese Anfrage darf nicht abmelden"));
         }
-        sqlx::query("update refresh_tokens set revoked_at = now() where token_hash = $1")
-            .bind(sha256_hex(&token))
-            .execute(&sitzungs_vorrat(&state, &token).await)
-            .await?;
+        sitzung_abmelden(&sitzungs_zustand(&state, &token).await, &token).await?;
     }
     Ok(kekse_weg(&state.config))
 }
 
+/// Dieses Gerät abmelden: die ganze Kette zu diesem Erneuerungs-Token, ihr
+/// Zugriffstoken, ihre Push-Abos und ihre offenen Leitungen.
+async fn sitzung_abmelden(state: &AppState, token: &str) -> AppResult<()> {
+    let kette: Option<(Uuid, Uuid)> = sqlx::query_as(
+        "select user_id, coalesce(sitzung_id, id) from refresh_tokens where token_hash = $1",
+    )
+    .bind(sha256_hex(token))
+    .fetch_optional(&state.pool)
+    .await?;
+    match kette {
+        Some((user_id, sitzung)) => sitzungsfolgen::widerrufen(state, user_id, &[sitzung]).await,
+        None => Ok(()),
+    }
+}
+
 /// Wo die Sitzung zu einem Erneuerungs-Token liegt (seine Heimat).
-async fn sitzungs_vorrat(state: &AppState, token: &str) -> sqlx::PgPool {
+async fn sitzungs_zustand(state: &AppState, token: &str) -> AppState {
     let heimat = crate::instanzen::konten::heimat_aus_token(token);
     if !state.instanzen.an || heimat == state.instanz.id {
-        return state.pool.clone();
+        return state.clone();
     }
-    match state.instanzen.zustand(heimat).await {
-        Ok(heimat) => heimat.pool,
-        Err(_) => state.pool.clone(),
-    }
+    state
+        .instanzen
+        .zustand(heimat)
+        .await
+        .unwrap_or_else(|_| state.clone())
 }
 
 /// Beide Kekse gehen mit. Sonst bliebe auf einem geteilten Gerät ein Ausweis
@@ -1014,11 +1046,40 @@ async fn me(
     Ok(Json(to_self_user_dto(&row, &state.config)))
 }
 
+/// Kommt die Anfrage von einer Seite unter demselben Namen wie die API? Dann
+/// nimmt der Browser einen Keks aus der Antwort an, auch wenn der Client ihn
+/// nicht eigens verlangt (`erneuerungskeks::will_keks`).
+fn vom_selben_wirt(kopf: &HeaderMap) -> bool {
+    let wert = |name| kopf.get(name).and_then(|wert| wert.to_str().ok());
+    match (wert(header::ORIGIN), wert(header::HOST)) {
+        (Some(herkunft), Some(host)) => herkunft
+            .split_once("://")
+            .is_some_and(|(_, wirt)| wirt.eq_ignore_ascii_case(host)),
+        _ => false,
+    }
+}
+
+/// So lange gilt nach „Passwort ändern“ die alte Sitzung des eigenen Geräts
+/// noch: Seine neue kommt erst mit der Antwort an.
+const UEBERGABE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/**
+ * Passwort ändern: Alle Sitzungen enden, sofort.
+ *
+ * Auch die eigene – ihr Token könnte ja gerade der abgegriffene sein. Das
+ * Gerät, das hier ändert, bekommt mit der Antwort eine neue (als Keks) und
+ * bleibt so angemeldet: Sein Zugriffstoken wird beim nächsten Aufruf
+ * abgelehnt, und die App erneuert mit dem neuen Keks. Ein Client ohne Browser
+ * meldet sich neu an.
+ */
 async fn change_password(
     State(state): State<AppState>,
-    user: AuthUser,
+    ich: AktuelleSitzung,
+    kopf: HeaderMap,
     Json(input): Json<ChangePasswordInput>,
-) -> AppResult<StatusCode> {
+) -> AppResult<Response> {
+    let user = AuthUser(ich.user);
+    let ort = state.clone();
     // Das Passwort gilt für alle Instanzen – es liegt in der Heimat.
     let state = state.heimat(user.id()).await?;
     // Angemeldet, aber ein bequemer Weg, das alte Passwort zu erraten – etwa
@@ -1045,18 +1106,63 @@ async fn change_password(
         .bind(row.id)
         .execute(&mut *tx)
         .await?;
-    // Every other device has to sign in again.
-    sqlx::query(
-        "update refresh_tokens set revoked_at = now() where user_id = $1 and revoked_at is null",
+    // Die eigene Sitzung, falls dieses Gerät gleich eine neue bekommt.
+    let eigene = ich
+        .sitzung
+        .filter(|_| vom_selben_wirt(&kopf) || erneuerungskeks::will_keks(&kopf))
+        .filter(|_| erneuerungskeks::beiwerk(&ort.config).is_some());
+    // Löschen statt widerrufen: Das noch gültige Stück eines anderen Geräts
+    // gälte beim Vorlegen sonst als Diebstahl und beendete auch die neue
+    // Sitzung (siehe `modules::sitzungen::widerrufen`).
+    let ketten: Vec<Uuid> = sqlx::query_scalar(
+        "delete from refresh_tokens
+          where user_id = $1 and coalesce(sitzung_id, id) is distinct from $2
+          returning coalesce(sitzung_id, id)",
     )
     .bind(row.id)
-    .execute(&mut *tx)
+    .bind(eigene)
+    .fetch_all(&mut *tx)
     .await?;
+    if let Some(eigene) = eigene {
+        // Steht das Ende schon hier fest, gilt es auch nach einem Absturz.
+        sqlx::query(
+            "update refresh_tokens set expires_at = least(expires_at, now() + interval '10 seconds')
+              where user_id = $1 and coalesce(sitzung_id, id) = $2",
+        )
+        .bind(row.id)
+        .bind(eigene)
+        .execute(&mut *tx)
+        .await?;
+    }
+    let weg = eigene.map_or(Weg::Alle, Weg::AlleAusser);
+    sitzungsfolgen::push_loesen(&mut tx, row.id, weg).await?;
     crate::modules::email::passwort_geaendert_einreihen(&mut tx, &state, row.id, "in der App")
         .await?;
     tx.commit().await?;
+    sitzungsfolgen::nach_dem_ende(&state, row.id, &ketten, weg).await;
 
-    Ok(StatusCode::NO_CONTENT)
+    let Some(eigene) = eigene else {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    };
+    let konto = load_user(&ort.pool, row.id).await?;
+    let neue = issue_session(&ort, &konto, &kopf).await?;
+    sitzungsfolgen::umhaengen(&state, row.id, eigene, neue.sitzung).await;
+    let user_id = row.id;
+    tokio::spawn(async move {
+        tokio::time::sleep(UEBERGABE).await;
+        if let Err(fehler) = crate::modules::sitzungen::widerrufen(&state, user_id, &[eigene]).await
+        {
+            tracing::warn!(%fehler, "alte Sitzung nach dem Passwortwechsel nicht beendet");
+        }
+    });
+    let mut antwort = StatusCode::NO_CONTENT.into_response();
+    let kekse = ausliefern(&ort.config, &kopf, user_id, neue);
+    for keks in kekse.headers().get_all(header::SET_COOKIE) {
+        antwort
+            .headers_mut()
+            .append(header::SET_COOKIE, keks.clone());
+    }
+    Ok(antwort)
 }
 
 async fn rotate_calendar_token(

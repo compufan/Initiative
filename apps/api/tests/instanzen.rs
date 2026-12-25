@@ -1146,6 +1146,27 @@ async fn beitritt_rollen_und_anmeldung_ueber_instanzen() {
         )
         .await;
     assert_eq!(a.status, StatusCode::OK, "{}", a.rumpf);
+    // Die alten Sitzungen sind damit beendet, in jeder Instanz.
+    for alt in [&carol, &carol_v] {
+        let (s, _) = p.rufen("GET", "/api/v1/auth/me", alt, None).await;
+        assert_eq!(s, StatusCode::UNAUTHORIZED);
+    }
+    let mut neu = Vec::new();
+    for ort in [None, Some(slug.as_str())] {
+        let a = p
+            .senden(
+                "POST",
+                "/api/v1/auth/login",
+                None,
+                ort,
+                Some(json!({ "username": carol.name, "password": "ganzneuespasswort" })),
+            )
+            .await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.rumpf);
+        neu.push(konto_aus(&carol.name, a.rumpf));
+    }
+    let carol_v = neu.pop().unwrap();
+    let carol = neu.pop().unwrap();
 
     // ---------- Instanz-Admin ----------
     let (s, r) = p

@@ -22,7 +22,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::auth::AuthUser;
-use crate::drossel::Regel;
+use crate::drossel::regeln::WEBHOOK_FALSCH;
+use crate::drossel::{Absender, Regel};
 use crate::error::{AppError, AppResult};
 use crate::services::bots::regeln::{self, BotRegeln};
 use crate::services::bots::{self, BotRow, Ereignis, Ergebnis, Modus, Vorab};
@@ -488,18 +489,19 @@ async fn testen(
 /// JSON-Objekt. Felder stehen in Platzhaltern als `{webhook.feld}` bereit.
 async fn webhook(
     State(state): State<AppState>,
+    Absender(absender): Absender,
     Path((id, geheimnis)): Path<(Uuid, String)>,
     body: axum::body::Bytes,
 ) -> AppResult<(StatusCode, Json<Value>)> {
     if body.len() > WEBHOOK_MAX {
         return Err(AppError::bad_request("Zu gross (höchstens 16 KB)"));
     }
-    // Erst die Bremse, dann die Datenbank: Raten kostet so nichts.
-    if !state
-        .drossel
-        .erlaubt(&format!("bot-webhook:{id}"), WEBHOOK_RATE)
-    {
-        return Err(AppError::too_many("Zu viele Aufrufe – bitte kurz warten."));
+    let zu_viele = || AppError::too_many("Zu viele Aufrufe – bitte kurz warten.");
+    // Raten zählt beim Absender, nicht beim Bot: Sonst legte jeder, der nur
+    // die Kennung kennt, den Webhook mit falschen Geheimnissen still.
+    let raten = format!("bot-webhook-falsch:{absender}");
+    if !state.drossel.erlaubt(&raten, WEBHOOK_FALSCH) {
+        return Err(zu_viele());
     }
     let bot = sqlx::query_as::<_, BotRow>("select * from bots where id = $1")
         .bind(id)
@@ -509,6 +511,13 @@ async fn webhook(
     let Some(bot) = bot.filter(|b| bots::geheimnis_gleich(&b.webhook_geheimnis, &geheimnis)) else {
         return Err(AppError::not_found("Unbekannter Webhook"));
     };
+    state.drossel.zurueckgeben(&raten, WEBHOOK_FALSCH);
+    if !state
+        .drossel
+        .erlaubt(&format!("bot-webhook:{id}"), WEBHOOK_RATE)
+    {
+        return Err(zu_viele());
+    }
     if !bot.aktiv {
         return Err(AppError::conflict("Der Bot ist pausiert."));
     }

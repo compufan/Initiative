@@ -742,7 +742,8 @@ export const api = {
     logout: () => abmelden(),
     me: () => get<SelfUserDto>('/auth/me'),
     changePassword: (body: { currentPassword: string; newPassword: string }) =>
-      post<void>('/auth/password', body),
+      // Alle Sitzungen enden; dieses Gerät bekommt mit der Antwort eine neue als Keks.
+      post<void>('/auth/password', body, { sitzung: true }),
     rotateCalendarToken: () => post<{ calendarToken: string }>('/auth/calendar-token/rotate'),
   },
   uebersetzen: {

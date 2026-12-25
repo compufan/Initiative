@@ -59,20 +59,32 @@ pub const FELD: &str = "tv";
 /// Sechs Stunden – siehe Kopf.
 pub const DAUER_S: i64 = 6 * 60 * 60;
 
-/// Eine Karte für genau diese Person und genau diese Datei.
-pub fn ausstellen(user_id: Uuid, attachment_id: Uuid, secret: &str) -> String {
-    jwt::encode(&format!("{user_id}:{attachment_id}"), TYP, secret, DAUER_S)
+/// Eine Karte für genau diese Person und genau diese Datei. Mit `sitzung`
+/// gilt sie nur, solange dieses Gerät angemeldet ist.
+pub fn ausstellen(
+    user_id: Uuid,
+    attachment_id: Uuid,
+    sitzung: Option<Uuid>,
+    secret: &str,
+) -> String {
+    jwt::encode_mit_sitzung(
+        &format!("{user_id}:{attachment_id}"),
+        TYP,
+        secret,
+        DAUER_S,
+        sitzung.map(|sitzung| sitzung.to_string()).as_deref(),
+    )
 }
 
 /**
- * Wer hinter einer Karte steckt – oder `None`.
+ * Wer hinter einer Karte steckt, und aus welcher Sitzung – oder `None`.
  *
  * `attachment_id` ist die Datei, die gerade angefragt wird. Sie wird nicht aus
  * der Karte übernommen, sondern gegen sie GEPRÜFT: Eine Karte, die auf eine
  * andere Datei ausgestellt ist, gilt hier nicht. Ohne diesen Vergleich wäre
  * jede Karte ein Schlüssel für den ganzen Speicher.
  */
-pub fn betrachter(karte: &str, attachment_id: Uuid, secret: &str) -> Option<Uuid> {
+pub fn betrachter(karte: &str, attachment_id: Uuid, secret: &str) -> Option<(Uuid, Option<Uuid>)> {
     let claims = jwt::decode(karte, secret)?;
     if claims.typ != TYP {
         return None;
@@ -81,7 +93,11 @@ pub fn betrachter(karte: &str, attachment_id: Uuid, secret: &str) -> Option<Uuid
     if Uuid::parse_str(datei).ok()? != attachment_id {
         return None;
     }
-    Uuid::parse_str(person).ok()
+    let sitzung = match claims.sid.as_deref() {
+        Some(sid) => Some(Uuid::parse_str(sid).ok()?),
+        None => None,
+    };
+    Some((Uuid::parse_str(person).ok()?, sitzung))
 }
 
 /// Die Karte aus der Abfrage fischen – `?tv=…`, wie sie beim Gerät ankommt.
@@ -105,8 +121,8 @@ mod tests {
     fn eine_karte_nennt_ihre_person() {
         let person = Uuid::now_v7();
         let datei = Uuid::now_v7();
-        let karte = ausstellen(person, datei, GEHEIM);
-        assert_eq!(betrachter(&karte, datei, GEHEIM), Some(person));
+        let karte = ausstellen(person, datei, None, GEHEIM);
+        assert_eq!(betrachter(&karte, datei, GEHEIM), Some((person, None)));
     }
 
     #[test]
@@ -116,7 +132,7 @@ mod tests {
         let person = Uuid::now_v7();
         let datei = Uuid::now_v7();
         let andere = Uuid::now_v7();
-        let karte = ausstellen(person, datei, GEHEIM);
+        let karte = ausstellen(person, datei, None, GEHEIM);
         assert_eq!(betrachter(&karte, andere, GEHEIM), None);
     }
 
@@ -128,7 +144,7 @@ mod tests {
         assert_eq!(betrachter(&zugang, datei, GEHEIM), None);
         // Und die Karte taugt umgekehrt nicht als Zugangstoken: `jwt::decode`
         // gibt sie zwar her, `AuthUser` verlangt aber `typ == "access"`.
-        let karte = ausstellen(person, datei, GEHEIM);
+        let karte = ausstellen(person, datei, None, GEHEIM);
         assert_eq!(
             jwt::decode(&karte, GEHEIM).map(|c| c.typ),
             Some(TYP.to_string())
@@ -139,7 +155,7 @@ mod tests {
     fn ein_fremdes_geheimnis_zaehlt_nicht() {
         let person = Uuid::now_v7();
         let datei = Uuid::now_v7();
-        let karte = ausstellen(person, datei, "ein-ganz-anderes-geheimnis-hier");
+        let karte = ausstellen(person, datei, None, "ein-ganz-anderes-geheimnis-hier");
         assert_eq!(betrachter(&karte, datei, GEHEIM), None);
     }
 

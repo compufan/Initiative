@@ -131,6 +131,8 @@ OCR_SEITEN = zahl("INHALT_OCR_SEITEN", 30)
 HERUNTERLADEN = umgebung("INHALT_HERUNTERLADEN", "an") != "aus"
 # Höchstens so viel Text je Datei (Zeichen) – mehr hilft der Suche nicht.
 MAX_TEXT = 400_000
+# Eine PDF-Seite wird für die Texterkennung höchstens so groß gemalt (A3 bei 200 dpi: 8 Mio).
+MAX_PDF_PIXEL = 20_000_000
 # Ein Stück: ungefähr so viele Zeichen (eine Seite, ein Absatzblock).
 STUECK = 1200
 
@@ -1837,6 +1839,16 @@ def klartext(pfad: str) -> list[str]:
     return [roh.decode("latin-1", errors="replace")]
 
 
+def pdf_massstab(breite: float, hoehe: float) -> float:
+    """200 dpi, aber höchstens MAX_PDF_PIXEL.
+
+    Die Seitengröße steht in der Datei und darf 200 Zoll je Kante sein – mit
+    200 dpi wären das 1,6 Milliarden Pixel im Speicher.
+    """
+    flaeche = max(breite, 1.0) * max(hoehe, 1.0)
+    return min(200 / 72, (MAX_PDF_PIXEL / flaeche) ** 0.5)
+
+
 def pdf_text(pfad: str) -> tuple[list[str], bool]:
     import pypdfium2 as pdfium
 
@@ -1850,7 +1862,7 @@ def pdf_text(pfad: str) -> tuple[list[str], bool]:
             text = seite.get_textpage().get_text_bounded() or ""
             # Kaum Text auf der Seite: wohl ein Scan -> OCR (begrenzt).
             if len(text.strip()) < 20 and ocr_gemacht < OCR_SEITEN:
-                bild = seite.render(scale=200 / 72, grayscale=True)
+                bild = seite.render(scale=pdf_massstab(*seite.get_size()), grayscale=True)
                 text = ocr(bild.to_numpy())["text"] or text
                 ocr_gemacht += 1
                 gescannt = True

@@ -183,6 +183,16 @@ impl Drossel {
         erlaubt
     }
 
+    /// Einen Versuch zurückgeben – etwa den, der geglückt ist. Anders als
+    /// [`Self::zuruecksetzen`] bleiben die übrigen gezählt.
+    pub fn zurueckgeben(&self, schluessel: &str, regel: Regel) {
+        if let Ok(mut karte) = self.eimer.lock() {
+            if let Some(eimer) = karte.eimer.get_mut(schluessel) {
+                eimer.rest = (eimer.rest + 1.0).min(f64::from(regel.vorrat));
+            }
+        }
+    }
+
     /// Einen Schlüssel wieder freigeben – nach einer geglückten Anmeldung.
     ///
     /// Sonst zählt die Bremse auch die mit, die sich nur zweimal vertippt haben
@@ -229,12 +239,29 @@ pub fn absender(
                 .map(str::trim)
                 .find(|teil| !teil.is_empty())
             {
-                return letzte.to_string();
+                return match letzte.parse() {
+                    Ok(adresse) => anschluss(adresse),
+                    // Begrenzt, weil es ein Schlüssel im Speicher wird.
+                    Err(_) => letzte.chars().take(64).collect(),
+                };
             }
         }
     }
-    peer.map(|adresse| adresse.to_string())
+    peer.map(anschluss)
         .unwrap_or_else(|| "unbekannt".to_string())
+}
+
+/// Bei IPv6 zählt das /64: Das ist ein Anschluss. Jedes Gerät darin kann sich
+/// beliebig viele Adressen geben und hätte sonst mit jeder einen frischen
+/// Zähler.
+fn anschluss(adresse: std::net::IpAddr) -> String {
+    match adresse.to_canonical() {
+        std::net::IpAddr::V4(vier) => vier.to_string(),
+        std::net::IpAddr::V6(sechs) => {
+            let [a, b, c, d, ..] = sechs.segments();
+            format!("{}/64", std::net::Ipv6Addr::new(a, b, c, d, 0, 0, 0, 0))
+        }
+    }
 }
 
 /**
@@ -313,6 +340,14 @@ pub mod regeln {
     /// sitzt mit allen im selben WLAN – und beim sechsten wäre Schluss
     /// gewesen. Genau der Fall, für den diese App gedacht ist.
     pub const REGISTRIEREN: Regel = Regel::neu(20, Duration::from_secs(3600));
+
+    /// Bilder, die ohne Anmeldung gerechnet werden (App-Symbol, Bild einer
+    /// Instanz): 120 je Minute und Adresse. Ein Aufruf der App braucht eine
+    /// Handvoll, und die behält der Browser.
+    pub const BILD_RECHNEN: Regel = Regel::neu(120, Duration::from_secs(60));
+
+    /// Falsche Webhook-Geheimnisse, je Adresse.
+    pub const WEBHOOK_FALSCH: Regel = Regel::neu(30, Duration::from_secs(60));
 
     /// Ein Fernseher meldet sich an: dreissig je Stunde und Adresse.
     ///
@@ -445,6 +480,24 @@ mod tests {
         let peer: std::net::IpAddr = "203.0.113.9".parse().unwrap();
         let wer = absender(&axum::http::HeaderMap::new(), Some(peer), true);
         assert_eq!(wer, "203.0.113.9");
+    }
+
+    #[test]
+    fn zaehlt_bei_ipv6_den_anschluss_und_begrenzt_den_schluessel() {
+        let peer: std::net::IpAddr = "::ffff:203.0.113.9".parse().unwrap();
+        assert_eq!(
+            absender(&axum::http::HeaderMap::new(), Some(peer), false),
+            "203.0.113.9"
+        );
+        let eins = absender(&kopfzeilen("2001:db8:1:2:aaaa::1"), None, true);
+        let zwei = absender(&kopfzeilen("2001:db8:1:2:bbbb::9"), None, true);
+        let nachbar = absender(&kopfzeilen("2001:db8:1:3::1"), None, true);
+        assert_eq!(eins, zwei);
+        assert_ne!(eins, nachbar);
+        assert_eq!(
+            absender(&kopfzeilen(&"x".repeat(5000)), None, true).len(),
+            64
+        );
     }
 
     #[test]

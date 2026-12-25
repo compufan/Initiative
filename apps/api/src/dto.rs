@@ -87,6 +87,10 @@ pub struct SelfUserDto {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AuthSession {
+    /// Die Kette der Erneuerungs-Tokens – für den Medien-Keks, nicht für den
+    /// Client (der findet sie im Zugriffstoken).
+    #[serde(skip)]
+    pub sitzung: Uuid,
     pub access_token: String,
     pub expires_in: i64,
     /// Fehlt, wenn der Client die Sitzung über den Keks führt (Kopf

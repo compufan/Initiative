@@ -958,6 +958,8 @@ async fn remove_member(
     let karten = uebernahmen_eintragen(&mut tx, &uebernahmen).await?;
     tx.commit().await?;
 
+    // Zuerst: Aus einem laufenden Gruppenanruf muss er sofort hinaus.
+    crate::services::gruppenanrufe::mitglied_weg(&state, id, target_id).await;
     ausliefern(&state, zeile).await?;
 
     state

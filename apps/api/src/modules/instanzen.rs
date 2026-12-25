@@ -28,6 +28,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::auth::{AdminUser, AuthUser, GlobalAdmin};
+use crate::drossel::Absender;
 use crate::error::{AppError, AppResult};
 use crate::instanzen::konten::{self, Profilvorschlag};
 use crate::instanzen::loeschen::{self as instanz_loeschen, RUHE_SLUG};
@@ -278,8 +279,22 @@ struct BildQuery {
     maskierbar: Option<u8>,
 }
 
+/// Rechnen ohne Anmeldung kostet Speicher und einen Kern – je Adresse begrenzt.
+fn rechnen_erlaubt(state: &AppState, absender: &str) -> AppResult<()> {
+    if state.drossel.erlaubt(
+        &format!("bild-rechnen:{absender}"),
+        crate::drossel::regeln::BILD_RECHNEN,
+    ) {
+        return Ok(());
+    }
+    Err(AppError::too_many(
+        "Zu viele Anfragen. Bitte gleich noch einmal.",
+    ))
+}
+
 async fn bild(
     State(state): State<AppState>,
+    Absender(absender): Absender,
     Path(art): Path<String>,
     Query(frage): Query<BildQuery>,
 ) -> AppResult<Response> {
@@ -294,6 +309,7 @@ async fn bild(
     .await?;
     let daten = daten.ok_or_else(|| AppError::not_found("Kein Bild hinterlegt"))?;
     let daten = if art == "logo" && (frage.kante.is_some() || frage.maskierbar == Some(1)) {
+        rechnen_erlaubt(&state, &absender)?;
         let kante = frage.kante.unwrap_or(LOGO_KANTE).clamp(16, LOGO_KANTE);
         let maskierbar = frage.maskierbar == Some(1);
         tokio::task::spawn_blocking(move || symbol_rechnen(&daten, kante, maskierbar))
@@ -478,6 +494,7 @@ struct SymbolQuery {
  */
 async fn symbol_holen(
     State(state): State<AppState>,
+    Absender(absender): Absender,
     Query(frage): Query<SymbolQuery>,
 ) -> AppResult<Response> {
     nur_mit_schalter(&state)?;
@@ -526,6 +543,7 @@ async fn symbol_holen(
         )
             .into_response());
     }
+    rechnen_erlaubt(&state, &absender)?;
     let (name, slug, marke) = (
         zeile.name.clone(),
         zeile.slug.clone(),
