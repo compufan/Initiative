@@ -94,7 +94,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: apps/web/public/models
-          key: freistell-modelle-${{ hashFiles('apps/web/scripts/prepare-models.mjs') }}
+          key: freistell-modelle-${{ hashFiles('apps/web/scripts/prepare-models.mjs', 'apps/web/scripts/edgetam/*') }}
       - run: pnpm -r typecheck
       - run: pnpm -r test
       - run: pnpm --filter @initiative/web build
@@ -154,7 +154,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: apps/web/public/models
-          key: freistell-modelle-${{ hashFiles('apps/web/scripts/prepare-models.mjs') }}
+          key: freistell-modelle-${{ hashFiles('apps/web/scripts/prepare-models.mjs', 'apps/web/scripts/edgetam/*') }}
       # Die API einmal vorbauen, damit der Playwright-Start nicht in den Timeout läuft.
       # `erinnern_einmal` ruft erinnern.spec.ts auf (ein Durchgang des Dienstes).
       - run: cargo build --manifest-path apps/api/Cargo.toml --bin initiative-api --bin erinnern_einmal

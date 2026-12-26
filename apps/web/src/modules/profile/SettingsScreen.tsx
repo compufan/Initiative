@@ -14,6 +14,7 @@ import { AdminCard } from './AdminCard.js';
 import { CutoutCard } from './CutoutCard.js';
 import { SpieleCard } from './SpieleCard.js';
 import { SpracheCard } from './SpracheCard.js';
+import { FolgenCard } from './FolgenCard.js';
 import { TiefeCard } from './TiefeCard.js';
 import { PaymentProfileCard } from '../expenses/PaymentProfileCard.js';
 import { PasskeyCard } from './PasskeyCard.js';
@@ -76,6 +77,7 @@ export function SettingsScreen() {
       <CutoutCard />
       <SpieleCard />
       <TiefeCard />
+      <FolgenCard />
       <PaymentProfileCard />
       <EmailCard />
       <EmailEinstellungenCard />

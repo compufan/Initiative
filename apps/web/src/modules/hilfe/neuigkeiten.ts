@@ -33,6 +33,16 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 21,
+    datum: '2026-12-26',
+    titel: tr('Masken im Video rutschen seltener weg'),
+    punkte: [
+      tr(
+        'Im Videoschnitt kannst du jetzt ein Modell laden, das sich den Gegenstand einer Maske merkt und ihm genauer folgt – auch bei schnellen Bewegungen und nach kurzem Verdecken. Der Knopf erscheint über der Zeitleiste und unter „Einstellungen“. Gerechnet wird nur auf deinem Gerät.',
+      ),
+    ],
+  },
+  {
     nr: 20,
     datum: '2026-12-26',
     titel: tr('Zettel werden besser gefunden'),

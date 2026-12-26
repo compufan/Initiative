@@ -5,6 +5,7 @@ import {
   Verfolger,
   type MaskenFortschritt as VerfolgerFortschritt,
   type VerfolgerStand,
+  type VerfolgerOptionen,
 } from './verfolger.js';
 import { tr } from '../../lib/sprache.js';
 
@@ -67,6 +68,8 @@ export interface SpurAuftrag {
   readonly s: number;
   /** Die Rechengrösse; ohne sie gibt es noch nichts zu rechnen. */
   readonly mass: { readonly b: number; readonly h: number } | null;
+  /** EdgeTAM, wenn das Paket eingerichtet ist. */
+  readonly folger?: VerfolgerOptionen['folger'];
 }
 
 /**
@@ -78,9 +81,9 @@ export interface SpurAuftrag {
  * nicht die Ruhe für den Pinselstrich aufhebt.
  */
 export function spurdienstFuer(auftrag: SpurAuftrag): Spurdienst {
-  const { leser, s, mass } = auftrag;
+  const { leser, s, mass, folger } = auftrag;
   if (!mass) return leereSpuren();
-  const verfolger = new Verfolger({ leser, s, mass });
+  const verfolger = new Verfolger({ leser, s, mass, ...(folger ? { folger } : {}) });
   const ruht = { zug: false, finger: false };
   return {
     kette: (anker, richtung, k) => verfolger.kette(anker, richtung, k),

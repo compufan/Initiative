@@ -9,6 +9,14 @@ import type { BildDoc } from '../bild/doc.js';
 import { errorMessage } from '../media/helpers.js';
 import { AbbruchError } from '../stickers/engines/index.js';
 import { masse } from './bilderLesen.js';
+import {
+  angebotAblehnen,
+  angebotAbgelehnt,
+  edgetamMoeglich,
+  folgbar,
+  useEdgetam,
+} from './edgetam.js';
+import { FolgerAngebot } from './FolgerAngebot.js';
 import { useVorschauDoc } from './filmDoc.js';
 import { useFilmWiedergabe } from './filmWiedergabe.js';
 import { restText, type MaskenLeiste } from './Maskenbahnen.js';
@@ -545,6 +553,9 @@ export function SchnittEditor({
     bereit &&
     bereichNeuMoeglich(masken, gezeigt.stand, { abschnitte, s: schrittMs });
 
+  const folger = useEdgetam();
+  const [angebotWeg, setAngebotWeg] = useState(angebotAbgelehnt);
+
   const maskenLeiste: MaskenLeiste = {
     masken,
     gewaehlt: schnitt.gewaehlt,
@@ -671,6 +682,30 @@ export function SchnittEditor({
             : tr('{namen} sind hier erst grob verfolgt – genauer folgt gleich.', {
                 namen: namen(grob),
               })}
+        </p>
+      );
+    }
+    if (
+      (folger.laedt !== null || (!folger.bereit && !angebotWeg && edgetamMoeglich())) &&
+      masken.some((maske) => maske.teile.some((teil) => folgbar(teil.anker[0].teil)))
+    ) {
+      return (
+        <p className="mb-lage" data-testid="folger-angebot">
+          {folger.laedt === null && tr('Rutscht die Maske weg? Ein Modell folgt ihr genauer.')}
+          <FolgerAngebot />
+          {folger.laedt === null && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              aria-label={tr('Nicht mehr anbieten')}
+              onClick={() => {
+                angebotAblehnen();
+                setAngebotWeg(true);
+              }}
+            >
+              ✕
+            </button>
+          )}
         </p>
       );
     }

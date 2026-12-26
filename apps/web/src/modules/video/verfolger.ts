@@ -1,6 +1,7 @@
 import type { Maskenteil } from '../bild/doc.js';
 import type { Tiefensitzung } from '../bild/tiefeNetz.js';
 import { AbbruchError, EngineError, sitzungFreigeberSetzen } from '../stickers/engines/index.js';
+import { folgbar } from './edgetam.js';
 import { filmMarke, type NeueDaten } from './bildweise.js';
 import { MAX_BILDER_FILM, dauerText } from './einstellungen.js';
 import { BytesLru } from './lru.js';
@@ -35,6 +36,7 @@ import {
   tiefenLaeufe,
   type Fenster,
   type FensterLeser,
+  type Folger,
   type FensterStart,
   type InhaltsFensterPlan,
   type TiefenLauf,
@@ -199,6 +201,13 @@ export interface VerfolgerOptionen {
   ) => Promise<Uint8Array>;
   /** Ersatz für die Tiefe – für Prüfungen. Sonst eine eigene Sitzung aus `bild/tiefeNetz.ts`. */
   readonly tiefeRechnen?: (bild: ImageData, abbruch?: AbortSignal) => Promise<NeueDaten>;
+  /**
+   * EdgeTAM, wenn das Paket eingerichtet ist (`edgetam.ts`). `schnell`: Das
+   * Gerät schafft jedes zweite Bild statt jedes vierte – bei schnellen
+   * Bewegungen der grösste Gewinn. Fest für das Leben des Verfolgers: Die
+   * Ketten tragen im Schlüssel, wie sie gerechnet wurden.
+   */
+  readonly folger?: { readonly verfahren: Folger; readonly schnell: boolean };
   readonly budget?: number;
   readonly entprellMs?: number;
   readonly weiterMs?: number;
@@ -214,6 +223,7 @@ const MS_JE_BILD: Readonly<Record<string, number>> = {
   tippen: 400,
   object: 575,
   birefnet: 575,
+  folgen: 500,
   tiefe: 785,
   kamera: 140,
 };
@@ -221,6 +231,7 @@ const MS_JE_BILD_GROB: Readonly<Record<string, number>> = {
   tippen: 150,
   object: 140,
   birefnet: 140,
+  folgen: 140,
   tiefe: 250,
 };
 
@@ -314,6 +325,8 @@ export class Verfolger implements SpurQuelle {
   private readonly b: number;
   private readonly h: number;
   private readonly K: number;
+  /** Der Schlüsselabstand der Ketten, denen EdgeTAM folgt. */
+  private readonly kFolger: number;
   private readonly kGrob: number;
   private readonly fensterBilder: number;
   private readonly vorrat: Vorrat;
@@ -373,6 +386,8 @@ export class Verfolger implements SpurQuelle {
     this.b = optionen.mass.b;
     this.h = optionen.mass.h;
     this.K = schluesselAbstand(this.s);
+    // Ein Teiler von K, damit jedes grobe Schlüsselbild auch ein feines bleibt.
+    this.kFolger = optionen.folger?.schnell && this.K % 2 === 0 ? this.K / 2 : this.K;
     this.kGrob = grobAbstand(this.K, this.s);
     this.fensterBilder = fensterGroesse(this.b, this.h, this.K);
     const grau = grauMass(this.b, this.h);
@@ -421,7 +436,7 @@ export class Verfolger implements SpurQuelle {
 
   setzen(masken: readonly Maske[], abschnitte: readonly Abschnitt[], F?: readonly number[]): void {
     this.anlaufen();
-    const { s, b, h, K } = this;
+    const { s, K } = this;
     this.masken = masken;
     this.bezug = { abschnitte, s };
     this.film = F ?? filmRaster(abschnitte, s, MAX_BILDER_FILM).menge;
@@ -477,7 +492,7 @@ export class Verfolger implements SpurQuelle {
     let tiefeReihe = Infinity;
     masken.forEach((maske, reihe) => {
       for (const bedarf of kettenBedarf(maske, this.film, this.bezug)) {
-        const schluessel = kettenSchluessel(bedarf.grenze.anker, s, b, h, K);
+        const schluessel = this.schluesselFuer(bedarf.grenze.anker);
         const da = gruppen.get(schluessel);
         if (da) {
           for (const k of bedarf.ziele) da.ziele.add(k);
@@ -529,13 +544,14 @@ export class Verfolger implements SpurQuelle {
       const grob = bedarf.art === 'inhalt' && mitGrobpass(teil);
       const plan = kettenPlan(
         kettenAuftrag(bedarf, {
-          K,
+          K: this.folgt(teil) ? this.kFolger : K,
           fenster: this.fensterBilder,
           film: this.film,
           ...(grob ? { kGrob: this.kGrob } : {}),
         }),
       );
-      const verfahren = verfahrenVon(teil);
+      const folgt = this.folgt(teil);
+      const verfahren = folgt ? 'folgen' : verfahrenVon(teil);
       jobs.set(schluessel, {
         art: bedarf.art,
         schluessel,
@@ -547,7 +563,7 @@ export class Verfolger implements SpurQuelle {
         aktiv: gruppe.aktiv,
         reihe: gruppe.reihe,
         masken: gruppe.masken,
-        ...(verfahren === 'object' || verfahren === 'birefnet'
+        ...(teil.art === 'netz' && (teil.netz === 'object' || teil.netz === 'birefnet')
           ? { wiederBilder: Math.round(WIEDER_MS / s) }
           : {}),
         ruheMs:
@@ -792,6 +808,16 @@ export class Verfolger implements SpurQuelle {
     return { stand: 'offen' };
   }
 
+  private folgt(teil: Maskenteil): boolean {
+    return this.optionen.folger !== undefined && folgbar(teil);
+  }
+
+  private schluesselFuer(anker: Anker): string {
+    return this.folgt(anker.teil)
+      ? `${kettenSchluessel(anker, this.s, this.b, this.h, this.kFolger)}|folger`
+      : kettenSchluessel(anker, this.s, this.b, this.h, this.K);
+  }
+
   /* ---------- Innen: was gespeichert ist ---------- */
 
   private aufloesen(
@@ -800,7 +826,7 @@ export class Verfolger implements SpurQuelle {
     k: number,
     mitVorgaenger: boolean,
   ): Gefunden | null {
-    const schluessel = kettenSchluessel(anker, this.s, this.b, this.h, this.K);
+    const schluessel = this.schluesselFuer(anker);
     /*
      * Erst was gerechnet ist, dann der Plan: Eine Kette, deren Geltung
      * schrumpfte, hat ihre Bilder weiter – auch dort, wo der neue Plan einen
@@ -823,7 +849,7 @@ export class Verfolger implements SpurQuelle {
     let vor = this.vorgaenger.get(anker.id);
     while (vor && !besucht.has(vor.id)) {
       besucht.add(vor.id);
-      const alt = this.vorrat.holen(kettenSchluessel(vor, this.s, this.b, this.h, this.K))?.bild(k);
+      const alt = this.vorrat.holen(this.schluesselFuer(vor))?.bild(k);
       if (alt && !alt.verloren) return { eintrag: alt, stand: 'veraltet' };
       vor = this.vorgaenger.get(vor.id);
     }
@@ -893,7 +919,7 @@ export class Verfolger implements SpurQuelle {
 
   /** Hat die Kette dieses Ankers irgendetwas gerechnet? */
   private hatDaten(anker: Anker): boolean {
-    const kette = this.vorrat.vorhanden(kettenSchluessel(anker, this.s, this.b, this.h, this.K));
+    const kette = this.vorrat.vorhanden(this.schluesselFuer(anker));
     return (kette?.anzahl ?? 0) > 0;
   }
 
@@ -936,7 +962,7 @@ export class Verfolger implements SpurQuelle {
         continue;
       }
       if (basis.art !== 'netz' && basis.art !== 'tipp' && basis.art !== 'tiefe') continue;
-      const verfahren = verfahrenVon(basis);
+      const verfahren = this.folgt(basis) ? 'folgen' : verfahrenVon(basis);
       const mitGrob = basis.art === 'tiefe' || mitGrobpass(basis);
       fein += this.kostenVon(verfahren, 'fein');
       grob += mitGrob ? this.kostenVon(verfahren, 'grob') : this.kostenVon(verfahren, 'fein');
@@ -1359,6 +1385,9 @@ export class Verfolger implements SpurQuelle {
       brauchtBild: (k) => !(teil.art === 'netz' && this.vorrat.netz.hat(teil.netz, k)),
       rechnen: (k, bild, gezogen, abbruch) =>
         this.rechnen(teil, k, bild, gezogen, abbruch, wahl.pass),
+      ...(this.optionen.folger && this.folgt(teil)
+        ? { folger: this.optionen.folger.verfahren }
+        : {}),
       ruheVorModellMs: job.ruheMs,
     };
   }

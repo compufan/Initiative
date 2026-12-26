@@ -19,6 +19,7 @@ import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip } from 'node:zlib';
 import { Readable } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { edgetamPacken } from './edgetam.mjs';
 
 const hier = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(hier, '..', 'public');
@@ -148,6 +149,21 @@ export const MODELLE = [
     // Ein fremder Server, der gerade nicht erreichbar ist, darf keine
     // Veroeffentlichung verhindern. Fehlt die Datei, meldet die App das
     // Verfahren schlicht als nicht verfuegbar.
+    optional: true,
+  },
+  {
+    // „Genauer verfolgen“ im Videoschnitt. Geladen wird das Original;
+    // ausgeliefert wird, was `edgetam.mjs` daraus baut (halb so gross).
+    name: 'edgetam-512.bin',
+    lizenz: 'Apache-2.0',
+    urheber: 'Meta Platforms, Inc., EdgeTAM (github.com/facebookresearch/EdgeTAM)',
+    hinweis:
+      'geändert: für 512 × 512 Punkte und drei Bilder Gedächtnis in vier ONNX-Graphen exportiert, Gewichte in halber Genauigkeit',
+    url: 'https://huggingface.co/yonigozlan/EdgeTAM-hf/resolve/c266ce53b3fc00f0f495b583f6a116c4e57f53bb/model.safetensors',
+    mindestGroesse: 30_000_000,
+    sha256Quelle: '8858f8e4757b0b96dab8763f296ecffd845efbbbf698f64163cfa20a63d5fff4',
+    sha256: '58e4eb81e170f99b21f96132cf41814eec592df249d0d903e7edd85b39fa012d',
+    bauen: edgetamPacken,
     optional: true,
   },
   {
@@ -490,7 +506,15 @@ async function modelleLaden() {
       // In eine Zwischendatei laden und erst nach bestandener Prüfung an ihren
       // Platz: Unter dem echten Namen liegt nie etwas Ungeprüftes.
       const teil = `${pfad}.teil`;
-      const summe = await laden(modell.url, teil);
+      let summe = await laden(modell.url, teil);
+      if (modell.bauen) {
+        if (summe !== modell.sha256Quelle) {
+          await rm(teil, { force: true });
+          throw new Error(`Pruefsumme der Quelle ${summe} statt ${modell.sha256Quelle}`);
+        }
+        await writeFile(teil, await modell.bauen(await readFile(teil)));
+        summe = await pruefsummeVon(teil);
+      }
       const groesse = (await stat(teil)).size;
       if (groesse < modell.mindestGroesse) {
         // Ein Fehlerbild oder eine HTML-Seite statt des Modells – lieber laut

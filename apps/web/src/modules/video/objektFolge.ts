@@ -195,6 +195,16 @@ export interface SpurAuftrag {
    */
   readonly wiederBilder?: number;
   /**
+   * Kommt die frische Maske von einem Verfahren, das dem Gegenstand selbst
+   * folgt (`edgetamKern.ts`)? Dann gilt sie, wie sie ist: Filter und Prüfung
+   * hier sind für Netze da, die jedes Bild für sich ansehen und deshalb den
+   * Falschen erwischen können. Die Suche liefert weiter die Zwischenbilder.
+   *
+   * Eine Frage statt eines Schalters, weil das Verfahren mitten im Lauf
+   * ausfallen kann – ab da gelten wieder die Prüfungen.
+   */
+  readonly vertrauen?: () => boolean;
+  /**
    * Rechnet die frische Maske an einem Schlüsselbild.
    *
    * `weg` ist, wie weit der Gegenstand seit dem Anker gewandert sein
@@ -625,7 +635,9 @@ export class Spur {
           hoehe,
         )
       : null;
-    let frisch = ohnePunkte
+    // Wer selbst folgt, braucht keine Punkte: Er findet den Gegenstand auch, wenn er wiederkommt.
+    const leerOhnePunkte = ohnePunkte && !this.auftrag.vertrauen?.();
+    let frisch = leerOhnePunkte
       ? new Uint8Array(breite * hoehe)
       : await this.auftrag.rechnen(ziel, punkte, {
           x: alt.vomAnker.x + gesamt.x,
@@ -636,14 +648,19 @@ export class Spur {
      * nach zwei Ablehnungen – nur noch sieht, was zum Gegenstand gehören
      * kann. Siehe den Kopf der Datei.
      */
-    if (filtern && !ohnePunkte) frisch = this.filtern(frisch, alt, erwartetKasten, schritteGesamt);
+    const vertraut = !leerOhnePunkte && (this.auftrag.vertrauen?.() ?? false);
+    if (filtern && !leerOhnePunkte && !vertraut)
+      frisch = this.filtern(frisch, alt, erwartetKasten, schritteGesamt);
     const frischMass = vermessen(frisch, breite, hoehe);
     const frischMitte = frischMass.mitte;
 
     let annehmen: boolean;
     let neuDrift: Ort = alt.drift;
-    if (ohnePunkte) {
+    if (leerOhnePunkte) {
       annehmen = true;
+    } else if (vertraut) {
+      annehmen = true;
+      neuDrift = { x: 0, y: 0 };
     } else if (!altMitte) {
       /*
        * Nach einer leeren Maske gibt es nichts zu vergleichen – aber eine

@@ -1,0 +1,1399 @@
+[
+  ["vision_encoder.backbone.timm_model.stem.conv1.c.weight", 0, 648],
+  ["vision_encoder.backbone.timm_model.stem.conv2.c.weight", 0, 10368],
+  ["vision_encoder.backbone.timm_model.stages_0.blocks.0.token_mixer.conv.c.weight", 0, 432],
+  ["vision_encoder.backbone.timm_model.stages_0.blocks.0.se.fc1.weight", 0, 768],
+  ["vision_encoder.backbone.timm_model.stages_0.blocks.0.se.fc2.weight", 0, 768],
+  ["vision_encoder.backbone.timm_model.stages_0.blocks.0.channel_mixer.conv1.c.weight", 0, 4608],
+  ["vision_encoder.backbone.timm_model.stages_0.blocks.0.channel_mixer.conv1.bn.weight", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_0.blocks.0.channel_mixer.conv1.bn.bias", 0, 96],
+  [
+    "vision_encoder.backbone.timm_model.stages_0.blocks.0.channel_mixer.conv1.bn.running_mean",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_0.blocks.0.channel_mixer.conv1.bn.running_var",
+    0,
+    96
+  ],
+  ["vision_encoder.backbone.timm_model.stages_0.blocks.0.channel_mixer.conv2.c.weight", 0, 4608],
+  ["vision_encoder.backbone.timm_model.stages_0.blocks.1.token_mixer.conv.c.weight", 0, 432],
+  ["vision_encoder.backbone.timm_model.stages_0.blocks.1.channel_mixer.conv1.c.weight", 0, 4608],
+  ["vision_encoder.backbone.timm_model.stages_0.blocks.1.channel_mixer.conv1.bn.weight", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_0.blocks.1.channel_mixer.conv1.bn.bias", 0, 96],
+  [
+    "vision_encoder.backbone.timm_model.stages_0.blocks.1.channel_mixer.conv1.bn.running_mean",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_0.blocks.1.channel_mixer.conv1.bn.running_var",
+    0,
+    96
+  ],
+  ["vision_encoder.backbone.timm_model.stages_0.blocks.1.channel_mixer.conv2.c.weight", 0, 4608],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.downsample.pre_block.token_mixer.conv.c.weight",
+    0,
+    432
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.downsample.pre_block.channel_mixer.conv1.c.weight",
+    0,
+    4608
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.downsample.pre_block.channel_mixer.conv1.bn.weight",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.downsample.pre_block.channel_mixer.conv1.bn.bias",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.downsample.pre_block.channel_mixer.conv1.bn.running_mean",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.downsample.pre_block.channel_mixer.conv1.bn.running_var",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.downsample.pre_block.channel_mixer.conv2.c.weight",
+    0,
+    4608
+  ],
+  ["vision_encoder.backbone.timm_model.stages_1.downsample.spatial_downsample.c.weight", 0, 432],
+  ["vision_encoder.backbone.timm_model.stages_1.downsample.channel_downsample.c.weight", 0, 4608],
+  ["vision_encoder.backbone.timm_model.stages_1.downsample.channel_downsample.bn.weight", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.downsample.channel_downsample.bn.bias", 0, 96],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.downsample.channel_downsample.bn.running_mean",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.downsample.channel_downsample.bn.running_var",
+    0,
+    96
+  ],
+  ["vision_encoder.backbone.timm_model.stages_1.downsample.ffn.conv1.c.weight", 0, 18432],
+  ["vision_encoder.backbone.timm_model.stages_1.downsample.ffn.conv1.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_1.downsample.ffn.conv1.bn.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_1.downsample.ffn.conv1.bn.running_mean", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_1.downsample.ffn.conv1.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_1.downsample.ffn.conv2.c.weight", 0, 18432],
+  ["vision_encoder.backbone.timm_model.stages_1.downsample.ffn.conv2.bn.weight", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.downsample.ffn.conv2.bn.bias", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.downsample.ffn.conv2.bn.running_mean", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.downsample.ffn.conv2.bn.running_var", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.token_mixer.conv.c.weight", 0, 864],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.token_mixer.conv.bn.weight", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.token_mixer.conv.bn.bias", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.token_mixer.conv.bn.running_mean", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.token_mixer.conv.bn.running_var", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.token_mixer.conv1.c.weight", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.token_mixer.conv1.bn.weight", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.token_mixer.conv1.bn.running_mean", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.token_mixer.conv1.bn.running_var", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.se.fc1.weight", 0, 2304],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.se.fc2.weight", 0, 2304],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.se.fc2.bias", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.channel_mixer.conv1.c.weight", 0, 18432],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.channel_mixer.conv1.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.channel_mixer.conv1.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.blocks.0.channel_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.blocks.0.channel_mixer.conv1.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.channel_mixer.conv2.c.weight", 0, 18432],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.channel_mixer.conv2.bn.weight", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.0.channel_mixer.conv2.bn.bias", 0, 96],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.blocks.0.channel_mixer.conv2.bn.running_mean",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.blocks.0.channel_mixer.conv2.bn.running_var",
+    0,
+    96
+  ],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.1.token_mixer.conv.c.weight", 0, 864],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.1.token_mixer.conv.bn.weight", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.1.token_mixer.conv.bn.bias", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.1.token_mixer.conv.bn.running_mean", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.1.token_mixer.conv.bn.running_var", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.1.token_mixer.conv1.c.weight", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.1.token_mixer.conv1.bn.weight", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.1.token_mixer.conv1.bn.running_mean", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.1.token_mixer.conv1.bn.running_var", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.1.channel_mixer.conv1.c.weight", 0, 18432],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.1.channel_mixer.conv1.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.1.channel_mixer.conv1.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.blocks.1.channel_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.blocks.1.channel_mixer.conv1.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.1.channel_mixer.conv2.c.weight", 0, 18432],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.1.channel_mixer.conv2.bn.weight", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_1.blocks.1.channel_mixer.conv2.bn.bias", 0, 96],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.blocks.1.channel_mixer.conv2.bn.running_mean",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_1.blocks.1.channel_mixer.conv2.bn.running_var",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.token_mixer.conv.c.weight",
+    0,
+    864
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.token_mixer.conv.bn.weight",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.token_mixer.conv.bn.bias",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.token_mixer.conv.bn.running_mean",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.token_mixer.conv.bn.running_var",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.token_mixer.conv1.c.weight",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.token_mixer.conv1.bn.weight",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.token_mixer.conv1.bn.bias",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.token_mixer.conv1.bn.running_mean",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.token_mixer.conv1.bn.running_var",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.channel_mixer.conv1.c.weight",
+    0,
+    18432
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.channel_mixer.conv1.bn.weight",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.channel_mixer.conv1.bn.bias",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.channel_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.channel_mixer.conv1.bn.running_var",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.channel_mixer.conv2.c.weight",
+    0,
+    18432
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.channel_mixer.conv2.bn.weight",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.channel_mixer.conv2.bn.bias",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.channel_mixer.conv2.bn.running_mean",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.pre_block.channel_mixer.conv2.bn.running_var",
+    0,
+    96
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.spatial_downsample.c.weight", 0, 864],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.spatial_downsample.bn.weight", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.spatial_downsample.bn.bias", 0, 96],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.spatial_downsample.bn.running_mean",
+    0,
+    96
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.spatial_downsample.bn.running_var",
+    0,
+    96
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.channel_downsample.c.weight", 0, 18432],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.channel_downsample.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.channel_downsample.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.channel_downsample.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.downsample.channel_downsample.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.ffn.conv1.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.ffn.conv1.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.ffn.conv1.bn.bias", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.ffn.conv1.bn.running_mean", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.ffn.conv1.bn.running_var", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.ffn.conv2.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.ffn.conv2.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.ffn.conv2.bn.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.ffn.conv2.bn.running_mean", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.downsample.ffn.conv2.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.token_mixer.conv.c.weight", 0, 1728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.token_mixer.conv.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.token_mixer.conv.bn.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.token_mixer.conv.bn.running_mean", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.token_mixer.conv.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.token_mixer.conv1.c.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.token_mixer.conv1.bn.weight", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.0.token_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.token_mixer.conv1.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.se.fc1.weight", 0, 9216],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.se.fc2.weight", 0, 9216],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.se.fc2.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.channel_mixer.conv1.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.channel_mixer.conv1.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.channel_mixer.conv1.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.0.channel_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.0.channel_mixer.conv1.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.channel_mixer.conv2.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.channel_mixer.conv2.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.0.channel_mixer.conv2.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.0.channel_mixer.conv2.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.0.channel_mixer.conv2.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.1.token_mixer.conv.c.weight", 0, 1728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.1.token_mixer.conv.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.1.token_mixer.conv.bn.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.1.token_mixer.conv.bn.running_mean", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.1.token_mixer.conv.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.1.token_mixer.conv1.c.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.1.token_mixer.conv1.bn.weight", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.1.token_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.1.token_mixer.conv1.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.1.channel_mixer.conv1.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.1.channel_mixer.conv1.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.1.channel_mixer.conv1.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.1.channel_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.1.channel_mixer.conv1.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.1.channel_mixer.conv2.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.1.channel_mixer.conv2.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.1.channel_mixer.conv2.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.1.channel_mixer.conv2.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.1.channel_mixer.conv2.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.token_mixer.conv.c.weight", 0, 1728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.token_mixer.conv.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.token_mixer.conv.bn.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.token_mixer.conv.bn.running_mean", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.token_mixer.conv.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.token_mixer.conv1.c.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.token_mixer.conv1.bn.weight", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.2.token_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.token_mixer.conv1.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.se.fc1.weight", 0, 9216],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.se.fc2.weight", 0, 9216],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.se.fc2.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.channel_mixer.conv1.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.channel_mixer.conv1.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.channel_mixer.conv1.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.2.channel_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.2.channel_mixer.conv1.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.channel_mixer.conv2.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.channel_mixer.conv2.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.2.channel_mixer.conv2.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.2.channel_mixer.conv2.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.2.channel_mixer.conv2.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.3.token_mixer.conv.c.weight", 0, 1728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.3.token_mixer.conv.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.3.token_mixer.conv.bn.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.3.token_mixer.conv.bn.running_mean", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.3.token_mixer.conv.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.3.token_mixer.conv1.c.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.3.token_mixer.conv1.bn.weight", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.3.token_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.3.token_mixer.conv1.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.3.channel_mixer.conv1.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.3.channel_mixer.conv1.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.3.channel_mixer.conv1.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.3.channel_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.3.channel_mixer.conv1.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.3.channel_mixer.conv2.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.3.channel_mixer.conv2.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.3.channel_mixer.conv2.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.3.channel_mixer.conv2.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.3.channel_mixer.conv2.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.token_mixer.conv.c.weight", 0, 1728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.token_mixer.conv.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.token_mixer.conv.bn.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.token_mixer.conv.bn.running_mean", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.token_mixer.conv.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.token_mixer.conv1.c.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.token_mixer.conv1.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.token_mixer.conv1.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.4.token_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.token_mixer.conv1.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.se.fc1.weight", 0, 9216],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.se.fc2.weight", 0, 9216],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.se.fc2.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.channel_mixer.conv1.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.channel_mixer.conv1.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.channel_mixer.conv1.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.4.channel_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.4.channel_mixer.conv1.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.channel_mixer.conv2.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.channel_mixer.conv2.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.4.channel_mixer.conv2.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.4.channel_mixer.conv2.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.4.channel_mixer.conv2.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.5.token_mixer.conv.c.weight", 0, 1728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.5.token_mixer.conv.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.5.token_mixer.conv.bn.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.5.token_mixer.conv.bn.running_mean", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.5.token_mixer.conv.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.5.token_mixer.conv1.c.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.5.token_mixer.conv1.bn.weight", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.5.token_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.5.token_mixer.conv1.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.5.channel_mixer.conv1.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.5.channel_mixer.conv1.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.5.channel_mixer.conv1.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.5.channel_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.5.channel_mixer.conv1.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.5.channel_mixer.conv2.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.5.channel_mixer.conv2.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.5.channel_mixer.conv2.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.5.channel_mixer.conv2.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.5.channel_mixer.conv2.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.token_mixer.conv.c.weight", 0, 1728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.token_mixer.conv.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.token_mixer.conv.bn.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.token_mixer.conv.bn.running_mean", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.token_mixer.conv.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.token_mixer.conv1.c.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.token_mixer.conv1.bn.weight", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.6.token_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.token_mixer.conv1.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.se.fc1.weight", 0, 9216],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.se.fc2.weight", 0, 9216],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.se.fc2.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.channel_mixer.conv1.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.channel_mixer.conv1.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.channel_mixer.conv1.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.6.channel_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.6.channel_mixer.conv1.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.channel_mixer.conv2.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.channel_mixer.conv2.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.6.channel_mixer.conv2.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.6.channel_mixer.conv2.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.6.channel_mixer.conv2.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.7.token_mixer.conv.c.weight", 0, 1728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.7.token_mixer.conv.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.7.token_mixer.conv.bn.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.7.token_mixer.conv.bn.running_mean", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.7.token_mixer.conv.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.7.token_mixer.conv1.c.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.7.token_mixer.conv1.bn.weight", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.7.token_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.7.token_mixer.conv1.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.7.channel_mixer.conv1.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.7.channel_mixer.conv1.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.7.channel_mixer.conv1.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.7.channel_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.7.channel_mixer.conv1.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.7.channel_mixer.conv2.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.7.channel_mixer.conv2.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.7.channel_mixer.conv2.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.7.channel_mixer.conv2.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.7.channel_mixer.conv2.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.token_mixer.conv.c.weight", 0, 1728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.token_mixer.conv.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.token_mixer.conv.bn.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.token_mixer.conv.bn.running_mean", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.token_mixer.conv.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.token_mixer.conv1.c.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.token_mixer.conv1.bn.weight", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.8.token_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.token_mixer.conv1.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.se.fc1.weight", 0, 9216],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.se.fc2.weight", 0, 9216],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.se.fc2.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.channel_mixer.conv1.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.channel_mixer.conv1.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.channel_mixer.conv1.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.8.channel_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.8.channel_mixer.conv1.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.channel_mixer.conv2.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.channel_mixer.conv2.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.8.channel_mixer.conv2.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.8.channel_mixer.conv2.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.8.channel_mixer.conv2.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.9.token_mixer.conv.c.weight", 0, 1728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.9.token_mixer.conv.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.9.token_mixer.conv.bn.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.9.token_mixer.conv.bn.running_mean", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.9.token_mixer.conv.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.9.token_mixer.conv1.c.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.9.token_mixer.conv1.bn.weight", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.9.token_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.9.token_mixer.conv1.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.9.channel_mixer.conv1.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.9.channel_mixer.conv1.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.9.channel_mixer.conv1.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.9.channel_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.9.channel_mixer.conv1.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.9.channel_mixer.conv2.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.9.channel_mixer.conv2.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.9.channel_mixer.conv2.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.9.channel_mixer.conv2.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.9.channel_mixer.conv2.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.10.token_mixer.conv.c.weight", 0, 1728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.10.token_mixer.conv.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.10.token_mixer.conv.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.10.token_mixer.conv.bn.running_mean",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.10.token_mixer.conv.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.10.token_mixer.conv1.c.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.10.token_mixer.conv1.bn.weight", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.10.token_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.10.token_mixer.conv1.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.10.se.fc1.weight", 0, 9216],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.10.se.fc2.weight", 0, 9216],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.10.se.fc2.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.10.channel_mixer.conv1.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.10.channel_mixer.conv1.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.10.channel_mixer.conv1.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.10.channel_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.10.channel_mixer.conv1.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.10.channel_mixer.conv2.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.10.channel_mixer.conv2.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.10.channel_mixer.conv2.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.10.channel_mixer.conv2.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.10.channel_mixer.conv2.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.11.token_mixer.conv.c.weight", 0, 1728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.11.token_mixer.conv.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.11.token_mixer.conv.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.11.token_mixer.conv.bn.running_mean",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.11.token_mixer.conv.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.11.token_mixer.conv1.c.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.11.token_mixer.conv1.bn.weight", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.11.token_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.11.token_mixer.conv1.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.11.channel_mixer.conv1.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.11.channel_mixer.conv1.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.11.channel_mixer.conv1.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.11.channel_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.11.channel_mixer.conv1.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.11.channel_mixer.conv2.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.11.channel_mixer.conv2.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.11.channel_mixer.conv2.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.11.channel_mixer.conv2.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.11.channel_mixer.conv2.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.12.token_mixer.conv.c.weight", 0, 1728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.12.token_mixer.conv.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.12.token_mixer.conv.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.12.token_mixer.conv.bn.running_mean",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.12.token_mixer.conv.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.12.token_mixer.conv1.c.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.12.token_mixer.conv1.bn.weight", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.12.token_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.12.token_mixer.conv1.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.12.se.fc1.weight", 0, 9216],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.12.se.fc2.weight", 0, 9216],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.12.se.fc2.bias", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.12.channel_mixer.conv1.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.12.channel_mixer.conv1.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.12.channel_mixer.conv1.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.12.channel_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.12.channel_mixer.conv1.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.12.channel_mixer.conv2.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.12.channel_mixer.conv2.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.12.channel_mixer.conv2.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.12.channel_mixer.conv2.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.12.channel_mixer.conv2.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.13.token_mixer.conv.c.weight", 0, 1728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.13.token_mixer.conv.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.13.token_mixer.conv.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.13.token_mixer.conv.bn.running_mean",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.13.token_mixer.conv.bn.running_var", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.13.token_mixer.conv1.c.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.13.token_mixer.conv1.bn.weight", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.13.token_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.13.token_mixer.conv1.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.13.channel_mixer.conv1.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.13.channel_mixer.conv1.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.13.channel_mixer.conv1.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.13.channel_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.13.channel_mixer.conv1.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.13.channel_mixer.conv2.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.13.channel_mixer.conv2.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_2.blocks.13.channel_mixer.conv2.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.13.channel_mixer.conv2.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_2.blocks.13.channel_mixer.conv2.bn.running_var",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.token_mixer.conv.c.weight",
+    0,
+    1728
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.token_mixer.conv.bn.weight",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.token_mixer.conv.bn.bias",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.token_mixer.conv.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.token_mixer.conv.bn.running_var",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.token_mixer.conv1.c.weight",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.token_mixer.conv1.bn.weight",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.token_mixer.conv1.bn.bias",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.token_mixer.conv1.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.token_mixer.conv1.bn.running_var",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.channel_mixer.conv1.c.weight",
+    0,
+    73728
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.channel_mixer.conv1.bn.weight",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.channel_mixer.conv1.bn.bias",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.channel_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.channel_mixer.conv1.bn.running_var",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.channel_mixer.conv2.c.weight",
+    0,
+    73728
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.channel_mixer.conv2.bn.weight",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.channel_mixer.conv2.bn.bias",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.channel_mixer.conv2.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.pre_block.channel_mixer.conv2.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.spatial_downsample.c.weight", 0, 1728],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.spatial_downsample.bn.weight", 0, 192],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.spatial_downsample.bn.bias", 0, 192],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.spatial_downsample.bn.running_mean",
+    0,
+    192
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.spatial_downsample.bn.running_var",
+    0,
+    192
+  ],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.channel_downsample.c.weight", 0, 73728],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.channel_downsample.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.channel_downsample.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.channel_downsample.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.downsample.channel_downsample.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.ffn.conv1.c.weight", 0, 294912],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.ffn.conv1.bn.weight", 0, 768],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.ffn.conv1.bn.bias", 0, 768],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.ffn.conv1.bn.running_mean", 0, 768],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.ffn.conv1.bn.running_var", 0, 768],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.ffn.conv2.c.weight", 0, 294912],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.ffn.conv2.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.ffn.conv2.bn.bias", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.ffn.conv2.bn.running_mean", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.downsample.ffn.conv2.bn.running_var", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.token_mixer.conv.c.weight", 0, 3456],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.token_mixer.conv.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.token_mixer.conv.bn.bias", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.token_mixer.conv.bn.running_mean", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.token_mixer.conv.bn.running_var", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.token_mixer.conv1.c.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.token_mixer.conv1.bn.weight", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.blocks.0.token_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.token_mixer.conv1.bn.running_var", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.se.fc1.weight", 0, 36864],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.se.fc1.bias", 0, 96],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.se.fc2.weight", 0, 36864],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.se.fc2.bias", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.channel_mixer.conv1.c.weight", 0, 294912],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.channel_mixer.conv1.bn.weight", 0, 768],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.channel_mixer.conv1.bn.bias", 0, 768],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.blocks.0.channel_mixer.conv1.bn.running_mean",
+    0,
+    768
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.blocks.0.channel_mixer.conv1.bn.running_var",
+    0,
+    768
+  ],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.channel_mixer.conv2.c.weight", 0, 294912],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.channel_mixer.conv2.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.0.channel_mixer.conv2.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.blocks.0.channel_mixer.conv2.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.blocks.0.channel_mixer.conv2.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.1.token_mixer.conv.c.weight", 0, 3456],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.1.token_mixer.conv.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.1.token_mixer.conv.bn.bias", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.1.token_mixer.conv.bn.running_mean", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.1.token_mixer.conv.bn.running_var", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.1.token_mixer.conv1.c.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.1.token_mixer.conv1.bn.weight", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.blocks.1.token_mixer.conv1.bn.running_mean",
+    0,
+    384
+  ],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.1.token_mixer.conv1.bn.running_var", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.1.channel_mixer.conv1.c.weight", 0, 294912],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.1.channel_mixer.conv1.bn.weight", 0, 768],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.1.channel_mixer.conv1.bn.bias", 0, 768],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.blocks.1.channel_mixer.conv1.bn.running_mean",
+    0,
+    768
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.blocks.1.channel_mixer.conv1.bn.running_var",
+    0,
+    768
+  ],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.1.channel_mixer.conv2.c.weight", 0, 294912],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.1.channel_mixer.conv2.bn.weight", 0, 384],
+  ["vision_encoder.backbone.timm_model.stages_3.blocks.1.channel_mixer.conv2.bn.bias", 0, 384],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.blocks.1.channel_mixer.conv2.bn.running_mean",
+    0,
+    384
+  ],
+  [
+    "vision_encoder.backbone.timm_model.stages_3.blocks.1.channel_mixer.conv2.bn.running_var",
+    0,
+    384
+  ],
+  ["vision_encoder.neck.convs.0.weight", 0, 98304],
+  ["vision_encoder.neck.convs.0.bias", 0, 256],
+  ["vision_encoder.neck.convs.1.weight", 0, 49152],
+  ["vision_encoder.neck.convs.1.bias", 0, 256],
+  ["vision_encoder.neck.convs.2.weight", 0, 24576],
+  ["vision_encoder.neck.convs.2.bias", 0, 256],
+  ["vision_encoder.neck.convs.3.weight", 0, 12288],
+  ["vision_encoder.neck.convs.3.bias", 0, 256],
+  ["mask_decoder.conv_s0.weight", 0, 8192],
+  ["mask_decoder.conv_s1.weight", 0, 16384],
+  ["mask_decoder.conv_s1.bias", 0, 64],
+  ["memory_attention.layers.0.self_attn.q_proj.bias", 0, 256],
+  ["memory_attention.layers.0.self_attn.k_proj.bias", 0, 256],
+  ["memory_attention.layers.0.self_attn.v_proj.bias", 0, 256],
+  ["memory_attention.layers.0.self_attn.o_proj.bias", 0, 256],
+  ["memory_attention.layers.0.cross_attn_image.q_proj.bias", 0, 256],
+  ["memory_attention.layers.0.cross_attn_image.k_proj.bias", 0, 256],
+  ["memory_attention.layers.0.cross_attn_image.v_proj.bias", 0, 256],
+  ["memory_attention.layers.0.cross_attn_image.o_proj.bias", 0, 256],
+  ["memory_attention.layers.0.mlp.up_proj.bias", 0, 2048],
+  ["memory_attention.layers.0.mlp.down_proj.bias", 0, 256],
+  ["memory_attention.layers.0.layer_norm1.weight", 0, 256],
+  ["memory_attention.layers.0.layer_norm1.bias", 0, 256],
+  ["memory_attention.layers.0.layer_norm2.weight", 0, 256],
+  ["memory_attention.layers.0.layer_norm2.bias", 0, 256],
+  ["memory_attention.layers.0.layer_norm3.weight", 0, 256],
+  ["memory_attention.layers.0.layer_norm3.bias", 0, 256],
+  ["memory_attention.layers.1.self_attn.q_proj.bias", 0, 256],
+  ["memory_attention.layers.1.self_attn.k_proj.bias", 0, 256],
+  ["memory_attention.layers.1.self_attn.v_proj.bias", 0, 256],
+  ["memory_attention.layers.1.self_attn.o_proj.bias", 0, 256],
+  ["memory_attention.layers.1.cross_attn_image.q_proj.bias", 0, 256],
+  ["memory_attention.layers.1.cross_attn_image.k_proj.bias", 0, 256],
+  ["memory_attention.layers.1.cross_attn_image.v_proj.bias", 0, 256],
+  ["memory_attention.layers.1.cross_attn_image.o_proj.bias", 0, 256],
+  ["memory_attention.layers.1.mlp.up_proj.bias", 0, 2048],
+  ["memory_attention.layers.1.mlp.down_proj.bias", 0, 256],
+  ["memory_attention.layers.1.layer_norm1.weight", 0, 256],
+  ["memory_attention.layers.1.layer_norm1.bias", 0, 256],
+  ["memory_attention.layers.1.layer_norm2.weight", 0, 256],
+  ["memory_attention.layers.1.layer_norm2.bias", 0, 256],
+  ["memory_attention.layers.1.layer_norm3.weight", 0, 256],
+  ["memory_attention.layers.1.layer_norm3.bias", 0, 256],
+  ["memory_attention.layer_norm.weight", 0, 256],
+  ["memory_attention.layer_norm.bias", 0, 256],
+  ["memory_attention.layers.0.self_attn.q_proj.weight", 1, 65536],
+  ["memory_attention.layers.0.self_attn.k_proj.weight", 1, 65536],
+  ["memory_attention.layers.0.self_attn.v_proj.weight", 1, 65536],
+  ["memory_attention.layers.0.self_attn.o_proj.weight", 1, 65536],
+  ["memory_attention.layers.0.cross_attn_image.q_proj.weight", 1, 65536],
+  ["memory_attention.layers.0.cross_attn_image.k_proj.weight", 1, 16384],
+  ["memory_attention.layers.0.cross_attn_image.v_proj.weight", 1, 16384],
+  ["memory_attention.layers.0.cross_attn_image.o_proj.weight", 1, 65536],
+  ["memory_attention.layers.0.mlp.up_proj.weight", 1, 524288],
+  ["memory_attention.layers.0.mlp.down_proj.weight", 1, 524288],
+  ["memory_attention.layers.1.self_attn.q_proj.weight", 1, 65536],
+  ["memory_attention.layers.1.self_attn.k_proj.weight", 1, 65536],
+  ["memory_attention.layers.1.self_attn.v_proj.weight", 1, 65536],
+  ["memory_attention.layers.1.self_attn.o_proj.weight", 1, 65536],
+  ["memory_attention.layers.1.cross_attn_image.q_proj.weight", 1, 65536],
+  ["memory_attention.layers.1.cross_attn_image.k_proj.weight", 1, 16384],
+  ["memory_attention.layers.1.cross_attn_image.v_proj.weight", 1, 16384],
+  ["memory_attention.layers.1.cross_attn_image.o_proj.weight", 1, 65536],
+  ["memory_attention.layers.1.mlp.up_proj.weight", 1, 524288],
+  ["memory_attention.layers.1.mlp.down_proj.weight", 1, 524288],
+  ["prompt_encoder.shared_embedding.positional_embedding", 0, 256],
+  ["prompt_encoder.mask_embed.conv2.weight", 0, 256],
+  ["prompt_encoder.mask_embed.conv3.weight", 0, 4096],
+  ["prompt_encoder.mask_embed.conv3.bias", 0, 256],
+  ["prompt_encoder.point_embed.weight", 0, 1024],
+  ["prompt_encoder.not_a_point_embed.weight", 0, 256],
+  ["mask_decoder.transformer.layers.0.self_attn.q_proj.bias", 0, 256],
+  ["mask_decoder.transformer.layers.0.self_attn.k_proj.bias", 0, 256],
+  ["mask_decoder.transformer.layers.0.self_attn.v_proj.bias", 0, 256],
+  ["mask_decoder.transformer.layers.0.self_attn.o_proj.bias", 0, 256],
+  ["mask_decoder.transformer.layers.0.layer_norm1.weight", 0, 256],
+  ["mask_decoder.transformer.layers.0.layer_norm1.bias", 0, 256],
+  ["mask_decoder.transformer.layers.0.cross_attn_token_to_image.q_proj.bias", 0, 128],
+  ["mask_decoder.transformer.layers.0.cross_attn_token_to_image.k_proj.bias", 0, 128],
+  ["mask_decoder.transformer.layers.0.cross_attn_token_to_image.v_proj.bias", 0, 128],
+  ["mask_decoder.transformer.layers.0.cross_attn_token_to_image.o_proj.bias", 0, 256],
+  ["mask_decoder.transformer.layers.0.layer_norm2.weight", 0, 256],
+  ["mask_decoder.transformer.layers.0.layer_norm2.bias", 0, 256],
+  ["mask_decoder.transformer.layers.0.mlp.proj_in.bias", 0, 2048],
+  ["mask_decoder.transformer.layers.0.mlp.proj_out.bias", 0, 256],
+  ["mask_decoder.transformer.layers.0.layer_norm3.weight", 0, 256],
+  ["mask_decoder.transformer.layers.0.layer_norm3.bias", 0, 256],
+  ["mask_decoder.transformer.layers.0.layer_norm4.weight", 0, 256],
+  ["mask_decoder.transformer.layers.0.layer_norm4.bias", 0, 256],
+  ["mask_decoder.transformer.layers.0.cross_attn_image_to_token.q_proj.bias", 0, 128],
+  ["mask_decoder.transformer.layers.0.cross_attn_image_to_token.k_proj.bias", 0, 128],
+  ["mask_decoder.transformer.layers.0.cross_attn_image_to_token.v_proj.bias", 0, 128],
+  ["mask_decoder.transformer.layers.0.cross_attn_image_to_token.o_proj.bias", 0, 256],
+  ["mask_decoder.transformer.layers.1.self_attn.q_proj.bias", 0, 256],
+  ["mask_decoder.transformer.layers.1.self_attn.k_proj.bias", 0, 256],
+  ["mask_decoder.transformer.layers.1.self_attn.v_proj.bias", 0, 256],
+  ["mask_decoder.transformer.layers.1.self_attn.o_proj.bias", 0, 256],
+  ["mask_decoder.transformer.layers.1.layer_norm1.weight", 0, 256],
+  ["mask_decoder.transformer.layers.1.layer_norm1.bias", 0, 256],
+  ["mask_decoder.transformer.layers.1.cross_attn_token_to_image.q_proj.bias", 0, 128],
+  ["mask_decoder.transformer.layers.1.cross_attn_token_to_image.k_proj.bias", 0, 128],
+  ["mask_decoder.transformer.layers.1.cross_attn_token_to_image.v_proj.bias", 0, 128],
+  ["mask_decoder.transformer.layers.1.cross_attn_token_to_image.o_proj.bias", 0, 256],
+  ["mask_decoder.transformer.layers.1.layer_norm2.weight", 0, 256],
+  ["mask_decoder.transformer.layers.1.layer_norm2.bias", 0, 256],
+  ["mask_decoder.transformer.layers.1.mlp.proj_in.bias", 0, 2048],
+  ["mask_decoder.transformer.layers.1.mlp.proj_out.bias", 0, 256],
+  ["mask_decoder.transformer.layers.1.layer_norm3.weight", 0, 256],
+  ["mask_decoder.transformer.layers.1.layer_norm3.bias", 0, 256],
+  ["mask_decoder.transformer.layers.1.layer_norm4.weight", 0, 256],
+  ["mask_decoder.transformer.layers.1.layer_norm4.bias", 0, 256],
+  ["mask_decoder.transformer.layers.1.cross_attn_image_to_token.q_proj.bias", 0, 128],
+  ["mask_decoder.transformer.layers.1.cross_attn_image_to_token.k_proj.bias", 0, 128],
+  ["mask_decoder.transformer.layers.1.cross_attn_image_to_token.v_proj.bias", 0, 128],
+  ["mask_decoder.transformer.layers.1.cross_attn_image_to_token.o_proj.bias", 0, 256],
+  ["mask_decoder.transformer.final_attn_token_to_image.q_proj.bias", 0, 128],
+  ["mask_decoder.transformer.final_attn_token_to_image.k_proj.bias", 0, 128],
+  ["mask_decoder.transformer.final_attn_token_to_image.v_proj.bias", 0, 128],
+  ["mask_decoder.transformer.final_attn_token_to_image.o_proj.bias", 0, 256],
+  ["mask_decoder.transformer.layer_norm_final_attn.weight", 0, 256],
+  ["mask_decoder.transformer.layer_norm_final_attn.bias", 0, 256],
+  ["mask_decoder.upscale_conv1.weight", 0, 65536],
+  ["mask_decoder.upscale_conv1.bias", 0, 64],
+  ["mask_decoder.upscale_conv2.weight", 0, 8192],
+  ["mask_decoder.upscale_layer_norm.weight", 0, 64],
+  ["mask_decoder.upscale_layer_norm.bias", 0, 64],
+  ["mask_decoder.output_hypernetworks_mlps.0.proj_in.bias", 0, 256],
+  ["mask_decoder.output_hypernetworks_mlps.0.layers.0.bias", 0, 256],
+  ["mask_decoder.output_hypernetworks_mlps.1.proj_in.bias", 0, 256],
+  ["mask_decoder.output_hypernetworks_mlps.1.layers.0.bias", 0, 256],
+  ["mask_decoder.output_hypernetworks_mlps.2.proj_in.bias", 0, 256],
+  ["mask_decoder.output_hypernetworks_mlps.2.layers.0.bias", 0, 256],
+  ["mask_decoder.output_hypernetworks_mlps.3.proj_in.bias", 0, 256],
+  ["mask_decoder.output_hypernetworks_mlps.3.layers.0.bias", 0, 256],
+  ["mask_decoder.iou_prediction_head.proj_in.bias", 0, 256],
+  ["mask_decoder.iou_prediction_head.layers.0.bias", 0, 256],
+  ["mask_decoder.pred_obj_score_head.proj_in.bias", 0, 256],
+  ["mask_decoder.pred_obj_score_head.layers.0.bias", 0, 256],
+  ["object_pointer_proj.proj_in.weight", 0, 65536],
+  ["object_pointer_proj.proj_in.bias", 0, 256],
+  ["object_pointer_proj.proj_out.weight", 0, 65536],
+  ["object_pointer_proj.proj_out.bias", 0, 256],
+  ["object_pointer_proj.layers.0.weight", 0, 65536],
+  ["object_pointer_proj.layers.0.bias", 0, 256],
+  ["prompt_encoder.no_mask_embed.weight", 0, 256],
+  ["mask_decoder.transformer.layers.0.self_attn.q_proj.weight", 1, 65536],
+  ["mask_decoder.transformer.layers.0.self_attn.k_proj.weight", 1, 65536],
+  ["mask_decoder.transformer.layers.0.self_attn.v_proj.weight", 1, 65536],
+  ["mask_decoder.transformer.layers.0.self_attn.o_proj.weight", 1, 65536],
+  ["mask_decoder.transformer.layers.0.cross_attn_token_to_image.q_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.layers.0.cross_attn_token_to_image.k_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.layers.0.cross_attn_token_to_image.v_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.layers.0.cross_attn_token_to_image.o_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.layers.0.mlp.proj_in.weight", 1, 524288],
+  ["mask_decoder.transformer.layers.0.mlp.proj_out.weight", 1, 524288],
+  ["mask_decoder.transformer.layers.0.cross_attn_image_to_token.q_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.layers.0.cross_attn_image_to_token.k_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.layers.0.cross_attn_image_to_token.v_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.layers.0.cross_attn_image_to_token.o_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.layers.1.self_attn.q_proj.weight", 1, 65536],
+  ["mask_decoder.transformer.layers.1.self_attn.k_proj.weight", 1, 65536],
+  ["mask_decoder.transformer.layers.1.self_attn.v_proj.weight", 1, 65536],
+  ["mask_decoder.transformer.layers.1.self_attn.o_proj.weight", 1, 65536],
+  ["mask_decoder.transformer.layers.1.cross_attn_token_to_image.q_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.layers.1.cross_attn_token_to_image.k_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.layers.1.cross_attn_token_to_image.v_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.layers.1.cross_attn_token_to_image.o_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.layers.1.mlp.proj_in.weight", 1, 524288],
+  ["mask_decoder.transformer.layers.1.mlp.proj_out.weight", 1, 524288],
+  ["mask_decoder.transformer.layers.1.cross_attn_image_to_token.q_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.layers.1.cross_attn_image_to_token.k_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.layers.1.cross_attn_image_to_token.v_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.layers.1.cross_attn_image_to_token.o_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.final_attn_token_to_image.q_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.final_attn_token_to_image.k_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.final_attn_token_to_image.v_proj.weight", 1, 32768],
+  ["mask_decoder.transformer.final_attn_token_to_image.o_proj.weight", 1, 32768],
+  ["mask_decoder.output_hypernetworks_mlps.0.proj_in.weight", 1, 65536],
+  ["mask_decoder.output_hypernetworks_mlps.0.layers.0.weight", 1, 65536],
+  ["mask_decoder.output_hypernetworks_mlps.0.proj_out.weight", 1, 8192],
+  ["mask_decoder.output_hypernetworks_mlps.1.proj_in.weight", 1, 65536],
+  ["mask_decoder.output_hypernetworks_mlps.1.layers.0.weight", 1, 65536],
+  ["mask_decoder.output_hypernetworks_mlps.1.proj_out.weight", 1, 8192],
+  ["mask_decoder.output_hypernetworks_mlps.2.proj_in.weight", 1, 65536],
+  ["mask_decoder.output_hypernetworks_mlps.2.layers.0.weight", 1, 65536],
+  ["mask_decoder.output_hypernetworks_mlps.2.proj_out.weight", 1, 8192],
+  ["mask_decoder.output_hypernetworks_mlps.3.proj_in.weight", 1, 65536],
+  ["mask_decoder.output_hypernetworks_mlps.3.layers.0.weight", 1, 65536],
+  ["mask_decoder.output_hypernetworks_mlps.3.proj_out.weight", 1, 8192],
+  ["mask_decoder.iou_prediction_head.proj_in.weight", 1, 65536],
+  ["mask_decoder.iou_prediction_head.layers.0.weight", 1, 65536],
+  ["mask_decoder.iou_prediction_head.proj_out.weight", 1, 1024],
+  ["mask_decoder.pred_obj_score_head.proj_in.weight", 1, 65536],
+  ["mask_decoder.pred_obj_score_head.layers.0.weight", 1, 65536],
+  ["mask_decoder.pred_obj_score_head.proj_out.weight", 0, 256],
+  ["no_object_pointer", 0, 256],
+  ["memory_encoder.mask_downsampler.layers.1.conv.weight", 0, 576],
+  ["memory_encoder.mask_downsampler.layers.2.conv.weight", 0, 9216],
+  ["memory_encoder.mask_downsampler.layers.2.conv.bias", 0, 64],
+  ["memory_encoder.mask_downsampler.layers.2.layer_norm.weight", 0, 64],
+  ["memory_encoder.mask_downsampler.layers.2.layer_norm.bias", 0, 64],
+  ["memory_encoder.mask_downsampler.layers.3.conv.weight", 0, 147456],
+  ["memory_encoder.mask_downsampler.layers.3.conv.bias", 0, 256],
+  ["memory_encoder.mask_downsampler.layers.3.layer_norm.weight", 0, 256],
+  ["memory_encoder.mask_downsampler.layers.3.layer_norm.bias", 0, 256],
+  ["memory_encoder.mask_downsampler.final_conv.weight", 0, 65536],
+  ["memory_encoder.mask_downsampler.final_conv.bias", 0, 256],
+  ["memory_encoder.feature_projection.weight", 0, 65536],
+  ["memory_encoder.feature_projection.bias", 0, 256],
+  ["memory_encoder.memory_fuser.layers.0.scale", 0, 256],
+  ["memory_encoder.memory_fuser.layers.0.depthwise_conv.weight", 0, 12544],
+  ["memory_encoder.memory_fuser.layers.0.depthwise_conv.bias", 0, 256],
+  ["memory_encoder.memory_fuser.layers.0.layer_norm.weight", 0, 256],
+  ["memory_encoder.memory_fuser.layers.0.layer_norm.bias", 0, 256],
+  ["memory_encoder.memory_fuser.layers.0.pointwise_conv1.bias", 0, 1024],
+  ["memory_encoder.memory_fuser.layers.0.pointwise_conv2.bias", 0, 256],
+  ["memory_encoder.memory_fuser.layers.1.scale", 0, 256],
+  ["memory_encoder.memory_fuser.layers.1.depthwise_conv.weight", 0, 12544],
+  ["memory_encoder.memory_fuser.layers.1.depthwise_conv.bias", 0, 256],
+  ["memory_encoder.memory_fuser.layers.1.layer_norm.weight", 0, 256],
+  ["memory_encoder.memory_fuser.layers.1.layer_norm.bias", 0, 256],
+  ["memory_encoder.memory_fuser.layers.1.pointwise_conv1.bias", 0, 1024],
+  ["memory_encoder.memory_fuser.layers.1.pointwise_conv2.bias", 0, 256],
+  ["memory_encoder.projection.weight", 0, 16384],
+  ["memory_encoder.projection.bias", 0, 64],
+  ["spatial_perceiver.layers.0.mlp.layer_norm.weight", 0, 64],
+  ["spatial_perceiver.layers.0.mlp.layer_norm.bias", 0, 64],
+  ["spatial_perceiver.layers.0.self_mlp.layer_norm.weight", 0, 64],
+  ["spatial_perceiver.layers.0.self_mlp.layer_norm.bias", 0, 64],
+  ["spatial_perceiver.layers.0.layer_norm_input.weight", 0, 64],
+  ["spatial_perceiver.layers.0.layer_norm_input.bias", 0, 64],
+  ["spatial_perceiver.layers.0.layer_norm_latents.weight", 0, 64],
+  ["spatial_perceiver.layers.0.layer_norm_latents.bias", 0, 64],
+  ["spatial_perceiver.layers.0.layer_norm_self.weight", 0, 64],
+  ["spatial_perceiver.layers.0.layer_norm_self.bias", 0, 64],
+  ["spatial_perceiver.layers.1.mlp.layer_norm.weight", 0, 64],
+  ["spatial_perceiver.layers.1.mlp.layer_norm.bias", 0, 64],
+  ["spatial_perceiver.layers.1.self_mlp.layer_norm.weight", 0, 64],
+  ["spatial_perceiver.layers.1.self_mlp.layer_norm.bias", 0, 64],
+  ["spatial_perceiver.layers.1.layer_norm_input.weight", 0, 64],
+  ["spatial_perceiver.layers.1.layer_norm_input.bias", 0, 64],
+  ["spatial_perceiver.layers.1.layer_norm_latents.weight", 0, 64],
+  ["spatial_perceiver.layers.1.layer_norm_latents.bias", 0, 64],
+  ["spatial_perceiver.layers.1.layer_norm_self.weight", 0, 64],
+  ["spatial_perceiver.layers.1.layer_norm_self.bias", 0, 64],
+  ["spatial_perceiver.layer_norm.weight", 0, 64],
+  ["spatial_perceiver.layer_norm.bias", 0, 64],
+  ["memory_encoder.memory_fuser.layers.0.pointwise_conv1.weight", 1, 262144],
+  ["memory_encoder.memory_fuser.layers.0.pointwise_conv2.weight", 1, 262144],
+  ["memory_encoder.memory_fuser.layers.1.pointwise_conv1.weight", 1, 262144],
+  ["memory_encoder.memory_fuser.layers.1.pointwise_conv2.weight", 1, 262144],
+  ["spatial_perceiver.latents_1d", 0, 16384],
+  ["spatial_perceiver.layers.0.cross_attention.q_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.0.cross_attention.k_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.0.cross_attention.v_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.0.cross_attention.o_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.0.mlp.up_proj.weight", 1, 16384],
+  ["spatial_perceiver.layers.0.mlp.down_proj.weight", 1, 16384],
+  ["spatial_perceiver.layers.0.self_attention.q_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.0.self_attention.k_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.0.self_attention.v_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.0.self_attention.o_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.0.self_mlp.up_proj.weight", 1, 16384],
+  ["spatial_perceiver.layers.0.self_mlp.down_proj.weight", 1, 16384],
+  ["spatial_perceiver.layers.1.cross_attention.q_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.1.cross_attention.k_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.1.cross_attention.v_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.1.cross_attention.o_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.1.mlp.up_proj.weight", 1, 16384],
+  ["spatial_perceiver.layers.1.mlp.down_proj.weight", 1, 16384],
+  ["spatial_perceiver.layers.1.self_attention.q_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.1.self_attention.k_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.1.self_attention.v_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.1.self_attention.o_proj.weight", 1, 4096],
+  ["spatial_perceiver.layers.1.self_mlp.up_proj.weight", 1, 16384],
+  ["spatial_perceiver.layers.1.self_mlp.down_proj.weight", 1, 16384],
+  ["spatial_perceiver.latents_2d", 0, 16384]
+]

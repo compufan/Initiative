@@ -478,3 +478,45 @@ test('ab drei Masken: ein Tipp auf die Sammelbahn zeigt die Namen, jede ist wäh
   await page.keyboard.press('Enter');
   await expect(einstellungen(editor).locator('.mb-name')).toContainText(dritter);
 });
+
+test('„Genauer verfolgen“ wird geladen, geprüft und folgt dann dem Quadrat', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 412, height: 880 });
+  if (!(await blattMitVideo(page))) {
+    test.skip(true, OHNE_KODIERER);
+    return;
+  }
+  const da = await page.evaluate(async () => {
+    const antwort = await fetch('/models/edgetam-512.bin', { method: 'HEAD' });
+    return antwort.ok && Number(antwort.headers.get('content-length')) > 1_000_000;
+  });
+  test.skip(!da, 'Das Modell liegt hier nicht');
+  const editor = await editorOeffnen(page);
+  await reiterBereiche(editor);
+  await editor.getByRole('button', { name: /Antippen aus/ }).click();
+  await editor.getByRole('button', { name: /mit Netz/ }).click();
+  const kasten = await editor.locator('.bild-leinwand').boundingBox();
+  if (!kasten) throw new Error('keine Leinwand');
+  await page.mouse.click(
+    kasten.x + (40 / 320) * kasten.width,
+    kasten.y + (120 / 240) * kasten.height,
+  );
+  await expect(editor.locator('.mb-zeile')).toHaveCount(1, { timeout: 60_000 });
+  // Das Angebot kommt, sobald ohne Modell fertig verfolgt ist.
+  const laden = editor.getByTestId('folger-laden');
+  await expect(laden).toBeVisible({ timeout: 120_000 });
+  if (process.env.BILDER) await page.screenshot({ path: `${process.env.BILDER}/folger.png` });
+  await laden.click();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('initiative.edgetam')), {
+      timeout: 150_000,
+    })
+    .toContain('"fassung":1');
+  await expect(editor.getByTestId('folger-angebot')).toBeHidden();
+  // Neu verfolgt, mit dem Modell – und das Quadrat ist weiter die ganze Zeit da.
+  await expect(editor.locator('.mb-leinwand').first()).toHaveAttribute(
+    'aria-label',
+    /^sichtbar 0,0 s bis (2,9|3,0) s$/,
+    { timeout: 150_000 },
+  );
+});

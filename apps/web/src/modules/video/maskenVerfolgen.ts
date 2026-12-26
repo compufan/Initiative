@@ -1,3 +1,4 @@
+import { verfolgbar, type Gedaechtnis } from './edgetamKern.js';
 import { AbbruchError } from '../stickers/engines/index.js';
 import { filmMarke, type NeueDaten } from './bildweise.js';
 import { schrittMessen, type Kamerapfad } from './kamerapfad.js';
@@ -116,6 +117,16 @@ export type FensterStart =
     }
   | { readonly art: 'rand'; readonly zustand: Randzustand };
 
+/** Ein Verfahren, das einem Gegenstand folgt, statt jedes Bild für sich anzusehen. */
+export interface Folger {
+  anfangen(bild: ImageData, maske: Uint8Array, abbruch?: AbortSignal): Promise<Gedaechtnis>;
+  folgen(
+    bild: ImageData,
+    gedaechtnis: Gedaechtnis,
+    abbruch?: AbortSignal,
+  ): Promise<{ maske: Uint8Array; gedaechtnis: Gedaechtnis }>;
+}
+
 export interface InhaltsFenster {
   readonly art: 'inhalt';
   readonly kette: Kette;
@@ -142,6 +153,11 @@ export interface InhaltsFenster {
     punkte: readonly Punkt[] | null,
     abbruch?: AbortSignal,
   ) => Promise<Uint8Array>;
+  /**
+   * EdgeTAM, wenn das Paket da ist. Fällt es aus, rechnet `rechnen` weiter –
+   * die Maske wird dann wie ohne das Paket verfolgt.
+   */
+  readonly folger?: Folger;
   /** So lange muss der letzte Zug vorbei sein, bevor das Modell rechnet. */
   readonly ruheVorModellMs?: number;
 }
@@ -260,11 +276,19 @@ async function inhaltRechnen(f: InhaltsFenster, u: Umgebung): Promise<Fenstererg
   const schluessel = new Set<number>([anfang, ende]);
   for (const k of pfad) if (f.schluessel.has(k)) schluessel.add(k);
 
+  let folger = f.folger ?? null;
+  // Das Gedächtnis je gerechnetem Schlüsselbild wächst nicht mit: gebraucht wird nur das letzte.
+  let gedaechtnis = f.start.art === 'rand' ? (f.start.zustand.gedaechtnis ?? null) : null;
+  const saat = folger !== null && gedaechtnis === null;
   const gelesen = await lesen(
     pfad.map((k) => ({
       k,
       grau: true,
-      voll: schluessel.has(k) && (k !== anfang || startRechnen) && f.brauchtBild(k),
+      voll:
+        schluessel.has(k) &&
+        (k === anfang
+          ? saat || (startRechnen && f.brauchtBild(k))
+          : folger !== null || f.brauchtBild(k)),
     })),
     u,
   );
@@ -282,7 +306,22 @@ async function inhaltRechnen(f: InhaltsFenster, u: Umgebung): Promise<Fenstererg
       ? f.start.maske
       : null;
   const punkte = rand ? rand.punkte : f.start.art === 'anker' ? f.start.punkte : null;
-  const spur = new Spur({
+  /** Das Gedächtnis mit der Maske am Anfang füllen – oder ohne EdgeTAM weiter, wenn dort nichts ist. */
+  const saeen = async (maske: Uint8Array | null) => {
+    if (!folger || gedaechtnis) return;
+    const bild = gelesen.voll.get(anfang);
+    if (!bild || !maske || !verfolgbar(maske)) {
+      folger = null;
+      return;
+    }
+    try {
+      gedaechtnis = await folger.anfangen(bild, maske, u.abbruch);
+    } catch (fehler) {
+      if (fehler instanceof AbbruchError) throw fehler;
+      folger = null;
+    }
+  };
+  const spur: Spur = new Spur({
     grau,
     breite: b,
     hoehe: h,
@@ -294,11 +333,31 @@ async function inhaltRechnen(f: InhaltsFenster, u: Umgebung): Promise<Fenstererg
     ...(ankerMaske ? { ankerMaske } : {}),
     ...(rand ? { fortsetzung: rand.rand } : {}),
     ...(f.wiederBilder !== undefined ? { wiederBilder: f.wiederBilder } : {}),
+    vertrauen: () => folger !== null,
     rechnen: async (i, gezogen) => {
       const k = kMin + i;
       abbruchPruefen(u.abbruch);
       await u.tor?.offen(f.ruheVorModellMs ?? 0);
       abbruchPruefen(u.abbruch);
+      if (k !== anfang && folger) {
+        await saeen(spur.maskeAn(lokal(anfang)));
+        const bild = gelesen.voll.get(k);
+        if (folger && gedaechtnis && bild) {
+          try {
+            const neu = await folger.folgen(bild, gedaechtnis, u.abbruch);
+            if (u.zaehler) u.zaehler.laeufe += 1;
+            gedaechtnis = neu.gedaechtnis;
+            return neu.maske;
+          } catch (fehler) {
+            if (fehler instanceof AbbruchError) throw fehler;
+          }
+        }
+        // Ausgefallen: ab hier wie ohne das Paket, und kein halbes Gedächtnis weitergeben.
+        folger = null;
+        gedaechtnis = null;
+      }
+      // Alle Punkte hinausgelaufen – ohne EdgeTAM heisst das: nichts zu sehen.
+      if (gezogen && gezogen.length === 0) return new Uint8Array(b * h);
       return f.rechnen(k, gelesen.voll.get(k) ?? null, gezogen, u.abbruch);
     },
   });
@@ -457,6 +516,7 @@ async function inhaltRechnen(f: InhaltsFenster, u: Umgebung): Promise<Fenstererg
               mitte: rohAn(innenK).mitte,
             }
           : null,
+        ...(folger && gedaechtnis ? { gedaechtnis } : {}),
       });
     }
   }

@@ -1038,6 +1038,13 @@ gesendet und abgespielt.
   den Bereich dort, wo sich die Wege treffen, mit „Hier trennen" teilen, den
   Gegenstand im hinteren Teil noch einmal antippen und die alte Maske dort
   mit „🗑 Maske" wegnehmen. Der Teil davor behält seine gute Verfolgung.
+- **Genauer verfolgen** (ladbar, rund 31 MB, je Gerät): EdgeTAM merkt sich den
+  Gegenstand einer Maske und erkennt ihn von Bild zu Bild wieder. Gilt für
+  „Motiv" in niedriger Qualität und „Antippen mit Netz". Nach dem Laden rechnet das Gerät
+  zur Probe; besteht es sie nicht oder fällt das Modell später aus, wird wie
+  bisher verfolgt. Gemessen an zehn DAVIS-Szenen (Deckung mit der richtigen
+  Maske, 1 = perfekt): bisher 0,44, jetzt 0,72 – auf schnellen Geräten, die
+  jedes zweite statt jedes vierte Bild schaffen, 0,77.
 - **Film bauen** wartet, bis alle eingeschalteten Bereiche überall verfolgt
   sind (meist ist das längst geschehen), und nimmt dann an jedem Bild die
   verfolgte Maske.

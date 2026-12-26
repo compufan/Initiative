@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 
 import { docUnberuehrt, type BildDoc } from '../bild/doc.js';
 import { toast } from '../../state/ui.js';
+import { edgetamFolger, useEdgetam } from './edgetam.js';
 import { MAX_BILDER_FILM } from './einstellungen.js';
 import {
   GELOESCHT_MAX,
@@ -227,12 +228,19 @@ export function useSchnitt(auftrag: SchnittAuftrag): SchnittZustand {
    *
    * Ein verborgenes Fenster meldet der Verfolger selbst.
    */
+  // Kommt oder geht das Paket, während der Editor offen ist, wird neu verfolgt.
+  const { bereit: folgt, schnell } = useEdgetam();
   const [spuren, setSpuren] = useState<Spurdienst>(leereSpuren);
   useEffect(() => {
-    const dienst = spurdienstFuer({ leser, s: schrittMs, mass: rahmenMass });
+    const dienst = spurdienstFuer({
+      leser,
+      s: schrittMs,
+      mass: rahmenMass,
+      ...(folgt ? { folger: { verfahren: edgetamFolger, schnell } } : {}),
+    });
     setSpuren(dienst);
     return () => dienst.schliessen();
-  }, [leser, schrittMs, rahmenMass]);
+  }, [leser, schrittMs, rahmenMass, folgt, schnell]);
   const spurstand = useSyncExternalStore(spuren.abonnieren, spuren.stand, spuren.stand);
 
   /*

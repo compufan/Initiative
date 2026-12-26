@@ -135,6 +135,10 @@ export async function runEngine(key: EngineKey, request: MaskRequest): Promise<U
       key,
     );
   }
+  if (key === 'folgen') {
+    // Kein Freisteller: verfolgt eine fertige Maske durch ein Video (`video/edgetam.ts`).
+    throw new EngineError(tr('Unbekanntes Verfahren.'), key);
+  }
   if (!engineAvailable(key)) {
     throw new EngineError(
       tr(
@@ -235,6 +239,7 @@ export const SCHWERE_VERFAHREN: ReadonlySet<EngineKey> = new Set([
   'birefnet',
   'tippen',
   'tiefe',
+  'folgen',
 ]);
 
 /** So lange darf eine schwere Sitzung der Verfolgung ungenutzt offen bleiben. */

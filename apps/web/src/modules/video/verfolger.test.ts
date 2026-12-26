@@ -16,7 +16,7 @@ import {
   type Maske,
   type SpurTeil,
 } from './masken.js';
-import type { FensterLeser } from './maskenVerfolgen.js';
+import type { FensterLeser, Folger } from './maskenVerfolgen.js';
 import { bildIndex } from './raster.js';
 import { META_LEER } from './rle.js';
 import type { Abschnitt } from './schnitt.js';
@@ -881,5 +881,71 @@ describe('Verfolger – Seite verborgen, Bildschirmsperre, Verfahrenstreue', () 
     expect(protokoll[0].masken).toEqual(['P']);
     expect(protokoll[1].masken).toEqual(['P']);
     expect(protokoll.some((e) => e.masken.includes('O'))).toBe(true);
+  });
+});
+
+describe('Verfolger – mit EdgeTAM', () => {
+  const EINER = [abschnitt('a', 0, 60)];
+  /** Ein Folger, der die Scheibe kennt – und auf Wunsch nach n Bildern ausfällt. */
+  function folger(ausfallNach = Infinity) {
+    const rufe = { anfang: [] as number[], bilder: [] as number[] };
+    const leer = { anfang: { mem: null, zeiger: new Float32Array(1) }, letzte: [] };
+    const verfahren: Folger = {
+      async anfangen(bild) {
+        rufe.anfang.push(kVonBild(bild));
+        return leer;
+      },
+      async folgen(bild) {
+        if (rufe.bilder.length >= ausfallNach) throw new Error('weg');
+        rufe.bilder.push(kVonBild(bild));
+        return { maske: scheibe(kVonBild(bild)), gedaechtnis: leer };
+      },
+    };
+    return { rufe, verfahren };
+  }
+
+  it('folgt damit einem Motiv, fängt nur am Anker an und reicht das Gedächtnis weiter', async () => {
+    const f = folger();
+    const { v, modell: m } = verfolger({ folger: { verfahren: f.verfahren, schnell: false } });
+    v.setzen([maske('A', [spur('ta', 20, netz(20, 'object'))])], EINER);
+    await v.spurenFertig();
+    expect(m.aufrufe).toHaveLength(0);
+    // Vorwärts und rückwärts, je Grob- und Feinpass – mehr Anfänge hiesse: Fenster vergessen.
+    expect(f.rufe.anfang.every((k) => k === 20)).toBe(true);
+    expect(f.rufe.anfang.length).toBeLessThanOrEqual(4);
+    expect(Math.min(...f.rufe.bilder)).toBe(0);
+    expect(Math.max(...f.rufe.bilder)).toBe(59);
+  });
+
+  it('rechnet auf einem schnellen Gerät jedes zweite Bild', async () => {
+    const zaehlen = async (schnell: boolean) => {
+      const f = folger();
+      const { v } = verfolger({ folger: { verfahren: f.verfahren, schnell } });
+      v.setzen([maske('A', [spur('ta', 0, netz(0, 'object'))])], EINER);
+      await v.spurenFertig();
+      return new Set(f.rufe.bilder).size;
+    };
+    expect(await zaehlen(true)).toBeGreaterThan(1.8 * (await zaehlen(false)));
+  });
+
+  it('lässt „Person“ bei ihrem eigenen Netz', async () => {
+    const f = folger();
+    const { v, modell: m } = verfolger({ folger: { verfahren: f.verfahren, schnell: true } });
+    v.setzen([maske('A', [spur('ta', 0, netz(0))])], EINER);
+    await v.spurenFertig();
+    expect(f.rufe.anfang).toHaveLength(0);
+    expect(m.aufrufe.length).toBeGreaterThan(0);
+  });
+
+  it('rechnet ohne ihn zu Ende, wenn er mittendrin ausfällt', async () => {
+    const f = folger(3);
+    const { v, modell: m } = verfolger({ folger: { verfahren: f.verfahren, schnell: false } });
+    const teil = netz(0, 'object');
+    const a = maske('A', [spur('ta', 0, teil)]);
+    v.setzen([a], EINER);
+    await v.spurenFertig();
+    expect(m.aufrufe.length).toBeGreaterThan(0);
+    expect(v.stand().jeMaske.get('A')?.anteil).toBe(1);
+    expect(v.stand().jeMaske.get('A')?.fehler).toBeUndefined();
   });
 });

@@ -12,7 +12,8 @@ import { gebiet, tr } from '../../../lib/sprache.js';
  * es entstehen keine laufenden Kosten.
  */
 
-export type EngineKey = 'tap' | 'tippen' | 'person' | 'face' | 'object' | 'birefnet' | 'tiefe';
+export type EngineKey =
+  'tap' | 'tippen' | 'person' | 'face' | 'object' | 'birefnet' | 'tiefe' | 'folgen';
 
 /**
  * Wozu ein Modell da ist.
@@ -23,7 +24,7 @@ export type EngineKey = 'tap' | 'tippen' | 'person' | 'face' | 'object' | 'biref
  * Modell, das im Gerät läuft, einen Download kostet und einen Schalter
  * braucht, und diese drei Dinge stehen hier an einer Stelle statt an zweien.
  */
-export type Zweck = 'freistellen' | 'tiefe';
+export type Zweck = 'freistellen' | 'tiefe' | 'video';
 
 /**
  * Welche Laufzeit ein Verfahren braucht.
@@ -169,6 +170,18 @@ export const ENGINE_INFO: EngineInfo[] = [
     runtime: 'onnx',
     defaultEnabled: false,
     zweck: 'tiefe',
+  },
+  {
+    key: 'folgen',
+    label: tr('Genauer verfolgen'),
+    description: tr(
+      'Merkt sich den Gegenstand einer Maske und erkennt ihn von Bild zu Bild wieder – auch wenn er sich dreht, schnell bewegt oder kurz verdeckt ist. Gilt für „Motiv“ in niedriger Qualität und für „Antippen mit Netz“.',
+    ),
+    // public/models/edgetam-512.bin.gz
+    modelMb: 25.2,
+    runtime: 'onnx-gpu',
+    defaultEnabled: false,
+    zweck: 'video',
   },
 ];
 

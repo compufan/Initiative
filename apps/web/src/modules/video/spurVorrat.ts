@@ -1,3 +1,4 @@
+import { gedaechtnisBytes, type Gedaechtnis } from './edgetamKern.js';
 import { filmMarke, type NeueDaten } from './bildweise.js';
 import { Kamerapfad } from './kamerapfad.js';
 import { BytesLru } from './lru.js';
@@ -96,10 +97,17 @@ export interface Randzustand {
     readonly roh: Uint8Array;
     readonly mitte: Punkt | null;
   } | null;
+  /** Was EdgeTAM bis hierher weiss – fehlt es, fängt das nächste Fenster mit `roh` neu an. */
+  readonly gedaechtnis?: Gedaechtnis;
 }
 
 function randBytes(rand: Randzustand): number {
-  return EINTRAG_BYTES * 2 + rand.roh.byteLength + (rand.innen?.roh.byteLength ?? 0);
+  return (
+    EINTRAG_BYTES * 2 +
+    rand.roh.byteLength +
+    (rand.innen?.roh.byteLength ?? 0) +
+    gedaechtnisBytes(rand.gedaechtnis)
+  );
 }
 
 function eintragBytes(eintrag: KettenEintrag): number {
