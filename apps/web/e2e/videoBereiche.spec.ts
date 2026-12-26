@@ -225,10 +225,16 @@ async function filmAbtasten(page: Page, zeiten: number[], bx: number): Promise<P
       const raus: unknown[] = [];
       for (const t of zeiten) {
         for (let versuch = 0; versuch < 6; versuch += 1) {
+          // `seeked` kommt manchmal, bevor das neue Bild da ist – dann malte
+          // `drawImage` das vorige. Also auf das gezeigte Bild warten.
+          const gezeigt = new Promise<void>((auf) => {
+            video.requestVideoFrameCallback(() => auf());
+          });
           await new Promise<void>((auf) => {
             video.onseeked = () => auf();
             video.currentTime = t;
           });
+          await Promise.race([gezeigt, new Promise((auf) => setTimeout(auf, 1000))]);
           pctx.drawImage(video, 0, 0);
           const g = punkt(10, 230);
           if (g[0] + g[1] + g[2] > 30) break;
