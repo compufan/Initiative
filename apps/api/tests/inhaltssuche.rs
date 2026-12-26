@@ -285,7 +285,7 @@ async fn attrappe(gesehen: Arc<Mutex<Vec<String>>>, videos: Arc<Mutex<Videos>>) 
                     let text = String::from_utf8_lossy(&body).to_string();
                     gesehen.lock().unwrap().push(text.clone());
                     Json(json!({ "stuecke": [{ "von": 1, "bis": 1, "text": text }],
-                                 "seiten": 1, "ocr": false,
+                                 "seiten": 1, "ocr": text.contains("GESCANNT"),
                                  "handschrift": HANDSCHRIFT.load(Ordering::SeqCst) }))
                 }
             }),
@@ -346,7 +346,7 @@ async fn attrappe(gesehen: Arc<Mutex<Vec<String>>>, videos: Arc<Mutex<Videos>>) 
         .route(
             "/status",
             get(|| async {
-                Json(json!({ "ramMb": 42, "textModell": "Attrappe", "modelle": [], "heif": true, "ausschnitte": true,
+                Json(json!({ "ramMb": 42, "textModell": "Attrappe", "modelle": [], "heif": true, "ausschnitte": true, "lesart": 2,
                              "handschrift": HANDSCHRIFT.load(Ordering::SeqCst) }))
             }),
         );
@@ -1055,6 +1055,52 @@ async fn handschrift_wird_nachgeholt() {
     assert!(offen().await.is_empty());
     assert_eq!(inhalt::handschrift_nachholen(&p.state).await.unwrap(), 0);
     HANDSCHRIFT.store(false, Ordering::SeqCst);
+}
+
+/// Was in Fotos und Scans steht, trägt Lesefehler: Die Suche verzeiht sie –
+/// dort, nicht in getipptem Text, und nicht für Fremde.
+#[tokio::test(flavor = "multi_thread")]
+async fn lesefehler_in_fotos_und_scans() {
+    let _allein = NACHEINANDER.lock().await;
+    let Some(p) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let k = Uuid::now_v7().simple().to_string()[24..].to_string();
+    let anna = p.konto(&format!("lena{k}")).await;
+    let ben = p.konto(&format!("lars{k}")).await;
+    let sammlung = p.sammlung(&anna, "Zettel").await;
+    for (art, mime, name, text) in [
+        (
+            "image",
+            "image/png",
+            "zettel.png",
+            "SCHILD (1) Dussedorf urarnalihey",
+        ),
+        ("file", "application/pdf", "scan.pdf", "GESCANNT Disseldorf"),
+        (
+            "file",
+            "text/plain",
+            "notiz.txt",
+            "Getippt steht hier Disseldorf neben vielem anderen: Milch Honig Butter Apfel Birne",
+        ),
+        ("image", "image/png", "anders.png", "SCHILD Oberndorf"),
+        ("image", "image/png", "genau.png", "SCHILD Hotel Düsseldorf"),
+    ] {
+        let id = p
+            .hochladen(&anna, art, mime, name, format!("{k} {text}").as_bytes())
+            .await;
+        p.ablegen(&anna, &sammlung, &id).await;
+    }
+    p.erfassen().await;
+    assert_eq!(
+        p.namen(&anna, "Düsseldorf", true).await,
+        ["genau.png", "scan.pdf", "zettel.png"]
+    );
+    // Genau Gelesenes steht vorn.
+    let r = p.suche(&anna, "Düsseldorf", true).await;
+    assert_eq!(r["items"][0]["attachment"]["fileName"], "genau.png");
+    assert!(p.namen(&ben, "Düsseldorf", true).await.is_empty());
 }
 
 /// HEIC vom iPhone: Ort und Datum aus dem Behälter, und was eine ältere

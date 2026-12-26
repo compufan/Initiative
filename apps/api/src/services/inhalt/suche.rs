@@ -3,7 +3,8 @@
 //! (`modules::dateisuche`, Quelle `Inhalt`): Was die Person nicht öffnen
 //! darf, fällt dort heraus, egal wie gut es hier passt.
 //!
-//! Punkte je Familie (zusammengezählt): Volltext 30–60, Bedeutung 10–50, Bild
+//! Punkte je Familie (zusammengezählt): Volltext 30–60 (bis auf Lesefehler in
+//! Fotos und Scans: 25), Bedeutung 10–50, Bild
 //! 10–50, Gesprochenes nach Bedeutung 10–50, Ort 40, Personen 60 (nur
 //! vermutet: 40). In Einern, damit das Passendste wirklich vorn steht.
 //!
@@ -20,7 +21,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::anfrage::zerlegen;
-use super::{personen, ton, vektoren, STUFE_BILD, STUFE_TEXT, STUFE_TON};
+use super::{lesefehler, personen, ton, vektoren, STUFE_BILD, STUFE_TEXT, STUFE_TON};
 use crate::error::AppResult;
 use crate::state::AppState;
 use crate::suche_token;
@@ -166,6 +167,9 @@ pub async fn kandidaten(state: &AppState, ich: Uuid, q: &str) -> AppResult<Kandi
         }
         for (w, rang) in treffer {
             *punkte.entry(w).or_default() += 30 + ((rang * 100.0) as i32).clamp(0, 30);
+        }
+        for w in lesefehler::finden(pool, &inhalt_text, None).await {
+            punkte.entry(w).or_insert(25);
         }
         let url = state.config.inhalt_url.as_str();
         if !url.is_empty() {

@@ -21,7 +21,9 @@ use super::gesicht::{als_kasten, Kasten};
 use super::vektoren::{
     bildwert, vergleich, AUSSCHNITTE_AB, SCHWELLE, SCHWELLE_BILD, SCHWELLE_VIDEOBILD,
 };
-use super::{antwort, datei_holen, suche, ton, DienstFehler, HTTP, STUFE_TEXT, STUFE_TON};
+use super::{
+    antwort, datei_holen, lesefehler, suche, ton, DienstFehler, HTTP, STUFE_TEXT, STUFE_TON,
+};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
@@ -327,7 +329,7 @@ async fn bildwerte(
 
 /// Steht das Gesuchte als Text im Foto?
 async fn text_im_foto(pool: &PgPool, wurzel: Uuid, text: &str) -> AppResult<bool> {
-    Ok(sqlx::query_scalar(
+    let genau: bool = sqlx::query_scalar(
         "select exists (select 1 from inhalt_stuecke
                          where wurzel_id = $1 and stufe = 'bild' and text is not null
                            and tsv @@ websearch_to_tsquery('german', $2))",
@@ -335,7 +337,11 @@ async fn text_im_foto(pool: &PgPool, wurzel: Uuid, text: &str) -> AppResult<bool
     .bind(wurzel)
     .bind(text)
     .fetch_one(pool)
-    .await?)
+    .await?;
+    Ok(genau
+        || !lesefehler::finden(pool, text, Some(wurzel))
+            .await
+            .is_empty())
 }
 
 async fn im_bild(state: &AppState, wurzel: Uuid, text: &str, f: &mut Fundstellen) -> AppResult<()> {
@@ -470,9 +476,13 @@ pub async fn genau(
         .bind(&text)
         .fetch_all(pool)
         .await?;
-        f.rahmen = treffer
-            .into_iter()
-            .filter_map(|nr| wo.zeilen.get(usize::try_from(nr - 1).ok()?))
+        let gesucht = lesefehler::Gesucht::neu(&text);
+        f.rahmen = (1i64..)
+            .zip(&wo.zeilen)
+            .filter(|(nr, z)| {
+                treffer.contains(nr) || gesucht.as_ref().is_some_and(|g| g.eines(&z.text))
+            })
+            .map(|(_, z)| z)
             .map(|z| Rahmen {
                 kasten: z.kasten,
                 name: None,

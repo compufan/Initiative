@@ -47,6 +47,7 @@ mod bild;
 pub mod geraet;
 pub mod gesicht;
 pub mod gps;
+mod lesefehler;
 pub mod mitschrift;
 pub mod personen;
 pub mod stelle;
@@ -141,6 +142,9 @@ struct Extrakt {
     /// Konnte der Dienst dabei auch Handschrift lesen?
     #[serde(default)]
     handschrift: bool,
+    /// Stammt Text aus einem Bild (Scan)? Dann verzeiht die Suche Lesefehler.
+    #[serde(default)]
+    ocr: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -506,7 +510,10 @@ pub async fn handschrift_nachholen(state: &AppState) -> AppResult<u64> {
         antwort::<serde_json::Value>(HTTP.get(format!("{}/status", state.config.inhalt_url))),
     )
     .await;
-    if !matches!(status, Ok(Ok(s)) if s["handschrift"].as_bool() == Some(true)) {
+    // Und er muss quer Liegendes schon aufrichten (Lesart 2).
+    let bereit = matches!(status, Ok(Ok(s)) if s["handschrift"].as_bool() == Some(true)
+        && s["lesart"].as_i64() >= Some(2));
+    if !bereit {
         return Ok(0);
     }
     Ok(sqlx::query(&format!(
@@ -716,7 +723,7 @@ async fn erfassen(
         anfrage = anfrage.header(reqwest::header::CONTENT_LENGTH, datei.size);
     }
     let extrakt: Extrakt = antwort(anfrage).await?;
-    let handschrift = extrakt.handschrift;
+    let (handschrift, gelesen) = (extrakt.handschrift, extrakt.ocr);
     let stuecke: Vec<Stueck> = extrakt
         .stuecke
         .into_iter()
@@ -738,6 +745,12 @@ async fn erfassen(
         return Ok(Ergebnis::Ueberholt);
     }
     handschrift_merken(&mut tx, wurzel, stufe, handschrift)
+        .await
+        .map_err(|f| anders(f.into()))?;
+    sqlx::query("update inhalt_auftraege set gelesen = $2 where wurzel_id = $1 and stufe = 'text'")
+        .bind(wurzel)
+        .bind(gelesen)
+        .execute(&mut *tx)
         .await
         .map_err(|f| anders(f.into()))?;
     sqlx::query("delete from inhalt_stuecke where wurzel_id = $1 and stufe = 'text'")

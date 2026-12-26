@@ -33,6 +33,16 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 20,
+    datum: '2026-12-26',
+    titel: tr('Zettel werden besser gefunden'),
+    punkte: [
+      tr(
+        'Quer oder kopfüber fotografierte Zettel richtet die Suche jetzt selbst auf. Und sie verzeiht kleine Lesefehler: „Düsseldorf“ findet auch, was als „Disseldorf“ erkannt wurde. Ältere Fotos und Scans werden in den nächsten Nächten noch einmal gelesen.',
+      ),
+    ],
+  },
+  {
     nr: 19,
     datum: '2026-12-26',
     titel: tr('Klingeln wie ein echter Anruf (Android)'),

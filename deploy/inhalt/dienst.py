@@ -203,6 +203,8 @@ HAND_SEKUNDEN = 240
 # Fotos: Zeilen unter dieser Sicherheit sind eher Muster als Schrift.
 FOTO_SICHER = 0.75
 REC_STAPEL = 1
+# Die zweite Lesung unsicherer Seiten, siehe `OcrModell.lesungen`.
+KANTE_KLEIN = 960
 
 # Bilder und Videobilder: SigLIP 2 base (Google, Apache-2.0), ONNX-Fassung
 # der onnx-community. Verglichen an 400 freien Fotos mit deutschen Wörtern
@@ -951,10 +953,49 @@ class OcrModell:
                 aus[i] = (text.strip(), float(p[behalten].mean()) if behalten.any() else 0.0)
         return aus
 
-    def gelesen(self, bild) -> list[tuple]:
+    def hochkant(self, kasten: list) -> bool:
+        """Laufen die Zeilen von oben nach unten? Dann liegt die Seite quer."""
+        np = self.np
+        summe = [0.0, 0.0]
+        for p in kasten:
+            a, b = sorted((p[1] - p[0], p[2] - p[1]), key=lambda v: float(np.hypot(*v)))
+            lang = float(np.hypot(*b))
+            if lang >= 1.5 * float(np.hypot(*a)):
+                summe[int(abs(b[1]) > abs(b[0]))] += lang
+        return summe[1] > 1.5 * summe[0]
+
+    def lesungen(self, bild) -> tuple[list[tuple], list[tuple], int]:
+        """Aufgerichtet gelesen -> (Textstücke, zweite Lesung, Vierteldrehungen
+        gegen den Uhrzeiger, die das Bild aufrichten).
+
+        Quer Liegendes verschmilzt sonst Zeilen. Die zweite Lesung, nur bei
+        Unsicherem, sieht das Bild kleiner: Grosse Handschrift liest PP-OCR
+        so besser („Dusseldorf“ statt „Dasnldonf“)."""
+        np = self.np
+
+        def gedreht(k: int):
+            return np.ascontiguousarray(np.rot90(bild, k)) if k else bild
+
+        kasten = self.zeilen_finden(bild)
+        k = int(self.hochkant(kasten))
+        gerade = gedreht(k)
+        erste = self.gelesen(gerade, None if k else kasten)
+        text, sicher = self.zusammensetzen(erste)
+        if len(text) >= 8 and sicher < (0.9 if k else FOTO_SICHER):
+            andere = self.gelesen(gedreht(k + 2))
+            if self.zusammensetzen(andere)[1] > sicher + 0.05:
+                k, erste = k + 2, andere
+                gerade = gedreht(k)
+        zweite = []
+        if max(bild.shape[:2]) > KANTE_KLEIN and any(s[6] is not None and len(s[4]) > 2 for s in erste):
+            zweite = self.gelesen(gerade, self.zeilen_finden(gerade, KANTE_KLEIN))
+        return erste, zweite, k
+
+    def gelesen(self, bild, kasten: Optional[list] = None) -> list[tuple]:
         """BGR-Bild -> Textstücke (oben, unten, links, rechts, Text, Sicherheit,
         Ausschnitt – nur bei unsicheren, für `nachlesen`)."""
-        kasten = self.zeilen_finden(bild)
+        if kasten is None:
+            kasten = self.zeilen_finden(bild)
         paare = [(k, t) for k in kasten if (t := self.ausschneiden(bild, k)) is not None]
         if not paare:
             return []
@@ -1009,17 +1050,31 @@ def handschrift_da() -> bool:
     )
 
 
-def hand_urteil(gedruckt: str, text: str, sicher: float) -> str:
+def hand_urteil(gedruckt: str, text: str, sicher: float, vorher: float = 0.9) -> str:
     """Was von einer Zeile gilt: der Text als Handschrift, der bisherige oder
     beide. Gemessen an 189 Schildern, Trikots und Mustern in Fotos: Erfundenes
-    ähnelt nie dem, was PP-OCR sah, oder ist unsicher oder kurz."""
+    ähnelt nie dem, was PP-OCR sah, oder ist unsicher oder kurz.
+
+    War sich PP-OCR selbst unsicher (`vorher`), kommen ähnliche Wörter als
+    zweite Lesart dazu: Für die Suche genügt es, wenn eine stimmt."""
     if len(text) < 5:
         return gedruckt
     gleich = difflib.SequenceMatcher(None, gedruckt.lower(), text.lower(), autojunk=False).ratio()
+    if vorher >= 0.95 and gleich < 0.6:
+        return gedruckt
     if (sicher >= 0.9 and gleich >= 0.45) or (sicher >= 0.95 and len(text) >= 15):
         return text
     if sicher >= 0.8 and gleich >= 0.6 and text != gedruckt:
         return f"{gedruckt} {text}"
+    if sicher >= 0.65 and vorher < 0.9:
+        da = [w for w in suchform(gedruckt).split() if len(w) >= 4]
+        dazu = [
+            w
+            for w in text.split()
+            if len(f := suchform(w)) >= 5
+            and any(0.5 <= difflib.SequenceMatcher(None, d, f, autojunk=False).ratio() < 1 for d in da)
+        ]
+        return " ".join([gedruckt, *dazu])
     return gedruckt
 
 
@@ -1034,10 +1089,34 @@ def nachlesen(stuecke: list[tuple], bis: float) -> list[tuple]:
         for s in stuecke:
             if s[6] is not None and time.monotonic() < bis:
                 text, sicher = leser.zeile(s[6])
-                gilt = hand_urteil(s[4], text, sicher)
+                gilt = hand_urteil(s[4], text, sicher, s[5])
                 s = (*s[:4], gilt, max(sicher, s[5]) if gilt == text else s[5], None)
             aus.append(s)
     return aus
+
+
+def zurueckgedreht(kasten: tuple, k: int, w: int, h: int) -> tuple:
+    """Kasten im aufgerichteten Bild -> im Original (`w` × `h`)."""
+    x0, y0, x1, y1 = kasten
+    if k % 4 == 1:
+        return w - y1, x0, w - y0, x1
+    if k % 4 == 2:
+        return w - x1, h - y1, w - x0, h - y0
+    if k % 4 == 3:
+        return y0, h - x1, y1, h - x0
+    return kasten
+
+
+def beide_lesungen(erste: list[tuple], zweite: list[tuple], bis: float) -> tuple[str, float]:
+    """Die sicherere Lesung ganz, aus der anderen nur, was darin fehlt."""
+    fertig = [OcrModell.zusammensetzen(nachlesen(x, bis)) for x in (erste, zweite) if x]
+    if not fertig:
+        return "", 0.0
+    fertig.sort(key=lambda f: -f[1])
+    text, sicher = fertig[0]
+    if len(fertig) > 1 and fertig[1][1] >= OCR_SICHER:
+        text = f"{text}\n{neue_zeilen(fertig[1][0], text)}".rstrip()
+    return text, sicher
 
 
 def ocr(bild, bis: Optional[float] = None) -> dict:
@@ -1055,12 +1134,12 @@ def ocr(bild, bis: Optional[float] = None) -> dict:
         with ocr_modell.benutzen() as modell:
             cv2 = modell.cv2
             farbig = bild if grau is None else cv2.cvtColor(grau.reshape(grau.shape[:2]), cv2.COLOR_GRAY2BGR)
-            stuecke = modell.gelesen(farbig)
+            erste, zweite, _ = modell.lesungen(farbig)
         try:
-            stuecke = nachlesen(stuecke, bis or time.monotonic() + HAND_SEKUNDEN)
+            text, sicher = beide_lesungen(erste, zweite, bis or time.monotonic() + HAND_SEKUNDEN)
         except Exception as fehler:  # noqa: BLE001 – dann ohne Handschrift
             print("Handschrift nicht lesbar:", str(fehler)[:200], flush=True)
-        text, sicher = OcrModell.zusammensetzen(stuecke)
+            text, sicher = OcrModell.zusammensetzen(erste)
         werkzeug = "pp-ocr"
     except Exception as fehler:  # noqa: BLE001 – dann eben Tesseract
         print("OCR (PP-OCR) fehlgeschlagen:", str(fehler)[:200], flush=True)
@@ -1081,9 +1160,8 @@ def foto_text(bild, bis: float = 0.0) -> str:
     with ocr_modell.benutzen() as modell:
         if not modell.zeilen_finden(bild, 736):
             return ""
-        stuecke = modell.gelesen(bild)
-    bis = bis or time.monotonic() + HAND_SEKUNDEN / 4
-    text, sicher = OcrModell.zusammensetzen(nachlesen(stuecke, bis))
+        erste, zweite, _ = modell.lesungen(bild)
+    text, sicher = beide_lesungen(erste, zweite, bis or time.monotonic() + HAND_SEKUNDEN / 4)
     if sicher < FOTO_SICHER or sum(z.isalnum() for z in text) < 3:
         return ""
     return text[:20_000]
@@ -1172,10 +1250,12 @@ def wo(
     if text:
         h, w = bild.shape[:2]
         with ocr_modell.benutzen() as modell:
-            stuecke = modell.gelesen(bild)
+            erste, zweite, k = modell.lesungen(bild)
         # Hier wartet jemand: nur kurz.
-        for y0, y1, x0, x1, zeile, *_ in nachlesen(stuecke, time.monotonic() + 8):
+        bis = time.monotonic() + 8
+        for y0, y1, x0, x1, zeile, *_ in nachlesen(erste, bis) + nachlesen(zweite, bis):
             if zeile:
+                x0, y0, x1, y1 = zurueckgedreht((x0, y0, x1, y1), k, w, h)
                 kasten = [x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h]
                 aus["zeilen"].append({"text": zeile, "kasten": [round(float(z), 4) for z in kasten]})
     speicher_zurueckgeben()
@@ -2189,6 +2269,9 @@ class Anfrage(BaseHTTPRequestHandler):
                     "ausschnitte": True,
                     # … und dass Handschrift gelesen wird (Älteres noch einmal).
                     "handschrift": handschrift_da(),
+                    # Steigt, wenn sich das Lesen so bessert, dass die API
+                    # Älteres noch einmal vorlegen soll.
+                    "lesart": 2,
                     # … und dass Sätze aus Anrufen mitgeschrieben werden können.
                     "satz": True,
                 },

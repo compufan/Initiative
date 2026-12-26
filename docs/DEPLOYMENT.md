@@ -1471,25 +1471,19 @@ Der Dienst `office` läuft nur mit dem Profil `office` und
   Port = eigene Herkunft, der Editor kommt nicht an die Anmeldung der App). Der
   Editor holt und speichert Dateien im Netz der Dienste über
   `http://api:8080/api/v1/wopi/…`; von aussen ist dieser Weg gesperrt.
-- **Nötig auf dem Server:** `docker-compose.yml` und `Caddyfile` in der Fassung
-  des Repositorys und Port 8443/tcp offen (`haerten.sh` trägt ihn nach).
-- **Einschalten:**
+- **Einschalten** (ein Skript, jede Zeile einzeln; noch einmal ausführen schadet
+  nicht):
 
 ```bash
 cd /opt/initiative
-sudo -v
-sudo ufw allow 8443/tcp
-F=/etc/ufw/after.rules
-R='-A DOCKER-USER -p tcp --dport 8443 -j RETURN'
-sudo grep -q 'dport 8443' $F || sudo sed -i "/--dport 443 -j RETURN/a $R" $F
-sudo iptables -I DOCKER-USER -p tcp --dport 8443 -j RETURN
-setze OFFICE_URL http://office:9980
-P=$(sudo grep '^COMPOSE_PROFILES=' .env | cut -d= -f2)
-case ",$P," in *,office,*) ;; *) setze COMPOSE_PROFILES "${P:+$P,}office" ;; esac
-docker compose up -d
-D=$(sudo grep '^DOMAIN=' .env | cut -d= -f2)
-curl -s "https://$D:8443/hosting/capabilities" | head -c 200   # JSON = läuft
+sudo curl -fsSL -o office-einrichten.sh https://raw.githubusercontent.com/compufan/Initiative/claude/initiative-pwa-messenger-4b5ms6/deploy/vps/office-einrichten.sh
+sudo bash office-einrichten.sh
 ```
+
+  Es holt `docker-compose.yml` und `Caddyfile` in der Fassung des Repositorys
+  (die alten bleiben mit Zeitstempel daneben), öffnet Port 8443/tcp, trägt
+  `OFFICE_URL` und das Profil `office` in die `.env` ein, startet den Editor und
+  prüft, ob er antwortet. Am Ende steht `FERTIG` oder `ABGEBROCHEN` mit Grund.
 
 - **Arbeitsspeicher (gemessen):** 400–650 MB mit wenigen kleinen Dateien,
   Grenze 1,5 GB (`OFFICE_MEM_LIMIT`). Platte: rund 2 GB.
@@ -1553,6 +1547,13 @@ Ohne ihn läuft alles weiter; die Suche findet dann Namen und Datum.
   längere Ergebnis zählt. Gemessen auf einem Kern (`INHALT_THREADS=1`): rund
   5 s je A4-Seite (200 dpi, ~50 Zeilen), dichte Seiten bis ~9 s. Fotos
   prüft er erst im Kleinen (~0,2 s) und liest nur, wo Schrift ist.
+- **Quer und kopfüber:** Stehen die Zeilen senkrecht, dreht der Dienst das Bild,
+  liest nötigenfalls beide Richtungen und Unsicheres ein zweites Mal kleiner
+  (960 statt 1600 Punkte, grosse Schrift liest er so besser). `lesart` in
+  `/status` steigt, wenn die API Älteres deshalb noch einmal vorlegen soll.
+- **Lesefehler:** In Text aus Fotos und Scans gilt ein Wort ab sechs Buchstaben
+  auch mit bis zu einem Viertel falscher Buchstaben als gefunden
+  (`services/inhalt/lesefehler.rs`, braucht pg_trgm). Getipptes nur genau.
 - **Handschrift:** Zeilen, bei denen PP-OCR unsicher ist (< 0,97), liest
   zusätzlich TrOCR small für deutsche Handschrift (246 MB, `handschrift.py`).
   Gemessen: nachgestellte Notizseite 91 % statt 38 % der Wörter (die Proben

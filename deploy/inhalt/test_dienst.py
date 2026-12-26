@@ -236,6 +236,35 @@ class Handschrift(unittest.TestCase):
         self.assertIn("Schatzkarte", seite)
         self.assertEqual(seite.count("Formular"), 1)
 
+    def test_aehnliche_lesart_kommt_dazu_wenn_beide_unsicher_sind(self):
+        u = dienst.hand_urteil
+        self.assertEqual(u("(1) Dusseldorf urarn", "(1) Disseldorf Daten", 0.76, 0.83), "(1) Dusseldorf urarn Disseldorf")
+        self.assertEqual(u("iduell un", "Datenzellen", 0.93, 0.99), "iduell un")
+
+    @unittest.skipUnless(ALLES_DA, "Bibliotheken fehlen")
+    def test_quer_und_kopfueber_wird_aufgerichtet(self):
+        import numpy as np
+        from PIL import Image, ImageDraw, ImageFont
+
+        bild = Image.new("RGB", (1500, 1100), "white")
+        for nr, zeile in enumerate(("Einkauf in Riga", "Milch und Honig", "Brot vom Bauern")):
+            ImageDraw.Draw(bild).text((150, 200 + 230 * nr), zeile, font=ImageFont.truetype(str(SCHRIFT), 110), fill="black")
+        gerade = np.asarray(bild)[:, :, ::-1]
+        for k in range(4):
+            gedreht = np.ascontiguousarray(np.rot90(gerade, k))
+            self.assertIn("Honig", dienst.foto_text(gedreht), k)
+            # Der Kasten zeigt im gedrehten Bild auf dieselbe Zeile.
+            with dienst.ocr_modell.benutzen() as modell:
+                erste, _, drehung = modell.lesungen(gedreht)
+            y0, y1, x0, x1 = next(s[:4] for s in erste if "Honig" in s[4])
+            h, w = gedreht.shape[:2]
+            x0, y0, x1, y1 = (round(z) for z in dienst.zurueckgedreht((x0, y0, x1, y1), drehung, w, h))
+            maske = np.zeros((h, w), np.uint8)
+            maske[y0:y1, x0:x1] = 1
+            zurueck = np.rot90(maske, -k)
+            mitte = np.argwhere(zurueck).mean(axis=0)
+            self.assertAlmostEqual(mitte[0], 490, delta=40, msg=str(k))
+
     def test_nur_unsichere_zeilen_und_nur_bis_zur_zeit(self):
         class Leser:
             def zeile(self, _bild):
