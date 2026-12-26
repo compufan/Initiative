@@ -673,7 +673,7 @@ interface Stelle {
  * des gewählten Abschnitts liegt – ein Fingertipp auf einen Griff zieht nicht
  * die Wiedergabestelle, sondern kürzt den Abschnitt.
  */
-async function freiAb(page: Page, lage: Lage, wunsch: number): Promise<number> {
+export async function freiAb(page: Page, lage: Lage, wunsch: number): Promise<number> {
   const griffe = await page.locator('.bild-editor .zl-griff').evaluateAll((els) =>
     els.map((el) => {
       const r = el.getBoundingClientRect();

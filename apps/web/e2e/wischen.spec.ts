@@ -12,6 +12,7 @@ import {
   abschnitteDazu,
   auswerten,
   editorOeffnen,
+  freiAb,
   lageLesen,
   bitmapEntfernen,
   maskeAnlegen,
@@ -639,13 +640,13 @@ test.describe('Wischen aus dem Speicher – mit Masken', () => {
       }, wahl);
     const gesehen: Array<{ k: number; zug: number; still: number }> = [];
     for (const k of [60, 110, 150, 210, 250]) {
-      await page.mouse.move(xFuer(Math.max(2, k - 40)), lage.y);
+      // Nicht auf einem Griff anfassen: Der kürzt den Abschnitt, statt zu wischen.
+      const ab = await freiAb(page, lage, (Math.max(2, k - 40) * S + S / 2) / lage.gesamtMs);
+      const xAb = lage.links + 1 + ab * film * (lage.breite - 2);
+      await page.mouse.move(xAb, lage.y);
       await page.mouse.down();
       for (let i = 1; i <= 8; i += 1) {
-        await page.mouse.move(
-          xFuer(Math.max(2, k - 40) + ((k - Math.max(2, k - 40)) * i) / 8),
-          lage.y,
-        );
+        await page.mouse.move(xAb + ((xFuer(k) - xAb) * i) / 8, lage.y);
         await page.waitForTimeout(20);
       }
       // Kurz nach dem letzten Ereignis: das Bild aus dem Speicher – oder, wenn der Treiber länger
@@ -654,7 +655,16 @@ test.describe('Wischen aus dem Speicher – mit Masken', () => {
       const zug = await probe('.bild-editor canvas.bild-wiedergabe-bild');
       await page.mouse.up();
       await expect(aufbau.editor.locator('.bild-wiedergabe')).toBeHidden({ timeout: 30_000 });
-      await page.waitForTimeout(300);
+      // Das Standbild kommt kurz nach dem Loslassen – verglichen wird erst dasselbe Bild.
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            (window as unknown as { __strichcode: (c: Element | null) => number }).__strichcode(
+              document.querySelector('.bild-editor canvas.bild-leinwand'),
+            ),
+          ),
+        )
+        .toBe(zug.k);
       const still = await page.evaluate(
         ([w, bild]) =>
           (window as unknown as { __maskenProbe: (w: string, k: number) => number }).__maskenProbe(
