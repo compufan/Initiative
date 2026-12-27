@@ -262,6 +262,15 @@ pub async fn export_daten(pool: &sqlx::PgPool, id: Uuid) -> AppResult<Value> {
     )
     .await;
 
+    // Adresse und Name genügen: Die Termine selbst stehen im Ursprungskalender.
+    let kalender = sammeln(
+        "select coalesce(json_agg(json_build_object(
+           'name', name, 'adresse', url, 'termine', anzahl, 'seit', created_at
+         ) order by created_at), '[]'::json)
+         from kalender_abos where user_id = $1",
+    )
+    .await;
+
     let geraete = sammeln(
         "select coalesce(json_agg(json_build_object(
            'geraet', user_agent, 'angelegt', created_at
@@ -341,6 +350,7 @@ pub async fn export_daten(pool: &sqlx::PgPool, id: Uuid) -> AppResult<Value> {
         "meineNachrichten": nachrichten,
         "meineAusgaben": ausgaben,
         "meineTermine": termine,
+        "meineAnderenKalender": kalender,
         "pushGeraete": geraete,
         "meineFehlermeldungen": fehlermeldungen,
         "personenAufFotos": gesichter,
@@ -377,6 +387,7 @@ async fn export_anfordern(
         .bind(user.id())
         .execute(&state.pool)
         .await?;
+
     // Gleich anstossen statt auf den Takt des Dienstes zu warten.
     let hintergrund = state.clone();
     tokio::spawn(async move {

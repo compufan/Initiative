@@ -1102,6 +1102,15 @@ Anmeldung abrufbar, damit Kalenderprogramme überhaupt damit umgehen können. We
 weitergibt, gibt seinen Kalender weiter. Du kannst sie in den Einstellungen neu
 erzeugen lassen.</p>
 
+<h2>Andere Kalender in der App</h2>
+<p>Du kannst Termine aus Google Kalender, iCloud, Outlook und ähnlichen hier anzeigen
+lassen. Dafür trägst du selbst eine Adresse ein; <strong>unser Server</strong> holt den
+Kalender dort stündlich ab und speichert die Adresse und die Termine (Titel, Zeit, Ort,
+Beschreibung) der letzten 31 und der nächsten 400 Tage. Der Anbieter sieht dabei,
+dass unser Server diesen Kalender abruft, nicht aber deine IP-Adresse. In der App sieht diese Termine niemand ausser
+dir; wer den Server betreibt, könnte sie technisch lesen. Entfernst du den Kalender oder
+löschst dein Konto, ist beides sofort gelöscht (in Sicherungen, bis diese ablaufen).</p>
+
 <h2>Karten-Links</h2>
 <p>Steht bei einem Termin ein Ort, erkennt die App Adressen und Koordinaten im Text
 <strong>in deinem Gerät</strong> und macht daraus einen Link. Dabei geht nichts an uns

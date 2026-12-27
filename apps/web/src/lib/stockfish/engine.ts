@@ -3,7 +3,8 @@
  * dem Gerät; geladen wird erst, wenn jemand etwas davon braucht (1,9 MB).
  */
 import jsUrl from './stockfish-19-lite-single.js?url';
-import wasmUrl from './stockfish-19-lite-single.wasm?url';
+// Muss mit ausgeliefert werden; geholt wird es vom Worker selbst, siehe unten.
+import './stockfish-19-lite-single.wasm?url';
 import { zeileLesen, type Linie } from './uci.js';
 
 export interface Auftrag {
@@ -30,8 +31,14 @@ export class Maschine {
   private abbrechen: ((fehler: Error) => void) | null = null;
 
   constructor() {
-    const absolut = new URL(wasmUrl, location.href).href;
-    this.worker = new Worker(`${jsUrl}#${encodeURIComponent(absolut)}`);
+    /*
+     * Das Programm sucht sein Modell neben sich selbst: gleicher Name, Endung
+     * `.wasm`. Die Adresse lässt sich zwar als `#…` mitgeben, aber wenn der
+     * Service Worker das Skript ausliefert, kommt der Teil nach `#` nie an.
+     * Deshalb tragen beide Dateien im Bau denselben Namen ohne Prüfsumme
+     * (`assetFileNames` in `vite.config.ts`).
+     */
+    this.worker = new Worker(jsUrl);
     this.worker.onmessage = (e: MessageEvent) => {
       if (typeof e.data === 'string') this.hoert?.(e.data);
     };

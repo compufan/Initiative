@@ -296,6 +296,13 @@ export default defineConfig(({ mode }) => {
             'cutout-mediapipe': ['@mediapipe/tasks-vision'],
             'cutout-onnx': ['onnxruntime-web/wasm'],
           },
+          // Stockfish findet sein `.wasm` nur unter demselben Namen wie sein
+          // `.js` (lib/stockfish/engine.ts). Neue Fassung = neuer Dateiname:
+          // `/assets` gilt ein Jahr lang als unveränderlich.
+          assetFileNames: (datei) =>
+            datei.names.some((name) => name.startsWith('stockfish-'))
+              ? 'assets/[name][extname]'
+              : 'assets/[name]-[hash][extname]',
           chunkFileNames: (chunk) => {
             const freistellen =
               chunk.name.startsWith('cutout') ||

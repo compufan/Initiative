@@ -186,7 +186,12 @@ function precacheAntwortet(url: URL): boolean {
 
 /** Die Freistell-Bausteine: unter /mediapipe/ und /models/. */
 function isModelRequest(url: URL): boolean {
-  return url.pathname.startsWith('/mediapipe/') || url.pathname.startsWith('/models/');
+  return (
+    url.pathname.startsWith('/mediapipe/') ||
+    url.pathname.startsWith('/models/') ||
+    // Das Schachmodell: Ohne Ablage ginge die Partie gegen den Computer nicht offline.
+    /^\/assets\/stockfish-[^/]+\.wasm$/.test(url.pathname)
+  );
 }
 
 self.addEventListener('fetch', (event) => {

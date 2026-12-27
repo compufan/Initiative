@@ -660,3 +660,128 @@ async fn abonnieren_abrufen_grenzen_und_schutz() {
             .unwrap();
     assert_eq!(uebrig, 0);
 }
+
+/// Persönliche Kalender: Nur die Person selbst sieht, ändert und löscht sie.
+#[tokio::test(flavor = "multi_thread")]
+async fn eigener_kalender_bleibt_privat() {
+    let Some(p) = aufbauen().await else {
+        eprintln!("TEST_DATABASE_URL nicht gesetzt – übersprungen");
+        return;
+    };
+    let port = testserver(Arc::new(Server::default())).await;
+    initiative_api::services::messages::linkvorschau::testname_eintragen(
+        "abo.test",
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+    );
+    let n = Uuid::now_v7().simple().to_string()[20..].to_string();
+    let anna = p.konto(&format!("ea{n}")).await;
+    let bodo = p.konto(&format!("eb{n}")).await;
+    // Auch eine gemeinsame Gruppe verrät nichts.
+    p.call(
+        "POST",
+        "/conversations",
+        &anna,
+        Some(json!({ "type": "group", "title": "Verein", "memberIds": [bodo.id] })),
+    )
+    .await;
+    let url = format!("http://abo.test:{port}/feiertage.ics");
+    let anlegen = json!({ "url": url, "name": "Privat" });
+
+    let (status, abo) = p
+        .call("POST", "/kalender-abos", &anna, Some(anlegen.clone()))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{abo}");
+    assert_eq!(abo["conversationId"], Value::Null);
+    assert_eq!(abo["anzahl"], 2);
+    let id = abo["id"].as_str().unwrap().to_string();
+    let (status, _) = p
+        .call("POST", "/kalender-abos", &anna, Some(anlegen.clone()))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    // Derselbe Kalender bei jemand anderem ist ein eigenes Abo.
+    let (status, seins) = p.call("POST", "/kalender-abos", &bodo, Some(anlegen)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    p.call(
+        "DELETE",
+        &format!("/kalender-abos/{}", seins["id"].as_str().unwrap()),
+        &bodo,
+        None,
+    )
+    .await;
+
+    assert_eq!(p.termine(&anna).await.len(), 2);
+    assert!(p.termine(&bodo).await.is_empty());
+    let (_, liste) = p.call("GET", "/kalender-abos/eigene", &anna, None).await;
+    assert_eq!(liste["abos"][0]["url"], url);
+    for pfad in ["/kalender-abos/eigene", "/kalender-abos"] {
+        let (_, liste) = p.call("GET", pfad, &bodo, None).await;
+        assert!(!liste.to_string().contains("Privat"), "{pfad}: {liste}");
+    }
+    // Die Datenauskunft nennt ihn der Person selbst.
+    let (_, auskunft) = p.call("GET", "/users/me/export", &anna, None).await;
+    assert_eq!(auskunft["meineAnderenKalender"][0]["adresse"], url);
+    let termin = p.termine(&anna).await[0].clone();
+    let erinnern = json!({ "uid": termin["uid"], "beginn": termin["beginn"], "minuten": 60 });
+    for (methode, pfad, rumpf) in [
+        ("PATCH", "", Some(json!({ "name": "Meins" }))),
+        ("DELETE", "", None),
+        ("POST", "/aktualisieren", None),
+        ("PUT", "/ausblenden", Some(json!({ "ausgeblendet": true }))),
+        ("PUT", "/erinnerung", Some(erinnern.clone())),
+    ] {
+        let (status, _) = p
+            .call(methode, &format!("/kalender-abos/{id}{pfad}"), &bodo, rumpf)
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{methode} {pfad}");
+    }
+
+    // ---- Erinnerung: kommt an, führt in den Kalender ------------------------------
+    let (status, _) = p
+        .call(
+            "PUT",
+            &format!("/kalender-abos/{id}/erinnerung"),
+            &anna,
+            Some(erinnern),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let abo_id = Uuid::parse_str(&id).unwrap();
+    sqlx::query(
+        "update kalender_abo_erinnerungen set erinnern_at = now() - interval '1 minute'
+          where abo_id = $1",
+    )
+    .bind(abo_id)
+    .execute(&p.state.pool)
+    .await
+    .unwrap();
+    kalender_abos::durchgang(&p.state).await.unwrap();
+    {
+        let pushes = p.push.lock().unwrap();
+        let (_, inhalt) = pushes.iter().find(|(wer, _)| *wer == anna.id).unwrap();
+        assert_eq!(inhalt.url, "/kalender");
+        assert!(!pushes.iter().any(|(wer, _)| *wer == bodo.id));
+    }
+
+    // Stündlich statt alle sechs Stunden.
+    let row = kalender_abos::abo_laden(&p.state.pool, abo_id)
+        .await
+        .unwrap()
+        .unwrap();
+    kalender_abos::aktualisieren(&p.state, &row).await.unwrap();
+    let bald: bool = sqlx::query_scalar(
+        "select naechster_abruf between now() + interval '50 minutes'
+                                    and now() + interval '70 minutes'
+           from kalender_abos where id = $1",
+    )
+    .bind(abo_id)
+    .fetch_one(&p.state.pool)
+    .await
+    .unwrap();
+    assert!(bald);
+
+    let (status, _) = p
+        .call("DELETE", &format!("/kalender-abos/{id}"), &anna, None)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(p.termine(&anna).await.is_empty());
+}

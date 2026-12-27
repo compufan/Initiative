@@ -95,3 +95,8 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+
+.abo-ebene-neu {
+  border-style: dashed;
+  background: transparent;
+}

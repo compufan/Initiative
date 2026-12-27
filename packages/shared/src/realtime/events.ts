@@ -119,7 +119,7 @@ export type ServerEvent =
   /** Die Kasse eines Chats hat sich geändert – neu laden (`/kasse/{chat}`). */
   | { type: 'kasse.updated'; payload: { conversationId: string } }
   | { type: 'aemter.updated'; payload: { conversationId: string } }
-  | { type: 'kalenderabos.updated'; payload: { conversationId: string } }
+  | { type: 'kalenderabos.updated'; payload: { conversationId: string | null } }
   /** Zwischen zwei Personen wurde abgerechnet. */
   | {
       type: 'expense.settled';

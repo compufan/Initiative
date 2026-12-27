@@ -33,6 +33,17 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 22,
+    datum: '2026-12-27',
+    titel: tr('Google, iCloud und Outlook im Kalender'),
+    punkte: [
+      tr(
+        'Du kannst deine anderen Kalender jetzt hier anzeigen lassen: im Kalender oben auf „＋ Google, iCloud, Outlook …“ tippen. Nur du siehst diese Termine.',
+      ),
+      tr('Schach gegen den Computer, Hinweise und Analyse starten wieder, auch ohne Netz.'),
+    ],
+  },
+  {
     nr: 21,
     datum: '2026-12-26',
     titel: tr('Masken im Video rutschen seltener weg'),

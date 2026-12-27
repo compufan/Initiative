@@ -1,5 +1,6 @@
-//! Abonnierte öffentliche Kalender je Gruppe: Feiertage, Schulferien, der
-//! Spielplan des Vereins – als eigene, farbige Ebene im Kalender.
+//! Abonnierte Kalender: je Gruppe (Feiertage, Schulferien, der Spielplan des
+//! Vereins) oder persönlich (Google, iCloud, Outlook) – dann sieht sie nur die
+//! Person selbst. Beides als eigene, farbige Ebene im Kalender.
 //!
 //! # Was hier gilt
 //!
@@ -42,6 +43,8 @@ pub const TERMINE_MAX: usize = 5000;
 /// So oft holt der Takt einen Kalender.
 pub const ABRUF_ALLE: Duration = Duration::hours(6);
 /// Nach einem Fehler: nächster Versuch.
+/// Persönliche Kalender ändern sich öfter als Feiertage.
+pub const PERSOENLICH_ALLE: Duration = Duration::hours(1);
 pub const NACH_FEHLER: Duration = Duration::hours(2);
 /// Das Fenster der gespeicherten Vorkommen.
 pub const FENSTER_VOR: Duration = Duration::days(31);
@@ -62,7 +65,7 @@ pub const NAME_MAX: usize = 80;
 const TAKT: StdDuration = StdDuration::from_secs(60);
 const ERSTER_DURCHGANG: StdDuration = StdDuration::from_secs(20);
 /// Je Takt höchstens so viele Kalender.
-const JE_TAKT: i64 = 5;
+const JE_TAKT: i64 = 10;
 
 /* ---------- Adresse ---------------------------------------------------------- */
 
@@ -520,7 +523,9 @@ pub fn lesen(inhalt: &str, jetzt: DateTime<Utc>) -> Result<Gelesen, &'static str
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct AboRow {
     pub id: Uuid,
-    pub conversation_id: Uuid,
+    /// Genau eins von beiden: die Gruppe – oder die Person, die es allein sieht.
+    pub conversation_id: Option<Uuid>,
+    pub user_id: Option<Uuid>,
     pub url: String,
     pub name: String,
     pub farbe: String,
@@ -532,8 +537,16 @@ pub struct AboRow {
     pub anzahl: i32,
 }
 
-pub const ABO_SPALTEN: &str = "id, conversation_id, url, name, farbe, created_by, etag,
+pub const ABO_SPALTEN: &str = "id, conversation_id, user_id, url, name, farbe, created_by, etag,
     last_modified, abgerufen_at, fehler, anzahl";
+
+fn takt(abo: &AboRow) -> Duration {
+    if abo.user_id.is_some() {
+        PERSOENLICH_ALLE
+    } else {
+        ABRUF_ALLE
+    }
+}
 
 /// Was ein Abruf ergab.
 #[derive(Debug)]
@@ -566,7 +579,7 @@ pub async fn aktualisieren(state: &AppState, abo: &AboRow) -> Result<Ergebnis, S
                         naechster_abruf = now() + make_interval(secs => $2) where id = $1",
             )
             .bind(abo.id)
-            .bind(ABRUF_ALLE.num_seconds() as f64)
+            .bind(takt(abo).num_seconds() as f64)
             .execute(pool)
             .await;
         }
@@ -583,7 +596,7 @@ pub async fn aktualisieren(state: &AppState, abo: &AboRow) -> Result<Ergebnis, S
             .await;
         }
     }
-    melden(state, abo.conversation_id).await;
+    melden(state, abo.conversation_id, abo.user_id).await;
     ergebnis
 }
 
@@ -615,7 +628,7 @@ async fn abrufen_und_lesen(state: &AppState, abo: &AboRow) -> Result<Ergebnis, S
         .await
         .map_err(|_| "Kalender nicht lesbar".to_string())?
         .map_err(str::to_string)?;
-    speichern(&state.pool, abo.id, &gelesen.termine, etag, last_modified)
+    speichern(&state.pool, abo, &gelesen.termine, etag, last_modified)
         .await
         .map_err(|_| "Kalender nicht gespeichert".to_string())?;
     Ok(Ergebnis::Gespeichert {
@@ -626,14 +639,14 @@ async fn abrufen_und_lesen(state: &AppState, abo: &AboRow) -> Result<Ergebnis, S
 
 async fn speichern(
     pool: &PgPool,
-    abo: Uuid,
+    abo: &AboRow,
     termine: &[AboTermin],
     etag: Option<String>,
     last_modified: Option<String>,
 ) -> AppResult<()> {
     let mut tx = pool.begin().await?;
     sqlx::query("delete from kalender_abo_termine where abo_id = $1")
-        .bind(abo)
+        .bind(abo.id)
         .execute(&mut *tx)
         .await?;
     // In Stücken: 5000 Zeilen in einer Anweisung sind sieben Felder mal 5000.
@@ -652,7 +665,7 @@ async fn speichern(
                                       $5::bool[], $6::text[], $7::text[], $8::text[])
              on conflict do nothing",
         )
-        .bind(abo)
+        .bind(abo.id)
         .bind(&uids)
         .bind(&beginne)
         .bind(&enden)
@@ -669,11 +682,11 @@ async fn speichern(
                 naechster_abruf = now() + make_interval(secs => $5), updated_at = now()
           where id = $1",
     )
-    .bind(abo)
+    .bind(abo.id)
     .bind(termine.len() as i32)
     .bind(etag)
     .bind(last_modified)
-    .bind(ABRUF_ALLE.num_seconds() as f64)
+    .bind(takt(abo).num_seconds() as f64)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -681,8 +694,13 @@ async fn speichern(
 }
 
 /// „Die Kalender-Abos dieser Gruppe haben sich geändert“ – die Apps laden nach.
-pub async fn melden(state: &AppState, chat: Uuid) {
-    if let Ok(mitglieder) = crate::services::conversations::member_ids(&state.pool, chat).await {
+/// Ein persönliches Abo geht nur an seine Person.
+pub async fn melden(state: &AppState, chat: Option<Uuid>, person: Option<Uuid>) {
+    let empfaenger = match (chat, person) {
+        (Some(chat), _) => crate::services::conversations::member_ids(&state.pool, chat).await,
+        (None, person) => Ok(person.into_iter().collect()),
+    };
+    if let Ok(mitglieder) = empfaenger {
         state
             .hub
             .publish(
@@ -740,7 +758,9 @@ pub async fn durchgang(state: &AppState) -> AppResult<Bilanz> {
 /// Ausdrücklich gesetzte Erinnerungen an abonnierte Termine – genau einmal.
 /// Steht der Termin nicht mehr im Kalender, entfällt sie still.
 async fn erinnern(state: &AppState) -> AppResult<usize> {
-    let faellig: Vec<(Uuid, Uuid, String, DateTime<Utc>, bool)> = sqlx::query_as(
+    /// Chat (fehlt beim eigenen Kalender), Person, Titel, Beginn, ganztägig.
+    type Faellig = (Option<Uuid>, Uuid, String, DateTime<Utc>, bool);
+    let faellig: Vec<Faellig> = sqlx::query_as(
         "with f as (
            update kalender_abo_erinnerungen set gesendet_at = now()
             where gesendet_at is null and erinnern_at <= now()
@@ -770,7 +790,11 @@ async fn erinnern(state: &AppState) -> AppResult<usize> {
             state,
             chat,
             &[person],
-            format!("kalenderabo:{chat}:{}", beginn.timestamp()),
+            format!(
+                "kalenderabo:{}:{}",
+                chat.unwrap_or(person),
+                beginn.timestamp()
+            ),
             &format!("🔔 {titel} – {wann}"),
             "🔔 Erinnerung an einen Termin",
         )

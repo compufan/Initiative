@@ -23,6 +23,8 @@ function fehlertext(fehler: unknown, sonst: string): string {
  * Öffentliche Kalender einer Gruppe: Feiertage, Schulferien, Spielpläne.
  * Admins und die Terminverwaltung abonnieren; jedes Mitglied blendet eine
  * Ebene für sich aus.
+ *
+ * Ohne Gruppe (`chat` leer): meine persönlichen Kalender, die nur ich sehe.
  */
 export function KalenderAbosSheet({
   open,
@@ -30,10 +32,10 @@ export function KalenderAbosSheet({
   onClose,
 }: {
   open: boolean;
-  chat: ConversationDto;
+  chat: ConversationDto | null;
   onClose: () => void;
 }) {
-  const { liste, neuLaden } = useAbosImChat(chat.id, open);
+  const { liste, neuLaden } = useAbosImChat(chat?.id ?? null, open);
   const [url, setUrl] = useState('');
   const [name, setName] = useState('');
   const [farbe, setFarbe] = useState(EVENT_COLORS[4]!.value);
@@ -64,7 +66,7 @@ export function KalenderAbosSheet({
     }
     const ok = await ausfuehren(
       () =>
-        kalenderAboApi.anlegen(chat.id, {
+        kalenderAboApi.anlegen(chat?.id ?? null, {
           url: url.trim(),
           farbe,
           ...(name.trim() ? { name: name.trim() } : {}),
@@ -81,9 +83,16 @@ export function KalenderAbosSheet({
   function entfernen(abo: AboDto) {
     if (
       !window.confirm(
-        tr('„{name}“ nicht mehr abonnieren? Die Termine verschwinden für alle.', {
-          name: abo.name,
-        }),
+        chat
+          ? tr('„{name}“ nicht mehr abonnieren? Die Termine verschwinden für alle.', {
+              name: abo.name,
+            })
+          : tr(
+              '„{name}“ entfernen? Die Termine verschwinden hier, im Kalender selbst bleiben sie.',
+              {
+                name: abo.name,
+              },
+            ),
       )
     ) {
       return;
@@ -92,16 +101,32 @@ export function KalenderAbosSheet({
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title={tr('Abonnierte Kalender')}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={chat ? tr('Abonnierte Kalender') : tr('Meine anderen Kalender')}
+    >
       <div className="stack" data-testid="kalender-abos-sheet">
-        <LangText className="muted" style={{ fontSize: '0.85rem' }}>
-          {tr(
-            'Öffentliche Kalender – Feiertage, Schulferien, der Spielplan des Vereins – als eigene, farbige Ebene im Kalender der Gruppe. Nur lesend, alle sechs Stunden frisch. Sie melden sich nie von selbst; eine Erinnerung gibt es nur, wenn du sie an einem Termin einstellst.',
-          )}
-        </LangText>
+        {chat ? (
+          <LangText className="muted" style={{ fontSize: '0.85rem' }}>
+            {tr(
+              'Öffentliche Kalender – Feiertage, Schulferien, der Spielplan des Vereins – als eigene, farbige Ebene im Kalender der Gruppe. Nur lesend, alle sechs Stunden frisch. Sie melden sich nie von selbst; eine Erinnerung gibt es nur, wenn du sie an einem Termin einstellst.',
+            )}
+          </LangText>
+        ) : (
+          <p className="muted" style={{ fontSize: '0.85rem' }}>
+            {tr(
+              'Termine aus Google Kalender, iCloud, Outlook und anderen erscheinen hier in deinem Kalender. Nur du siehst sie. Sie werden stündlich abgeholt und nur gelesen: Ändern kannst du sie weiter dort.',
+            )}
+          </p>
+        )}
         {!liste && <p className="muted">{tr('Wird geladen …')}</p>}
         {liste && liste.abos.length === 0 && (
-          <p className="muted">{tr('Diese Gruppe hat noch keinen Kalender abonniert.')}</p>
+          <p className="muted">
+            {chat
+              ? tr('Diese Gruppe hat noch keinen Kalender abonniert.')
+              : tr('Du hast noch keinen Kalender hinzugefügt.')}
+          </p>
         )}
         {liste?.abos.map((abo) => (
           <section key={abo.id} className="abo-karte" aria-label={abo.name}>
@@ -211,6 +236,7 @@ export function KalenderAbosSheet({
                 ))}
               </div>
             </div>
+            {!chat && <AdresseFinden />}
             <button
               type="button"
               className="btn btn-primary btn-block"
@@ -220,18 +246,53 @@ export function KalenderAbosSheet({
               {busy ? tr('Wird abgerufen …') : tr('Abonnieren')}
             </button>
             <span className="muted" style={{ fontSize: '0.78rem' }}>
-              {tr(
-                'Private Kalender gehören nicht hierher: Alle in der Gruppe sehen die Termine. In euer eigenes Kalender-Abo (ICS) kommen sie nicht.',
-              )}
+              {chat
+                ? tr(
+                    'Private Kalender gehören nicht hierher: Alle in der Gruppe sehen die Termine. In euer eigenes Kalender-Abo (ICS) kommen sie nicht.',
+                  )
+                : tr(
+                    'Behandle die Adresse wie ein Passwort: Wer sie kennt, kann den Kalender lesen. Adresse und Termine liegen auf dem Server, bis du den Kalender hier entfernst.',
+                  )}
             </span>
           </section>
         )}
         {darf && voll && (
           <p className="muted">
-            {tr('Mehr als {max} Kalender kann eine Gruppe nicht abonnieren.', { max: liste?.max })}
+            {chat
+              ? tr('Mehr als {max} Kalender kann eine Gruppe nicht abonnieren.', {
+                  max: liste?.max,
+                })
+              : tr('Mehr als {max} Kalender gehen nicht.', { max: liste?.max })}
           </p>
         )}
       </div>
     </Sheet>
+  );
+}
+
+/** Wo die geheime Adresse steht – das ist die eigentliche Hürde. */
+function AdresseFinden() {
+  return (
+    <details className="cal-help">
+      <summary>{tr('Wo finde ich die Adresse?')}</summary>
+      <h3 className="cal-help-title">{tr('Google Kalender')}</h3>
+      <p className="cal-hint">
+        {tr(
+          'Am Computer oder in der Desktop-Ansicht calendar.google.com öffnen → Einstellungen → links deinen Kalender wählen → „Kalender integrieren“ → „Privatadresse im iCal-Format“ kopieren. In der Handy-App gibt es das nicht.',
+        )}
+      </p>
+      <h3 className="cal-help-title">{tr('iCloud (iPhone)')}</h3>
+      <p className="cal-hint">
+        {tr(
+          'Kalender-App → unten „Kalender“ → ⓘ neben dem Kalender → „Öffentlicher Kalender“ einschalten → „Link teilen“ → kopieren.',
+        )}
+      </p>
+      <h3 className="cal-help-title">{tr('Outlook')}</h3>
+      <p className="cal-hint">
+        {tr(
+          'outlook.com im Browser → Einstellungen → Kalender → „Freigegebene Kalender“ → „Kalender veröffentlichen“ → den ICS-Link kopieren.',
+        )}
+      </p>
+    </details>
   );
 }

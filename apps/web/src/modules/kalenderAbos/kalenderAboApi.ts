@@ -3,7 +3,8 @@ import { request } from '../../lib/api.js';
 
 export interface AboDto {
   id: string;
-  conversationId: string;
+  /** `null`: mein persönlicher Kalender, den nur ich sehe. */
+  conversationId: string | null;
   name: string;
   farbe: string;
   /** Nur für Admins und die Terminverwaltung (kann einen Zugangsschlüssel enthalten). */
@@ -22,7 +23,8 @@ export interface AboListeDto {
 
 export interface AboTerminDto {
   aboId: string;
-  conversationId: string;
+  /** `null`: mein persönlicher Kalender, den nur ich sehe. */
+  conversationId: string | null;
   aboName: string;
   farbe: string;
   uid: string;
@@ -42,14 +44,18 @@ interface Liste<T> {
   items: T[];
 }
 
+/** Die Abos einer Gruppe – ohne Gruppe meine eigenen. */
+const sammlung = (chat: string | null) =>
+  chat ? `/conversations/${encodeURIComponent(chat)}/kalender-abos` : '/kalender-abos';
+
 const abo = (id: string) => `/kalender-abos/${encodeURIComponent(id)}`;
 
 export const kalenderAboApi = {
-  imChat: (chat: string) =>
-    request<AboListeDto>('GET', `/conversations/${encodeURIComponent(chat)}/kalender-abos`),
+  liste: (chat: string | null) =>
+    request<AboListeDto>('GET', chat ? sammlung(chat) : '/kalender-abos/eigene'),
   alle: () => request<Liste<AboDto>>('GET', '/kalender-abos'),
-  anlegen: (chat: string, body: { url: string; name?: string; farbe?: string }) =>
-    request<AboDto>('POST', `/conversations/${encodeURIComponent(chat)}/kalender-abos`, { body }),
+  anlegen: (chat: string | null, body: { url: string; name?: string; farbe?: string }) =>
+    request<AboDto>('POST', sammlung(chat), { body }),
   aendern: (id: string, body: { name?: string; farbe?: string }) =>
     request<AboDto>('PATCH', abo(id), { body }),
   loeschen: (id: string) => request<void>('DELETE', abo(id)),

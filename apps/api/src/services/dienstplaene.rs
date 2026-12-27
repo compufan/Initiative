@@ -932,20 +932,22 @@ pub async fn melden(state: &AppState, chat: Uuid, plan: Uuid, geloescht: bool) {
 /// der Stummschaltung des Chats.
 pub async fn mitteilen(
     state: &AppState,
-    chat: Uuid,
+    chat: impl Into<Option<Uuid>>,
     personen: &[Uuid],
     tag: String,
     mit_vorschau: &str,
     ohne: &str,
 ) -> usize {
+    let chat: Option<Uuid> = chat.into();
     if !state.push.enabled() || personen.is_empty() {
         return 0;
     }
     let zeilen: Vec<(Uuid, serde_json::Value, Option<DateTime<Utc>>)> = match sqlx::query_as(
         "select u.id, u.settings, cm.muted_until
            from users u
-           join conversation_members cm on cm.user_id = u.id and cm.conversation_id = $2
-          where u.id = any($1)",
+           left join conversation_members cm
+                  on cm.user_id = u.id and cm.conversation_id = $2
+          where u.id = any($1) and ($2::uuid is null or cm.user_id is not null)",
     )
     .bind(personen)
     .bind(chat)
@@ -986,8 +988,8 @@ pub async fn mitteilen(
                 title: crate::push::APP_TITEL.into(),
                 body: truncate(text, 160),
                 tag: Some(tag.clone()),
-                url: format!("/chats/{chat}"),
-                conversation_id: Some(chat),
+                url: chat.map_or_else(|| "/kalender".into(), |c| format!("/chats/{c}")),
+                conversation_id: chat,
                 message_id: None,
                 kind: "system".into(),
             },

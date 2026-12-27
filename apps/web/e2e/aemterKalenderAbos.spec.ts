@@ -203,3 +203,35 @@ test('Amt vergeben zeigt das Abzeichen, ein abonnierter Kalender erscheint als E
   );
   await expect(benPage.getByTestId('abo-termine')).toHaveCount(0);
 });
+
+test('Eigener Kalender: hinzufügen im Kalender, Termin erscheint, wieder entfernen', async ({
+  browser,
+  baseURL,
+}) => {
+  const wurzel = baseURL ?? 'http://localhost:5173';
+  const cleo = await registrieren(await request.newContext(), 'cleo');
+  const page = await seiteFuer(browser, cleo, wurzel);
+  await page.goto(`${wurzel}/kalender`);
+  await page.getByRole('button', { name: /Google, iCloud, Outlook/ }).click();
+  const blatt = page.getByTestId('kalender-abos-sheet');
+  await blatt.getByText('Wo finde ich die Adresse?').click();
+  await expect(blatt).toContainText('Privatadresse im iCal-Format');
+  await blatt
+    .getByLabel('Adresse (https oder webcal)')
+    .fill(`http://abo.test:${port}/feiertage.ics`);
+  await blatt.getByLabel('Name (optional)').fill('Mein Google');
+  if (process.env.BILDER) await page.screenshot({ path: `${process.env.BILDER}/abo.png` });
+  await blatt.getByRole('button', { name: 'Abonnieren' }).click();
+  await expect(blatt.getByRole('region', { name: 'Mein Google' })).toContainText('1 Termin');
+  await page.keyboard.press('Escape');
+  const ebene = page.getByRole('button', { name: 'Mein Google' });
+  await expect(ebene).toHaveAttribute('aria-pressed', 'true');
+  if (process.env.BILDER) await page.screenshot({ path: `${process.env.BILDER}/kalender.png` });
+
+  await page.getByRole('button', { name: /Google, iCloud, Outlook/ }).click();
+  page.once('dialog', (frage) => void frage.accept());
+  await blatt.getByRole('button', { name: 'Entfernen' }).click();
+  await expect(blatt).toContainText('Du hast noch keinen Kalender hinzugefügt.');
+  await page.keyboard.press('Escape');
+  await expect(ebene).toHaveCount(0);
+});

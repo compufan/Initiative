@@ -31,7 +31,11 @@ export function EventAufgaben({ event }: { event: CalendarEventDto }) {
       </div>
       {liste.length === 0 ? (
         <p className="cal-hint">
-          {tr('Noch keine Aufgaben – wer bringt was mit, wer kümmert sich?')}
+          {chatDabei
+            ? tr('Noch keine Aufgaben – wer bringt was mit, wer kümmert sich?')
+            : tr(
+                'Aufgaben gehören in einen Gruppenchat. Dieser Termin steht in keinem, in dem du bist. Wer ihn angelegt hat, kann unter „Bearbeiten“ eine Gruppe einladen – dann erscheint hier „Aufgabe zum Termin“.',
+              )}
         </p>
       ) : (
         <ul className="aufgabe-liste">

@@ -6,6 +6,8 @@
 //! * **Anlegen, ändern, löschen, neu abrufen**: Admins und die
 //!   Terminverwaltung (Amt mit dem Bündel „termine“). Nur sie sehen die
 //!   Adresse – sie kann ein Zugangsschlüssel des Anbieters sein.
+//! * **Persönliche** (`/kalender-abos/eigene`): sieht, ändert und löscht nur die
+//!   Person selbst; für alle anderen gibt es sie nicht (404).
 //! * **Für mich ausblenden, an einen Termin erinnern**: jedes Mitglied für sich.
 
 use axum::extract::{Path, Query, State};
@@ -33,7 +35,8 @@ pub fn router() -> Router<AppState> {
             "/conversations/{id}/kalender-abos",
             get(liste).post(anlegen),
         )
-        .route("/kalender-abos", get(alle))
+        .route("/kalender-abos", get(alle).post(eigenen_anlegen))
+        .route("/kalender-abos/eigene", get(eigene))
         .route("/kalender-abos/termine", get(termine))
         .route("/kalender-abos/{id}", patch(aendern).delete(loeschen))
         .route("/kalender-abos/{id}/aktualisieren", post(neu_abrufen))
@@ -80,9 +83,11 @@ async fn abo_sichtbar(state: &AppState, id: Uuid, ich: Uuid) -> AppResult<(AboRo
     let abo = abos::abo_laden(&state.pool, id)
         .await?
         .ok_or_else(|| AppError::not_found("Kalender nicht gefunden"))?;
-    let darf = zugang(state, abo.conversation_id, ich)
-        .await
-        .map_err(|_| AppError::not_found("Kalender nicht gefunden"))?;
+    let darf = match abo.conversation_id {
+        Some(chat) => zugang(state, chat, ich).await.ok(),
+        None => (abo.user_id == Some(ich)).then_some(true),
+    };
+    let darf = darf.ok_or_else(|| AppError::not_found("Kalender nicht gefunden"))?;
     Ok((abo, darf))
 }
 
@@ -90,7 +95,8 @@ async fn abo_sichtbar(state: &AppState, id: Uuid, ich: Uuid) -> AppResult<(AboRo
 #[serde(rename_all = "camelCase")]
 struct AboDto {
     id: Uuid,
-    conversation_id: Uuid,
+    /// Leer: mein persönlicher Kalender.
+    conversation_id: Option<Uuid>,
     name: String,
     farbe: String,
     /// Nur für wer pflegen darf.
@@ -163,6 +169,7 @@ async fn alle(
         "select {ABO_SPALTEN} from kalender_abos
           where conversation_id in (select conversation_id from conversation_members
                                      where user_id = $1)
+             or user_id = $1
           order by created_at"
     ))
     .bind(user.id())
@@ -201,22 +208,61 @@ async fn anlegen(
     Path(chat): Path<Uuid>,
     Json(e): Json<Anlegen>,
 ) -> AppResult<(StatusCode, Json<AboDto>)> {
-    let ich = user.id();
-    nur_pflegen(&state, chat, ich).await?;
+    nur_pflegen(&state, chat, user.id()).await?;
+    abo_anlegen(&state, Some(chat), user.id(), e).await
+}
+
+/// Ein Kalender nur für mich.
+async fn eigenen_anlegen(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(e): Json<Anlegen>,
+) -> AppResult<(StatusCode, Json<AboDto>)> {
+    abo_anlegen(&state, None, user.id(), e).await
+}
+
+async fn eigene(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<ListeDto>> {
+    let zeilen = sqlx::query_as::<_, AboRow>(&format!(
+        "select {ABO_SPALTEN} from kalender_abos where user_id = $1 order by created_at"
+    ))
+    .bind(user.id())
+    .fetch_all(&state.pool)
+    .await?;
+    let mut abos = Vec::with_capacity(zeilen.len());
+    for abo in &zeilen {
+        abos.push(dto(&state, abo, true, user.id()).await?);
+    }
+    Ok(Json(ListeDto {
+        darf_verwalten: true,
+        max: ABOS_MAX,
+        abos,
+    }))
+}
+
+/// `chat` leer: gehört nur `ich`.
+async fn abo_anlegen(
+    state: &AppState,
+    chat: Option<Uuid>,
+    ich: Uuid,
+    e: Anlegen,
+) -> AppResult<(StatusCode, Json<AboDto>)> {
+    let person = chat.is_none().then_some(ich);
     let url = abos::adresse(&e.url).map_err(AppError::bad_request)?;
     let farbe = e.farbe.unwrap_or_else(|| FARBEN_STANDARD.into());
     if !farbe_ok(&farbe) {
         return Err(AppError::bad_request("Unbekannte Farbe"));
     }
     let gewuenscht = e.name.as_deref().map(name_pruefen).transpose()?;
-    let anzahl: i64 =
-        sqlx::query_scalar("select count(*) from kalender_abos where conversation_id = $1")
-            .bind(chat)
-            .fetch_one(&state.pool)
-            .await?;
+    let anzahl: i64 = sqlx::query_scalar(
+        "select count(*) from kalender_abos where conversation_id = $1 or user_id = $2",
+    )
+    .bind(chat)
+    .bind(person)
+    .fetch_one(&state.pool)
+    .await?;
     if anzahl >= ABOS_MAX {
         return Err(AppError::conflict(format!(
-            "Eine Gruppe abonniert höchstens {ABOS_MAX} Kalender"
+            "Mehr als {ABOS_MAX} Kalender gehen nicht"
         )));
     }
     let vorlaeufig = gewuenscht.clone().unwrap_or_else(|| {
@@ -229,8 +275,8 @@ async fn anlegen(
     let id = Uuid::now_v7();
     sqlx::query(
         "insert into kalender_abos (id, conversation_id, url, name, farbe, created_by,
-                                    naechster_abruf)
-         values ($1, $2, $3, $4, $5, $6, now() + interval '1 hour')",
+                                    naechster_abruf, user_id)
+         values ($1, $2, $3, $4, $5, $6, now() + interval '1 hour', $7)",
     )
     .bind(id)
     .bind(chat)
@@ -238,18 +284,19 @@ async fn anlegen(
     .bind(&vorlaeufig)
     .bind(&farbe)
     .bind(ich)
+    .bind(person)
     .execute(&state.pool)
     .await
     .map_err(|fehler| match &fehler {
         sqlx::Error::Database(db) if db.is_unique_violation() => {
-            AppError::conflict("Diesen Kalender hat die Gruppe schon abonniert")
+            AppError::conflict("Dieser Kalender ist schon abonniert")
         }
         _ => fehler.into(),
     })?;
     let abo = abos::abo_laden(&state.pool, id)
         .await?
         .ok_or_else(|| AppError::not_found("Kalender nicht gefunden"))?;
-    match abos::aktualisieren(&state, &abo).await {
+    match abos::aktualisieren(state, &abo).await {
         Ok(Ergebnis::Gespeichert { name, .. }) => {
             // Ohne eigenen Namen: der des Kalenders, wenn er einen nennt.
             if let (None, Some(name)) = (gewuenscht, name) {
@@ -266,17 +313,17 @@ async fn anlegen(
                 .bind(id)
                 .execute(&state.pool)
                 .await?;
-            abos::melden(&state, chat).await;
+            abos::melden(state, chat, person).await;
             return Err(AppError::bad_request(grund));
         }
     }
     let abo = abos::abo_laden(&state.pool, id)
         .await?
         .ok_or_else(|| AppError::not_found("Kalender nicht gefunden"))?;
-    abos::melden(&state, chat).await;
+    abos::melden(state, chat, person).await;
     Ok((
         StatusCode::CREATED,
-        Json(dto(&state, &abo, true, ich).await?),
+        Json(dto(state, &abo, true, ich).await?),
     ))
 }
 
@@ -315,7 +362,7 @@ async fn aendern(
     .bind(e.farbe)
     .execute(&state.pool)
     .await?;
-    abos::melden(&state, abo.conversation_id).await;
+    abos::melden(&state, abo.conversation_id, abo.user_id).await;
     let abo = abos::abo_laden(&state.pool, id)
         .await?
         .ok_or_else(|| AppError::not_found("Kalender nicht gefunden"))?;
@@ -337,7 +384,7 @@ async fn loeschen(
         .bind(id)
         .execute(&state.pool)
         .await?;
-    abos::melden(&state, abo.conversation_id).await;
+    abos::melden(&state, abo.conversation_id, abo.user_id).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -413,7 +460,8 @@ struct TermineQuery {
 #[serde(rename_all = "camelCase")]
 struct TerminDto {
     abo_id: Uuid,
-    conversation_id: Uuid,
+    /// Leer: mein persönlicher Kalender.
+    conversation_id: Option<Uuid>,
     abo_name: String,
     farbe: String,
     uid: String,
@@ -451,12 +499,13 @@ async fn termine(
                 t.uid, t.titel, t.beginn, t.ende, t.ganztags, t.ort, t.beschreibung,
                 r.minuten as erinnerung_minuten
            from kalender_abos a
-           join conversation_members cm on cm.conversation_id = a.conversation_id
-                                       and cm.user_id = $1
            join kalender_abo_termine t on t.abo_id = a.id
            left join kalender_abo_erinnerungen r
              on r.abo_id = t.abo_id and r.uid = t.uid and r.beginn = t.beginn and r.user_id = $1
           where t.beginn < $3 and t.ende >= $2
+            and (a.user_id = $1
+                 or exists (select 1 from conversation_members cm
+                             where cm.conversation_id = a.conversation_id and cm.user_id = $1))
             and ($4::uuid is null or a.conversation_id = $4)
             and not exists (select 1 from kalender_abo_ausgeblendet h
                              where h.abo_id = a.id and h.user_id = $1)

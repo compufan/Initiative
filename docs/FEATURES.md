@@ -1675,6 +1675,16 @@ weiter als Alarm enthält:
 - Ein Termin lässt sich mit einer **Sammlung verknüpfen**; dann liegen seine
   Dateien dort, statt ein zweites Mal irgendwo.
 
+### Andere Kalender anzeigen
+
+- Im Kalender oben **„＋ Google, iCloud, Outlook …"**: die geheime ICS-Adresse
+  des fremden Kalenders eintragen (die App sagt, wo sie steht). Seine Termine
+  erscheinen als eigene Ebene, zum Ein- und Ausblenden, mit Erinnerung.
+- **Nur für die Person selbst** – anders als die Kalender einer Gruppe
+  (Chat-Info → „Abonnierte Kalender"), die alle Mitglieder sehen.
+- **Nur lesend**, der Server holt sie stündlich. Wie frisch die Adresse selbst
+  ist, bestimmt der Anbieter. Höchstens 10 je Person.
+
 ### Kalender abonnieren
 
 - Unter **Profil → Kalender abonnieren** gibt es eine persönliche Adresse.

@@ -165,17 +165,9 @@ export function KalenderScreen() {
     <Screen
       title={tr('Kalender')}
       actions={
-        <>
-          <Link to="/aufgaben" className="btn btn-sm">
-            {tr('☑️ Meine Aufgaben')}
-          </Link>
-          <Link to="/dienste" className="btn btn-sm">
-            {tr('🔁 Meine Dienste')}
-          </Link>
-          <button type="button" className="btn btn-sm" onClick={goToday}>
-            {tr('Heute')}
-          </button>
-        </>
+        <button type="button" className="btn btn-sm" onClick={goToday}>
+          {tr('Heute')}
+        </button>
       }
     >
       <div className="cal-segment cal-segment-view" role="tablist" aria-label={tr('Ansicht')}>
@@ -197,6 +189,14 @@ export function KalenderScreen() {
         >
           {tr('Agenda')}
         </button>
+      </div>
+      <div className="row" style={{ gap: '0.5rem' }}>
+        <Link to="/aufgaben" className="btn btn-sm">
+          {tr('☑️ Meine Aufgaben')}
+        </Link>
+        <Link to="/dienste" className="btn btn-sm">
+          {tr('🔁 Meine Dienste')}
+        </Link>
       </div>
       {/* Die Leiste gilt fuer beide Ansichten. Sonst zeigte das Monatsraster
           nach dem Umschalten wieder alles, obwohl ein Filter gesetzt ist. */}

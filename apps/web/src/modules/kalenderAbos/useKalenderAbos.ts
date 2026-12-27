@@ -18,10 +18,10 @@ export function aboGeaendert() {
   for (const f of lokal) f();
 }
 
-function beiAenderung(f: () => void, chat?: string): () => void {
+function beiAenderung(f: () => void, chat?: string | null): () => void {
   lokal.add(f);
   const weg = realtime.on('kalenderabos.updated', (p) => {
-    if (!chat || p.conversationId === chat) f();
+    if (chat === undefined || p.conversationId === chat) f();
   });
   const verbunden = realtime.nachVerbindung(f);
   return () => {
@@ -77,13 +77,13 @@ export function useAboEbenen() {
   return { ebenen, neuLaden };
 }
 
-/** Die Abos eines Gruppenchats – für die Chat-Info. */
-export function useAbosImChat(chat: string, aktiv = true) {
+/** Die Abos eines Gruppenchats – ohne Chat meine persönlichen. */
+export function useAbosImChat(chat: string | null, aktiv = true) {
   const [liste, setListe] = useState<AboListeDto | null>(null);
 
   const neuLaden = useCallback(() => {
     kalenderAboApi
-      .imChat(chat)
+      .liste(chat)
       .then(setListe)
       .catch(() => setListe(null));
   }, [chat]);
