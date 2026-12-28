@@ -33,6 +33,16 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 24,
+    datum: '2026-12-28',
+    titel: tr('Angemeldet bleiben auf dem iPhone'),
+    punkte: [
+      tr(
+        'Die App fragt nicht mehr bei jedem Start nach dem Passwort. Nach dem Aktualisieren musst du dich höchstens noch einmal anmelden.',
+      ),
+    ],
+  },
+  {
     nr: 23,
     datum: '2026-12-28',
     titel: tr('Diktieren statt tippen'),

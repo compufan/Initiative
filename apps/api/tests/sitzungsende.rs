@@ -379,7 +379,13 @@ async fn ein_gestohlener_erneuerungs_token_beendet_alles_sofort() {
         .senden("POST", "/auth/refresh", &[], Some(erneuern.clone()))
         .await;
     assert_eq!(erste.status, StatusCode::OK);
-    let neu = probe.geraet(&erste);
+    // Auch der Nachfolger ist eingelöst: Es sind zwei.
+    let naechste = json!({ "refreshToken": probe.geraet(&erste).erneuern });
+    let danach = probe
+        .senden("POST", "/auth/refresh", &[], Some(naechste))
+        .await;
+    assert_eq!(danach.status, StatusCode::OK);
+    let neu = probe.geraet(&danach);
     sqlx::query(
         "update refresh_tokens set revoked_at = revoked_at - interval '10 minutes'
           where user_id = $1 and revoked_at is not null",

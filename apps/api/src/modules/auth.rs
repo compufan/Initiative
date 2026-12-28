@@ -283,6 +283,38 @@ async fn nachfolger_in_frist(
 }
 
 /**
+ * Nach der Nachfrist: Hat das Gerät die Antwort seiner letzten Erneuerung nie
+ * bekommen (oder nicht behalten)?
+ *
+ * iOS friert eine Web-App ein, sobald man sie verlässt – auch mitten in der
+ * Erneuerung, und der neue Keks kommt dann nicht an. Beim nächsten Start,
+ * Stunden später, legt sie das alte Stück vor. Als Diebstahl gewertet war das
+ * eine Abmeldung auf allen Geräten.
+ *
+ * Erkennbar ist es daran, dass der direkte Nachfolger noch lebt: Niemand hat
+ * ihn je eingelöst. Dann bekommt das Gerät genau ihn. Sobald er eingelöst ist,
+ * benutzen zwei dieselbe Kette, und die Wiederverwendungserkennung greift.
+ */
+async fn nie_angekommener_nachfolger(
+    state: &AppState,
+    token: &str,
+    user_id: Uuid,
+) -> AppResult<Option<String>> {
+    let naechster =
+        crate::instanzen::konten::mit_heimat(nachfolger(&state.config.jwt_secret, token), state);
+    let lebt: bool = sqlx::query_scalar(
+        "select exists (select 1 from refresh_tokens
+                         where token_hash = $1 and user_id = $2
+                           and revoked_at is null and expires_at > now())",
+    )
+    .bind(sha256_hex(&naechster))
+    .bind(user_id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(lebt.then_some(naechster))
+}
+
+/**
  * Die Sitzung samt Medien-Keks und Erneuerungs-Keks ausliefern.
  *
  * Der Medien-Keks geht bei JEDER Sitzungsantwort mit – beim Anmelden, beim
@@ -902,7 +934,7 @@ async fn refresh(
         let naechster = if in_frist {
             nachfolger_in_frist(&state, &token, row.user_id).await?
         } else {
-            None
+            nie_angekommener_nachfolger(&state, &token, row.user_id).await?
         };
         if let Some(naechster) = naechster {
             let user = load_user(&ziel.pool, row.user_id).await?;
@@ -911,7 +943,8 @@ async fn refresh(
         }
 
         // Ein schon eingeloester, aber noch nicht abgelaufener Token, der
-        // erneut vorgelegt wird – ausserhalb der Nachfrist –, ist der Beweis,
+        // erneut vorgelegt wird, obwohl auch sein Nachfolger schon eingeloest
+        // ist – ausserhalb der Nachfrist –, ist der Beweis,
         // dass zwei Parteien dieselbe Kette benutzen: Wer ihn abgegriffen hat,
         // hat ihn eingeloest, und das echte Geraet kommt mit dem alten Stueck
         // hinterher (oder umgekehrt).
@@ -945,12 +978,16 @@ async fn refresh(
     // Aufraeumen auch hier, nicht nur beim Anmelden: Bei sechzig Tagen
     // Laufzeit und Erneuerung alle Viertelstunde sammelt jedes aktive Geraet
     // Tausende Zeilen an, bevor die erste ueberhaupt loeschfaehig waere.
-    // Widerrufene braucht nach zwei Tagen niemand mehr - die
-    // Wiederverwendungserkennung oben greift lange davor.
+    // Widerrufene braucht nach zwei Tagen niemand mehr - ausser dem letzten
+    // jeder Kette: Mit ihm meldet sich ein Geraet, dessen neues Stueck nie
+    // ankam (`nie_angekommener_nachfolger`).
     let _ = sqlx::query(
-        "delete from refresh_tokens
-          where expires_at < now() - interval '7 days'
-             or (revoked_at is not null and revoked_at < now() - interval '2 days')",
+        "delete from refresh_tokens t
+          where t.expires_at < now() - interval '7 days'
+             or (t.revoked_at < now() - interval '2 days'
+                 and exists (select 1 from refresh_tokens n
+                              where n.sitzung_id = coalesce(t.sitzung_id, t.id)
+                                and n.revoked_at > t.revoked_at))",
     )
     .execute(&state.pool)
     .await;

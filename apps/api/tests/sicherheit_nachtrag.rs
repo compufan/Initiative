@@ -1172,14 +1172,52 @@ async fn nach_der_frist_beendet_die_wiederverwendung_alles() {
     let (status, erste) = probe.erneuern(&r1).await;
     assert_eq!(status, StatusCode::OK, "{erste}");
     let r2 = erste["refreshToken"].as_str().unwrap().to_string();
+    // Erst wenn der Nachfolger eingelöst ist, sind es sicher zwei.
+    let (status, zweite) = probe.erneuern(&r2).await;
+    assert_eq!(status, StatusCode::OK, "{zweite}");
+    let r3 = zweite["refreshToken"].as_str().unwrap().to_string();
     probe.frist_vorbei(&r1).await;
 
     let (status, body) = probe.erneuern(&r1).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
-    for stueck in [&r2, &anderes] {
+    for stueck in [&r3, &anderes] {
         let (status, body) = probe.erneuern(stueck).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "alles beendet: {body}");
     }
+}
+
+/// Die Antwort kam nie an (iOS friert die App mitten in der Erneuerung ein):
+/// Tage später legt das Gerät sein altes Stück vor und bleibt angemeldet.
+#[tokio::test]
+async fn ein_verlorener_nachfolger_kommt_auch_spaeter_noch_an() {
+    let probe = probe!();
+    let (token, _, r1) = probe.konto_voll("verloren").await;
+    let (_, ich) = probe
+        .call("GET", "/api/v1/auth/me", Some(&token), None)
+        .await;
+    let anderes = probe
+        .zweites_geraet(ich["username"].as_str().unwrap())
+        .await;
+    let (status, erste) = probe.erneuern(&r1).await;
+    assert_eq!(status, StatusCode::OK, "{erste}");
+    sqlx::query(
+        "update refresh_tokens set revoked_at = now() - interval '5 days' where token_hash = $1",
+    )
+    .bind(initiative_api::auth::password::sha256_hex(&r1))
+    .execute(&probe.state.pool)
+    .await
+    .unwrap();
+
+    // Ein anderes Gerät erneuert – sein Aufräumen lässt das Stück stehen.
+    let (status, body) = probe.erneuern(&anderes).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, wieder) = probe.erneuern(&r1).await;
+    assert_eq!(status, StatusCode::OK, "{wieder}");
+    assert_eq!(wieder["refreshToken"], erste["refreshToken"]);
+    let (status, body) = probe
+        .erneuern(wieder["refreshToken"].as_str().unwrap())
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 }
 
 /// Die Frist hebelt kein Abmelden aus: Ein Token, dessen Nachfolger durch

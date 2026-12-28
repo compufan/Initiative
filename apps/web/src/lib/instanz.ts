@@ -135,6 +135,7 @@ function merken(slug: string | null): void {
  * Beim Laden der Seite festgelegt: Die Adresse gewinnt (sie kommt von einem
  * App-Symbol oder Link) und wird gemerkt.
  */
+let ohneAngabe = false;
 let aktiv: string | null = (() => {
   if (typeof window === 'undefined') return null;
   // Tests setzen manchmal ein `window` ohne Adresse.
@@ -143,8 +144,18 @@ let aktiv: string | null = (() => {
     merken(ausAdresse);
     return ausAdresse;
   }
-  return lesen() ?? (servertMehrere() ? ERSTE_INSTANZ : null);
+  const gemerkt = lesen();
+  ohneAngabe = !gemerkt;
+  return gemerkt ?? (servertMehrere() ? ERSTE_INSTANZ : null);
 })();
+
+/**
+ * Hat niemand gesagt, welche Instanz gemeint ist? So startet eine App, die vor
+ * den eigenen Pfaden installiert wurde (`/`). Dann ist die erste nur geraten.
+ */
+export function instanzGeraten(): boolean {
+  return ohneAngabe;
+}
 
 /** Hat dieser Server Instanzen, und ohne Wahl gilt die erste? (vom letzten Mal) */
 function servertMehrere(): boolean {

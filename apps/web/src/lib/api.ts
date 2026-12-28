@@ -58,7 +58,7 @@ import type { OrtTreffer } from './ortSuche.js';
 import type { StueckStand } from './stueckUpload.js';
 import type { Katalog } from './uebersetzen/pakete.js';
 import { e2eHaken, type SendeOptionen } from './e2eHaken.js';
-import { imSpeicher, instanzKoepfe, mitInstanz, wechselnNach } from './instanz.js';
+import { imSpeicher, instanzGeraten, instanzKoepfe, mitInstanz, wechselnNach } from './instanz.js';
 import { getrenntSuchen, type SuchSeite } from './e2e/sucheGetrennt.js';
 import { vorratAblegen, vorratLesen, vorratsfaehig, vorratStattFehler } from './lesevorrat.js';
 import { ausVorratGemeldet, probeSetzen, verbindungMelden } from './verbindung.js';
@@ -198,6 +198,7 @@ export function setTokens(
     instanz?: { slug: string } | null;
   } | null,
 ): StoredTokens | null {
+  if (next) beendetMerken(false);
   // Gilt das Token für eine andere Instanz als die gewählte (kein Mitglied
   // hier, der Server nahm die zuletzt benutzte), dorthin wechseln.
   if (next?.instanz?.slug && wechselnNach(next.instanz.slug, next)) return null;
@@ -313,7 +314,7 @@ async function tabuebergreifend<T>(arbeit: () => Promise<T>): Promise<T> {
  * getrennter API mitgeht) und dem Sitzungskopf. Ein Token im Rumpf nur, wenn
  * es noch einen alten oder flüchtigen gibt (`altToken`).
  */
-function erneuerungAnfragen(): Promise<Response> {
+function erneuerungAnfragen(mitWahl = true, zeitlimit?: number): Promise<Response> {
   const alt = altToken();
   return fetch(`${API_BASE}${API_PREFIX}/auth/refresh`, {
     method: 'POST',
@@ -322,12 +323,62 @@ function erneuerungAnfragen(): Promise<Response> {
       'content-type': 'application/json',
       [SITZUNG_KOPF]: 'keks',
       ...sprachKopf(),
-      ...instanzKoepfe(),
+      ...(mitWahl ? instanzKoepfe() : {}),
     },
     body: JSON.stringify(alt ? { refreshToken: alt } : {}),
     // Ohne Zeitlimit hielte eine hängende Erneuerung die Sperre – und
     // damit jede Anfrage aller Tabs – unbegrenzt fest.
-    signal: withTimeout(),
+    signal: withTimeout(undefined, zeitlimit),
+  });
+}
+
+/**
+ * Steht hier, wenn auf diesem Gerät keine Sitzung mehr sein soll: abgemeldet,
+ * oder der Server kennt sie nicht mehr. Für alle Instanzen – der Keks ist ja
+ * auch gemeinsam.
+ */
+const BEENDET = 'initiative.sitzungBeendet';
+
+function beendetMerken(beendet: boolean): void {
+  try {
+    if (beendet) localStorage.setItem(BEENDET, '1');
+    else localStorage.removeItem(BEENDET);
+  } catch {
+    /* privater Modus */
+  }
+}
+
+/**
+ * Kein Zugriffstoken da – aber vielleicht noch der Keks.
+ *
+ * Eine App, die vor den eigenen Pfaden installiert wurde, startet unter `/`
+ * und damit in der ersten Instanz. Wer dort kein Mitglied ist, hat dort kein
+ * Token und sah bei JEDEM Start die Anmeldung, obwohl die Sitzung lebte.
+ * Ebenso, wenn iOS den Gerätespeicher verliert, den Keks aber behält.
+ *
+ * War die Instanz nur geraten, fragt die App ohne sie nach: Der Server nimmt
+ * dann die zuletzt benutzte, und `setTokens` wechselt dorthin (`wechselt`).
+ */
+export async function sitzungZurueckholen(): Promise<'da' | 'wechselt' | 'keine'> {
+  try {
+    if (localStorage.getItem(BEENDET)) return 'keine';
+  } catch {
+    return 'keine';
+  }
+  return tabuebergreifend(async () => {
+    if (adoptStoredTokens()) return 'da';
+    try {
+      let antwort = await erneuerungAnfragen(true, 8_000);
+      if (antwort.status === 403 && instanzGeraten()) {
+        antwort = await erneuerungAnfragen(false, 8_000);
+      }
+      // Kein oder ein abgelaufener Keks: nicht bei jedem Start wieder fragen.
+      if (antwort.status === 401) beendetMerken(true);
+      if (!antwort.ok) return 'keine';
+      return setTokens((await antwort.json()) as AuthSession) ? 'da' : 'wechselt';
+    } catch {
+      return 'keine';
+    }
   });
 }
 
@@ -420,6 +471,7 @@ export async function abmelden(): Promise<void> {
         }).catch(() => undefined)
       : undefined,
   ]);
+  beendetMerken(true);
   setTokens(null);
 }
 

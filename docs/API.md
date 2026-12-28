@@ -108,8 +108,10 @@ curl -X POST https://api.example.com/api/v1/auth/refresh \
 Ein gerade rotierter Refresh-Token gilt **30 Sekunden** lang noch einmal und
 liefert dann dieselbe neue Sitzung (denselben neuen Refresh-Token, ein frisches
 Zugriffstoken) – für eine Antwort, die unterwegs verloren ging, oder zwei Tabs,
-die gleichzeitig erneuern. Wird ein verbrannter Token **danach** vorgelegt, gilt
-das als Wiederverwendung: Alle Sitzungen des Kontos enden.
+die gleichzeitig erneuern. **Danach** nur noch, solange den neuen
+Token niemand eingelöst hat (das Gerät hat ihn nie bekommen, etwa weil iOS die
+App mitten im Erneuern eingefroren hat). Ist auch er schon eingelöst, gilt das
+als Wiederverwendung: Alle Sitzungen des Kontos enden.
 
 ---
 

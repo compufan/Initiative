@@ -268,3 +268,76 @@ describe('Echtzeit-Ticket', () => {
     expect(await tab.echtzeitZugang()).toBe('a1');
   });
 });
+
+/**
+ * Regressionstest: iPhone, Neuanmeldung bei jedem Start.
+ *
+ * Eine App von vor den eigenen Pfaden startet unter `/`. Wer in der ersten
+ * Instanz kein Mitglied ist, hatte dort kein Token und sah die Anmeldung,
+ * obwohl der Keks noch galt.
+ */
+describe('Ohne Token, aber mit Keks', () => {
+  beforeEach(() => {
+    speicher.clear();
+    vi.stubGlobal('navigator', { locks: fakeLocks() });
+  });
+
+  it('holt die Sitzung zurück', async () => {
+    const server = fakeServer();
+    server.keksSetzen('r1');
+    vi.stubGlobal('fetch', server.fetchMock);
+    const tab = await neuerTab();
+
+    expect(await tab.sitzungZurueckholen()).toBe('da');
+    expect(tab.getTokens()?.accessToken).toBe('a2');
+  });
+
+  it('fragt ohne Keks nur einmal', async () => {
+    const server = fakeServer();
+    vi.stubGlobal('fetch', server.fetchMock);
+    const tab = await neuerTab();
+
+    expect(await tab.sitzungZurueckholen()).toBe('keine');
+    expect(await tab.sitzungZurueckholen()).toBe('keine');
+    expect(server.fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('meldet nach dem Abmelden nicht wieder an, auch wenn der Server es nicht mitbekam', async () => {
+    const server = fakeServer();
+    server.keksSetzen('r1');
+    const offline = vi.fn(async () => {
+      throw new TypeError('offline');
+    });
+    vi.stubGlobal('fetch', offline);
+    const tab = await neuerTab();
+    await tab.abmelden();
+
+    vi.stubGlobal('fetch', server.fetchMock);
+    expect(await tab.sitzungZurueckholen()).toBe('keine');
+    expect(server.fetchMock).not.toHaveBeenCalled();
+
+    // Nach dem Anmelden gilt der Keks wieder.
+    tab.setTokens({ accessToken: 'neu', expiresIn: 900 });
+    speicher.delete('initiative.tokens');
+    expect(await (await neuerTab()).sitzungZurueckholen()).toBe('da');
+  });
+
+  it('fragt bei geratener Instanz ohne sie nach', async () => {
+    speicher.set('initiative.instanzenAn', '1');
+    vi.stubGlobal('window', {
+      location: { href: 'http://x/', pathname: '/', search: '', hash: '' },
+      addEventListener: () => {},
+    });
+    vi.stubGlobal('document', { hidden: false, addEventListener: () => {} });
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) =>
+      (init.headers as Record<string, string>)['x-initiative-instanz']
+        ? new Response('{}', { status: 403 })
+        : new Response(JSON.stringify({ accessToken: 'a9', expiresIn: 900 }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const tab = await neuerTab();
+
+    expect(await tab.sitzungZurueckholen()).toBe('da');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});

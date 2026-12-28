@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 import type { AuthSession, SelfUserDto } from '@initiative/shared';
-import { ApiError, api, getTokens, onTokenChange, setTokens } from '../lib/api.js';
+import {
+  ApiError,
+  api,
+  getTokens,
+  onTokenChange,
+  setTokens,
+  sitzungZurueckholen,
+} from '../lib/api.js';
 import { realtime, type ConnectionState } from '../lib/realtime.js';
 import { grenzenLaden, grenzenZuruecksetzen } from '../lib/uploadGrenzen.js';
 import { clearOfflineData, readMeta, writeMeta } from '../lib/db.js';
@@ -61,8 +68,14 @@ export const useSession = create<SessionState>((set, get) => ({
 
   async bootstrap() {
     if (!getTokens()) {
-      set({ status: 'anonymous', user: null });
-      return;
+      const stand = await sitzungZurueckholen();
+      // Die Seite lädt gleich in der richtigen Instanz neu.
+      if (stand === 'wechselt') return;
+      if (stand === 'keine') {
+        // Inzwischen von Hand angemeldet? Dann gilt das.
+        if (!getTokens()) set({ status: 'anonymous', user: null });
+        return;
+      }
     }
     // Zuerst das zuletzt bekannte Profil einsetzen. Ohne das steht die App
     // still, bis der Server antwortet – und ohne eigene Kennung wirkt keine

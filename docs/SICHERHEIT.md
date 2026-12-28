@@ -40,8 +40,10 @@ keine – weil man sich darauf verlässt.
   wieder versuchen. Ein Bann über Minuten sperrt im Zweifel den Falschen aus –
   hinter einem Mobilfunkanschluss teilen sich Hunderte dieselbe Adresse.
 - **Erkennung wiederverwendeter Refresh-Token.** Taucht ein bereits
-  eingelöster, aber noch nicht abgelaufener Token wieder auf, haben zwei
-  Parteien dieselbe Kette – dann werden alle Token des Kontos verworfen.
+  eingelöster, aber noch nicht abgelaufener Token wieder auf und ist auch sein
+  Nachfolger schon eingelöst, haben zwei Parteien dieselbe Kette – dann werden
+  alle Token des Kontos verworfen. Ein uneingelöster Nachfolger heisst dagegen:
+  Das Gerät hat ihn nie bekommen. Es erhält ihn noch einmal.
 
 ### 2. Was hereinkommt
 

@@ -255,6 +255,37 @@ test('installierte App der ersten Instanz: Mitteilung aus einer anderen ist nur 
   await expect(page).toHaveURL(/\/i\/haupt\//, { timeout: 10_000 });
 });
 
+test('App von vor den eigenen Pfaden: Wer nur in einer anderen Instanz ist, bleibt angemeldet', async ({
+  page,
+  context,
+}) => {
+  test.skip(!!grund, grund ?? '');
+  const w = welt!;
+  const name = `nur${w.mitglied.username}`;
+  const neu = await context.request.post(`${API}/auth/register`, {
+    headers: { [KOPF]: w.slug },
+    data: { username: name, password: 'passwort123', displayName: 'Nur dort', inviteCode: w.code },
+  });
+  expect(neu.ok(), `Registrieren: ${neu.status()} ${await neu.text()}`).toBeTruthy();
+  await context.clearCookies();
+  await ersteSchritteGesehen(page, [(await neu.json()).user.id as string], w.slug);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { value: true });
+  });
+  await page.goto('/');
+  await page.locator('#username').fill(name);
+  await page.locator('#password').fill('passwort123');
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/i/${w.slug}/`), { timeout: 20_000 });
+  await expect(page.locator('.app-inhalt')).toBeVisible();
+
+  // Neuer Start vom Symbol: eigenes Fenster, Adresse `/`.
+  await page.evaluate(() => sessionStorage.clear());
+  await page.goto('/');
+  await expect(page).toHaveURL(new RegExp(`/i/${w.slug}/`), { timeout: 20_000 });
+  await expect(page.locator('.app-inhalt')).toBeVisible();
+});
+
 test('jede Instanz hat ihr eigenes Manifest, und dessen start_url öffnet sie', async ({
   page,
   browser,
