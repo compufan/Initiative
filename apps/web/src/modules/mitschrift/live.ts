@@ -41,6 +41,8 @@ export interface Rueckrufe<Z> {
   /** Rechenzeit je Sekunde Ton, laufend gemittelt. */
   tempo(faktor: number, rueckstand: boolean): void;
   fehler(meldung: string): void;
+  /** Der Abschnitt ist zu Ende, sein Rest ist gemeldet. */
+  ende?(zweck: Z): void;
 }
 
 export interface LiveWahl<Z> {
@@ -233,6 +235,7 @@ export class LiveSchreiber<Z> {
     if (s.ende) {
       if (a.gezeigt) this.ruf.teil(a.id, '', a.wahl.zweck);
       this.abschnitte.delete(s.sitzung);
+      this.ruf.ende?.(a.wahl.zweck);
     }
   }
 

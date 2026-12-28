@@ -11,7 +11,9 @@ import { realtime } from '../lib/realtime.js';
  * Sekunden; fällt die Meldung aus (iPhone friert die App ein), verfällt sie
  * serverseitig von selbst (`notify::CHAT_OFFEN_SEKUNDEN`).
  *
- * „Vor Augen" heisst: Der Chat ist offen UND das Dokument sichtbar. Die Zähler
+ * „Vor Augen" heisst: Der Chat ist offen, das Dokument sichtbar – und am
+ * Rechner sitzt auch jemand davor: Ein offen gelassenes Fenster galt sonst als
+ * gelesen, und das Handy blieb stumm. Die Zähler
  * der Chatliste stützen sich auf dieselbe Auskunft (`chat.ts`): Was in einem
  * Chat ankommt, den man vor Augen hat, ist nicht „neu".
  */
@@ -28,9 +30,32 @@ function dokumentSichtbar(): boolean {
   return typeof document === 'undefined' || document.visibilityState !== 'hidden';
 }
 
+/** So lange ohne Maus und Tastatur, dann sitzt wohl niemand mehr davor. */
+export const UNBEAUFSICHTIGT_MS = 2 * 60_000;
+let zuletztAktiv = Date.now();
+
+/** Nur mit Maus: Ein Handy macht den Bildschirm von selbst aus. */
+function unbeaufsichtigt(): boolean {
+  return (
+    Date.now() - zuletztAktiv > UNBEAUFSICHTIGT_MS &&
+    globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches === true
+  );
+}
+
+function aktiv(): void {
+  const war = unbeaufsichtigt();
+  zuletztAktiv = Date.now();
+  if (war) geaendert();
+}
+
+/** Sieht gerade jemand auf die App? */
+export function jemandDa(): boolean {
+  return dokumentSichtbar() && !unbeaufsichtigt();
+}
+
 /** Der Chat, den man gerade ansieht – sonst `null`. */
 export function chatVorAugen(): string | null {
-  return offen !== null && dokumentSichtbar() ? offen : null;
+  return offen !== null && jemandDa() ? offen : null;
 }
 
 /**
@@ -78,7 +103,14 @@ let verdrahtet = false;
 export function sichtbarkeitVerdrahten(): void {
   if (verdrahtet || typeof document === 'undefined') return;
   verdrahtet = true;
-  document.addEventListener('visibilitychange', geaendert);
+  // Zurück im Vordergrund heisst: Jemand hat die App gerade geholt.
+  document.addEventListener('visibilitychange', () => {
+    if (dokumentSichtbar()) zuletztAktiv = Date.now();
+    geaendert();
+  });
+  for (const art of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'focus']) {
+    window.addEventListener(art, aktiv, { passive: true, capture: true });
+  }
   // Beim Wegwischen der App feuert nicht immer `visibilitychange` rechtzeitig.
   window.addEventListener('pagehide', () => {
     if (realtime.send({ type: 'chat.sichtbar', payload: { conversationId: null } })) {
@@ -95,6 +127,8 @@ export function sichtbarkeitVerdrahten(): void {
   });
   timer = setInterval(() => {
     if (chatVorAugen()) melden(true);
+    // Inzwischen unbeaufsichtigt: Der Server soll wieder ans Handy melden.
+    else melden(false);
   }, SICHTBAR_ERNEUERN_MS);
 }
 

@@ -15,8 +15,16 @@
 const NAME = 'initiative-gelesen';
 const STORE = 'marken';
 
-/** Eine Nachricht hinter der Sammelmitteilung: Chat und Kennung. */
-export type OffeneNachricht = [chat: string, nachricht: string];
+/** Womit das Gerät ohne Anmeldung nach dem Lesestand fragen darf. */
+export interface PushNachweis {
+  person: string;
+  nachweis: string;
+  /** Welches Gerät fragt. */
+  abo?: string;
+}
+
+/** Eine Nachricht hinter einer Mitteilung: Chat, Kennung, Nachweis. */
+export type OffeneNachricht = [chat: string, nachricht: string, pruefen?: PushNachweis];
 
 /** Der `tag` der Sammelmitteilung, siehe `push/inhalt.rs` (`ZUSAMMEN_TAG`). */
 export const ZUSAMMEN_TAG = 'neu-zusammen';
@@ -79,6 +87,13 @@ export async function nochUngelesen(nachrichten: OffeneNachricht[]): Promise<Off
     return typeof marke !== 'string' || marke < nachricht;
   });
 }
+
+/** Weggewischt: Bis hierher will die Person von diesem Chat nichts mehr sehen. */
+const WEG = 'weg:';
+export const weggewischtMerken = (chat: string, nachricht: string): Promise<void> =>
+  gelesenMerken(WEG + chat, nachricht);
+export const istWeggewischt = async (chat: string, nachricht: string): Promise<boolean> =>
+  (await nochUngelesen([[WEG + chat, nachricht]])).length === 0;
 
 /** Beim Abmelden: Die Marken gehören dem Konto. */
 export async function gelesenVergessen(): Promise<void> {

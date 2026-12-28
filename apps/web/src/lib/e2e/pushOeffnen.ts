@@ -40,6 +40,7 @@ export const PUSH_WARNUNG = tr('⚠️ Absender nicht bestätigt: ');
  */
 export const PUSH_ENGLISCH: Record<string, string> = {
   '🔒 Neue Nachricht': '🔒 New message',
+  'Neue Nachricht': 'New message',
   '⚠️ Absender nicht bestätigt: ': '⚠️ Sender not confirmed: ',
   '{vorsatz}📎 Datei': '{vorsatz}📎 File',
   // Knöpfe einer Klingel-Mitteilung (`sw.ts`).

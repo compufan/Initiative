@@ -14,10 +14,14 @@ import { spracheSetzen, tr } from '@initiative/shared/sprache';
 import { e2eKopfzeilen, e2eMedienOeffnen, PUSH_ENGLISCH, pushText } from './lib/e2e/pushOeffnen.js';
 import {
   gelesenesSchliessen,
+  istWeggewischt,
   nochUngelesen,
+  weggewischtMerken,
   ZUSAMMEN_TAG,
   type OffeneNachricht,
+  type PushNachweis,
 } from './lib/gelesenMarken.js';
+import { geleseneNachfragen, istUngelesen } from './lib/pushNachfrage.js';
 import { bundFuer } from './lib/e2e/schluesselbund.js';
 import {
   annehmenMerken,
@@ -703,6 +707,8 @@ interface MitteilungDaten {
   url: string;
   /** Die Nachricht, um die es geht (UUIDv7, zeitlich geordnet). */
   nachricht?: string;
+  /** Damit fragt das Gerät später nach, ob sie gelesen ist. */
+  pruefen?: PushNachweis;
   /** Nur Sammelmitteilung: ungelesene Nachrichten dahinter … */
   offen?: OffeneNachricht[];
   /** … und Neuigkeiten, die keine Nachricht sind. */
@@ -719,10 +725,45 @@ self.addEventListener('push', (event) => {
   const payload = nutzlastLesen(event.data);
   spracheSetzen(payload.sprache ?? 'de', payload.sprache === 'en' ? PUSH_ENGLISCH : {});
 
-  const zeigen = pushSchlange.then(() => pushZeigen(payload));
+  // Hängt oder scheitert eine, darf sie weder sich noch die nächsten verschlucken.
+  const zeigen = pushSchlange
+    .then(() => mitFrist(pushZeigen(payload), ZEIGEN_HOECHSTENS_MS))
+    .catch(() => schlichtZeigen(payload));
   pushSchlange = zeigen.catch(() => {});
-  event.waitUntil(zeigen);
+  event.waitUntil(
+    zeigen.finally(() => geleseneNachfragen(self.registration).catch(() => undefined)),
+  );
 });
+
+const ZEIGEN_HOECHSTENS_MS = 9_000;
+
+function mitFrist<T>(arbeit: Promise<T>, ms: number): Promise<T> {
+  return new Promise((ja, nein) => {
+    const wecker = setTimeout(() => nein(new Error('Frist')), ms);
+    arbeit.then(ja, nein).finally(() => clearTimeout(wecker));
+  });
+}
+
+/** Der Notnagel: ohne Nachfragen, ohne Entschlüsseln. */
+async function schlichtZeigen(payload: PushPayload): Promise<void> {
+  if (payload.kind === 'anruf-ende') return;
+  const tag = payload.tag ?? payload.kind;
+  const steht = (await self.registration.getNotifications({ tag })).some(
+    (m) => payload.messageId && (m.data as MitteilungDaten | null)?.nachricht === payload.messageId,
+  );
+  if (steht) return;
+  await self.registration.showNotification(payload.title, {
+    body: payload.body.startsWith('e2e1:') ? tr('Neue Nachricht') : payload.body,
+    icon: payload.icon ?? SYMBOL_ICON,
+    badge: payload.badge ?? SYMBOL_BADGE,
+    tag,
+    silent: payload.kind === 'message-leise',
+    data: {
+      url: zielMitInstanz(payload.url ?? '/', instanzDerNachricht(payload)),
+      ...(payload.messageId ? { nachricht: payload.messageId } : {}),
+    },
+  });
+}
 
 async function pushZeigen(payload: PushPayload): Promise<void> {
   const fenster = await fensterHolen();
@@ -748,7 +789,7 @@ async function pushZeigen(payload: PushPayload): Promise<void> {
 
   const nachricht: OffeneNachricht | null =
     payload.kind.startsWith('message') && payload.conversationId && payload.messageId
-      ? [payload.conversationId, payload.messageId]
+      ? [payload.conversationId, payload.messageId, nachweisAus(payload)]
       : null;
   /*
    * Schon gelesen: Die Mitteilung war noch unterwegs, als der Chat gelesen
@@ -759,7 +800,9 @@ async function pushZeigen(payload: PushPayload): Promise<void> {
   if (
     nachricht &&
     ((await nochUngelesen([nachricht])).length === 0 ||
-      (await serverSagtGelesen(payload, nachricht)))
+      // Weggewischt, und jetzt kommt sie doppelt oder eine ältere nach.
+      (await istWeggewischt(nachricht[0], nachricht[1])) ||
+      (await istUngelesen(nachricht, instanzDerNachricht(payload), NACHFRAGE_MS)) === false)
   ) {
     // Was zu diesem Chat noch steht und nicht neuer ist, ist auch erledigt.
     for (const m of await self.registration.getNotifications({
@@ -785,14 +828,16 @@ async function pushZeigen(payload: PushPayload): Promise<void> {
     // Mit Instanzen: Der Tipp öffnet die Instanz, aus der die Nachricht kam.
     url: zielMitInstanz(payload.url ?? '/', instanzDerNachricht(payload)),
     ...(payload.messageId ? { nachricht: payload.messageId } : {}),
+    ...(nachricht?.[2] ? { pruefen: nachricht[2] } : {}),
   };
 
   // Mehrere Nachrichten kommen in beliebiger Reihenfolge an: Die ältere darf
-  // die neuere nicht verdrängen. Die neuere bleibt stehen, leise erneuert.
+  // die neuere nicht verdrängen. Die neuere bleibt stehen, leise erneuert –
+  // ebenso dieselbe, wenn der Push-Dienst sie zweimal zustellt.
   if (nachricht && tag !== ZUSAMMEN_TAG && !imChat) {
     const neuere = (await self.registration.getNotifications({ tag })).find((m) => {
       const steht = (m.data as MitteilungDaten | null)?.nachricht;
-      return typeof steht === 'string' && steht > nachricht[1];
+      return typeof steht === 'string' && steht >= nachricht[1];
     });
     if (neuere) {
       await self.registration.showNotification(neuere.title, {
@@ -993,36 +1038,9 @@ function mussZeigen(): boolean {
 /** Wie lange die Rückfrage dauern darf, bevor die Mitteilung einfach kommt. */
 const NACHFRAGE_MS = 3_000;
 
-/**
- * Fragt den Server, ob die Nachricht inzwischen gelesen ist – auch in einer
- * anderen App oder auf einem anderen Gerät, wovon `gelesenMarken` nichts weiss.
- * Keine Antwort heisst „ungelesen“: lieber eine zu viel als eine verlorene.
- */
-async function serverSagtGelesen(
-  payload: PushPayload,
-  [chat, nachricht]: OffeneNachricht,
-): Promise<boolean> {
-  const { pruefen } = payload as PushPayload & {
-    pruefen?: { person?: string; nachweis?: string };
-  };
-  if (!pruefen?.person || !pruefen.nachweis) return false;
-  const instanz = instanzDerNachricht(payload);
-  try {
-    const antwort = await fetch('/api/v1/push/ungelesen', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        ...(instanz ? { 'x-initiative-instanz': instanz } : {}),
-      },
-      body: JSON.stringify({ chat, nachricht, ...pruefen }),
-      credentials: 'omit',
-      signal: AbortSignal.timeout(NACHFRAGE_MS),
-    });
-    if (!antwort.ok) return false;
-    return ((await antwort.json()) as { ungelesen?: unknown }).ungelesen === false;
-  } catch {
-    return false;
-  }
+function nachweisAus(payload: PushPayload): PushNachweis | undefined {
+  const { pruefen } = payload as PushPayload & { pruefen?: Partial<PushNachweis> };
+  return pruefen?.person && pruefen.nachweis ? (pruefen as PushNachweis) : undefined;
 }
 
 async function gelesenesSchliessenWennGelesen(nachricht: OffeneNachricht): Promise<void> {
@@ -1123,6 +1141,15 @@ self.addEventListener('notificationclick', (event) => {
 self.addEventListener('notificationclose', (event) => {
   const daten = event.notification.data as MitteilungDaten | undefined;
   if (daten?.anruf) event.waitUntil(ruheMerken(daten.anruf, slugAusAdresse(daten.url)));
+  const { tag } = event.notification;
+  const weg: OffeneNachricht[] = tag.startsWith('conversation:')
+    ? daten?.nachricht
+      ? [[tag.slice('conversation:'.length), daten.nachricht]]
+      : []
+    : (daten?.offen ?? []);
+  if (weg.length > 0) {
+    event.waitUntil(Promise.all(weg.map(([chat, id]) => weggewischtMerken(chat, id))));
+  }
 });
 
 /*

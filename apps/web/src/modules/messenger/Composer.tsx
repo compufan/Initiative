@@ -29,6 +29,8 @@ import { LinkVorschauKarte, ersterLink } from './LinkVorschauKarte.js';
 import { PlanenSheet } from './GeplantSheet.js';
 import { api } from '../../lib/api.js';
 import { useChatE2e } from './VerschluesselungInfo.js';
+import { DiktatLeiste } from './DiktatLeiste.js';
+import { diktatFuegen } from './diktat.js';
 import { EmojiAuswahl } from './EmojiPicker.js';
 import { tr } from '../../lib/sprache.js';
 
@@ -80,11 +82,15 @@ export function Composer({
   const [text, setText] = useState('');
   /** Das Smiley-Feld unter der Eingabezeile, und wohin der nächste kommt. */
   const [smileys, setSmileys] = useState(false);
-  const smileyStelle = useRef<number | null>(null);
+  const einfuegeStelle = useRef<number | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [activeAction, setActiveAction] = useState<ComposerAction | null>(null);
   const [auswahl, setAuswahl] = useState<{ von: number; bis: number } | null>(null);
   const [leiseMenue, setLeiseMenue] = useState(false);
+  const [diktat, setDiktat] = useState(false);
+  /** Der Text dieses Augenblicks: Beim Diktieren kommen Sätze zwischen zwei Zeichnungen. */
+  const textJetzt = useRef(text);
+  textJetzt.current = text;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const lastTypingAt = useRef(0);
   const idleTimer = useRef<number | null>(null);
@@ -323,6 +329,7 @@ export function Composer({
   }
 
   function handleChange(value: string, anfragePruefen = true) {
+    textJetzt.current = value;
     setText(value);
     resize();
     if (anfragePruefen) anfrageAktualisieren(value, textareaRef.current?.selectionStart ?? null);
@@ -380,6 +387,7 @@ export function Composer({
     setVorschau(null);
     setVorschauErlaubt(null);
     gewaehlt.current = [];
+    setDiktat(false);
     stopTyping();
     // Der Bezug fällt weg, weil gesendet wird – keine Änderung am Entwurf.
     // Sonst legte der Effekt oben den gerade abgeschickten Text neu ab, und er
@@ -455,6 +463,8 @@ export function Composer({
     if (!feld) return;
     const { selectionStart: von, selectionEnd: bis } = feld;
     setAuswahl(bis > von ? { von, bis } : null);
+    // Beim Diktieren umgesetzt: Der nächste Satz kommt dorthin.
+    if (diktat && document.activeElement === feld) einfuegeStelle.current = von;
     if (bis === von) anfrageAktualisieren(feld.value, von);
   }
 
@@ -477,18 +487,28 @@ export function Composer({
     });
   }
 
-  /** Ein Smiley an die Schreibmarke – ohne Fokus, sonst käme die Tastatur dazwischen. */
-  function smileyEinfuegen(emoji: string) {
+  /** An die Schreibmarke – ohne Fokus, sonst käme die Tastatur dazwischen. */
+  function anMarke(
+    fuegen: (text: string, von: number, bis: number) => { text: string; marke: number },
+  ) {
     const feld = textareaRef.current;
-    const von = Math.min(smileyStelle.current ?? text.length, text.length);
-    const bis = Math.max(von, Math.min(feld?.selectionEnd ?? von, text.length));
-    handleChange(text.slice(0, von) + emoji + text.slice(bis));
-    const danach = von + emoji.length;
-    smileyStelle.current = danach;
+    const jetzt = textJetzt.current;
+    const von = Math.min(einfuegeStelle.current ?? jetzt.length, jetzt.length);
+    const bis = Math.max(von, Math.min(feld?.selectionEnd ?? von, jetzt.length));
+    const neu = fuegen(jetzt, von, bis);
+    handleChange(neu.text);
+    einfuegeStelle.current = neu.marke;
     window.requestAnimationFrame(() => {
-      if (feld) feld.selectionStart = feld.selectionEnd = danach;
+      if (feld) feld.selectionStart = feld.selectionEnd = neu.marke;
       resize();
     });
+  }
+
+  function smileyEinfuegen(emoji: string) {
+    anMarke((t, von, bis) => ({
+      text: t.slice(0, von) + emoji + t.slice(bis),
+      marke: von + emoji.length,
+    }));
   }
 
   function druckAnfang() {
@@ -755,12 +775,28 @@ export function Composer({
             data-tipp={tr('Smiley in die Nachricht einfügen')}
             onClick={() => {
               const feld = textareaRef.current;
-              smileyStelle.current = feld?.selectionStart ?? text.length;
+              einfuegeStelle.current = feld?.selectionStart ?? text.length;
               if (!smileys) feld?.blur();
+              setDiktat(false);
               setSmileys(!smileys);
             }}
           >
             <span aria-hidden="true">😊</span>
+          </button>
+          <button
+            type="button"
+            className="icon-btn msg-composer-pinned"
+            aria-label={tr('Diktieren')}
+            aria-expanded={diktat}
+            data-tipp={tr('Sprechen statt tippen – der Text erscheint in der Nachricht')}
+            onClick={() => {
+              einfuegeStelle.current = textareaRef.current?.selectionStart ?? text.length;
+              textareaRef.current?.blur();
+              setSmileys(false);
+              setDiktat(!diktat);
+            }}
+          >
+            <span aria-hidden="true">🗣️</span>
           </button>
           {/* Aktionen, die sich einen eigenen Platz gewünscht haben. */}
           {!bearbeiten &&
@@ -787,6 +823,20 @@ export function Composer({
               ),
             )}
         </div>
+      )}
+      {diktat && !nurAdminsGesperrt && (
+        <DiktatLeiste
+          key={conversationId}
+          namen={[
+            conversation?.title,
+            ...personen.filter((p) => p.userId !== 'alle').map((p) => p.name),
+          ]
+            .filter(Boolean)
+            .join(', ')
+            .slice(0, 400)}
+          onSatz={(satz) => anMarke((t, von, bis) => diktatFuegen(t, von, bis, satz))}
+          onZu={() => setDiktat(false)}
+        />
       )}
       {smileys && !nurAdminsGesperrt && (
         <div className="msg-smileys" role="region" aria-label={tr('Smileys')}>

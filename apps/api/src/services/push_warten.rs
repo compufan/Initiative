@@ -200,13 +200,21 @@ pub async fn versenden(
     Ok(anzahl)
 }
 
+/// Etwa stündlich räumt der Dienst das Protokoll auf.
+const AUFRAEUMEN_ALLE: u32 = 720;
+
 pub fn starten(state: AppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        loop {
+        for runde in (0..AUFRAEUMEN_ALLE).cycle() {
             tokio::time::sleep(TAKT).await;
             // Instanz angehalten oder gelöscht (`instanzen::Instanzen::anhalten`).
             if state.pool.is_closed() {
                 break;
+            }
+            if runde == 0 {
+                if let Err(fehler) = crate::push::protokoll::aufraeumen(&state.pool).await {
+                    tracing::warn!(%fehler, "Mitteilungs-Protokoll nicht aufgeräumt");
+                }
             }
             let fuer = state.clone();
             match tokio::spawn(async move { versenden(&fuer.pool, &fuer.push, None).await }).await {

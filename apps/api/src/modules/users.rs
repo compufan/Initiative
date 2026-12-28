@@ -279,6 +279,16 @@ pub async fn export_daten(pool: &sqlx::PgPool, id: Uuid) -> AppResult<Value> {
     )
     .await;
 
+    let mitteilungen = sammeln(
+        "select coalesce(json_agg(json_build_object(
+           'chat', chat, 'art', art, 'geraet', geraet, 'verschickt', gesendet_at,
+           'angenommen', angenommen, 'grund', grund, 'angekommen', angekommen_at,
+           'gezeigt', gezeigt
+         ) order by gesendet_at), '[]'::json)
+         from push_protokoll where person = $1",
+    )
+    .await;
+
     // Eigene Fehlermeldungen samt Gerätedaten, Stand und Antwort der Admins.
     // Das Bildschirmfoto als Verweis (Kennung, Typ, Grösse, Abrufpfad) – die
     // Bytes holt man mit der Anmeldung über diesen Pfad. Wer bearbeitet hat,
@@ -352,6 +362,7 @@ pub async fn export_daten(pool: &sqlx::PgPool, id: Uuid) -> AppResult<Value> {
         "meineTermine": termine,
         "meineAnderenKalender": kalender,
         "pushGeraete": geraete,
+        "mitteilungen": mitteilungen,
         "meineFehlermeldungen": fehlermeldungen,
         "personenAufFotos": gesichter,
     }))

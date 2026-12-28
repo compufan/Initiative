@@ -57,6 +57,7 @@ import { imVerlauf } from '../../lib/straenge.js';
 import { WhatsappImportSheet } from './whatsapp/WhatsappImportSheet.js';
 import { EmojiPicker } from './EmojiPicker.js';
 import { suchbegriffSetzen } from './suchbegriff.js';
+import { istSchreibfeld, tastaturHoehe } from './tastatur.js';
 import { chatOffenSetzen } from '../../state/sichtbarkeit.js';
 import {
   conversationAvatar,
@@ -88,22 +89,52 @@ type RenderItem =
       haken: Haken | null;
     };
 
-/** Keeps the composer above the on-screen keyboard on iOS (100dvh stays put). */
+/**
+ * Hält die Eingabe über der Bildschirmtastatur (iPhone: 100dvh bleibt stehen).
+ *
+ * Verlass ist nur auf das Messen selbst, nicht auf die Ereignisse: Schloss
+ * sich die Tastatur, während die App im Hintergrund lag, blieb der Abstand
+ * stehen, und die Leiste schwebte bis zum Neuladen in der Mitte.
+ */
 function useKeyboardInset(): number {
   const [inset, setInset] = useState(0);
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return undefined;
+    let wecker: number | undefined;
     const update = () => {
-      const overlap = window.innerHeight - viewport.height - viewport.offsetTop;
-      setInset(overlap > 60 ? Math.round(overlap) : 0);
+      const hoehe = tastaturHoehe({
+        fenster: window.innerHeight,
+        sichtbar: viewport.height,
+        oben: viewport.offsetTop,
+        zoom: viewport.scale,
+        schreibt: istSchreibfeld(document.activeElement),
+      });
+      setInset(hoehe);
+      // Safari schiebt die Seite für die Tastatur hoch und manchmal nicht zurück.
+      if (hoehe === 0 && viewport.scale <= 1.01 && window.scrollY > 0) window.scrollTo(0, 0);
     };
-    update();
-    viewport.addEventListener('resize', update);
-    viewport.addEventListener('scroll', update);
+    // Gleich und noch einmal, wenn die Tastatur fertig gefahren ist.
+    const nachher = () => {
+      update();
+      window.clearTimeout(wecker);
+      wecker = window.setTimeout(update, 400);
+    };
+    nachher();
+    const quellen: [EventTarget, string][] = [
+      [viewport, 'resize'],
+      [viewport, 'scroll'],
+      [window, 'resize'],
+      [window, 'pageshow'],
+      [window, 'focus'],
+      [document, 'visibilitychange'],
+      [document, 'focusin'],
+      [document, 'focusout'],
+    ];
+    for (const [ziel, art] of quellen) ziel.addEventListener(art, nachher);
     return () => {
-      viewport.removeEventListener('resize', update);
-      viewport.removeEventListener('scroll', update);
+      window.clearTimeout(wecker);
+      for (const [ziel, art] of quellen) ziel.removeEventListener(art, nachher);
     };
   }, []);
   return inset;

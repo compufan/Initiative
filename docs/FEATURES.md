@@ -1921,6 +1921,14 @@ Spielkarte im selben Chat. Die Nachrichten selbst bleiben normale Nachrichten.
 - Der Ausrufer selbst zählt nie, gelöschte Aufrufe auch nicht; und wenn zwei
   „hängt“ gleichzeitig ankommen, startet nur ein Spiel.
 
+## Diktieren
+
+Unter dem Nachrichtenfeld: 🗣️ antippen und sprechen. Was du gerade sagst, steht
+als Vorschau darunter; jeder fertige Satz kommt an die Schreibmarke im Text und
+lässt sich vor dem Senden ändern. Gerechnet wird auf dem Gerät (TinyASR), der Ton
+wird nicht gespeichert und nicht übertragen. Beim ersten Mal lädt die App die
+Spracherkennung herunter – dieselbe wie für Untertitel in Anrufen.
+
 ## Benachrichtigungen
 
 - **Push-Benachrichtigungen** für neue Nachrichten, auch wenn die App
@@ -1933,6 +1941,16 @@ Spielkarte im selben Chat. Die Nachrichten selbst bleiben normale Nachrichten.
 - Stummgeschaltete Chats werden übersprungen.
 - Ein **Testknopf** schickt dir eine Benachrichtigung, damit du siehst, dass es
   funktioniert.
+- **„Kam eine Mitteilung nicht an?“** (Einstellungen → Benachrichtigungen):
+  die letzten Mitteilungen je Gerät – angezeigt, schon gelesen, vom Push-Dienst
+  abgelehnt oder ohne Bestätigung – und was gegen den Akkusparmodus hilft. Nur
+  du siehst das; gespeichert sieben Tage, ohne Inhalt.
+- **Gelesenes verschwindet**: Ist eine Nachricht woanders gelesen, nimmt das
+  Gerät ihre Mitteilung weg, sobald die App nach vorn kommt oder die nächste
+  Mitteilung eintrifft. Mitteilungen zu Terminen, Spielen oder Ausgaben gehen
+  weg, wenn du die Seite dazu öffnest.
+- Am **Rechner** gilt ein offener Chat nach zwei Minuten ohne Maus und Tastatur
+  nicht mehr als gelesen – das Handy meldet sich dann wieder.
 - **Auf dem iPhone** funktioniert das erst ab iOS 16.4 und nur, wenn die App
   über Safari zum Home-Bildschirm hinzugefügt wurde. Die App erklärt das an
   Ort und Stelle, statt einen toten Schalter zu zeigen.

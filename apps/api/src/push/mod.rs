@@ -5,6 +5,7 @@
 
 pub mod ece;
 pub mod inhalt;
+pub mod protokoll;
 pub mod vapid;
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -358,6 +359,7 @@ impl PushService {
         fassungen: &Fassungen,
         payload: &PushPayload,
         person: Uuid,
+        abo: Uuid,
     ) -> Vec<u8> {
         let roh = fassungen.fuer(person);
         if let Some((anruf, true)) = anruf_kennung(payload) {
@@ -383,6 +385,8 @@ impl PushService {
         wert["pruefen"] = serde_json::json!({
             "person": person,
             "nachweis": self.nachweis(person, chat, nachricht),
+            // Welches Gerät antwortet (`push::protokoll`).
+            "abo": abo,
         });
         serde_json::to_vec(&wert).unwrap_or_else(|_| roh.to_vec())
     }
@@ -602,7 +606,7 @@ impl PushService {
         let mut ergebnisse = stream::iter(subscriptions)
             .map(|subscription| async move {
                 let person = subscription.user_id;
-                let body = self.koerper_fuer(fassungen, payload, person);
+                let body = self.koerper_fuer(fassungen, payload, person, subscription.id);
                 let thema = thema(payload).filter(|_| !fassungen.sammelt(person));
                 let ausgang = self
                     .send_one(vapid, &subscription, &body, thema, ttl(payload))
@@ -610,7 +614,19 @@ impl PushService {
                 (subscription.id, person, ausgang)
             })
             .buffer_unordered(PUSH_PARALLEL);
+        // Klingeln kommt alle paar Sekunden neu und sagt hier nichts.
+        let bezug = anruf_kennung(payload)
+            .is_none()
+            .then(|| payload.message_id.unwrap_or_else(Uuid::new_v4));
         while let Some((id, person, ausgang)) = ergebnisse.next().await {
+            if let Some(bezug) = bezug {
+                let grund = match &ausgang {
+                    Ok(true) => None,
+                    Ok(false) => Some("abgemeldet"),
+                    Err(fehlschlag) => Some(fehlschlag.grund.as_str()),
+                };
+                protokoll::versand(pool, bezug, id, payload, grund).await;
+            }
             match ausgang {
                 Ok(true) => delivered += 1,
                 Ok(false) => dead.push(id),

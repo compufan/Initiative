@@ -16,6 +16,7 @@ import { Toggle } from './Toggle.js';
 import { errorMessage, mitteilungsInhalt, notificationSettings, patchMe } from './helpers.js';
 import { tr } from '../../lib/sprache.js';
 import { KlappKarte } from './KlappKarte.js';
+import { MitteilungsProtokoll } from './MitteilungsProtokoll.js';
 
 type Pending = 'push' | 'sound' | 'inhalt' | 'test' | null;
 
@@ -240,6 +241,7 @@ export function NotificationsCard() {
           {tr('🔔 Testbenachrichtigung senden')}
         </button>
       )}
+      {pushOn && <MitteilungsProtokoll />}
     </KlappKarte>
   );
 }

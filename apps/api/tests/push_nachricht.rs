@@ -464,8 +464,13 @@ async fn das_geraet_kann_vor_dem_zeigen_nachfragen() {
         .fassungen(&p.state.pool, &payload, &[b.id])
         .await
         .unwrap();
-    let koerper: Value =
-        serde_json::from_slice(&p.state.push.koerper_fuer(&fassungen, &payload, b.id)).unwrap();
+    let koerper: Value = serde_json::from_slice(&p.state.push.koerper_fuer(
+        &fassungen,
+        &payload,
+        b.id,
+        Uuid::new_v4(),
+    ))
+    .unwrap();
     assert_eq!(koerper["pruefen"]["person"], b.id.to_string());
     let nachweis = koerper["pruefen"]["nachweis"].as_str().unwrap().to_string();
     let frage = |person: Uuid, nachricht: &str| json!({ "person": person, "chat": chat, "nachricht": nachricht, "nachweis": nachweis });
@@ -642,4 +647,24 @@ async fn ein_gescheiterter_versand_wird_wiederholt() {
             assert_eq!(zeile, None, "irgendwann ist Schluss");
         }
     }
+
+    // „Es kam keine an“: Das Protokoll sagt, bei welchem Gerät und warum –
+    // und nach der Rückfrage des Geräts, dass sie doch ankam.
+    let uri = "/api/v1/push/protokoll";
+    let (_, liste) = p.call("GET", uri, &b.token, None).await;
+    assert_eq!(liste.as_array().unwrap().len(), 1, "{liste}");
+    assert_eq!(liste[0]["angenommen"], false);
+    assert!(liste[0]["grund"].is_string() && liste[0]["angekommenAt"].is_null());
+    let frage = json!({
+        "person": b.id, "chat": chat, "nachricht": nachricht, "abo": abo,
+        "nachweis": p.state.push.nachweis(b.id, chat.parse().unwrap(), nachricht),
+    });
+    let (status, _) = p
+        .call("POST", "/api/v1/push/ungelesen", "", Some(frage))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, liste) = p.call("GET", uri, &b.token, None).await;
+    assert_eq!(liste[0]["gezeigt"], true, "{liste}");
+    let (_, fremd) = p.call("GET", uri, &a.token, None).await;
+    assert_eq!(fremd, json!([]), "nur die eigenen");
 }

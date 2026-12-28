@@ -18,6 +18,7 @@ pub fn router() -> Router<AppState> {
         .route("/push/public-key", get(public_key))
         .route("/push/subscriptions", post(subscribe).delete(unsubscribe))
         .route("/push/test", post(test))
+        .route("/push/protokoll", get(protokoll))
         .route("/push/ungelesen", post(ungelesen))
         .route("/push/klingelt", post(klingelt))
         .route("/push/ablehnen", post(ablehnen))
@@ -39,6 +40,8 @@ struct UngelesenInput {
     chat: Uuid,
     nachricht: Uuid,
     nachweis: String,
+    /// Welches Gerät fragt (ältere Mitteilungen: ohne).
+    abo: Option<Uuid>,
 }
 
 /// Fragt der Service Worker, bevor er eine Mitteilung zeigt: Ist sie noch
@@ -62,7 +65,20 @@ async fn ungelesen(
         &[frage.person],
     )
     .await;
-    Ok(Json(json!({ "ungelesen": !noch.is_empty() })))
+    let ungelesen = !noch.is_empty();
+    // Die Frage ist zugleich die Empfangsbestätigung.
+    if let Some(abo) = frage.abo {
+        crate::push::protokoll::angekommen(
+            &state.pool,
+            frage.nachricht,
+            abo,
+            frage.person,
+            frage.chat,
+            ungelesen,
+        )
+        .await;
+    }
+    Ok(Json(json!({ "ungelesen": ungelesen })))
 }
 
 /// Der Nachweis aus einer Klingel-Mitteilung: genau diese Person, genau
@@ -227,6 +243,16 @@ async fn unsubscribe(
         .execute(&state.pool)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Was aus meinen letzten Mitteilungen wurde.
+async fn protokoll(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> AppResult<Json<Vec<crate::push::protokoll::Eintrag>>> {
+    Ok(Json(
+        crate::push::protokoll::liste(&state.pool, user.id()).await?,
+    ))
 }
 
 async fn test(State(state): State<AppState>, user: AuthUser) -> Json<serde_json::Value> {

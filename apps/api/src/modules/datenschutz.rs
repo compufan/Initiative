@@ -1053,6 +1053,10 @@ wann für dein Gerät etwas anliegt. Welchen Dienst dein Gerät benutzt, entsche
 Browser, nicht wir – wir haben mit ihnen keinen Vertrag und können auch keinen
 schliessen. Grundlage ist deine Einwilligung (Art. 6 Abs. 1 lit. a, Art. 49 Abs. 1
 lit. a DSGVO). Du kannst sie jederzeit in den Einstellungen zurücknehmen.</p>
+<p>Damit sich klären lässt, warum eine Mitteilung nicht ankam, hält unser Server sieben
+Tage lang fest, wann er dir eine geschickt hat, an welches deiner Geräte, zu welchem Chat
+und ob sie dort ankam – ohne ihren Inhalt. In der App siehst nur du diese Liste
+(Einstellungen, Benachrichtigungen).</p>
 
 <h2>Anrufe</h2>
 <p>Bei einem Anruf vermittelt unser Server nur den Verbindungsaufbau. Ton und Bild gehen

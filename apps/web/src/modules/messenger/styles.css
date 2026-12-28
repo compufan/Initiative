@@ -476,6 +476,49 @@
   margin-top: 4px;
 }
 
+/* Diktieren: unter der Fußleiste, wie die Smileys. */
+.msg-diktat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.msg-diktat p {
+  margin: 0;
+}
+
+.msg-diktat-text {
+  min-height: 1.4em;
+  overflow-wrap: anywhere;
+}
+
+.msg-diktat-punkt {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+.msg-diktat-punkt.is-an {
+  background: var(--danger);
+}
+
+.msg-diktat-reihe {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.msg-diktat-reihe select {
+  flex: 1;
+  min-width: 120px;
+}
+
 .msg-composer-plus {
   flex: none;
   width: 44px;

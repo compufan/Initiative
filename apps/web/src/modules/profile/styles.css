@@ -594,3 +594,18 @@
 .prf-gesicht-fragen {
   border: 2px solid var(--accent);
 }
+
+.prf-mitteilungen {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prf-mitteilungen li {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.prf-mitteilungen .prf-hint {
+  display: block;
+}

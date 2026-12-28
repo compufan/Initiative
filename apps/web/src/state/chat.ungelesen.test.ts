@@ -121,6 +121,22 @@ describe('Chat offen', () => {
     expect(zaehler()).toBe(0);
   });
 
+  it('am verlassenen Rechner gilt nichts als gelesen – bis sich jemand rührt', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    try {
+      vi.setSystemTime(Date.now() + 60_000);
+      sicht.chatOffenSetzen('c1');
+      vi.setSystemTime(Date.now() + sicht.UNBEAUFSICHTIGT_MS + 1);
+      expect(sicht.chatVorAugen()).toBeNull();
+      handlers.get('message.new')!({ message: nachricht('0002', 'du') } as never);
+      expect(zaehler()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('zählt hoch, wenn der Chat nicht offen ist', () => {
     handlers.get('message.new')!({ message: nachricht('0002', 'du') } as never);
     expect(zaehler()).toBe(1);

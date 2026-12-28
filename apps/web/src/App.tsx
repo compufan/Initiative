@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, NavLink, Navigate, useNavigate, useRoutes } from 'react-router-dom';
+import {
+  BrowserRouter,
+  NavLink,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useRoutes,
+} from 'react-router-dom';
 import { ToastHost } from './components/Feedback.js';
 import { ProfilHost } from './modules/messenger/ProfilSheet.js';
 import { Tipp } from './components/Tipp.js';
@@ -11,6 +18,7 @@ import { HilfeHost } from './modules/hilfe/HilfeHost.js';
 import { SplashScreen } from './screens/SplashScreen.js';
 import { UpdateBanner } from './screens/UpdateBanner.js';
 import { BesuchLeiste } from './screens/BesuchLeiste.js';
+import { geseheneSchliessen } from './lib/pushNachfrage.js';
 import { initModules, moduleNavItems, moduleRoutes } from './modules/registry.js';
 import { appModules } from './modules/registry.js';
 import { connectChatRealtime, useChat } from './state/chat.js';
@@ -91,6 +99,28 @@ function ModuleOverlays() {
   );
 }
 
+/** Wer eine Seite ansieht, braucht die Mitteilung nicht mehr, die zu ihr führt. */
+function GeseheneMitteilungen() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const pruefen = () => {
+      if (document.visibilityState === 'hidden') return;
+      void navigator.serviceWorker
+        ?.getRegistrations?.()
+        .then((alle) =>
+          Promise.all(
+            alle.map((r) => geseheneSchliessen(r, window.location.href, aktiveInstanz())),
+          ),
+        )
+        .catch(() => {});
+    };
+    pruefen();
+    document.addEventListener('visibilitychange', pruefen);
+    return () => document.removeEventListener('visibilitychange', pruefen);
+  }, [pathname]);
+  return null;
+}
+
 function AppRoutes() {
   return useRoutes([
     { path: '/', element: <Navigate to="/chats" replace /> },
@@ -153,6 +183,7 @@ function AuthedApp() {
         {tr('Zum Inhalt springen')}
       </a>
       <ServiceWorkerBridge />
+      <GeseheneMitteilungen />
       <BesuchLeiste />
       <UpdateBanner />
       <OfflineBanner />

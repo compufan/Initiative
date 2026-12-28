@@ -476,3 +476,57 @@ test('Mitteilungen nur für Ungelesenes, auch wenn sie verspätet eintreffen', a
   await expect.poll(gezeigt).toEqual([]);
   await context.close();
 });
+
+test('Mitteilungen: ältere und doppelte stören nicht, anderswo Gelesenes verschwindet', async ({
+  browser,
+  baseURL,
+}) => {
+  const http = await request.newContext();
+  const wurzel = baseURL ?? 'http://localhost:5173';
+  const context = await browser.newContext();
+  await context.grantPermissions(['notifications'], { origin: new URL(wurzel).origin });
+  const page = await context.newPage();
+  await anmelden(page, await registrieren(http, 'psg'), wurzel);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  const cdp = await context.newCDPSession(page);
+  const kennung = new Promise<string>((ja) =>
+    cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
+      const da = registrations.find((r) => !r.isDeleted);
+      if (da) ja(da.registrationId);
+    }),
+  );
+  await cdp.send('ServiceWorker.enable');
+  const registrationId = await kennung;
+  const chat = '01a0a7f0-7647-7e80-82ac-fbb9d8f8f449';
+  const push = (nr: number, body: string) =>
+    cdp.send('ServiceWorker.deliverPushMessage', {
+      origin: new URL(wurzel).origin,
+      registrationId,
+      data: JSON.stringify({
+        title: 'Anna',
+        body,
+        kind: 'message',
+        tag: `conversation:${chat}`,
+        url: `/chats/${chat}`,
+        conversationId: chat,
+        messageId: `01a0a7f0-7647-7e80-82ac-00000000000${nr}`,
+        pruefen: { person: chat, nachweis: 'x', abo: chat },
+      }),
+    });
+  const texte = () =>
+    page.evaluate(async () =>
+      (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => n.body),
+    );
+  await push(5, 'neu');
+  await expect.poll(texte).toEqual(['neu']);
+  await push(3, 'alt');
+  await push(5, 'neu');
+  await page.waitForTimeout(1_500);
+  expect(await texte()).toEqual(['neu']);
+
+  // Am Rechner gelesen; hier kommt die App wieder nach vorn.
+  await page.route('**/api/v1/push/ungelesen', (r) => r.fulfill({ json: { ungelesen: false } }));
+  await page.reload();
+  await expect.poll(texte, { timeout: 15_000 }).toEqual([]);
+  await context.close();
+});

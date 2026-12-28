@@ -17,10 +17,12 @@ import { ApiError, api, getTokens } from '../lib/api.js';
 import { spaeterSenden } from '../lib/warteschlange.js';
 import { aboAuffrischen } from '../lib/push.js';
 import { gelesenMerken, gelesenVergessen, gelesenesSchliessen } from '../lib/gelesenMarken.js';
+import { geleseneNachfragen } from '../lib/pushNachfrage.js';
 import { realtime } from '../lib/realtime.js';
 import {
   beiSichtbarkeitsaenderung,
   chatVorAugen,
+  jemandDa,
   neuesSofortGesehen,
   sichtbarkeitVerdrahten,
 } from './sichtbarkeit.js';
@@ -306,6 +308,7 @@ export const useChat = create<ChatState>((set, get) => ({
     }
     set({ initialised: true });
     void get().loadConversations();
+    mitteilungenAbgleichen();
     void get().flushOutbox();
     void aktionenAbarbeiten();
     void sterneLaden();
@@ -680,7 +683,7 @@ export const useChat = create<ChatState>((set, get) => ({
     // Nur was man sieht, gilt als gelesen: Eine App im Hintergrund (Bildschirm
     // aus) hat die Nachricht nicht gesehen. `beiSichtbarkeitsaenderung` ruft
     // hier wieder an, sobald sie vorn ist.
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (!jemandDa()) return;
     const list = get().messages[conversationId] ?? [];
     const last = neuesteVomServer(list);
     if (!last) return;
@@ -1345,6 +1348,18 @@ function mitteilungenErledigen(conversationId: string, messageId: string): void 
     .catch(() => {});
 }
 
+let zuletztNachgefragt = 0;
+/** Anderswo gelesen, während die App zu war: Mitteilungen dazu vom Gerät nehmen. */
+function mitteilungenAbgleichen(): void {
+  if (typeof navigator === 'undefined' || !navigator.serviceWorker?.getRegistrations) return;
+  if (!jemandDa() || Date.now() - zuletztNachgefragt < 5_000) return;
+  zuletztNachgefragt = Date.now();
+  void navigator.serviceWorker
+    .getRegistrations()
+    .then((alle) => Promise.all(alle.map((r) => geleseneNachfragen(r))))
+    .catch(() => {});
+}
+
 /**
  * Die Zählregel für Chats, die der Server schon gezählt hat – eine Stelle für
  * Liste, `conversation.updated` und Lesemarken.
@@ -1617,6 +1632,7 @@ const NACHHOL_FENSTER_MS = 2_000;
 export function chatsNachholen(): void {
   const state = useChat.getState();
   void state.loadConversations();
+  mitteilungenAbgleichen();
   void entwuerfeAbgleichen();
   void sterneLaden();
   void aktionenAbarbeiten();

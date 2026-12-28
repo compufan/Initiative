@@ -33,6 +33,23 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
   {
+    nr: 23,
+    datum: '2026-12-28',
+    titel: tr('Diktieren statt tippen'),
+    punkte: [
+      tr(
+        'Unter dem Nachrichtenfeld ist ein neuer Knopf 🗣️: Du sprichst, und jeder fertige Satz steht in deiner Nachricht. Deine Stimme bleibt auf deinem Gerät.',
+      ),
+      tr(
+        'Mitteilungen zu Nachrichten, die du woanders gelesen hast, verschwinden, sobald du die App öffnest oder die nächste ankommt.',
+      ),
+      tr(
+        'Kam eine Mitteilung nicht an? Unter „Einstellungen“ → „Benachrichtigungen“ steht jetzt, was aus ihr wurde und was hilft.',
+      ),
+      tr('Die Eingabezeile im Chat bleibt unten.'),
+    ],
+  },
+  {
     nr: 22,
     datum: '2026-12-27',
     titel: tr('Google, iCloud und Outlook im Kalender'),

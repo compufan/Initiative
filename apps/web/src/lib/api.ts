@@ -668,6 +668,17 @@ async function anfragen<T>(
   return (e2eHaken.antwort ? ((await e2eHaken.antwort(daten)) as T) : daten) as T;
 }
 
+export interface PushEintrag {
+  chat: string | null;
+  geraet: string | null;
+  art: string;
+  gesendetAt: string;
+  angenommen: boolean | null;
+  grund: string | null;
+  angekommenAt: string | null;
+  gezeigt: boolean | null;
+}
+
 const get = <T>(path: string, options?: RequestOptions) => request<T>('GET', path, options);
 const post = <T>(path: string, body?: unknown, options?: RequestOptions) =>
   request<T>('POST', path, { ...options, body });
@@ -1533,6 +1544,8 @@ export const api = {
     unsubscribe: (endpoint: string) =>
       request<void>('DELETE', '/push/subscriptions', { body: { endpoint } }),
     test: () => post<{ delivered: number }>('/push/test'),
+    /** Was aus den Mitteilungen der letzten sieben Tage wurde. */
+    protokoll: () => get<PushEintrag[]>('/push/protokoll'),
     /** Klingelt dieser Anruf noch – und stimmt der Nachweis dazu? */
     klingelt: (nachweis: { person: string; anruf: string; nachweis: string }) =>
       post<{ klingelt: boolean }>('/push/klingelt', nachweis),
