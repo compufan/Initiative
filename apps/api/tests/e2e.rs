@@ -239,7 +239,17 @@ async fn full_api_scenario() {
         .await;
     assert_eq!(status, StatusCode::OK, "{nochmal}");
     assert_eq!(nochmal["refreshToken"], refreshed["refreshToken"]);
-    // A rotated refresh token cannot be replayed – after the grace period.
+    // A rotated refresh token cannot be replayed – after the grace period, and
+    // once its successor has been redeemed.
+    let (status, _) = app
+        .call(
+            "POST",
+            "/api/v1/auth/refresh",
+            None,
+            Some(json!({ "refreshToken": refreshed["refreshToken"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
     sqlx::query(
         "update refresh_tokens set revoked_at = now() - interval '1 minute'
           where token_hash = $1",
